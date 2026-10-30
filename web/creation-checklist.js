@@ -33,6 +33,8 @@
       }));
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const cssId = context.cssId || (value => String(value));
+      // The plan's sentences in the reader's language (web/interface-language.js).
+      const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
       const renderSettingChoiceOptions = context.renderSettingChoiceOptions
         || (() => '');
       const collectSettingsOverrides = context.collectSettingsOverrides
@@ -200,8 +202,11 @@
       function renderCreationChecklist() {
         // Run estimates and review belong to Build, independent of the
         // retired Setup window or any saved state from that window.
-        if (checklist.plan) {
-          renderGenerationPreflight(checklist.plan.preflight, checklist.plan.choices);
+        // The server writes English with i18n sidecars beside it
+        // (world/ui_text.py); the plan is said in the reader's language.
+        const plan = checklist.plan ? sayAll(checklist.plan) : null;
+        if (plan) {
+          renderGenerationPreflight(plan.preflight, plan.choices);
         }
         renderBuildReview();
         const host = node('creation-checklist');
@@ -252,21 +257,21 @@
           return;
         }
 
-        const steps = checklist.plan.steps || [];
-        const done = (checklist.plan.answered || []).length;
-        const blocking = checklist.plan.blocking || [];
+        const steps = plan.steps || [];
+        const done = (plan.answered || []).length;
+        const blocking = plan.blocking || [];
         const nextRequired = blocking[0] || '';
         const matchingStep = steps.find(step => step.id === nextRequired);
         const nextLabel = CHECKLIST_SHORT_LABELS[nextRequired]
           || matchingStep?.name || 'Required step';
-        const summary = checklist.plan.ready
+        const summary = plan.ready
           ? `${done} of ${steps.length} · Ready to build`
           : `${done} of ${steps.length} · ${nextLabel} next`;
         const progress = node('checklist-progress');
         if (progress) progress.textContent = summary;
         const chip = node('checklist-progress-chip');
         if (chip) {
-          chip.textContent = checklist.plan.ready
+          chip.textContent = plan.ready
             ? `Setup · ${done}/${steps.length} complete`
             : `Setup · ${done}/${steps.length} · ${nextLabel} next`;
         }
@@ -553,7 +558,7 @@
       }
 
       function renderChecklistReview() {
-        const plan = checklist.plan || {};
+        const plan = sayAll(checklist.plan || {});
         const overrides = collectSettingsOverrides();
         const names = Object.keys(overrides);
         const deep = names.filter(name => state.settingsHelp?.[name]?.cost
@@ -622,7 +627,7 @@
         }
         // Which settings changed, and what each one beats, is the Build
         // step's account of the brief (world-brief.js renderAccount).
-        const plan = checklist.plan;
+        const plan = sayAll(checklist.plan);
         host.innerHTML = `<section><h4 data-i18n="Expected outputs">Expected outputs</h4><ul>${(plan.outputs || []).map(output =>
             `<li><strong>${escapeHtml(output.name)}</strong> · ${escapeHtml(output.detail)}</li>`
           ).join('')}</ul></section>${(plan.exclusions || []).length
@@ -712,6 +717,10 @@
         initialized = true;
         disposed = false;
         readChecklistState();
+        // A new interface language says the plan already fetched again.
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+          if (checklist.plan) renderCreationChecklist();
+        });
         listen(node('btn-open-checklist'), 'click', () => {
           const host = node('creation-checklist');
           const opening = Boolean(host?.hidden);

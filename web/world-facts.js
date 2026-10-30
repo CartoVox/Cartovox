@@ -20,6 +20,11 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const Helpers = isNode ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   const units = () => (isNode ? require('./units.js') : globalThis.AtlasUnits);
+  /* The tables' headings, labels, notes and row words in the reader's
+     language, from the messages the server sent beside its English
+     (world/ui_text.py sidecars); English as it came. */
+  const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  const languageNow = () => globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
 
   // formatting.js loads after this module, so it is looked up when used.
   function escapeHtml(value) {
@@ -181,6 +186,8 @@
     let version = 0;
     let facts = null;
     let factsWorld = null;
+    // The read as the reader's language says it, kept until either changes.
+    let said = { facts: null, language: '', view: null };
     let section = 'land';
     let system = null;
     const sorts = new Map();
@@ -200,8 +207,15 @@
       if (status) status.textContent = text || '';
     }
 
+    function view() {
+      if (!facts) return null;
+      const language = languageNow();
+      if (said.facts !== facts || said.language !== language) said = { facts, language, view: sayAll(facts) };
+      return said.view;
+    }
+
     function sectionData() {
-      const sections = facts?.sections || [];
+      const sections = view()?.sections || [];
       return sections.find(item => item.key === section) || sections[0] || null;
     }
 
@@ -301,7 +315,7 @@
       if (!facts) { host.innerHTML = ''; return; }
       const current = sectionData();
       if (current && current.key !== section) section = current.key;
-      const tabs = (facts.sections || []).map(item => `<button type="button" role="tab"
+      const tabs = (view().sections || []).map(item => `<button type="button" role="tab"
           id="world-facts-tab-${escapeHtml(item.key)}" aria-controls="world-facts-section"
           aria-selected="${item.key === section ? 'true' : 'false'}" tabindex="${item.key === section ? '0' : '-1'}"
           data-facts="section" data-section="${escapeHtml(item.key)}">${escapeHtml(item.label)}</button>`).join('');
@@ -404,7 +418,7 @@
     }
 
     function tableByKey(key) {
-      for (const item of facts?.sections || []) {
+      for (const item of view()?.sections || []) {
         const found = (item.tables || []).find(table => table.key === key);
         if (found) return found;
       }
@@ -464,7 +478,7 @@
     function onKey(event) {
       const tab = event.target.closest?.('[role="tab"][data-facts="section"]');
       if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      const keys = (facts?.sections || []).map(item => item.key);
+      const keys = (view()?.sections || []).map(item => item.key);
       const at = keys.indexOf(section);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? keys.length - 1
         : (at + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
@@ -506,6 +520,9 @@
       win.addEventListener?.('atlas:preferences-changed', event => {
         const next = event.detail?.preferences?.appearance?.units;
         system = units()?.normalizeSystem?.(next) || null;
+        if (!host.classList.contains('hidden')) render();
+      });
+      win.addEventListener?.('atlas:interface-language-changed', () => {
         if (!host.classList.contains('hidden')) render();
       });
       /* The map swallows pointer events for panning; keep the panel's own. */

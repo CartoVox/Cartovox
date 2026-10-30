@@ -220,7 +220,7 @@ def post_import_candidates(body: Body, _params: Mapping[str, str],
         from world.brief import build_refusal
         refusal = build_refusal(inputs["brief"])
         if refusal:
-            return JsonResponse({"error": refusal}, 400)
+            return JsonResponse(error_body(refusal), 400)
 
     def run(progress: Callable[[dict[str, Any]], None] | None,
             cancelled: Callable[[], bool] | None) -> dict[str, Any]:

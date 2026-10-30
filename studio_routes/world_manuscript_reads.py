@@ -110,12 +110,15 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     """The writer's dossier for one gazetteer id."""
     from world.gazetteer import build_gazetteer_entry
+    from world.ui_text import sidecars
 
     entry_id = query_value(query, "id", "")
     if not entry_id:
         return JsonResponse({"error": "A gazetteer id is required"}, 400)
     try:
-        return JsonResponse(build_gazetteer_entry(world_dir, entry_id))
+        # Its sentences carry their messages, so the panel says them in the
+        # reader's language (world/ui_text.py).
+        return JsonResponse(sidecars(build_gazetteer_entry(world_dir, entry_id)))
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:

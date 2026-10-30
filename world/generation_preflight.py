@@ -24,6 +24,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence
 
+from .ui_text import Joined, Text
+
 
 SCHEMA_VERSION = 1
 MIB = 1024 ** 2
@@ -47,9 +49,9 @@ STORAGE_WARNING_BYTES = 500 * MIB
 
 # The machine every reference figure below was measured on. The app names it
 # beside the figures, because a time without its hardware is not a reference.
-REFERENCE_MACHINE = ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                     "macOS 27.0.1)")
-REFERENCE_MEASURED = "16 October 2026"
+REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
+                         "macOS 27.0.1)")
+REFERENCE_MEASURED = Text("16 October 2026")
 # Measured 16 October 2026 (Delta V9 release candidate, main at bf0b7860,
 # GENERATOR_EPOCH 61, the transport kernel covering every tier), one fresh
 # process per tier through scripts/benchmark_generation.py: Studio's starter
@@ -60,24 +62,24 @@ REFERENCE_MEASURED = "16 October 2026"
 # (12 plates, both lettering products, 24 sheets) took 881 s. With
 # ATLAS_TRANSPORT=0 the same machine took Sketch 34.8 s, Quick 71.4 s and Full
 # 337.6 s. Record: docs/PERFORMANCE.md, "Tier reference — October 16, 2026".
-REFERENCE_RUNTIME = ("running from source with Python 3.14; the packaged app "
-                     "has not been timed itself")
-REFERENCE_NOTE = (
-    f"Measured {REFERENCE_MEASURED} on an {REFERENCE_MACHINE}, {REFERENCE_RUNTIME}, "
+REFERENCE_RUNTIME = Text("running from source with Python 3.14; the packaged app "
+                         "has not been timed itself")
+REFERENCE_NOTE = Text(
+    "Measured {measured} on an {machine}, {runtime}, "
     "from the starter brief: without plates, Sketch about 35 seconds, Quick about "
     "55 seconds and Full about 3 minutes; a Full world with every publication "
     "plate about 15 minutes. Other machines, land shapes and settings take their "
-    "own time."
-)
+    "own time.",
+    measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 #: The same machine without the compiled transport kernel, which is what a
 #: build without it (or with ATLAS_TRANSPORT=0) runs like.
-REFERENCE_NOTE_WITHOUT_KERNEL = (
-    f"Measured {REFERENCE_MEASURED} on an {REFERENCE_MACHINE}, {REFERENCE_RUNTIME}, "
+REFERENCE_NOTE_WITHOUT_KERNEL = Text(
+    "Measured {measured} on an {machine}, {runtime}, "
     "from the starter brief, without the compiled climate kernel this "
     "installation lacks: without plates, Sketch about 35 seconds, Quick about "
     "70 seconds and Full about 5½ minutes. Other machines, land shapes and "
-    "settings take their own time."
-)
+    "settings take their own time.",
+    measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 
 def reference_note() -> str:
     """The reference this installation's estimates come from.
@@ -198,14 +200,15 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
     return {
         "climate_workers": workers,
         "estimate_bytes": estimate,
-        "estimate_text": f"about {_format_bytes(estimate)}",
+        "estimate_text": Text("about {size}", size=_format_bytes(estimate)),
         "available_bytes": int(available),
         "total_bytes": int(total),
-        "available_text": (f"{_format_bytes(available)} free of {_format_bytes(total)}"
-                           if total else "Unavailable"),
+        "available_text": (Text("{free} free of {total}", free=_format_bytes(available),
+                                total=_format_bytes(total))
+                           if total else Text("Unavailable")),
         "fits": fits,
-        "source": ("the build's measured peak for this grid, with 15% headroom; "
-                   "plates are sized to the memory free when each is drawn"),
+        "source": Text("the build's measured peak for this grid, with 15% headroom; "
+                       "plates are sized to the memory free when each is drawn"),
     }
 
 
@@ -249,11 +252,15 @@ def saved_world_estimate_bytes(world_dir: os.PathLike[str] | str,
     return int(memory_estimate(cfg)["estimate_bytes"])
 
 
+def _machine_parts() -> Dict[str, Any]:
+    """This machine's system and architecture, as a sentence names them."""
+    return {"system": platform.system() or Text("this operating system"),
+            "architecture": platform.machine() or Text("unknown architecture")}
+
+
 def machine_label() -> str:
     """A presentation-safe identity for machine-local measurements."""
-    system = platform.system() or "this operating system"
-    architecture = platform.machine() or "unknown architecture"
-    return f"this machine ({system} {architecture})"
+    return Text("this machine ({system} {architecture})", **_machine_parts())
 
 
 def normalise_atlas_options(options: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -291,13 +298,13 @@ def sheet_types(options: Mapping[str, Any]) -> list[str]:
 
 def render_bundles(atlas: bool) -> list[Dict[str, str]]:
     rows = [
-        {"id": "maps", "name": "data maps"},
-        {"id": "vectors", "name": "vector sheet"},
-        {"id": "record", "name": "dossier + numerical record"},
-        {"id": "writing", "name": "lore + Obsidian vault"},
+        {"id": "maps", "name": Text("data maps")},
+        {"id": "vectors", "name": Text("vector sheet")},
+        {"id": "record", "name": Text("dossier + numerical record")},
+        {"id": "writing", "name": Text("lore + Obsidian vault")},
     ]
     if atlas:
-        rows.append({"id": "atlas", "name": "illustrated atlas plates"})
+        rows.append({"id": "atlas", "name": Text("illustrated atlas plates")})
     return rows
 
 
@@ -322,26 +329,22 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
     output_max = plate_max * variant_count
     sheets = []
     if counts["world"]:
-        sheets.append("2 world formats" if counts["world"] == 2 else "1 world")
+        sheets.append(Text("2 world formats") if counts["world"] == 2 else Text("1 world"))
     if counts["continents"]:
-        sheets.append(f"up to {counts['continents']} continents")
+        sheets.append(Text("up to {count} continents", count=counts['continents']))
     if counts["regions"]:
-        sheets.append(f"up to {counts['regions']} regions")
+        sheets.append(Text("up to {count} regions", count=counts['regions']))
     bundles = render_bundles(atlas)
     supersample = int(getattr(cfg, "atlas_supersample", 1)) if atlas else 0
     return {
         "workload": workload(cfg, memory_profile=memory_profile, source_kind=source_kind),
-        # An imported map is the land shape: naming the recipe's land shape
-        # beside it read as though both were built.
-        "morphology": "Your imported map" if source_kind == 'imported' else (
-            (morphology or _morphology_name(cfg)) + {
-                'drawn': ' · drawn tectonics',
-                'authored': ' · authored layout'}.get(source_kind, '')),
+        "morphology": _shape_name(morphology or _morphology_name(cfg), source_kind),
         "tier": tier,
         "grid": {
             "width": int(getattr(cfg, "width", 0)),
             "height": int(getattr(cfg, "height", 0)),
-            "text": f"{int(getattr(cfg, 'width', 0))}×{int(getattr(cfg, 'height', 0))} grid",
+            "text": Text("{width}×{height} grid", width=int(getattr(cfg, 'width', 0)),
+                         height=int(getattr(cfg, 'height', 0))),
         },
         "atlas": bool(atlas),
         # Seasons solved at once: a run at four is not timed like one at one.
@@ -364,23 +367,40 @@ def selected_shape(cfg: Any, *, tier: str, atlas: bool,
         "plate_count": {
             "maximum": plate_max,
             "by_type": counts,
-            "text": ("No plates in this run" if not atlas else
-                     (", ".join(sheets) + f" · {plate_max} selected maximum")),
-            "note": ("The exact count is known after the generated landmasses "
-                     "and inhabited regions can be framed." if atlas else ""),
+            "text": (Text("No plates in this run") if not atlas else
+                     Text("{sheets} · {count} selected maximum",
+                          sheets=Joined(sheets, ", "), count=plate_max)),
+            "note": (Text("The exact count is known after the generated landmasses "
+                          "and inhabited regions can be framed.") if atlas else ""),
         },
         "output_count": {
             "maximum": output_max,
             "variants_per_plate": variant_count if atlas else 0,
-            "text": ("No illustrated PNGs in this run" if not atlas else
-                     f"up to {output_max} illustrated PNG"
-                     f"{'s' if output_max != 1 else ''}"),
+            "text": (Text("No illustrated PNGs in this run") if not atlas else
+                     Text("up to {count} illustrated PNGs", count=output_max)
+                     if output_max != 1 else
+                     Text("up to {count} illustrated PNG", count=output_max)),
         },
         "bundles": bundles,
         "bundle_ids": [row["id"] for row in bundles],
         "bundle_count": len(bundles),
-        "bundle_text": f"{len(bundles)} output bundles",
+        "bundle_text": Text("{count} output bundles", count=len(bundles)),
     }
+
+
+def _shape_name(name: Any, source_kind: str) -> Any:
+    """The land shape a run is quoted for, with how its layout was given.
+
+    An imported map is the land shape: naming the recipe's land shape beside
+    it read as though both were built.
+    """
+    if source_kind == 'imported':
+        return Text("Your imported map")
+    if source_kind == 'drawn':
+        return Text("{shape} · drawn tectonics", shape=name)
+    if source_kind == 'authored':
+        return Text("{shape} · authored layout", shape=name)
+    return name
 
 
 def _morphology_name(cfg: Any) -> str:
@@ -390,7 +410,7 @@ def _morphology_name(cfg: Any) -> str:
                 getattr(cfg, key, None) == value for key, value in entry['config'].items()):
             return entry['name']
     from .config import CONFIG
-    return 'Custom land shape' if any(getattr(cfg, key, None) != getattr(CONFIG, key) for key in
+    return Text('Custom land shape') if any(getattr(cfg, key, None) != getattr(CONFIG, key) for key in
         ('n_assemblies', 'n_cratons', 'craton_radius_km', 'coast_raggedness', 'land_break_m')) else 'Balanced Earth-like'
 
 
@@ -480,15 +500,15 @@ def _half_up(value: float) -> int:
 def _duration(seconds: float) -> str:
     seconds = max(0.0, float(seconds))
     if seconds < 90:
-        return f"{_half_up(seconds)} sec"
+        return Text("{count} sec", count=_half_up(seconds))
     minutes = seconds / 60.0
     if minutes < 60:
-        return f"{_half_up(minutes)} min"
-    return f"{_half_up(minutes / 6.0) / 10:.1f} hr"
+        return Text("{count} min", count=_half_up(minutes))
+    return Text("{count} hr", count=f"{_half_up(minutes / 6.0) / 10:.1f}")
 
 
 def _range_text(values: Sequence[int], formatter) -> str:
-    return f"{formatter(values[0])}–{formatter(values[1])}"
+    return Text("{low}–{high}", low=formatter(values[0]), high=formatter(values[1]))
 
 
 def _reference_plate_work(cfg: Any, shape: Mapping[str, Any]) -> float:
@@ -534,19 +554,31 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
             # asymmetric band allows ordinary load and thermal variance.
             duration_range = _rounded_duration_range(
                 seconds[0] * .75, seconds[0] * 1.5)
-            basis = "one finished build of this shape"
         else:
             duration_range = _rounded_duration_range(
                 seconds[0] * .9, seconds[-1] * 1.1)
-            basis = f"{len(seconds)} finished builds of this shape"
         text = _range_text(duration_range, _duration)
+        values = {"morphology": shape['morphology'], "time": text, **_machine_parts()}
+        if len(seconds) == 1:
+            said = Text("{morphology}: {time}, based on one finished build of this shape on "
+                        "this machine ({system} {architecture}) with this generator and "
+                        "settings.", **values)
+            note = Text("{morphology} · one finished build of this shape with matching "
+                        "settings on this machine.", morphology=shape['morphology'])
+        else:
+            said = Text("{morphology}: {time}, based on {count} finished builds of this shape "
+                        "on this machine ({system} {architecture}) with this generator and "
+                        "settings.", count=len(seconds), **values)
+            note = Text("{morphology} · {count} finished builds of this shape with matching "
+                        "settings on this machine.", morphology=shape['morphology'],
+                        count=len(seconds))
         return {
             "known": True,
             "source": "local_history",
             "range_seconds": duration_range,
             "range_text": text,
-            "text": f"{shape['morphology']}: {text}, based on {basis} on {machine_label()} with this generator and settings.",
-            "note": f"{shape['morphology']} · {basis} with matching settings on this machine.",
+            "text": said,
+            "note": note,
             "samples": len(seconds),
             "reference_machine": machine_label(),
             "same_sampling": True,
@@ -573,16 +605,22 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
         "known": False,
         "source": "reference",
         "range_seconds": None,
-        "range_text": "Not measured",
+        "range_text": Text("Not measured"),
         "reference_range_seconds": duration_range,
         "reference_range_text": text,
-        "text": f"{shape['morphology']}: no matching finished build has been timed on this machine with the current generator and settings. Reference: {text}. {reference_note()}",
-        "note": (f"{shape['morphology']} · no matching timing for this generator and settings yet. "
-                 + ("Imported, drawn or saved-world inputs are excluded from procedural timings. "
-                    if not shape['workload']['eligible'] else '')
-                 + f"Reference {text}, from builds on an {REFERENCE_MACHINE} "
-                   f"on {REFERENCE_MEASURED}; this is not a prediction for this "
-                   "recipe or machine."),
+        "text": Joined([
+            Text("{morphology}: no matching finished build has been timed on this machine "
+                 "with the current generator and settings. Reference: {time}.",
+                 morphology=shape['morphology'], time=text),
+            reference_note()]),
+        "note": Joined([
+            Text("{morphology} · no matching timing for this generator and settings yet.",
+                 morphology=shape['morphology']),
+            *([Text("Imported, drawn or saved-world inputs are excluded from procedural "
+                    "timings.")] if not shape['workload']['eligible'] else []),
+            Text("Reference {time}, from builds on an {machine} on {measured}; this is not a "
+                 "prediction for this recipe or machine.", time=text,
+                 machine=REFERENCE_MACHINE, measured=REFERENCE_MEASURED)]),
         "samples": 0,
         "reference_machine": REFERENCE_MACHINE,
         "same_sampling": False,
@@ -624,10 +662,11 @@ def edition_cost(cfg: Any, shape: Mapping[str, Any]) -> Dict[str, Any]:
         low, high = cost["range_seconds"]
         # Seconds, not the build's quarter-minute steps: a 13-second
         # binding rounded to 15-second quanta read as "1 sec".
-        seconds = (f"{low}–{high} sec" if high < 90
-                   else f"{_duration(low)}–{_duration(high)}")
+        seconds = (Text("{low}–{high} sec", low=low, high=high) if high < 90
+                   else _range_text([low, high], _duration))
         cost["time_text"] = seconds
-        cost["range_text"] = f"{seconds}, {_range_text(cost['range_bytes'], _format_bytes)}"
+        cost["range_text"] = Text("{time}, {size}", time=seconds,
+                                  size=_range_text(cost['range_bytes'], _format_bytes))
         verb = "add" if cost["books"] == 2 else "adds"
         cost["text"] = f"The {cost['text']} {verb} {cost['range_text']} after the plates."
     return cost
@@ -661,8 +700,8 @@ def disk_space(path: Optional[os.PathLike[str] | str] = None) -> Dict[str, Any]:
             "available": False,
             "free_bytes": None,
             "total_bytes": None,
-            "free_text": "Unavailable",
-            "total_text": "Unavailable",
+            "free_text": Text("Unavailable"),
+            "total_text": Text("Unavailable"),
         }
 
 
@@ -690,9 +729,11 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
             low, high = matching[0] * .9, matching[0] * 1.15
         else:
             low, high = matching[0] * .95, matching[-1] * 1.05
-        source = (f"{len(matching)} saved output"
-                  f"{'' if len(matching) == 1 else 's'} of this shape on "
-                  f"{machine_label()}")
+        source = (Text("{count} saved output of this shape on this machine "
+                       "({system} {architecture})", count=len(matching), **_machine_parts())
+                  if len(matching) == 1 else
+                  Text("{count} saved outputs of this shape on this machine "
+                       "({system} {architecture})", count=len(matching), **_machine_parts()))
     else:
         low, high = BASE_OUTPUT_BYTES[shape["tier"]]
         pixels = _plate_output_pixels(cfg, shape)
@@ -703,8 +744,8 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
         # of it (world/sheet_files.py, measured on a Full world, October 2026).
         low += pixels * .45
         high += pixels * 1.5
-        source = ("CartoVox reference output sizes plus the delivered pixels of "
-                  "the selected plate ceiling")
+        source = Text("CartoVox reference output sizes plus the delivered pixels of "
+                      "the selected plate ceiling")
     values = [int(low), int(max(low, high))]
     space = disk_space(storage_path)
     return {
@@ -712,7 +753,7 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
         "location": library_location(storage_path),
         "range_bytes": values,
         "range_text": _range_text(values, _format_bytes),
-        "text": f"{_range_text(values, _format_bytes)} expected",
+        "text": Text("{size} expected", size=_range_text(values, _format_bytes)),
         "source": source,
         "samples": len(matching),
         "free": space,
@@ -783,9 +824,12 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
             and (timing.get('range_seconds') or timing['reference_range_seconds'])[1] > LONG_PUBLICATION_SECONDS):
         warnings.append({
             "id": "long-publication",
-            "title": "Long publication batch",
-            "text": (f"{'May take ' + timing['range_text'] if timing['known'] else 'Timing unmeasured; older atlas reference ' + timing['reference_range_text']}. Draft finish is "
-                     "faster; you can stop after any plate."),
+            "title": Text("Long publication batch"),
+            "text": (Text("May take {time}. Draft finish is faster; you can stop after any "
+                          "plate.", time=timing['range_text']) if timing['known'] else
+                     Text("Timing unmeasured; older atlas reference {time}. Draft finish is "
+                          "faster; you can stop after any plate.",
+                          time=timing['reference_range_text'])),
             "action": "draft",
         })
     upper = storage["range_bytes"][1]
@@ -795,33 +839,37 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         if share >= STORAGE_WARNING_FREE_SHARE:
             warnings.append({
                 "id": "large-output",
-                "title": "Large local output",
-                "text": (f"May add {storage['range_text']}, "
-                         f"{round(share * 100)}% of the "
-                         f"{storage['free']['free_text']} free."),
+                "title": Text("Large local output"),
+                "text": Text("May add {size}, {percent}% of the {free} free.",
+                             size=storage['range_text'], percent=round(share * 100),
+                             free=storage['free']['free_text']),
             })
     elif upper > STORAGE_WARNING_BYTES:
         warnings.append({
             "id": "large-output",
-            "title": "Large local output",
-            "text": (f"May add {storage['range_text']}; free space unread, "
-                     f"so the {storage['warning_threshold_text']} fallback applies."),
+            "title": Text("Large local output"),
+            "text": Text("May add {size}; free space unread, so the {threshold} fallback "
+                         "applies.", size=storage['range_text'],
+                         threshold=storage['warning_threshold_text']),
         })
     if memory["fits"] is False:
-        lighter = {"full": " or choose Quick", "quick": " or choose Sketch"}.get(shape["tier"], "")
+        needs = {"memory": memory['estimate_text'], "available": memory['available_text']}
         warnings.append({
             "id": "low-memory",
-            "title": "Tight on memory",
-            "text": (f"Needs {memory['estimate_text']} at peak; "
-                     f"{memory['available_text']}. Close other apps{lighter}."),
+            "title": Text("Tight on memory"),
+            "text": (Text("Needs {memory} at peak; {available}. Close other apps or choose "
+                          "Quick.", **needs) if shape["tier"] == "full" else
+                     Text("Needs {memory} at peak; {available}. Close other apps or choose "
+                          "Sketch.", **needs) if shape["tier"] == "quick" else
+                     Text("Needs {memory} at peak; {available}. Close other apps.", **needs)),
         })
     free = storage["free"].get("free_bytes")
     if isinstance(free, int) and free < storage["range_bytes"][1] + FREE_SPACE_RESERVE_BYTES:
         warnings.append({
             "id": "low-disk",
-            "title": "Low free disk space",
-            "text": (f"Only {storage['free']['free_text']} free; the run "
-                     "may not fit."),
+            "title": Text("Low free disk space"),
+            "text": Text("Only {free} free; the run may not fit.",
+                         free=storage['free']['free_text']),
         })
     return {
         "schema_version": SCHEMA_VERSION,

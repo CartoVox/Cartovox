@@ -37,6 +37,7 @@ import numpy as np
 
 from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2
 from .manifest import load_manifest, read_json
+from .ui_text import Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -71,15 +72,19 @@ FIELDS = (
 )
 
 LAKE_REGIMES = {
-    "open": "Open lake",
-    "closed_fresh": "Closed fresh lake",
-    "closed_saline": "Salt lake",
-    "small_freshwater_lake": "Small freshwater lake",
-    "seasonal_salt_pan": "Seasonal salt pan",
-    "seasonal_lake": "Seasonal lake",
+    "open": Text("Open lake"),
+    "closed_fresh": Text("Closed fresh lake"),
+    "closed_saline": Text("Salt lake"),
+    "small_freshwater_lake": Text("Small freshwater lake"),
+    "seasonal_salt_pan": Text("Seasonal salt pan"),
+    "seasonal_lake": Text("Seasonal lake"),
 }
 
-TIER_LABELS = {0: "Founding hearth", 1: "Regional centre", 2: "Town"}
+TIER_LABELS = {0: Text("Founding hearth"), 1: Text("Regional centre"), 2: Text("Town")}
+
+#: A market's tier and a route's kind, as the tables name them.
+MARKET_TIERS = {"great market": Text("Great market"), "market": Text("Market")}
+ROUTE_KINDS = {"road": Text("Road"), "sea_lane": Text("Sea lane"), "railway": Text("Railway")}
 
 _CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
@@ -121,9 +126,13 @@ def measure_token(kind: str, value: float) -> str:
     return "{{%s:%s}}" % (kind, f"{float(value):g}")
 
 
-def _inner(name: str) -> str:
-    """A name as it reads inside a phrase: "Basin of the Motuwaka"."""
-    return "the " + name[4:] if name.startswith("The ") else name
+def _of(plain: str, with_the: str, field: str, name: Any) -> Text:
+    """A phrase about a named place, the name as it reads inside it:
+    "Basin of the Motuwaka". A name's leading "The" is the phrase's own
+    article (``with_the``), so each language words that its own way."""
+    if not isinstance(name, Text) and str(name).startswith("The "):
+        return Text(with_the, **{field: str(name)[4:]})
+    return Text(plain, **{field: name})
 
 
 def _place(lat: Any, lon: Any, label: str) -> Dict[str, Any]:
@@ -276,7 +285,8 @@ class _World:
     def realm_name(self, value: int) -> str:
         if value < 0:
             return ""
-        return str((self.names.get("realms") or {}).get(f"C{value + 1}") or f"Realm {value + 1}")
+        found = (self.names.get("realms") or {}).get(f"C{value + 1}")
+        return str(found) if found else Text("Realm {number}", number=value + 1)
 
     def realm_at(self, row: int, col: int) -> str:
         if not self.land[row, col]:
@@ -304,7 +314,7 @@ class _World:
             return ""
         from .biomes import BIOME_NAMES
         value = int(biome[row, col])
-        return BIOME_NAMES[value] if 0 <= value < len(BIOME_NAMES) else ""
+        return Text(BIOME_NAMES[value]) if 0 <= value < len(BIOME_NAMES) else ""
 
 
 # --------------------------------------------------------------------------
@@ -327,7 +337,7 @@ def _range_labels(world: _World) -> Tuple[np.ndarray, Dict[int, Tuple[str, str]]
         if not isinstance(row, Mapping):
             continue
         fid = f"M{index}"
-        name = str(names.get(fid) or f"Range {fid}")
+        name = _range_name(names, fid)
         summit = row.get("summit") if isinstance(row.get("summit"), Mapping) else None
         label = 0
         if summit is not None:
@@ -378,12 +388,12 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     def name_of(cell: int) -> str:
         owner = range_of(cell)
         if cell == highest_cell:
-            return "Highest point of the world"
+            return Text("Highest point of the world")
         if cell in summit_of and owner:
-            return f"Summit of {_inner(owner[1])}"
+            return _of("Summit of {range}", "Summit of the {range}", "range", owner[1])
         if owner:
-            return f"Peak of {_inner(owner[1])}"
-        return "Unnamed summit"
+            return _of("Peak of {range}", "Peak of the {range}", "range", owner[1])
+        return Text("Unnamed summit")
 
     def peak_row(peak) -> Dict[str, Any]:
         row, col = divmod(peak.cell, grid.w)
@@ -394,33 +404,37 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                 "prominence_m": _round(peak.prominence_m, 0),
                 "col_m": _round(peak.col_m, 0) if peak.col_m is not None else None,
                 "parent": (name_of(peak.parent_cell) if peak.parent_cell is not None
-                           else "None: highest of its landmass"),
+                           else Text("None: highest of its landmass")),
                 "range": owner[1] if owner else "",
                 "realm": world.realm_at(row, col),
                 **_place(lat, lon, name)}
 
     peak_columns = [
-        column("name", "Summit"), column("height_m", "Height", "length-m"),
-        column("prominence_m", "Prominence", "length-m"),
-        column("col_m", "Key col", "length-m"),
-        column("range", "Range"), column("realm", "Realm"),
-        column("parent", "Parent summit"),
+        column("name", Text("Summit")), column("height_m", Text("Height"), "length-m"),
+        column("prominence_m", Text("Prominence"), "length-m"),
+        column("col_m", Text("Key col"), "length-m"),
+        column("range", Text("Range")), column("realm", Text("Realm")),
+        column("parent", Text("Parent summit")),
     ]
     tallest = [peak_row(peak) for peak in distinct[:PEAK_ROWS]]
     prominent = [peak_row(peak) for peak in sorted(
         distinct, key=lambda item: (-item.prominence_m, item.cell))[:PEAK_ROWS]]
     cell_km = 2.0 * math.pi * grid.radius / grid.w
-    peak_note = (f"Summits rising at least {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above their key col, "
-                 f"read from the saved elevation at about {measure_token('distance-km', round(cell_km))} a cell at the equator. "
-                 "Prominence is the summit's height above the highest col linking it to higher ground; "
-                 "a landmass's highest summit is prominent by its whole height above the sea.")
+    peak_note = Text("Summits rising at least {prominence} above their key col, "
+                     "read from the saved elevation at about {cell} a cell at the equator. "
+                     "Prominence is the summit's height above the highest col linking it to higher ground; "
+                     "a landmass's highest summit is prominent by its whole height above the sea.",
+                     prominence=measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M),
+                     cell=measure_token('distance-km', round(cell_km)))
+    no_summit = Text("No summit rises {height} above its surroundings.",
+                     height=measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M))
 
     ranges = []
     for index, row in enumerate(world.summary.get("mountain_ranges") or [], 1):
         if not isinstance(row, Mapping):
             continue
         fid = f"M{index}"
-        name = str((world.names.get("ranges") or {}).get(fid) or f"Range {fid}")
+        name = _range_name(world.names.get("ranges") or {}, fid)
         summit = row.get("summit") if isinstance(row.get("summit"), Mapping) else None
         if summit is not None:
             try:
@@ -442,7 +456,8 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     for index, row in enumerate(world.summary.get("landmasses") or [], 1):
         if not isinstance(row, Mapping) or len(landmasses) >= LANDMASS_ROWS:
             continue
-        name = str(continents.get(f"L{index}") or f"Island {index}")
+        found = continents.get(f"L{index}")
+        name = str(found) if found else Text("Island {number}", number=index)
         lat, lon = _parse_coord(row.get("centroid"))
         landmasses.append({"name": name, "area_km2": _round(row.get("area_km2"), 0),
                            "share": _round(100.0 * float(row.get("area_km2") or 0.0) / world.land_km2, 2),
@@ -453,52 +468,63 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
 
     highlights = []
     if tallest:
-        highlights.append(_highlight("Highest summit", tallest[0]["height_m"], "length-m", tallest[0]))
+        highlights.append(_highlight(Text("Highest summit"), tallest[0]["height_m"], "length-m", tallest[0]))
     if prominent:
-        highlights.append(_highlight("Most prominent", prominent[0]["prominence_m"], "length-m", prominent[0]))
+        highlights.append(_highlight(Text("Most prominent"), prominent[0]["prominence_m"], "length-m", prominent[0]))
     if ranges:
         longest = max(ranges, key=lambda row: row["length_km"] or 0)
-        highlights.append(_highlight("Longest range", longest["length_km"], "distance-km", longest))
+        highlights.append(_highlight(Text("Longest range"), longest["length_km"], "distance-km", longest))
     if landmasses:
-        highlights.append(_highlight("Largest landmass", landmasses[0]["area_km2"], "area-km2", landmasses[0]))
+        highlights.append(_highlight(Text("Largest landmass"), landmasses[0]["area_km2"], "area-km2", landmasses[0]))
     return {
-        "key": "land", "label": "Land", "highlights": highlights,
+        "key": "land", "label": Text("Land"), "highlights": highlights,
         "tables": [
-            table("tallest_peaks", "Tallest summits", peak_columns, tallest, sort="height_m",
-                  note=peak_note, empty=f"No summit rises {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above its surroundings."),
-            table("prominent_peaks", "Most prominent summits", peak_columns, prominent,
-                  sort="prominence_m", note=peak_note,
-                  empty=f"No summit rises {measure_token('length-m', DISTINCT_PEAK_PROMINENCE_M)} above its surroundings."),
-            table("ranges", "Mountain ranges", [
-                column("name", "Range"), column("length_km", "Length", "distance-km"),
-                column("area_km2", "Area", "area-km2"),
-                column("highest_m", "Highest point", "length-m"),
-                column("mean_m", "Typical height", "length-m"),
-                column("peaks", "Distinct summits", "count"),
-                column("origin", "How it formed"),
+            table("tallest_peaks", Text("Tallest summits"), peak_columns, tallest, sort="height_m",
+                  note=peak_note, empty=no_summit),
+            table("prominent_peaks", Text("Most prominent summits"), peak_columns, prominent,
+                  sort="prominence_m", note=peak_note, empty=no_summit),
+            table("ranges", Text("Mountain ranges"), [
+                column("name", Text("Range")), column("length_km", Text("Length"), "distance-km"),
+                column("area_km2", Text("Area"), "area-km2"),
+                column("highest_m", Text("Highest point"), "length-m"),
+                column("mean_m", Text("Typical height"), "length-m"),
+                column("peaks", Text("Distinct summits"), "count"),
+                column("origin", Text("How it formed")),
             ], ranges, sort="length_km",
-                note=f"A range is contiguous land above {measure_token('length-m', 1800)}; its length is the greatest "
-                     "distance across it. Show on map goes to its highest point.",
-                empty=f"No land stands above {measure_token('length-m', 1800)} over a wide enough area to count as a range."),
-            table("landmasses", "Landmasses", [
-                column("name", "Landmass"), column("area_km2", "Area", "area-km2"),
-                column("share", "Share of land", "percent"),
-                column("extent_km", "Greatest extent", "distance-km"),
-                column("highest_m", "Highest point", "length-m"),
-                column("mean_m", "Mean height", "length-m"),
+                note=Text("A range is contiguous land above {height}; its length is the greatest "
+                          "distance across it. Show on map goes to its highest point.",
+                          height=measure_token('length-m', 1800)),
+                empty=Text("No land stands above {height} over a wide enough area to count as a range.",
+                           height=measure_token('length-m', 1800))),
+            table("landmasses", Text("Landmasses"), [
+                column("name", Text("Landmass")), column("area_km2", Text("Area"), "area-km2"),
+                column("share", Text("Share of land"), "percent"),
+                column("extent_km", Text("Greatest extent"), "distance-km"),
+                column("highest_m", Text("Highest point"), "length-m"),
+                column("mean_m", Text("Mean height"), "length-m"),
             ], landmasses, sort="area_km2",
                 # The Library counts at two other sizes; say all three, so
                 # "1 island" there and thirteen rows here never disagree.
-                note=f"Every landmass from {measure_token('area-km2', LANDMASS_LIST_MIN_AREA_KM2)}. The Library "
-                     f"counts a continent from {measure_token('area-km2', CONTINENT_MIN_AREA_KM2)} and an island "
-                     f"from {measure_token('area-km2', ISLAND_MIN_AREA_KM2)}."),
+                note=Text("Every landmass from {listed}. The Library counts a continent from "
+                          "{continent} and an island from {island}.",
+                          listed=measure_token('area-km2', LANDMASS_LIST_MIN_AREA_KM2),
+                          continent=measure_token('area-km2', CONTINENT_MIN_AREA_KM2),
+                          island=measure_token('area-km2', ISLAND_MIN_AREA_KM2))),
         ],
         "notes": [],
     }
 
 
+def _range_name(names: Mapping[str, Any], fid: str) -> str:
+    """A mountain range's saved name, or its id where it has none."""
+    found = names.get(fid)
+    return str(found) if found else Text("Range {id}", id=fid)
+
+
 def _highlight(label: str, value: Any, kind: str, row: Mapping[str, Any]) -> Dict[str, Any]:
-    out = {"label": label, "value": value, "kind": kind, "name": str(row.get("name") or "")}
+    name = row.get("name") or ""
+    out = {"label": label, "value": value, "kind": kind,
+           "name": name if isinstance(name, str) else str(name)}
     if row.get("lat") is not None:
         out.update(lat=row["lat"], lon=row["lon"], focus=row.get("focus") or out["name"])
     return out
@@ -570,7 +596,9 @@ def _water_section(world: _World) -> Dict[str, Any]:
     courses = [row for row in world.graph.get("river_courses") or [] if isinstance(row, Mapping)]
 
     def lake_label(lake_id: Any) -> str:
-        return lake_names.get(int(lake_id), f"Lake {int(lake_id)}") if isinstance(lake_id, int) and lake_id >= 0 else "a lake"
+        if not (isinstance(lake_id, int) and lake_id >= 0):
+            return Text("a lake")
+        return lake_names.get(int(lake_id)) or Text("Lake {number}", number=int(lake_id))
 
     # A river into the sea ends on the sea cell its basin drains to (the
     # basin's terminal cell); one into a lake ends inside its basin.
@@ -596,17 +624,22 @@ def _water_section(world: _World) -> Dict[str, Any]:
                 end_row, end_col = int(end["row"]), int(end["column"])
             except (KeyError, TypeError, ValueError):
                 end_row = end_col = None
-            label = name or f"Unnamed river {rank}"
+            label = name or Text("Unnamed river {number}", number=rank)
             ends_in = str(course.get("ends_in") or "")
-            if ends_in == "lake":
-                ends = f"Lake: {lake_label(course.get('end_lake_id'))}"
-            elif ends_in == "sea":
-                ends = "The sea"
-            else:
-                ends = "A closed basin"
             joins = course.get("flows_into")
-            if isinstance(joins, int) and joins > 0:
-                ends += f", then on as {named_by_rank.get(joins) or f'unnamed river {joins}'}"
+            # One message for each way a river ends, and for each going on.
+            onward = ((named_by_rank.get(joins) or Text("unnamed river {number}", number=joins))
+                      if isinstance(joins, int) and joins > 0 else None)
+            if ends_in == "lake":
+                lake = lake_label(course.get('end_lake_id'))
+                ends = (Text("Lake: {lake}, then on as {river}", lake=lake, river=onward)
+                        if onward is not None else Text("Lake: {lake}", lake=lake))
+            elif ends_in == "sea":
+                ends = (Text("The sea, then on as {river}", river=onward)
+                        if onward is not None else Text("The sea"))
+            else:
+                ends = (Text("A closed basin, then on as {river}", river=onward)
+                        if onward is not None else Text("A closed basin"))
             mean = _round(course.get("end_mean_discharge_m3s"), 1)
             peak = None
             if end_row is not None:
@@ -620,7 +653,7 @@ def _water_section(world: _World) -> Dict[str, Any]:
                        "mean_m3s": mean, "peak_m3s": peak, "ends": ends,
                        "source": (_coord_text(source.get("latitude"), source.get("longitude"))
                                   if source else ""),
-                       **_place(lat, lon, f"Mouth of {_inner(label)}")}
+                       **_place(lat, lon, _of("Mouth of {river}", "Mouth of the {river}", "river", label))}
             rivers.append(row_out)
             if end_row is not None:
                 basin = terminal_basin.get(end_row * grid.w + end_col, 0)
@@ -634,14 +667,14 @@ def _water_section(world: _World) -> Dict[str, Any]:
             if not isinstance(row, Mapping):
                 continue
             rank = row["rank"] if isinstance(row.get("rank"), int) else index
-            label = river_names.get(f"R{rank}") or f"Unnamed river {rank}"
+            label = river_names.get(f"R{rank}") or Text("Unnamed river {number}", number=rank)
             lat, lon = _parse_coord(row.get("mouth"))
             rivers.append({"name": label, "length_km": _round(row.get("length_km"), 0),
                            "basin_km2": _round(row.get("basin_km2"), 0),
                            "mean_m3s": _round(row.get("discharge_m3s"), 1), "peak_m3s": None,
-                           "ends": {"sea": "The sea", "lake": "A lake"}.get(str(row.get("ends_in") or ""), ""),
+                           "ends": {"sea": Text("The sea"), "lake": Text("A lake")}.get(str(row.get("ends_in") or ""), ""),
                            "source": str(row.get("source") or ""),
-                           **_place(lat, lon, f"Mouth of {_inner(label)}")})
+                           **_place(lat, lon, _of("Mouth of {river}", "Mouth of the {river}", "river", label))})
 
     basins = []
     basin_rows = sorted((row for row in world.graph.get("drainage_basins") or []
@@ -653,11 +686,11 @@ def _water_section(world: _World) -> Dict[str, Any]:
         river = course_by_basin.get(basin_id)
         lake_id = row.get("lake_id")
         if river:
-            name = f"Basin of {_inner(river['name'])}"
+            name = _of("Basin of {name}", "Basin of the {name}", "name", river['name'])
         elif isinstance(lake_id, int) and lake_id >= 0:
-            name = f"Basin of {_inner(lake_label(lake_id))}"
+            name = _of("Basin of {name}", "Basin of the {name}", "name", lake_label(lake_id))
         else:
-            name = f"Basin {rank}"
+            name = Text("Basin {number}", number=rank)
         lat = lon = None
         outflow = None
         if isinstance(row.get("terminal_cell"), int) and row["terminal_cell"] >= 0:
@@ -670,8 +703,9 @@ def _water_section(world: _World) -> Dict[str, Any]:
                 outflow = _near_max(mean_q, out_row, out_col)
         basins.append({"name": name, "area_km2": _round(row.get("area_km2"), 0),
                        "share": _round(100.0 * float(row.get("area_km2") or 0.0) / world.land_km2, 2),
-                       "outlet": {"ocean": "The sea", "closed_lake": f"Closed lake: {lake_label(lake_id)}",
-                                  "closed_sink": "A closed hollow"}.get(str(terminal), str(terminal or "")),
+                       "outlet": {"ocean": Text("The sea"),
+                                  "closed_lake": Text("Closed lake: {lake}", lake=lake_label(lake_id)),
+                                  "closed_sink": Text("A closed hollow")}.get(str(terminal), str(terminal or "")),
                        "outflow_m3s": _round(outflow, 1),
                        "river": river["name"] if river else "",
                        **_place(lat, lon, name)})
@@ -684,7 +718,7 @@ def _water_section(world: _World) -> Dict[str, Any]:
                        key=lambda row: -float(row.get("area_km2") or 0.0))[:LAKE_ROWS]
     for row in lake_rows:
         lake_id = int(row["id"])
-        name = lake_names.get(lake_id, f"Unnamed lake {lake_id}")
+        name = lake_names.get(lake_id) or Text("Unnamed lake {number}", number=lake_id)
         budget = budgets.get(lake_id) or {}
         pit = row.get("pit") or {}
         lakes.append({"name": name,
@@ -701,50 +735,50 @@ def _water_section(world: _World) -> Dict[str, Any]:
     highlights = []
     if rivers:
         longest = max(rivers, key=lambda row: row["length_km"] or 0)
-        highlights.append(_highlight("Longest river", longest["length_km"], "distance-km", longest))
+        highlights.append(_highlight(Text("Longest river"), longest["length_km"], "distance-km", longest))
         mightiest = max(rivers, key=lambda row: row["mean_m3s"] or 0)
-        highlights.append(_highlight("Greatest mean flow", mightiest["mean_m3s"], "flow-m3s", mightiest))
+        highlights.append(_highlight(Text("Greatest mean flow"), mightiest["mean_m3s"], "flow-m3s", mightiest))
     if basins:
-        highlights.append(_highlight("Largest basin", basins[0]["area_km2"], "area-km2", basins[0]))
+        highlights.append(_highlight(Text("Largest basin"), basins[0]["area_km2"], "area-km2", basins[0]))
     if lakes:
-        highlights.append(_highlight("Largest lake", lakes[0]["area_km2"], "area-km2", lakes[0]))
+        highlights.append(_highlight(Text("Largest lake"), lakes[0]["area_km2"], "area-km2", lakes[0]))
         deepest = max(lakes, key=lambda row: row["depth_m"] or 0)
-        highlights.append(_highlight("Deepest lake", deepest["depth_m"], "length-m", deepest))
+        highlights.append(_highlight(Text("Deepest lake"), deepest["depth_m"], "length-m", deepest))
     return {
-        "key": "water", "label": "Water", "highlights": highlights,
+        "key": "water", "label": Text("Water"), "highlights": highlights,
         "tables": [
-            table("rivers", "Rivers", [
-                column("name", "River"), column("length_km", "Length", "distance-km"),
-                column("basin_km2", "Basin", "area-km2"),
-                column("mean_m3s", "Mean flow at mouth", "flow-m3s"),
-                column("peak_m3s", "Peak seasonal flow", "flow-m3s"),
-                column("ends", "Ends in"),
+            table("rivers", Text("Rivers"), [
+                column("name", Text("River")), column("length_km", Text("Length"), "distance-km"),
+                column("basin_km2", Text("Basin"), "area-km2"),
+                column("mean_m3s", Text("Mean flow at mouth"), "flow-m3s"),
+                column("peak_m3s", Text("Peak seasonal flow"), "flow-m3s"),
+                column("ends", Text("Ends in")),
             ], rivers, sort="length_km",
-                note="Each river is measured from its farthest source to where it ends, through any "
-                     "lake it crosses. Flows are the saved discharge at the mouth: the yearly mean, "
-                     "and the highest of the four seasons.",
-                empty="This world has no traced rivers."),
-            table("basins", "Drainage basins", [
-                column("name", "Basin"), column("area_km2", "Area", "area-km2"),
-                column("share", "Share of land", "percent"),
-                column("outflow_m3s", "Mean flow at outlet", "flow-m3s"),
-                column("outlet", "Drains to"),
+                note=Text("Each river is measured from its farthest source to where it ends, through any "
+                          "lake it crosses. Flows are the saved discharge at the mouth: the yearly mean, "
+                          "and the highest of the four seasons."),
+                empty=Text("This world has no traced rivers.")),
+            table("basins", Text("Drainage basins"), [
+                column("name", Text("Basin")), column("area_km2", Text("Area"), "area-km2"),
+                column("share", Text("Share of land"), "percent"),
+                column("outflow_m3s", Text("Mean flow at outlet"), "flow-m3s"),
+                column("outlet", Text("Drains to")),
             ], basins, sort="area_km2",
-                note="All the land whose water leaves by one outlet. Show on map goes to the outlet.",
-                empty="This world saved no drainage basins."),
-            table("lakes", "Lakes", [
-                column("name", "Lake"), column("kind", "Kind"),
-                column("area_km2", "Area", "area-km2"),
-                column("depth_m", "Greatest depth", "length-m"),
-                column("volume_km3", "Volume", "volume-km3"),
-                column("level_m", "Surface height", "length-m"),
-                column("inflow_m3s", "Inflow", "flow-m3s"),
-                column("outflow_m3s", "Outflow", "flow-m3s"),
-                column("residence_years", "Water stays", "years"),
+                note=Text("All the land whose water leaves by one outlet. Show on map goes to the outlet."),
+                empty=Text("This world saved no drainage basins.")),
+            table("lakes", Text("Lakes"), [
+                column("name", Text("Lake")), column("kind", Text("Kind")),
+                column("area_km2", Text("Area"), "area-km2"),
+                column("depth_m", Text("Greatest depth"), "length-m"),
+                column("volume_km3", Text("Volume"), "volume-km3"),
+                column("level_m", Text("Surface height"), "length-m"),
+                column("inflow_m3s", Text("Inflow"), "flow-m3s"),
+                column("outflow_m3s", Text("Outflow"), "flow-m3s"),
+                column("residence_years", Text("Water stays"), "years"),
             ], lakes, sort="area_km2",
-                note="From the settled lake model: each lake's yearly water balance. A closed lake "
-                     "has no outflow; it loses its water to the air and the ground.",
-                empty="This world has no lakes."),
+                note=Text("From the settled lake model: each lake's yearly water balance. A closed lake "
+                          "has no outflow; it loses its water to the air and the ground."),
+                empty=Text("This world has no lakes.")),
         ],
         "notes": [],
     }
@@ -798,16 +832,16 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         total = np.bincount(ids.ravel(), weights=area.ravel(), minlength=len(BIOME_NAMES))
         on_land = np.bincount(ids[world.land], weights=area[world.land], minlength=len(BIOME_NAMES))
         for value in np.flatnonzero(total).tolist():
-            name = BIOME_NAMES[value] if value < len(BIOME_NAMES) else f"Biome {value}"
+            name = Text(BIOME_NAMES[value]) if value < len(BIOME_NAMES) else Text("Biome {number}", number=value)
             land_share = 100.0 * on_land[value] / world.land_km2 if value < on_land.size else 0.0
             biome_rows.append({"name": name, "area_km2": _round(total[value], 0),
                                "land_share": _round(land_share, 2) if on_land[value] > 0 else None,
                                "surface_share": _round(100.0 * total[value] / surface_km2, 2)})
-    tables.append(table("biomes", "Biomes", [
-        column("name", "Biome"), column("area_km2", "Area", "area-km2"),
-        column("land_share", "Share of land", "percent"),
-        column("surface_share", "Share of the planet", "percent"),
-    ], biome_rows, sort="area_km2", empty="This world saved no biome map."))
+    tables.append(table("biomes", Text("Biomes"), [
+        column("name", Text("Biome")), column("area_km2", Text("Area"), "area-km2"),
+        column("land_share", Text("Share of land"), "percent"),
+        column("surface_share", Text("Share of the planet"), "percent"),
+    ], biome_rows, sort="area_km2", empty=Text("This world saved no biome map.")))
 
     climate_rows = []
     started = time.perf_counter()
@@ -820,17 +854,17 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                              minlength=len(KOPPEN_CLASSES))
         for value in np.flatnonzero(counts).tolist():
             code, name, _rgb = KOPPEN_CLASSES[value]
-            climate_rows.append({"code": code, "name": name, "area_km2": _round(counts[value], 0),
+            climate_rows.append({"code": code, "name": Text(name), "area_km2": _round(counts[value], 0),
                                  "land_share": _round(100.0 * counts[value] / world.land_km2, 2)})
     except (OSError, ValueError, KeyError) as exc:
-        notes.append(f"Köppen climates could not be read from this world: {exc}.")
+        notes.append(Text("Köppen climates could not be read from this world: {error}.", error=str(exc)))
     timing["koppen"] = round((time.perf_counter() - started) * 1000.0, 1)
-    tables.append(table("climates", "Climate zones (Köppen)", [
-        column("code", "Code"), column("name", "Climate"),
-        column("area_km2", "Area", "area-km2"), column("land_share", "Share of land", "percent"),
+    tables.append(table("climates", Text("Climate zones (Köppen)"), [
+        column("code", Text("Code")), column("name", Text("Climate")),
+        column("area_km2", Text("Area"), "area-km2"), column("land_share", Text("Share of land"), "percent"),
     ], climate_rows, sort="area_km2",
-        note="Classified from the saved seasonal temperature and rainfall, land only.",
-        empty="This world's saved climate is not complete enough to classify."))
+        note=Text("Classified from the saved seasonal temperature and rainfall, land only."),
+        empty=Text("This world's saved climate is not complete enough to classify.")))
 
     wind, wind_basis = _wind_speed(world)
     t_ann = world.fields.get("temp_annual")
@@ -840,14 +874,14 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
     elevation = world.fields["elevation"]
     swing = (t_hot - t_cold) if t_hot is not None and t_cold is not None else None
     measures = [
-        ("hottest", "Hottest year-round", t_ann, True, "temperature-c"),
-        ("hottest_season", "Hottest season", t_hot, True, "temperature-c"),
-        ("coldest", "Coldest year-round", t_ann, False, "temperature-c"),
-        ("coldest_season", "Coldest season", t_cold, False, "temperature-c"),
-        ("wettest", "Wettest", rain, True, "precipitation-mm-year"),
-        ("driest", "Driest", rain, False, "precipitation-mm-year"),
-        ("windiest", "Windiest", wind, True, "wind-ms"),
-        ("seasonal", "Greatest seasonal swing", swing, True, "temperature-delta-c"),
+        ("hottest", Text("Hottest year-round"), t_ann, True, "temperature-c"),
+        ("hottest_season", Text("Hottest season"), t_hot, True, "temperature-c"),
+        ("coldest", Text("Coldest year-round"), t_ann, False, "temperature-c"),
+        ("coldest_season", Text("Coldest season"), t_cold, False, "temperature-c"),
+        ("wettest", Text("Wettest"), rain, True, "precipitation-mm-year"),
+        ("driest", Text("Driest"), rain, False, "precipitation-mm-year"),
+        ("windiest", Text("Windiest"), wind, True, "wind-ms"),
+        ("seasonal", Text("Greatest seasonal swing"), swing, True, "temperature-delta-c"),
     ]
     records = []
     places: Dict[int, set] = {}
@@ -861,13 +895,13 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
             places.setdefault(cell, set()).add(label)
         row, col = divmod(cells[0], grid.w)
         lat, lon = grid.latlon(row, col)
-        where = world.realm_at(row, col) or "Unclaimed land"
+        where = world.realm_at(row, col) or Text("Unclaimed land")
         near, near_km = world.nearest_settlement(lat, lon)
         records.append({"record": label, "value": _round(field[row, col], 1), "value_kind": kind,
                         "where": where, "near": near, "near_km": _round(near_km, 0),
                         "biome": world.biome_at(row, col),
                         "elevation_m": _round(elevation[row, col], 0),
-                        **_place(lat, lon, f"{label}: {where}")})
+                        **_place(lat, lon, Text("{record}: {place}", record=label, place=where))})
     records.extend(_settlement_records(world))
 
     def at(field, row, col, digits=1):
@@ -878,49 +912,70 @@ def _climate_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         row, col = divmod(cell, grid.w)
         lat, lon = grid.latlon(row, col)
         realm = world.realm_at(row, col)
-        biome = world.biome_at(row, col) or "Land"
+        biome = world.biome_at(row, col) or Text("Land")
         # Named by its ground and its realm: most extremes are unclaimed, and
         # "Unclaimed land" alone told one place from another by nothing.
-        where = f"{biome} in {realm}" if realm else f"{biome}, unclaimed"
+        where = (Text("{biome} in {realm}", biome=biome, realm=realm) if realm
+                 else Text("{biome}, unclaimed", biome=biome))
         near, near_km = world.nearest_settlement(lat, lon)
         extreme_rows.append({"where": where, "realm": realm, "near": near,
                              "near_km": _round(near_km, 0),
-                             "why": ", ".join(sorted(why)),
+                             "why": Joined(sorted(why), ", "),
                              "annual_c": at(t_ann, row, col), "warmest_c": at(t_hot, row, col),
                              "coldest_c": at(t_cold, row, col), "rain_mm": at(rain, row, col, 0),
                              "wind_ms": at(wind, row, col), "biome": world.biome_at(row, col),
                              "elevation_m": _round(elevation[row, col], 0),
                              **_place(lat, lon, where)})
-    near_columns = [column("near", "Nearest settlement"),
-                    column("near_km", "Distance to it", "distance-km")]
-    tables.insert(0, table("climate_records", "Climate records", [
-        column("record", "Record"), column("value", "Value", "measure"),
-        column("where", "Where"), *near_columns, column("biome", "Biome"),
-        column("elevation_m", "Height", "length-m"),
-    ], records, note=(
-        "Read from every land cell outside the lakes. Year-round figures are annual means; a season is "
-        "a quarter of the year. Wind is " + (wind_basis or "not saved for this world") + "."),
-        empty="This world saved no climate."))
-    tables.insert(1, table("extreme_places", "Extreme places", [
-        column("where", "Place"), near_columns[0],
-        column("annual_c", "Year-round", "temperature-c"),
-        column("warmest_c", "Warmest season", "temperature-c"),
-        column("coldest_c", "Coldest season", "temperature-c"),
-        column("rain_mm", "Rain and snow", "precipitation-mm-year"),
-        column("wind_ms", "Wind", "wind-ms"),
-        column("elevation_m", "Height", "length-m"), column("why", "Among the"),
+    near_columns = [column("near", Text("Nearest settlement")),
+                    column("near_km", Text("Distance to it"), "distance-km")]
+    tables.insert(0, table("climate_records", Text("Climate records"), [
+        column("record", Text("Record")), column("value", Text("Value"), "measure"),
+        column("where", Text("Where")), *near_columns, column("biome", Text("Biome")),
+        column("elevation_m", Text("Height"), "length-m"),
+    ], records, note=_RECORDS_NOTES.get(wind_basis, _RECORDS_NOTES[""]),
+        empty=Text("This world saved no climate.")))
+    tables.insert(1, table("extreme_places", Text("Extreme places"), [
+        column("where", Text("Place")), near_columns[0],
+        column("annual_c", Text("Year-round"), "temperature-c"),
+        column("warmest_c", Text("Warmest season"), "temperature-c"),
+        column("coldest_c", Text("Coldest season"), "temperature-c"),
+        column("rain_mm", Text("Rain and snow"), "precipitation-mm-year"),
+        column("wind_ms", Text("Wind"), "wind-ms"),
+        column("elevation_m", Text("Height"), "length-m"), column("why", Text("Among the")),
     ], extreme_rows, sort="annual_c",
-        note=(f"The {EXTREME_ROWS} most extreme places for each record, at least "
-              f"{measure_token('distance-km', EXTREME_SPACING_KM)} apart. Sort any column to read the hottest, coldest, "
-              "wettest, driest or windiest first."),
-        empty="This world saved no climate."))
+        note=Text("The {count} most extreme places for each record, at least {spacing} apart. "
+                  "Sort any column to read the hottest, coldest, wettest, driest or windiest first.",
+                  count=EXTREME_ROWS, spacing=measure_token('distance-km', EXTREME_SPACING_KM)),
+        empty=Text("This world saved no climate.")))
     highlights = [
         {"label": row["record"], "value": row["value"], "kind": row["value_kind"],
          "name": row["where"], **{k: row[k] for k in ("lat", "lon", "focus") if k in row}}
         for row in records if row["record"] in ("Hottest year-round", "Coldest year-round", "Wettest", "Driest")
     ]
-    return {"key": "climate", "label": "Climate", "highlights": highlights,
+    return {"key": "climate", "label": Text("Climate"), "highlights": highlights,
             "tables": tables, "notes": notes}
+
+
+#: The climate records' note, by what the wind figures were read from
+#: (``_wind_speed``'s basis).
+_RECORDS_NOTES = {
+    "the four seasons' mean wind speeds averaged": Text(
+        "Read from every land cell outside the lakes. Year-round figures are annual means; a season is "
+        "a quarter of the year. Wind is the four seasons' mean wind speeds averaged."),
+    "the annual mean wind": Text(
+        "Read from every land cell outside the lakes. Year-round figures are annual means; a season is "
+        "a quarter of the year. Wind is the annual mean wind."),
+    "": Text(
+        "Read from every land cell outside the lakes. Year-round figures are annual means; a season is "
+        "a quarter of the year. Wind is not saved for this world."),
+}
+
+
+def _biome_word(value: Any) -> str:
+    """A saved biome's name, said in the reader's language where it is one."""
+    from .biomes import BIOME_NAMES
+    name = str(value or "")
+    return Text(name) if name in BIOME_NAMES else name
 
 
 def _settlement_records(world: _World) -> List[Dict[str, Any]]:
@@ -934,11 +989,11 @@ def _settlement_records(world: _World) -> List[Dict[str, Any]]:
     rows = [(place, raw.get(place["id"]) or {}) for place in listed(world.summary, world.names)]
     out = []
     for label, key, largest, kind in (
-            ("Hottest settlement", "temp_annual_c", True, "temperature-c"),
-            ("Coldest settlement", "temp_annual_c", False, "temperature-c"),
-            ("Wettest settlement", "precip_mm", True, "precipitation-mm-year"),
-            ("Driest settlement", "precip_mm", False, "precipitation-mm-year"),
-            ("Highest settlement", "elevation_m", True, "length-m")):
+            (Text("Hottest settlement"), "temp_annual_c", True, "temperature-c"),
+            (Text("Coldest settlement"), "temp_annual_c", False, "temperature-c"),
+            (Text("Wettest settlement"), "precip_mm", True, "precipitation-mm-year"),
+            (Text("Driest settlement"), "precip_mm", False, "precipitation-mm-year"),
+            (Text("Highest settlement"), "elevation_m", True, "length-m")):
         scored = [(float(data[key]), place, data) for place, data in rows
                   if isinstance(data.get(key), (int, float)) and math.isfinite(float(data[key]))]
         if not scored:
@@ -947,8 +1002,8 @@ def _settlement_records(world: _World) -> List[Dict[str, Any]]:
         row, col = place["row"], place["col"] % world.grid.w
         realm = world.realm_at(row, col) if 0 <= row < world.grid.h else ""
         out.append({"record": label, "value": _round(value, 1), "value_kind": kind,
-                    "where": realm or "Unclaimed land", "near": place["name"], "near_km": 0.0,
-                    "biome": str(data.get("biome") or ""),
+                    "where": realm or Text("Unclaimed land"), "near": place["name"], "near_km": 0.0,
+                    "biome": _biome_word(data.get("biome")),
                     "elevation_m": _round(data.get("elevation_m"), 0),
                     **_place(place["lat"], place["lon"], place["name"])})
     return out
@@ -959,8 +1014,10 @@ def _settlement_records(world: _World) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------
 
 def _listed(names: Sequence[str], limit: int = 6) -> str:
-    shown = ", ".join(names[:limit])
-    return shown + (f" and {len(names) - limit} more" if len(names) > limit else "")
+    shown = (Joined(names[:limit], ", ") if any(isinstance(name, (Text, Joined)) for name in names[:limit])
+             else ", ".join(names[:limit]))
+    return (Text("{names} and {count} more", names=shown, count=len(names) - limit)
+            if len(names) > limit else shown)
 
 
 def _owner(realm: Mapping[str, Any]) -> Optional[int]:
@@ -1022,7 +1079,7 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
         lore_id = str(lore_row.get("id") or f"realm_{value + 1}")
         nation = nations.get(value) or {}
         capital = nation.get("capital") or {}
-        name = str(nation.get("name") or world.realm_name(value))
+        name = str(nation["name"]) if nation.get("name") else world.realm_name(value)
         residents = realm_residents.get(lore_id)
         settled = members.get(lore_id)
         realms.append({
@@ -1067,11 +1124,11 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
         row, col = place["row"], place["col"] % grid.w
         settlement_rows.append({
             "name": place["name"],
-            "kind": "Capital" if capital else TIER_LABELS.get(place["tier"], "Settlement"),
+            "kind": Text("Capital") if capital else TIER_LABELS.get(place["tier"], Text("Settlement")),
             "rank": 0 if capital else place["tier"] + 1,
             "realm": world.realm_at(row, col) if 0 <= row < grid.h else "",
             "province": province_of.get(place["id"], ""),
-            "port": "Harbour" if data.get("port") else "",
+            "port": Text("Harbour") if data.get("port") else "",
             "elevation_m": _round(data.get("elevation_m"), 0),
             "annual_c": _round(data.get("temp_annual_c"), 1),
             "rain_mm": _round(data.get("precip_mm"), 0),
@@ -1107,69 +1164,69 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
 
     notes = []
     if has_reference:
-        notes.append("Residents are the model's reference population: an agrarian estimate of how many "
-                     "people the farmed ground could feed, spread over each realm and province. It is "
-                     "not a census, and it does not change with the story's years.")
+        notes.append(Text("Residents are the model's reference population: an agrarian estimate of how many "
+                          "people the farmed ground could feed, spread over each realm and province. It is "
+                          "not a census, and it does not change with the story's years."))
     else:
-        notes.append("This world was saved before residents were estimated: rebuild its peoples to see them.")
-    notes.append("Settlement populations are not modelled: settlements are ranked by role "
-                 "(capital, founding hearth, regional centre, town), not by size.")
+        notes.append(Text("This world was saved before residents were estimated: rebuild its peoples to see them."))
+    notes.append(Text("Settlement populations are not modelled: settlements are ranked by role "
+                      "(capital, founding hearth, regional centre, town), not by size."))
     total = _round(reference.get("reference_residents"), 0) if has_reference else None
     highlights = []
     if total:
-        highlights.append({"label": "Residents in all", "value": total, "kind": "residents",
-                           "name": "the reference estimate"})
+        highlights.append({"label": Text("Residents in all"), "value": total, "kind": "residents",
+                           "name": Text("the reference estimate")})
     if realms:
         largest = max(realms, key=lambda row: row["area_km2"] or 0)
-        highlights.append(_highlight("Largest realm", largest["area_km2"], "area-km2", largest))
+        highlights.append(_highlight(Text("Largest realm"), largest["area_km2"], "area-km2", largest))
         if has_reference:
             populous = max(realms, key=lambda row: row["residents"] or 0)
-            highlights.append(_highlight("Most residents", populous["residents"], "residents", populous))
+            highlights.append(_highlight(Text("Most residents"), populous["residents"], "residents", populous))
     if province_rows and has_reference:
         dense = max(province_rows, key=lambda row: row["density"] or 0)
         if dense["density"]:
-            highlights.append(_highlight("Densest province", dense["density"], "density-per-km2", dense))
-    residents_col = column("residents", "Residents (estimate)", "residents")
-    density_col = column("density", "Density", "density-per-km2")
+            highlights.append(_highlight(Text("Densest province"), dense["density"], "density-per-km2", dense))
+    residents_col = column("residents", Text("Residents (estimate)"), "residents")
+    density_col = column("density", Text("Density"), "density-per-km2")
     return {
-        "key": "peoples", "label": "Peoples", "highlights": highlights,
+        "key": "peoples", "label": Text("Peoples"), "highlights": highlights,
         "tables": [
-            table("realms", "Realms", [
-                column("name", "Realm"), column("capital", "Capital"),
-                column("area_km2", "Area", "area-km2"), column("share", "Share of land", "percent"),
+            table("realms", Text("Realms"), [
+                column("name", Text("Realm")), column("capital", Text("Capital")),
+                column("area_km2", Text("Area"), "area-km2"), column("share", Text("Share of land"), "percent"),
                 residents_col, density_col,
-                column("settlements", "Settlements", "count"),
-                column("culture", "Culture"),
-            ], realms, sort="area_km2", empty="This world has no realms."),
-            table("provinces", "Provinces", [
-                column("name", "Province"), column("realm", "Realm"), column("seat", "Seat"),
-                column("area_km2", "Area", "area-km2"), residents_col, density_col,
-                column("settlements", "Settlements", "count"),
-            ], province_rows, sort="area_km2", empty="This world's realms are not divided into provinces."),
-            table("settlements", "Settlements", [
-                column("name", "Settlement"), column("kind", "Role"),
-                column("realm", "Realm"), column("province", "Province"), column("port", "Harbour"),
-                column("elevation_m", "Height", "length-m"),
-                column("annual_c", "Year-round", "temperature-c"),
-                column("rain_mm", "Rain and snow", "precipitation-mm-year"),
-                column("coast_km", "From the coast", "distance-km"),
+                column("settlements", Text("Settlements"), "count"),
+                column("culture", Text("Culture")),
+            ], realms, sort="area_km2", empty=Text("This world has no realms.")),
+            table("provinces", Text("Provinces"), [
+                column("name", Text("Province")), column("realm", Text("Realm")), column("seat", Text("Seat")),
+                column("area_km2", Text("Area"), "area-km2"), residents_col, density_col,
+                column("settlements", Text("Settlements"), "count"),
+            ], province_rows, sort="area_km2", empty=Text("This world's realms are not divided into provinces.")),
+            table("settlements", Text("Settlements"), [
+                column("name", Text("Settlement")), column("kind", Text("Role")),
+                column("realm", Text("Realm")), column("province", Text("Province")), column("port", Text("Harbour")),
+                column("elevation_m", Text("Height"), "length-m"),
+                column("annual_c", Text("Year-round"), "temperature-c"),
+                column("rain_mm", Text("Rain and snow"), "precipitation-mm-year"),
+                column("coast_km", Text("From the coast"), "distance-km"),
             ], settlement_rows, sort="rank", descending=False,
-                note=("Listed by role, capitals first. Settlement populations are not modelled. "
-                      "From the coast is to the sea's edge on the world map's cells: 0 means the "
-                      "sea touches the town's cell."),
-                empty="This world has no settlements."),
-            table("cultures", "Cultures", [
-                column("name", "Culture"), column("way", "Way of life"),
-                column("realms", "Realms", "count"), column("realm_names", "Realms held"),
-                column("area_km2", "Ground held", "area-km2"), residents_col,
-            ], culture_rows, sort="area_km2", empty="This world's lore names no cultures."),
-            table("faiths", "Faiths", [
-                column("name", "Faith"), column("status", "Status"),
-                column("realms", "Realms", "count"), column("realm_names", "Followed in"),
-                column("area_km2", "Ground", "area-km2"), residents_col,
-                column("sacred_site", "Sacred site"),
+                note=Text("Listed by role, capitals first. Settlement populations are not modelled. "
+                          "From the coast is to the sea's edge on the world map's cells: 0 means the "
+                          "sea touches the town's cell."),
+                empty=Text("This world has no settlements.")),
+            table("cultures", Text("Cultures"), [
+                column("name", Text("Culture")), column("way", Text("Way of life")),
+                column("realms", Text("Realms"), "count"), column("realm_names", Text("Realms held")),
+                column("area_km2", Text("Ground held"), "area-km2"), residents_col,
+            ], culture_rows, sort="area_km2", empty=Text("This world's lore names no cultures.")),
+            table("faiths", Text("Faiths"), [
+                column("name", Text("Faith")), column("status", Text("Status")),
+                column("realms", Text("Realms"), "count"), column("realm_names", Text("Followed in")),
+                column("area_km2", Text("Ground"), "area-km2"), residents_col,
+                column("sacred_site", Text("Sacred site")),
             ], faith_rows, sort="area_km2", note=faith_note,
-                empty="This world's lore holds no faiths."),
+                empty=Text("This world's lore holds no faiths.")),
         ],
         "notes": notes,
     }
@@ -1197,26 +1254,26 @@ def _faith_rows(world: _World, lore_realms: Mapping[int, Mapping[str, Any]],
         if not isinstance(record, Mapping):
             continue
         values = _faith_realms(record, by_name, by_id)
-        name = str(record.get("name") or "Unnamed faith")
+        name = str(record["name"]) if record.get("name") else Text("Unnamed faith")
         asked = re.match(r"^Faith question for (.+)$", name)
         written = not asked and record.get("canon_status") != "generated_suggestion"
         questions += 0 if written else 1
         ids = [str((lore_realms.get(value) or {}).get("id") or f"realm_{value + 1}") for value in values]
         residents = sum(float(realm_residents.get(key) or 0.0) for key in ids)
         rows.append({
-            "name": f"{asked.group(1)}: not yet written" if asked else name,
-            "status": "Written" if written else "Question for the author",
+            "name": Text("{realm}: not yet written", realm=asked.group(1)) if asked else name,
+            "status": Text("Written") if written else Text("Question for the author"),
             "realms": len(values),
             "realm_names": _listed([world.realm_name(value) for value in values]),
             "area_km2": _round(sum(realm_area.get(value, 0.0) for value in values), 0),
             "residents": _round(residents, 0) if has_reference and values else None,
             "sacred_site": str(record.get("sacred_site") or record.get("centre") or ""),
         })
-    note = ("A faith's ground is the realms that follow it, whole: how a faith spreads, converts or "
-            "splits is not modelled, and believers are not counted apart from the residents of those realms.")
+    note = Text("A faith's ground is the realms that follow it, whole: how a faith spreads, converts or "
+                "splits is not modelled, and believers are not counted apart from the residents of those realms.")
     if questions:
-        note += (" A generated world does not invent religions: it asks, for its leading realms, "
-                 "whether they keep a public faith, and leaves the answer to the author.")
+        note = Joined([note, Text("A generated world does not invent religions: it asks, for its leading "
+                                  "realms, whether they keep a public faith, and leaves the answer to the author.")])
     return rows, note
 
 
@@ -1240,8 +1297,9 @@ def _economy_section(world: _World) -> Dict[str, Any]:
         name = str(market.get("name") or market.get("id") or "")
         market_rows.append({
             "name": name, "realm": realm_names.get(str(market.get("realm_id")), ""),
-            "tier": str(market.get("tier") or "market").capitalize(),
-            "port": "Harbour" if market.get("port") else "",
+            "tier": MARKET_TIERS.get(str(market.get("tier") or "market"),
+                                     str(market.get("tier") or "market").capitalize()),
+            "port": Text("Harbour") if market.get("port") else "",
             "towns": len(market.get("towns") or []),
             "goods": len(supply),
             "famous_for": str(market.get("famous_for") or ""),
@@ -1269,7 +1327,8 @@ def _economy_section(world: _World) -> Dict[str, Any]:
             "name": entry["label"], "markets": entry["markets"],
             "supply": _round(entry["supply"], 0),
             "best": best_name, "dear": entry["dear"],
-            **(_place(best.get("lat"), best.get("lon"), f"{entry['label']}: {best_name}") if best else {}),
+            **(_place(best.get("lat"), best.get("lon"), Text("{good}: {market}", good=entry['label'], market=best_name))
+               if best else {}),
         })
 
     places = {place["id"]: place for place in listed(world.summary, world.names)}
@@ -1282,7 +1341,7 @@ def _economy_section(world: _World) -> Dict[str, Any]:
         name = str(route.get("name") or route.get("id") or "")
         route_rows.append({
             "name": name,
-            "kind": {"road": "Road", "sea_lane": "Sea lane", "railway": "Railway"}.get(
+            "kind": ROUTE_KINDS.get(
                 str(route.get("kind")), str(route.get("kind") or "").replace("_", " ").capitalize()),
             "origin": str(route.get("origin") or ""), "destination": str(route.get("destination") or ""),
             "length_km": _round(route.get("length_km"), 0),
@@ -1310,55 +1369,55 @@ def _economy_section(world: _World) -> Dict[str, Any]:
             **_place(seat.get("lat"), seat.get("lon"), name),
         })
 
-    notes = ["Supply is the model's relative index of what the ground around a market yields "
-             "(0 to 9 per good), not a tonnage. Demand, production volumes, wealth and prices in coin "
-             "are not modelled; a price is only a word (cheap, fair, dear, rare) from how far the "
-             "nearest maker is."]
+    notes = [Text("Supply is the model's relative index of what the ground around a market yields "
+                  "(0 to 9 per good), not a tonnage. Demand, production volumes, wealth and prices in coin "
+                  "are not modelled; a price is only a word (cheap, fair, dear, rare) from how far the "
+                  "nearest maker is.")]
     if not markets:
-        notes = ["This world's lore has no markets yet: rebuild its peoples to reckon them."]
+        notes = [Text("This world's lore has no markets yet: rebuild its peoples to reckon them.")]
     highlights = []
     if markets:
-        highlights.append({"label": "Markets", "value": len(markets), "kind": "count", "name": ""})
+        highlights.append({"label": Text("Markets"), "value": len(markets), "kind": "count", "name": ""})
     if good_rows:
-        highlights.append({"label": "Goods traded", "value": len(good_rows), "kind": "count", "name": ""})
+        highlights.append({"label": Text("Goods traded"), "value": len(good_rows), "kind": "count", "name": ""})
     if route_rows:
-        highlights.append({"label": "Trade routes", "value": len(route_rows), "kind": "count", "name": ""})
+        highlights.append({"label": Text("Trade routes"), "value": len(route_rows), "kind": "count", "name": ""})
         longest = max(route_rows, key=lambda row: row["length_km"] or 0)
         if longest["length_km"]:
-            highlights.append(_highlight("Longest route", longest["length_km"], "distance-km", longest))
+            highlights.append(_highlight(Text("Longest route"), longest["length_km"], "distance-km", longest))
     return {
-        "key": "economy", "label": "Economy", "highlights": highlights,
+        "key": "economy", "label": Text("Economy"), "highlights": highlights,
         "tables": [
-            table("markets", "Markets", [
-                column("name", "Market"), column("realm", "Realm"), column("tier", "Kind"),
-                column("port", "Harbour"), column("towns", "Towns served", "count"),
-                column("goods", "Goods offered", "count"), column("famous_for", "Famous for"),
-            ], market_rows, sort="goods", empty="This world's lore has no markets."),
-            table("goods", "Goods", [
-                column("name", "Good"), column("markets", "Markets offering", "count"),
-                column("supply", "Total supply index", "number"),
-                column("best", "Best supplied at"),
-                column("dear", "Markets where dear", "count"),
+            table("markets", Text("Markets"), [
+                column("name", Text("Market")), column("realm", Text("Realm")), column("tier", Text("Kind")),
+                column("port", Text("Harbour")), column("towns", Text("Towns served"), "count"),
+                column("goods", Text("Goods offered"), "count"), column("famous_for", Text("Famous for")),
+            ], market_rows, sort="goods", empty=Text("This world's lore has no markets.")),
+            table("goods", Text("Goods"), [
+                column("name", Text("Good")), column("markets", Text("Markets offering"), "count"),
+                column("supply", Text("Total supply index"), "number"),
+                column("best", Text("Best supplied at")),
+                column("dear", Text("Markets where dear"), "count"),
             ], good_rows, sort="supply",
-                note="Total supply adds each market's index for the good; markets where dear counts "
-                     "the markets that must fetch it from far away.",
-                empty="No goods are offered at any market."),
-            table("realm_trade", "What realms trade", [
-                column("name", "Realm"), column("export_count", "Exports", "count"),
-                column("exports", "Sells to others"), column("import_count", "Imports", "count"),
-                column("imports", "Must buy"),
+                note=Text("Total supply adds each market's index for the good; markets where dear counts "
+                          "the markets that must fetch it from far away."),
+                empty=Text("No goods are offered at any market.")),
+            table("realm_trade", Text("What realms trade"), [
+                column("name", Text("Realm")), column("export_count", Text("Exports"), "count"),
+                column("exports", Text("Sells to others")), column("import_count", Text("Imports"), "count"),
+                column("imports", Text("Must buy")),
             ], trade_rows, sort="export_count",
-                note="Exports are goods a realm's own ground makes that are dear elsewhere; imports "
-                     "are what its markets fetch from other realms' makers.",
-                empty="No realm has a market."),
-            table("routes", "Trade routes", [
-                column("name", "Route"), column("kind", "Kind"),
-                column("origin", "From"), column("destination", "To"),
-                column("length_km", "Length", "distance-km"),
+                note=Text("Exports are goods a realm's own ground makes that are dear elsewhere; imports "
+                          "are what its markets fetch from other realms' makers."),
+                empty=Text("No realm has a market.")),
+            table("routes", Text("Trade routes"), [
+                column("name", Text("Route")), column("kind", Text("Kind")),
+                column("origin", Text("From")), column("destination", Text("To")),
+                column("length_km", Text("Length"), "distance-km"),
             ], route_rows, sort="length_km",
-                note="The mapped roads, sea lanes and railways between named places. Traffic, cargo "
-                     "and hazards are not measured.",
-                empty="This world has no mapped trade routes."),
+                note=Text("The mapped roads, sea lanes and railways between named places. Traffic, cargo "
+                          "and hazards are not measured."),
+                empty=Text("This world has no mapped trade routes.")),
         ],
         "notes": notes,
     }
@@ -1422,7 +1481,7 @@ def world_facts(world_dir: str) -> Dict[str, Any]:
     file they are read from changes."""
     world_dir = os.path.abspath(world_dir)
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-        raise FileNotFoundError("This world has no saved cell data")
+        raise FileNotFoundError(Text("This world has no saved cell data"))
     key = (world_dir,) + tuple(_stamp(os.path.join(world_dir, name)) for name in SOURCES)
     with _CACHE_LOCK:
         cached = _CACHE.get(key)

@@ -503,6 +503,7 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
 
     from world.cell_data import WorldChangedError
     from world.cell_inspector import inspect_world_cell
+    from world.ui_text import sidecars
 
     try:
         latitude = float(query_value(query, "lat", ""))
@@ -528,7 +529,9 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
                 time.sleep(delay)
                 paused += delay
                 delay = min(delay * 2, 0.5)
-        return JsonResponse(cell)
+        # Its names, details and sentences carry their messages, so the
+        # inspector and the Sculptor say them in the reader's language.
+        return JsonResponse(sidecars(cell))
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except FileNotFoundError as exc:
@@ -544,14 +547,17 @@ def get_meaning(_world_id: str, world_dir: str, _query: Query,
     decompress a dozen saved fields (about 100 ms, then cached until the
     archive changes). The panel asks for them after it has drawn.
     """
+    from world.ui_text import sidecars
     from world.world_meaning import world_meaning
 
     try:
-        return JsonResponse(world_meaning(world_dir))
+        # Its sentences carry their messages, so the card says them in the
+        # reader's language (world/ui_text.py).
+        return JsonResponse(sidecars(world_meaning(world_dir)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 @document_snapshot_read
@@ -564,14 +570,18 @@ def get_world_facts(_world_id: str, world_dir: str, _query: Query,
     residents, markets and trade -- read from the saved world, about a second
     on a 1440 x 720 world, then cached until any file it reads changes.
     """
+    from world.ui_text import sidecars
     from world.world_facts import world_facts
 
     try:
-        return JsonResponse(world_facts(world_dir))
+        # Headings, labels, notes and the words in its rows carry their
+        # messages, so the panel says them in the reader's language
+        # (world/ui_text.py).
+        return JsonResponse(sidecars(world_facts(world_dir)))
     except FileNotFoundError as exc:
-        return JsonResponse({"error": str(exc)}, 404)
+        return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:
-        return JsonResponse({"error": str(exc)}, 400)
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_edits(world_id: str, world_dir: str, _query: Query,

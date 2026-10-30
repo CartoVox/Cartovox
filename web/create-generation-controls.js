@@ -577,7 +577,8 @@
         (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
           const row = choices?.[memory.dataset?.makeMemory];
           if (!row) return;
-          const peak = String(row.memory || '').replace(/^about\s+/, '');
+          // "about 1.2 GiB" in any interface language: the figure alone.
+          const peak = String(row.memory || '').replace(/^\D+(?=\d)/, '');
           memory.textContent = peak ? `${peak} memory` : '';
           memory.classList?.toggle('is-warning', row.fits === false);
         });
@@ -585,7 +586,8 @@
 
       /* "15 sec–45 sec" reads as "15–45 sec": one unit said once. */
       function shortRange(text) {
-        const match = /^(\d+(?:\.\d+)?) ([a-z]+)\s*–\s*(\d+(?:\.\d+)?) ([a-z]+)$/i
+        // The unit is the reader's language's ("Sek.", "godz.").
+        const match = /^(\d+(?:\.\d+)?) ([^\s\d–]+)\s*–\s*(\d+(?:\.\d+)?) ([^\s\d–]+)$/i
           .exec(String(text).trim());
         return match && match[2] === match[4]
           ? `${match[1]}–${match[3]} ${match[2]}` : String(text);
@@ -623,7 +625,7 @@
         // quotes them, beside it and in the action bar.
         const time = state.createPreflight?.time?.range_text || '';
         const memory = String(state.createPreflight?.memory?.estimate_text || '')
-          .replace(/^about\s+/, '');
+          .replace(/^\D+(?=\d)/, '');
         const takes = node('create-build-time');
         if (takes) {
           takes.textContent = [state.createPreflight?.shape?.morphology, time].filter(Boolean).join(' · ') || 'Working out the time…';

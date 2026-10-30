@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .config import PlanetConfig, apply_dict_overrides
 from .presets import PRESETS, get_preset_config
 from .names import FAMILY_ORDER, LEGACY_FAMILY_ORDER
-from .ui_text import Text, message as ui_message
+from .ui_text import Joined, Text, message as ui_message
 
 
 #: 3: the graded controls gained their neutral middle ("auto": as the land
@@ -495,7 +495,7 @@ THESIS_CUES = (
     # --- the silhouette ---------------------------------------------------
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
      r"shattered isles|island realms?|sea of islands)\b",
-     "topology.archetype", "archipelago", "a shattered archipelago"),
+     "topology.archetype", "archipelago", Text("a shattered archipelago")),
     # A plain "sea" is an inner one only where the words put it inside the
     # land: "a central sea", "a sea at its heart", "a sea in the middle";
     # "the sea in the middle of the world" is the ocean, and stays unread.
@@ -505,13 +505,13 @@ THESIS_CUES = (
      r"great gulf|middle sea|"
      r"ringed sea|land-?locked sea|central sea|a sea (?:at|in) (?:its|the) "
      r"(?:heart|centre|center|core|middle|midst))\b",
-     "topology.archetype", "inland_sea", "an inner sea"),
+     "topology.archetype", "inland_sea", Text("an inner sea")),
     (r"\b(supercontinent|one great continent|single continent|pangaea|"
      r"one landmass|a single landmass|world-?continent|one vast continent)\b",
-     "topology.archetype", "pangaea", "one great continent"),
+     "topology.archetype", "pangaea", Text("one great continent")),
     (r"\b(twin continents?|two continents|two great continents|two worlds|"
      r"paired continents|facing continents|two hemispheres)\b",
-     "topology.archetype", "twin_hemispheres", "twin continents"),
+     "topology.archetype", "twin_hemispheres", Text("twin continents")),
     # An old world and a new one: a wide, islandless ocean between two
     # zones of continents, whatever the silhouette.
     (r"\b(old worlds? and (?:the |a )?new worlds?|the new world|"
@@ -519,42 +519,42 @@ THESIS_CUES = (
      r"continents? (?:no one|nobody) has (?:found|reached|crossed to)|"
      r"across an? (?:vast|wide|great|endless|uncrossed|uncrossable|trackless) oceans?|"
      r"beyond the (?:great|endless|western|eastern|outer|trackless) ocean)\b",
-     "topology.ocean_divide", "wide", "two worlds across a wide ocean"),
+     "topology.ocean_divide", "wide", Text("two worlds across a wide ocean")),
     # --- how much of the world is land -----------------------------------
     (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
      r"little land|scattered land|endless ocean|sea-?covered)\b",
-     "topology.land_fraction", "low", "an oceanic world, little land"),
+     "topology.land_fraction", "low", Text("an oceanic world, little land")),
     (r"\b(land-?rich|vast continents|continent-?heavy|endless land|"
      r"land without end|mostly land|great landmasses)\b",
-     "topology.land_fraction", "high", "a land-rich world"),
+     "topology.land_fraction", "high", Text("a land-rich world")),
     # No ocean: a Delta V1 tester's previews always had one, whatever the
     # brief said. Inland seas keep rain; with no water at all, the only
     # water is ice and its meltwater.
     (r"\b(no (?:open )?oceans?|without (?:any )?oceans?|no world ocean|"
      r"an? (?:ocean-?less|waterless) (?:world|planet)|no water at all)\b",
-     "topology.land_fraction", "dry", "no oceans: a dry world"),
+     "topology.land_fraction", "dry", Text("no oceans: a dry world")),
     (r"\b(inland seas? only|only inland seas?|landlocked seas?|"
      r"lakes instead of (?:an )?oceans?|seas? but no oceans?)\b",
-     "topology.land_fraction", "inland", "inland seas instead of an ocean"),
+     "topology.land_fraction", "inland", Text("inland seas instead of an ocean")),
     # --- forests -----------------------------------------------------------
     (r"\b(heavily (?:forested|wooded)|densely (?:forested|wooded)|"
      r"(?:a )?forest(?:ed)? (?:world|planet|continent)|world of forests?|"
      r"endless (?:forests?|woods)|great forests?|vast forests?|"
      r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?)\b",
-     "climate.forests", "abundant", "a heavily forested world"),
+     "climate.forests", "abundant", Text("a heavily forested world")),
     (r"\b(few forests|little forest|hardly any (?:forests?|trees)|"
      r"open (?:grass)?lands? everywhere|a (?:grassland|steppe) (?:world|planet)|"
      r"(?:a )?treeless (?:world|planet|land))\b",
-     "climate.forests", "open", "open country with few forests"),
+     "climate.forests", "open", Text("open country with few forests")),
     # --- climate ----------------------------------------------------------
     (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|boreal|"
      r"glacial waste(?:land)?s?|frostbitten waste(?:land)?s?|"
      r"sub-?arctic|frost-?bound|iron winters?|snowbound|polar world|"
      r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?)\b",
-     "climate.temperature", "cold", "a cold world"),
+     "climate.temperature", "cold", Text("a cold world")),
     (r"\b(warm|hot|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
      r"baking|torrid)\b",
-     "climate.temperature", "warm", "a warm world"),
+     "climate.temperature", "warm", Text("a warm world")),
     # The default value had no phrase, so the most ordinary way to describe a
     # climate — "one temperate world" — read as nothing at all. A cue that
     # lands on a control already holding that value reports "set", which
@@ -563,66 +563,66 @@ THESIS_CUES = (
     # planet is a temperate world.
     (r"\b(temperate|mild climate|moderate climate|neither hot nor cold|"
      r"earth-?like climate|seasons like our own)\b",
-     "climate.temperature", AUTO, "the planet's own temperatures"),
+     "climate.temperature", AUTO, Text("the planet's own temperatures")),
     (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush|verdant|"
      r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
-     "climate.wetness", "lush", "lush, wet lands"),
+     "climate.wetness", "lush", Text("lush, wet lands")),
     (r"\b(deserts?|arid|droughts?|dry ?lands?|drylands?|parched|dust ?bowls?|"
      r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
      r"scrub|sun-?baked)\b",
-     "climate.wetness", "arid", "arid lands"),
+     "climate.wetness", "arid", Text("arid lands")),
     (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|"
      r"killing frosts?|violent seasons?|seasons? that kill|"
      r"summers? that never sets?|savage seasons?)\b",
-     "climate.seasonality", "extreme", "extreme seasons"),
+     "climate.seasonality", "extreme", Text("extreme seasons")),
     (r"\b(gentle seasons?|even seasons?|seasonless|little seasonal|"
      r"mild seasons?|one long season|endless spring)\b",
-     "climate.seasonality", "gentle", "gentle seasons"),
+     "climate.seasonality", "gentle", Text("gentle seasons")),
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
      r"calderas?|eruptions?|fresh crust|raw ranges?|still rising)\b",
-     "geology.age", "young", "young, violent geology"),
+     "geology.age", "young", Text("young, violent geology")),
     (rf"\b(ancient(?!\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b)|worn down|eroded|"
      r"old mountains|weathered|"
      r"ground down|time-?worn|stumps? of mountains|old bones of)\b",
-     "geology.age", "old", "old, eroded geology"),
+     "geology.age", "old", Text("old, eroded geology")),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
      r"soaring peaks?|roof of the world|immense mountains?)\b",
-     "geology.mountains", "towering", "towering mountains"),
+     "geology.mountains", "towering", Text("towering mountains")),
     (r"\b(low hills?|rolling hills?|gentle uplands?|no mountains|"
      r"hills? rather than mountains|worn hills?|subtle relief)\b",
-     "geology.mountains", "subtle", "old, subtle relief"),
+     "geology.mountains", "subtle", Text("old, subtle relief")),
     (r"\b(completely flat|totally flat|entirely flat|perfectly flat|flat everywhere|"
      r"flat (?:world|planet|terrain|continents?)|no relief|without (?:any )?relief|"
      r"blank terrain)\b",
-     "geology.mountains", "flat", "flat land to sculpt yourself"),
+     "geology.mountains", "flat", Text("flat land to sculpt yourself")),
     (r"\b(fjords?|fjorded|sea ?lochs?|glacial inlets?)\b",
-     "geology.coasts", "fjorded", "fjorded coasts"),
+     "geology.coasts", "fjorded", Text("fjorded coasts")),
     (r"\b(drowned coasts?|sunken coasts?|flooded coasts?|drowned valleys?|"
      r"rias?|drowned river mouths?|drowned shores?)\b",
-     "geology.coasts", "drowned", "drowned coasts"),
+     "geology.coasts", "drowned", Text("drowned coasts")),
     (r"\b(broken coasts?|ragged coasts?|shattered coasts?|torn coasts?|"
      r"a coast of a thousand|bitten coasts?|jagged shores?)\b",
-     "geology.coasts", "broken", "broken coasts"),
+     "geology.coasts", "broken", Text("broken coasts")),
     (r"\b(smooth coasts?|long beaches|unbroken shores?|straight coasts?|"
      r"sweeping shores?|shelving sands?)\b",
-     "geology.coasts", "smooth", "broad, smooth coasts"),
+     "geology.coasts", "smooth", Text("broad, smooth coasts")),
     # --- water ------------------------------------------------------------
     (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|"
      r"a few rivers|one great river|the great river|river valleys? civilis)\b",
-     "hydrology.great_rivers", "few", "a few dominant rivers"),
+     "hydrology.great_rivers", "few", Text("a few dominant rivers")),
     (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|"
      r"veined with rivers|a thousand streams|river networks?|"
      r"streams? everywhere|well-?watered)\b",
-     "hydrology.great_rivers", "many", "many river systems"),
+     "hydrology.great_rivers", "many", Text("many river systems")),
     # --- people -----------------------------------------------------------
     (r"\b(seafar\w*|maritime|naval|sailors?|fleets?|trade winds|"
      r"harbou?r cities|ports?|shipping|sea ?lanes?|sea ?roads?|"
      r"island traders?|whalers?|sea ?powers?)\b",
-     "civilisation.maritime", "dominant", "a sea-dominant civilisation"),
+     "civilisation.maritime", "dominant", Text("a sea-dominant civilisation")),
     (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords|"
      r"interior peoples?|no ships|inland empires?|river traffic only)\b",
-     "civilisation.maritime", "inland", "an inland civilisation"),
+     "civilisation.maritime", "inland", Text("an inland civilisation")),
     # What that ocean means to the peoples on either side of it.
     (r"\b(out of contact|no contact|never (?:met|been in contact)|uncontacted|"
      r"unaware of (?:each other|one another|the other)|"
@@ -630,19 +630,19 @@ THESIS_CUES = (
      r"an? (?:undiscovered|unknown|uncharted|unfound|lost|hidden) continents?|"
      r"undiscovered (?:lands?|peoples?|shores?)|first contact|"
      r"cut off from (?:each other|one another|the rest)|isolated peoples?)\b",
-     "civilisation.overseas_contact", "out_of_contact", "peoples out of contact across the ocean"),
+     "civilisation.overseas_contact", "out_of_contact", Text("peoples out of contact across the ocean")),
     (r"\b(only (?:by )?rumou?rs? of|known only (?:by|through) rumou?r|"
      r"rare (?:ocean )?voyages?|half-?legendary (?:lands?|shores?|peoples?)|"
      r"distant cousins across|far-?off peoples?)\b",
-     "civilisation.overseas_contact", "distant", "distant peoples known by rumour"),
+     "civilisation.overseas_contact", "distant", Text("distant peoples known by rumour")),
     (r"\b(empires?|crowded|dense (cities|heartland|old world|river)|"
      r"old kingdoms|ancient cities|teeming|packed with cities|"
      r"city-?states?|old and settled|long-?settled|one empire|"
      r"universal empire|imperial peace|the empire holds)\b",
-     "civilisation.density", "dense", "a dense old world"),
+     "civilisation.density", "dense", Text("a dense old world")),
     (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled|"
      r"thinly peopled|empty lands?|scattered holdfasts?|the edge of the map)\b",
-     "civilisation.density", "sparse", "sparse frontiers"),
+     "civilisation.density", "sparse", Text("sparse frontiers")),
     # A world with nobody in it. Testers who only want the physical planet
     # turned off roads, realms and sea lanes one by one and still waited on
     # the rest of the civilisation stages.
@@ -654,54 +654,54 @@ THESIS_CUES = (
      r"(?:a world|a planet) without (?:people|peoples|civili[sz]ation)|"
      r"before (?:the first )?(?:people|humans|mankind)|"
      r"(?:just|only) the (?:physical )?(?:planet|world|geography))\b",
-     "civilisation.density", "none", "no peoples: only the physical world"),
+     "civilisation.density", "none", Text("no peoples: only the physical world")),
     # An author with a world of their own already: names and territories,
     # but none of CartoVox's invented histories, faiths or governments.
     (r"\b((?:i|we) (?:already )?(?:have|bring|wrote|write) (?:my|our) own "
      r"(?:lore|history|histories|names and lore|lore and names)|"
      r"(?:my|our) own lore|no (?:generated|invented) (?:lore|history)|"
      r"(?:don't|do not) (?:generate|invent|write) (?:any )?(?:lore|history))\b",
-     "civilisation.lore", "none", "no generated lore: you bring your own"),
+     "civilisation.lore", "none", Text("no generated lore: you bring your own")),
     # --- magic ------------------------------------------------------------
     (r"\b(no magic|magic is gone|without magic|mundane world|"
      r"magic is dead|the age of magic ended|nothing supernatural)\b",
-     "magic.prevalence", "absent", "no magic"),
+     "magic.prevalence", "absent", Text("no magic")),
     (r"\b(magic is (whispered|half-?remembered|rumou?red)|"
      r"whispered magic|rumou?rs of magic|magic is barely)\b",
-     "magic.prevalence", "whispered", "whispered, half-believed magic"),
+     "magic.prevalence", "whispered", Text("whispered, half-believed magic")),
     (r"\b(magic is (rare|scarce|costly)|rare magic|forbidden magic|"
      r"rare and costly|hedge magic|magic is dangerous and rare)\b",
-     "magic.prevalence", "rare", "rare, costly magic"),
+     "magic.prevalence", "rare", Text("rare, costly magic")),
     (r"\b(magic is regional|magic pools|places of power|magic belongs to|"
      r"only in certain lands|regional power)\b",
-     "magic.prevalence", "regional", "magic held in particular regions"),
+     "magic.prevalence", "regional", Text("magic held in particular regions")),
     (r"\b(magic (is )?everywhere|saturated with magic|world-?defining magic|"
      r"sorcery rules|magic is (cheap|common)|the world runs on magic|"
      r"magic shaped the world)\b",
-     "magic.prevalence", "world_defining", "world-defining magic"),
+     "magic.prevalence", "world_defining", Text("world-defining magic")),
     # --- the shape of the story -------------------------------------------
     # `story_frame` used to be seven options the pipeline never read. It now
     # moves the settlement layer (see STORY_FRAME_OVERRIDES), so a thesis may
     # name it.
     (r"\b(rival (fleets?|navies|shores?|ports?)|naval rivalry|"
      r"contest(ed)? (sea|straits?)|sea ?power rivalry|thalassocrac\w*)\b",
-     "story_frame", "maritime_rivalry", "a maritime rivalry"),
+     "story_frame", "maritime_rivalry", Text("a maritime rivalry")),
     (r"\b(frontier|the edge of settlement|beyond the last|marches?|"
      r"borderlands?|homestead\w*|colonists?)\b",
-     "story_frame", "frontier", "a dangerous frontier"),
+     "story_frame", "frontier", Text("a dangerous frontier")),
     (r"\b(migration|diaspora|exile|exodus|wandering peoples?|refugees?|"
      r"the long march|driven from)\b",
-     "story_frame", "migration", "a migration and diaspora"),
+     "story_frame", "migration", Text("a migration and diaspora")),
     (r"\b(crossroads?|trade routes?|caravanserai|entrep[oô]t|"
      r"trading cities|the roads meet|silk road)\b",
-     "story_frame", "trade_crossroads", "a trade crossroads"),
+     "story_frame", "trade_crossroads", Text("a trade crossroads")),
     (r"\b(fallen empire|after the fall|collapsed empire|ruins? of (an|the) "
      r"empire|imperial collapse|the empire fell|successor kingdoms?|"
      r"petty kingdoms?|a hundred banners|fractured realms?)\b",
-     "story_frame", "imperial_collapse", "an imperial collapse"),
+     "story_frame", "imperial_collapse", Text("an imperial collapse")),
     (r"\b(explorers?|uncharted|unmapped|first (contact|landfall)|"
      r"age of (sail|discovery)|voyages? of discovery|terra incognita)\b",
-     "story_frame", "exploration", "an age of exploration"),
+     "story_frame", "exploration", Text("an age of exploration")),
 )
 
 #: A thesis that names a *planet* should reach the planet, not a dozen
@@ -714,38 +714,38 @@ THESIS_PLANET_CUES = (
     (r"\b(great moon|huge moon|enormous moon|vast tides?|macrotidal|"
      r"tide ?tables?|tidal flats?|tidal races?|the tide crosses|"
      r"moon drags)\b",
-     "macrotidal", "a great moon and macrotidal coasts"),
+     "macrotidal", Text("a great moon and macrotidal coasts")),
     (r"\b(turns once a month|month-?long days?|the long day|slow rotator|"
      r"day that never ends|terminator|sun barely moves|slow-?turning world)\b",
-     "slow_rotator", "a slow rotator with a month-long day"),
+     "slow_rotator", Text("a slow rotator with a month-long day")),
     # "Lying on its side" is Uranus's 98 degrees now that a tilt reaches
     # past 90, so it is read as a number (tilt_reading), not this planet.
     (r"\b(tilted world|extreme obliquity|axial tilt|"
      r"poles bake|summer that never sets|inverted seasons)\b",
-     "high_obliquity", "a tilted world with inverted seasons"),
+     "high_obliquity", Text("a tilted world with inverted seasons")),
     (r"\b(eccentric orbit|elliptical orbit|long killing winter|"
      r"short summer and a long winter|the long winter|far from its sun "
      r"for half)\b",
-     "eccentric", "an eccentric orbit: a short summer, a long winter"),
+     "eccentric", Text("an eccentric orbit: a short summer, a long winter")),
     (r"\b(greenhouse|hothouse|no ice at all|ice-?free world|"
      r"drowned world|world without winter)\b",
-     "greenhouse", "a greenhouse ocean world"),
+     "greenhouse", Text("a greenhouse ocean world")),
     (r"\b(thin air|thin atmosphere|thin-?aired|little air|"
      r"cold desert world|air too thin)\b",
-     "thin_cold", "a thin-aired cold desert world"),
+     "thin_cold", Text("a thin-aired cold desert world")),
     (r"\b(ice ages?|glacial age|the long ice|world in an ice age|"
      r"ice sheets?|under the ice)\b",
-     "glaciated", "a world in an ice age"),
+     "glaciated", Text("a world in an ice age")),
     (r"\b(young,? violent planet|still forming|world still assembling|"
      r"volcanoes everywhere|fire and ash everywhere|restless young world)\b",
-     "young_violent", "a young, violent planet"),
+     "young_violent", Text("a young, violent planet")),
     (r"\b(verdant tropics|lush and warm world|greenhouse tropics|"
      r"a world of jungle|tropical world)\b",
-     "tropical", "a lush, warm world"),
+     "tropical", Text("a lush, warm world")),
     (r"\b(dim stars?|red dwarf|orange dwarf|small red (sun|star)|"
      r"red sun|ember-?coloured (sun|star)|cool star|faint sun|"
      r"a year of (four|three|two) months)\b",
-     "dim_star", "a dim star and a short year"),
+     "dim_star", Text("a dim star and a short year")),
 )
 
 #: The rest of the world. These land in the Advanced sheet, which is where
@@ -762,201 +762,201 @@ THESIS_SETTING_CUES = (
     (r"\b(many plates|restless crust|shattered crust|plate boundaries "
      r"everywhere|a crust in pieces|grinding plates)\b",
      {"n_plates": 24, "plate_speed_max": 5.0},
-     "a restless crust of many fast plates"),
+     Text("a restless crust of many fast plates")),
     (r"\b(few plates|one great plate|stable crust|quiet crust|"
      r"the crust has not moved|still crust)\b",
      {"n_plates": 8, "plate_speed_max": 2.0},
-     "a quiet crust of few slow plates"),
+     Text("a quiet crust of few slow plates")),
     (r"\b(island arcs?|volcanic islands?|chains? of volcanoes|hot ?spots?|"
      r"volcanic chains?|smoking islands?)\b",
      {"n_hotspots": 15, "hotspot_chain_length": 9},
-     "hotspot chains and volcanic island arcs"),
+     Text("hotspot chains and volcanic island arcs")),
     (r"\b(flood basalts?|basalt plateaus?|trap country|lava plateaus?|"
      r"stepped basalt|the traps)\b",
      {"n_igneous_provinces": 4, "igneous_province_km": 950.0},
-     "flood-basalt provinces"),
+     Text("flood-basalt provinces")),
     (r"\b(rift valleys?|great rift|riftlands?|the rift|tearing apart|"
      r"a continent splitting)\b",
      {"rift_segment_share": 0.62, "rift_flood_share": 0.46},
-     "long rift valleys, some of them flooded"),
+     Text("long rift valleys, some of them flooded")),
     (r"\b(microcontinents?|lost continents?|drifting fragments?|"
      r"broken-?off lands?|continental splinters?)\b",
      {"n_microcontinents": 15},
-     "many rifted microcontinents"),
+     Text("many rifted microcontinents")),
     (r"\b(trenches?|the deeps|abyssal|bottomless sea|deep ocean floor)\b",
      {"trench_depth_m": -10500.0, "abyssal_floor_m": -6200.0},
-     "deeper trenches and a deeper abyss"),
+     Text("deeper trenches and a deeper abyss")),
     (r"\b(canyons?|gorges?|ravines?|badlands?|dissected|cut to pieces|"
      r"deep-?cut valleys?)\b",
      {"dissection_m": 2600.0, "dissection_scale": 128.0},
-     "deeply dissected, canyon-cut uplands"),
+     Text("deeply dissected, canyon-cut uplands")),
     (r"\b(interior basins?|great basins?|inland basins?|sag basins?|"
      r"a bite out of the continent)\b",
      {"interior_basin_km": 1250.0, "interior_basin_depth_m": 1150.0,
       "interior_basin_lobes": 4},
-     "broader, deeper interior basins"),
+     Text("broader, deeper interior basins")),
     (r"\b(shelf seas?|shallow seas?|broad shelves|banks and shallows|"
      r"wading seas?|sunlit shallows)\b",
      {"shelf_sea_depth_m": 265.0, "shelf_depth_outer_m": -105.0,
       "nearshore_depth_m_per_km": 4.5},
-     "shallow water reaching further offshore"),
+     Text("shallow water reaching further offshore")),
     (r"\b(high plateaus?|tablelands?|altiplano|the high country|"
      r"a raised continent|high continental interior)\b",
      {"continental_base_m": 780.0, "coastal_rise_m_per_km": 22.0},
-     "a high continental platform"),
+     Text("a high continental platform")),
     # --- sky and orbit ----------------------------------------------------
     (r"\b(moonless|no moon|without a moon|has no moon|lost its moon)\b",
      {"moon_mass_lunar": 0.0, "tidal_amplification": 0.6},
-     "a moonless world with weak tides"),
+     Text("a moonless world with weak tides")),
     (r"\b(thick air|dense atmosphere|heavy air|soupy air|"
      r"pressure of the deep air)\b",
      {"surface_pressure_bar": 2.2},
-     "a thick atmosphere"),
+     Text("a thick atmosphere")),
     (r"\b(heavy world|crushing gravity|high gravity|weighs on you|"
      r"gravity presses)\b",
      {"gravity": 13.0},
-     "high gravity"),
+     Text("high gravity")),
     (r"\b(low gravity|light gravity|leap|feather-?light world|"
      r"gravity is gentle)\b",
      {"gravity": 6.2},
-     "low gravity"),
+     Text("low gravity")),
     # Radius and gravity move together, or the cue asks for a 4,300 km
     # rock that pulls like Earth. The pairs sit inside the marginal and
     # habitable classes in `planet_classes`.
     (r"\b(small world|little planet|a world you can walk|tiny world|"
      r"close horizons?)\b",
      {"radius_km": 4300.0, "gravity": 7.0},
-     "a small world with close horizons"),
+     Text("a small world with close horizons")),
     (r"\b(vast world|giant planet|enormous world|huge world|"
      r"distances that break empires)\b",
      {"radius_km": 9500.0, "gravity": 12.0},
-     "a vast, heavy world"),
+     Text("a vast, heavy world")),
     (r"\b(dim sun|red sun|dying star|faint star|failing sun|"
      r"cold light|a sun that gives little)\b",
      {"star_luminosity_solar": 0.62, "orbital_distance_au": 0.78},
-     "a dim star, closer in"),
+     Text("a dim star, closer in")),
     (r"\b(fierce sun|blazing star|bright sun|white sun|hard light)\b",
      {"star_luminosity_solar": 1.6, "orbital_distance_au": 1.28},
-     "a bright star, further out"),
+     Text("a bright star, further out")),
     (r"\b(long years?|the year is long|a year of|slow year)\b",
      {"year_length_days": 900.0},
-     "a long year"),
+     Text("a long year")),
     (r"\b(short days?|fast-?spinning|quick rotation|the day is short|"
      r"racing sun)\b",
      {"day_length_hours": 15.0},
-     "a short day and strong Coriolis"),
+     Text("a short day and strong Coriolis")),
     (r"\b(salt seas?|briny|brine|bitter sea|salt ocean|the sea is salt)\b",
      {"ocean_salinity_ppt": 52.0},
-     "a saltier ocean"),
+     Text("a saltier ocean")),
     (r"\b(fresh seas?|brackish|sweet water sea|half-?fresh sea)\b",
      {"ocean_salinity_ppt": 18.0},
-     "a fresher, more easily frozen ocean"),
+     Text("a fresher, more easily frozen ocean")),
     (r"\b(ice caps?|polar caps?|frozen poles?|crowned with ice)\b",
      {"target_ice_fraction": 0.14},
-     "solved polar ice cover"),
+     Text("solved polar ice cover")),
     # --- weather ----------------------------------------------------------
     (r"\b(monsoons?|the rains come|wet season|the rains fail|"
      r"seasonal rains?)\b",
      {"itcz_shift_deg": 13.0, "itcz_land_boost": 1.1,
       "thermal_pressure_gain": 0.6},
-     "a strong monsoon swing"),
+     Text("a strong monsoon swing")),
     (r"\b(storms?|stormy|storm ?belts?|gales?|tempests?|storm-?wracked|"
      r"hurricanes?|typhoons?|squalls?)\b",
      {"storm_wander_ms": 5.0, "max_wind_ms": 38.0},
-     "a stormier world"),
+     Text("a stormier world")),
     (r"\b(calm seas?|still air|windless|doldrums|airs? that never move)\b",
      {"storm_wander_ms": 1.6, "max_wind_ms": 22.0},
-     "calm air and quiet seas"),
+     Text("calm air and quiet seas")),
     (r"\b(rain ?shadows?|dry side of the mountains?|lee of the mountains?|"
      r"the mountains? take the rain)\b",
      {"orographic_gain": 3.8},
-     "sharper orographic rain and rain shadows"),
+     Text("sharper orographic rain and rain shadows")),
     (r"\b(fog|sea ?mists?|haar|the coast is never clear)\b",
      {"evaporation_rate": 0.062},
-     "a wetter marine air mass"),
+     Text("a wetter marine air mass")),
     # --- rivers, lakes and ice -------------------------------------------
     (r"\b(braided (rivers?|channels?)|shifting channels?|gravel braids?|"
      r"silt-?choked)\b",
      {"channel_braiding_threshold": 0.44, "sediment_supply_scale": 1.55},
-     "braided, sediment-laden rivers"),
+     Text("braided, sediment-laden rivers")),
     (r"\b(meander\w*|oxbows?|lazy rivers?|winding rivers?|"
      r"rivers? that wander)\b",
      {"channel_meander_scale": 1.42, "floodplain_development": 1.35,
       "bank_cohesion_scale": 1.2},
-     "meandering rivers and wide floodplains"),
+     Text("meandering rivers and wide floodplains")),
     (r"\b(deltas?|river mouths?|distributar\w*|the fan of the river)\b",
      {"delta_min_drainage_km2": 40000.0, "delta_reach_km": 240.0},
-     "more, longer deltas"),
+     Text("more, longer deltas")),
     (r"\b(marsh(es|land)?|marshy|swamps?|swampy|swamplands?|bayous?|"
      r"wetlands?|fens?|fenlands?|bogs?|boggy|peat ?lands?|peat ?bogs?|"
      r"mires?|muskeg|moors?|moorlands?|reed ?beds?|drowned lowlands?)\b",
      {"floodplain_development": 1.45, "runoff_infiltration_scale": 0.6,
       "wetland_cover": 1.8},
-     "broad wetlands and standing water"),
+     Text("broad wetlands and standing water")),
     (r"\b(great lakes?|many lakes?|lake ?districts?|lake country|"
      r"a thousand lakes?|inland waters)\b",
      {"lake_min_area_km2": 2500.0, "lake_min_depth_m": 35.0,
       "glacial_lake_density": 1.7},
-     "stronger glacial lake imprint; lower substantial-lake thresholds"),
+     Text("stronger glacial lake imprint; lower substantial-lake thresholds")),
     (r"\b(salt lakes?|salt ?pans?|playas?|dry lake|soda lakes?|"
      r"bitter lakes?|closed basins?)\b",
      {"lake_closed_salinity_aridity": 0.62, "lake_evaporation_scale": 1.45},
-     "salt pans and closed, saline basins"),
+     Text("salt pans and closed, saline basins")),
     (r"\b(oases|oasis|artesian|well ?water|underground rivers?|"
      r"aquifers?|water beneath the sand)\b",
      {"groundwater_baseflow_fraction": 0.82, "runoff_infiltration_scale": 1.05},
-     "strong groundwater, springs and oases"),
+     Text("strong groundwater, springs and oases")),
     (r"\b(wadis?|arroyos?|dry riverbeds?|seasonal rivers?|ephemeral "
      r"(rivers?|streams?)|rivers? that vanish)\b",
      {"river_perennial_min_fraction": 0.22,
       "groundwater_baseflow_fraction": 0.42},
-     "seasonal rivers that fail in the dry season"),
+     Text("seasonal rivers that fail in the dry season")),
     (r"\b(meltwater|glacier-?fed|snowmelt|the thaw|fed by the snows?)\b",
      {"glacier_melt_mm_yr": 520.0, "snowmelt_factor_mm_c_day": 4.2},
-     "glacier- and snowmelt-fed rivers"),
+     Text("glacier- and snowmelt-fed rivers")),
     (r"\b(moraines?|drumlins?|scoured by ice|glacial lakes?|erratics?|"
      r"ice-?carved)\b",
      {"glacial_history_strength": 1.5, "glacial_max_erosion_m": 245.0,
       "glacial_lake_density": 1.8},
-     "a heavier glacial legacy"),
+     Text("a heavier glacial legacy")),
     (r"\b(never glaciated|the ice never came|no ice has ever)\b",
      {"glaciation_enabled": False},
-     "no glacial history at all"),
+     Text("no glacial history at all")),
     (r"\b(old drainage|ancient rivers?|worn valleys?|"
      r"rivers? older than the mountains)\b",
      {"landscape_erosional_age_myr": 42.0},
-     "an old, mature drainage network"),
+     Text("an old, mature drainage network")),
     # --- what grows -------------------------------------------------------
     (r"\b(savannah?s?|grasslands?|veld|plains of grass|grass seas?)\b",
      {"savanna_max_precip_mm": 2100.0},
-     "a wider savanna belt"),
+     Text("a wider savanna belt")),
     (r"\b(steppes?|prairies?|rangeland|short grass)\b",
      {"desert_min_area_km2": 90000.0},
-     "steppe where small deserts would have been"),
+     Text("steppe where small deserts would have been")),
     (r"\b(treeless|bare uplands?|above the tree ?line|windswept moors?|"
      r"nothing grows tall)\b",
      {"treeline_base_m": 3200.0, "treeline_fall_m_per_deg": 70.0},
-     "a low tree line"),
+     Text("a low tree line")),
     (r"\b(forested peaks?|trees to the summit|wooded mountains?|"
      r"forest without end)\b",
      {"treeline_base_m": 5200.0, "treeline_fall_m_per_deg": 42.0},
-     "a high tree line"),
+     Text("a high tree line")),
     (r"\b(reefs?|corals?|atolls?|barrier reef|reef cities)\b",
      {"reef_max_depth_m": 95.0, "reef_min_temp_c": 19.0},
-     "wide coral reefs"),
+     Text("wide coral reefs")),
     # --- what is in the ground -------------------------------------------
     (r"\b(?:metal[ -]rich mountains?|ore[ -]rich mountains?|"
      r"mountains? rich in (?:metals?|ores?))\b",
      {"resource_mountain_bias": 1.0},
-     "metal-rich mountains, favouring suitable mountain geology"),
+     Text("metal-rich mountains, favouring suitable mountain geology")),
     (r"\b(ore|ores|mines?|mining|iron|gold|silver|mineral wealth|"
      r"rich veins?|deep delvings?)\b",
      {"resource_abundance": 1.5, "resource_min_prospectivity": 0.24},
-     "rich ore and mineral provinces"),
+     Text("rich ore and mineral provinces")),
     (r"\b(barren rock|no metal|resource-?poor|nothing worth digging|"
      r"stone and nothing else)\b",
      {"resource_abundance": 0.6, "resource_min_prospectivity": 0.42},
-     "a resource-poor crust"),
+     Text("a resource-poor crust")),
     # --- the impossible layer --------------------------------------------
     # Themes default to all six enabled, so naming one only means something
     # if the others go quiet. These patterns therefore demand an explicit
@@ -965,92 +965,92 @@ THESIS_SETTING_CUES = (
      r"sea-?magic|the deep is the only)\b",
      {"theme_ocean": True, "theme_volcanic": False, "theme_blight": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
-     "an impossible layer that is all sea"),
+     Text("an impossible layer that is all sea")),
     (r"\b(born of the fire|magic of the fire|fire ?magic|ash(?:en)? waste(?:land)?s?|"
      r"the mountain's heart|sworn to the fire)\b",
      {"theme_volcanic": True, "theme_ocean": False, "theme_blight": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
-     "an impossible layer that is all fire and ash"),
+     Text("an impossible layer that is all fire and ash")),
     (r"\b(sworn to the (wood|forest)|fey ?wood|the wood is alive|"
      r"greenwood magic|magic of the forest)\b",
      {"theme_fey": True, "theme_ocean": False, "theme_volcanic": False,
       "theme_blight": False, "theme_frost": False, "theme_fungal": False,},
-     "an impossible layer that is all wood"),
+     Text("an impossible layer that is all wood")),
     (r"\b(sworn to the (cold|frost|winter)|frost ?magic|winter ?magic|"
      r"the cold is alive)\b",
      {"theme_frost": True, "theme_ocean": False, "theme_volcanic": False,
       "theme_blight": False, "theme_fey": False, "theme_fungal": False,},
-     "an impossible layer that is all frost"),
+     Text("an impossible layer that is all frost")),
     (r"\b(blighted lands?|blighted waste(?:land)?s?|cursed waste(?:land)?s?|the dead lands?|cursed ground|"
      r"the blight)\b",
      {"theme_blight": True, "theme_ocean": False, "theme_volcanic": False,
       "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
-     "an impossible layer that is all blight"),
+     Text("an impossible layer that is all blight")),
     (r"\b(ley ?lines?|ley ?web|lines? of power|the lines run)\b",
      {"draw_leylines": True, "leyline_max_km": 12000.0},
-     "leylines drawn between places of power"),
+     Text("leylines drawn between places of power")),
     # --- peoples ----------------------------------------------------------
     (r"\b(nomads?|herders?|drovers?|the wagon peoples?|following the herds?|"
      r"pastoral\w*)\b",
      {"w_agriculture": 0.30, "w_season": 0.14, "w_highland": 0.12},
-     "herding rather than cropland deciding where people settle"),
+     Text("herding rather than cropland deciding where people settle")),
     (r"\b(imperial roads?|highways?|paved roads?|the roads run|"
      r"post ?roads?|a road to every)\b",
      {"build_roads": True, "road_coarsen": 3, "road_wall_elev_m": 4600.0},
-     "roads solved more finely and pushed over higher ground"),
+     Text("roads solved more finely and pushed over higher ground")),
     (r"\b(no roads|trackless|pathless|roadless|nobody has built a road)\b",
      {"build_roads": False},
-     "no roads at all"),
+     Text("no roads at all")),
     (r"\b(mountain passes?|keeps? in the passes?|the pass is held|"
      r"toll passes?)\b",
      {"pass_min_elev_m": 700.0, "pass_min_climb_m": 420.0},
-     "keeps held at more of the passes"),
+     Text("keeps held at more of the passes")),
     (r"\b(irrigation|canals?|river farming|flood ?plain farming|"
      r"the canals?|water law)\b",
      {"irrigation_gain": 1.32},
-     "irrigated farming along desert rivers"),
+     Text("irrigated farming along desert rivers")),
     # --- the spin ---------------------------------------------------------
     (r"\b(tidally locked|eternal day and night|eyeball world|"
      r"the sun never moves|permanent (?:day(?:light)?|night|light|dark)(?: side)?|"
      r"one (?:face|side) (?:always )?faces the (?:sun|star))\b",
      {"illumination_mode": "fixed"},
-     "permanent day/night climate; choose the star-facing point in Planet & climate"),
+     Text("permanent day/night climate; choose the star-facing point in Planet & climate")),
     # A retrograde rotation is one setting with no number to it, so it gets
     # its own block rather than a place in the planet rows above.
     (r"\b(retrograde|spins? backwards?|turns? backwards?|"
      r"sun rises in the west|turns? the wrong way|spins? the wrong way)\b",
      {"rotation_direction": "retrograde"},
-     "a retrograde spin: the sun rises in the west and the wind belts mirror"),
+     Text("a retrograde spin: the sun rises in the west and the wind belts mirror")),
 )
 
 # --- an axial tilt in degrees -----------------------------------------------
 THESIS_SETTING_CUES += (
     (r"\b(barrier islands?|barrier beaches|sand spits?|spits and lagoons|lagoon coasts?|sand cays?)\b",
-     {"coastal_deposition":1.65}, "stronger sand barriers, spits and reef growth where conditions support them"),
+     {"coastal_deposition":1.65}, Text("stronger sand barriers, spits and reef growth where conditions support them")),
     (r"\b(wave-cut cliffs?|sea cliffs?|sea stacks?|wave erosion|sculpted by waves)\b",
-     {"coastal_erosion":1.2}, "stronger wave erosion of exposed soft coasts"),
+     {"coastal_erosion":1.2}, Text("stronger wave erosion of exposed soft coasts")),
     (r"\b(no coastal erosion|no wave erosion|untouched coastlines?)\b",
-     {"coastal_erosion":0.0}, "no wave erosion of the generated coast"),
+     {"coastal_erosion":0.0}, Text("no wave erosion of the generated coast")),
     (r"\b(no coastal deposition|no coastal sand growth)\b",
-     {"coastal_deposition":0.0}, "no coastal sand and reef growth"),
+     {"coastal_deposition":0.0}, Text("no coastal sand and reef growth")),
     (r"\b(continental spines?|parallel mountain ranges|cordilleras?|fold belts?)\b",
-     {"range_relief_share":0.65,"range_spacing_km":110.0}, "more strongly divided parallel mountain belts"),
+     {"range_relief_share":0.65,"range_spacing_km":110.0}, Text("more strongly divided parallel mountain belts")),
     (r"\b(broad river plains?|alluvial plains?|fertile floodplains?)\b",
-     {"floodplain_development":1.8}, "broader developed floodplains"),
+     {"floodplain_development":1.8}, Text("broader developed floodplains")),
     (r"\b(deep soils?|thick soils?|deep topsoil)\b",
-     {"soil_profile_depth_m":4.0}, "deeper regional soil profiles"),
+     {"soil_profile_depth_m":4.0}, Text("deeper regional soil profiles")),
     (r"\b(thin soils?|skeletal soils?|shallow topsoil)\b",
-     {"soil_profile_depth_m":0.8}, "shallower regional soil profiles"),
+     {"soil_profile_depth_m":0.8}, Text("shallower regional soil profiles")),
     (r"\b(highland ores?|mountain mines?)\b",
-     {"resource_mountain_bias":1.4}, "metal prospects concentrated in suitable mountain geology"),
+     {"resource_mountain_bias":1.4}, Text("metal prospects concentrated in suitable mountain geology")),
     (r"\b(smooth sea ?floor|flat abyssal plains?|gentle ocean floor)\b",
-     {"oceanic_relief_m":220.0}, "smoother ocean-floor relief"),
+     {"oceanic_relief_m":220.0}, Text("smoother ocean-floor relief")),
     (r"\b(rugged sea ?floor|rough ocean floor|rugged abyss)\b",
-     {"oceanic_relief_m":1100.0}, "rougher ocean-floor relief"),
+     {"oceanic_relief_m":1100.0}, Text("rougher ocean-floor relief")),
     (r"\b(slow plates?|sluggish plate motion)\b",
-     {"plate_speed_min":0.2,"plate_speed_max":1.3}, "slower plate motion"),
+     {"plate_speed_min":0.2,"plate_speed_max":1.3}, Text("slower plate motion")),
     (r"\b(fast plates?|rapid plate motion)\b",
-     {"plate_speed_min":1.2,"plate_speed_max":5.5}, "faster plate motion"),
+     {"plate_speed_min":1.2,"plate_speed_max":5.5}, Text("faster plate motion")),
 )
 
 #
@@ -1120,16 +1120,16 @@ def tilt_reading(lowered: str) -> List[Dict[str, Any]]:
 def _tilt_words(value: float, named: bool) -> str:
     """What a tilt the reading proposes will do, in the reading's voice."""
     from .orbit import effective_obliquity, is_turned_over
-    shown = f"{value:g}°"
-    head = (f"a planet on its side, tilted {shown} as Uranus is" if named
-            else f"an axial tilt of {shown}")
+    shown = f"{value:g}"
+    head = (Text("a planet on its side, tilted {degrees}° as Uranus is", degrees=shown)
+            if named else Text("an axial tilt of {degrees}°", degrees=shown))
     if is_turned_over(value):
-        return (f"{head}: past 90° the planet lies turned over and spins "
-                f"against its orbit, with the seasons of a tilt of "
-                f"{effective_obliquity(value):g}°")
+        return Text("{tilt}: past 90° the planet lies turned over and spins "
+                    "against its orbit, with the seasons of a tilt of {seasons}°",
+                    tilt=head, seasons=f"{effective_obliquity(value):g}")
     if value >= 54.0:
-        return (f"{head}: the poles take more sun across the year than the "
-                "equator")
+        return Text("{tilt}: the poles take more sun across the year than the "
+                    "equator", tilt=head)
     return head
 
 #: What a thesis may ask for that CartoVox does not model. Saying so is the
@@ -1139,28 +1139,28 @@ def _tilt_words(value: float, named: bool) -> str:
 THESIS_UNSUPPORTED = (
     (r"\b(two moons|twin moons|three moons|second moon|many moons|"
      r"moons hang)\b",
-     "CartoVox models one dominant moon. A second moon can live in your "
-     "story, but it won't pull on the tides."),
+     Text("CartoVox models one dominant moon. A second moon can live in your "
+          "story, but it won't pull on the tides.")),
     (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
-     "Rings aren't modelled, so they cast no shadow and add no light. Keep "
-     "them in your story."),
+     Text("Rings aren't modelled, so they cast no shadow and add no light. Keep "
+          "them in your story.")),
     (r"\b(hollow world|flat world|world on the back of|disc ?world|"
      r"world tree|infinite plane)\b",
-     "CartoVox builds round planets. A hollow, flat or stacked world can be "
-     "part of your story, but the maps can't show it."),
+     Text("CartoVox builds round planets. A hollow, flat or stacked world can be "
+          "part of your story, but the maps can't show it.")),
     (r"\b(no sun|sunless|starless sky|the sun went out)\b",
-     "Without a sun there is no climate to work out: sunlight drives "
-     "everything CartoVox simulates. Keep it in your story."),
+     Text("Without a sun there is no climate to work out: sunlight drives "
+          "everything CartoVox simulates. Keep it in your story.")),
     (r"\b(seas? of (methane|ammonia|acid)|not water|liquid methane)\b",
-     "Seas and rivers are always water here. Methane or acid seas can be "
-     "part of your story, but not something you can set."),
+     Text("Seas and rivers are always water here. Methane or acid seas can be "
+          "part of your story, but not something you can set.")),
     (r"\b(binary (star|sun)s?|two suns|twin suns|double star)\b",
-     "CartoVox models one star. A second sun can be part of your story, but "
-     "it won't change the sunlight or the seasons."),
+     Text("CartoVox models one star. A second sun can be part of your story, but "
+          "it won't change the sunlight or the seasons.")),
     (r"\b(floating islands?|sky ?islands?|islands? in the sky|"
      r"levitating (rock|stone|land))\b",
-     "CartoVox can't build floating land as terrain. It can be one of the "
-     "world's places of power, and part of your own lore."),
+     Text("CartoVox can't build floating land as terrain. It can be one of the "
+          "world's places of power, and part of your own lore.")),
     # A habitable moon of a giant planet: the audit's Elaris. Exomoon mode
     # builds it (world/exomoon.py); the reading points at the switch rather
     # than turning it on, since "gas giant" in a brief is as often scenery.
@@ -1193,12 +1193,12 @@ THESIS_UNSUPPORTED = (
      r"[0-9]{1,3})\s+(?:\w+\s+)?"
      r"(?:realms?|kingdoms?|territor(?:y|ies)|regions?|nations?|states?|"
      r"polities|empires?|duch(?:y|ies)|principalit(?:y|ies)|factions?)\b",
-     "An exact number of realms is not something CartoVox can aim at. "
-     "Realms grow from the finished geography by travel cost, after the "
-     "seed search that counts continents has already run. What you can set "
-     "is how crowded the world is, with Peoples density — sparse gives few "
-     "cradles and few minor realms, dense gives many — and then rename or "
-     "merge what it grows. The count stays author canon."),
+     Text("An exact number of realms is not something CartoVox can aim at. "
+          "Realms grow from the finished geography by travel cost, after the "
+          "seed search that counts continents has already run. What you can set "
+          "is how crowded the world is, with Peoples density — sparse gives few "
+          "cradles and few minor realms, dense gives many — and then rename or "
+          "merge what it grows. The count stays author canon.")),
     # Said, not silent: an author who wrote "ancient observatories" should
     # see that the word was understood, and what it was understood to mean.
     (ANCIENT_BUILT,
@@ -1304,34 +1304,34 @@ _NEGATION = re.compile(
 
 #: What the opposite of a cue is, and how to say the negated request back.
 THESIS_INVERSE = {
-    ("climate.wetness", "arid"): ("lush", "few deserts, a lush world"),
-    ("climate.wetness", "lush"): ("arid", "little rain, an arid world"),
-    ("climate.temperature", "cold"): ("warm", "little ice, a warm world"),
-    ("climate.temperature", "warm"): ("cold", "little warmth, a cold world"),
-    ("climate.seasonality", "extreme"): ("gentle", "gentle, even seasons"),
-    ("climate.seasonality", "gentle"): ("extreme", "extreme seasons"),
-    ("geology.mountains", "towering"): ("subtle", "no great mountains"),
-    ("geology.mountains", "subtle"): ("towering", "towering mountains"),
-    ("civilisation.density", "dense"): ("sparse", "few people, sparse frontiers"),
-    ("civilisation.density", "sparse"): ("dense", "a dense, settled world"),
-    ("civilisation.maritime", "dominant"): ("inland", "little seafaring"),
-    ("civilisation.maritime", "inland"): ("dominant", "a seafaring world"),
-    ("hydrology.great_rivers", "many"): ("few", "few rivers"),
-    ("hydrology.great_rivers", "few"): ("many", "many river systems"),
-    ("topology.land_fraction", "low"): ("high", "a land-rich world"),
-    ("topology.land_fraction", "high"): ("low", "little land"),
+    ("climate.wetness", "arid"): ("lush", Text("few deserts, a lush world")),
+    ("climate.wetness", "lush"): ("arid", Text("little rain, an arid world")),
+    ("climate.temperature", "cold"): ("warm", Text("little ice, a warm world")),
+    ("climate.temperature", "warm"): ("cold", Text("little warmth, a cold world")),
+    ("climate.seasonality", "extreme"): ("gentle", Text("gentle, even seasons")),
+    ("climate.seasonality", "gentle"): ("extreme", Text("extreme seasons")),
+    ("geology.mountains", "towering"): ("subtle", Text("no great mountains")),
+    ("geology.mountains", "subtle"): ("towering", Text("towering mountains")),
+    ("civilisation.density", "dense"): ("sparse", Text("few people, sparse frontiers")),
+    ("civilisation.density", "sparse"): ("dense", Text("a dense, settled world")),
+    ("civilisation.maritime", "dominant"): ("inland", Text("little seafaring")),
+    ("civilisation.maritime", "inland"): ("dominant", Text("a seafaring world")),
+    ("hydrology.great_rivers", "many"): ("few", Text("few rivers")),
+    ("hydrology.great_rivers", "few"): ("many", Text("many river systems")),
+    ("topology.land_fraction", "low"): ("high", Text("a land-rich world")),
+    ("topology.land_fraction", "high"): ("low", Text("little land")),
 }
 
 THESIS_ADVICE = {
-    "geography": ("Name a landform or a climate — an inner sea, fjords, a "
-                  "desert interior — and the reading can set the shape "
-                  "controls from it."),
-    "people": ("Say how people live with it: seafaring, a dense old "
-               "heartland, a sparse frontier."),
-    "map": ("Say what the map must show: a strait, a delta, where the ice "
-            "ends. Whatever CartoVox can't measure is left for you to judge."),
-    "length": ("Two or three sentences work best: what the world is, what "
-               "is scarce or contested, and what the map must show."),
+    "geography": Text("Name a landform or a climate — an inner sea, fjords, a "
+                      "desert interior — and the reading can set the shape "
+                      "controls from it."),
+    "people": Text("Say how people live with it: seafaring, a dense old "
+                   "heartland, a sparse frontier."),
+    "map": Text("Say what the map must show: a strait, a delta, where the ice "
+                "ends. Whatever CartoVox can't measure is left for you to judge."),
+    "length": Text("Two or three sentences work best: what the world is, what "
+                   "is scarce or contested, and what the map must show."),
 }
 
 #: Silhouettes that say how many continents there are. A count stated
@@ -1451,10 +1451,12 @@ def _echo(field: str, control: str, start: int, evidence: str, label: str,
     needs nothing, a clash asks for something else and the author has to
     choose.
     """
-    note = (f"“{evidence}” says the same as “{won}”, which is already set"
+    note = (Text("“{said}” says the same as “{won}”, which is already set",
+                 said=evidence, won=won)
             if same else
-            f"“{evidence}” asks for {label}, but “{won}” comes first in your "
-            f"description, so that is the one used")
+            Text("“{said}” asks for {label}, but “{won}” comes first in your "
+                 "description, so that is the one used", said=evidence,
+                 label=label, won=won))
     return {"kind": "echo", "field": field, "control": control, "at": start,
             "evidence": evidence, "label": label, "agrees_with": won,
             "same": same, "note": note}
@@ -1479,47 +1481,51 @@ def _zone_cue(grouping: Dict[str, Any], continent: Optional[Dict[str, Any]],
                             grouping["isolated"])
     values = {"continent_zones": zones, "continent_cold_zones": cold,
               "continent_isolated_zones": cut_off}
-    parts = [f"{zones} zones of continents, with wider sea between zones "
-             "than within them"]
+    parts = [Text("{count} zones of continents, with wider sea between zones "
+                  "than within them", count=zones)]
     if cold:
-        parts.append(f"{cold} cold, toward the poles")
+        parts.append(Text("{count} cold, toward the poles", count=cold))
     if cut_off:
-        parts.append(f"{cut_off} beyond reach: {ISOLATION_GAP_KM:,.0f} km of "
-                     "open ocean around them and no sea lane in or out")
+        parts.append(Text("{count} beyond reach: {gap} km of open ocean around "
+                          "them and no sea lane in or out", count=cut_off,
+                          gap=f"{ISOLATION_GAP_KM:,.0f}"))
     notes = list(grouping["notes"])
     per = grouping.get("per_zone")
     made = grouping.get("continents")
     if made and continent and made != int(continent.get("target", 0)):
-        notes.append(f"“{grouping['evidence']}” makes {made} continents, not "
-                     f"{continent['target']}: the continent count comes from "
-                     "the count, and the zones share it out.")
+        notes.append(Text("“{said}” makes {made} continents, not {target}: the "
+                          "continent count comes from the count, and the zones "
+                          "share it out.", said=grouping['evidence'], made=made,
+                          target=continent['target']))
     elif made and not continent:
-        notes.append(f"“{grouping['evidence']}” makes {made} continents: add a "
-                     f"continent count ({made} continents) so the geography "
-                     "lays that many down.")
+        notes.append(Text("“{said}” makes {made} continents: add a continent "
+                          "count ({made} continents) so the geography lays that "
+                          "many down.", said=grouping['evidence'], made=made))
     if per and continent and per * zones != int(continent.get("target", 0)):
-        notes.append(f"{zones} zones of {per} continents make {per * zones}, "
-                     f"not {continent['target']}: the continent count comes "
-                     "from the count, and each zone gets its share of it.")
+        notes.append(Text("{zones} zones of {per} continents make {made}, not "
+                          "{target}: the continent count comes from the count, "
+                          "and each zone gets its share of it.", zones=zones,
+                          per=per, made=per * zones, target=continent['target']))
     elif per and not continent:
-        notes.append(f"{zones} zones of {per} continents each: add a "
-                     f"continent count ({per * zones} continents) so the "
-                     "geography lays that many down.")
+        notes.append(Text("{zones} zones of {per} continents each: add a "
+                          "continent count ({made} continents) so the geography "
+                          "lays that many down.", zones=zones, per=per,
+                          made=per * zones))
     if cold > 2:
-        notes.append("A world has two poles: cold zones past the second sit "
-                     "at high latitude between them.")
+        notes.append(Text("A world has two poles: cold zones past the second sit "
+                          "at high latitude between them."))
     if _ZONE_CHARACTER.search(text):
-        notes.append("Each zone takes its temperature from its latitude — "
-                     "cold ones at the poles, the rest spread from north to "
-                     "south — but its landscape comes from the simulation, "
-                     "not from being a zone. To give one zone a desert or a "
-                     "mountain spine, draw a described region over it in the "
-                     "Sculptor.")
+        notes.append(Text("Each zone takes its temperature from its latitude — "
+                          "cold ones at the poles, the rest spread from north to "
+                          "south — but its landscape comes from the simulation, "
+                          "not from being a zone. To give one zone a desert or a "
+                          "mountain spine, draw a described region over it in the "
+                          "Sculptor."))
     current = {name: int(getattr(cfg, name, 0) or 0) for name in values}
     return ({"kind": "setting", "at": grouping["at"],
              "field": "settings." + "+".join(sorted(values)),
              "control": "settings-body", "value": values,
-             "label": "; ".join(parts), "evidence": grouping["evidence"],
+             "label": Joined(parts, "; "), "evidence": grouping["evidence"],
              "current": current,
              "agrees": all(current[name] == value
                            for name, value in values.items())}, notes)
@@ -1609,8 +1615,10 @@ def _mark_overrides(cues: List[Dict[str, Any]], settings: Any,
             current = cue.get("current")
             if field == "topology.land_fraction":
                 current = _land_band(current)
-            cue["overrides"] = {"by": "brief", "current": BRIEF_FIELDS[field]
-                                .option_label(current)}
+            held = BRIEF_FIELDS[field]
+            label = held.option_label(current)
+            cue["overrides"] = {"by": "brief", "current": _word(held, label)
+                                if current in held.values else label}
 
 
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
@@ -1756,10 +1764,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         elif field == "topology.archetype" and _denies_silhouette(lowered, match):
             # "No inland sea, one great continent" was a must-have for the
             # sea it refused. A land shape has no opposite to flip to.
-            refused_silhouettes.append(
-                f"“{_denies_silhouette(lowered, match)}” refuses a land shape, "
-                "and a shape has no opposite to ask for, so nothing was set. "
-                "Add it to Avoid to have the search steer away from one.")
+            refused_silhouettes.append(Text(
+                "“{said}” refuses a land shape, and a shape has no opposite to "
+                "ask for, so nothing was set. Add it to Avoid to have the search "
+                "steer away from one.", said=_denies_silhouette(lowered, match)))
             continue
         brief_claims.setdefault(field, []).append(
             (match.start(), value, label, evidence))
@@ -1920,12 +1928,13 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 # theme, nor enable the impossible layer itself.
                 theme = "theme_volcanic" if match.group(0).startswith("ash") else "theme_blight"
                 values = {theme: False}
-                label = "no ash/fire in the impossible layer" if theme == "theme_volcanic" else "no blight in the impossible layer"
+                label = (Text("no ash/fire in the impossible layer") if theme == "theme_volcanic"
+                         else Text("no blight in the impossible layer"))
                 evidence = negated
         if "illumination_mode" in values and (_negated(lowered, match) or
                 re.search(r"\b(?:not|without|no)\s+(?:a\s+)?$", lowered[max(0,match.start()-24):match.start()])):
             values = {"illumination_mode": "rotating"}
-            label = "a rotating light cycle instead of permanent day/night"
+            label = Text("a rotating light cycle instead of permanent day/night")
         # Two phrases asking for the same field is one request, not two.
         if setting_seen & set(values):
             # Say so rather than dropping it. The phrase is in the
@@ -1969,7 +1978,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         wanted, clamped = clamp_field("axial_tilt_deg", won["value"])
         label = _tilt_words(wanted, won["named"])
         if clamped:
-            label += " (a tilt runs from 0° to 180°)"
+            label = Text("{tilt} (a tilt runs from 0° to 180°)", tilt=label)
         # Read by name, as every Advanced cue is: the reading describes the
         # tilt, it does not build anything from it.
         current = _plain_value(getattr(cfg, TILT_FIELD, None))
@@ -1992,10 +2001,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 same=_same_setting(hit["value"], won["value"])))
         seasons = (brief.get("climate") or {}).get("seasonality")
         if seasons not in (None, "", AUTO):
-            tilt_notes.append(
+            tilt_notes.append(Text(
                 "Seasons steps the planet's tilt, and an exact tilt set in "
                 "Advanced replaces that step: with this tilt applied, the "
-                "Seasons choice no longer moves it.")
+                "Seasons choice no longer moves it."))
         retrograde_asked = any(
             cue.get("field") == "settings.rotation_direction"
             and (cue.get("value") or {}).get("rotation_direction") == "retrograde"
@@ -2003,11 +2012,12 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # rotation_sign with the tilt held at 0 is the direction as chosen.
         if wanted > 90.0 and (retrograde_asked
                               or rotation_sign(cfg, tilt=0.0) < 0):
-            tilt_notes.append(
-                f"A tilt of {wanted:g}° already turns the planet over, so it "
+            tilt_notes.append(Text(
+                "A tilt of {degrees}° already turns the planet over, so it "
                 "spins against its orbit by itself; a Retrograde spin on top "
                 "of it turns it back to spin with its orbit. Leave Spin "
-                "direction on Prograde for a planet like Uranus.")
+                "direction on Prograde for a planet like Uranus.",
+                degrees=f"{wanted:g}"))
 
     if inner_sea:
         start, _value, _label, evidence = inner_sea[0]
@@ -2020,8 +2030,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             "kind": "brief", "at": start,
             "field": "must_have.inland_sea", "control": "brief-must-have",
             "value": INNER_SEA_RULE, "rule": INNER_SEA_RULE,
-            "label": "an inland sea inside it — added to Must have so the "
-                     "search looks for one",
+            "label": Text("an inland sea inside it — added to Must have so the "
+                          "search looks for one"),
             "evidence": evidence, "current": held, "agrees": bool(held),
             "replace_rules": [],
         })
@@ -2093,8 +2103,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if not echo["same"] and (echo["field"], echo["clause"],
                                  " ".join(str(echo["evidence"]).split())) in settled:
             echo["dismissed"] = True
-            echo["note"] = (f"“{echo['evidence']}” is not about {echo['label']}, "
-                            "as you said, so it no longer asks for it")
+            echo["note"] = Text("“{said}” is not about {label}, as you said, so "
+                                "it no longer asks for it", said=echo['evidence'],
+                                label=echo['label'])
     ledger = build_ledger(
         text, [cue for cue in cues if cue.get("source") != "rules"],
         echoes=echoes, ambiguities=ambiguities, unsupported=unsupported_rows,
@@ -2160,7 +2171,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # the thesis feels like "a mass of connected feelings" rather than
         # word-to-map. That is true of the thesis and false of the checks
         # beneath it, so the panel has to say which is which.
-        "note": "For exact counts, use Must have, Prefer or Avoid.",
+        "note": Text("For exact counts, use Must have, Prefer or Avoid."),
     }
 
 
@@ -2223,25 +2234,32 @@ def _note(field: str, message: str, level: str = "warning") -> Dict[str, str]:
 def _shown(value: Any) -> str:
     """A value as an author would recognise it in a message."""
     if value is None:
-        return "empty"
+        return Text("empty")
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
-        return f"the number {value:g}"
+        return Text("the number {number}", number=f"{value:g}")
     if isinstance(value, str):
-        return "“" + (value if len(value) <= 40 else value[:39] + "…") + "”"
+        return Text("“{value}”", value=value if len(value) <= 40 else value[:39] + "…")
     if isinstance(value, Mapping):
-        return "a group of settings"
+        return Text("a group of settings")
     if isinstance(value, (list, tuple)):
-        return "a list"
-    return "an unreadable value"
+        return Text("a list")
+    return Text("an unreadable value")
 
 
-def _choices(field: BriefField) -> str:
-    labels = [label for _value, label in field.options]
+def _word(field: BriefField, label: str) -> str:
+    """One of a field's menu words, said in the reader's language. The land
+    shapes' names are the presets' own and stay as the header shows them."""
+    return label if field.path == "topology.archetype" else Text(label)
+
+
+def _choices(field: BriefField) -> Optional[Dict[str, Any]]:
+    """A field's menu words for a message, or None when there are too many."""
+    labels = [_word(field, label) for _value, label in field.options]
     if len(labels) > 8:
-        return ""
-    return " (" + ", ".join(labels[:-1]) + " or " + labels[-1] + ")"
+        return None
+    return {"choices": Joined(labels[:-1], ", "), "last": labels[-1]}
 
 
 def _whole(value: Any) -> Optional[int]:
@@ -2292,8 +2310,9 @@ def _read_rules(field: BriefField, value: Any,
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple)):
-        notes.append(_note(field.path, f"{field.label} should be a list of rules, "
-                                       f"not {_shown(value)}, so it was left empty."))
+        notes.append(_note(field.path, Text("{field} should be a list of rules, not "
+                                            "{value}, so it was left empty.",
+                                            field=Text(field.label), value=_shown(value))))
         return []
     rules: List[Any] = []
     unread: List[str] = []
@@ -2308,7 +2327,7 @@ def _read_rules(field: BriefField, value: Any,
                 weight = rule["weight"]
                 if (isinstance(weight, bool) or not isinstance(weight, (int, float))
                         or not math.isfinite(weight) or not 1 <= weight <= 10):
-                    notes.append(_note(field.path, "Preference importance must be a number from 1 to 10; normal importance was used."))
+                    notes.append(_note(field.path, Text("Preference importance must be a number from 1 to 10; normal importance was used.")))
                     rule.pop("weight")
             words = rule.get("rule")
             if words is not None and not isinstance(words, str):
@@ -2322,11 +2341,12 @@ def _read_rules(field: BriefField, value: Any,
             continue
         unread.append(_shown(item))
     if unread:
-        one = len(unread) == 1
-        notes.append(_note(field.path, f"{field.label}: {', '.join(unread)} "
-                                       f"{'is not a rule' if one else 'are not rules'} "
-                                       "written in words, so "
-                                       f"{'it was' if one else 'they were'} left out."))
+        said = {"field": Text(field.label), "values": Joined(unread, ", ")}
+        notes.append(_note(field.path, Text(
+            "{field}: {values} is not a rule written in words, so it was left out.", **said)
+            if len(unread) == 1 else Text(
+            "{field}: {values} are not rules written in words, so they were left out.",
+            **said)))
     return rules
 
 
@@ -2339,14 +2359,16 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
     if kind == "text":
         if isinstance(value, str):
             return value
-        notes.append(_note(field.path, f"{field.label} should be text, not "
-                                       f"{_shown(value)}, so it was left empty."))
+        notes.append(_note(field.path, Text("{field} should be text, not {value}, so "
+                                            "it was left empty.", field=Text(field.label),
+                                            value=_shown(value))))
         return default
     if kind == "flag":
         if isinstance(value, bool):
             return value
-        notes.append(_note(field.path, f"{field.label} should be on or off, not "
-                                       f"{_shown(value)}, so it is off."))
+        notes.append(_note(field.path, Text("{field} should be on or off, not {value}, "
+                                            "so it is off.", field=Text(field.label),
+                                            value=_shown(value))))
         return default
     if kind == "enum":
         number = isinstance(field.default, int)
@@ -2354,19 +2376,22 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
         if (isinstance(candidate, int if number else str)
                 and not isinstance(candidate, bool) and candidate in field.values):
             return candidate
-        used = field.option_label(field.default)
+        said = {"field": Text(field.label), "value": _shown(value),
+                "used": _word(field, field.option_label(field.default))}
+        choices = _choices(field)
         # Coded so Create can leave it unsaid: its control already shows
         # the default, and a Delta V6 autosave's retired middles land here.
         if isinstance(value, str) or (number and _number(value) is not None):
-            notes.append({**_note(field.path, f"{field.label}: {_shown(value)} is "
-                                              f"not one of its choices"
-                                              f"{_choices(field)}, so {used} is used."),
-                          "code": "unread_choice"})
+            message = (Text("{field}: {value} is not one of its choices ({choices} or "
+                            "{last}), so {used} is used.", **said, **choices) if choices
+                       else Text("{field}: {value} is not one of its choices, so {used} "
+                                 "is used.", **said))
         else:
-            notes.append({**_note(field.path, f"{field.label} should be one of its "
-                                              f"choices{_choices(field)}, not "
-                                              f"{_shown(value)}, so {used} is used."),
-                          "code": "unread_choice"})
+            message = (Text("{field} should be one of its choices ({choices} or {last}), "
+                            "not {value}, so {used} is used.", **said, **choices) if choices
+                       else Text("{field} should be one of its choices, not {value}, so "
+                                 "{used} is used.", **said))
+        notes.append({**_note(field.path, message), "code": "unread_choice"})
         return default
     if kind == "land_range":
         # No range, or the menu's own word for none, is the neutral middle.
@@ -2378,35 +2403,39 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
             pair = [_number(item) for item in value]
             if None not in pair:
                 return pair
-        notes.append(_note(field.path, f"{field.label} should be a minimum and a "
-                                       "maximum share of the surface, not "
-                                       f"{_shown(value)}, so "
-                                       f"{field.option_label(AUTO)} is used."))
+        notes.append(_note(field.path, Text("{field} should be a minimum and a maximum "
+                                            "share of the surface, not {value}, so "
+                                            "{used} is used.", field=Text(field.label),
+                                            value=_shown(value),
+                                            used=_word(field, field.option_label(AUTO)))))
         return default
     if kind == "family_count":
         if isinstance(value, (list, tuple)) and len(value) == 2:
             pair = [_whole(item) for item in value]
             if None not in pair:
                 return pair
-        notes.append(_note(field.path, f"{field.label} should be two whole numbers, "
-                                       f"not {_shown(value)}, so 2 to 4 is used."))
+        notes.append(_note(field.path, Text("{field} should be two whole numbers, not "
+                                            "{value}, so 2 to 4 is used.",
+                                            field=Text(field.label), value=_shown(value))))
         return default
     if kind == "families":
         if not isinstance(value, (list, tuple)):
-            notes.append(_note(field.path, f"{field.label} should be a list of "
-                                           f"families, not {_shown(value)}, so it was "
-                                           "left empty."))
+            notes.append(_note(field.path, Text("{field} should be a list of families, "
+                                                "not {value}, so it was left empty.",
+                                                field=Text(field.label),
+                                                value=_shown(value))))
             return default
         known = _family_keys(out)
         kept = [item for item in value if isinstance(item, str) and item in known]
         unknown = [_shown(item) for item in value
                    if not (isinstance(item, str) and item in known)]
         if unknown:
-            one = len(unknown) == 1
-            notes.append(_note(field.path, f"{field.label}: {', '.join(unknown)} "
-                                           f"{'is not a language family' if one else 'are not language families'}"
-                                           f" here, so {'it was' if one else 'they were'}"
-                                           " left out."))
+            said = {"field": Text(field.label), "values": Joined(unknown, ", ")}
+            notes.append(_note(field.path, Text(
+                "{field}: {values} is not a language family here, so it was left out.",
+                **said) if len(unknown) == 1 else Text(
+                "{field}: {values} are not language families here, so they were left "
+                "out.", **said)))
         return list(dict.fromkeys(kept))
     if kind == "rules":
         return _read_rules(field, value, notes)
@@ -2436,7 +2465,7 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
         from .thesis_places import normalise_places
         kept = normalise_places(value)
         if not isinstance(value, (list, tuple)) or len(kept) != len(value):
-            notes.append(_note(field.path, "Placed features: invalid, duplicate or excess areas were left out (maximum eight)."))
+            notes.append(_note(field.path, Text("Placed features: invalid, duplicate or excess areas were left out (maximum eight).")))
         return kept
     if kind in ("tongues", "zones"):
         if isinstance(value, (list, tuple)):
@@ -2445,8 +2474,9 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
                 return normalise_tongues(value)
             from .climate_zones import normalise_zones
             return normalise_zones(value)
-        notes.append(_note(field.path, f"{field.label} should be a list, not "
-                                       f"{_shown(value)}, so it was left empty."))
+        notes.append(_note(field.path, Text("{field} should be a list, not {value}, so "
+                                            "it was left empty.", field=Text(field.label),
+                                            value=_shown(value))))
         return default
     raise ValueError(f"unknown brief field kind {kind!r}")
 
@@ -2462,8 +2492,9 @@ def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
     if raw is None:
         raw = {}
     if not isinstance(raw, Mapping):
-        notes.append(_note("brief", "A World Brief should be a group of settings, "
-                                    f"not {_shown(raw)}, so the default brief is used."))
+        notes.append(_note("brief", Text("A World Brief should be a group of settings, "
+                                         "not {value}, so the default brief is used.",
+                                         value=_shown(raw))))
         raw = {}
     top = {field.path for field in BRIEF_SCHEMA if "." not in field.path}
     sections: Dict[str, Mapping] = {}
@@ -2477,9 +2508,10 @@ def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
                 unknown.extend(f"{key}.{inner}" for inner in value
                                if f"{key}.{inner}" not in BRIEF_FIELDS)
             else:
-                notes.append(_note(key, f"{BRIEF_SECTIONS[key]} should be a group of "
-                                        f"settings, not {_shown(value)}, so its "
-                                        "defaults are used."))
+                notes.append(_note(key, Text("{section} should be a group of settings, "
+                                             "not {value}, so its defaults are used.",
+                                             section=Text(BRIEF_SECTIONS[key]),
+                                             value=_shown(value))))
             continue
         unknown.append(str(key))
     out: Dict[str, Any] = {}
@@ -2507,9 +2539,10 @@ def _normalise(raw: Any) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
     if unknown:
         notes.append({
             **_note(unknown[0] if len(unknown) == 1 else "brief",
-                    f"Left out {', '.join(unknown)}: "
-                    f"{'it is' if len(unknown) == 1 else 'they are'} not "
-                    "part of a World Brief."),
+                    Text("Left out {fields}: it is not part of a World Brief.",
+                         fields=", ".join(unknown)) if len(unknown) == 1 else
+                    Text("Left out {fields}: they are not part of a World Brief.",
+                         fields=", ".join(unknown))),
             "code": "unknown_fields",
         })
     return out, notes
@@ -2546,12 +2579,12 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
                 band = continent_band(rule)
                 if band is not None and band[0] > 1:
                     messages.append(_note(
-                        key, f"One Great Continent puts nearly all the land in one "
-                             f"mass, but {word} asks for “{rule_text(rule)}”. The land "
-                             "is laid down as that many continents, and the "
-                             "one-continent check (85% of the land in one mass) "
-                             "will fail on most candidates. Pick another land shape, "
-                             "or take the count out."))
+                        key, Text("One Great Continent puts nearly all the land in one "
+                                  "mass, but {list} asks for “{rule}”. The land is laid "
+                                  "down as that many continents, and the one-continent "
+                                  "check (85% of the land in one mass) will fail on most "
+                                  "candidates. Pick another land shape, or take the "
+                                  "count out.", list=Text(word), rule=rule_text(rule))))
     # Flat land has no peaks to find.
     if brief["geology"]["mountains"] == "flat":
         for key, word, _mode in lists[:2]:
@@ -2559,10 +2592,10 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
                 spec = author_rule_spec(rule, "must")
                 if spec.get("metric") == "highest_peak_m" and spec.get("low") is not None:
                     messages.append(_note(
-                        key, "Mountains is set to None: flat land to sculpt, so "
-                             f"there are no high peaks for “{rule_text(rule) or spec['label']}” "
-                             "to find. Choose another Mountains setting, or take it "
-                             f"out of {word}.",
+                        key, Text("Mountains is set to None: flat land to sculpt, so "
+                                  "there are no high peaks for “{rule}” to find. Choose "
+                                  "another Mountains setting, or take it out of {list}.",
+                                  rule=rule_text(rule) or spec['label'], list=Text(word)),
                         "error" if key == "must_have" else "warning"))
     # With no world ocean the land is one mass. The land shape's checks that
     # count continents or islands are left out (metrics.LEFT_OUT_WITHOUT_OCEAN),
@@ -2570,21 +2603,34 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
     # here when the Land choice rules them out on every world.
     band = no_ocean_band(brief)
     if band:
-        land = dict(LAND_BAND_OPTIONS)[band].split(":")[0]
-        world = ("the land one mass with no sea at all" if band == "dry"
-                 else "no world ocean, only one landmass around its seas")
+        land = Text(dict(LAND_BAND_OPTIONS)[band].split(":")[0])
         for key, word, mode in lists:
             for rule in brief[key]:
                 if not ruled_out_without_ocean(rule, mode, band):
                     continue
-                words = rule_text(rule)
-                clash = (f"every world has what Avoid: “{words}” rules out"
-                         if mode == "avoid"
-                         else f"{word}: “{words}” can't be met on any world")
+                said = {"land": land, "rule": rule_text(rule), "list": Text(word)}
+                if band == "dry":
+                    message = (Text("Land coverage “{land}” leaves the land one mass with "
+                                    "no sea at all, so every world has what Avoid: "
+                                    "“{rule}” rules out. Choose another Land coverage, or "
+                                    "take it out of {list}.", **said) if mode == "avoid"
+                               else Text("Land coverage “{land}” leaves the land one mass "
+                                         "with no sea at all, so {list}: “{rule}” can't be "
+                                         "met on any world. Choose another Land coverage, "
+                                         "or take it out of {list}.", **said))
+                else:
+                    message = (Text("Land coverage “{land}” leaves no world ocean, only one "
+                                    "landmass around its seas, so every world has what "
+                                    "Avoid: “{rule}” rules out. Choose another Land "
+                                    "coverage, or take it out of {list}.", **said)
+                               if mode == "avoid"
+                               else Text("Land coverage “{land}” leaves no world ocean, "
+                                         "only one landmass around its seas, so {list}: "
+                                         "“{rule}” can't be met on any world. Choose "
+                                         "another Land coverage, or take it out of {list}.",
+                                         **said))
                 messages.append(_note(
-                    key, f"Land coverage “{land}” leaves {world}, so {clash}. "
-                         f"Choose another Land coverage, or take it out of {word}.",
-                    "error" if key == "must_have" else "warning"))
+                    key, message, "error" if key == "must_have" else "warning"))
     # What the search reads but cannot measure at the size it searches at.
     from .climate_zones import rule_notes, rule_zones
     placing = {(row["key"], row["index"]) for row in rule_zones(brief)}
@@ -2595,16 +2641,17 @@ def _contradictions(brief: Dict[str, Any]) -> List[Dict[str, str]]:
             reason = author_rule_spec(rule, mode).get("unmeasured")
             if reason:
                 messages.append(_note(
-                    key, f"{word}: “{rule_text(rule)}” is left to you rather than "
-                         f"counted. {reason} Judge it on the finished world."))
+                    key, Text("{list}: “{rule}” is left to you rather than counted. "
+                              "{reason} Judge it on the finished world.",
+                              list=Text(word), rule=rule_text(rule), reason=reason)))
     # A climate in a place is placed, then measured: until it is placed,
     # the rule says how.
     messages.extend(_note(key, note) for key, note in rule_notes(brief))
     civilisation = brief["civilisation"]
     if civilisation["density"] == "none" and civilisation["realms"] == "authored":
         messages.append(_note("civilisation.realms",
-                              "Realms & settlements: No peoples builds no realms at "
-                              "all, so “Only the realms I draw” has nothing to keep."))
+                              Text("Realms & settlements: No peoples builds no realms at "
+                                   "all, so “Only the realms I draw” has nothing to keep.")))
     return messages
 
 
@@ -2625,34 +2672,36 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
         pass
     elif not (0.0 <= lo <= 1.0 and 0.0 <= hi <= 1.0):
         messages.append(_note("topology.land_fraction",
-                              f"Land coverage asks for {_percent(lo)} to {_percent(hi)} "
-                              "of the surface; it has to stay between 0% and 100%.",
+                              Text("Land coverage asks for {low} to {high} of the "
+                                   "surface; it has to stay between 0% and 100%.",
+                                   low=_percent(lo), high=_percent(hi)),
                               "error"))
     elif lo > hi:
         messages.append(_note("topology.land_fraction",
-                              f"Land coverage: the least land ({_percent(lo)}) is more "
-                              f"than the most ({_percent(hi)}). Swap them, or pick "
-                              "one of the bands.", "error"))
+                              Text("Land coverage: the least land ({low}) is more than "
+                                   "the most ({high}). Swap them, or pick one of the "
+                                   "bands.", low=_percent(lo), high=_percent(hi)),
+                              "error"))
     else:
         band = _land_band((lo, hi))
         if band == "dry":
             messages.append(_note("topology.land_fraction",
-                                  "With no ocean there is no sea to evaporate: the "
-                                  "water is ice caps, their meltwater rivers and "
-                                  "basin lakes, and most of the land is desert. "
-                                  "Inland seas keep rain."))
+                                  Text("With no ocean there is no sea to evaporate: the "
+                                       "water is ice caps, their meltwater rivers and "
+                                       "basin lakes, and most of the land is desert. "
+                                       "Inland seas keep rain.")))
         elif (lo < 0.08 or hi > 0.65) and band != "inland":
             messages.append(_note("topology.land_fraction",
-                                  "With this much or this little land, some of the "
-                                  "other things you asked for may not fit."))
+                                  Text("With this much or this little land, some of the "
+                                       "other things you asked for may not fit.")))
     archetype = brief["topology"]["archetype"]
     if archetype == "archipelago" and land_ok and lo > 0.4:
         messages.append(_note("topology.land_fraction",
-                              "High land coverage conflicts with a shattered archipelago."))
+                              Text("High land coverage conflicts with a shattered archipelago.")))
     if archetype == "pangaea" and brief["civilisation"]["maritime"] == "dominant":
         messages.append(_note("civilisation.maritime",
-                              "One compact continent leaves fewer separate seas for "
-                              "rival sea powers."))
+                              Text("One compact continent leaves fewer separate seas for "
+                                   "rival sea powers.")))
     messages.extend(_contradictions(brief))
     naming = brief["naming"]
     installed = _default_family_keys(brief)
@@ -2660,12 +2709,12 @@ def validate_brief(raw: Any) -> List[Dict[str, str]]:
                  - set(naming["forbidden_families"]))
     if not available:
         messages.append(_note("naming.allowed_families",
-                              "At least one language family must remain available.",
+                              Text("At least one language family must remain available."),
                               "error"))
     if available and naming["family_count"][1] > len(available):
         messages.append(_note("naming.family_count",
-                              "The family range is wider than the allowed pool; "
-                              "CartoVox will use every available family at most."))
+                              Text("The family range is wider than the allowed pool; "
+                                   "CartoVox will use every available family at most.")))
     messages.extend(_note("must_have", message, "error")
                     for message in describe_brief_contract(brief)["conflicts"])
     return messages
@@ -2687,7 +2736,8 @@ def refusal_for(messages: List[Dict[str, str]]) -> Optional[str]:
               if message["level"] == "error"]
     if not errors:
         return None
-    return "Fix the World Brief before building: " + " ".join(errors)
+    return Text("Fix the World Brief before building: {errors}",
+                errors=Joined(errors, " "))
 
 
 #: What the Rainfall control does to the engine, on the balanced world.
@@ -2980,7 +3030,7 @@ def rule_wetness(brief: Dict[str, Any]) -> Dict[str, Any]:
                 if not match:
                     continue
                 flipped = (key == "avoid") != bool(_negated(lowered, match))
-                said = f"{word}: {text}"
+                said = Text("{list}: {rule}", list=Text(word), rule=text)
                 bucket = leaning[opposite if flipped else wanted]
                 if said not in bucket:
                     bucket.append(said)
@@ -3005,26 +3055,29 @@ def _rule_wetness_cue(brief: Dict[str, Any], said: Optional[tuple], at: int
     field = "climate.wetness"
     control = THESIS_FIELD_CONTROLS.get(field, "")
     leaning = rule_wetness(brief)
-    quoted = ", ".join(f"“{rule}”" for rule in leaning["rules"] or leaning["conflict"])
+    quoted = Joined((Text("“{value}”", value=rule)
+                     for rule in leaning["rules"] or leaning["conflict"]), ", ")
     if leaning["conflict"]:
         return None, {"kind": "echo", "field": field, "control": control,
                       "at": at, "evidence": "; ".join(leaning["conflict"]),
                       "label": "", "agrees_with": "", "same": False,
-                      "note": f"Your rules lean both drier and wetter ({quoted}), "
-                              "so they suggest no Rainfall."}
+                      "note": Text("Your rules lean both drier and wetter ({rules}), "
+                                   "so they suggest no Rainfall.", rules=quoted)}
     if not leaning["value"]:
         return None, None
     value = leaning["value"]
     spec = BRIEF_FIELDS[field]
-    label = f"{spec.label}: {spec.option_label(value)}"
+    label = Text("{field}: {choice}", field=Text(spec.label),
+                 choice=Text(spec.option_label(value)))
     if said:
         _start, won_value, won_label, won_evidence = said
         same = won_value == value
-        note = (f"{quoted} asks for the same Rainfall as “{won_evidence}” in "
-                "your description." if same else
-                f"{quoted} suggests {label}, but your description asks for "
-                f"{won_label} (“{won_evidence}”), so that is the suggestion "
-                "offered. Rainfall is yours to choose.")
+        note = (Text("{rules} asks for the same Rainfall as “{won}” in your "
+                     "description.", rules=quoted, won=won_evidence) if same else
+                Text("{rules} suggests {label}, but your description asks for "
+                     "{asked} (“{won}”), so that is the suggestion offered. "
+                     "Rainfall is yours to choose.", rules=quoted, label=label,
+                     asked=won_label, won=won_evidence))
         return None, {"kind": "echo", "field": field, "control": control,
                       "at": at, "evidence": "; ".join(leaning["rules"]),
                       "label": label, "agrees_with": won_evidence,

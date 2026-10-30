@@ -4,6 +4,12 @@ The Studio uses this module as a deliberately small query boundary: browser
 clicks are converted to a grid cell here, and only JSON-safe scalar values are
 returned.  Keeping it separate from the HTTP server also makes the query API
 useful to scripts and straightforward to test.
+
+The names, details and sentences it writes for the reader are interface
+text (world/ui_text.py ``Text``): their English is what every script, the
+gazetteer and the tests read, and the cell route attaches the sidecars the
+inspector and the Sculptor say them from. Codes (a regime, a water body, a
+tier) stay plain strings, since the client compares them.
 """
 
 from __future__ import annotations
@@ -28,6 +34,46 @@ from .tectonics import BOUNDARY_NAMES
 from .hydrology import (
     CHANNEL_BED_IDS, CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES,
 )
+from .ui_text import Joined, Text
+
+
+def _named(name: Any) -> Any:
+    """A name from one of the saved vocabularies (a biome, a rock, a Köppen
+    class) as its catalogue message, or None when there is none."""
+    return Text(str(name)) if name else name
+
+
+def _away(km: float) -> Text:
+    """"12 km away", the last piece of a nearby feature's detail."""
+    return Text("{distance} km away", distance=f"{km:,.0f}")
+
+
+def _detail(*parts: Any) -> Joined:
+    """A feature's detail: its pieces said in turn, ' · ' between them."""
+    return Joined([part for part in parts if part], " · ")
+
+
+def _drawn_route(noun: str, origin: Optional[str]) -> Text:
+    """"A road you drew", "A sea lane from your imported GeoJSON": a drawn
+    route's noun (world/route_kinds.py, a catalogue word) in one message
+    for each place it can come from (world/recipe_roads.py ORIGINS)."""
+    word, an = Text(noun), noun[:1] in "aeiou"
+    if not origin:
+        return Text("An {noun} you drew", noun=word) if an else Text("A {noun} you drew", noun=word)
+    if origin == "your drawing":
+        return (Text("An {noun} from your drawing", noun=word) if an
+                else Text("A {noun} from your drawing", noun=word))
+    if origin == "your imported GeoJSON":
+        return (Text("An {noun} from your imported GeoJSON", noun=word) if an
+                else Text("A {noun} from your imported GeoJSON", noun=word))
+    if origin == "your imported Azgaar map":
+        return (Text("An {noun} from your imported Azgaar map", noun=word) if an
+                else Text("A {noun} from your imported Azgaar map", noun=word))
+    if origin == "your imported Merak map":
+        return (Text("An {noun} from your imported Merak map", noun=word) if an
+                else Text("A {noun} from your imported Merak map", noun=word))
+    return (Text("An {noun} from {origin}", noun=word, origin=origin) if an
+            else Text("A {noun} from {origin}", noun=word, origin=origin))
 
 
 # 17: editable features include places of power, story pins and held passes.
@@ -71,8 +117,8 @@ def _surface_detail(elevation, land) -> str:
     """A cell's height as its surface card reads it: land below the datum
     is below sea level, not a negative elevation."""
     if land and elevation is not None and elevation < 0:
-        return f"{-elevation:,.0f} m below sea level"
-    return f"{elevation:,.0f} m elevation"
+        return Text("{depth} m below sea level", depth=f"{-elevation:,.0f}")
+    return Text("{height} m elevation", height=f"{elevation:,.0f}")
 
 
 def _feature_actions(capability: str) -> list[str]:
@@ -93,13 +139,18 @@ def channel_form_note(morphology: str, snowmelt_fraction: Any = None,
     (world/hydrology.py)."""
     if morphology != "braided":
         return None
-    bars = "sand" if bed == "sand" else "gravel"
     flows = {key: float(value) for key, value in (seasonal_discharge or {}).items()
              if isinstance(value, (int, float)) and math.isfinite(float(value))}
     peak = max(flows, key=flows.get) if flows else None
     melt = isinstance(snowmelt_fraction, (int, float)) and float(snowmelt_fraction) >= 0.1
-    season = "each spring melt" if melt or peak == "spring" else "each flood season"
-    return f"A braided river: its channels shift between {bars} bars {season}."
+    # One message for each bar and season, so each language words its own.
+    if melt or peak == "spring":
+        return (Text("A braided river: its channels shift between sand bars each spring melt.")
+                if bed == "sand" else
+                Text("A braided river: its channels shift between gravel bars each spring melt."))
+    return (Text("A braided river: its channels shift between sand bars each flood season.")
+            if bed == "sand" else
+            Text("A braided river: its channels shift between gravel bars each flood season."))
 
 
 def _saved_water_facts(world_dir: str) -> Mapping[str, Any]:
@@ -385,17 +436,23 @@ def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
     if found is None:
         return None
     kind, cell = found["kind"], (found["row"], found["col"])
-    away = "" if found["distance_km"] < 1.0 else f", {found['distance_km']:,.0f} km away"
+    # The distance is a clause after the source (", 12 km away"); the
+    # source is one message per kind of water, worded for "from" (or "on",
+    # for a flood) in each language, with the river's or place's name in it.
+    away = ("" if found["distance_km"] < 1.0
+            else Text(", {distance} km away", distance=f"{found['distance_km']:,.0f}"))
     river = (_named_river(world_dir, summary, cell[0], cell[1], shape[1])
              if kind != "oasis" and bool(fields["is_river"][cell]) else None)
-    river_name = f"the {_bare_river_name(river['name'])}" if river else None
+    river_name = Text("the {river}", river=_bare_river_name(river['name'])) if river else None
     if kind == "perennial":
         name = river_name
-        what = name or ("a fresh lake" if bool(fields["lake"][cell]) else "a river that flows all year")
-        text = (f"Irrigated from {what}{away}: fields are watered in any season short of rain."
+        what = name or (Text("a fresh lake") if bool(fields["lake"][cell])
+                        else Text("a river that flows all year"))
+        text = (Text("Irrigated from {source}{away}: fields are watered in any season short of rain.",
+                     source=what, away=away)
                 if farmed else
-                f"Could be irrigated from {what}{away}: fields here would be watered in any "
-                "season short of rain. No settlement farms it yet.")
+                Text("Could be irrigated from {source}{away}: fields here would be watered in any "
+                     "season short of rain. No settlement farms it yet.", source=what, away=away))
         credit = IRRIGATION_CREDITS[1]
     elif kind == "oasis":
         word = ("oasis" if "aridity" in fields and float(fields["aridity"][cell]) < 0.5
@@ -403,25 +460,28 @@ def _irrigation_reading(world_dir: str, summary: Mapping[str, Any], data: Any,
         place = _settlement_name_at(summary, city_names, cell)
         name = place or _oasis_site_name(world_dir, cell, shape[1])
         if place:
-            source = f"the {word} at {place}"
+            source = (Text("the oasis at {place}", place=place) if word == "oasis"
+                      else Text("the spring at {place}", place=place))
         elif name:
-            source = f"{name}, an oasis" if word == "oasis" else f"{name}, a spring"
+            source = (Text("{name}, an oasis", name=name) if word == "oasis"
+                      else Text("{name}, a spring", name=name))
         else:
-            source = "an oasis" if word == "oasis" else "a spring"
-        text = (f"Irrigated from {source}{away}: groundwater waters its fields all year."
+            source = Text("an oasis") if word == "oasis" else Text("a spring")
+        text = (Text("Irrigated from {source}{away}: groundwater waters its fields all year.",
+                     source=source, away=away)
                 if farmed else
-                f"Could be irrigated from {source}{away}: groundwater would water fields here "
-                "all year. No settlement farms it yet.")
+                Text("Could be irrigated from {source}{away}: groundwater would water fields here "
+                     "all year. No settlement farms it yet.", source=source, away=away))
         credit = IRRIGATION_CREDITS[2]
     else:
         name = river_name
-        text = (f"Seasonal flood farming on {name or 'an unnamed river'}"
-                f"{away}: crops are sown on the falling flood, about half the water of a "
-                "river that flows all year."
+        river_words = name or Text("an unnamed river")
+        text = (Text("Seasonal flood farming on {river}{away}: crops are sown on the falling flood, "
+                     "about half the water of a river that flows all year.", river=river_words, away=away)
                 if farmed else
-                f"Seasonal flood farming is possible on {name or 'an unnamed river'}"
-                f"{away}: crops could be sown on the falling flood, about half the water of "
-                "a river that flows all year. No settlement farms it yet.")
+                Text("Seasonal flood farming is possible on {river}{away}: crops could be sown on the "
+                     "falling flood, about half the water of a river that flows all year. "
+                     "No settlement farms it yet.", river=river_words, away=away))
         credit = IRRIGATION_CREDITS[3]
     return {"kind": kind, "credit": credit, "farmed": bool(farmed),
             "source": {"row": cell[0], "col": cell[1], "distance_km": found["distance_km"],
@@ -537,8 +597,8 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
         away = 0.0 if at == cell else _cell_distance_km(cell, at, shape, radius_km)
         return away if away <= reach_km else None
 
-    def away_text(km: float) -> str:
-        return "" if km <= 0 else f" · {km:,.0f} km away"
+    def away_text(km: float) -> Optional[Text]:
+        return None if km <= 0 else _away(km)
 
     power_names = ((summary.get("names") or {}).get("powers") or {})
     for index, row in enumerate(summary.get("places_of_power") or [], 1):
@@ -551,12 +611,15 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
         if km is None:
             continue
         fantasy_id = int(row["fantasy_id"])
-        name = str(power_names.get(f"P{index}") or row.get("name") or f"Place of power {index}")
+        name = (str(power_names.get(f"P{index}") or row.get("name"))
+                if power_names.get(f"P{index}") or row.get("name")
+                else Text("Place of power {number}", number=index))
         region = _region_cell(data, fantasy_id, at, shape)
         feature = {
             "domain": "fantasy", "type": "magical_region", "fantasy_id": fantasy_id,
             "name": name,
-            "detail": f"Place of power · {row.get('kind') or 'magical region'}" + away_text(km),
+            "detail": _detail(Text("Place of power"), row.get("kind") or Text("magical region"),
+                              away_text(km)),
             "name_entity_id": f"powers:P{index}",
         }
         if region is None:
@@ -585,10 +648,11 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
             continue
         found.append((km, {
             "id": f"story:story_pin:{pin['id']}", "domain": "story", "type": "story_pin",
-            "name": str(pin.get("name") or f"Story pin {index}"),
+            "name": (str(pin.get("name")) if pin.get("name")
+                     else Text("Story pin {number}", number=index)),
             # A pin is a landmark unless the author called it a place of magic.
-            "detail": (("Author place of magic" if pin.get("magical") else "Author landmark")
-                       + f" · {pin.get('kind') or 'story pin'}" + away_text(km)),
+            "detail": _detail(Text("Author place of magic") if pin.get("magical") else Text("Author landmark"),
+                              pin.get("kind") or Text("story pin"), away_text(km)),
             "anchor": _cell_anchor(at, shape),
             "actions": _feature_actions("story_pin"),
             "applied_edit_id": str(pin["id"]),
@@ -616,9 +680,11 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
                 continue
             found.append((km, {
                 "id": f"terrain:built_island:{row['id']}", "domain": "terrain",
-                "type": "built_island", "name": str(row.get("name") or "Built island"),
-                "detail": (f"Built island · {float(row.get('height_m') or 0):g} m above the sea"
-                           + away_text(km)),
+                "type": "built_island",
+                "name": str(row.get("name")) if row.get("name") else Text("Built island"),
+                "detail": _detail(Text("Built island"),
+                                  Text("{height} m above the sea", height=f"{float(row.get('height_m') or 0):g}"),
+                                  away_text(km)),
                 "anchor": _cell_anchor(at, shape) if at else None,
                 "actions": _feature_actions("built_island"),
                 "applied_edit_id": str(row["id"]),
@@ -636,10 +702,11 @@ def _landmarks_near(world_dir: str, read: Any, summary: Mapping[str, Any], data:
         height_m = row.get("elev_m")
         found.append((km, {
             "id": f"settlement:pass:{index}", "domain": "settlement", "type": "pass",
-            "name": str(row.get("name") or f"Pass {index}"),
-            "detail": ("Held pass" + (f" · {float(height_m):,.0f} m" if height_m is not None else "")
-                       + (f" · {crossing_text(row, brief=True)}" if crossing(row) else "")
-                       + away_text(km)),
+            "name": str(row.get("name")) if row.get("name") else Text("Pass {number}", number=index),
+            "detail": _detail(Text("Held pass"),
+                              f"{float(height_m):,.0f} m" if height_m is not None else None,
+                              crossing_text(row, brief=True) if crossing(row) else None,
+                              away_text(km)),
             "anchor": _cell_anchor(at, shape),
             "actions": _feature_actions("pass"),
         }))
@@ -861,10 +928,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
         current_v = _cell(data, "current_v", row, col, shape)
 
         realm_key = f"C{realm_id + 1}" if realm_id >= 0 else None
-        biome_name = (BIOME_NAMES[biome_id]
-                      if 0 <= biome_id < len(BIOME_NAMES) else "Unclassified")
-        boundary_name = (BOUNDARY_NAMES.get(boundary_code, "plate interior")
-                         if boundary_code else "plate interior")
+        biome_name = (Text(BIOME_NAMES[biome_id])
+                      if 0 <= biome_id < len(BIOME_NAMES) else Text("Unclassified"))
+        boundary_name = (_named(BOUNDARY_NAMES.get(boundary_code, "plate interior"))
+                         if boundary_code else Text("plate interior"))
         bedrock_id = int(_cell(data, "bedrock_id", row, col, shape, -1))
         soil_id = int(_cell(data, "soil_id", row, col, shape, -1))
         resource_id = int(_cell(
@@ -878,8 +945,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
         # regime says whether the water is fresh or saline.
         if lake and biome_id == BIOME_INDEX["lake"]:
             regime = LAKE_REGIME_NAMES.get(lake_regime_id)
-            biome_name = ("Salt lake" if regime == "closed_saline" else
-                          "Freshwater lake" if regime in {
+            biome_name = (Text("Salt lake") if regime == "closed_saline" else
+                          Text("Freshwater lake") if regime in {
                               "open", "closed_fresh", "small_freshwater_lake"}
                           else biome_name)
         channel_regime_id = int(_cell(
@@ -962,7 +1029,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             koppen_value = int(classify_saved_world(world_dir)[row, col])
             koppen_row = class_row(koppen_value)
             if koppen_row:
-                koppen = {"code": koppen_row[0], "name": koppen_row[1]}
+                koppen = {"code": koppen_row[0], "name": _named(koppen_row[1])}
         except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
             # Seasonal frames are optional in older worlds. Their absence
             # removes only this derived reading, never the rest of inspection.
@@ -976,11 +1043,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 sea_ice_row = class_row(sea_ice_value)
                 if sea_ice_row:
                     sea_ice = {
-                        "key": sea_ice_row[0], "name": sea_ice_row[1],
+                        "key": sea_ice_row[0], "name": _named(sea_ice_row[1]),
                     }
                 else:
                     sea_ice = {
-                        "key": "open", "name": "No mapped sea ice",
+                        "key": "open", "name": Text("No mapped sea ice"),
                     }
             except (FileNotFoundError, OSError, KeyError, TypeError,
                     ValueError):
@@ -991,7 +1058,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 from .marine import class_row as marine_row
                 from .marine import habitats_saved_world
                 row_spec = marine_row(int(habitats_saved_world(world_dir)[row, col]))
-                marine_zone = ({"key": row_spec[0], "name": row_spec[1]}
+                marine_zone = ({"key": row_spec[0], "name": _named(row_spec[1])}
                                if row_spec else None)
             except (FileNotFoundError, OSError, KeyError, TypeError,
                     ValueError):
@@ -1061,9 +1128,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "type": "settlement",
                     "name": str(city_names.get(place_id)
                                 or settlement.get("name") or place_id),
-                    "detail": (f"{tier} · "
-                               f"{settlement.get('kind') or 'settlement'}"
-                               + ("" if exact else f" · {away_km:,.0f} km away")),
+                    "detail": _detail(Text(tier), settlement.get("kind") or Text("settlement"),
+                                      None if exact else _away(away_km)),
                     "anchor": own_anchor,
                     "actions": _feature_actions("settlement"),
                     "role": place_id,
@@ -1115,15 +1181,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         # A main line, a branch line; a great wall, a sea
                         # wall, an earthwork (world/walls.py).
                         noun = route_label(route["kind"], route.get("class")).lower()
-                    article = "An" if noun[:1] in "aeiou" else "A"
                     editable_features.append({
                         "id": route["id"],
                         "domain": "settlement",
                         "type": route["kind"],
                         "name": route_name(world_dir, route, summary=summary),
-                        "detail": (f"{article} {noun} from {where_from(route['drawn'])} · author canon"
-                                   if where_from(route["drawn"])
-                                   else f"{article} {noun} you drew · author canon"),
+                        "detail": _detail(_drawn_route(noun, where_from(route["drawn"])),
+                                          Text("author canon")),
                         "anchor": anchor,
                         "actions": _feature_actions("drawn_road"),
                         "roles": route["roles"],
@@ -1138,9 +1202,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "domain": "settlement",
                     "type": route["kind"],
                     "name": route_name(world_dir, route, summary=summary),
-                    "detail": ("Generated least-cost land route"
+                    "detail": (Text("Generated least-cost land route")
                                if route["kind"] == "road"
-                               else "Generated least-cost shipping lane"),
+                               else Text("Generated least-cost shipping lane")),
                     "anchor": anchor,
                     "actions": _feature_actions("route"),
                     "roles": route["roles"],
@@ -1151,14 +1215,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
             # Route sources are optional in worlds saved before deferred atlas.
             pass
         if realm_id >= 0 and land:
-            realm_name = str(realm_names.get(realm_key)
-                             or f"Realm {realm_id + 1}")
+            realm_name = (str(realm_names.get(realm_key)) if realm_names.get(realm_key)
+                          else Text("Realm {number}", number=realm_id + 1))
             editable_features.append({
                 "id": f"settlement:realm:{realm_id}:{row}-{col}",
                 "domain": "settlement",
                 "type": "realm",
                 "name": realm_name,
-                "detail": "Connected generated realm territory",
+                "detail": Text("Connected generated realm territory"),
                 "anchor": anchor,
                 "actions": _feature_actions("realm"),
                 "name_entity_id": f"realms:{realm_key}",
@@ -1169,10 +1233,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 fantasy = fantasy_reference(world_dir, fantasy_id)
             except (FileNotFoundError, OSError, KeyError, TypeError, ValueError):
                 fantasy = {}
-            fantasy_name = str(
-                fantasy.get("name") or f"Magical region {fantasy_id}")
-            class_name = str(
-                fantasy.get("class_name") or "Generated magical region")
+            fantasy_name = (str(fantasy.get("name")) if fantasy.get("name")
+                            else Text("Magical region {number}", number=fantasy_id))
+            class_name = (str(fantasy.get("class_name")) if fantasy.get("class_name")
+                          else Text("Generated magical region"))
             editable_features.append({
                 "id": (
                     f"fantasy:magical_region:{fantasy_id}:{row}-{col}"),
@@ -1189,9 +1253,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "id": f"hydrology:river:{river_key}",
                 "domain": "hydrology",
                 "type": "river",
-                "name": "River network",
-                "detail": (f"Drainage basin #{basin_id}"
-                           if basin_id > 0 else "Saved river channel"),
+                "name": Text("River network"),
+                "detail": (Text("Drainage basin #{basin}", basin=basin_id)
+                           if basin_id > 0 else Text("Saved river channel")),
                 "anchor": anchor,
                 "actions": _feature_actions("river"),
             })
@@ -1200,9 +1264,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "id": f"hydrology:lake:{lake_id}",
                 "domain": "hydrology",
                 "type": "lake",
-                "name": "Lake" if not bool(_cell(
-                    data, "salt_pan", row, col, shape, False)) else "Salt pan",
-                "detail": LAKE_REGIME_NAMES.get(lake_regime_id, "standing water"),
+                "name": Text("Lake") if not bool(_cell(
+                    data, "salt_pan", row, col, shape, False)) else Text("Salt pan"),
+                "detail": (_named(LAKE_REGIME_NAMES[lake_regime_id]) if lake_regime_id in LAKE_REGIME_NAMES
+                           else Text("standing water")),
                 "anchor": anchor,
                 "actions": _feature_actions("lake"),
             })
@@ -1217,8 +1282,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "domain": "terrain",
                 "type": natural_landform,
                 "name": (natural_region.get("name")
-                         or natural_region.get("label") or "Natural region"),
-                "detail": natural_region.get("label") or "Natural region",
+                         or natural_region.get("label") or Text("Natural region")),
+                "detail": natural_region.get("label") or Text("Natural region"),
                 "anchor": anchor,
                 "actions": natural_actions,
             })
@@ -1228,7 +1293,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "domain": "ecology",
                 "type": "biome",
                 "name": biome_name,
-                "detail": "Connected biome patch at this location",
+                "detail": Text("Connected biome patch at this location"),
                 "anchor": anchor,
                 "actions": _feature_actions(
                     "land_biome" if land and lake_id < 0
@@ -1247,9 +1312,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "id": f"terrain:surface:{row}-{col}",
             "domain": "terrain",
             "type": "island" if is_island else ("land" if land else "water"),
-            "name": "Island" if is_island else (
-                "Land surface" if land else "Sea floor"),
-            "detail": ((f"{landmass_km2:,.0f} km² connected landmass"
+            "name": Text("Island") if is_island else (
+                Text("Land surface") if land else Text("Sea floor")),
+            "detail": ((Text("{area} km² connected landmass", area=f"{landmass_km2:,.0f}")
                         if is_island else _surface_detail(
                             _round(_cell(data, 'elevation', row, col, shape), 0), land))),
             "anchor": anchor,
@@ -1446,10 +1511,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "surface_geology": {
                 **rock_cell_reading(world_dir, row, col, data),
                 "bedrock_id": bedrock_id if bedrock_id >= 0 else None,
-                "bedrock": (BEDROCK_NAMES[bedrock_id]
+                "bedrock": (_named(BEDROCK_NAMES[bedrock_id])
                             if 0 <= bedrock_id < len(BEDROCK_NAMES) else None),
                 "soil_id": soil_id if soil_id >= 0 else None,
-                "soil": (SOIL_NAMES[soil_id]
+                "soil": (_named(SOIL_NAMES[soil_id])
                          if 0 <= soil_id < len(SOIL_NAMES) else None),
                 "soil_depth_m": _round(_cell(
                     data, "soil_depth_m", row, col, shape), 2),
@@ -1484,7 +1549,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             },
             "geological_resources": {
                 "primary_id": resource_id if resource_id >= 0 else None,
-                "primary": (RESOURCE_NAMES[resource_id]
+                "primary": (_named(RESOURCE_NAMES[resource_id])
                             if 0 <= resource_id < len(RESOURCE_NAMES) else None),
                 "prospectivity": _round(_cell(
                     data, "resource_prospectivity", row, col, shape), 3),
@@ -1512,7 +1577,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     "geothermal": _round(_cell(
                         data, "resource_geothermal", row, col, shape), 3),
                 },
-                "interpretation": "prospectivity, not proven reserves",
+                "interpretation": Text("prospectivity, not proven reserves"),
             },
             "ecology": {
                 "biome_id": biome_id if biome_id >= 0 else None,

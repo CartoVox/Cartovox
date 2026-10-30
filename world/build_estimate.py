@@ -222,7 +222,8 @@ def _rebuild_skips(kind: str) -> tuple:
 def quote(kind: str, *, width: int, height: int, atlas: bool = False,
           history: Optional[Sequence[Mapping[str, Any]]] = None) -> Optional[Dict[str, Any]]:
     """The band a rebuild's window will open with, for the review before it:
-    ``{"range_seconds", "range_text", "basis", "text"}``, or None."""
+    ``{"range_seconds", "range_text", "basis", "text"}``, or None. The texts
+    are ``Text`` (world/ui_text.py); a route sends them with ``sidecars()``."""
     from dataclasses import replace
     from .config import CONFIG
     from .generation_preflight import _duration, _range_text
@@ -232,11 +233,14 @@ def quote(kind: str, *, width: int, height: int, atlas: bool = False,
     if expected is None:
         return None
     band = [int(expected.band[0]), int(expected.band[1])]
+    from .ui_text import Text
     text = _range_text(band, _duration)
-    where = ("on this machine, from its own rebuilds" if expected.basis == "history"
-             else "on the reference machine; this one has not timed a rebuild like it yet")
+    said = (Text("About {time} on this machine, from its own rebuilds.", time=text)
+            if expected.basis == "history" else
+            Text("About {time} on the reference machine; this one has not timed a rebuild "
+                 "like it yet.", time=text))
     return {"range_seconds": band, "range_text": text, "basis": expected.basis,
-            "text": f"About {text} {where}."}
+            "text": said}
 
 
 def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),

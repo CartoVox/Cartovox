@@ -40,6 +40,14 @@ class Text(str):
         """The JSON the client says it from: ``{"key", "values"}``."""
         return {"key": self.key, "values": {name: message(value) for name, value in self.values.items()}}
 
+    def __reduce__(self):
+        # A copy or a pickle keeps the message, not just the English.
+        return _text, (self.key, self.values)
+
+
+def _text(key: str, values: Dict[str, Any]) -> "Text":
+    return Text(key, **values)
+
 
 class Joined(str):
     """Several pieces said in turn: ``separator.join``, each piece translated."""
@@ -56,6 +64,9 @@ class Joined(str):
     def message(self) -> Dict[str, Any]:
         return {"join": [message(part) for part in self.parts], "separator": self.separator}
 
+    def __reduce__(self):
+        return Joined, (self.parts, self.separator)
+
 
 def message(value: Any) -> Any:
     """``value`` as the client says it: a message for Text, else as it is."""
@@ -69,6 +80,38 @@ def messages(record: Mapping[str, Any], fields: Iterable[str]) -> Optional[Dict[
     found = {field: record[field].message() for field in fields
              if isinstance(record.get(field), (Text, Joined))}
     return found or None
+
+
+def sidecars(value: Any) -> Any:
+    """A copy of a JSON tree with every record's ``Text`` fields in its sidecar.
+
+    For a whole answer -- a dossier, a table, a card -- whose sentences sit
+    at any depth: each mapping that holds a ``Text`` (or a list holding
+    some, such as a section's paragraphs) gets an ``i18n`` mapping beside
+    them, ``{field: message}`` or ``{field: [message or None, ...]}``. The
+    English fields are left as they are; the client's ``sayAll()`` reads
+    the copy back in the reader's language. A sidecar the record already
+    carries is kept.
+    """
+    if isinstance(value, str):
+        return value
+    if isinstance(value, Mapping):
+        out: Dict[str, Any] = {}
+        found = dict(value["i18n"]) if isinstance(value.get("i18n"), Mapping) else {}
+        for name, item in value.items():
+            if name == "i18n":
+                continue
+            if isinstance(item, (Text, Joined)):
+                found[name] = item.message()
+            elif isinstance(item, (list, tuple)) and any(isinstance(part, (Text, Joined)) for part in item):
+                found[name] = [message(part) if isinstance(part, (Text, Joined)) else None for part in item]
+            out[name] = sidecars(item)
+        if found:
+            out["i18n"] = found
+        return out
+    if isinstance(value, (list, tuple)):
+        return [sidecars(item) for item in value]
+    return value
 
 
 def and_list(names: Iterable[Union[str, Text]]) -> Union[str, Text]:

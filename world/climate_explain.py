@@ -41,6 +41,11 @@ What is attributed, and how
 
 The upwind trace follows the annual wind backwards from the cell, so it is the
 model's own wind that decides where the air came from, not a guess.
+
+Its labels, causes, notes and method are interface text (world/ui_text.py
+``Text``): the English is what the Climate lab and the tests read, and the
+climate-why route's sidecars let the inspector say them in the reader's
+language. The plain-text ``summary`` lines stay English.
 """
 
 from __future__ import annotations
@@ -50,6 +55,8 @@ import os
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
+
+from .ui_text import Text
 
 SCHEMA_VERSION = 1
 
@@ -382,16 +389,16 @@ def trace_upwind(fields: Mapping[str, np.ndarray], row: int, column: int,
     wind_v = fields.get("wind_v")
     if wind_u is None or wind_v is None:
         return {"available": False,
-                "note": "This world has no saved wind field, so where the "
-                        "air came from cannot be traced."}
+                "note": Text("This world has no saved wind field, so where the "
+                             "air came from cannot be traced.")}
 
     u = float(wind_u[row, column])
     v = float(wind_v[row, column])
     speed = math.hypot(u, v)
     if speed < 1e-6:
         return {"available": False,
-                "note": "The wind here is calm, so there is no upwind "
-                        "direction to follow."}
+                "note": Text("The wind here is calm, so there is no upwind "
+                             "direction to follow.")}
 
     km_per_row = math.pi * radius_km / height
     latitude = 90.0 - (row + 0.5) * 180.0 / height
@@ -436,7 +443,7 @@ def trace_upwind(fields: Mapping[str, np.ndarray], row: int, column: int,
 
     if not sampled:
         return {"available": False,
-                "note": "The upwind path leaves the map at the pole."}
+                "note": Text("The upwind path leaves the map at the pole.")}
 
     bearing = (math.degrees(math.atan2(u, v)) + 360.0) % 360.0
     return {
@@ -454,8 +461,22 @@ def trace_upwind(fields: Mapping[str, np.ndarray], row: int, column: int,
     }
 
 
+def _cause(name: str) -> str:
+    """A predictor's name as the explanation shows it: its catalogue word."""
+    words = {
+        "elevation": Text("elevation"),
+        "continentality": Text("continentality"),
+        "distance from the sea": Text("distance from the sea"),
+        "upwind fetch": Text("upwind fetch"),
+        "orographic lift": Text("orographic lift"),
+        "rain shadow": Text("rain shadow"),
+        "ocean current": Text("ocean current"),
+    }
+    return words.get(name, name)
+
+
 def _term(cause: str, effect: float, unit: str, note: str) -> Dict[str, Any]:
-    return {"cause": cause, "effect": round(float(effect), 2), "unit": unit,
+    return {"cause": _cause(cause), "effect": round(float(effect), 2), "unit": unit,
             "note": note}
 
 
@@ -495,7 +516,7 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
                     if "land" in fields else None),
         "upwind": {key: value for key, value in upwind.items()
                    if key != "path"},
-        "method": (
+        "method": Text(
             "Each figure is a departure from the average for this latitude, "
             "attributed to a named cause. These are diagnostics read from the "
             "solved fields rather than a re-run of the model, so what they do "
@@ -526,8 +547,8 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
                 upwind_grid["sst_anomaly_c"][row, column])
 
     for key, field_name, unit, label in (
-            ("temperature", "temp_annual", "C", "Annual mean temperature"),
-            ("precipitation", "precip_annual", "mm", "Annual rainfall")):
+            ("temperature", "temp_annual", "C", Text("Annual mean temperature")),
+            ("precipitation", "precip_annual", "mm", Text("Annual rainfall"))):
         if field_name in fields and key in models:
             values = np.asarray(fields[field_name], dtype=float)
             result[key] = _explain_block(
@@ -538,7 +559,7 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
         swing = (np.asarray(fields["temp_warmest"], dtype=float)
                  - np.asarray(fields["temp_coldest"], dtype=float))
         block = _explain_block(
-            "Summer-to-winter range", "C", float(swing[row, column]),
+            Text("Summer-to-winter range"), "C", float(swing[row, column]),
             float(np.mean(swing[band, :])), models["seasonality"],
             cell_predictors)
         block["axial_tilt_deg"] = round(
@@ -624,9 +645,9 @@ def build_model(world_dir: str) -> Dict[str, Any]:
             temperature - _zonal_mean(temperature, land) - known, predictors,
             land, known=known)
         fitted["fixed"] = {"elevation": -lapse / 1000.0}
-        fitted["fixed_note"] = (
-            f"Elevation is not fitted: the simulation applied "
-            f"{lapse:.1f} C per km and that is what is charged here.")
+        fitted["fixed_note"] = Text(
+            "Elevation is not fitted: the simulation applied "
+            "{lapse} C per km and that is what is charged here.", lapse=f"{lapse:.1f}")
         models["temperature"] = fitted
 
     if "precip_annual" in fields and upwind:
@@ -673,7 +694,6 @@ def _note_for(name: str, value: float) -> str:
     """A plain sentence for a fitted predictor, filled with the cell's
     figure: interface text (world/ui_text.py), said in the reader's
     language, whose one value is always ``{value}``."""
-    from .ui_text import Text
     if name not in _NOTES:
         return f"{value:.2f}"
     figure, above = _NOTES[name](value), value >= 0
@@ -715,11 +735,11 @@ def _explain_block(label: str, unit: str, value: float, baseline: float,
     block["fit"] = {
         "r_squared": model.get("r_squared", 0.0),
         "samples": model.get("samples", 0),
-        "note": ("Coefficients are fitted to this world rather than assumed, "
-                 "so they describe the planet in front of you. The r-squared "
-                 "is how much of the variation across all land they account "
-                 "for; a low one means these causes are not the whole story "
-                 "here."),
+        "note": Text("Coefficients are fitted to this world rather than assumed, "
+                     "so they describe the planet in front of you. The r-squared "
+                     "is how much of the variation across all land they account "
+                     "for; a low one means these causes are not the whole story "
+                     "here."),
     }
     if model.get("fixed_note"):
         block["fit"]["fixed_note"] = model["fixed_note"]

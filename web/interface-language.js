@@ -152,5 +152,19 @@
     }
     return value==null?String(english??''):String(value);
   }
-  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t,say});
+  // A whole answer whose records carry sidecars (world/ui_text.py sidecars):
+  // a copy with each field said, i18n left out; in English, the answer itself.
+  function sayAll(value) {
+    if(globalThis.__atlasInterfaceLanguage?.language?.()==='en' || !value || typeof value!=='object') return value;
+    if(Array.isArray(value)) return value.map(sayAll);
+    const said=value.i18n && typeof value.i18n==='object'?value.i18n:{},out={};
+    for(const [name,item] of Object.entries(value)) {
+      if(name==='i18n') continue;
+      const message=said[name];
+      out[name]=Array.isArray(message) && Array.isArray(item)?item.map((part,index)=>message[index]?say(message[index],part):sayAll(part))
+        :message && typeof item==='string'?say(message,item):sayAll(item);
+    }
+    return out;
+  }
+  return Object.freeze({LANGUAGES,normalize,catalog,message,install,t,say,sayAll});
 }));

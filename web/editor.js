@@ -4539,8 +4539,10 @@ class MapEditor {
       if (next) next.textContent = '';
       return;
     }
-    name.textContent = this.selectedFeature.name || 'Selected feature';
-    detail.textContent = `${this.selectedFeature.detail || this.selectedFeature.type || ''} · ${this.selectedFeature.domain || 'world'}`;
+    // The cell route's names and details in the reader's language
+    // (world/cell_inspector.py); the recorded edit keeps their English.
+    name.textContent = editorSaid(this.selectedFeature, 'name') || 'Selected feature';
+    detail.textContent = `${editorSaid(this.selectedFeature, 'detail') || this.selectedFeature.type || ''} · ${this.selectedFeature.domain || 'world'}`;
     choices.replaceChildren(...this.featureCandidates.map(feature => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -4551,8 +4553,8 @@ class MapEditor {
         'is-selected', feature.id === this.selectedFeature.id);
       button.setAttribute(
         'aria-pressed', String(feature.id === this.selectedFeature.id));
-      button.textContent = feature.name || feature.type || 'Feature';
-      button.title = feature.detail || '';
+      button.textContent = editorSaid(feature, 'name') || feature.type || 'Feature';
+      button.title = editorSaid(feature, 'detail');
       return button;
     }));
     const canRemove = (this.selectedFeature.actions || []).includes('remove');

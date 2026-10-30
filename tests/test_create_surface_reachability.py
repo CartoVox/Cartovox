@@ -744,7 +744,9 @@ def test_retiring_the_band_did_not_retire_the_cost_strip():
     render = CREATION_CHECKLIST[CREATION_CHECKLIST.index(
         "function renderCreationChecklist"):]
     render = render[:render.index("function dismissPreflightNotice")]
-    assert "renderGenerationPreflight(checklist.plan.preflight, checklist.plan.choices)" in render
+    # The plan is said in the reader's language first (sayAll).
+    assert "const plan = checklist.plan ? sayAll(checklist.plan) : null;" in render
+    assert "renderGenerationPreflight(plan.preflight, plan.choices)" in render
     before = render.index("renderGenerationPreflight")
     assert "host.hidden" not in render[:before], (
         "the preflight must not be gated on the guide being visible")

@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from .ui_text import Text, message
+from .ui_text import Joined, Text, message
 
 STATES = ("checked", "set", "approximate", "pending", "manual", "conflict",
           "dismissed", "unsupported", "unread")
@@ -103,6 +103,12 @@ def _span(text: str, at: Any, evidence: Any) -> Optional[Tuple[int, int]]:
     return start, min(len(text), start + max(1, len(str(evidence or ""))))
 
 
+def _label(value: Any) -> str:
+    """A cue's label as the ledger shows it: a label the reading wrote as
+    interface text keeps its message (world/ui_text.py)."""
+    return value if isinstance(value, (Text, Joined)) else str(value or "")
+
+
 def build(text: str, cues: Sequence[Mapping[str, Any]],
           echoes: Sequence[Mapping[str, Any]] = (),
           ambiguities: Sequence[Mapping[str, Any]] = (),
@@ -140,7 +146,7 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
             extra["note"] = cue["approximate_note"]
         if cue.get("overrides"):
             extra["overrides"] = cue["overrides"]
-        add(state, tuple(span) if span else None, str(cue.get("label") or ""), **extra)
+        add(state, tuple(span) if span else None, _label(cue.get("label")), **extra)
     won = {str(cue.get("evidence") or ""): _cue_state(cue) for cue in cues}
     for echo in echoes:
         if echo.get("same"):
@@ -149,20 +155,20 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
             state = won.get(str(echo.get("agrees_with") or ""))
             if state:
                 add(state, _span(text, echo.get("at"), echo.get("evidence")),
-                    str(echo.get("label") or ""), field=echo.get("field"),
+                    _label(echo.get("label")), field=echo.get("field"),
                     note=Text("The same request as “{said}”.",
                               said=str(echo.get("agrees_with") or "")))
             continue
         # A clash the author settled ("not about the land") is set aside.
         add("dismissed" if echo.get("dismissed") else "conflict",
             _span(text, echo.get("at"), echo.get("evidence")),
-            str(echo.get("label") or ""), note=echo.get("note") or "")
+            _label(echo.get("label")), note=echo.get("note") or "")
     for row in ambiguities:
         add("conflict", _span(text, row.get("at"), row.get("evidence")),
-            str(row.get("label") or ""), note=row.get("note") or "")
+            _label(row.get("label")), note=row.get("note") or "")
     for row in unsupported:
         add("unsupported", _span(text, row.get("at"), row.get("evidence")),
-            str(row.get("label") or ""), note=row.get("note") or "")
+            _label(row.get("label")), note=row.get("note") or "")
     placed = set(placed_ids)
     for row in places:
         add("approximate" if row.get("id") in placed else "pending",

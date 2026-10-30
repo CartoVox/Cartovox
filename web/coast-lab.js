@@ -615,7 +615,9 @@
           const description = [
             `${data.label}.`,
             t('The whole world is simulated again with these coast settings. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
-            data.estimate?.text || '',
+            // The rebuild's estimate, in the reader's language (its i18n sidecar).
+            globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
+              ?? (data.estimate?.text || ''),
             data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
           ].filter(Boolean).join(' ');
           if (!await requestConfirmation({

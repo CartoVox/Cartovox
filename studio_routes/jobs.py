@@ -40,7 +40,7 @@ from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
 from world.manifest import check_revision, load_manifest, read_json
 from world.plates import region_framing_choice
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 
 
 Body = Mapping[str, Any]
@@ -1104,7 +1104,7 @@ def post_generate(body: Body, context: Context,
         from world.brief import build_refusal
         refusal = build_refusal(world_brief)
         if refusal:
-            return JsonResponse({"error": refusal}, 400)
+            return JsonResponse(error_body(refusal), 400)
     foundation_history_id = str(body.get("foundation_history_id") or "")
     terrain = None
     if body.get("terrain_import"):
@@ -1505,9 +1505,9 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
     try:
-        estimate = quote("rebuild", width=int(saved.get("width") or 0),
-                         height=int(saved.get("height") or 0), atlas=atlas,
-                         history=load_build_history())
+        estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
+                                  height=int(saved.get("height") or 0), atlas=atlas,
+                                  history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
     described = {"label": label, "changed": plan["changed"], "estimate": estimate}
@@ -1573,9 +1573,9 @@ def post_coast_lab_apply(world_id: str, world_dir: str, body: Body,
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
     try:
-        estimate = quote("rebuild", width=int(saved.get("width") or 0),
-                         height=int(saved.get("height") or 0), atlas=atlas,
-                         history=load_build_history())
+        estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
+                                  height=int(saved.get("height") or 0), atlas=atlas,
+                                  history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
     described = {"label": label, "changed": plan["changed"], "estimate": estimate}
@@ -1641,9 +1641,9 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
     try:
-        estimate = quote("rebuild", width=int(saved.get("width") or 0),
-                         height=int(saved.get("height") or 0), atlas=atlas,
-                         history=load_build_history())
+        estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
+                                  height=int(saved.get("height") or 0), atlas=atlas,
+                                  history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
     described = {"label": label, "changed": plan["changed"], "estimate": estimate,

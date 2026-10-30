@@ -181,7 +181,7 @@
       const description = [
         `${label}.`,
         t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
-        data.estimate?.text || '',
+        say(data.estimate?.i18n?.text, data.estimate?.text || ''),
         data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
       ].filter(Boolean).join(' ');
       if (!await actions.requestConfirmation({

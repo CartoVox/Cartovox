@@ -35,6 +35,12 @@
     modelled: PROVENANCE.modelled,
     suggestion: PROVENANCE.suggested, authored: PROVENANCE.canon, prompt: 'prompt',
   });
+  /* A dossier's sentences in the reader's language, from the messages the
+     server sent beside its English (world/ui_text.py sidecars). */
+  const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  /* The panel's own words in the reader's language (web/interface-language.js). */
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const FIGURE_RE = /^(?:(?:[0-9]{2}_[a-z0-9_]+|arms\/[A-Za-z0-9_-]+)\.png|(?:plates|city_plans)\/[A-Za-z0-9_.-]+\.(?:png|webp))$/;
 
   function pageKindRank(kind) {
@@ -168,9 +174,9 @@
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
     function badgeHtml(status, statuses) {
-      const word = STATUS_BADGES[status];
+      const word = STATUS_BADGES[status] && t(STATUS_BADGES[status]);
       if (!word) return '';
-      const title = statuses?.[status] || '';
+      const title = t(statuses?.[status] || '');
       return ` <span class="ms-badge ms-badge-${esc(status)}" title="${esc(title)}">${esc(word)}</span>`;
     }
 
@@ -202,13 +208,14 @@
           ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
         return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
       }).join('');
-      return `<details class="ms-section" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
+      return `<details class="ms-section" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>${esc(t('Season'))}</th><th>${esc(t('Temp'))}</th><th>${esc(t('Rain'))}</th><th>${esc(t('Daylight'))}</th><th>${esc(t('Wind'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }
 
     function sensesHtml(senses) {
       const keys = ['sight', 'sound', 'smell', 'touch', 'living'].filter(key => senses?.[key]?.length);
       if (!keys.length) return '';
-      return `<details class="ms-section" open><summary>On the page <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(key)}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
+      const words = { sight: t('sight'), sound: t('sound'), smell: t('smell'), touch: t('touch'), living: t('living') };
+      return `<details class="ms-section" open><summary>${esc(t('On the page'))} <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(words[key])}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
     }
 
     function chipHtml(row, note) {
@@ -218,8 +225,8 @@
     function neighboursHtml(neighbours) {
       if (!neighbours?.length) return '';
       const rows = neighbours.map(row => {
-        const travel = (row.travel || []).map(t => `${t.days} d ${t.label}`).join(', ');
-        const via = row.route ? ` · by ${row.route.kind}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
+        const travel = (row.travel || []).map(trip => t('{days} d {mode}', { days: trip.days, mode: trip.label })).join(', ');
+        const via = row.route ? ` · ${t('by {route}', { route: t(String(row.route.kind)) })}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
         return `<li>${chipHtml(row, '')}<span>${esc(row.tier || '')}${row.realm ? `, ${esc(row.realm)}` : ''} · ${row.distance_km} km ${esc(row.bearing || '')}${via}</span>${travel ? `<small>${esc(travel)}</small>` : ''}</li>`;
       }).join('');
       return `<details class="ms-section" open><summary data-i18n="Roads out">Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note" data-i18n="Days are straight-line estimates; Travel routes the real ground.">Days are straight-line estimates; Travel routes the real ground.</p></details>`;
@@ -232,7 +239,7 @@
 
     function lexiconHtml(lexicon) {
       if (!lexicon?.length) return '';
-      return `<details class="ms-section"><summary>Lexicon <small>${lexicon.length} roots</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
+      return `<details class="ms-section"><summary>${esc(t('Lexicon'))} <small>${esc(t('{count} roots', { count: lexicon.length }))}</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note" data-i18n="Roots seen in this tongue&#x27;s place names; join two for a new name.">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
     }
 
     function figuresHtml(figures) {
@@ -246,8 +253,8 @@
     function familyHtml(family) {
       const nodes = family?.nodes || [];
       if (nodes.length < 2) return '';
-      const labels = {'-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Parents', '0': '',
-        '1': 'Children', '2': 'Grandchildren', '3': 'Great-grandchildren'};
+      const labels = {'-3': t('Great-grandparents'), '-2': t('Grandparents'), '-1': t('Parents'), '0': '',
+        '1': t('Children'), '2': t('Grandchildren'), '3': t('Great-grandchildren')};
       const married = new Map();
       for (const edge of family.edges || []) {
         if (edge.kind !== 'spouse') continue;
@@ -286,23 +293,28 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      return `<details class="ms-section" open><summary>Names for a character <small>in ${esc(tongue)}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">Given names this tongue would give, from its own roots.${canAddCharacter ? ' Add one and it has a character page whose tongue is this one.' : ''}</p></details>`;
+      return `<details class="ms-section" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}" data-i18n="Add as character">Add as character</button>` : ''}</li>`).join('')}</ul><p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
     }
 
     function pagesHtml(pages) {
       if (!pages?.length) return '';
-      return `<details class="ms-section"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
+      return `<details class="ms-section"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(t(row.label || 'Page'))}</small></button>`).join('')}</div></details>`;
     }
 
     /* The dossier as HTML. Sections come in the server's order; the year and
        the sensory prompts sit after the name, where a writer reaches first. */
     function dossierHtml(dossier) {
       if (!dossier) return '';
+      dossier = sayAll(dossier);
       const statuses = dossier.statuses || {};
       const sections = dossier.sections || [];
       const openIds = openAll ? new Set(sections.map(row => row.id)) : new Set(['name', 'climate', sections[0]?.id]);
       /* The key to the marks, in the words every other surface uses. */
-      const parts = [`<p class="ms-provenance-key">${esc(PROVENANCE.measured)} unless marked${badgeHtml('modelled', statuses)}, ${badgeHtml('suggestion', statuses)} or${badgeHtml('authored', statuses)}</p>`];
+      // The sentence is the reader's; the badges go in where it names them.
+      const key = esc(t('{measured} unless marked{modelled}, {suggested} or{canon}'))
+        .replace('{measured}', esc(t(PROVENANCE.measured))).replace('{modelled}', badgeHtml('modelled', statuses))
+        .replace('{suggested}', badgeHtml('suggestion', statuses)).replace('{canon}', badgeHtml('authored', statuses));
+      const parts = [`<p class="ms-provenance-key">${key}</p>`];
       let placed = false;
       const place = () => {
         if (placed) return;
@@ -322,8 +334,8 @@
       place();
       parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
-      parts.push(chipsSectionHtml('Within reach', dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
-      parts.push(chipsSectionHtml('Connected', dossier.related, row => row.relation || '', true));
+      parts.push(chipsSectionHtml(t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
+      parts.push(chipsSectionHtml(t('Connected'), dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
       parts.push(figuresHtml(dossier.figures));
@@ -338,32 +350,33 @@
       const rows = entries.filter(row => row.kind === 'world'
         || (row.kind === 'cities' && /^Capital/.test(String(row.subtitle || '')))).slice(0, 8);
       if (!rows.length) return '';
-      return `<p data-i18n="Start with">Start with</p><div class="ms-chips">${rows.map(row => chipHtml(row, row.kind === 'world' ? 'the planet' : 'capital')).join('')}</div>`;
+      return `<p data-i18n="Start with">Start with</p><div class="ms-chips">${rows.map(row => chipHtml(row, row.kind === 'world' ? t('the planet') : t('capital'))).join('')}</div>`;
     }
 
 
     function resultsHtml(rows, { query = '', emptyText = '' } = {}) {
       if (!rows.length) {
-        return `<li class="manuscript-link-empty">${esc(emptyText || (query ? `Nothing in the world or the vault answers to “${query}”.` : 'Nothing to show.'))}</li>`;
+        return `<li class="manuscript-link-empty">${esc(emptyText || (query ? t('Nothing in the world or the vault answers to “{query}”.', { query }) : t('Nothing to show.')))}</li>`;
       }
       return rows.map(row =>
         `<li><button type="button" class="manuscript-link-item" data-path="${esc(row.path || '')}" data-title="${esc(row.title)}"${row.gazetteerId ? ` data-gazetteer-id="${esc(row.gazetteerId)}"` : ''}>
           <span class="manuscript-link-title">${esc(row.title)}</span>
-          <span class="manuscript-link-kind">${esc(row.label || '')}</span>${row.subtitle ? `<span class="manuscript-link-sub">${esc(row.subtitle)}</span>` : ''}
+          <span class="manuscript-link-kind">${esc(t(row.label || ''))}</span>${row.subtitle ? `<span class="manuscript-link-sub">${esc(row.subtitle)}</span>` : ''}
         </button></li>`).join('');
     }
 
     function groupsHtml(active) {
       return GROUPS.map(([id, label]) =>
-        `<button type="button" data-gazetteer-group="${esc(id)}" class="${id === active ? 'active' : ''}" aria-pressed="${id === active ? 'true' : 'false'}">${esc(label)}</button>`).join('');
+        `<button type="button" data-gazetteer-group="${esc(id)}" class="${id === active ? 'active' : ''}" aria-pressed="${id === active ? 'true' : 'false'}">${esc(t(label))}</button>`).join('');
     }
 
     function headerHtml(dossier) {
+      dossier = sayAll(dossier);
       const say = dossier.pronunciation || {};
       const bits = [];
       if (dossier.subtitle) bits.push(dossier.subtitle);
-      if (say.say) bits.push(`said ${say.say}${say.gloss ? `, “${say.gloss}”` : ''}`);
-      return `<span class="manuscript-side-kind">${esc(dossier.kind_label || 'Entry')}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      if (say.say) bits.push(say.gloss ? t('said {say}, “{gloss}”', { say: say.say, gloss: say.gloss }) : t('said {say}', { say: say.say }));
+      return `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
     }
 
     return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml };

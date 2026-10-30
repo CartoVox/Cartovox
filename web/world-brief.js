@@ -24,6 +24,14 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
+    /* A sentence the reading wrote, in the reader's language: the message
+       its record carries beside the English (world/ui_text.py sidecars),
+       else that English. The reading itself stays as sent, because its
+       English words are what Apply writes into the brief. */
+    const sayServer = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
+      ?? String(english ?? '');
+    const sayField = (record, field) => sayServer(record?.i18n?.[field], record?.[field]);
+    const sayItem = (record, field, index) => sayServer(record?.i18n?.[field]?.[index], record?.[field]?.[index]);
 
     const WORLD_BRIEF_STORE = 'fantasymap.worldBrief';
     /* Which of the sheet's controls the author has set since it started,
@@ -1266,15 +1274,17 @@
           : `“${escapeHtml(cue.evidence)}”`;
         // A suggestion the rules make names the rules, not a phrase: rule
         // words never set a control until the author applies them.
+        const reading = sayField(cue, 'label');
         const said = cue.source === 'rules'
-          ? escapeHtml(t('{reading} (from {rules})', { reading: cue.label,
-            rules: (cue.rules || [cue.evidence]).map(rule => `“${rule}”`).join(', ') }))
-          : t('{phrase} reads as {reading}', { phrase: quote, reading: escapeHtml(cue.label) });
+          ? escapeHtml(t('{reading} (from {rules})', { reading,
+            rules: (cue.rules ? cue.rules.map((_rule, at) => sayItem(cue, 'rules', at)) : [cue.evidence])
+              .map(rule => `“${rule}”`).join(', ') }))
+          : t('{phrase} reads as {reading}', { phrase: quote, reading: escapeHtml(reading) });
         // A suggestion that would replace the author's own value says so,
         // and is left out of Apply all; it can still be applied on its own.
         const override = !cue.agrees && cue.overrides?.current
           ? `<small class="thesis-cue-override">${escapeHtml(t(OVERRIDE_NOTES[cue.overrides.by]
-            || OVERRIDE_NOTES.limits, { current: cue.overrides.current }))}</small>` : '';
+            || OVERRIDE_NOTES.limits, { current: sayField(cue.overrides, 'current') }))}</small>` : '';
         if (cue.dismissed) {
           return `
           <li class="thesis-cue dismissed">
@@ -1286,13 +1296,13 @@
         }
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}${override ? ' overrides' : ''}">
-            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: cue.label }))}">`}
+            ${cue.agrees ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: reading }))}">`}
             <span>${said}${override}</span>
             ${cue.agrees
               ? `<em>${escapeHtml(t('set'))}</em>`
               : `<span class="thesis-cue-actions"><button type="button" class="btn btn-ghost btn-sm" data-thesis-apply="${
                 escapeHtml(cue.field)}"${value}>${escapeHtml(label)}</button><button type="button" class="btn btn-ghost btn-sm thesis-cue-dismiss" data-thesis-dismiss="${index}" aria-label="${
-                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: cue.label }))}">${escapeHtml(t('Not what I meant'))}</button></span>`}
+                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: reading }))}">${escapeHtml(t('Not what I meant'))}</button></span>`}
           </li>`;
       }
 
@@ -1417,8 +1427,8 @@
            second moon reads as agreement, and the author only finds out
            when the finished world has one moon in it. */
         const unsupported = (data.unsupported || []).length
-          ? `<ul class="thesis-unsupported">${data.unsupported.map(note =>
-            `<li>${escapeHtml(note)}</li>`).join('')}</ul>` : '';
+          ? `<ul class="thesis-unsupported">${data.unsupported.map((_note, at) =>
+            `<li>${escapeHtml(sayItem(data, 'unsupported', at))}</li>`).join('')}</ul>` : '';
         /* A word that was understood but did not get to set a control must
            say so. Quoting only the phrase that won teaches the author that
            their other words are not in the vocabulary, so they stop using
@@ -1430,17 +1440,17 @@
         const echoes = (data.echoes || []).length
           ? `<ul class="thesis-echoes">${data.echoes.map((echo, index) =>
             `<li class="${echo.same ? 'agrees' : echo.dismissed ? 'dismissed' : 'differs'}"><span>${
-              escapeHtml(echo.note)}</span>${echo.same ? '' : echo.dismissed
+              escapeHtml(sayField(echo, 'note'))}</span>${echo.same ? '' : echo.dismissed
               ? `<button type="button" class="btn btn-ghost btn-sm" data-thesis-echo-restore="${index}">${
                 escapeHtml(t('Offer again'))}</button>`
               : `<button type="button" class="btn btn-ghost btn-sm" data-thesis-echo-dismiss="${index}" aria-label="${
-                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: echo.label }))}">${
+                escapeHtml(t('Not what I meant: {suggestion}', { suggestion: sayField(echo, 'label') }))}">${
                 escapeHtml(t('Not what I meant'))}</button>`}</li>`).join('')}</ul>` : '';
         /* Two readings of the description that cannot both hold, said
            rather than settled by whichever phrase came first. */
         const ambiguities = (data.ambiguities || []).length
           ? `<ul class="thesis-ambiguities" aria-label="${escapeHtml(t('To settle in your description'))}">${data.ambiguities.map(row =>
-            `<li>${escapeHtml(globalThis.AtlasInterfaceLanguage?.say?.(row.note_i18n, row.note) ?? row.note)}</li>`).join('')}</ul>` : '';
+            `<li>${escapeHtml(sayServer(row.note_i18n, row.note))}</li>`).join('')}</ul>` : '';
         const ledger = Ledger.markup(data.ledger, {fold: 'ledger',
           open: foldState.has('ledger') ? foldState.get('ledger') : false,
           note: 'Built from the reading above: a clause it did not understand says so. Checked items are measured on every candidate.'});
@@ -1524,12 +1534,12 @@
                 Must-have and Avoid are measured. Computed since the reading
                 was written and never shown until a tester reported the
                 whole feature as vague because of it. */
-            data.note ? `<p class="thesis-channel-note">${escapeHtml(data.note)}</p>` : ''}
+            data.note ? `<p class="thesis-channel-note">${escapeHtml(sayField(data, 'note'))}</p>` : ''}
           ${(data.advice || []).length
             ? `<details class="thesis-writing-help"${foldAttr('writing-help', false)}>
                 <summary data-i18n="Writing help">Writing help</summary>
-                <ul class="thesis-advice">${data.advice.map(line =>
-                  `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+                <ul class="thesis-advice">${data.advice.map((_line, at) =>
+                  `<li>${escapeHtml(sayItem(data, 'advice', at))}</li>`).join('')}</ul>
               </details>` : ''}`);
         syncCueSelection();
         if (focusedKey) Array.from(host.querySelectorAll?.('[data-thesis-select]') || [])
@@ -1547,7 +1557,7 @@
         for (const node of host?.querySelectorAll?.('[data-thesis-select]') || []) {
           const cue=lastReading?.cues?.[Number(node.dataset.thesisSelect)];
           node.checked=Boolean(cue && selectedCues.has(cueKey(cue)));node.disabled=applyingCues;
-          if (cue) node.setAttribute?.('aria-label',translate('Select suggestion: {suggestion}',{suggestion:cue.label}));
+          if (cue) node.setAttribute?.('aria-label',translate('Select suggestion: {suggestion}',{suggestion:sayField(cue,'label')}));
         }
         for (const node of host?.querySelectorAll?.('[data-thesis-selected-count]') || []) node.textContent=translate('{count} selected',{count});
         for (const node of host?.querySelectorAll?.('[data-thesis-apply-selected]') || []) node.disabled=applyingCues || !count;
@@ -1609,10 +1619,13 @@
         if (!host) return;
         // Saved briefs may contain retired fields or retired choices. Their
         // schema diagnostics are useful to API callers, but offer no action
-        // in the Create UI: the controls already show what is used.
+        // in the Create UI: the controls already show what is used. Each is
+        // said in the reader's language; its English stays on the node, so
+        // the candidate search can tell which messages are already shown.
         const markup = messages.filter(item => !QUIET_MESSAGE_CODES.includes(item.code))
           .map(item => `<p class="brief-message ${
-          escapeHtml(item.level)}">${escapeHtml(item.message)}</p>`).join('');
+          escapeHtml(item.level)}" data-message="${escapeHtml(item.message)}">${
+          escapeHtml(sayField(item, 'message'))}</p>`).join('');
         if (host.innerHTML !== markup) host.innerHTML = markup;
       }
 

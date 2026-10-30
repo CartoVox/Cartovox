@@ -16,6 +16,7 @@ from world.creation_checklist import plan as checklist_plan
 from world.generation_quality import enforce_studio_quality
 from world.manager import worlds_dir
 from world.presets import get_preset_config
+from world.ui_text import sidecars
 
 from studio_routes.parsers import (
     JsonResponse,
@@ -57,7 +58,8 @@ def get_creation_checklist(query: QueryParams) -> JsonResponse:
         height=height,
         storage_path=worlds_dir(),
     )
-    return JsonResponse(payload)
+    # The sentences are Text; the client says them in the reader's language.
+    return JsonResponse(sidecars(payload))
 
 
 def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
@@ -109,7 +111,8 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
             'source_kind': 'imported' if body.get('terrain_import') else 'authored' if body.get('nation_brief') else 'procedural'}
            if generation_inputs is not None else {}),
     )
-    return JsonResponse(payload)
+    # The sentences are Text; the client says them in the reader's language.
+    return JsonResponse(sidecars(payload))
 
 
 def get_example_world(snapshot: Mapping[str, Any]) -> JsonResponse:

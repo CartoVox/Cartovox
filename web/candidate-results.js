@@ -609,8 +609,10 @@
              its default. Add what is new rather than replace them. */
           const messages = doc.getElementById?.('brief-messages');
           if (messages) {
+            // A message the reading said in the reader's language keeps
+            // its English in data-message (world-brief.js renderMessages).
             const shown = new Set([...(messages.querySelectorAll?.('.brief-message') || [])]
-              .map(node => node.textContent));
+              .map(node => node.dataset?.message ?? node.textContent));
             const current = String(messages.innerHTML || '');
             const added = (data.messages || []).filter(item => !shown.has(item.message))
               .map(item => `<p class="brief-message ${escapeHtml(item.level)}">${

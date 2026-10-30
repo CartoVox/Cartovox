@@ -42,11 +42,13 @@ def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
 def get_climate_why(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> JsonResponse:
     from world.climate_explain import explain
+    from world.ui_text import sidecars
 
     try:
         latitude = _finite_query(query, "lat", "0")
         longitude = _finite_query(query, "lon", "0")
-        return JsonResponse(explain(world_dir, latitude, longitude))
+        # Its labels, causes and notes carry their messages (world/ui_text.py).
+        return JsonResponse(sidecars(explain(world_dir, latitude, longitude)))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:

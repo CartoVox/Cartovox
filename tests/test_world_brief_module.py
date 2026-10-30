@@ -265,8 +265,12 @@ def test_the_briefs_own_messages_are_shown_while_it_is_written():
         process.stdout.write(JSON.stringify({shown,technicalOnly,cleared}));
       })();
     """)
-    assert '<p class="brief-message error">Swap &lt;them&gt;.</p>' in result["shown"]
-    assert '<p class="brief-message warning">Temperate is used.</p>' in result["shown"]
+    # Each message is said in the reader's language; its English stays on the
+    # node, so the candidate search can tell what is already shown.
+    assert ('<p class="brief-message error" data-message="Swap &lt;them&gt;.">Swap &lt;them&gt;.</p>'
+            in result["shown"])
+    assert ('<p class="brief-message warning" data-message="Temperate is used.">Temperate is used.</p>'
+            in result["shown"])
     assert 'Left out' not in result["shown"]
     assert result["technicalOnly"] == ""
     assert result["cleared"] == "", "a brief that is fixed clears its messages"

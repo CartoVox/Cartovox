@@ -13,6 +13,16 @@
     // A reading's label is said from the catalog when it is a message.
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // The server's names, details and sentences in the reader's language,
+    // from the messages the cell and climate-why routes send beside their
+    // English (world/ui_text.py sidecars); in English, the answer itself.
+    const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+    const ROLE_LABELS = Object.freeze({
+      decisive: 'Decisive', supporting: 'Supporting', uncertain: 'Uncertain',
+    });
+    const WATER_BODY_WORDS = Object.freeze({
+      lake: 'lake', ocean: 'ocean', land: 'land', water: 'water',
+    });
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -410,7 +420,7 @@
         const evidence = (target.evidence || []).map(factor => `
           <article class="cell-causal-factor" data-evidence-role="${escapeHtml(factor.role)}">
             <div class="cell-causal-factor-head">
-              <span class="cell-evidence-role">${escapeHtml(factor.role)}</span>
+              <span class="cell-evidence-role">${escapeHtml(ROLE_LABELS[factor.role] ? t(ROLE_LABELS[factor.role]) : factor.role)}</span>
               <strong>${escapeHtml(factor.label)}</strong>
               <span>${escapeHtml(factor.value)}</span>
             </div>
@@ -418,11 +428,11 @@
             <div class="cell-causal-links">
               <button type="button" class="btn btn-ghost btn-sm"
                 data-why-source-map="${escapeHtml(factor.source_map)}">
-                ${escapeHtml(factor.source_map_label)} map
+                ${escapeHtml(t('{map} map', { map: factor.source_map_label }))}
               </button>
               <button type="button" class="btn btn-ghost btn-sm"
                 data-why-inspector-section="${escapeHtml(factor.inspector_section)}">
-                ${escapeHtml(factor.inspector_label)} reading
+                ${escapeHtml(t('{section} reading', { section: factor.inspector_label }))}
               </button>
             </div>
           </article>`).join('');
@@ -459,7 +469,7 @@
       }
 
       function renderWhyHere(data) {
-        const whyHere = data?.why_here;
+        const whyHere = sayAll(data?.why_here);
         const targets = whyHere?.targets || [];
         activeWhyHere = targets.length ? whyHere : null;
         if (!targets.length) return '';
@@ -646,7 +656,7 @@
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
           if (elements.cellInspectorBody) {
             elements.cellInspectorBody.innerHTML =
-              `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>
+              `<p class="cell-error">${escapeHtml(t('Could not inspect this cell: {error}', { error: error.message }))}</p>
                <button type="button" class="btn btn-ghost btn-sm" data-cell-retry data-i18n="Try again">Try again</button>`;
           }
         }
@@ -702,6 +712,8 @@
       }
 
       function renderCell(data) {
+        // Drawn in the reader's language; the caller keeps the answer as sent.
+        data = sayAll(data);
         const s = data.surface || {};
         const nr = data.natural_region || {};
         const c = data.climate || {};
@@ -753,7 +765,7 @@
           // not by the natural region round it as plain land.
           elements.cellInspectorTitle.textContent = s.built_island && !isWater
             ? `${s.built_island.name || t('Built island')} · ${t('Built ground')}`
-            : `${(isWater ? e.biome : nr.name || e.biome) || 'Unclassified'} · ${s.water_body || s.kind || 'unknown'}`;
+            : `${(isWater ? e.biome : nr.name || e.biome) || t('Unclassified')} · ${t(WATER_BODY_WORDS[s.water_body || s.kind] || s.water_body || s.kind || 'unknown')}`;
         }
         if (!elements.cellInspectorBody) return;
         // A settlement at this cell gets the same place-action row as its
@@ -808,7 +820,7 @@
             ])}</section>`;
         elements.cellInspectorBody.innerHTML = `
           ${placeRow ? `<section class="cell-place" id="cell-section-place" tabindex="-1">
-            <h4>${escapeHtml(civ.settlement.tier || 'Settlement')} · ${escapeHtml(civ.settlement.name || '')}</h4>
+            <h4>${escapeHtml(t(civ.settlement.tier || 'Settlement'))} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
           ${summaryHtml}
           ${cellGroup('why', 'Why here?', 'The evidence for what is here', renderWhyHere(data), groups)}
@@ -960,7 +972,11 @@
             <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
           </section>
-          <p class="cell-grid-note">Grid cell ${data.coordinates.row + 1}, ${data.coordinates.column + 1} · centre ${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}, ${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}</p>`;
+          <p class="cell-grid-note">${escapeHtml(t('Grid cell {row}, {column} · centre {latitude}, {longitude}', {
+            row: data.coordinates.row + 1, column: data.coordinates.column + 1,
+            latitude: `${Math.abs(data.coordinates.cell_center_latitude).toFixed(2)}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
+            longitude: `${Math.abs(data.coordinates.cell_center_longitude).toFixed(2)}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}`,
+          }))}</p>`;
       }
 
       /* A large unexplained rainfall surplus, said in plain words when the
@@ -995,6 +1011,7 @@
       // An attribution that hid its residual would be a story rather than a
       // measurement, so every block preserves both fitted causes and residual.
       function renderClimateWhy(target, data) {
+        data = sayAll(data);
         const block = key => {
           const b = data[key];
           if (!b) return '';
@@ -1026,10 +1043,9 @@
                 <span data-i18n="unexplained">unexplained</span>
                 <strong>${escapeHtml(reading(b.unexplained, true, true))}</strong>
               </div>
-              <p class="cell-grid-note">These causes account for ${percent}% of the
-                variation across this world's land.${percent < 40
-                  ? ' Most of it lies elsewhere — treat the figures above as partial.'
-                  : ''}</p>
+              <p class="cell-grid-note">${escapeHtml(percent < 40
+                ? t("These causes account for {percent}% of the variation across this world's land. Most of it lies elsewhere — treat the figures above as partial.", { percent })
+                : t("These causes account for {percent}% of the variation across this world's land.", { percent }))}</p>
             </div>`;
         };
         target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
@@ -1045,16 +1061,16 @@
         const rows = [];
         if (path && path.available) {
           rows.push(`<div class="cell-reading"><span data-i18n="air arrives from">air arrives from</span>
-            <strong>${Math.round(path.from_bearing_deg)}° at ${escapeHtml(displayUnit('wind-ms', path.wind_speed_ms, 1))}</strong></div>`);
+            <strong>${escapeHtml(t('{bearing}° at {speed}', { bearing: Math.round(path.from_bearing_deg), speed: displayUnit('wind-ms', path.wind_speed_ms, 1) }))}</strong></div>`);
           rows.push(`<div class="cell-reading"><span data-i18n="crossed water">crossed water</span>
-            <strong>${Math.round((path.ocean_fetch_share || 0) * 100)}% of the way</strong></div>`);
+            <strong>${escapeHtml(t('{percent}% of the way', { percent: Math.round((path.ocean_fetch_share || 0) * 100) }))}</strong></div>`);
           if (path.shortfall_mm != null && path.shortfall_mm > 1) {
             rows.push(`<div class="cell-reading"><span data-i18n="rain it gave up on the way">rain it gave up on the way</span>
               <strong>${escapeHtml(displayUnit('precipitation-mm', path.shortfall_mm, currentUnits() === 'imperial' ? 1 : 0))}</strong></div>`);
           }
           if (path.barrier_above_m > 1) {
             rows.push(`<div class="cell-reading"><span data-i18n="highest ground crossed">highest ground crossed</span>
-              <strong>${escapeHtml(displayUnit('length-m', path.barrier_above_m, 0))} above here</strong></div>`);
+              <strong>${escapeHtml(t('{height} above here', { height: displayUnit('length-m', path.barrier_above_m, 0) }))}</strong></div>`);
           }
         }
         const byHeight = profile && profile.by_elevation;
@@ -1079,7 +1095,7 @@
         const worldId = state.activeWorldId;
         const version = ++explanationVersion;
         target.innerHTML = '<h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>'
-          + '<p class="cell-loading">Fitting this world\'s climate response…</p>';
+          + `<p class="cell-loading">${escapeHtml(t("Fitting this world's climate response…"))}</p>`;
         try {
           const base = `/api/worlds/${encodeURIComponent(worldId)}`;
           const query = `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;

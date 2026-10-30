@@ -13,7 +13,7 @@ from world.planet_classes import (
     resolve as resolve_planet,
 )
 from world.presets import list_presets
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 from world.workflows import catalog as workflow_catalog, resolve as resolve_workflow
 
 from studio_routes.parsers import (
@@ -120,7 +120,10 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     # and what they chose on top of it (world/composition.py).
     from world.composition import reading as composition_reading
     reading["composition"] = composition_reading(brief or {}, profile, settings)
-    return JsonResponse(reading)
+    # The reading's sentences are interface text (world/ui_text.py): each
+    # record that holds one carries its message beside the English, which
+    # the Create panel says in the reader's language.
+    return JsonResponse(sidecars(reading))
 
 
 def get_brief_vocabulary() -> JsonResponse:

@@ -67,12 +67,12 @@
     function itemMarkup(item) {
       const state = stateOf(item);
       const note = item.note ? say(item.note_i18n, item.note) : '';
-      const label = String(item.label || '');
+      const label = say(item.i18n?.label, item.label || '');
       const measured = item.outcome
         ? t('measured {measured}; wanted {target}', { measured: item.measured || '—', target: item.target || '—' })
         : '';
       const replaces = item.overrides?.current
-        ? t('You set {current} by hand.', { current: item.overrides.current }) : '';
+        ? t('You set {current} by hand.', { current: say(item.overrides.i18n?.current, item.overrides.current) }) : '';
       const detail = [label, measured, replaces, note].filter(Boolean).map(escape).join(' · ');
       return `<li class="ledger-item is-${escape(state)}"><span class="ledger-state">${
         escape(t(LABELS[state] || 'Not understood'))}</span>${detail ? ` <span class="ledger-detail">${detail}</span>` : ''}</li>`;
@@ -116,7 +116,7 @@
       const fix = (label, attribute, value) =>
         ` <button type="button" class="text-btn" ${attribute}="${escape(value)}">${escape(t(label))}</button>`;
       // What CartoVox does not model has no reading of its own: its words.
-      let head = item.label || `“${item.clause}”`;
+      let head = item.label ? say(item.i18n?.label, item.label) : `“${item.clause}”`;
       let why = '';
       let action = '';
       if (item.kind === 'brief' || item.kind === 'advanced') {
@@ -129,7 +129,7 @@
           : 'data-account-revert', item.control || item.name);
       } else if (item.state === 'manual') {
         why = t('“{clause}” asks for this, but your own {current} wins.',
-          { clause: item.clause, current: item.overrides?.current || '' });
+          { clause: item.clause, current: say(item.overrides?.i18n?.current, item.overrides?.current || '') });
         action = item.field ? fix('Drop the override', 'data-account-apply', item.field) : '';
       } else if (item.state === 'unread') {
         head = `“${item.clause}”`;

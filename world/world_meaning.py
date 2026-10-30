@@ -44,6 +44,7 @@ from .decision_maps import (
     season_weights_for, seasonal_precip_rates,
 )
 from .manifest import read_json
+from .ui_text import Text
 
 
 WORLD_MEANING_SCHEMA_VERSION = 1
@@ -116,26 +117,80 @@ _FIELDS = {
 #: The decision map, and the layer of it, each finding opens.
 MAP_TARGETS = {
     "water_security": ("water_security", "drought_exposure",
-                       "Water security · drought exposure"),
+                       Text("Water security · drought exposure")),
     "growing_window": ("agricultural_calendar", "windows",
-                       "Agricultural calendar · viable growing windows"),
+                       Text("Agricultural calendar · viable growing windows")),
     "border_friction": ("border_trade", "border_friction",
-                        "Border friction & trade · border friction"),
+                        Text("Border friction & trade · border friction")),
     "floodplain_exposure": ("floodplain_exposure", "floodplain_width",
-                            "Floodplain exposure · floodplain width"),
+                            Text("Floodplain exposure · floodplain width")),
     "moisture_provenance": ("moisture_provenance", "recycled",
-                            "Moisture provenance · recycled share"),
+                            Text("Moisture provenance · recycled share")),
 }
 
 TITLES = {
-    "water_security": "Water security",
-    "growing_window": "Growing window",
-    "border_friction": "Border friction",
-    "floodplain_exposure": "Floodplains",
-    "moisture_provenance": "Where the rain comes from",
+    "water_security": Text("Water security"),
+    "growing_window": Text("Growing window"),
+    "border_friction": Text("Border friction"),
+    "floodplain_exposure": Text("Floodplains"),
+    "moisture_provenance": Text("Where the rain comes from"),
 }
 
 _NUMBER_WORDS = ("no", "one", "two", "three", "four")
+
+#: The growing-window sentence for a shortest window of none or one season,
+#: by how many other settlements share it (none, one, more), one message each.
+_GROWING_SHORT = {
+    0: ("{name} has no viable growing season.",
+        "{name} has no viable growing season; {count} other settlement has one or none.",
+        "{name} has no viable growing season; {count} other settlements have one or none."),
+    1: ("{name} has only one viable growing season of the four.",
+        "{name} has only one viable growing season of the four; {count} other settlement "
+        "has one or none.",
+        "{name} has only one viable growing season of the four; {count} other settlements "
+        "have one or none."),
+}
+#: ... and for a shortest window of two seasons or more.
+_GROWING_LONG = {
+    2: "{count} of {total} settlements can grow in all four seasons; the shortest window, "
+       "two seasons of four, is at {name}.",
+    3: "{count} of {total} settlements can grow in all four seasons; the shortest window, "
+       "three seasons of four, is at {name}.",
+    4: "{count} of {total} settlements can grow in all four seasons; the shortest window, "
+       "four seasons of four, is at {name}.",
+}
+#: The border sentence by the hard ground it crosses: (all of it, a share of it).
+_BORDER_THROUGH = {
+    ("mountains",): (
+        "The border between {first} and {second} runs about {length} km, all of it through mountains.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through mountains."),
+    ("desert",): (
+        "The border between {first} and {second} runs about {length} km, all of it through desert.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through desert."),
+    ("ice",): (
+        "The border between {first} and {second} runs about {length} km, all of it through ice.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through ice."),
+    ("mountains", "desert"): (
+        "The border between {first} and {second} runs about {length} km, all of it through "
+        "mountains or desert.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through "
+        "mountains or desert."),
+    ("mountains", "ice"): (
+        "The border between {first} and {second} runs about {length} km, all of it through "
+        "mountains or ice.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through "
+        "mountains or ice."),
+    ("desert", "ice"): (
+        "The border between {first} and {second} runs about {length} km, all of it through "
+        "desert or ice.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through "
+        "desert or ice."),
+    ("mountains", "desert", "ice"): (
+        "The border between {first} and {second} runs about {length} km, all of it through "
+        "mountains, desert or ice.",
+        "The border between {first} and {second} runs about {length} km, {percent}% of it through "
+        "mountains, desert or ice."),
+}
 
 _CACHE: "OrderedDict[tuple, dict]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
@@ -150,10 +205,6 @@ def _percent(share: float) -> int:
     return int(round(100.0 * float(share)))
 
 
-def _plural(count: int, singular: str, plural: str | None = None) -> str:
-    return singular if count == 1 else (plural or f"{singular}s")
-
-
 def _round_km(value: float) -> int:
     """A length to the precision its estimate deserves."""
     value = float(value)
@@ -161,11 +212,10 @@ def _round_km(value: float) -> int:
     return int(max(step, round(value / step) * step))
 
 
-def _join(words: Sequence[str]) -> str:
-    words = list(words)
-    if len(words) <= 1:
-        return "".join(words)
-    return ", ".join(words[:-1]) + " or " + words[-1]
+def _realm_name(names: Mapping[str, Any], value: int) -> str:
+    """A realm's saved name, or its number where it has none."""
+    found = names.get(f"C{value + 1}")
+    return str(found) if found else Text("Realm {number}", number=value + 1)
 
 
 def _cell_latlon(row: int, col: int, shape: tuple[int, int]) -> tuple[float, float]:
@@ -229,7 +279,8 @@ def _by_importance(settlements: Sequence[Mapping[str, Any]], key) -> list:
 def _named_region(regions: Sequence[Any], index: int) -> tuple[str, Mapping]:
     region = regions[index] if 0 <= index < len(regions) else {}
     region = region if isinstance(region, Mapping) else {}
-    name = str(region.get("name") or region.get("label") or "an unnamed region")
+    found = region.get("name") or region.get("label")
+    name = str(found) if found else Text("an unnamed region")
     return name, region
 
 
@@ -326,43 +377,45 @@ def _water_security(ctx: "_Reading") -> dict[str, Any]:
         "regions_mostly_exposed": len(mostly),
         "threshold": DROUGHT_EXPOSED,
     }
-    detail = (f"{len(exposed_towns)} of {len(towns)} settlements stand on "
-              "highly drought-exposed ground." if towns else "")
+    detail = (Text("{count} of {total} settlements stand on highly drought-exposed ground.",
+                   count=len(exposed_towns), total=len(towns)) if towns else "")
     if mostly:
         _area, share, index = mostly[0]
         name, region = _named_region(ctx.regions, index)
         count = len(mostly)
         if count == 1:
-            sentence = (f"{name} is mostly drought-exposed: "
-                        f"{_percent(share)}% of its land.")
+            sentence = Text("{name} is mostly drought-exposed: {percent}% of its land.",
+                            name=name, percent=_percent(share))
         else:
-            sentence = (f"{count} natural regions are mostly drought-exposed; "
-                        f"the largest, {name}, is {_percent(share)}% exposed.")
+            sentence = Text("{count} natural regions are mostly drought-exposed; "
+                            "the largest, {name}, is {percent}% exposed.",
+                            count=count, name=name, percent=_percent(share))
         inside = [place for place in exposed_towns
                   if ctx.region_grid[place["row"], place["col"]] == index]
         if inside:
             town = driest(inside)
             focus = _place(town["name"], "settlement", town["row"], town["col"],
-                           shape, f"In {name}, on drought-exposed ground")
+                           shape, Text("In {name}, on drought-exposed ground", name=name))
         else:
             cell = _region_focus(index, ctx.region_grid, exposed, region, shape)
             focus = _place(name, "natural_region", *cell, shape,
-                           f"{_percent(share)}% of its land drought-exposed")
+                           Text("{percent}% of its land drought-exposed", percent=_percent(share)))
         evidence["region"] = {"name": name, "exposed_share": round(share, 4)}
     elif exposed_towns:
         town = driest(exposed_towns)
-        sentence = (f"{len(exposed_towns)} of {len(towns)} settlements stand on "
-                    f"highly drought-exposed ground, {town['name']} among them.")
+        sentence = Text("{count} of {total} settlements stand on highly drought-exposed "
+                        "ground, {name} among them.",
+                        count=len(exposed_towns), total=len(towns), name=town["name"])
         detail = ""
         focus = _place(town["name"], "settlement", town["row"], town["col"],
-                       shape, "On highly drought-exposed ground")
+                       shape, Text("On highly drought-exposed ground"))
     else:
         rows, cols = np.nonzero(exposed)
         pick = int(np.argmax(exposure[rows, cols]))
-        sentence = (f"{_percent(land_share)}% of the land is highly drought-"
-                    "exposed, and no settlement stands on it.")
+        sentence = Text("{percent}% of the land is highly drought-exposed, and no "
+                        "settlement stands on it.", percent=_percent(land_share))
         detail = ""
-        focus = _place("The most drought-exposed ground", "cell",
+        focus = _place(Text("The most drought-exposed ground"), "cell",
                        int(rows[pick]), int(cols[pick]), shape)
     return {
         "sentence": sentence, "detail": detail,
@@ -370,7 +423,7 @@ def _water_security(ctx: "_Reading") -> dict[str, Any]:
         "share_basis": ("the larger of the land and the settlements on highly "
                         "drought-exposed ground"),
         "place": focus, "evidence": evidence,
-        "why": {"kind": "climate", "label": "Why is it dry here?"},
+        "why": {"kind": "climate", "label": Text("Why is it dry here?")},
     }
 
 
@@ -416,23 +469,17 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
     candidates = [place for place, count in zip(towns, windows)
                   if count == shortest]
     pick = _by_importance(candidates, lambda place: -place["suitability"])[0]
-    word = _NUMBER_WORDS[shortest]
-    seasons = _plural(shortest, "season")
     if shortest <= SHORT_WINDOW:
-        lead = (f"{pick['name']} has no viable growing season"
-                if shortest == 0 else
-                f"{pick['name']} has only one viable growing season of the four")
         rest = short - 1
-        sentence = lead + (
-            f"; {rest} other {_plural(rest, 'settlement')} "
-            f"{'has' if rest == 1 else 'have'} one or none."
-            if rest > 0 else ".")
-        detail = (f"{year_round} of {len(towns)} settlements can grow in all "
-                  "four seasons.")
+        # One message for each way the sentence goes, so every language
+        # words its own count and agreement.
+        sentence = Text(_GROWING_SHORT[shortest][min(max(rest, 0), 2)],
+                        name=pick["name"], count=rest)
+        detail = Text("{count} of {total} settlements can grow in all four seasons.",
+                      count=year_round, total=len(towns))
     else:
-        sentence = (f"{year_round} of {len(towns)} settlements can grow in all "
-                    f"four seasons; the shortest window, {word} {seasons} of "
-                    f"four, is at {pick['name']}.")
+        sentence = Text(_GROWING_LONG[shortest], count=year_round,
+                        total=len(towns), name=pick["name"])
         detail = ""
     return {
         "sentence": sentence, "detail": detail,
@@ -440,7 +487,7 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
         "share_basis": (f"settlements with {_NUMBER_WORDS[SHORT_WINDOW]} "
                         "viable season or none"),
         "place": _place(pick["name"], "settlement", pick["row"], pick["col"],
-                        shape, f"{shortest} of 4 seasons viable"),
+                        shape, Text("{count} of 4 seasons viable", count=shortest)),
         "evidence": {
             "shortest_window": shortest,
             "short_window_settlements": short,
@@ -449,8 +496,8 @@ def _growing_window(ctx: "_Reading") -> dict[str, Any]:
             "threshold": GROWING_WINDOW_THRESHOLD,
         },
         "why": {"kind": "climate",
-                "label": ("Why so short here?" if shortest <= SHORT_WINDOW
-                          else "Why is this the shortest?")},
+                "label": (Text("Why so short here?") if shortest <= SHORT_WINDOW
+                          else Text("Why is this the shortest?"))},
     }
 
 
@@ -519,8 +566,8 @@ def _border_friction(ctx: "_Reading") -> dict[str, Any]:
         np.argmax(pair_length))
     first, second = divmod(int(keys[best]), int(realm.max()) + 2)
     names = (ctx.summary.get("names") or {}).get("realms") or {}
-    name_a = str(names.get(f"C{first + 1}") or f"Realm {first + 1}")
-    name_b = str(names.get(f"C{second + 1}") or f"Realm {second + 1}")
+    name_a = _realm_name(names, first)
+    name_b = _realm_name(names, second)
     total_length = float(pair_length.sum())
     world_hard = float(pair_hard.sum() / max(total_length, 1e-9))
     pair_share = float(pair_hard[best] / max(pair_length[best], 1e-9))
@@ -528,17 +575,19 @@ def _border_friction(ctx: "_Reading") -> dict[str, Any]:
     present = [kind for kind, mask in kinds.items()
                if float((length * (mask & mine)).sum())
                >= 0.1 * float(pair_length[best])]
+    length_km = f"{_round_km(pair_length[best]):,}"
     if pair_share > 0 and present:
-        portion = ("all of it" if pair_share >= 0.995
-                   else f"{_percent(pair_share)}% of it")
-        sentence = (f"The border between {name_a} and {name_b} runs about "
-                    f"{_round_km(pair_length[best]):,} km, {portion} "
-                    f"through {_join(present)}.")
+        whole, part = _BORDER_THROUGH[tuple(present)]
+        sentence = (Text(whole, first=name_a, second=name_b, length=length_km)
+                    if pair_share >= 0.995 else
+                    Text(part, first=name_a, second=name_b, length=length_km,
+                         percent=_percent(pair_share)))
     else:
-        sentence = (f"The border between {name_a} and {name_b} runs about "
-                    f"{_round_km(pair_length[best]):,} km over open ground.")
-    detail = (f"{_percent(world_hard)}% of all land borders between "
-              f"{realm_count} realms cross mountains, desert or ice.")
+        sentence = Text("The border between {first} and {second} runs about "
+                        "{length} km over open ground.",
+                        first=name_a, second=name_b, length=length_km)
+    detail = Text("{percent}% of all land borders between {count} realms cross "
+                  "mountains, desert or ice.", percent=_percent(world_hard), count=realm_count)
     # The most telling cell: where the border-friction map's own physical
     # barrier is highest along this border.
     barrier = physical_barrier_fields(fields, shape, ctx.radius_km)[
@@ -549,9 +598,9 @@ def _border_friction(ctx: "_Reading") -> dict[str, Any]:
     return {
         "sentence": sentence, "detail": detail, "share": world_hard,
         "share_basis": "the share of all land-border length through mountains, desert or ice",
-        "place": _place(f"{name_a} – {name_b}", "border",
+        "place": _place(Text("{first} – {second}", first=name_a, second=name_b), "border",
                         int(cells_r[hardest]), int(cells_c[hardest]), shape,
-                        "The hardest ground on this border"),
+                        Text("The hardest ground on this border")),
         "evidence": {
             "pair": [name_a, name_b],
             "pair_length_km": round(float(pair_length[best]), 1),
@@ -564,7 +613,7 @@ def _border_friction(ctx: "_Reading") -> dict[str, Any]:
             "desert_aridity": DESERT_ARIDITY,
         },
         "why": {"kind": "cell", "section": "cell-section-ground",
-                "label": "What is the ground here?"},
+                "label": Text("What is the ground here?")},
     }
 
 
@@ -583,12 +632,13 @@ def _floodplain_exposure(ctx: "_Reading") -> dict[str, Any]:
     # The widest floodplain under the most important settlement on one.
     pick = _by_importance(wide, lambda place: -widths[place["id"]])[0]
     widest = max(wide, key=lambda place: widths[place["id"]])
-    sentence = (f"{len(wide)} of {len(towns)} settlements sit on floodplains "
-                f"wider than {WIDE_FLOODPLAIN_KM:g} km; {pick['name']}'s is "
-                f"{widths[pick['id']]:.0f} km across.")
+    sentence = Text("{count} of {total} settlements sit on floodplains wider than "
+                    "{threshold} km; {name}'s is {width} km across.",
+                    count=len(wide), total=len(towns), threshold=f"{WIDE_FLOODPLAIN_KM:g}",
+                    name=pick["name"], width=f"{widths[pick['id']]:.0f}")
     detail = ("" if widest is pick else
-              f"The widest, under {widest['name']}, is "
-              f"{widths[widest['id']]:.0f} km.")
+              Text("The widest, under {name}, is {width} km.",
+                   name=widest["name"], width=f"{widths[widest['id']]:.0f}"))
     return {
         "sentence": sentence, "detail": detail,
         "share": len(wide) / len(towns),
@@ -596,7 +646,7 @@ def _floodplain_exposure(ctx: "_Reading") -> dict[str, Any]:
                         f"{WIDE_FLOODPLAIN_KM:g} km wide"),
         "place": _place(pick["name"], "settlement", pick["row"], pick["col"],
                         ctx.shape,
-                        f"Floodplain {widths[pick['id']]:.0f} km wide"),
+                        Text("Floodplain {width} km wide", width=f"{widths[pick['id']]:.0f}")),
         "evidence": {
             "wide_floodplain_settlements": len(wide),
             "settlements": len(towns),
@@ -605,7 +655,7 @@ def _floodplain_exposure(ctx: "_Reading") -> dict[str, Any]:
             "threshold_km": WIDE_FLOODPLAIN_KM,
         },
         "why": {"kind": "cell", "section": "cell-section-water",
-                "label": "Where does its water come from?"},
+                "label": Text("Where does its water come from?")},
     }
 
 
@@ -628,10 +678,11 @@ def _moisture_provenance(ctx: "_Reading") -> dict[str, Any]:
     index = int(np.argmax(mean))
     share = float(mean[index])
     name, region = _named_region(ctx.regions, index)
-    sentence = (f"Over {name}, {_percent(share)}% of the rain falls from "
-                "moisture the land itself gave back.")
-    detail = (f"{len(fed_towns)} of {len(towns)} settlements get at least "
-              f"{_percent(RECYCLED_HIGH)}% of their rain that way."
+    sentence = Text("Over {name}, {percent}% of the rain falls from moisture the "
+                    "land itself gave back.", name=name, percent=_percent(share))
+    detail = (Text("{count} of {total} settlements get at least {percent}% of their "
+                   "rain that way.", count=len(fed_towns), total=len(towns),
+                   percent=_percent(RECYCLED_HIGH))
               if towns else "")
     inside = [place for place in towns
               if ctx.region_grid[place["row"], place["col"]] == index]
@@ -639,11 +690,11 @@ def _moisture_provenance(ctx: "_Reading") -> dict[str, Any]:
         town = _by_importance(
             inside, lambda place: -float(recycled[place["row"], place["col"]]))[0]
         focus = _place(town["name"], "settlement", town["row"], town["col"],
-                       shape, f"In {name}")
+                       shape, Text("In {name}", name=name))
     else:
         cell = _region_focus(index, ctx.region_grid, fed, region, shape)
         focus = _place(name, "natural_region", *cell, shape,
-                       f"{_percent(share)}% of its rain recycled")
+                       Text("{percent}% of its rain recycled", percent=_percent(share)))
     return {
         "sentence": sentence, "detail": detail, "share": land_share,
         "share_basis": (f"the land where at least {_percent(RECYCLED_HIGH)}% "
@@ -657,7 +708,7 @@ def _moisture_provenance(ctx: "_Reading") -> dict[str, Any]:
             "settlements": len(towns),
             "threshold": RECYCLED_HIGH,
         },
-        "why": {"kind": "climate", "label": "Where does this rain come from?"},
+        "why": {"kind": "climate", "label": Text("Where does this rain come from?")},
     }
 
 
@@ -837,7 +888,7 @@ def measure_world(fields: Mapping[str, np.ndarray],
             "salience": round(share / TYPICAL_SHARE[kind], 3),
             "place": result["place"],
             "map": {"view": view, "variant": variant, "label": map_label},
-            "why": result.get("why") or {"kind": "cell", "label": "Why here?"},
+            "why": result.get("why") or {"kind": "cell", "label": Text("Why here?")},
             "evidence": result.get("evidence") or {},
         })
     findings = rank_findings(candidates)
@@ -906,7 +957,7 @@ def world_meaning(world_dir: str) -> dict[str, Any]:
     world_dir = os.path.abspath(world_dir)
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
-        raise FileNotFoundError("This world has no saved cell data")
+        raise FileNotFoundError(Text("This world has no saved cell data"))
     sources = ("world_data.npz", "world_summary.json", "physiography.json",
                "world_config.json")
     key = tuple(_stamp(os.path.join(world_dir, name)) for name in sources)

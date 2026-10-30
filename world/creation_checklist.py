@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from world.config import CONFIG, config_schema
 from world.setting_help import cost_for
+from world.ui_text import Joined, Text
 
 SCHEMA_VERSION = 1
 
@@ -91,9 +92,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "begin",
         "number": 1,
-        "name": "Choose how to begin",
-        "question": "Where does this world come from?",
-        "why": "It decides which later settings matter.",
+        "name": Text("Choose how to begin"),
+        "question": Text("Where does this world come from?"),
+        "why": Text("It decides which later settings matter."),
         "required": True,
         "settings_step": None,
         "tab": "explorer",
@@ -102,11 +103,11 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "goal",
         "number": 2,
-        "name": "Say what it is for",
-        "question": "What are you making this world for, and what is it about?",
-        "why": "The purpose decides the atlas; the brief guides the search.",
+        "name": Text("Say what it is for"),
+        "question": Text("What are you making this world for, and what is it about?"),
+        "why": Text("The purpose decides the atlas; the brief guides the search."),
         "required": False,
-        "optional_note": "Skip it for a world without a seed search.",
+        "optional_note": Text("Skip it for a world without a seed search."),
         "settings_step": None,
         "tab": "explorer",
         "element": "brief-thesis",
@@ -114,11 +115,11 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "peoples",
         "number": 3,
-        "name": "Name the peoples and their tongues",
-        "question": "Who are the empires, and what do their places sound like?",
-        "why": "Named realms are placed and checked; your tongues name their places.",
+        "name": Text("Name the peoples and their tongues"),
+        "question": Text("Who are the empires, and what do their places sound like?"),
+        "why": Text("Named realms are placed and checked; your tongues name their places."),
         "required": False,
-        "optional_note": "Skip it and CartoVox invents the peoples.",
+        "optional_note": Text("Skip it and CartoVox invents the peoples."),
         "settings_step": None,
         "tab": "explorer",
         "element": "nation-brief-panel",
@@ -126,11 +127,11 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "physical",
         "number": 4,
-        "name": "Shape the physical world",
-        "question": "What kind of planet, and what kind of geography?",
-        "why": "These feed the simulation itself.",
+        "name": Text("Shape the physical world"),
+        "question": Text("What kind of planet, and what kind of geography?"),
+        "why": Text("These feed the simulation itself."),
         "required": False,
-        "optional_note": "The planet and geography choices set most of them.",
+        "optional_note": Text("The planet and geography choices set most of them."),
         "settings_step": "physical",
         "tab": "explorer",
         "element": "planet-pills",
@@ -138,11 +139,11 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "society",
         "number": 5,
-        "name": "Choose society and fantasy",
-        "question": "Who lives here, and is the world magical?",
-        "why": "These run after the planet; terrain is untouched.",
+        "name": Text("Choose society and fantasy"),
+        "question": Text("Who lives here, and is the world magical?"),
+        "why": Text("These run after the planet; terrain is untouched."),
         "required": False,
-        "optional_note": "Left alone: an inhabited, magical world.",
+        "optional_note": Text("Left alone: an inhabited, magical world."),
         "settings_step": "society",
         "tab": "explorer",
         # The dense sheet's group anchors are generated at render time, so a
@@ -154,9 +155,9 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     {
         "id": "review",
         "number": 6,
-        "name": "Review before spending time",
-        "question": "Is this the run you meant to start?",
-        "why": "Changes, conflicts, outputs and time, in one place.",
+        "name": Text("Review before spending time"),
+        "question": Text("Is this the run you meant to start?"),
+        "why": Text("Changes, conflicts, outputs and time, in one place."),
         "required": True,
         "settings_step": "output",
         "tab": "explorer",
@@ -180,7 +181,7 @@ APPLICABILITY: Dict[str, Dict[str, Dict[str, str]]] = {
     "generate": {
         field: {
             "state": "not_applicable",
-            "why": "Only used when you import a heightfield.",
+            "why": Text("Only used when you import a heightfield."),
         }
         for field in ("terrain_image_mode", "terrain_sea_level_fraction",
                       "terrain_land_max_m", "terrain_ocean_depth_m",
@@ -189,26 +190,26 @@ APPLICABILITY: Dict[str, Dict[str, Dict[str, str]]] = {
     "import": {
         "target_land_fraction": {
             "state": "overridden",
-            "why": "Your image decides the coastline. This still shapes the "
-                   "plate mosaic underneath it, but it no longer sets how much "
-                   "of the world is land.",
+            "why": Text("Your image decides the coastline. This still shapes the "
+                        "plate mosaic underneath it, but it no longer sets how much "
+                        "of the world is land."),
         },
         "center_continents": {
             "state": "not_applicable",
-            "why": "The seam is never moved on an imported map — your image "
-                   "keeps the longitudes you drew it at.",
+            "why": Text("The seam is never moved on an imported map — your image "
+                        "keeps the longitudes you drew it at."),
         },
         "seam_window_km": {
             "state": "not_applicable",
-            "why": "Part of the same seam move, which imports skip.",
+            "why": Text("Part of the same seam move, which imports skip."),
         },
     },
     "deep_time": {
         **{
             field: {
                 "state": "not_applicable",
-                "why": "The promoted era supplies the plate mosaic, so the "
-                       "plate generator never runs.",
+                "why": Text("The promoted era supplies the plate mosaic, so the "
+                            "plate generator never runs."),
             }
             for field in ("n_plates", "plate_speed_min", "plate_speed_max",
                           "plate_boundary_warp", "plate_junction_repair_passes",
@@ -217,13 +218,13 @@ APPLICABILITY: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "n_microcontinents": {
             "state": "not_applicable",
-            "why": "Held at zero when an era is promoted; the era's own "
-                   "terranes are the fragments.",
+            "why": Text("Held at zero when an era is promoted; the era's own "
+                        "terranes are the fragments."),
         },
         **{
             field: {
                 "state": "not_applicable",
-                "why": "Only used when you import a heightfield.",
+                "why": Text("Only used when you import a heightfield."),
             }
             for field in ("terrain_image_mode", "terrain_sea_level_fraction",
                           "terrain_land_max_m", "terrain_ocean_depth_m",
@@ -238,9 +239,9 @@ APPLICABILITY: Dict[str, Dict[str, Dict[str, str]]] = {
 EXCLUSIONS: Tuple[Dict[str, str], ...] = (
     {
         "fields": "terrain_heightmap_path + geologic_foundation_path",
-        "text": "An imported heightfield and a promoted deep-time era both "
-                "replace the terrain, so CartoVox refuses the pair rather than "
-                "silently picking one. Choose one starting point.",
+        "text": Text("An imported heightfield and a promoted deep-time era both "
+                     "replace the terrain, so CartoVox refuses the pair rather than "
+                     "silently picking one. Choose one starting point."),
     },
 )
 
@@ -328,9 +329,9 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
     if not rows:
         return {
             "known": False,
-            "text": "No finished build has been timed on this machine yet, so "
-                    "there is nothing to estimate from. The first one will be "
-                    "recorded and this will say something useful afterwards.",
+            "text": Text("No finished build has been timed on this machine yet, so "
+                         "there is nothing to estimate from. The first one will be "
+                         "recorded and this will say something useful afterwards."),
             "samples": 0,
             "shape": shape,
         }
@@ -356,11 +357,11 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
             "known": False,
             "samples": len(rows),
             "range_seconds": [round(seconds[0]), round(seconds[-1])],
-            "text": f"No build of this shape has been timed on this machine "
-                    f"yet. The {len(rows)} that have took between "
-                    f"{_duration(seconds[0])} and {_duration(seconds[-1])}, "
-                    f"but they were built differently, so that is a spread "
-                    f"rather than an estimate.",
+            "text": Text("No build of this shape has been timed on this machine "
+                         "yet. The {count} that have took between {low} and {high}, "
+                         "but they were built differently, so that is a spread "
+                         "rather than an estimate.", count=len(rows),
+                         low=_duration(seconds[0]), high=_duration(seconds[-1])),
             "shape": shape,
         }
 
@@ -368,13 +369,18 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
     middle = seconds[len(seconds) // 2]
     same_samples = [row for row in same_levers
                     if int(row.get("samples_per_year", 4) or 4) == int(samples_per_year)]
-    text = (f"About {_duration(middle)}, from the {len(same_levers)} build"
-            f"{'' if len(same_levers) == 1 else 's'} of this shape already "
-            f"timed on this machine.")
+    text: Any = (Text("About {duration}, from the {count} build of this shape already "
+                      "timed on this machine.", duration=_duration(middle),
+                      count=len(same_levers))
+                 if len(same_levers) == 1 else
+                 Text("About {duration}, from the {count} builds of this shape already "
+                      "timed on this machine.", duration=_duration(middle),
+                      count=len(same_levers)))
     if not same_samples:
-        text += (f" None of them solved rainfall at {int(samples_per_year)} "
-                 f"samples a year, which is the most expensive phase in the "
-                 f"run, so expect longer.")
+        text = Joined([text, Text(
+            "None of them solved rainfall at {samples} samples a year, which is the "
+            "most expensive phase in the run, so expect longer.",
+            samples=int(samples_per_year))])
     return {
         "known": True,
         "seconds": round(middle),
@@ -389,21 +395,21 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
 
 #: What each simulation tier costs the author, in their terms.
 TIER_NOTES = {
-    "sketch": "Sketch resolution — a fast look, blocky coastlines.",
-    "quick": "Half resolution — much faster, coarser coastlines.",
-    "full": "Full resolution.",
+    "sketch": Text("Sketch resolution — a fast look, blocky coastlines."),
+    "quick": Text("Half resolution — much faster, coarser coastlines."),
+    "full": Text("Full resolution."),
 }
 
 
 def _shape_note(tier: str, atlas: bool, samples_per_year: int) -> List[str]:
     notes = []
     notes.append(TIER_NOTES.get(tier, TIER_NOTES["full"]))
-    notes.append("Drawing the illustrated atlas, which is by far the slowest "
-                 "stage." if atlas else "No illustrated atlas.")
+    notes.append(Text("Drawing the illustrated atlas, which is by far the slowest "
+                      "stage.") if atlas else Text("No illustrated atlas."))
     if int(samples_per_year) >= 8:
-        notes.append(f"Rainfall solved at {int(samples_per_year)} samples a "
-                     "year rather than four, which is the most expensive "
-                     "phase in the run.")
+        notes.append(Text("Rainfall solved at {samples} samples a year rather than "
+                          "four, which is the most expensive phase in the run.",
+                          samples=int(samples_per_year)))
     return notes
 
 
@@ -411,12 +417,12 @@ def _duration(seconds: float) -> str:
     # Half up, not round()'s even neighbour: 2.5 minutes is "3 minutes".
     seconds = max(0.0, float(seconds))
     if seconds < 90:
-        return f"{int(seconds + 0.5)} seconds"
+        return Text("{count} seconds", count=int(seconds + 0.5))
     minutes = seconds / 60.0
     if minutes < 60:
-        return f"{int(minutes + 0.5)} minutes"
+        return Text("{count} minutes", count=int(minutes + 0.5))
     hours = minutes / 60.0
-    return f"{hours:.1f} hours"
+    return Text("{count} hours", count=f"{hours:.1f}")
 
 
 # ---------------------------------------------------------------------------
@@ -431,21 +437,21 @@ def outputs(*, atlas: bool = False, purpose_id: str = "") -> List[Dict[str, str]
     was off is the person this step exists for.
     """
     rows = [
-        {"id": "maps", "name": "Data maps",
-         "detail": "Relief, biomes, climate, resources and more."},
-        {"id": "vectors", "name": "Vector sheet",
-         "detail": "Coastlines and rivers as paths."},
-        {"id": "dossier", "name": "Dossier and numeric record",
-         "detail": "Every solved field, with health checks."},
-        {"id": "lore", "name": "Lore, cultures and history",
-         "detail": "With the linked Obsidian vault."},
+        {"id": "maps", "name": Text("Data maps"),
+         "detail": Text("Relief, biomes, climate, resources and more.")},
+        {"id": "vectors", "name": Text("Vector sheet"),
+         "detail": Text("Coastlines and rivers as paths.")},
+        {"id": "dossier", "name": Text("Dossier and numeric record"),
+         "detail": Text("Every solved field, with health checks.")},
+        {"id": "lore", "name": Text("Lore, cultures and history"),
+         "detail": Text("With the linked Obsidian vault.")},
     ]
     rows.append(
-        {"id": "atlas", "name": "Illustrated atlas plates",
-         "detail": "World, continent and regional plates."}
+        {"id": "atlas", "name": Text("Illustrated atlas plates"),
+         "detail": Text("World, continent and regional plates.")}
         if atlas else
-        {"id": "atlas", "name": "No illustrated atlas", "absent": "true",
-         "detail": "The slowest stage; draw them later if you like."})
+        {"id": "atlas", "name": Text("No illustrated atlas"), "absent": "true",
+         "detail": Text("The slowest stage; draw them later if you like.")})
     return rows
 
 
@@ -475,9 +481,9 @@ def plan(*, path_id: str = "", purpose_id: str = "",
                            preset=generation_inputs.get('preset'))
         cost_cfg, cost_overrides = composed['config'], {}
         width, height = 0, 0  # Resolve the composed Advanced grid as the build does.
-        morphology = PRESETS.get(composed['archetype'], {}).get('name', 'Custom land shape')
+        morphology = PRESETS.get(composed['archetype'], {}).get('name', Text('Custom land shape'))
         if generation_inputs.get('overrides'):
-            morphology += ' · custom settings'
+            morphology = Text('{shape} · custom settings', shape=morphology)
         from .generation_inputs import tectonic_intent
         # An imported map stays the source: motions given to its plate map's
         # regions do not make it a drawn world.
@@ -564,15 +570,15 @@ def plan(*, path_id: str = "", purpose_id: str = "",
         "outputs": outputs(atlas=atlas, purpose_id=purpose_id),
         "exclusions": [dict(row) for row in EXCLUSIONS],
         "expert": {
-            "label": "Expert view",
-            "detail": "Every setting, including the ones no step offers as a "
-                      "choice. Nothing here is removed from there.",
+            "label": Text("Expert view"),
+            "detail": Text("Every setting, including the ones no step offers as a "
+                           "choice. Nothing here is removed from there."),
             "tab": "explorer",
             "element": "settings-body",
         },
-        "note": "Which settings belong to which step is derived from the same "
-                "measured reach the help panel shows, so the two cannot "
-                "disagree.",
+        "note": Text("Which settings belong to which step is derived from the same "
+                     "measured reach the help panel shows, so the two cannot "
+                     "disagree."),
     }
 
 
@@ -581,31 +587,35 @@ def _settings_summary(resolved: Mapping[str, Any],
     headline = len(resolved["headline"])
     tuning = resolved["tuning_count"]
     hidden = len(resolved["not_applicable"])
-    if changed:
-        text = (f"{len(changed)} of {headline} changed — "
-                + ", ".join(changed[:3])
-                + (f" and {len(changed) - 3} more" if len(changed) > 3 else ""))
+    if changed and len(changed) > 3:
+        parts = [Text("{changed} of {total} changed — {names} and {more} more",
+                      changed=len(changed), total=headline, names=", ".join(changed[:3]),
+                      more=len(changed) - 3)]
+    elif changed:
+        parts = [Text("{changed} of {total} changed — {names}", changed=len(changed),
+                      total=headline, names=", ".join(changed[:3]))]
     else:
-        text = f"{headline} choices at default"
+        parts = [Text("{count} choices at default", count=headline)]
     if tuning:
-        text += f" · {tuning} more in Expert view"
+        parts.append(Text("{count} more in Expert view", count=tuning))
     if hidden:
-        text += f" · {hidden} not on this path"
-    return text
+        parts.append(Text("{count} not on this path", count=hidden))
+    return parts[0] if len(parts) == 1 else Joined(parts, " · ")
 
 
 def _begin_summary(path_id: str) -> str:
     from world.workflows import PATH_INDEX
     row = PATH_INDEX.get(path_id)
-    return row["name"] if row else "Not chosen yet"
+    # The paths' names are the catalogue's (world/workflows.py).
+    return Text(row["name"]) if row else Text("Not chosen yet")
 
 
 def _goal_summary(purpose_id: str) -> str:
     from world.workflows import PURPOSE_INDEX
     row = PURPOSE_INDEX.get(purpose_id)
     if row:
-        return row["name"]
-    return "Not set"
+        return Text(row["name"])
+    return Text("Not set")
 
 
 def validate() -> List[str]:

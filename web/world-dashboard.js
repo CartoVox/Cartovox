@@ -18,6 +18,8 @@
     // A health check's words in the reader's language, from the message the
     // server saved beside its English (world/ui_text.py).
     const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
+    // A whole answer whose records carry sidecars (the findings card), said.
+    const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
     const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
     /* A server reason ends its own sentence; the failure line ends it again
        ("...that request.. The active revision..."). */
@@ -64,7 +66,14 @@
         if (initialized) return controller;
         initialized = true;
         doc.addEventListener?.('click', handleBuildRecordDisclosure);
+        doc.defaultView?.addEventListener?.('atlas:interface-language-changed', sayMeaningAgain);
         return controller;
+      }
+
+      /* The findings card again in the language the reader just chose, from
+         the read already held. */
+      function sayMeaningAgain() {
+        if (meaning.data && state.activeWorldId && meaning.key.startsWith(`${state.activeWorldId}:`)) fillMeaning(meaning.data);
       }
 
       function dispose() {
@@ -75,6 +84,7 @@
         commandVersion += 1;
         meaningVersion += 1;
         doc.removeEventListener?.('click', handleBuildRecordDisclosure);
+        doc.defaultView?.removeEventListener?.('atlas:interface-language-changed', sayMeaningAgain);
       }
 
       /* Centre the map on the world's highest or deepest point. Where it
@@ -90,7 +100,8 @@
             `/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(`extremes:${which}`)}`),
           { control, notice: false });
           if (!response.ok) return false;
-          const dossier = await response.json();
+          // Its name and depth in the reader's language (world/ui_text.py).
+          const dossier = sayAll(await response.json());
           const where = dossier?.location;
           if (state.activeWorldId !== worldId || !where) return false;
           context.focusMap?.(Number(where.lat), Number(where.lon), {
@@ -117,15 +128,16 @@
         const place = finding.place || {};
         const why = finding.why || {};
         const mapLabel = finding.map?.label || finding.title;
+        const where = place.name || t('this place');
         return `<li class="world-meaning-finding" data-meaning-id="${id}">
           <span class="world-meaning-kicker">${escapeHtml(finding.title)}</span>
           <span class="world-meaning-sentence">${escapeHtml(finding.sentence)}</span>
           ${finding.detail ? `<span class="world-meaning-detail">${escapeHtml(finding.detail)}</span>` : ''}
           <span class="world-meaning-actions">
             <button type="button" class="world-meaning-open" data-meaning-open="${id}"
-                    title="Open ${escapeHtml(mapLabel)} at ${escapeHtml(place.name || 'this place')}" data-i18n="Show on the map">Show on the map</button>
+                    title="${escapeHtml(t('Open {map} at {place}', { map: mapLabel, place: where }))}" data-i18n="Show on the map">Show on the map</button>
             <button type="button" class="world-meaning-why" data-meaning-why="${id}"
-                    title="Open the cell inspector at ${escapeHtml(place.name || 'this place')}">${escapeHtml(why.label || 'Why here?')}</button>
+                    title="${escapeHtml(t('Open the cell inspector at {place}', { place: where }))}">${escapeHtml(why.label || t('Why here?'))}</button>
           </span>
         </li>`;
       }
@@ -133,7 +145,8 @@
       function fillMeaning(data) {
         const host = node('world-meaning');
         if (!host) return;
-        const findings = Array.isArray(data?.findings) ? data.findings : [];
+        // Its sentences in the reader's language (world/ui_text.py sidecars).
+        const findings = Array.isArray(data?.findings) ? sayAll(data.findings) : [];
         if (!findings.length) {
           host.hidden = true;
           host.innerHTML = '';
@@ -172,7 +185,9 @@
       }
 
       function meaningFinding(id) {
-        return (meaning.data?.findings || []).find(row => row.id === id) || null;
+        // Said, so the map's marker names the place in the reader's language.
+        const found = (meaning.data?.findings || []).find(row => row.id === id);
+        return found ? sayAll(found) : null;
       }
 
       function handleBuildRecordDisclosure(event) {
