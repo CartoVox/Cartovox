@@ -1144,6 +1144,42 @@ def _read_npz_index(path: str) -> Dict[Tuple[Tuple[int, ...], str, str], str]:
     return index
 
 
+def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.ndarray]) -> bytes:
+    """A checkpoint archive: its record, its state and its stored arrays.
+
+    Byte for byte the archive writing them member by member makes, the
+    members compressed side by side (world/manifest.write_deflated): a Full
+    world's ground is 600 MB of arrays, about seven seconds on one core.
+    """
+    from .manifest import write_deflated
+
+    def payloads():
+        yield "meta.json", json.dumps(meta, default=str).encode("utf-8")
+        yield "state.pickle", state
+        for member, array in stored.items():
+            payload = io.BytesIO()
+            np.save(payload, array, allow_pickle=False)
+            yield member, payload.getvalue()
+
+    def members(archive):
+        for name, data in payloads():
+            yield (lambda name=name, data=data: _open_member(archive, name, len(data)),
+                   (lambda sink, data=data: sink.write(data)))
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        write_deflated(archive, members(archive))
+    return buffer.getvalue()
+
+
+def _open_member(archive: zipfile.ZipFile, name: str, size: int):
+    """The write handle ``archive.writestr(name, data)`` writes a member of
+    ``size`` bytes through."""
+    info = zipfile.ZipInfo(name)._for_archive(archive)
+    info.file_size = size
+    return archive.open(info, mode="w")
+
+
 def _compact(array: np.ndarray) -> np.ndarray:
     """The smallest dtype that holds an array exactly."""
     if array.dtype == np.float64:
@@ -1203,15 +1239,7 @@ def save(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, step=None) -
         "outputs": _output_stats(out_dir),
         "decided": decided,
     }
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        archive.writestr("meta.json", json.dumps(meta, default=str))
-        archive.writestr("state.pickle", held.state)
-        for member, array in stored.items():
-            payload = io.BytesIO()
-            np.save(payload, array, allow_pickle=False)
-            archive.writestr(member, payload.getvalue())
-    data = buffer.getvalue()
+    data = _zip_members(meta, held.state, stored)
     secret = _secret(create=True)
     folder = cache_dir(out_dir)
     os.makedirs(folder, exist_ok=True)
@@ -1777,15 +1805,7 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> O
         "buffers": specs,
         "outputs": _terrain_outputs(out_dir),
     }
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-        archive.writestr("meta.json", json.dumps(meta, default=str))
-        archive.writestr("state.pickle", held.state)
-        for member, array in stored.items():
-            payload = io.BytesIO()
-            np.save(payload, array, allow_pickle=False)
-            archive.writestr(member, payload.getvalue())
-    data = buffer.getvalue()
+    data = _zip_members(meta, held.state, stored)
     secret = _secret(create=True)
     os.makedirs(folder, exist_ok=True)
     for name, payload in ((TERRAIN_DATA_NAME, data),

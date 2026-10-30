@@ -21,6 +21,7 @@ from __future__ import annotations
 from app_composition_probe import run_app_sections
 
 
+import io
 import json
 import os
 import re
@@ -75,6 +76,29 @@ def test_a_failed_archive_write_leaves_the_previous_archive_intact(tmp_path):
         assert sorted(after.files) == ["a", "b"]
     leftovers = [name for name in os.listdir(tmp_path) if name != target.name]
     assert leftovers == [], f"temporary files left behind: {leftovers}"
+
+
+def test_the_archive_is_byte_for_byte_what_numpy_writes(tmp_path):
+    # Its members are compressed side by side; the file must not change.
+    rng = np.random.default_rng(3)
+    arrays = {"big": rng.normal(size=2_300_000),  # more than one 16 MiB chunk
+              "levels": rng.integers(-40, 40, size=(360, 720)).astype(np.int16),
+              "land": rng.random((360, 720)) > 0.6,
+              "columns": np.asfortranarray(rng.random((50, 70))),
+              "strided": rng.random((90, 90))[::2, ::3],
+              "names": np.array(["Ulndum", "Ost", ""]),
+              "empty": np.zeros((0, 4)), "scalar": np.float32(2.5)}
+    arrays.update({f"field_{n}": rng.random((60, 120)) for n in range(14)})
+    expected = io.BytesIO()
+    np.savez_compressed(expected, **arrays)
+    target = tmp_path / "world_data.npz"
+    atomic_savez_compressed(str(target), **arrays)
+    assert target.read_bytes() == expected.getvalue()
+    # A Low memory build writes them one at a time: the same file.
+    from world.generation_performance import worker_limit
+    with worker_limit(1):
+        atomic_savez_compressed(str(target), **arrays)
+    assert target.read_bytes() == expected.getvalue()
 
 
 def test_a_successful_archive_write_replaces_the_file_completely(tmp_path):

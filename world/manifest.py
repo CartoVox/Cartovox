@@ -183,7 +183,7 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".npz", dir=parent)
     try:
         with os.fdopen(fd, "wb") as handle:
-            np.savez_compressed(handle, **arrays)
+            savez_compressed(handle, arrays)
             handle.flush()
             os.fsync(handle.fileno())
         replace_file(tmp, path)
@@ -193,6 +193,120 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
         except OSError:
             pass
         raise
+
+
+#: Members compressed at once beside the one being written (``write_deflated``).
+DEFLATE_WORKERS = 4
+
+
+class _Recorded:
+    """A member written to its own compressor on a worker thread: each write,
+    what the compressor gave for it and what it gave at the end."""
+
+    def __init__(self, compressor):
+        self._compressor = compressor
+        self.writes = []
+        self.outputs = []
+        self.tail = b""
+
+    def write(self, data) -> int:
+        data = bytes(data)
+        self.writes.append(data)
+        self.outputs.append(self._compressor.compress(data))
+        return len(data)
+
+    def finish(self) -> "_Recorded":
+        self.tail = self._compressor.flush()
+        self._compressor = None
+        return self
+
+
+class _Replayed:
+    """The compressor zipfile is handed for a member compressed beforehand:
+    each write gets what the member's own compressor gave for it."""
+
+    def __init__(self, recorded: _Recorded):
+        self._outputs = iter(recorded.outputs)
+        self._tail = recorded.tail
+
+    def compress(self, _data) -> bytes:
+        return next(self._outputs)
+
+    def flush(self) -> bytes:
+        return self._tail
+
+
+def write_deflated(archive, members) -> None:
+    """Write ``members`` to a deflating ``zipfile.ZipFile``, compressed side by side.
+
+    ``members`` yields ``(open_member, fill)`` in archive order:
+    ``open_member()`` opens the member's write handle on ``archive`` as the
+    plain writer would, and ``fill(handle)`` writes its content. Each member
+    is first filled into its own compressor (the one zipfile would make for
+    it) on a worker thread, then written by its handle with each write given
+    what that compressor gave it, so the archive is byte for byte the one
+    filling each handle in turn writes. A few members are compressed ahead
+    of the one being written. zlib lets go of the interpreter: a Full
+    world's data and saved ground compress in a fraction of the time.
+    """
+    import zipfile
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .generation_performance import current_limit
+
+    make_compressor = getattr(zipfile, "_get_compressor", None)
+    # Member by member with a zipfile without it, and in a Low memory build,
+    # which does one thing at a time.
+    if make_compressor is None or current_limit() <= 1:
+        for open_member, fill in members:
+            with open_member() as handle:
+                fill(handle)
+        return
+
+    def record(fill):
+        recorded = _Recorded(make_compressor(archive.compression, archive.compresslevel))
+        fill(recorded)
+        return recorded.finish()
+
+    def write(open_member, recorded):
+        recorded = recorded.result()
+        with open_member() as handle:
+            if getattr(handle, "_compressor", None) is None:
+                for data in recorded.writes:
+                    handle.write(data)
+                return
+            handle._compressor = _Replayed(recorded)
+            for data in recorded.writes:
+                handle.write(data)
+
+    with ThreadPoolExecutor(max_workers=DEFLATE_WORKERS, thread_name_prefix="deflate") as pool:
+        ahead: deque = deque()
+        for open_member, fill in members:
+            ahead.append((open_member, pool.submit(record, fill)))
+            if len(ahead) > 2 * DEFLATE_WORKERS:
+                write(*ahead.popleft())
+        while ahead:
+            write(*ahead.popleft())
+
+
+def savez_compressed(handle, arrays: Dict[str, Any]) -> None:
+    """``np.savez_compressed(handle, **arrays)``, byte for byte, with the
+    members compressed side by side (:func:`write_deflated`)."""
+    import zipfile
+    import numpy as np
+    from numpy.lib import format as npy_format
+
+    def members(archive):
+        for key, value in arrays.items():
+            value = np.asanyarray(value)
+            # As numpy writes each member: always zip64 (numpy gh-10776).
+            yield ((lambda name=key + ".npy": archive.open(name, "w", force_zip64=True)),
+                   (lambda sink, value=value: npy_format.write_array(sink, value, allow_pickle=True)))
+
+    with zipfile.ZipFile(handle, mode="w", compression=zipfile.ZIP_DEFLATED,
+                         allowZip64=True) as archive:
+        write_deflated(archive, members(archive))
 
 
 #: Levels of containers :func:`dump_json` lays out itself; everything

@@ -629,3 +629,26 @@ def test_touch_only_source_reuses_both_checkpoints_real_bytes_refuse_both(
                                (False, 'CartoVox itself changed'))
     finally:
         checkpoint._code_fingerprint.cache_clear()
+
+
+def test_a_checkpoint_archive_is_the_one_zipfile_writes_member_by_member(monkeypatch):
+    # The members are compressed on threads beforehand; the archive must be
+    # byte for byte what writing them one by one makes.
+    import time
+    monkeypatch.setattr(time, 'time', lambda: 1_790_000_000.0)
+    rng = np.random.default_rng(5)
+    stored = {f'arrays/{n:04d}.npy': array for n, array in enumerate((
+        rng.normal(size=(180, 360)), np.zeros((90, 180), dtype=np.int16),
+        rng.integers(0, 7, size=(300, 200)).astype(np.uint8), np.arange(5.0)))}
+    stored.update({f'arrays/{n:04d}.npy': rng.random((40, 40)) for n in range(4, 30)})
+    meta = {'schema_version': 1, 'buffers': [{'member': name} for name in stored]}
+    state = pickle.dumps({'kept': list(range(5000))})
+    expected = io.BytesIO()
+    with zipfile.ZipFile(expected, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr('meta.json', json.dumps(meta, default=str))
+        archive.writestr('state.pickle', state)
+        for member, array in stored.items():
+            payload = io.BytesIO()
+            np.save(payload, array, allow_pickle=False)
+            archive.writestr(member, payload.getvalue())
+    assert checkpoint._zip_members(meta, state, stored) == expected.getvalue()
