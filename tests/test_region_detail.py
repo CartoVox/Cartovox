@@ -1,0 +1,322 @@
+"""Region detail: ground near the shore that is eased rather than clipped flat,
+rivers joined across procedural tile seams, the finest step's reach graph and
+the step above's divides held on a finer step
+(docs/scientific-evidence/region-detail-2026-10-29/README.md)."""
+
+import numpy as np
+import pytest
+
+from world import continent_generation as cg
+from world import continent_terrain as ctr
+from world import downscale as ds
+from world import region_steps as rs
+from world.continent_hydrology import OFFSETS, REACH_ENDS, basin_walls
+from world.regional_refinement_geometry import (
+    conserve_by_room,
+    conserve_within,
+    conserve_within_room,
+)
+
+SEA = 0.0
+MARGIN = 0.5
+
+
+def _coast(seed=3, factor=8):
+    """Three by three parent cells from a mountain to a shallow shelf, with
+    a low plain and a shelf cell at the shore's bounds, and noisy detail."""
+    coarse = np.array([[60.0, 20.0, 4.0], [12.0, 0.6, -0.6], [3.0, -1.5, -12.0]])
+    rng = np.random.default_rng(seed)
+    fine = ds._bilinear(coarse, factor) + rng.normal(0.0, 2.0, (3 * factor, 3 * factor))
+    land = ds._expand(coarse > SEA, factor).astype(bool)
+    low = np.where(land, SEA + MARGIN, -np.inf)
+    high = np.where(land, np.inf, SEA - MARGIN)
+    return coarse, fine, land, low, high, factor
+
+
+def test_the_means_are_kept_with_no_cell_pressed_onto_its_bound():
+    coarse, fine, land, low, high, f = _coast()
+    clipped = conserve_within(fine, coarse, f, low, high)
+    eased = conserve_within_room(fine, coarse, f, low, high)
+    for out in (clipped, eased):
+        assert np.abs(ds._block_mean(out, f) - coarse).max() < 1e-9
+        assert (out[land] >= SEA + MARGIN - 1e-9).all() and (out[~land] <= SEA - MARGIN + 1e-9).all()
+
+    def on_bound(out):
+        return int((np.abs(np.abs(out - SEA) - MARGIN) < 1e-12).sum())
+
+    # Clipping sets cells of the low plain and the shelf exactly on their
+    # bounds, the same height; easing leaves none there, every cell its own
+    # height, and both blocks some relief.
+    assert on_bound(clipped) > 20
+    assert on_bound(eased) == 0
+    plain = eased[f:2 * f, f:2 * f]
+    shelf = eased[f:2 * f, 2 * f:]
+    assert np.unique(plain).size == plain.size and np.unique(shelf).size == shelf.size
+    assert plain.std() > 0.05 and shelf.std() > 0.05
+    # Cells keep their order, but for the few put back inside a bound.
+    raw = fine[f:2 * f, f:2 * f].ravel()
+    kept = plain.ravel()
+    assert np.corrcoef(np.argsort(np.argsort(raw)), np.argsort(np.argsort(kept)))[0, 1] > 0.8
+
+
+def test_where_no_bound_presses_the_correction_is_conserves():
+    rng = np.random.default_rng(1)
+    coarse = rng.uniform(200.0, 900.0, (4, 4))
+    fine = ds._bilinear(coarse, 8) + rng.normal(0.0, 20.0, (32, 32))
+    free = conserve_within_room(fine, coarse, 8, np.full(fine.shape, -np.inf),
+                                np.full(fine.shape, np.inf))
+    assert np.abs(ds._block_mean(free, 8) - coarse).max() < 1e-9
+    # Plain cells take a smooth correction: no step at the blocks' edges
+    # beyond the detail's own.
+    steps = np.abs(np.diff(free - fine, axis=1))
+    assert steps[:, 7::8].mean() < 3.0 * steps.mean()
+
+
+def test_a_block_of_cells_with_no_room_still_reaches_its_mean():
+    block = np.zeros((4, 4), dtype=np.int64)
+    z = np.full((4, 4), 0.5)
+    out = conserve_by_room(z, block, np.array([0.3]), np.full((4, 4), 0.5), np.inf,
+                           lambda values: np.broadcast_to(values[0], (4, 4)))
+    assert out.mean() == pytest.approx(0.3)
+
+
+def test_detail_is_eased_into_the_room_above_the_shore_and_smoothly():
+    f = 8
+    coarse_land = np.ones((5, 5), dtype=bool)
+    coarse_land[:, 3:] = False
+    smooth = ds._bilinear(np.where(coarse_land, 3.0, -3.0), f)
+    detail = np.full(smooth.shape, 40.0)
+    held = np.zeros(smooth.shape, dtype=bool)
+    eased = ctr.within_room(detail, smooth, held, f, coarse_land, SEA, MARGIN)
+    interior = ds._expand(rs_neighbourhood_min(rs_neighbourhood_min(coarse_land)), f).astype(bool)
+    # Deep inland the detail fits the room left above the shore.
+    assert (eased[interior] <= smooth[interior] - MARGIN + 1e-6).all()
+    # The easing changes smoothly along a row: no jump at a parent cell edge.
+    row = eased[2 * f + f // 2]
+    assert np.abs(np.diff(row)).max() < 0.25 * np.abs(row).max()
+
+
+def rs_neighbourhood_min(mask):
+    from world.regional_refinement_geometry import _neighbourhood
+    return _neighbourhood(mask, np.min)
+
+
+def test_the_guard_puts_a_cell_back_inside_its_bound_keeping_differences():
+    low = np.full(6, 0.5)
+    high = np.full(6, np.inf)
+    values = np.array([-10.0, -4.0, 0.0, 0.4, 0.5, 3.0])
+    out = ctr.guard_by_room(values, low, high)
+    assert (out >= 0.5).all()
+    assert np.unique(out[:4]).size == 4
+
+
+# ---------------------------------------------------------------------------
+# Rivers across a procedural step's seams, and its reach graph
+# ---------------------------------------------------------------------------
+
+def _tile(tmp_path, tid, core, fields, shape):
+    """One procedural tile archive holding ``fields`` (frame-shaped) on its
+    core, its window the core itself."""
+    r0, r1, c0, c1 = core
+    owned = np.zeros(shape, dtype=bool)
+    owned[r0:r1, c0:c1] = True
+    arrays = {"owned": owned[r0:r1, c0:c1].copy(),
+              "window": np.array([r0, r1, c0, c1, 4], dtype=np.int64)}
+    for name, value in fields.items():
+        arrays[name] = np.asarray(value)[r0:r1, c0:c1].copy()
+    path = str(tmp_path / f"{tid}.npz")
+    cg.write_archive(path, arrays)
+    return {"id": tid, "path": path, "bounds": [r0, r1, c0, c1], "core": [r0, r1, c0, c1]}
+
+
+def _code(dy, dx):
+    return OFFSETS.index((dy, dx))
+
+
+def _two_tiles(tmp_path):
+    """A frame 12 by 20, two tiles side by side (seam at column 10). A river
+    runs east along row 4 in the left tile and is routed by the right tile
+    along row 6 to the sea at the frame's east edge; the left one ends on
+    the right tile's dry land at the seam."""
+    shape = (12, 20)
+    z = np.tile(np.linspace(60.0, 1.0, shape[1]), (shape[0], 1))
+    z[4, :] -= 3.0
+    z[5, 10:13] -= 2.0
+    land = np.ones(shape, dtype=bool)
+    land[:, 18:] = False
+    z[~land] = -5.0
+    river = np.zeros(shape, dtype=bool)
+    code = np.full(shape, -1, dtype=np.int8)
+    area = np.zeros(shape, dtype=np.float32)
+    flow = np.zeros(shape, dtype=np.float32)
+    river[4, 2:10] = True
+    code[4, 2:10] = _code(0, 1)
+    area[4, 2:10] = np.linspace(100.0, 800.0, 8)
+    flow[4, 2:10] = np.linspace(1.0, 8.0, 8)
+    river[6, 10:18] = True
+    code[6, 10:18] = _code(0, 1)
+    area[6, 10:18] = 900.0
+    flow[6, 10:18] = 9.0
+    fields = {"elevation": z.astype(np.float32), "land": land,
+              "lake": np.zeros(shape, dtype=bool), "is_river": river, "flow_direction": code,
+              "drainage_km2": area, "discharge_mean_m3s": flow}
+    tiles = [_tile(tmp_path, "0-0", (0, 12, 0, 10), fields, shape),
+             _tile(tmp_path, "0-1", (0, 12, 10, 20), fields, shape)]
+    return tiles, shape
+
+
+def test_a_river_ending_on_dry_land_at_a_seam_is_carried_on_to_water(tmp_path):
+    tiles, shape = _two_tiles(tmp_path)
+    before = [cg.file_digest(t["path"]) for t in tiles]
+    done = rs.close_river_seams(tiles, shape)
+    assert done["ends"] == 1 and done["closed"] == 1 and done["cells"] >= 1
+    assert set(done["rewritten"]) == {"0-1"}
+    assert cg.file_digest(tiles[1]["path"]) == done["rewritten"]["0-1"] != before[1]
+    assert cg.file_digest(tiles[0]["path"]) == before[0]
+    fields, known = rs.read_window(tiles, (0, shape[0], 0, shape[1]),
+                                   ("is_river", "flow_direction", "land", "lake",
+                                    "drainage_km2"))
+    arrays, summary = rs.trace_reaches(tiles, _Frame(shape))
+    assert summary["ends"]["land"] == 0 and summary["ends_on_land_at_tile_edge"] == 0
+    assert summary["ends"]["sea"] == 1 and summary["cycles"] == 0
+    assert summary["river_cells_off_the_graph"] == 0
+    # The carried river keeps its catchment, and running the pass again
+    # changes nothing.
+    carried = fields["is_river"] & (np.arange(shape[1])[None, :] >= 10) \
+        & (fields["drainage_km2"] >= 800.0)
+    assert carried.sum() >= 1
+    # It joins the right tile's copy of the same river at its head, so the
+    # next step does not count the catchment twice.
+    from world.continent_hydrology import _frame_receivers
+    code = np.where(fields["is_river"], fields["flow_direction"], -1)
+    receiver, _off = _frame_receivers(code)
+    head = 6 * shape[1] + 10
+    assert (receiver == head).sum() == 1
+    again = rs.close_river_seams(tiles, shape)
+    assert again["ends"] == 0 and again["rewritten"] == {}
+
+
+class _Frame:
+    def __init__(self, shape):
+        self.h, self.w = shape
+        self.cell_km = 0.04
+        self.x_min_km = 0.0
+        self.y_max_km = self.h * self.cell_km
+
+
+def test_the_reach_graph_follows_junctions_and_orders_its_reaches(tmp_path):
+    shape = (9, 9)
+    river = np.zeros(shape, dtype=bool)
+    code = np.full(shape, -1, dtype=np.int8)
+    area = np.zeros(shape, dtype=np.float32)
+    # Two heads join at (4, 4); the trunk runs east to the sea at column 8.
+    for r, c in ((1, 1), (2, 2), (3, 3)):
+        river[r, c], code[r, c], area[r, c] = True, _code(1, 1), 10.0 * r
+    for r, c in ((7, 1), (6, 2), (5, 3)):
+        river[r, c], code[r, c], area[r, c] = True, _code(-1, 1), 10.0 * (8 - r)
+    for c in range(4, 8):
+        river[4, c], code[4, c], area[4, c] = True, _code(0, 1), 100.0 + c
+    land = np.ones(shape, dtype=bool)
+    land[:, 8] = False
+    fields = {"elevation": np.zeros(shape, np.float32), "land": land,
+              "lake": np.zeros(shape, bool), "is_river": river, "flow_direction": code,
+              "drainage_km2": area, "discharge_mean_m3s": area / 10.0}
+    tiles = [_tile(tmp_path, "0-0", (0, 9, 0, 9), fields, shape)]
+    arrays, summary = rs.trace_reaches(tiles, _Frame(shape))
+    assert summary["reaches"] == 3 and summary["river_cells"] == 10
+    assert summary["ends"]["junction"] == 2 and summary["ends"]["sea"] == 1
+    trunk = int(np.flatnonzero(arrays["reach_end"] == REACH_ENDS["sea"])[0])
+    assert sorted(arrays["reach_order"].tolist()) == [1, 1, 2]
+    assert arrays["reach_order"][trunk] == 2
+    assert (arrays["reach_downstream"][arrays["reach_end"] == REACH_ENDS["junction"]]
+            == trunk).all()
+    assert arrays["reach_drainage_km2"][trunk] == pytest.approx(107.0)
+    # Each reach is a polyline on the plane; the trunk ends on the sea.
+    start, count = arrays["reach_start"][trunk], arrays["reach_count"][trunk]
+    assert count == 5
+    assert arrays["points_km"][start + count - 1][0] == pytest.approx(8.5 * 0.04)
+
+
+# ---------------------------------------------------------------------------
+# The step above's divides
+# ---------------------------------------------------------------------------
+
+class _Crop:
+    """A step above of 2 by 4 cells, read at each fine cell as its own."""
+
+    def __init__(self, fields, factor):
+        self.fields = fields
+        self.shape = fields["channel_receiver"].shape
+        rows, cols = self.shape
+        self._cells = (np.repeat(np.arange(rows), factor)[:, None].repeat(cols * factor, 1),
+                       np.repeat(np.arange(cols), factor)[None, :].repeat(rows * factor, 0))
+
+    def cell_of(self, _lat, _lon):
+        return self._cells
+
+
+class _Window:
+    def __init__(self, shape):
+        self.shape = shape
+        self.lat = self.lon = None
+
+
+def test_a_finer_step_keeps_the_divides_of_the_step_above():
+    f = 4
+    # Columns 0-1 drain west to cell (0, 0); columns 2-3 east to (0, 3).
+    receiver = np.array([[-1, 0, 3, -1], [0, 1, 2, 3]])
+    crop = _Crop({"channel_receiver": receiver}, f)
+    window = _Window((2 * f, 4 * f))
+    flowing = np.ones(window.shape, dtype=bool)
+    walls = basin_walls(window, crop, flowing)
+    # One side of the divide between columns 1 and 2 of the step above, and
+    # nowhere else.
+    columns = np.flatnonzero(walls.any(axis=0))
+    assert columns.size == 1 and columns[0] in (2 * f - 1, 2 * f)
+    assert walls[:, columns[0]].all()
+    # Water that ends in one lake ends in the whole lake: no divide inside it.
+    lake = np.zeros((2, 4), dtype=bool)
+    lake[0, 0] = lake[0, 3] = True
+    crop = _Crop({"channel_receiver": receiver, "lake": lake,
+                  "lake_id": np.where(lake, 7, -1)}, f)
+    assert not basin_walls(window, crop, flowing).any()
+
+
+# ---------------------------------------------------------------------------
+# On a generated region
+# ---------------------------------------------------------------------------
+
+def test_a_generated_region_joins_its_seams_and_traces_its_finest_rivers(tmp_path, monkeypatch):
+    from tests import test_region_maps as trm
+    from world import continent_tiles as ct
+    from world import continents as cn
+    from world import region_generation as rg
+    from world import region_maps as rm
+    monkeypatch.setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+    monkeypatch.setattr(cn, "TILE_CELLS", 48)
+    monkeypatch.setattr(ct, "TILE_CELLS", 48)
+    monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
+    cn._ANALYSES.clear()
+    world = trm._world(tmp_path)
+    extent = {"kind": "centre", "lat": 3.75, "lon": -165.0, "width": 300, "height": 160}
+    rid = rm.create_region(str(world), extent, room=trm._room())["id"]
+    record = rg.generate(str(world), rid, "high", workers=1, room=trm._room())
+    steps = record["steps"]
+    assert all("seams" in s for s in steps if s["kind"] == "procedural")
+    assert all("seams" not in s for s in steps if s["kind"] == "simulated")
+    finest = steps[-1]
+    reaches = finest["reaches"]
+    path = rg.reaches_path(str(world), rid, "high", len(steps) - 1)
+    assert cg.file_digest(path) == reaches["digest"]
+    assert reaches["reaches"] > 10 and reaches["cycles"] == 0
+    assert reaches["ends_on_land_at_tile_edge"] == 0
+    assert reaches["river_cells_off_the_graph"] == 0
+    arrays = cg.read_tile(path)
+    assert arrays["points_km"].shape[1] == 2
+    assert int(arrays["reach_count"].sum()) == arrays["points_km"].shape[0]
+    # Built again, nothing is redone and the graph is the same file.
+    again = rg.generate(str(world), rid, "high", workers=1, room=trm._room())
+    assert again["steps"][-1]["reaches"]["digest"] == reaches["digest"]
+    assert [[t["digest"] for t in s["tiles"]] for s in again["steps"]] \
+        == [[t["digest"] for t in s["tiles"]] for s in steps]
+    cn._ANALYSES.clear()
