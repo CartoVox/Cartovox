@@ -617,6 +617,18 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
             "discharge_mean_m3s": np.where(rivers, per_km2 * drainage, 0.0)}
 
 
+def fjords_drawn_above(window: TileWindow) -> bool:
+    """Whether the step above a tile drew the world's fjords already: its
+    cells are no wider than the widest fjord
+    (``regional_coasts.FJORD_WIDTH_KM``). A finer step then refines those
+    fjords as ground and does not carve them again: carved afresh at every
+    step, at fixed trough depths up valleys the step above holds as land,
+    they drowned its rivers, left trough lines across its shallow sea and
+    forced the land between them into spikes to keep its means."""
+    from .regional_coasts import FJORD_WIDTH_KM
+    return window.cell_km * window.factor <= FJORD_WIDTH_KM[1]
+
+
 def _owned(window: TileWindow) -> np.ndarray:
     """The cells a finer tile stores: its square core, on the frame."""
     owned = np.zeros(window.shape, dtype=bool)
@@ -683,6 +695,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     fields = _world_fields(world, window.coarse_lat, window.coarse_lon)
     fields.update(_parent_window(task, window, task["parent"]["names"]))
     fields["land"] = np.asarray(fields["land"], dtype=bool)
+    if fjords_drawn_above(window):
+        fields.pop("fjord_density", None)
     _seasonal_names(fields)
     crop = LevelCrop(window, fields)
     sq = window.core_slices()
