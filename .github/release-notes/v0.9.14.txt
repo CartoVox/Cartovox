@@ -48,6 +48,11 @@ This note grows as the work lands.
   river through it.
 - A region described with fjords looks for a mountainous coast, and the
   reading says "mountains", instead of offering lowland coasts.
+- Broad interior uplands now carry on across small, shallow inland seas and
+  ponds instead of sinking to a coastal plain around each one; only the open
+  ocean and deep, large seas edge a continent with coastal lowlands. A few
+  metres of sea level no longer decide whether hundreds of metres of upland
+  stand beside a shallow sea.
 
 ## Imported and drawn worlds
 
