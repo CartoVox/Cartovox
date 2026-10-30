@@ -381,6 +381,29 @@ This note grows as the work lands.
   divisions, its fog and its ruler, at the region's true scale.
 - Regiments, fleets and the party can be stationed at any of the region's
   places (fleets only at harbours). They stand there on the region's table.
+- On a region world the Campaign's overview map is the region itself, no
+  longer the planet: the region's map with its roads, towns and villages, in
+  natural colour, relief, biomes or vegetation. Journeys saved from Travel,
+  tokens you place or drag, their trails, operation arrows, borders and the
+  fog of war all sit on the region, and a regiment, fleet or the party
+  stationed at a town or village appears right on it. Fog reveals a few
+  kilometres round a token there, not hundreds.
+- On a region's tabletop, a token you move on the table now stays where you
+  put it when you open the table from the campaign again (or stays off if
+  you took it off). It moves only when the campaign moves it, for example
+  when you station it somewhere else or it travels. As on the planet,
+  nothing done on the table changes the campaign.
+- Travel on a region offers all four route options: Fastest (riders press on
+  at a trot and canter, and everyone keeps to the roads), Safer (keeps off
+  wild ground and steep slopes, to the main roads and through the towns) and
+  Trade road (keeps to the main roads and calls at the market towns), as
+  well as Balanced. Times are always the hours the way really takes.
+- "Write a scene at the destination" now works for a region journey: the
+  scene is placed at the region's town or village, the journey is remembered
+  from the place it left, the Manuscript's journey checks time it on the
+  region's own roads, and its "Show the route" opens Travel on the region.
+- A region journey's weather now says that its temperatures are read on the
+  region's own ground, while its seasons and storms are the planet's.
 
 ## The living world
 
