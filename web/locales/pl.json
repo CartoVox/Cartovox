@@ -747,7 +747,7 @@
     "Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.": "Archiwizacja przenosi świat do Kosza. Kopia zawiera migawki powiązanych scen, więc jest większa niż folder świata.",
     "Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.": "Archiwizacja przenosi świat do Kosza; {size} zwolni się po opróżnieniu Kosza lub po 30 dniach.",
     "Are you sure?": "Na pewno?",
-    "Area": "Obszar",
+    "Area": "Powierzchnia",
     "Area changed": "Zmieniony obszar",
     "Area climate": "Klimat obszaru",
     "Area covered again.": "Obszar znów zasłonięty.",

@@ -747,7 +747,7 @@
     "Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.": "Archivar mueve el mundo a la Papelera. La copia incluye instantáneas de escenas vinculadas, así que ocupa más que la carpeta del mundo.",
     "Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.": "Archivar mueve el mundo a la Papelera; {size} se liberan al vaciar la Papelera o tras 30 días.",
     "Are you sure?": "¿Seguro?",
-    "Area": "Zona",
+    "Area": "Área",
     "Area changed": "Área cambiada",
     "Area climate": "Clima del área",
     "Area covered again.": "Zona cubierta de nuevo.",

@@ -747,7 +747,7 @@
     "Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.": "Beim Archivieren kommt die Welt in den Papierkorb. Die Sicherung enthält Momentaufnahmen verknüpfter Szenen und ist daher größer als der Weltordner.",
     "Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.": "Beim Archivieren kommt die Welt in den Papierkorb; {size} werden frei, wenn der Papierkorb geleert wird, oder nach 30 Tagen.",
     "Are you sure?": "Bist du sicher?",
-    "Area": "Gebiet",
+    "Area": "Fläche",
     "Area changed": "Geänderte Fläche",
     "Area climate": "Gebietsklima",
     "Area covered again.": "Bereich wieder verdeckt.",

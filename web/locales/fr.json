@@ -747,7 +747,7 @@
     "Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.": "L’archivage place le monde dans la Corbeille. La sauvegarde inclut des instantanés des scènes liées ; elle est donc plus volumineuse que le dossier du monde.",
     "Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.": "L’archivage place le monde dans la Corbeille ; {size} sont libérés quand la Corbeille est vidée ou après 30 jours.",
     "Are you sure?": "Êtes-vous sûr ?",
-    "Area": "Zone",
+    "Area": "Superficie",
     "Area changed": "Surface modifiée",
     "Area climate": "Climat de la zone",
     "Area covered again.": "Zone de nouveau masquée.",
