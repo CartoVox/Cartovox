@@ -27,6 +27,28 @@ This note grows as the work lands.
   samples supply no rainfall pattern"; deserts beside wet ground keep their
   seasons' rain.
 
+## Imported and drawn worlds
+
+- An imported or drawn map can now be a region world at its true size. On
+  the map's "On the planet" page, choose "A region at its true size", then
+  how far it reaches (50, 100, 300 or 1,000 miles across, the other side
+  following your map's shape, or your own width and height in miles or km)
+  and a latitude band, or let the description decide.
+- For a region, the Candidates step builds a planet quietly from your
+  description and offers 6 or 9 versions of your region on it: places whose
+  latitude and surroundings fit, each with its own ground, rivers and
+  climate, and every one keeping your coastline, drawn rivers and towns.
+  Pick one and choose Standard, High or Ultra detail; the world opens on
+  your region.
+- Your map is the region's own at every level of detail: its land and sea
+  are kept to within a cell, your heights (a height guide or drawn grey
+  heights) shape the ground, drawn rivers become its rivers, a biome or
+  Köppen guide sets its biomes, and drawn towns become its major places with
+  villages, hamlets and roads filled in round them.
+- Where a biome guide asks for something the place's climate would not grow
+  (desert in heavy rain, ice in a warm climate), the version says so plainly
+  and keeps your guide.
+
 ## Editing a built world
 
 - A sculpt near a lake's outlet now stays an area rebuild. The lakes your
