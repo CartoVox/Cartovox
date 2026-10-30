@@ -251,8 +251,9 @@
 
 }
 
-/* The layer browser while a continent is open: outside the layer, so it
-   wins over the browser's own button styles. */
+/* The layer browser while a continent is open: in the overrides layer, so
+   it wins over the browser's own button styles. */
+@layer overrides {
 #app #generated-map-library .continent-unavailable { opacity: .5; cursor: not-allowed; }
 #app #generated-map-library .continent-unavailable-note {
   display: block; margin-top: 2px;
@@ -261,3 +262,4 @@
   white-space: normal;
 }
 #app #generated-map-library .continent-current { outline: 1px solid var(--dock-accent-hi); outline-offset: -1px; }
+}
