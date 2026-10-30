@@ -239,6 +239,15 @@ This note grows as the work lands.
   minutes at Ultra. Before a build starts the app says how long it will take
   and how much disk and memory it needs, and it refuses a level the computer
   cannot hold. Built regions open in the same map view as continents.
+- Continent maps now grow their own forests, grasslands, deserts, bogs,
+  marshes and swamps from the continent's finer climate, rivers and lakes,
+  and work out soils, farmland, wild-life realms, resources, dune seas and
+  ice-age traces on the same finer ground. The continent viewer gains
+  Natural colour, Biomes, Vegetation types, Soils, Soil fertility, Aridity,
+  Glacial legacy, Resources, Karst & caves, Volcanic ground, Farming,
+  Seismic hazard and Tsunami exposure, and the Satellite look now works on
+  continents. Clicking a place reads its biome, soil and farming there, and
+  a feature's card gives the continent's own biome mix.
 
 ## The living world
 
