@@ -170,6 +170,14 @@ This note grows as the work lands.
   sited again only where it did.
 - A region world opened after its world was edited brings its region up to
   date first, and its Atlas plates follow once it is.
+- Move island now works on region maps too: in the region's Sculpt panel,
+  click any island to pick it up, drag it and turn it by its round handle,
+  and Apply. An island the world itself holds moves the whole landmass as on
+  the World map; a small island only the region shows is lifted off its old
+  site, which sinks to the sea floor round it, and set down with its own
+  hills and coast at the new place, even out in open sea. The held island is
+  drawn with the map's own detail while you move it, and the region's Undo
+  takes the move back.
 
 ## Maps and exports
 
@@ -662,5 +670,4 @@ This note grows as the work lands.
 
 - A region is built again whole after any edit to its world, rather than
   only the part an edit touches: a 50-mile region takes about 10 seconds
-  after the world's rebuild. Moving an island is not yet offered on region
-  maps.
+  after the world's rebuild.
