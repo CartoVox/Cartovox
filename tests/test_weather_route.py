@@ -159,6 +159,26 @@ class Hazards(Fixture):
         self.assertIn(tropical["chosen"]["summary"]["verdict"],
                       ("fair", "unsettled", "dangerous"))
 
+    def test_finer_ground_decides_whether_a_day_is_at_sea(self):
+        # A region map's coast road over cells the planet calls polar sea:
+        # its ground says land, so no day is at sea or in sea ice (a tester's
+        # land journey ended "at sea · sea ice" on its last day).
+        route = [[-60, -80], [0, -80]]
+        planet = wr.route_weather(self.world, route, 10, mode="foot",
+                                  departure_day=0, seed=1, variability=0)
+        self.assertTrue(any(row["ice"] for row in planet["chosen"]["timeline"]))
+        ashore = wr.route_weather(self.world, route, 10, mode="foot", departure_day=0,
+                                  seed=1, variability=0, land_at=lambda lat, lon: True)
+        rows = ashore["chosen"]["timeline"]
+        self.assertFalse(any(row["at_sea"] or row["ice"] for row in rows))
+        self.assertEqual(ashore["chosen"]["summary"]["ice_days"], 0)
+        self.assertEqual(ashore["chosen"]["summary"]["sea_days"], 0)
+        self.assertTrue(all(row["ice_days"] == 0 for row in ashore["sweep"]))
+        # Off the finer ground (None), the planet's cells decide as before.
+        outside = wr.route_weather(self.world, route, 10, mode="foot", departure_day=0,
+                                   seed=1, variability=0, land_at=lambda lat, lon: None)
+        self.assertEqual(outside["chosen"]["summary"], planet["chosen"]["summary"])
+
 
 class Storms(Fixture):
     def test_a_storm_within_reach_is_an_encounter_and_the_seed_repeats_it(self):

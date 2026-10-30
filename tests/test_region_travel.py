@@ -383,11 +383,19 @@ def test_a_table_grid_is_the_regions_true_scale():
     assert hexes["columns"] == 50 and hexes["cell_size"] == 1 and hexes["canvas"] == "1:1"
     # The region covers the sheet's width exactly in whole cells.
     assert hexes["sheet_units"][0] * hexes["region_share"][0] == pytest.approx(50.0, abs=1e-3)
+    # A grid that does not divide the region: whole cells near the size asked
+    # fill its width, with no paper strip past its east edge (a tester saw a
+    # tan strip there: 5 cells of 12 miles on a 50-mile region).
     coarse = table.plan(county, {"grid": "square", "cell_miles": 12, "unit": "mi"})
-    assert coarse["columns"] == 5 and coarse["sheet_units"][0] == 60
-    assert coarse["region_share"][0] == pytest.approx(50 / 60, abs=1e-4)
+    assert coarse["columns"] == 4 and coarse["cell_size"] == 12.5
+    assert coarse["region_share"] == [1.0, 1.0]
+    threes = table.plan(county, {"grid": "hex", "cell_miles": 3, "unit": "mi"})
+    assert threes["columns"] == 17 and threes["cell_size"] == pytest.approx(2.94)
+    assert threes["canvas"] == "1:1" and threes["region_share"][1] == 1.0
+    assert threes["region_share"][0] == pytest.approx(1.0, abs=1e-3)
     km = table.plan(county, {"grid": "hex", "cell_miles": 6, "unit": "km"})
-    assert km["unit"] == "km" and km["cell_size"] == pytest.approx(9.656, abs=1e-3)
+    assert km["unit"] == "km" and km["columns"] == 8
+    assert km["cell_size"] == pytest.approx(80.467 / 8, abs=1e-2)
     assert km["region_units"][0] == pytest.approx(80.467, abs=1e-2)
     kingdom = {"width_km": 300 * 1.609344, "height_km": 300 * 1.609344}
     with pytest.raises(ValueError):
@@ -397,7 +405,9 @@ def test_a_table_grid_is_the_regions_true_scale():
     # A long region keeps the sheet at least as tall as the region.
     long = table.plan({"width_km": 160.0, "height_km": 90.0}, {"cell_miles": 3})
     a, b = long["parts"]
-    assert long["sheet_units"][1] >= long["region_units"][1] - 1e-6 and 0.5 <= a / b <= 2.0
+    sheet_w, sheet_h = long["sheet_units"]
+    region_w, region_h = long["region_units"]
+    assert sheet_h / sheet_w >= region_h / region_w - 1e-3 and 0.5 <= a / b <= 2.0
     with pytest.raises(ValueError):
         table.clean_settings({"grid": "triangle"})
 
@@ -425,11 +435,23 @@ def test_the_region_table_opens_as_a_scene_with_its_tokens(region_world, monkeyp
     assert opened["created"]
     view = tabletop.read(opened["scene"])
     grid = view["grid"]
-    assert grid["grid"] == "hex" and grid["unit"] == "mi" and grid["cell_size"] == 3
-    assert scale_label(grid) == "3 mi per cell"
-    # The ruler's whole sheet is the region's width in whole cells.
-    width_km = opened["table"]["region_units"][0] * 1.609344
-    assert grid["columns"] == math.ceil(width_km / 1.609344 / 3)
+    # The ruler's whole sheet is the region's width in whole cells of about
+    # three miles, each saying its true size.
+    width_mi = opened["table"]["region_units"][0]
+    assert grid["grid"] == "hex" and grid["unit"] == "mi"
+    assert grid["columns"] == round(width_mi / 3)
+    assert grid["cell_size"] == pytest.approx(width_mi / grid["columns"], abs=0.01)
+    assert scale_label(grid) == f"{grid['cell_size']:g} mi per cell"
+    # The sheet is the region, with no paper past its east edge.
+    from PIL import Image
+    import base64
+    import io
+    picture = table.sheet_picture(str(world), opened["table"], "Sheet")["data"]
+    with Image.open(io.BytesIO(base64.b64decode(picture.split(",", 1)[1]))) as sheet:
+        edge = sheet.convert("RGB")
+        column = [edge.getpixel((edge.width - 1, y)) for y in range(0, edge.height, 7)]
+    paper = [px for px in column if max(abs(a - b) for a, b in zip(px, table.PAPER)) <= 8]
+    assert len(paper) < 0.5 * len(column)
     # The regiment stands on the village, at its place on the sheet.
     token = next(t for t in view["state"]["tokens"] if t["source"] == "campaign:army1")
     share = opened["table"]["region_share"]

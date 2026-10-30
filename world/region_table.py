@@ -3,12 +3,13 @@
 A campaign on a region world can take the region map as its table: the
 region's sheet (world/region_sheet.py), its roads, places and divisions
 drawn on it, laid out as a scene the tabletop opens (world/tabletop.py),
-with a hex or square grid of 1, 3, 6 or 12 miles a cell and the ruler in
-miles or kilometres at the region's true scale:
+with a hex or square grid of about 1, 3, 6 or 12 miles a cell and the ruler
+in miles or kilometres at the region's true scale:
 
-* the sheet is the region's width in whole cells, the region drawn from its
-  north-west corner and the paper beyond it to the sheet's edge, so a cell
-  is the size it says and the grid starts at the region's corner;
+* the sheet is the region's width in whole cells, each as near the size
+  asked as whole cells allow and saying its true size, the region drawn from
+  its north-west corner, so the grid starts at the region's corner and no
+  paper shows past its east edge;
 * the campaign's party, regiments and fleets that stand inside the region
   go on the table where they stand. A token moved on the table stays where
   it was put: opening the table again moves it only when the campaign has
@@ -92,16 +93,22 @@ def plan(size: Mapping[str, Any], settings: Mapping[str, Any]) -> Dict[str, Any]
     per = 1.0 if settings["unit"] == "km" else 1.0 / MILE_KM
     region_w = float(size["width_km"]) * per
     region_h = float(size["height_km"]) * per
-    cell = settings["cell_miles"] * (MILE_KM if settings["unit"] == "km" else 1.0)
-    cell = round(cell, 3)
-    columns = int(math.ceil(region_w / cell - 1e-9))
+    asked = settings["cell_miles"] * (MILE_KM if settings["unit"] == "km" else 1.0)
+    # Whole cells across the region, each as near the size asked as that
+    # allows: the region fills the sheet's width, with no paper strip past
+    # its east edge (a 3-mile grid on a 50-mile region is 17 cells of 2.94).
+    columns = max(1, int(round(region_w / asked)))
+    # The tabletop's cells are at least one unit across.
+    columns = min(columns, max(1, int(math.floor(region_w + 1e-9))))
     from .map_scene import MAX_COLUMNS
     if columns > MAX_COLUMNS:
         raise ValueError(f"A {settings['cell_miles']}-mile grid is too fine for a region this wide: "
                          f"it would need {columns} columns, and a table holds {MAX_COLUMNS}")
     columns = max(MIN_COLUMNS, columns)
+    cell = round(region_w / columns, 2)
     sheet_w = columns * cell
-    a, b = _canvas(sheet_w, region_h)
+    # The region's own shape: its whole cells may round its width a little.
+    a, b = _canvas(region_w, region_h)
     sheet_h = sheet_w * b / a
     return {**settings, "columns": columns, "cell_size": cell, "canvas": f"{a}:{b}",
             "parts": [a, b], "sheet_units": [round(sheet_w, 4), round(sheet_h, 4)],
@@ -131,15 +138,16 @@ def sheet_picture(world_dir: str, table: Mapping[str, Any], name: str) -> Dict[s
     with Image.open(io.BytesIO(body)) as source:
         region = source.convert("RGB")
     a, b = table["parts"]
-    share_w, _share_h = table["region_share"]
-    # The sheet in pixels: the region's picture is its share of the width,
-    # and the sheet is exactly a:b.
-    width = int(round(region.width / share_w / a)) * a
-    width = max(width, a)
+    share_w, share_h = table["region_share"]
+    # The sheet in pixels, exactly a:b; the region's picture drawn to its
+    # share of the width (the whole of it) and of the height, so no paper
+    # shows past its east edge however the pixels round.
+    width = max(a, int(math.ceil(region.width / max(share_w, 1e-9) / a)) * a)
     height = width // a * b
-    if height < region.height:
-        scale = height / region.height
-        region = region.resize((max(1, round(region.width * scale)), height), Image.LANCZOS)
+    across = min(width, max(1, int(round(width * share_w))))
+    down = min(height, max(1, int(round(height * share_h))))
+    if (across, down) != region.size:
+        region = region.resize((across, down), Image.LANCZOS)
     sheet = Image.new("RGB", (width, height), PAPER)
     sheet.paste(region, (0, 0))
     # A palette keeps a large sheet inside the scene's 8 MiB picture.

@@ -883,14 +883,20 @@ def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
     lies in may be sea or land whole), and each day's temperature is the
     region's: its warmth there against the planet's at the same place moves
     the planet's day by the difference (a valley's warmth, a fell's cold)."""
+    import cv2
     from .weather_route import route_weather as planet_weather
     rid, level = home_region(world_dir)
     held = ground(world_dir, rid, level)
     g = held["g"]
 
+    # By ship a day is at sea off the land; on foot or horse a day on the
+    # shore, or a cell off it, is still a day ashore.
+    ship = str(options.get("mode") or "ship") == "ship"
+    land = g.land if ship else cv2.dilate(g.land.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
     def sea_at(lat: float, lon: float) -> Optional[bool]:
-        cell = g.cell_of(lat, lon)
-        return None if cell is None else bool(g.sea[cell])
+        cell = g.cell_of(float(lat), float(lon))
+        return None if cell is None else not bool(land[cell])
 
     result = planet_weather(world_dir, sea_at=sea_at, **options)
     if not result.get("available"):

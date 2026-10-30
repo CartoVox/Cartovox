@@ -183,14 +183,16 @@ def _journey(atlas_page):
                               timeout=120_000) as made:
         page.locator("#campaign-region-open").click()
     table = made.value.json()["table"]
-    assert table["unit"] == "mi" and table["cell_size"] == 3
+    # Whole cells as near three miles as fill the region's width exactly.
+    assert table["unit"] == "mi" and abs(table["cell_size"] - 3) <= 0.3
+    assert table["region_share"][0] == pytest.approx(1.0, abs=2e-3)
 
     # The tabletop, in its own tab of the window: the region with its grid,
     # the ruler in true miles.
     table_frame = studio_frame(atlas_page, "tabletop")
     expect(table_frame.locator("#tabletop-sheet")).to_be_visible(timeout=60_000)
     table_frame.wait_for_function("document.getElementById('tabletop-map').naturalWidth>0")
-    expect(table_frame.locator("#tabletop-scale")).to_contain_text("3 mi per cell")
+    expect(table_frame.locator("#tabletop-scale")).to_contain_text(f"{table['cell_size']:g} mi per cell")
     table_frame.get_by_role("button", name="Measure", exact=True).click()
     table_frame.wait_for_function("""() => {
       const board=document.getElementById('tabletop-board');
