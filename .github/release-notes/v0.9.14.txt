@@ -430,6 +430,9 @@ This note grows as the work lands.
   surroundings"), its projection note and its scale bars are lettered in
   that language, and the plate list says them too. Your own names stay as
   you wrote them, and switching back to English shows the English plates.
+- Small lettering on large maps and region plates no longer loses narrow
+  letters: names such as "Oldbridge" and the projection line under the title
+  keep every i, l, I, E, T and hyphen at any size.
 
 ## Writing, lore and history
 
