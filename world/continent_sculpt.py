@@ -62,6 +62,8 @@ FOLD_MODE = "fold"
 #: The painted tools that move the ground; forests and clearings paint the
 #: world's biomes and are kept as the world's own strokes.
 TOOLS = tuple(tool for tool in STROKE_TOOLS if tool not in WOODLAND_TOOLS)
+#: The strokes whose new land out at sea stands, as a moved island does.
+LAND_MAKING_TOOLS = ("raise", "mountains", "land", "cliff")
 #: The maps an edit can be made on besides the world: a continent's, and a
 #: region's (world/region_sculpt.py), at one of its nested steps.
 MAPS = ("continent", "region")
@@ -655,7 +657,7 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
             continue
         laid, land = lay_record(params, current[box], lat[box], lon[box], window.cell_km,
                                 reached=reached[box])
-        if set_down is not None and params["tool"] == "raise":
+        if set_down is not None and params["tool"] in LAND_MAKING_TOOLS:
             grew = reached[box] & (laid > current[box])
             if grew.any():
                 if raised is None:
@@ -695,7 +697,8 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
         taken = mean[block]
     out = base + np.where(reached, change - taken.reshape(change.shape), 0.0)
     if raised is not None:
-        # A raise stroke painted out at sea stands as a moved island does:
+        # A raise, mountains, land or cliff stroke painted out at sea stands
+        # as a moved island does:
         # the land it leaves over the coarser map's sea is set down. Its
         # mean is taken back evenly, as any stroke's, so it keeps its shape.
         coarse_sea = ~np.asarray(crop.fields["land"], dtype=bool)[row, col]
