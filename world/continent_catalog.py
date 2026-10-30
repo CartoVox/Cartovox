@@ -1,0 +1,781 @@
+"""Every World map view on a continent or region map (docs/continent-maps.md, C7).
+
+The continent viewer (world/continent_views.py) draws a few views with rules
+of its own. Every other catalogue view and the eight styles are drawn here,
+by one path, with the World map's own painters, colour ramps and class
+tables (world/dynamic_maps.py ``paint_view``), so a continent's view looks
+like its world view:
+
+1. **The view's fields, once, on the map's frame** (``bundle``). A *fine*
+   view reads the map's own fields through its field source
+   (world/field_source.py): the tiles' fine cells, and for an input the
+   tiles do not keep, the world's value resampled (``world_detail_fields``).
+   A view *at world detail* is computed on the world, as the World map
+   computes it, and resampled smoothly into the frame
+   (``field_source.resample_global``); its map key says so. Which is which
+   is the table in docs/continent-maps.md (``DETAIL`` below). A fine view
+   whose inputs turn out to be missing falls back to world detail and is
+   reported so.
+2. **Each tile** samples those fields at its pixels (classes with smooth
+   edges, measures between cell centres; world/continent_views.py), lays
+   them over the map's own fine ground (its heights, coast, lakes and
+   light) and paints them with the World map's painter on the tile's own
+   frame, a small equal-area frame of the tile's pixels, so the painters'
+   neighbour rules and marks work as on the world. A few pixels' halo is
+   painted and cut off, so no edge rule draws a tile's border.
+
+A region map runs the same path: its views are computed on its first step's
+whole frame and sampled at every zoom, the way its hazards are.
+
+Nothing here writes: bundles and tiles are kept in memory a while.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+from collections import OrderedDict
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+
+import numpy as np
+
+#: Pixels painted round a tile and cut off, so painters' edge rules (a
+#: border drawn where a class meets the picture's edge) never show.
+HALO_PX = 3
+#: Whole-frame bundles kept, by bytes.
+_BUNDLE_BYTES = 768 * 1024 ** 2
+_LOCK = threading.RLock()
+_BUNDLES: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+_BUILDING: Dict[tuple, threading.Lock] = {}
+
+FINE = "fine"
+WORLD = "world"
+
+#: How each catalogue view is drawn, by the classification in
+#: docs/continent-maps.md: from the map's own fields, or at world detail.
+#: Views world/continent_views.py draws itself are not listed.
+DETAIL: Dict[str, str] = {
+    # Terrain & geology
+    "crust_history": FINE, "geological_survey": FINE, "rock_families": FINE,
+    "coastal_landforms": WORLD, "natural_regions": FINE, "ridge_systems": FINE,
+    "ocean_crust_age": WORLD, "rugosity": FINE, "mantle_activity": WORLD,
+    "dryland_landforms": WORLD, "dune_fields": FINE, "landmark_sites": WORLD,
+    # Climate & seasons
+    "seasonal_range": FINE, "sea_ice": WORLD, "snow_depth": FINE, "snow_season": FINE,
+    "monsoon": WORLD, "uv_exposure": WORLD, "annual_insolation": WORLD, "isotherms": FINE,
+    "annual_evaporation": WORLD,
+    # Water & atmosphere
+    "marine_zones": WORLD, "fisheries": WORLD, "drainage": FINE, "sea_level_scenario": FINE,
+    "drainage_basins": FINE, "groundwater": FINE, "water_security": WORLD,
+    "moisture_provenance": WORLD, "stream_order": FINE, "floodplain_exposure": WORLD,
+    "river_regimes": FINE, "lake_regimes": FINE, "maritime_accessibility": WORLD,
+    "tropical_cyclones": WORLD, "storm_climate": WORLD, "bathymetry": FINE,
+    "seafloor": WORLD, "doldrums": WORLD, "bioluminescence": WORLD,
+    "endorheic_basins": FINE, "waterways": FINE,
+    # Life & settlement
+    "realms": FINE, "states": FINE, "counties": FINE, "border_trade": WORLD,
+    "agricultural_calendar": WORLD, "species_ranges": WORLD, "biodiversity": WORLD,
+    "languages": FINE, "faiths": FINE, "ocean_biodiversity": WORLD,
+    "biogeographic_regions": FINE, "human_migration": WORLD, "stone_age": WORLD,
+    "bronze_age": WORLD, "iron_age": WORLD, "spheres_of_influence": WORLD,
+    "bird_migration": WORLD, "whale_migration": WORLD, "settlement_distribution": WORLD,
+}
+
+#: The World map's figures that are not dynamic views, drawn as a measure at
+#: world detail with the ramp of the World map's own figure
+#: (world/render.py): its field, colour ramp and range, and where it shows.
+FIGURES: Dict[str, Dict[str, Any]] = {
+    "winds": {"title": "Pressure & winds", "group": "water_air", "cmap": "RdBu_r",
+              "low": -16.0, "high": 16.0, "where": "all", "seasonal": True,
+              "unit": "sea-level pressure anomaly (hPa)"},
+    "currents": {"title": "Ocean currents", "group": "water_air", "field": "sst_anomaly",
+                 "cmap": "RdBu_r", "low": -6.0, "high": 6.0, "where": "sea",
+                 "unit": "sea-surface anomaly of currents and upwelling (°C)"},
+    "tides": {"title": "Coastal tides", "group": "water_air", "field": "tidal_range_m",
+              "cmap": "viridis", "low": 0.0, "high": None, "where": "all",
+              "unit": "metres, low to high tide"},
+    "civilization": {"title": "Settlement", "group": "life_society", "field": "suitability",
+                     "cmap": "YlOrRd", "low": 0.0, "high": 1.0, "where": "land",
+                     "unit": "settlement suitability"},
+}
+
+#: Catalogue views that become another view or a projection on these maps:
+#: (continent view, season, projection).
+REPLACED: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
+    "globes": ("relief", None, "orthographic"),
+    "biome_key": ("biomes", None, None),
+    "landmarks_routes": ("relief", None, None),
+    "wind_midwinter": ("winds", "midwinter", None),
+    "wind_spring": ("winds", "spring", None),
+    "wind_midsummer": ("winds", "midsummer", None),
+    "wind_autumn": ("winds", "autumn", None),
+    "sailing_chart": ("winds", "midsummer", None),
+}
+
+#: The eight styles of the World map's cartography folder.
+STYLES = ("tolkien", "nautical", "modern", "political", "realms", "ink", "grimdark", "imhof")
+
+
+def style_view(key: str) -> str:
+    return f"style_{key}"
+
+
+def catalogue_titles() -> Dict[str, Tuple[str, str]]:
+    """Every catalogue view's title and group, by its id."""
+    from .map_catalog import STATIC_MAP_VIEWS, STYLE_TITLES
+    out = {row["id"]: (row["title"], row["group"]) for row in STATIC_MAP_VIEWS}
+    out.update({style_view(key): (title, "cartography") for key, title in STYLE_TITLES.items()})
+    return out
+
+
+def views(world_dir: str, *, region: bool = False) -> List[Dict[str, Any]]:
+    """The views this path draws on a map of this world: the catalogue's
+    dynamic views the world itself can draw, the figures and the styles,
+    each with its title, group and detail."""
+    from .dynamic_map_controls import dynamic_map_spec
+    titles = catalogue_titles()
+    out = []
+    for view, detail in DETAIL.items():
+        try:
+            spec = dynamic_map_spec(world_dir, view)
+        except (OSError, ValueError, KeyError):
+            spec = None
+        if not spec:
+            continue
+        title, group = titles.get(view, (view, "terrain"))
+        out.append({"id": view, "title": title, "group": group, "detail": detail,
+                    "seasonal": False})
+    for view, row in FIGURES.items():
+        out.append({"id": view, "title": row["title"], "group": row["group"],
+                    "detail": WORLD, "seasonal": bool(row.get("seasonal"))})
+    for key in STYLES:
+        title, group = titles[style_view(key)]
+        out.append({"id": style_view(key), "title": title, "group": group, "detail": FINE,
+                    "seasonal": False})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# What a view is drawn on
+# ---------------------------------------------------------------------------
+
+class Target:
+    """A continent or region map, as this path reads it.
+
+    * ``key`` names it in the caches, with ``rev``, which changes whenever
+      its tiles, its world or the drawing rules do.
+    * ``source`` is the field source the views are computed from, on the
+      frame ``compute`` (a continent's frame, a region's first step).
+    * ``display`` is the frame its tiles are cut from (a region's finest).
+    * ``ground(rows, cols, scale)`` gives the map's own fine heights, land,
+      lakes and light at display positions; ``on_compute`` turns display
+      positions into compute positions and pixels per compute cell.
+    """
+
+    def __init__(self, *, world_dir: str, key: tuple, rev: str, source, display,
+                 ground: Callable, on_compute: Callable, style: str):
+        self.world_dir = os.path.realpath(world_dir)
+        self.key = key
+        self.rev = rev
+        self.source = source
+        self.display = display
+        self.ground = ground
+        self.on_compute = on_compute
+        self.style = style
+
+    @property
+    def compute(self):
+        return self.source.frame
+
+
+def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> Target:
+    from . import continent_views as cv
+    from .field_source import ContinentFieldSource, WorldFieldSource
+    from .presentation import load_presentation
+    world_dir = os.path.realpath(world_dir)
+    rev = rev or cv.revision(world_dir, number)
+    frame = cv._frame(world_dir, number)
+
+    def ground(rows, cols, scale):
+        fields = cv.arrays(world_dir, number, ("_signed", "_shade", "lake", "elevation"), rev)
+        signed = cv.sample(fields["_signed"], rows, cols)
+        return {"elevation": cv.sample(fields["elevation"], rows, cols), "signed": signed,
+                "land": signed > 0, "shade": cv.sample(fields["_shade"], rows, cols),
+                "lake": cv.sample_classes(fields["lake"], rows, cols, scale).astype(bool)}
+
+    return Target(world_dir=world_dir, key=("continent", world_dir, int(number)), rev=rev,
+                  source=ContinentFieldSource(WorldFieldSource(world_dir), number),
+                  display=frame, ground=ground,
+                  on_compute=lambda rows, cols, scale: (rows, cols, scale),
+                  style=load_presentation(world_dir).get("map_style") or "natural")
+
+
+# ---------------------------------------------------------------------------
+# The view's fields on the whole frame
+# ---------------------------------------------------------------------------
+
+def _size(bundle: Mapping[str, Any]) -> int:
+    return sum(int(v.nbytes) for v in bundle["fields"].values() if isinstance(v, np.ndarray))
+
+
+def _defaults(spec: Mapping[str, Any]) -> Dict[str, str]:
+    out = {"origin": "", "season": "annual", "direction": "outbound", "sea_level_delta": "0",
+           "species": "", "compare_species": "none"}
+    for parameter in spec.get("parameters") or []:
+        key = str(parameter.get("key") or "")
+        if key in out and parameter.get("default") not in (None, ""):
+            out[key] = str(parameter["default"])
+    return out
+
+
+def _resampled(data, view: str, world_dir: str, variant: Optional[str],
+               spec: Mapping[str, Any]) -> Dict[str, np.ndarray]:
+    """The World map's own per-view field loading (dynamic_map_fields), at
+    one pixel a cell, on whatever ``data`` is."""
+    from .dynamic_map_fields import _resampled_fields
+    p = _defaults(spec)
+    bundle = _resampled_fields(data, view, 1, world_dir, variant or None, p["origin"] or None,
+                               p["season"], p["direction"], p["sea_level_delta"],
+                               p["species"], p["compare_species"])
+    # Arrays, and the strokes some views draw (a scenario's routes) as they are.
+    return {name: (np.asarray(bundle[name]) if isinstance(bundle[name], np.ndarray)
+                   else bundle[name]) for name in bundle.files}
+
+
+def _world_bundle(target: Target, view: str, variant: Optional[str],
+                  spec: Mapping[str, Any]) -> Dict[str, np.ndarray]:
+    """The view computed on the world and resampled into the frame."""
+    from .field_source import resample_global
+    path = os.path.join(target.world_dir, "world_data.npz")
+    with np.load(path, allow_pickle=False) as data:
+        native = _resampled(data, view, target.world_dir, variant, spec)
+    grids = {name: value for name, value in native.items()
+             if isinstance(value, np.ndarray) and value.ndim == 2}
+    out = resample_global(grids, target.compute)
+    # The strokes some views draw over their fields (a scenario's routes)
+    # are the world's lines; the map's own roads and rivers stand for them.
+    return out
+
+
+def _rugosity(source) -> Dict[str, np.ndarray]:
+    """Local relief (the 3 x 3 range) and slope on the frame's square cells."""
+    data = source.fields(("elevation", "land"))
+    z = np.asarray(data["elevation"], dtype=float)
+    padded = np.pad(z, 1, mode="edge")
+    near = [padded[1 + dy:1 + dy + z.shape[0], 1 + dx:1 + dx + z.shape[1]]
+            for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
+    relief = np.maximum.reduce(near) - np.minimum.reduce(near)
+    cell_m = float(source.frame.cell_km) * 1000.0
+    dy, dx = np.gradient(z, cell_m)
+    return {"local_relief_m": relief.astype(np.float32),
+            "surface_slope": np.hypot(dx, dy).astype(np.float32)}
+
+
+def _fine_bundle(target: Target, view: str, variant: Optional[str],
+                 spec: Mapping[str, Any]) -> Dict[str, np.ndarray]:
+    """The view from the map's own fields, by the world's own rules."""
+    from .upsample import SCALED_VIEW_REGISTRY
+    source = target.source
+    data = source.fields()
+    computed = SCALED_VIEW_REGISTRY[view].get("computed")
+    land = np.asarray(data["land"], dtype=bool)
+    base = {"elevation": np.asarray(data["elevation"], dtype=np.float32), "land": land}
+    for name in ("lake", "is_river", "drainage_km2"):
+        if name in data.files:
+            base[name] = np.asarray(data[name])
+    if computed in (None, "seasonal_range", "sea_level_scenario"):
+        return {**base, **_resampled(data, view, target.world_dir, variant, spec)}
+    if view == "rock_families":
+        # The rock map's painter reads the cover and ice its patterns show.
+        return {**base, **{name: np.asarray(data[name]) for name in
+                           ("rock_family_id", "lithology_id", "surface_cover_id",
+                            "present_ice_cover") if name in data.files}}
+    if view in ("snow_depth", "snow_season"):
+        from . import hazard_maps
+        snow = hazard_maps.snow_from(source)
+        name = "depth_class" if view == "snow_depth" else "season_class"
+        return {**base, SCALED_VIEW_REGISTRY[view]["primary_field"]: np.asarray(snow[name])}
+    if view in ("states", "counties"):
+        from .political_maps import regions_from
+        if not spec.get("categories"):
+            raise ValueError("Create these divisions in Political hierarchy before opening this map")
+        political = regions_from(source, view, land)
+        # None where the world's divisions leave this land undivided.
+        grid = (np.asarray(political["grid"]) if political
+                else np.full(land.shape, -1, dtype=np.int32))
+        return {**base, "political_division": grid}
+    if view == "languages":
+        from .culture_maps import language_regions_from
+        regions = language_regions_from(source)
+        if not regions:
+            raise ValueError("this world has no languages to map")
+        out = {**base, "language_family": np.asarray(regions["family_grid"])}
+        for row, weight in zip(regions["categories"], regions["weights"]):
+            out[f"language_weight_{row['value']}"] = np.clip(
+                np.asarray(weight, dtype=np.float32), 0.0, 1.0)
+        return out
+    if view == "faiths":
+        from .culture_maps import faith_regions_from
+        regions = faith_regions_from(source)
+        if not regions:
+            raise ValueError("this world has no faiths to map")
+        return {**base, "faith_region": np.asarray(regions["grid"])}
+    if view == "ridge_systems":
+        from .ridge_skeleton import ridge_systems_fields
+        return {**base, **ridge_systems_fields(
+            {"ridge_evidence": data["ridge_evidence"], "ridge_skeleton_id": data["ridge_skeleton_id"],
+             "land": land})}
+    if view == "rugosity":
+        return {**base, **_rugosity(source)}
+    if computed == "environment":
+        # The elementwise readings only (DETAIL marks the rest at world
+        # detail): the world's own recipe on the map's fields.
+        from .environment_maps import calculate
+        from .dynamic_map_types import _REQUIRED_FIELDS
+        native = {name: np.asarray(data[name]) for name in _REQUIRED_FIELDS[view]}
+        native.update({name: np.asarray(data[name]) for name in
+                       SCALED_VIEW_REGISTRY[view].get("optional_fields", ()) if name in data.files})
+        calculated = calculate(view, native, target.world_dir, source.radius_km)
+        component = (str(_variant(view, variant)["field"]) if _variant(view, variant)
+                     else SCALED_VIEW_REGISTRY[view]["primary_field"])
+        return {**base, component: np.asarray(calculated[component])}
+    raise ValueError(f"{view} has no fine recipe")
+
+
+def _variant(view: str, variant: Optional[str]):
+    from .dynamic_map_controls import _variant_spec
+    return _variant_spec(view, variant)
+
+
+def _value_scale(spec: Mapping[str, Any], view: str, variant: Optional[str],
+                 fields: Mapping[str, np.ndarray]) -> Optional[Dict[str, float]]:
+    """A measure's colour range for the whole map: the World map's own when
+    it has one, so the continent's key is the world's; otherwise the ramp's
+    fixed ends, and the frame's own 1st and 99th percentiles for an end the
+    ramp leaves open. Never a tile's own percentiles, which would band."""
+    from .upsample import SCALED_VIEW_REGISTRY
+    if spec.get("mode") not in ("scalar", "variants"):
+        return None
+    if spec.get("value_scale"):
+        return dict(spec["value_scale"])
+    row = _variant(view, variant)
+    scalar = ((row or {}).get("scalar") if row else SCALED_VIEW_REGISTRY[view].get("scalar")) or {}
+    name = str(row["field"]) if row else SCALED_VIEW_REGISTRY[view].get("primary_field")
+    values = np.asarray(fields.get(name, np.zeros(1)), dtype=float)
+    finite = values[np.isfinite(values)]
+    if scalar.get("log"):
+        finite = finite[finite > 0]
+    low = scalar.get("vmin")
+    high = scalar.get("vmax")
+    if low is None:
+        low = float(np.percentile(finite, 1.0)) if finite.size else 0.0
+    if high is None:
+        high = float(np.percentile(finite, 99.0)) if finite.size else 1.0
+    return {"minimum": float(low), "maximum": float(high)}
+
+
+def _figure_bundle(target: Target, view: str, season: Optional[str]) -> Dict[str, np.ndarray]:
+    from .field_source import world_detail
+    row = FIGURES[view]
+    data = target.source.fields(("elevation", "land", "lake"))
+    base = {"elevation": np.asarray(data["elevation"], dtype=np.float32),
+            "land": np.asarray(data["land"], dtype=bool)}
+    if view == "winds":
+        from .continent_views import SEASONS
+        seasons = [season] if season else list(SEASONS)
+        names = [f"season_{s}_pressure" for s in seasons]
+        read = world_detail(target.source.world, target.compute, names)
+        if len(read) != len(names):
+            raise ValueError("this world saved no seasonal pressure")
+        value = np.mean([np.asarray(read[n], dtype=np.float32) for n in names], axis=0)
+    else:
+        read = world_detail(target.source.world, target.compute, (row["field"],))
+        if row["field"] not in read:
+            raise ValueError(f"this world saved no {row['field']}")
+        value = np.asarray(read[row["field"]], dtype=np.float32)
+    return {**base, "_figure": value}
+
+
+def _style_bundle(target: Target, key: str) -> Dict[str, np.ndarray]:
+    names = ["elevation", "land", "canopy", "realm"]
+    data = target.source.fields([n for n in names if n in target.source.available()])
+    out = {"elevation": np.asarray(data["elevation"], dtype=np.float32),
+           "land": np.asarray(data["land"], dtype=bool)}
+    if "canopy" in data.files:
+        out["canopy"] = np.asarray(data["canopy"], dtype=np.float32)
+    if key == "realms" and "realm" in data.files:
+        out["realm"] = np.asarray(data["realm"])
+    return out
+
+
+def bundle(target: Target, view: str, *, variant: Optional[str] = None,
+           season: Optional[str] = None) -> Dict[str, Any]:
+    """The view's fields on the target's compute frame, computed once and
+    kept: ``fields``, the World map's ``spec`` (categories, ramp), its
+    ``value_scale`` and its ``detail`` (``fine`` or ``world``)."""
+    key = (target.key, target.rev, view, variant, season)
+    with _LOCK:
+        if key in _BUNDLES:
+            _BUNDLES.move_to_end(key)
+            return _BUNDLES[key]
+        lock = _BUILDING.setdefault(key, threading.Lock())
+    with lock:
+        with _LOCK:
+            if key in _BUNDLES:
+                return _BUNDLES[key]
+        made = _make_bundle(target, view, variant, season)
+        with _LOCK:
+            _BUNDLES[key] = made
+            _BUILDING.pop(key, None)
+            total = sum(_size(b) for b in _BUNDLES.values())
+            while total > _BUNDLE_BYTES and len(_BUNDLES) > 1:
+                _old, dropped = _BUNDLES.popitem(last=False)
+                total -= _size(dropped)
+    return made
+
+
+def _make_bundle(target: Target, view: str, variant: Optional[str],
+                 season: Optional[str]) -> Dict[str, Any]:
+    if view.startswith("style_"):
+        key = view[len("style_"):]
+        if key not in STYLES:
+            raise ValueError(f"{view!r} is not a map style")
+        return {"fields": _style_bundle(target, key), "spec": {}, "detail": FINE,
+                "value_scale": None}
+    if view in FIGURES:
+        fields = _figure_bundle(target, view, season)
+        row = FIGURES[view]
+        high = row["high"]
+        if high is None:
+            finite = fields["_figure"][np.isfinite(fields["_figure"])]
+            high = float(np.percentile(finite, 99.0)) if finite.size else 1.0
+        return {"fields": fields, "spec": {}, "detail": WORLD,
+                "value_scale": {"minimum": row["low"], "maximum": max(high, row["low"] + 1e-6)}}
+    if view not in DETAIL:
+        raise ValueError(f"{view!r} is not on continent maps")
+    from .dynamic_map_controls import dynamic_map_spec
+    from .upsample import validate_view_variant
+    spec = dynamic_map_spec(target.world_dir, view)
+    if not spec:
+        raise ValueError(f"{view} is unavailable for this saved world")
+    variant = validate_view_variant(view, variant)
+    detail = DETAIL[view]
+    fields = None
+    fallback = None
+    if detail == FINE:
+        try:
+            fields = _fine_bundle(target, view, variant, spec)
+        except (KeyError, ValueError) as exc:
+            # An input the map cannot give: the world's reading instead,
+            # and the key says so.
+            detail = WORLD
+            fallback = f"{type(exc).__name__}: {exc}"
+    if fields is None:
+        fields = _world_bundle(target, view, variant, spec)
+        # The map's own heights and land: its coast stays fine.
+        own = target.source.fields(("elevation", "land", "lake"))
+        fields["elevation"] = np.asarray(own["elevation"], dtype=np.float32)
+        fields["land"] = np.asarray(own["land"], dtype=bool)
+        if "lake" in own.files:
+            fields["lake"] = np.asarray(own["lake"])
+    fields = {name: _fit(value, target.compute.shape) for name, value in fields.items()}
+    return {"fields": fields, "spec": spec, "detail": detail, "fallback": fallback,
+            "value_scale": _value_scale(spec, view, variant, fields)}
+
+
+def _fit(value, shape: Tuple[int, int]):
+    """A 2-D field on a coarser or finer grid over the same frame (a hazard
+    measured on blocks of cells) brought to ``shape``; others as they are."""
+    from . import continent_views as cv
+    if not isinstance(value, np.ndarray) or value.ndim != 2 or value.shape == tuple(shape):
+        return value
+    rows = (np.arange(shape[0]) + 0.5) * value.shape[0] / shape[0] - 0.5
+    cols = (np.arange(shape[1]) + 0.5) * value.shape[1] / shape[1] - 0.5
+    if _is_class(value):
+        return cv.sample(value, rows, cols, nearest=True)
+    return cv.sample(value, rows, cols).astype(value.dtype)
+
+
+# ---------------------------------------------------------------------------
+# Painting a block of pixels
+# ---------------------------------------------------------------------------
+
+def _is_class(value: np.ndarray) -> bool:
+    return value.dtype == np.bool_ or np.issubdtype(value.dtype, np.integer)
+
+
+def pixel_frame(frame, rows: np.ndarray, cols: np.ndarray):
+    """The equal-area frame of a block of pixels: one cell a pixel, at the
+    pixels' places on ``frame`` (positions of their centres in its cells,
+    centres at whole numbers, evenly spaced)."""
+    from .frames import LAEAFrame
+    step = float(cols[1] - cols[0]) if len(cols) > 1 else float(rows[1] - rows[0])
+    cell = frame.cell_km * step
+    x_min = frame.x_min_km + (float(cols[0]) + 0.5) * frame.cell_km - cell / 2.0
+    y_max = frame.y_max_km - (float(rows[0]) + 0.5) * frame.cell_km + cell / 2.0
+    return LAEAFrame(frame.lat0, frame.lon0, cell, len(cols), len(rows), frame.radius_km,
+                     x_min_km=x_min, y_max_km=y_max)
+
+
+def _halo(values: np.ndarray, n: int) -> np.ndarray:
+    step = values[1] - values[0] if len(values) > 1 else 1.0
+    return np.concatenate([values[0] - step * np.arange(n, 0, -1), values,
+                           values[-1] + step * np.arange(1, n + 1)])
+
+
+def paint_block(target: Target, view: str, rows: np.ndarray, cols: np.ndarray, scale: float, *,
+                variant: Optional[str] = None, season: Optional[str] = None) -> np.ndarray:
+    """RGB (float, 0..255) of a block of pixels at display positions
+    ``rows`` by ``cols`` (``scale`` pixels a display cell)."""
+    from . import continent_views as cv
+    made = bundle(target, view, variant=variant, season=season)
+    n = HALO_PX
+    hrows, hcols = _halo(np.asarray(rows, dtype=float), n), _halo(np.asarray(cols, dtype=float), n)
+    ground = target.ground(hrows, hcols, scale)
+    crows, ccols, cscale = target.on_compute(hrows, hcols, scale)
+
+    def sampled(value):
+        value = np.asarray(value)
+        if value.ndim == 3:
+            return np.stack([cv.sample(value[..., k], crows, ccols)
+                             for k in range(value.shape[2])], axis=-1)
+        if _is_class(value):
+            return cv.sample_classes(value, crows, ccols, cscale)
+        return cv.sample(value, crows, ccols)
+
+    fields = {name: sampled(value) for name, value in made["fields"].items()
+              if isinstance(value, np.ndarray) and value.ndim >= 2
+              and value.shape[:2] == target.compute.shape}
+    land = ground["land"]
+    shade = ground["shade"]
+    if view.startswith("style_"):
+        rgb = paint_style(view[len("style_"):], fields, ground)
+    elif view in FIGURES:
+        rgb = _paint_figure(view, fields, ground, made, target.style)
+    else:
+        rgb = _paint_view(target, view, fields, ground, made, variant,
+                          pixel_frame(target.display, hrows, hcols))
+    if not view.startswith("style_"):
+        lake = ground["lake"] & land
+        if lake.any():
+            rgb = np.where(lake[..., None], np.array([65.0, 120.0, 176.0])
+                           * (0.9 + 0.12 * shade[..., None]), rgb)
+    return rgb[n:-n, n:-n]
+
+
+def _paint_view(target: Target, view: str, fields: Dict[str, np.ndarray],
+                ground: Mapping[str, np.ndarray], made: Mapping[str, Any],
+                variant: Optional[str], frame) -> np.ndarray:
+    from PIL import Image
+    from .dynamic_map_paint import neutral_colours
+    from .dynamic_map_types import _FieldBundle
+    from .dynamic_maps import paint_view
+    spec = dict(made["spec"])
+    spec["map_style"] = target.style
+    if made.get("value_scale"):
+        spec["value_scale"] = made["value_scale"]
+    land = ground["land"]
+    shade = ground["shade"]
+    fields = dict(fields)
+    fields["elevation"] = ground["elevation"]
+    fields["land"] = land
+    fields["lake"] = ground["lake"]
+    rgb = neutral_colours(ground["signed"], land, shade, target.style, spec.get("shallows", "glow"))
+    selected = {row["key"] for row in spec.get("categories") or [] if row.get("default", True)}
+    rgb = paint_view(view, rgb, shade, _FieldBundle(fields), spec, selected, land, frame=frame,
+                     world_dir=target.world_dir, variant_key=variant or "", scale=1)
+    marks = _marks(view)
+    if marks is None:
+        return rgb
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    try:
+        marks(image, target.world_dir, view, selected, frame)
+    except (OSError, ValueError, KeyError):
+        return rgb
+    return np.asarray(image, dtype=np.float64)
+
+
+def _marks(view: str):
+    """The World map's point marks a view carries (sites, wind arrows),
+    placed through the tile's frame; labels are the map's own (C6)."""
+    if view in ("coastal_landforms", "landmark_sites"):
+        def sites(image, world_dir, view_id, selected, frame):
+            from .geosite_maps import draw_sites
+            draw_sites(image, world_dir, view_id, selected, 1, labels=False, frame=frame)
+        return sites
+    if view == "monsoon":
+        def arrows(image, world_dir, view_id, selected, frame):
+            from .hazard_maps import draw_marks
+            draw_marks(image, world_dir, view_id, selected, 1, frame=frame)
+        return arrows
+    return None
+
+
+def _paint_figure(view: str, fields: Mapping[str, np.ndarray], ground: Mapping[str, np.ndarray],
+                  made: Mapping[str, Any], style: str) -> np.ndarray:
+    from matplotlib import colormaps
+    from .dynamic_map_paint import neutral_colours
+    row = FIGURES[view]
+    land = ground["land"]
+    rgb = neutral_colours(ground["signed"], land, ground["shade"], style)
+    scale = made["value_scale"]
+    values = np.asarray(fields["_figure"], dtype=float)
+    t = np.clip((values - scale["minimum"]) / (scale["maximum"] - scale["minimum"]), 0.0, 1.0)
+    painted = colormaps[row["cmap"]](np.nan_to_num(t))[..., :3] * 255.0
+    lit = painted * (0.82 + 0.22 * ground["shade"][..., None])
+    shown = np.isfinite(values)
+    if row["where"] == "sea":
+        shown &= ~land
+    elif row["where"] == "land":
+        shown &= land
+    return np.where(shown[..., None], lit, rgb)
+
+
+# ---------------------------------------------------------------------------
+# The eight styles
+# ---------------------------------------------------------------------------
+
+def _ramp(stops, values: np.ndarray) -> np.ndarray:
+    heights = np.array([h for h, _c in stops], dtype=float)
+    colours = np.array([c for _h, c in stops], dtype=float)
+    return np.stack([np.interp(values, heights, colours[:, k]) for k in range(3)], axis=-1)
+
+
+def _blend(rgb: np.ndarray, colour, alpha) -> np.ndarray:
+    alpha = np.asarray(alpha, dtype=float)[..., None]
+    return rgb * (1.0 - alpha) + np.asarray(colour, dtype=float) * alpha
+
+
+def paint_style(key: str, fields: Mapping[str, np.ndarray],
+                ground: Mapping[str, np.ndarray]) -> np.ndarray:
+    """A World map style on a continent: the style's own paper, inks, ramps
+    and light (world/styles.py) on the map's fine heights, land, forests
+    and realms. The coast, rivers, names and symbols are the map's own
+    layers over it."""
+    from . import styles as st
+    z = np.asarray(ground["signed"], dtype=float)
+    land = np.asarray(ground["land"], dtype=bool)
+    shade = np.asarray(ground["shade"], dtype=float)
+    canopy = np.asarray(fields.get("canopy", np.zeros(z.shape)), dtype=float)
+    shape = z.shape + (3,)
+    coastal = np.clip(1.0 + z / 1500.0, 0.0, 1.0) * ~land
+    if key == "tolkien":
+        rgb = np.where(land[..., None], np.full(shape, (243.0, 233.0, 209.0)),
+                       np.full(shape, (238.0, 227.0, 201.0)))
+        rgb = _blend(rgb, (206, 194, 170), 0.45 * ~land * (1.0 - coastal))
+        rgb = _blend(rgb, (150, 138, 104), np.clip((canopy - 0.58) * 1.6, 0, 0.35) * land)
+        rgb = _blend(rgb, (122, 98, 66), np.clip((z - 1300.0) / 3000.0, 0, 0.4) * land)
+        return rgb
+    if key == "nautical":
+        rgb = np.where(land[..., None], np.full(shape, (240.0, 231.0, 206.0)),
+                       np.full(shape, (196.0, 214.0, 214.0)))
+        return _blend(rgb, (150, 176, 182), 0.5 * ~land * (1.0 - coastal))
+    if key == "modern":
+        rgb = np.where(land[..., None], _ramp(st.LAND_COLOR_RAMP, z), _ramp(st.SEA_COLOR_RAMP, z))
+        return rgb * np.where(land, shade * 0.62 + 0.72, 1.0)[..., None]
+    if key == "political":
+        return np.where(land[..., None], np.full(shape, 255.0), np.full(shape, (70.0, 137.0, 184.0)))
+    if key == "realms":
+        rgb = np.where(land[..., None], np.full(shape, (241.0, 238.0, 226.0)),
+                       np.full(shape, (74.0, 132.0, 171.0)))
+        realm = np.asarray(fields.get("realm", np.full(z.shape, -1)), dtype=np.int64)
+        for value in np.unique(realm[land & (realm >= 0)]):
+            colour = st.realm_colour(int(value))
+            rgb = _blend(rgb, colour, (122 / 255.0) * (land & (realm == value)))
+        return rgb
+    if key == "ink":
+        grey = np.where(land, 246.0 - 30.0 * np.clip(0.62 - shade, 0, 0.62), 255.0)
+        grey = grey - 70.0 * np.clip((canopy - 0.6) * 2.0, 0, 0.3) * land
+        return np.repeat(grey[..., None], 3, axis=-1)
+    if key == "grimdark":
+        rgb = np.full(shape, (12.0, 14.0, 19.0))
+        rgb = _blend(rgb, (26, 32, 42), (210 / 255.0) * np.clip((z + 3000.0) / 3000.0, 0, 1) * ~land)
+        rgb = np.where(land[..., None], np.full(shape, (44.0, 46.0, 52.0)), rgb)
+        rgb = _blend(rgb, (206, 210, 220), (235 / 255.0) * np.clip((shade - 0.55) / 0.45, 0, 1) ** 1.4 * land)
+        rgb = _blend(rgb, (10, 11, 15), (210 / 255.0) * np.clip((0.34 - shade) / 0.34, 0, 1) ** 1.2 * land)
+        return _blend(rgb, (176, 172, 168), (190 / 255.0) * np.clip((z - 2600.0) / 2200.0, 0, 1) * land)
+    if key == "imhof":
+        rgb = np.where(land[..., None], _ramp(st.IMHOF_LAND_RAMP, np.maximum(z, 0.0)),
+                       _ramp(st.IMHOF_SEA_RAMP, np.minimum(z, 0.0)))
+        height = np.clip(z / 3200.0, 0.0, 1.0)
+        # The light about 0.5 on flat ground, as the style's own blend is.
+        light = 0.5 + (shade - np.sin(np.radians(42.0)))
+        return np.asarray(st.imhof_shade(rgb, land, height, np.clip(light, 0, 1)), dtype=float)
+    raise ValueError(f"{key!r} is not a map style")
+
+
+# ---------------------------------------------------------------------------
+# Readings for the viewer
+# ---------------------------------------------------------------------------
+
+def key_note(detail: str) -> Optional[str]:
+    """What a view's map key says of its detail."""
+    return "Drawn at world detail" if detail == WORLD else None
+
+
+def entries(world_dir: str, *, region: bool = False) -> Dict[str, Dict[str, Any]]:
+    """Each catalogue view this path draws or replaces, as the viewer's
+    ``catalog_views`` holds it: {view, season, projection}."""
+    out: Dict[str, Dict[str, Any]] = {}
+    for row in views(world_dir, region=region):
+        if row["id"] in FIGURES:
+            continue
+        out[row["id"]] = {"view": row["id"], "season": None}
+    for view, (target, season, projection) in REPLACED.items():
+        out[view] = {"view": target, "season": season}
+        if projection:
+            out[view]["projection"] = projection
+    out["civilization"] = {"view": "civilization", "season": None}
+    out["currents"] = {"view": "currents", "season": None}
+    out["tides"] = {"view": "tides", "season": None}
+    return out
+
+
+def clear() -> None:
+    with _LOCK:
+        _BUNDLES.clear()
+
+
+#: The projections a continent or region map can be shown in: the map's own
+#: equal-area frame, and whole sheets reprojected from it.
+PROJECTIONS = (
+    ("laea", "Lambert azimuthal equal-area"),
+    ("albers", "Albers equal-area conic"),
+    ("equirectangular", "Equirectangular"),
+    ("orthographic", "Globe centred on this map"),
+)
+
+
+def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
+           native_catalog: Mapping[str, Tuple[str, Optional[str]]], *,
+           region: bool = False) -> Dict[str, Any]:
+    """What the viewer lists: every view (``native`` the viewer's own rules
+    draw, then this path's), each with its World map group and detail; the
+    groups in the World map's order; each catalogue view's continent view
+    (``catalog_views``) and the projections."""
+    from .map_catalog import MAP_GROUPS
+    titles = catalogue_titles()
+    group_of: Dict[str, str] = {}
+    for catalogue_id, (view, _season) in native_catalog.items():
+        group_of.setdefault(view, titles.get(catalogue_id, ("", "terrain"))[1])
+    rows = [{"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal")),
+             "group": group_of.get(key, "terrain"), "detail": FINE}
+            for key, spec in native.items()]
+    rows += views(world_dir, region=region)
+    order = [group["id"] for group in MAP_GROUPS]
+    rows.sort(key=lambda row: order.index(row["group"]) if row["group"] in order else len(order))
+    used = {row["group"] for row in rows}
+    catalog = {key: {"view": view, "season": season}
+               for key, (view, season) in native_catalog.items() if view in native}
+    drawn = {row["id"] for row in rows}
+    for key, row in entries(world_dir, region=region).items():
+        if key not in catalog and row["view"] in drawn:
+            catalog[key] = row
+    return {
+        "views": rows,
+        "groups": [{"id": group["id"], "title": group["title"]} for group in MAP_GROUPS
+                   if group["id"] in used],
+        "catalog_views": catalog,
+        "projections": [{"id": key, "title": title} for key, title in PROJECTIONS],
+        "detail_note": key_note(WORLD),
+    }

@@ -113,7 +113,10 @@ def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
         # A county sheet can contain hundreds of territories. Look up each
         # cell's colour once instead of repainting the whole world per county.
         indices = np.asarray(values, dtype=np.int32) + 1  # -1 is undivided
-        palette = np.zeros((int(indices.max()) + 1, 3), dtype=float)
+        # Room for every listed division too: a continent's part of the
+        # world may hold only some of them.
+        size = max([int(indices.max())] + [int(row["value"]) + 1 for row in categories]) + 1
+        palette = np.zeros((size, 3), dtype=float)
         enabled = np.zeros(len(palette), dtype=bool)
         for row in categories:
             index = int(row["value"]) + 1

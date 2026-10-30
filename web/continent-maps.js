@@ -158,10 +158,22 @@
     };
   }
 
-  /* Which continent view a catalogue view stands for, or null. */
+  /* Which continent view a catalogue view stands for (and the projection a
+     globe becomes), or null. */
   function continentViewFor(catalogView, info) {
     const row = info?.catalog_views?.[catalogView];
-    return row ? { view: row.view, season: row.season || null } : null;
+    return row ? { view: row.view, season: row.season || null, projection: row.projection || null } : null;
+  }
+
+  /* The View list's options, grouped as on the World map. */
+  function viewOptions(info, current) {
+    const option = view => `<option value="${escapeHtml(view.id)}"${view.id === current ? ' selected' : ''}>${escapeHtml(t(view.title))}</option>`;
+    const groups = info?.groups || [];
+    if (!groups.length) return (info?.views || []).map(option).join('');
+    return groups.map(group => {
+      const rows = info.views.filter(view => view.group === group.id);
+      return rows.length ? `<optgroup label="${escapeHtml(t(group.title))}">${rows.map(option).join('')}</optgroup>` : '';
+    }).join('');
   }
 
   /* The tile level for a zoom: the shallowest whose pixels are at least as
@@ -412,6 +424,10 @@
             <select id="continent-view-select"></select></label>
           <label class="continent-field" id="continent-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
             <select id="continent-season-select"></select></label>
+          <label class="continent-field"><span>${escapeHtml(t('Projection'))}</span>
+            <select id="continent-projection-select"></select></label>
+          <span class="continent-detail" id="continent-detail" hidden
+                title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
           <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
                   aria-pressed="false" aria-controls="continent-sculpt">${escapeHtml(t('Sculpt'))}</button>
           <fieldset class="continent-overlays">
@@ -480,6 +496,7 @@
       current.info = body;
       current.images = new Map();
       current.coasts = new Map();
+      current.sheet = null;
       layer().reset(current.worldId, current.region
         ? { region: current.region, level: current.level } : current.number);
       syncBar();
@@ -503,21 +520,69 @@
       const back = el('continent-scope-world');
       back.textContent = open.home ? t('Planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
-      const views = el('continent-view-select');
-      views.innerHTML = open.info.views.map(view => `<option value="${escapeHtml(view.id)}"${view.id === open.view ? ' selected' : ''}>${escapeHtml(t(view.title))}</option>`).join('');
-      const seasonal = open.info.views.find(view => view.id === open.view)?.seasonal;
+      el('continent-view-select').innerHTML = viewOptions(open.info, open.view);
+      const current = open.info.views.find(view => view.id === open.view);
+      const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
+      el('continent-detail').hidden = current?.detail !== 'world';
+      el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
+        .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
         ...open.info.seasons.map(season => `<option value="${season}"${season === open.season ? ' selected' : ''}>${escapeHtml(t(SEASON_LABELS[season] || season))}</option>`)].join('');
     }
 
-    function setView(view, season = null) {
+    function setView(view, season = null, projection = undefined) {
       if (!open || !open.info.views.some(row => row.id === view)) return;
       open.view = view;
       open.season = open.info.views.find(row => row.id === view)?.seasonal ? season : null;
+      if (projection !== undefined) open.projection = projection || 'laea';
       syncBar();
       markLibrary();
       draw();
+    }
+
+    function setProjection(projection) {
+      if (!open) return;
+      open.projection = projection || 'laea';
+      syncBar();
+      draw();
+    }
+
+    /* A reprojected sheet of the open view (world/continent_projections.py),
+       fetched once per view, season and projection. */
+    function sheet() {
+      const key = `${open.view}|${open.season || ''}|${open.projection}`;
+      if (open.sheet?.key === key) return open.sheet;
+      const picture = new win.Image();
+      const entry = { key, picture, ready: false, failed: false };
+      const current = open;
+      picture.onload = () => { entry.ready = true; if (open === current) draw(); };
+      picture.onerror = () => {
+        entry.failed = true;
+        if (open !== current) return;
+        note(t('This projection could not be drawn.'));
+        draw();
+      };
+      picture.src = `${subjectRoute(open, 'tile')}&kind=projection&projection=${encodeURIComponent(open.projection)}`
+        + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}`;
+      open.sheet = entry;
+      return entry;
+    }
+
+    /* The sheet over the canvas: as wide as the frame, centred on it, so
+       panning and zooming move it as they move the map. */
+    function paintSheet(ctx, width, height, ratio) {
+      const entry = sheet();
+      const camera = open.camera;
+      const frame = open.info.frame;
+      if (entry.ready && entry.picture.naturalWidth) {
+        const cells = frame.width;
+        const tall = cells * entry.picture.naturalHeight / entry.picture.naturalWidth;
+        const x = ((0 - camera.cx) * camera.scale + width / 2) * ratio;
+        const y = ((frame.height / 2 - tall / 2 - camera.cy) * camera.scale + height / 2) * ratio;
+        ctx.drawImage(entry.picture, x, y, cells * camera.scale * ratio, tall * camera.scale * ratio);
+      }
+      return entry.ready || entry.failed ? 0 : 1;
     }
 
     /* The query naming what is open: a continent's number, or a region's
@@ -563,6 +628,8 @@
         worldId, number: subject.number ?? null, region: subject.region || null,
         level: subject.level || null, home: Boolean(subject.home),
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
+        // The map's own frame, or a reprojected sheet of it (and that sheet).
+        projection: catalogue?.projection || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
         images: new Map(), coasts: new Map(), places: null, lines: null,
         camera: null,
@@ -813,6 +880,16 @@
       const level = levelFor(info, camera.scale, ratio);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
+      stage?.setAttribute('data-projection', open.projection);
+      stage?.setAttribute('data-view', open.view);
+      if (open.projection !== 'laea') {
+        // A reprojected sheet: a whole picture, with no layers over it.
+        const busy = paintSheet(ctx, width, height, ratio);
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        placeBar();
+        stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
+        return;
+      }
       let waiting = 0;
       // Coarser tiles first, so a tile still loading shows its parent.
       for (let depth = 0; depth <= level; depth += 1) {
@@ -1106,7 +1183,8 @@
     // -- reading a cell ----------------------------------------------------
 
     async function readAt(px, py) {
-      if (!open) return;
+      // A reprojected sheet is a picture: readings are on the map's own frame.
+      if (!open || open.projection !== 'laea') return;
       const { width, height } = size();
       const camera = open.camera;
       const frame = open.info.frame;
@@ -1498,7 +1576,7 @@
         note(t(UNAVAILABLE));
         return;
       }
-      setView(target.view, target.season);
+      setView(target.view, target.season, target.projection || 'laea');
     }
 
     // -- input -------------------------------------------------------------
@@ -1558,6 +1636,7 @@
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
       stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
+      stage.querySelector('#continent-projection-select').addEventListener('change', event => setProjection(event.target.value));
       stage.querySelector('#continent-season-select').addEventListener('change', event => {
         if (!open) return;
         open.season = event.target.value || null;
@@ -1734,7 +1813,8 @@
       init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit,
       isOpen: () => Boolean(open),
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
-        view: open.view, season: open.season } : null),
+        view: open.view, season: open.season, projection: open.projection } : null),
+      setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo,
@@ -1744,7 +1824,7 @@
     });
   }
 
-  const api = { create, cardModel, continentViewFor, levelFor, tilesFor, frameScale };
+  const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

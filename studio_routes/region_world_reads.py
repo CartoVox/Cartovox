@@ -121,12 +121,21 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
     y = _integer_query(query, "y", "0")
     rev = query_value(query, "rev")
     cache = "private, max-age=31536000, immutable" if rev else "private, no-cache"
-    if query_value(query, "kind", "raster") == "geography":
+    kind = query_value(query, "kind", "raster")
+    if kind == "geography":
         body = render_geography(world_dir, rid, level, z, x, y, rev=rev)
         return BinaryResponse(body, "application/json", cache_control=cache)
     season = query_value(query, "season") or None
-    body = render_tile(world_dir, rid, level, query_value(query, "view", "relief") or "relief",
-                       z, x, y, season=season, rev=rev)
+    view = query_value(query, "view", "relief") or "relief"
+    if kind == "projection":
+        from world.continent_projections import render
+        from world.large_maps import RegionSubject
+        body = render(RegionSubject(world_dir, rid, level), view,
+                      query_value(query, "projection", "") or "",
+                      long_px=_integer_query(query, "px", "1600"), season=season)
+        return BinaryResponse(body, "image/png", cache_control=cache)
+    body = render_tile(world_dir, rid, level, view, z, x, y, season=season, rev=rev,
+                       variant=query_value(query, "variant") or None)
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 

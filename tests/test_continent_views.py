@@ -163,7 +163,8 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
     before = _hashes(world)
     info = cv.describe(str(world), 1)
     assert info["name"] == "Ostmark" and info["status"] == "generated"
-    assert {view["id"] for view in info["views"]} == set(cv.VIEWS)
+    # Its own views, then every catalogue view the world can draw (C7).
+    assert set(cv.VIEWS) <= {view["id"] for view in info["views"]}
     assert info["catalog_views"]["tectonics"] == {"view": "plates", "season": None}
     # The surface and life the tiles keep since C5 are on offer; views
     # whose inputs they do not keep are not.

@@ -353,6 +353,10 @@ class ContinentSubject(Subject):
     def views(self) -> List[Dict[str, Any]]:
         return list(self._views)
 
+    def catalogue_target(self):
+        from .continent_catalog import continent_target
+        return continent_target(self.world_dir, self.number, self.rev)
+
     def cells(self, names, window):
         r0, r1, c0, c1 = window
         fields = cv.arrays(self.world_dir, self.number, names, self.rev)
@@ -442,11 +446,19 @@ class RegionSubject(Subject):
         self.available = set(rg.available_fields(self.finest.kind))
 
     def views(self):
+        from .continent_catalog import views as catalogue_views
         out = []
         for key, spec in cv.VIEWS.items():
             if all(name in self.available for name in spec["fields"]):
                 out.append({"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal"))})
+        # Every other catalogue view and style (world/continent_catalog.py).
+        out += [{"id": row["id"], "title": row["title"], "seasonal": row["seasonal"]}
+                for row in catalogue_views(self.world_dir, region=True)]
         return out
+
+    def catalogue_target(self):
+        from .region_views import catalogue_target
+        return catalogue_target(self.world_dir, self.rid, self.level)
 
     def _read(self, names, window, step=None):
         from .region_generation import level_fields
@@ -614,9 +626,16 @@ class Layout:
 # The raster, tile by tile
 # ---------------------------------------------------------------------------
 
+#: The fields of a view drawn by the World map's painters
+#: (world/continent_catalog.py): it reads its own.
+CATALOGUE = ["_catalogue"]
+
+
 def view_fields(subject: Subject, view: str, season: Optional[str]) -> List[str]:
     if not any(row["id"] == view for row in subject.views()):
         raise LargeMapError(f"This map cannot draw {view!r}")
+    if view not in cv.VIEWS:
+        return list(CATALOGUE)
     names = list(cv._field_names(view, season)) + ["_signed", "_shade"]
     if view == "koppen":
         names = ["_koppen", "_signed", "_shade"]
@@ -664,12 +683,32 @@ def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, in
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 
+def _catalogue_pixels(target, view: str, season: Optional[str], rows: np.ndarray,
+                      cols: np.ndarray, scale: float) -> np.ndarray:
+    from .continent_catalog import paint_block
+    if len(rows) < 2 or len(cols) < 2:
+        # The painters need a step between pixels: a one-pixel edge strip
+        # is drawn as two and cut.
+        rows2 = rows if len(rows) > 1 else np.array([rows[0], rows[0] + 1.0 / scale])
+        cols2 = cols if len(cols) > 1 else np.array([cols[0], cols[0] + 1.0 / scale])
+        rgb = paint_block(target, view, rows2, cols2, scale, season=season)[:len(rows), :len(cols)]
+    else:
+        rgb = paint_block(target, view, rows, cols, scale, season=season)
+    return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
+
+
 def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[str],
                  y0: int, rows_px: int, names: Sequence[str]) -> Iterable[Tuple[int, np.ndarray]]:
     """The tiles of the band at pixel row ``y0``: each tile's left pixel and
     its RGB. Fields are read for a few tiles at a time."""
     style = subject.map_style
     rows = _pixel_cells(y0, rows_px, layout.scale)
+    if list(names) == CATALOGUE:
+        target = subject.catalogue_target()
+        for tx in range(0, layout.width, TILE_PX):
+            cols = _pixel_cells(tx, min(TILE_PX, layout.width - tx), layout.scale)
+            yield tx, _catalogue_pixels(target, view, season, rows, cols, layout.scale)
+        return
     for x0 in range(0, layout.width, CHUNK_PX):
         chunk = min(CHUNK_PX, layout.width - x0)
         cols = _pixel_cells(x0, chunk, layout.scale)
@@ -688,6 +727,9 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
     names = view_fields(subject, view, season)
     rows = _pixel_cells(y0, height, layout.scale)
     cols = _pixel_cells(x0, width, layout.scale)
+    if names == CATALOGUE:
+        return _catalogue_pixels(subject.catalogue_target(), view, season, rows, cols,
+                                 layout.scale)
     window = _window(rows, cols, layout.frame)
     fields = subject.cells(names, window)
     return paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style)

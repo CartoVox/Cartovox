@@ -1,0 +1,165 @@
+"""Every World map view on a continent and a region map (docs/continent-maps.md,
+C7): the classification covers the catalogue, every view and style draws
+through the World map's painters, fine views stay fine, the projections
+reproject, and nothing of the world's is written."""
+
+import dataclasses
+import hashlib
+import io
+import os
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import continent_catalog as cc
+from world import continent_projections as cp
+from world import continent_views as cv
+
+
+def _colours(body: bytes) -> int:
+    pixels = np.asarray(Image.open(io.BytesIO(body)).convert("RGB")).reshape(-1, 3)
+    return len(np.unique(pixels[::5], axis=0))
+
+
+def _hashes(world: str):
+    out = {}
+    for base, dirs, files in os.walk(world):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("continents", "regions")]
+        for name in files:
+            path = os.path.join(base, name)
+            with open(path, "rb") as handle:
+                out[os.path.relpath(path, world)] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """A Sketch world, its smallest continent generated and a small region
+    map on that continent."""
+    from generate import build_world
+    from world import continent_generation as gen
+    from world import continents as cn
+    from world import region_generation as rg
+    from world import region_maps as rm
+    from world.generation_quality import enforce_studio_quality
+    from world.presets import get_preset_config
+    world = str(tmp_path_factory.mktemp("c7") / "world")
+    cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
+    build_world(dataclasses.replace(cfg, seed=11, out_dir=world), atlas_enabled=False,
+                prepare_deferred_atlas=False)
+    rows = cn.analyse(world)["continents"]
+    number = min(rows, key=lambda c: c["frames"]["standard"].frame.w
+                 * c["frames"]["standard"].frame.h)["number"]
+    gen.generate(world, number, workers=1)
+    patch = pytest.MonkeyPatch()
+    patch.setattr(rm, "DETAIL_LEVELS", {"standard": 300, "high": 600, "ultra": 1200})
+    frame = cv._frame(world, number)
+    rid = rm.create_region(world, {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
+                                   "width": 300, "height": 240}, "Probe")["id"]
+    rg.generate(world, rid, "standard", workers=1)
+    yield {"world": world, "number": number, "rid": rid}
+    patch.undo()
+    cc.clear()
+    cv._ARRAYS.clear()
+    cv._TILES.clear()
+
+
+def test_the_classification_covers_every_catalogue_view():
+    from world.map_catalog import STATIC_MAP_VIEWS
+    native = set(cv.CATALOG_VIEWS)
+    for row in STATIC_MAP_VIEWS:
+        view = row["id"]
+        assert (view in native or view in cc.DETAIL or view in cc.REPLACED
+                or view in cc.FIGURES), f"{view} is not classified"
+    assert not set(cc.DETAIL) & native
+    assert len(cc.STYLES) == 8
+
+
+def test_every_view_and_style_draws_on_the_continent_where_the_world_does(built):
+    from world.dynamic_map_types import DYNAMIC_VIEW_IDS
+    from world.dynamic_maps import render_dynamic_map
+    world, number = built["world"], built["number"]
+    before = _hashes(world)
+    info = cv.describe(world, number)
+    drawn = {row["id"]: row for row in info["views"]}
+    assert {style for style in drawn if style.startswith("style_")} == {
+        cc.style_view(key) for key in cc.STYLES}
+    # Grouped as on the World map.
+    assert [group["id"] for group in info["groups"]][:4] == [
+        "terrain", "climate", "water_air", "life_society"]
+    assert {row["id"] for row in info["projections"]} == {
+        "laea", "albers", "equirectangular", "orthographic"}
+    assert info["catalog_views"]["globes"]["projection"] == "orthographic"
+    for view, row in drawn.items():
+        body = cv.render_tile(world, number, view, 0, 0, 0)
+        image = Image.open(io.BytesIO(body))
+        assert image.size == (cv.TILE_SIZE, cv.TILE_SIZE)
+        world_draws = True
+        if view in DYNAMIC_VIEW_IDS:
+            world_draws = _colours(render_dynamic_map(world, view)) > 2
+        if world_draws and view not in ("style_political", "style_realms", "waterways",
+                                        "sea_level_scenario"):
+            assert _colours(body) > 2, f"{view} drew a blank continent tile"
+    # A fine view keeps to the continent's own fields on a world that has
+    # them; the views at world detail say so.
+    target = cc.continent_target(world, number)
+    for view, detail in cc.DETAIL.items():
+        if view not in drawn:
+            continue
+        made = cc.bundle(target, view)
+        assert made["detail"] == detail, (view, made.get("fallback"))
+        assert drawn[view]["detail"] == detail
+    # A deep tile and a variant draw too.
+    deep = info["max_level"]
+    window = cv.tile_window(info["frame"]["width"], info["frame"]["height"], deep, 0, 0)
+    assert _colours(cv.render_tile(world, number, "crust_history", deep,
+                                   window["columns"] // 2, window["rows"] // 2,
+                                   variant="igneous_provinces")) >= 1
+    assert _hashes(world) == before
+
+
+def test_a_fine_view_reads_the_continents_own_fields(built):
+    world, number = built["world"], built["number"]
+    target = cc.continent_target(world, number)
+    own = target.source.fields(("drainage_km2",))
+    made = cc.bundle(target, "drainage")
+    assert made["detail"] == cc.FINE
+    assert np.array_equal(np.asarray(made["fields"]["drainage_km2"], dtype=float),
+                          np.asarray(own["drainage_km2"], dtype=float))
+    # A field the tiles do not keep is offered at world detail.
+    assert "sst_anomaly" in target.source.world_detail_fields
+    assert "sst_anomaly" in target.source.available()
+
+
+def test_every_view_and_style_draws_on_the_region(built):
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    info = rv.describe(world, rid, "standard")
+    blank = []
+    for row in info["views"]:
+        body = rv.render_tile(world, rid, "standard", row["id"], 0, 0, 0)
+        if _colours(body) <= 1:
+            blank.append(row["id"])
+    assert blank == []
+
+
+def test_projections_and_large_maps_draw_any_view(built):
+    from world.large_maps import ContinentSubject, Layout, raster_block
+    world, number = built["world"], built["number"]
+    subject = ContinentSubject(world, number)
+    for projection in cp.PROJECTIONS:
+        image = Image.open(io.BytesIO(cp.render(subject, "koppen", projection, long_px=300)))
+        assert max(image.size) == 300 and image.mode == "RGBA"
+        alpha = np.asarray(image)[..., 3]
+        if projection == "orthographic":
+            # Space past the globe's edge is clear; the globe is not.
+            assert alpha[0, 0] == 0 and alpha[150, 150] == 255
+        else:
+            assert alpha.min() == 255
+    with pytest.raises(ValueError):
+        cp.render(subject, "relief", "mercator")
+    layout = Layout(subject.frame, 1024, 1.0)
+    block = raster_block(subject, layout, "style_imhof", None, 0, 0, 300, 200)
+    assert block.shape == (200, 300, 3) and block.dtype == np.uint8
+    assert len(np.unique(block.reshape(-1, 3), axis=0)) > 2

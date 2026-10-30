@@ -41,7 +41,9 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 import numpy as np
 
 #: Bumped when a view's drawing changes, so browsers fetch tiles afresh.
-VERSION = 2
+#: 3: every catalogue view and style (world/continent_catalog.py); inputs
+#: the tiles do not keep are read at world detail.
+VERSION = 3
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -612,12 +614,27 @@ _CLASS_FIELDS = frozenset(("land", "bedrock_id", "lithology_id", "plate_id", "_k
                            "_vegetation", "_seismic", "_tsunami", "lake"))
 
 
+def _png(rgb: np.ndarray, outside: np.ndarray) -> bytes:
+    from PIL import Image
+    alpha = np.where(outside, 0, 255).astype(np.uint8)
+    image = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha]), "RGBA")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=False, compress_level=3)
+    return buffer.getvalue()
+
+
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
-                season: Optional[str] = None, rev: Optional[str] = None) -> bytes:
-    """One tile of a view as PNG bytes."""
+                season: Optional[str] = None, rev: Optional[str] = None,
+                variant: Optional[str] = None) -> bytes:
+    """One tile of a view as PNG bytes: the views here by their own rules,
+    every other catalogue view and style by the World map's painters
+    (world/continent_catalog.py)."""
     from PIL import Image
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
+    if view not in VIEWS:
+        return _catalogue_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
+                               variant=variant)
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, level, x, y)
     with _LOCK:
         if key in _TILES:
@@ -666,6 +683,31 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
     return body
 
 
+def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
+                    season: Optional[str], rev: str, variant: Optional[str]) -> bytes:
+    from . import continent_catalog as cc
+    if season is not None and season not in SEASONS:
+        raise ValueError("a season is one of " + ", ".join(SEASONS))
+    key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant,
+           level, x, y)
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+    frame = _frame(world_dir, number)
+    window = tile_window(frame.w, frame.h, level, x, y)
+    rows, cols = _pixel_cells(window)
+    target = cc.continent_target(world_dir, number, rev)
+    rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
+                         season=season)
+    outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
+              ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
+    body = _png(rgb, outside)
+    with _LOCK:
+        _remember(_TILES, key, body, _TILE_BYTES)
+    return body
+
+
 def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
                      rev: Optional[str] = None) -> bytes:
     """One tile's coast as SVG path data in tile pixels (JSON bytes),
@@ -705,6 +747,7 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
 def describe(world_dir: str, number: int) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views on offer and the catalogue
     views each stands for: what the browser needs to open a continent."""
+    from .continent_catalog import viewer
     from .continents import analyse, _find
     record = _record(world_dir, number)
     continent = _find(analyse(world_dir), number)
@@ -718,11 +761,10 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
                   "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km,
                   "reach_km": cf.reach_km},
         **pyramid(frame.w, frame.h),
-        "views": [{"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal"))}
-                  for key, spec in VIEWS.items()],
         "seasons": list(SEASONS),
-        "catalog_views": {key: {"view": view, "season": season}
-                          for key, (view, season) in CATALOG_VIEWS.items()},
+        # Every view: this module's, then the World map's painters'
+        # (world/continent_catalog.py), grouped as on the World map.
+        **viewer(world_dir, VIEWS, CATALOG_VIEWS),
     }
 
 

@@ -245,13 +245,55 @@ def _remember(key, body: bytes) -> bytes:
     return body
 
 
+def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = None):
+    """The region as world/continent_catalog.py draws every other view: its
+    views computed on its first step's whole frame, its fine ground read
+    from the step that suits each zoom."""
+    from . import continent_catalog as cc
+    from .field_source import RegionFieldSource, WorldFieldSource
+    from .presentation import load_presentation
+    plan, _record = _plan(world_dir, rid, level)
+    rev = rev or revision(world_dir, rid, level)
+    steps = plan["steps"]
+    finest, first = steps[-1], steps[0]
+
+    def ground(rows, cols, scale):
+        sf = step_for(steps, scale)
+        srows, scols = _on_step(finest, sf, rows, cols)
+        fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols,
+                               ("elevation", "land", "lake"))
+        _derived(fields, ("_signed", "_shade"), sf.frame.cell_km, world_dir, sf.frame.radius_km)
+        signed = cv.sample(fields["_signed"], wr, wc)
+        lake = fields.get("lake")
+        return {"elevation": cv.sample(fields["elevation"], wr, wc), "signed": signed,
+                "land": signed > 0, "shade": cv.sample(fields["_shade"], wr, wc),
+                "lake": (cv.sample_classes(np.asarray(lake), wr, wc, scale * sf.units).astype(bool)
+                         if lake is not None else np.zeros(signed.shape, dtype=bool))}
+
+    def on_compute(rows, cols, scale):
+        crows, ccols = _on_step(finest, first, rows, cols)
+        return crows, ccols, scale * first.units
+
+    return cc.Target(world_dir=world_dir, key=("region", os.path.realpath(world_dir), rid, level),
+                     rev=rev, source=RegionFieldSource(WorldFieldSource(world_dir), rid, level,
+                                                       step=0),
+                     display=finest.frame, ground=ground, on_compute=on_compute,
+                     style=load_presentation(world_dir).get("map_style") or "natural")
+
+
 def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int, y: int, *,
-                season: Optional[str] = None, rev: Optional[str] = None) -> bytes:
-    """One tile of a view as PNG bytes."""
+                season: Optional[str] = None, rev: Optional[str] = None,
+                variant: Optional[str] = None) -> bytes:
+    """One tile of a view as PNG bytes: the continent views' own rules, or
+    for every other catalogue view and style the World map's painters
+    (world/continent_catalog.py)."""
     from PIL import Image
     from .presentation import load_presentation
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
+    if view not in cv.VIEWS:
+        return _catalogue_tile(world_dir, rid, level, plan, view, z, x, y, season=season,
+                               rev=rev, variant=variant)
     style = load_presentation(world_dir).get("map_style") or "natural"
     satellite = view == "relief" and style == "satellite"
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, z, x, y)
@@ -302,6 +344,27 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     return _remember(key, buffer.getvalue())
 
 
+def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: int, x: int,
+                    y: int, *, season: Optional[str], rev: str, variant: Optional[str]) -> bytes:
+    from . import continent_catalog as cc
+    if season is not None and season not in cv.SEASONS:
+        raise ValueError("a season is one of " + ", ".join(cv.SEASONS))
+    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, z, x, y)
+    with _LOCK:
+        if key in _TILES:
+            _TILES.move_to_end(key)
+            return _TILES[key]
+    finest = plan["steps"][-1]
+    window = tile_window(finest.frame.w, finest.frame.h, z, x, y)
+    rows, cols = cv._pixel_cells(window)
+    target = catalogue_target(world_dir, rid, level, rev)
+    rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
+                         season=season)
+    h, w = finest.frame.h, finest.frame.w
+    outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
+    return _remember(key, cv._png(rgb, outside))
+
+
 def render_geography(world_dir: str, rid: str, level: str, z: int, x: int, y: int, *,
                      rev: Optional[str] = None) -> bytes:
     """One tile's coast as SVG path data in tile pixels (JSON bytes), traced
@@ -349,6 +412,7 @@ def _frame_fields(frame) -> Dict[str, Any]:
 def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views and the steps: what the
     browser needs to open a built region map."""
+    from .continent_catalog import viewer
     from .region_generation import level_status
     plan, record = _plan(world_dir, rid, level)
     spec = plan["spec"]
@@ -367,11 +431,9 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         **pyramid(finest.frame.w, finest.frame.h),
         "steps": [{"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 6)}
                   for sf in steps],
-        "views": [{"id": key, "title": row["title"], "seasonal": bool(row.get("seasonal"))}
-                  for key, row in cv.VIEWS.items()],
         "seasons": list(cv.SEASONS),
-        "catalog_views": {key: {"view": view, "season": season}
-                          for key, (view, season) in cv.CATALOG_VIEWS.items()},
+        # Every view, grouped as on the World map (world/continent_catalog.py).
+        **viewer(world_dir, cv.VIEWS, cv.CATALOG_VIEWS, region=True),
     }
 
 

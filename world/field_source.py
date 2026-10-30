@@ -184,6 +184,37 @@ class WorldFieldSource(FieldSource):
                 self._files = ()
         return self._files
 
+    def shapes(self) -> Dict[str, tuple]:
+        """Each saved array's shape, read from the archive's headers only."""
+        if getattr(self, "_shapes", None) is None:
+            import zipfile
+            shapes: Dict[str, tuple] = {}
+            try:
+                with zipfile.ZipFile(self.data_path) as archive:
+                    for info in archive.infolist():
+                        if not info.filename.endswith(".npy"):
+                            continue
+                        with archive.open(info) as member:
+                            major, _minor = np.lib.format.read_magic(member)
+                            read = (np.lib.format.read_array_header_1_0 if major == 1
+                                    else np.lib.format.read_array_header_2_0)
+                            shape, _order, _dtype = read(member)
+                        shapes[info.filename[:-4]] = tuple(shape)
+            except (FileNotFoundError, zipfile.BadZipFile):
+                pass
+            self._shapes = shapes
+        return self._shapes
+
+    def grid_fields(self) -> frozenset:
+        """The saved arrays that cover the globe: the world's own grid (the
+        shape of its heights) and its coarser seasonal frames, those twice
+        as wide as tall. A finer map can read them at world detail."""
+        shapes = self.shapes()
+        grid = shapes.get("elevation")
+        return frozenset(name for name, shape in shapes.items()
+                         if grid and (shape == grid or (len(shape) == 2 and shape[0] > 1
+                                                       and shape[1] == 2 * shape[0])))
+
     def _side_field(self, name: str) -> Optional[np.ndarray]:
         if name not in self._side:
             if name == "province":
@@ -261,6 +292,48 @@ class MemoryFieldSource(FieldSource):
         return super().json(name, default)
 
 
+def world_detail(world: WorldFieldSource, frame: Frame, names: Iterable[str]
+                 ) -> Dict[str, np.ndarray]:
+    """The world's saved arrays ``names`` resampled onto ``frame``
+    (``resample_global``)."""
+    names = [name for name in names if name in world.shapes()]
+    return resample_global(world._load(names), frame) if names else {}
+
+
+def resample_global(arrays: Mapping[str, Any], frame: Frame) -> Dict[str, np.ndarray]:
+    """Arrays on a global equirectangular grid resampled onto ``frame``:
+    classes (integers) from the cell holding each cell's centre, yes-or-no
+    fields where the share is half or more, measures smoothly between cell
+    centres over the finite values only (a sea-only field stays clean at
+    the coast). Any global grid works, a half-size seasonal one too;
+    longitude wraps. Arrays that are not 2-D are left out."""
+    from .continent_tiles import WorldCrop
+    lat = np.nan_to_num(np.asarray(frame.lat_deg, dtype=float))
+    lon = np.nan_to_num(np.asarray(frame.lon_deg, dtype=float))
+    out: Dict[str, np.ndarray] = {}
+    places: Dict[tuple, tuple] = {}
+    for name, value in arrays.items():
+        value = np.asarray(value)
+        if value.ndim != 2:
+            continue
+        if value.shape not in places:
+            crop = WorldCrop(value.shape[0], value.shape[1], frame.radius_km,
+                             0, value.shape[0], 0, value.shape[1], {})
+            places[value.shape] = (crop, crop.cell_of(lat, lon), crop.local(lat, lon))
+        crop, (row, col), (fy, fx) = places[value.shape]
+        if value.dtype == np.bool_:
+            out[name] = crop.bilinear(value.astype(np.float32), fy, fx) >= 0.5
+        elif np.issubdtype(value.dtype, np.floating):
+            finite = np.isfinite(value)
+            weight = crop.bilinear(finite.astype(np.float32), fy, fx)
+            total = crop.bilinear(np.where(finite, value, 0.0), fy, fx)
+            out[name] = np.where(weight > 0.25, total / np.maximum(weight, 1e-9),
+                                 np.nan).astype(value.dtype)
+        else:
+            out[name] = value[row, col]
+    return out
+
+
 class ContinentFieldSource(FieldSource):
     """A continent map's fields: continent ``number`` of ``world``.
 
@@ -269,21 +342,26 @@ class ContinentFieldSource(FieldSource):
     * ``fields(names, window)`` gives the continent's own fine fields, read
       from its generated tiles (world/continent_generation.py): each tile's
       stored cells, and the world's value resampled into the frame wherever
-      no tile stores one, as the open sea far from land. A field the tiles
-      do not keep is not on offer yet; later phases add them. The continent
-      map's views read it (world/continent_views.py).
+      no tile stores one, as the open sea far from land. The continent map's
+      views read it (world/continent_views.py, world/continent_catalog.py).
+    * A field the tiles do not keep but the world saves on its own grid is
+      on offer at world detail (``world_detail_fields``): the world's value
+      resampled into the frame at every cell (``world_detail``).
+    * ``realm``, ``province`` and ``county`` are the continent's own, settled
+      on its fine crests and rivers (world/continent_peoples.py), once laid.
     * ``world`` is the world the continent belongs to: side documents
       (``path``/``json``) are the world's, so names, lore and the summary are
       one set for both maps.
     """
 
-    #: Fields global by nature, read from the world and resampled.
-    world_detail_fields: frozenset = frozenset()
+    #: The settled divisions, by the name a world gives the field.
+    DIVISIONS = {"realm": "realm", "province": "state", "county": "county"}
 
     def __init__(self, world: WorldFieldSource, number: int):
         self.world = world
         self.world_dir = world.world_dir
         self.number = int(number)
+        self._divisions: Optional[Dict[str, np.ndarray]] = None
 
     def __repr__(self) -> str:
         return f"ContinentFieldSource({self.world_dir!r}, {self.number})"
@@ -293,17 +371,44 @@ class ContinentFieldSource(FieldSource):
         from .continents import frame_continent
         return frame_continent(self.world_dir, self.number).frame
 
+    @property
+    def world_detail_fields(self) -> frozenset:
+        """Fields global by nature or not kept by the tiles: read from the
+        world and resampled."""
+        from .continent_generation import stored_fields
+        return frozenset(self.world.grid_fields() - set(stored_fields())
+                         - set(self.DIVISIONS))
+
+    def _settled(self) -> Dict[str, np.ndarray]:
+        if self._divisions is None:
+            from .continent_peoples import labels
+            from .continents import continent_record
+            held = labels(self.world_dir, self.number,
+                          continent_record(self.world_dir, self.number)) or {}
+            self._divisions = {name: held[level] for name, level in self.DIVISIONS.items()
+                               if level in held}
+        return self._divisions
+
     def available(self) -> frozenset:
         from .continent_generation import stored_fields
         from .continents import continent_record
         record = continent_record(self.world_dir, self.number)
         if record.get("status") not in ("generated", "partial"):
             return frozenset()
-        return frozenset(stored_fields())
+        return frozenset(stored_fields()) | self.world_detail_fields | frozenset(self._settled())
 
     def _load(self, names: Iterable[str]) -> Dict[str, np.ndarray]:
-        from .continent_generation import generated_fields
-        return generated_fields(self.world_dir, self.number, names)
+        from .continent_generation import generated_fields, stored_fields
+        names = list(names)
+        settled = self._settled()
+        kept = stored_fields()
+        out = generated_fields(self.world_dir, self.number,
+                               [name for name in names if name in kept])
+        out.update(world_detail(self.world, self.frame,
+                                [name for name in names if name not in kept
+                                 and name not in settled]))
+        out.update({name: settled[name] for name in names if name in settled})
+        return out
 
 
 class RegionFieldSource(FieldSource):
@@ -314,6 +419,8 @@ class RegionFieldSource(FieldSource):
     * ``fields(names, window)`` reads the step's tiles (world/region_generation.py
       ``level_fields``), only those under ``window``. A procedural step's
       climate and geology are read from the finest simulated step above it.
+    * A field its steps do not keep but the world saves on its own grid is
+      on offer at world detail (``world_detail_fields``), as a continent's.
     * ``world`` is the world the region belongs to: its side documents.
     """
 
@@ -348,13 +455,28 @@ class RegionFieldSource(FieldSource):
                               self._plan)
         if status.get("status") not in ("generated", "partial"):
             return frozenset()
-        return frozenset(available_fields(self._step_frame().kind))
+        return frozenset(available_fields(self._step_frame().kind)) | self.world_detail_fields
+
+    @property
+    def world_detail_fields(self) -> frozenset:
+        from .region_generation import available_fields
+        return frozenset(self.world.grid_fields() - set(available_fields(self._step_frame().kind)))
 
     def _load(self, names: Iterable[str], bounds=None) -> Dict[str, np.ndarray]:
-        from .region_generation import level_fields
+        from .region_generation import available_fields, level_fields
         sf = self._step_frame()
-        return level_fields(self.world_dir, self.rid, self.level, names, step=sf.step,
-                            window=bounds, plan=self._plan)
+        names = list(names)
+        own = set(available_fields(sf.kind))
+        out = level_fields(self.world_dir, self.rid, self.level,
+                           [name for name in names if name in own], step=sf.step,
+                           window=bounds, plan=self._plan)
+        rest = [name for name in names if name not in own]
+        if rest:
+            frame = sf.frame
+            if bounds is not None:
+                frame = frame.window(slice(bounds[0], bounds[1]), slice(bounds[2], bounds[3]))
+            out.update(world_detail(self.world, frame, rest))
+        return out
 
     def fields(self, names: Optional[Iterable[str]] = None, window=None) -> Fields:
         if window is None:
