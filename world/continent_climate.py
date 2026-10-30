@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import os
 from types import SimpleNamespace
-from typing import Dict, Mapping, Sequence
+from typing import Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -116,19 +116,31 @@ def world_aids(fields: Mapping[str, np.ndarray], weights: Sequence[float]) -> Di
 # ---------------------------------------------------------------------------
 
 def keep_means(values: np.ndarray, window: TileWindow, crop: WorldCrop, target: np.ndarray,
-               *, multiplicative: bool = False, iterations: int = 6) -> np.ndarray:
+               *, multiplicative: bool = False, iterations: int = 6,
+               where: Optional[np.ndarray] = None, low: Optional[np.ndarray] = None,
+               high: Optional[np.ndarray] = None) -> np.ndarray:
     """``values`` with every world cell's mean over its fine cells put back
     to ``target`` (crop-shaped): spread smoothly, then exact per world cell
     (as ``continent_terrain.keep_world_means``, without bounds). A rain
-    field is scaled (``multiplicative``), so it stays nonnegative."""
+    field is scaled (``multiplicative``), so it stays nonnegative.
+
+    ``where`` limits the cells that are counted and moved (the rest keep
+    their values); a world cell whose ``target`` is not finite is left as
+    the fine field has it. With ``low`` and ``high`` (fine-shaped) no cell
+    leaves its bounds: the smooth result is clipped, and each world cell's
+    mean is put back by moving its cells a common share of their room
+    towards the bound, as near the target as their room allows."""
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
     reached = window.reached.ravel()
+    if where is not None:
+        reached = reached & np.asarray(where, dtype=bool).ravel()
     block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
     counts = np.bincount(block, minlength=blocks + 1).astype(float)
-    present = counts > 0
-    present[blocks] = False
     goal = np.r_[np.asarray(target, dtype=float).ravel(), 0.0]
+    present = (counts > 0) & np.isfinite(goal)
+    present[blocks] = False
+    goal = np.where(present, goal, 0.0)
     fy, fx = crop.local(window.lat, window.lon)
     out = np.asarray(values, dtype=float).ravel().copy()
 
@@ -155,7 +167,55 @@ def keep_means(values: np.ndarray, window: TileWindow, crop: WorldCrop, target: 
         out = np.where(reached & dry[block], goal[block], out)
     else:
         out = np.where(reached, out + np.where(present, goal - current, 0.0)[block], out)
+    if low is not None and high is not None:
+        lo = np.broadcast_to(np.asarray(low, dtype=float), np.shape(values)).ravel()
+        hi = np.maximum(np.broadcast_to(np.asarray(high, dtype=float), np.shape(values)).ravel(),
+                        lo)
+        out = np.where(reached, np.clip(out, lo, hi), out)
+        current = mean(out)
+        up_room = mean(np.where(reached, hi - out, 0.0))
+        down_room = mean(np.where(reached, out - lo, 0.0))
+        rise = np.clip((goal - current) / np.maximum(up_room, 1e-12), 0.0, 1.0)
+        fall = np.clip((current - goal) / np.maximum(down_room, 1e-12), 0.0, 1.0)
+        rise = np.where(present & (goal > current), rise, 0.0)
+        fall = np.where(present & (goal < current), fall, 0.0)
+        out = np.where(reached, out + rise[block] * (hi - out) - fall[block] * (out - lo), out)
     return out.reshape(np.shape(values))
+
+
+def keep_runoff(annual: np.ndarray, seasons: np.ndarray, precip: np.ndarray, pet: np.ndarray,
+                land: np.ndarray, rain_depth: np.ndarray, window: TileWindow, crop: WorldCrop
+                ) -> tuple:
+    """The fine land's runoff for the year and each season, with the world
+    cell's runoff kept as the mean of its fine *land* (the world's runoff
+    is a depth over its land, and a fine coast leaves part of the cell to
+    the sea): the soil's year shares it among the fine cells by their own
+    water and demand.
+
+    No cell runs off more than its rain and snow, nor so little that it
+    would evaporate more than its potential (``precip - pet``); a world
+    cell whose runoff its fine land cannot hold within those bounds keeps
+    as much as they allow. Fine land under a world sea cell has no runoff
+    of the world's to keep, and keeps the soil's.
+
+    ``seasons`` and ``rain_depth`` are ``(season, ...)``: the soil's runoff
+    and the rain and snow falling in each season, which shares out a year
+    the soil left dry."""
+    fields = crop.fields
+    target = np.maximum(np.asarray(fields["runoff_annual_mm"], dtype=float), 0.0)
+    if "land" in fields:
+        target = np.where(np.asarray(fields["land"], dtype=bool), target, np.nan)
+    precip = np.maximum(np.asarray(precip, dtype=float), 0.0)
+    low = np.where(land, np.clip(precip - np.asarray(pet, dtype=float), 0.0, precip), 0.0)
+    high = np.where(land, precip, 0.0)
+    kept = keep_means(annual, window, crop, target, multiplicative=True, where=land,
+                      low=low, high=high)
+    kept = np.where(land, kept, 0.0)
+    scale = np.where(annual > 1e-9, kept / np.maximum(annual, 1e-9), 0.0)
+    share = np.asarray(rain_depth, dtype=float) / np.maximum(
+        np.sum(rain_depth, axis=0), 1e-9)[None]
+    seasons = np.where((annual > 1e-9)[None], seasons * scale[None], kept[None] * share)
+    return kept, seasons
 
 
 # ---------------------------------------------------------------------------
@@ -281,16 +341,13 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     runoff = np.stack([water.season("surplus_mm", k) for k in range(len(SEASONS))])
     aet = sum(water.season("aet_mm", k) for k in range(len(SEASONS)))
     out["land_evapotranspiration_mm"] = np.where(land, aet, 0.0)
-    # The world's runoff per world cell is kept: the soil's year shares it
-    # among the fine cells by their own water and demand.
     annual = np.where(land, runoff.sum(axis=0), 0.0)
     if "runoff_annual_mm" in fields:
-        kept = keep_means(annual, window, crop,
-                          np.maximum(np.asarray(fields["runoff_annual_mm"], dtype=float), 0.0),
-                          multiplicative=True)
-        scale = np.where(annual > 1e-9, kept / np.maximum(annual, 1e-9), 0.0)
-        runoff = runoff * scale[None]
-        annual = np.where(land, kept, 0.0)
+        annual, runoff = keep_runoff(annual, runoff, precip, water.annual_pet_mm, land,
+                                     depth, window, crop)
+        # The year's water closes on every fine cell: what does not run off
+        # is evaporated (never more than the ground could evaporate).
+        out["land_evapotranspiration_mm"] = np.where(land, np.maximum(precip - annual, 0.0), 0.0)
     out["runoff_annual_mm"] = annual
     for k, season in enumerate(SEASONS):
         out[f"runoff_{season}_mm"] = np.where(land, runoff[k], 0.0)

@@ -185,11 +185,26 @@ def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alo
             mean = np.bincount(cell[stored], weights=climate[name][stored], minlength=n) / \
                 np.maximum(count, 1)
             assert np.abs(mean[whole] - saved[name].ravel()[whole]).max() < 0.05, name
-        for name in ("precip_annual", "runoff_annual_mm"):
-            mean = np.bincount(cell[stored], weights=climate[name][stored], minlength=n) / \
-                np.maximum(count, 1)
-            world_value = saved[name].ravel()[whole].astype(float)
-            assert np.all(np.abs(mean[whole] - world_value) <= 0.01 * world_value + 1e-3), name
+        mean = np.bincount(cell[stored], weights=climate["precip_annual"][stored],
+                           minlength=n) / np.maximum(count, 1)
+        world_value = saved["precip_annual"].ravel()[whole].astype(float)
+        assert np.all(np.abs(mean[whole] - world_value) <= 0.01 * world_value + 1e-3)
+        # The runoff is a depth over the land: kept as the mean of a world
+        # land cell's fine land (docs/scientific-evidence/region-audit-2026-10-29).
+        fine_land = stored & fields["land"]
+        land_count = np.bincount(cell[fine_land], minlength=n)
+        mean = np.bincount(cell[fine_land], weights=climate["runoff_annual_mm"][fine_land],
+                           minlength=n) / np.maximum(land_count, 1)
+        held = whole & world_land & (land_count > 0)
+        world_value = saved["runoff_annual_mm"].ravel()[held].astype(float)
+        kept = np.abs(mean[held] - world_value) <= 0.01 * world_value + 1e-3
+        assert kept.mean() > 0.95
+        # The rest are held up by their fine land's rain less its potential
+        # evaporation (a coastal cell's land is drier of demand than the
+        # world cell): never below the world's runoff here.
+        assert np.all(mean[held][~kept] > world_value[~kept])
+        assert np.all(climate["runoff_annual_mm"][fine_land]
+                      <= climate["precip_annual"][fine_land] + 1e-3)
     # Higher ground is colder within a world cell, and the warm season warmer.
     inland = stored & fields["land"]
     assert np.corrcoef(fields["elevation"][inland], climate["temp_annual"][inland])[0, 1] < -0.5
