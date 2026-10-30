@@ -1901,16 +1901,18 @@ def _wrap_pad(field: np.ndarray, pad: int) -> np.ndarray:
          wrapped[-1:].repeat(pad, axis=0)], axis=0)
 
 
-def upsample_continuous(field: np.ndarray, scale: int, *, bounded: bool = False) -> np.ndarray:
+def upsample_continuous(field: np.ndarray, scale: int, *, bounded: bool = False,
+                        dtype=np.float64) -> np.ndarray:
     """Resample with a wrapped longitude seam and replicated latitude ends.
 
     Bounded fields use convex bilinear weights: interpolation cannot invent
     negative costs or indices outside their input range. Other artwork retains
-    the existing bicubic smoothing.
+    the existing bicubic smoothing. The resampler works in float32, so
+    ``dtype=np.float32`` returns the same values at half the size.
     """
     scale = validate_scale(scale)
     if scale == 1:
-        return np.asarray(field, dtype=np.float64)
+        return np.asarray(field, dtype=dtype)
     source = np.asarray(field, dtype=np.float32)
     pad = 2
     padded = _wrap_pad(source, pad)
@@ -1918,7 +1920,7 @@ def upsample_continuous(field: np.ndarray, scale: int, *, bounded: bool = False)
     image = Image.fromarray(padded, mode="F").resize(
         (width * scale, height * scale),
         Image.Resampling.BILINEAR if bounded else Image.Resampling.BICUBIC)
-    grown = np.asarray(image, dtype=np.float64)
+    grown = np.asarray(image, dtype=dtype)
     edge = pad * scale
     return grown[edge:-edge, edge:-edge]
 

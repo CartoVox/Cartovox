@@ -109,6 +109,8 @@ ECOTONE_WEIGHT = 0.6
 #: ground's own coordinates so neighbouring tiles and zooms agree.
 GRAIN_AMPLITUDE = 0.028
 GRAIN_COARSEST_CELLS = 1.0
+#: Rows of a scaled sheet whose grain is drawn at once (bounds the memory).
+GRAIN_BAND_ROWS = 256
 #: The Gaussian width, in cells, of the sea floor the water colour reads.
 SEA_FLOOR_SMOOTHING = 1.0
 
@@ -159,17 +161,34 @@ def extend_into_sea(colour, land, passes=4):
     than the grid, and the coast is drawn where the sampled ground crosses
     the datum. Without this, ground beside the coast would blend toward the
     placeholder colour of the sea cells next to it.
+
+    Colour planes are carried one at a time: each channel's sums are its
+    own, and a whole world's working planes held tens of megabytes each.
     """
+    colour = np.asarray(colour)
+    if colour.ndim == 3:
+        out = np.empty(colour.shape, dtype=np.float32)
+        for channel in range(colour.shape[2]):
+            out[..., channel] = extend_into_sea(colour[..., channel], land, passes)
+        return out
     out = np.array(colour, dtype=np.float32, copy=True)
     known = np.asarray(land, dtype=bool).copy()
     for _ in range(passes):
-        total, count = _neighbour_mean(out * known[..., None], known)
+        total, count = _neighbour_mean(out * known, known)
         grow = (~known) & (count > 0)
         if not grow.any():
             break
-        out[grow] = total[grow] / count[grow][:, None]
+        out[grow] = total[grow] / count[grow]
         known |= grow
     return out
+
+
+def _mix(rgb, colour, share):
+    """``rgb * (1 - share) + colour * share``, written into ``rgb``: the same
+    sums, without a world's worth of colour planes per step."""
+    rgb *= 1.0 - share
+    rgb += colour * share
+    return rgb
 
 
 def land_albedo(biome_id, canopy, elevation, land, *, snow=None,
@@ -188,7 +207,7 @@ def land_albedo(biome_id, canopy, elevation, land, *, snow=None,
               else np.clip(np.asarray(canopy, dtype=np.float32), 0.0, 1.0))
     # A closed canopy reads as the darkest green from orbit, whatever its biome.
     forest = (0.55 * canopy * land)[..., None]
-    rgb = rgb * (1.0 - forest) + FOREST * forest
+    _mix(rgb, FOREST, forest)
     # Deserts: rough ground is rock-strewn and darker, smooth ground is sand.
     desert_ids = [BIOME_INDEX[key] for key in ("hot_desert", "semi_arid", "cold_desert")]
     desert = np.isin(ids, desert_ids) & land
@@ -198,19 +217,19 @@ def land_albedo(biome_id, canopy, elevation, land, *, snow=None,
         rough = np.clip(np.abs(elevation - around) / 260.0
                         + np.clip(elevation - 600.0, 0.0, None) / 2400.0, 0.0, 1.0)
         mix = (0.75 * rough * desert)[..., None]
-        rgb = rgb * (1.0 - mix) + ROCKY_DESERT * mix
+        _mix(rgb, ROCKY_DESERT, mix)
     # Bare rock above the trees, where the canopy thins out.
     rock = (np.clip((elevation - 1800.0) / 3200.0, 0.0, 1.0)
             * (1.0 - canopy) * land * 0.7)[..., None]
-    rgb = rgb * (1.0 - rock) + ROCK * rock
+    _mix(rgb, ROCK, rock)
     cover = np.zeros(land.shape, np.float32) if snow is None else np.clip(
         np.asarray(snow, dtype=np.float32), 0.0, 1.0)
     cover = np.maximum(cover, ids == BIOME_INDEX["ice_cap"]) * land
-    rgb = rgb * (1.0 - cover[..., None]) + SNOW * cover[..., None]
+    _mix(rgb, SNOW, cover[..., None])
     if ice_thickness is not None:
         sheet = (np.clip(np.asarray(ice_thickness, dtype=np.float32) / 120.0, 0.0, 1.0)
                  * land)[..., None]
-        rgb = rgb * (1.0 - sheet) + ICE_SHEET * sheet
+        _mix(rgb, ICE_SHEET, sheet)
     return rgb
 
 
@@ -267,11 +286,14 @@ def _native_inputs(path, stamp):
         temperature = optional("temp_annual")
         warmth = (np.full(shape, 0.5, np.float32) if temperature is None
                   else np.clip((np.asarray(temperature, np.float32) - 12.0) / 14.0, 0.0, 1.0))
-    # Soften the steps between biomes over a cell, within the land only.
-    total, count = _neighbour_mean(albedo * land[..., None], land)
-    albedo = np.where(land[..., None],
-                      (albedo + ECOTONE_WEIGHT / 8.0 * total)
-                      / (1.0 + ECOTONE_WEIGHT / 8.0 * count)[..., None], albedo)
+    # Soften the steps between biomes over a cell, within the land only;
+    # a colour plane at a time, as extend_into_sea carries them.
+    for channel in range(albedo.shape[2]):
+        plane = albedo[..., channel]
+        total, count = _neighbour_mean(plane * land, land)
+        albedo[..., channel] = np.where(land, (plane + ECOTONE_WEIGHT / 8.0 * total)
+                                        / (1.0 + ECOTONE_WEIGHT / 8.0 * count), plane)
+        del total, count
     # The water's colour reads a gently smoothed sea floor: a cell's depth is
     # a step against its neighbour's, and drawn finer than the grid those
     # steps showed as blocks of colour. The coast itself stays the saved one.
@@ -329,18 +351,34 @@ def grain(sx, sy, pixels_per_cell, *, seed=0, columns=1):
 
 
 def scaled_inputs(world_dir, scale, *, seed=0):
-    """``native_inputs`` drawn ``scale`` times finer, as the scaled sheets are."""
+    """``native_inputs`` drawn ``scale`` times finer, as the scaled sheets are.
+
+    Kept in float32: the resampler draws float32 values, and every reader
+    of these fields takes them to its own precision, so widening them here
+    only held a 2x sheet's planes at twice the size (hundreds of megabytes).
+    """
     from .upsample import upsample_continuous
     native = native_inputs(world_dir)
     height, width = native["sea_ice"].shape
     sx = (np.arange(width * scale) + 0.5) / scale - 0.5
     sy = (np.arange(height * scale) + 0.5) / scale - 0.5
-    return {"albedo": np.stack([upsample_continuous(native["albedo"][..., c], scale)
-                                for c in range(3)], axis=-1),
-            "sea_ice": np.clip(upsample_continuous(native["sea_ice"], scale, bounded=True), 0, 1),
-            "warmth": np.clip(upsample_continuous(native["warmth"], scale, bounded=True), 0, 1),
-            "sea_floor": np.minimum(upsample_continuous(native["sea_floor"], scale), 0.0),
-            "grain": grain(sx[None, :], sy[:, None], scale, seed=seed, columns=width)}
+    albedo = np.empty((height * scale, width * scale, 3), dtype=np.float32)
+    for c in range(3):
+        albedo[..., c] = upsample_continuous(native["albedo"][..., c], scale, dtype=np.float32)
+
+    def bounded(name):
+        return np.clip(upsample_continuous(native[name], scale, bounded=True, dtype=np.float32), 0, 1)
+
+    # The grain a band of rows at a time: it is per pixel, and its lattice
+    # arithmetic held a dozen whole-sheet float64 planes.
+    texture = np.empty((height * scale, width * scale), dtype=np.float32)
+    for top in range(0, height * scale, GRAIN_BAND_ROWS):
+        rows = slice(top, top + GRAIN_BAND_ROWS)
+        texture[rows] = grain(sx[None, :], sy[rows, None], scale, seed=seed, columns=width)
+    return {"albedo": albedo, "sea_ice": bounded("sea_ice"), "warmth": bounded("warmth"),
+            "sea_floor": np.minimum(upsample_continuous(native["sea_floor"], scale,
+                                                        dtype=np.float32), 0.0),
+            "grain": texture}
 
 
 def sampled_inputs(native, continuous, *, colour=None, grain_field=None):
@@ -362,7 +400,10 @@ def sampled_inputs(native, continuous, *, colour=None, grain_field=None):
 def _ramp(values, stops):
     positions = [value for value, _colour in stops]
     colours = np.asarray([colour for _value, colour in stops], dtype=np.float32)
-    return np.stack([np.interp(values, positions, colours[:, c]) for c in range(3)], axis=-1)
+    out = np.empty(np.shape(values) + (3,), dtype=np.float64)
+    for c in range(3):
+        out[..., c] = np.interp(values, positions, colours[:, c])
+    return out
 
 
 def sea_colour(elevation, warmth):
@@ -373,7 +414,12 @@ def sea_colour(elevation, warmth):
     # Turquoise needs both warm water and a shallow, sunlit floor.
     shallow = (np.clip(1.0 + depth / SHALLOW_DEPTH_M, 0.0, 1.0)
                * np.asarray(warmth, dtype=np.float32))
-    return deep * (1.0 - shallow[..., None]) + warm * shallow[..., None]
+    # Mixed in place (the same sums): a 2x sheet's colour planes are about
+    # a hundred megabytes each.
+    deep *= 1.0 - shallow[..., None]
+    warm *= shallow[..., None]
+    deep += warm
+    return deep
 
 
 def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, names, *,
@@ -396,7 +442,7 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
         inputs = {"albedo": land_albedo(biome_id, canopy, elev, land, ice_thickness=ice_thickness),
                   "sea_ice": np.zeros(land.shape, np.float32),
                   "warmth": np.full(land.shape, 0.5, np.float32)}
-    rgb = np.asarray(inputs["albedo"], dtype=np.float64).copy()
+    rgb = np.array(inputs["albedo"], dtype=np.float64, copy=True)
     if inputs.get("grain") is not None:
         rgb *= (1.0 + np.asarray(inputs["grain"], dtype=np.float64) * land)[..., None]
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
@@ -404,10 +450,14 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
         from .biomes import BIOME_INDEX
         built = (np.asarray(biome_id) == BIOME_INDEX["built_ground"]) & land
         rgb[built] = BIOME_TONES[BIOME_INDEX["built_ground"]]
+    # The colour planes are mixed in place from here on, the same sums as
+    # whole-sheet expressions: each of those held a 2x sheet's planes again.
     sea = sea_colour(inputs.get("sea_floor", elev), inputs["warmth"])
     ice = np.asarray(inputs["sea_ice"], dtype=np.float64)[..., None]
-    sea = sea * (1.0 - ice) + SEA_ICE * ice
-    rgb = np.where(land[..., None], rgb, sea)
+    sea *= 1.0 - ice
+    sea += SEA_ICE * ice
+    np.copyto(rgb, sea, where=~land[..., None])
+    del sea
 
     # Soft light from the northwest with a broad fill, so slopes facing away
     # darken without going black: a photograph's shadows, not a hillshade's.
@@ -425,9 +475,9 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
     from .lake_display import select_lakes_for_display
     displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
         grid, hydro, names=names, profile=getattr(cfg, "lake_display_profile", "balanced"))
-    lake_light = (0.92 + 0.12 * key)[..., None]
-    rgb = np.where(displayed.lake[..., None], LAKE * lake_light, rgb)
-    rgb = np.where(displayed.salt_pan[..., None], SALT_PAN * (0.82 + 0.25 * key)[..., None], rgb)
+    lake, salt_pan = np.asarray(displayed.lake, bool), np.asarray(displayed.salt_pan, bool)
+    rgb[lake] = LAKE * (0.92 + 0.12 * key[lake])[:, None]
+    rgb[salt_pan] = SALT_PAN * (0.82 + 0.25 * key[salt_pan])[:, None]
 
     # Delta plains read as dark wet ground, softly edged.
     fan = getattr(hydro, "displayed_delta_fan", None)
@@ -439,11 +489,14 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
                            blocked=displayed.lake | displayed.salt_pan)
     fan = np.asarray(fan, dtype=np.float64)
     if fan.any():
-        soft = (np.clip(fan, 0.0, 1.0) * land * 0.45)[..., None]
-        rgb = rgb * (1.0 - soft) + WETLAND * soft
+        soft = np.clip(fan, 0.0, 1.0) * land * 0.45
+        wet = soft > 0
+        share = soft[wet][:, None]
+        rgb[wet] = rgb[wet] * (1.0 - share) + WETLAND * share
 
-    rgb = rgb * (1.0 - HAZE) + HAZE_COLOUR * HAZE
-    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    rgb *= 1.0 - HAZE
+    rgb += HAZE_COLOUR * HAZE
+    img = Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
     if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, color=RIVER, land=land, casing=False)
     if cfg.draw_graticule:

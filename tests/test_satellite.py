@@ -407,3 +407,100 @@ def test_a_download_carries_the_layers_being_looked_at(tmp_path):
     # Midnight on the prime meridian: the middle of the sheet is darker than
     # its edges by the date line.
     assert sum(out.getpixel((128, 80))) < sum(out.getpixel((3, 80))) - 100
+
+
+def test_lights_fall_only_on_settlements_and_only_in_the_dark(tmp_path):
+    from world import satellite_overlays as overlays
+    from world.sky_observatory import saved_sky, sun_direction
+    world = _lit_world(tmp_path)
+    width, height = 1024, 512
+    night = overlays.night_sheet(str(world), "spring", 0.0, width=width).astype(int)
+    cfg, setup = saved_sky(str(world))
+    sun = sun_direction(cfg, setup, clouds.season_day(str(world), "spring") or 0.0, 0.0)
+    lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    elevation = overlays.sun_elevation(lat[:, None], lon[None, :], sun)
+    # Warm light where the night is otherwise blue: only within a glow's
+    # reach of a settlement, and never where the sun is up.
+    warm = (night[..., 0] > night[..., 2] + 40) & (night[..., 3] > 60)
+    assert warm.any()
+    assert not (warm & (elevation > overlays.TWILIGHT_DAY_DEG)).any()
+    rows, cols = np.nonzero(warm & (elevation < overlays.TWILIGHT_NIGHT_DEG))
+    near = np.zeros(rows.shape, bool)
+    reach = overlays.LIGHT_RADIUS_MAX_PX * 2.5 * width / overlays.SHEET_WIDTH + 1
+    for light in overlays.town_lights(str(world)):
+        x = (light["lon"] + 180.0) / 360.0 * width
+        y = (90.0 - light["lat"]) / 180.0 * height
+        across = np.abs(cols + 0.5 - x)
+        near |= np.hypot(np.minimum(across, width - across), rows + 0.5 - y) <= reach
+    assert rows.size and near.all()
+    # Both towns on the dark side are lit at their own pixels; the one by
+    # the date line, in daylight, is not.
+    for lat_deg, lon_deg in ((0.0, 0.0), (30.0, 45.0)):
+        row = int((90.0 - lat_deg) / 180.0 * height)
+        col = int((lon_deg + 180.0) / 360.0 * width)
+        assert warm[row - 2:row + 3, col - 2:col + 3].any()
+    assert not warm[:, :8].any() and not warm[:, -8:].any()
+
+
+# ---------------------------------------------------------------------------
+# Memory: the Satellite look's drawings keep to their working planes
+# ---------------------------------------------------------------------------
+
+def _peak_mb(call):
+    import tracemalloc
+    tracemalloc.start()
+    try:
+        call()
+        return tracemalloc.get_traced_memory()[1] / 1e6
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.fixture
+def year_world(tmp_path):
+    """A 720 x 360 world with a saved year, its readers' imports warmed on a
+    small one so the peaks measured are the drawings' own arrays."""
+    from test_weather_year import build_world
+    from world import weather_events
+    warm = tmp_path / "warm"
+    warm.mkdir()
+    build_world(str(warm))
+    weather_events.weather_events(str(warm))
+    satellite.scaled_inputs(str(warm), 2)
+    world = tmp_path / "world"
+    world.mkdir()
+    return str(build_world(str(world), height=360, width=720))
+
+
+def test_reading_the_storm_year_holds_no_native_grid(year_world):
+    from world import weather_year
+    from world.weather_events import weather_events
+    # Was ~40 MB here: a native-resolution grid and its smoothing planes for
+    # a layer the storms never read, and every genesis window's potential map.
+    assert _peak_mb(lambda: weather_events(year_world)) < 22
+    year = weather_year.load_year(year_world)
+    assert callable(year.land_pull_source)
+    assert year.itcz_land_pull.shape == year.shape
+    assert not callable(year.land_pull_source)
+
+
+def test_satellite_inputs_are_carried_a_plane_at_a_time(year_world):
+    # Was ~39 MB (native) and ~59 MB (2x, in float64) on this world.
+    assert _peak_mb(lambda: satellite.native_inputs(year_world)) < 31
+    scaled = {}
+    assert _peak_mb(lambda: scaled.update(satellite.scaled_inputs(year_world, 2))) < 45
+    assert {key: value.dtype for key, value in scaled.items()} == {
+        key: np.dtype(np.float32) for key in ("albedo", "sea_ice", "warmth", "sea_floor", "grain")}
+    from world.upsample import upsample_continuous
+    native = satellite.native_inputs(year_world)
+    assert np.array_equal(scaled["albedo"][..., 1],
+                          upsample_continuous(native["albedo"][..., 1], 2).astype(np.float32))
+
+
+def test_a_cloud_sheet_is_drawn_in_bands(tmp_path):
+    world = _seasonal_world(tmp_path)
+    clouds.cloud_sheet(str(world), "spring", 0, width=64)
+    # A 1024-wide sheet's whole float64 plane is 4 MB; drawn whole, the
+    # sheet held dozens of them.
+    assert _peak_mb(lambda: clouds.cloud_sheet(str(world), "spring", 0, width=1024)) < 40

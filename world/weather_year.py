@@ -201,7 +201,10 @@ class YearData:
     orbit: Dict[str, float]
     bounds: Dict[str, Tuple[float, float]]
     speed_reference: Dict[str, float]
-    itcz_land_pull: Optional[np.ndarray] = None
+    #: The smoothed land share the ITCZ layer leans on, or a callable that
+    #: draws it: smoothing it takes a native-resolution grid (most of a
+    #: year's reading memory), and only that one layer reads it.
+    land_pull_source: Any = field(default=None, repr=False)
     itcz_shift_deg: float = 10.0
     itcz_land_boost: float = 0.4
     obliquity_deg: float = 23.4
@@ -219,6 +222,12 @@ class YearData:
     @property
     def shape(self) -> Tuple[int, int]:
         return self.land.shape
+
+    @property
+    def itcz_land_pull(self) -> Optional[np.ndarray]:
+        if callable(self.land_pull_source):
+            self.land_pull_source = self.land_pull_source()
+        return self.land_pull_source
 
 
 def _load_config(world_dir: str):
@@ -297,6 +306,9 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     world_dir = os.path.dirname(path)
     _assert_stamp(world_dir, source_stamp)
     cfg = _load_config(world_dir)
+    # Read before the frames: the ratio sits in the whole world summary,
+    # whose parse would otherwise be held alongside them.
+    spring_to_neap = _spring_to_neap(world_dir)
     season_names = list(getattr(cfg, "seasons", ()) or
                         ("midwinter", "spring", "midsummer", "autumn"))
 
@@ -376,14 +388,16 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
         # How much bigger the spring tides are than the neaps here (the tide
         # model's own ratio; the saved coastal range is the spring range).
-        "spring_to_neap": _spring_to_neap(world_dir),
+        "spring_to_neap": spring_to_neap,
     }
     bounds, reference = _layer_bounds(frames, coastal_tide)
     bounds['ice_albedo'] = (0., max(1., diagnostic_inputs['ice_albedo_cooling_c']))
-    from .sphere import Grid
     from .orbit import fixed_orbital_state
-    native_grid = Grid(land_full.shape[1], land_full.shape[0], cfg.radius_km)
-    land_pull = context(native_grid.smooth(land_full.astype(float), passes=10, weight=.6))
+
+    def land_pull():
+        from .sphere import Grid
+        native_grid = Grid(land_full.shape[1], land_full.shape[0], cfg.radius_km)
+        return context(native_grid.smooth(land_full.astype(float), passes=10, weight=.6))
     if current_u is not None:
         current_speed = np.hypot(current_u, current_v)
         sea_speed = current_speed[~land]
@@ -408,7 +422,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         orbit=orbit,
         bounds=bounds,
         speed_reference=reference,
-        itcz_land_pull=land_pull,
+        land_pull_source=land_pull,
         itcz_shift_deg=cfg.itcz_shift_deg,
         itcz_land_boost=cfg.itcz_land_boost,
         obliquity_deg=fixed_orbital_state(cfg, climate_orbit).obliquity_deg,

@@ -242,26 +242,47 @@ def category_for(wind: float) -> str:
 # Names
 # ---------------------------------------------------------------------------
 
+def _storm_families(world_dir: str, specs) -> List[str]:
+    """The tongues the world names in, never one its brief forbade: every
+    family in the catalogue used to name its storms. Read with the world's
+    tongues installed."""
+    from .lexicon import _names, spoken_families
+    from .names import family_order
+    known = set(family_order())
+    return ([key for key in spoken_families(_names(world_dir)) if key in known]
+            or list(specs) or list(family_order()))
+
+
+def storm_families(world_dir: str) -> Optional[List[str]]:
+    """The tongue families this world's storms are named in, or None when
+    they cannot be read (the namer then reads them itself)."""
+    try:
+        from .names import installed_tongues
+        from .tongues import specs_from_world_dir
+        specs = specs_from_world_dir(world_dir)
+        with installed_tongues(specs):
+            return _storm_families(world_dir, specs)
+    except Exception:  # noqa: BLE001 - names are flavour, never a failure
+        return None
+
+
 class StormNamer:
     """Storm names in the world's own tongues, falling back to plain counts."""
 
-    def __init__(self, world_dir: str, seed: int):
+    def __init__(self, world_dir: str, seed: int, families: Optional[List[str]] = None):
+        """``families`` are this world's ``storm_families``, when the caller
+        read them first (reading them parses the whole world summary)."""
         self.seed = int(seed)
         self.rng = np.random.default_rng(self.seed * 7919 + 13)
         self._languages: List[Any] = []
         self._token = None
         self._seen: set = set()
         try:
-            from .names import Language, family_order, install_tongues
+            from .names import Language, install_tongues
             from .tongues import specs_from_world_dir
             specs = specs_from_world_dir(world_dir)
             self._token = install_tongues(specs)
-            # The tongues the world names in, never one its brief forbade:
-            # every family in the catalogue used to name its storms.
-            from .lexicon import _names, spoken_families
-            known = set(family_order())
-            keys = ([key for key in spoken_families(_names(world_dir)) if key in known]
-                    or list(specs) or list(family_order()))
+            keys = families if families is not None else _storm_families(world_dir, specs)
             self._languages = [Language(key, self.seed + index * 101)
                                for index, key in enumerate(keys[:6])]
         except Exception:  # noqa: BLE001 - names are flavour, never a failure
@@ -423,8 +444,20 @@ def _trace_frontal(year: YearData, clock: DayClock, rng: np.random.Generator,
     return {"track": track, "landfalls": landfalls, "peak_wind": round(peak, 1)}
 
 
+def _genesis_potential(year: YearData, kind: str, phase: float, sea_offset: float
+                       ) -> np.ndarray:
+    potential = cyclone_potential if kind == "cyclone" else frontal_potential
+    return potential(year, phase, sea_offset)
+
+
 def _genesis_windows(year: YearData, clock: DayClock, sea_offset: float,
                      weights: np.ndarray) -> List[Dict[str, Any]]:
+    """The year's genesis windows and their shares of storm potential.
+
+    The potential maps themselves are not kept: a whole year of them is
+    tens of megabytes, and a birth redraws only its own window's map
+    (``_genesis_potential``), the same numbers.
+    """
     windows = []
     total_weight = float(weights.sum())
     for index in range(GENESIS_WINDOWS):
@@ -435,8 +468,6 @@ def _genesis_windows(year: YearData, clock: DayClock, sea_offset: float,
             "phase": phase,
             "day_start": clock.day_for_phase(phase),
             "day_end": clock.day_for_phase((index + 1) / GENESIS_WINDOWS),
-            "cyclone": cyclone,
-            "frontal": frontal,
             "cyclone_share": float((cyclone * weights).sum() / total_weight),
             "frontal_share": float((frontal * weights).sum() / total_weight),
         })
@@ -480,6 +511,9 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     frequency_value = normalise_option("frequency", frequency)
     intensity_value = normalise_option("intensity", intensity)
     variability_value = normalise_option("variability", variability)
+    # The storms' tongues are read before the year: reading them parses the
+    # whole world summary, and the year's frames need not be held meanwhile.
+    families = storm_families(world_dir)
     try:
         year = load_year(world_dir, revision=revision)
     except LookupError as exc:
@@ -514,18 +548,22 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
             return []
         picks = rng.choice(len(windows), size=total, p=shares / shares.sum())
         out = []
+        drawn = None
         for index in sorted(int(p) for p in picks):
             window = windows[index]
+            # The picks are sorted, so each window's map is drawn once.
+            if drawn is None or drawn[0] != index:
+                drawn = (index, _genesis_potential(year, kind, window["phase"], sea_offset))
             # Squared, so births favour the well-fuelled heart of the band
             # over its edges.
-            cell = _sample_cell(rng, window[kind] ** 2, weights)
+            cell = _sample_cell(rng, drawn[1] ** 2, weights)
             if cell is None:
                 continue
             day = (window["day_start"] + rng.uniform(0.0, _window_days(window, year_days))) % year_days
             out.append((float(day), cell))
         return sorted(out, key=lambda item: item[0])
 
-    namer = StormNamer(world_dir, seed_value)
+    namer = StormNamer(world_dir, seed_value, families)
     events: List[Dict[str, Any]] = []
     try:
         for day, (row, col) in births("cyclone", cyclone_count):
