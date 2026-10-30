@@ -1013,7 +1013,7 @@ def _cyclones_cached(world_dir: str, stamp: tuple,
     del stamp, sheet
     from .config import rotation_sign
     from .weather_events import (
-        DayClock, _area_weights, _expected_counts, _genesis_windows,
+        DayClock, _area_weights, _expected_counts, _genesis_potential, _genesis_windows,
         _latlon_of, _trace_cyclone, _window_days, normalise_option)
     from .weather_sheet import resolve_weather_options
     from .weather_year import load_year
@@ -1042,7 +1042,9 @@ def _cyclones_cached(world_dir: str, stamp: tuple,
     if expected <= 0 or shares.sum() <= 0:
         return {"passages": passages, "severe": severe,
                 "years": CYCLONE_YEARS}
-    births = [np.cumsum((w["cyclone"].astype(float) ** 2 * weights).ravel())
+    # The windows keep only their shares; each window's map is redrawn.
+    births = [np.cumsum((_genesis_potential(year, "cyclone", w["phase"], 0.0).astype(float) ** 2
+                         * weights).ravel())
               for w in windows]
     geo = _Geo(count_shape[0], count_shape[1], _radius_km(world_dir))
     disc = _disc_offsets(geo, CYCLONE_RADIUS_KM)
