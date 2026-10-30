@@ -607,49 +607,12 @@ def cloud_sheet(world_dir, season, frame=0, width=SHEET_WIDTH):
         points, lat, lon = _sphere(width, height, rows)
         # Cover is a smooth climatology; the edges of real cloud fields are
         # ragged, so it is read through a gentle noise warp (EDGE_WARP_PX).
-        shifted = [points[0] + 0.31, points[1] - 0.17, points[2] + 0.53]
-        amount = _displaced(sky, _fbm(points, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH,
-                            _fbm(shifted, table, 4.0, 3) * EDGE_WARP_PX * width / SHEET_WIDTH, top)
-        u, v = wind_u(rows), wind_v(rows)
-        # The wind as a direction on the sphere, for streaks and drift.
-        east = (-np.sin(lon), np.cos(lon), np.zeros_like(lon))
-        north = (-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat))
-        wind = [u * east[i] + v * north[i] for i in range(3)]
-        # Streaks lengthen with the wind and vanish in a calm, so they turn
-        # smoothly where the winds reverse rather than flipping at a latitude.
-        speed = np.maximum(np.sqrt(sum(w * w for w in wind)), STREAK_WIND_MS)
-
-        def texture_at(shift_hours):
-            # Carried downwind, then streaked along the wind.
-            travel = shift_hours * 3600.0 / radius_m
-            moved = [points[i] - wind[i] * travel for i in range(3)]
-            streak = _fbm(moved, table, 3.0, 2)
-            warped = [moved[i] + wind[i] / speed * streak * 0.08 for i in range(3)]
-            return _fbm(warped, table, TEXTURE_FREQUENCY, TEXTURE_OCTAVES)
-
-        if hours:
-            # Two texture phases a loop apart, faded so the loop is seamless.
-            weight = hours / period
-            noise = texture_at(hours) * (1.0 - weight) + texture_at(hours - period) * weight
-        else:
-            noise = texture_at(0.0)
-        texture = np.clip(0.5 + noise * 1.35, 0.0, 1.0)
-        # Cover decides how much of the sky the texture fills; a cell is never
-        # a flat sheet, so even an overcast season keeps breaks in it.
-        soft = 0.11
-        density = np.clip((texture - (1.0 - 0.92 * amount) + soft) / (2.0 * soft), 0.0, 1.0)
-        density = density * density * (3.0 - 2.0 * density)
-        # Thickness: warm, wet air builds deep bright cloud; cold air thin cloud.
-        warm = np.clip((temperature(rows) + 35.0) / 45.0, 0.35, 1.0)
-        density = density * (0.45 + 0.55 * amount) * warm
-        if storms:
-            swirl = swirl_density(storms, lat, lon, spin, float(cfg.radius_km))
-            # The swirl is cloud too: the same texture runs through its bands.
-            density = np.maximum(density, np.clip(swirl * (0.35 + 0.9 * texture), 0.0, 1.0))
-        # Inside a cloud field the tops are lumpy: thinner and greyer where the
-        # texture dips, so an overcast region still reads as cloud, not paint.
-        alpha[rows] = np.clip(density, 0.0, 1.0) ** 0.85 * (0.72 + 0.24 * texture)
-        brightness[rows] = 0.78 + 0.1 * density + 0.12 * texture
+        dx, dy = edge_warp(points, table)
+        amount = _displaced(sky, dx * width / SHEET_WIDTH, dy * width / SHEET_WIDTH, top)
+        alpha[rows], brightness[rows] = cloud_density(
+            points, lat, lon, amount, wind_u(rows), wind_v(rows), temperature(rows), table,
+            hours=hours, period=period, radius_m=radius_m, storms=storms, spin=spin,
+            radius_km=float(cfg.radius_km))
     del sky
     # Shadows fall away from the northwest light: south and east.
     shadow = np.roll(np.roll(alpha, SHADOW_OFFSET_PX, axis=1), SHADOW_OFFSET_PX, axis=0)
@@ -657,16 +620,86 @@ def cloud_sheet(world_dir, season, frame=0, width=SHEET_WIDTH):
     shadow_rows = _blur_rows(shadow, SHADOW_BLUR)
     del shadow
     out = np.empty((height, width, 4), dtype=np.uint8)
-    white = np.array((250.0, 251.0, 253.0), np.float32)
-    dark = np.array((10.0, 14.0, 22.0), np.float32)
     for top in range(0, height, TEXTURE_BAND_ROWS):
         rows = slice(top, top + TEXTURE_BAND_ROWS)
-        a, s = alpha[rows], shadow_rows(rows) * SHADOW_STRENGTH
-        out_alpha = a + s * (1.0 - a)
-        rgb = ((brightness[rows][..., None] * white * a[..., None]
-                + dark * (s * (1.0 - a))[..., None]) / np.maximum(out_alpha, 1e-6)[..., None])
-        out[rows] = np.dstack((np.clip(rgb, 0, 255), np.clip(out_alpha * 255.0, 0, 255)))
+        out[rows] = cloud_pixels(alpha[rows], brightness[rows], shadow_rows(rows))
     return out
+
+
+def edge_warp(points, table):
+    """The noise warp (pixels of the World sheet across and down) the cloud
+    cover is read through at points on the sphere."""
+    shifted = [points[0] + 0.31, points[1] - 0.17, points[2] + 0.53]
+    return (_fbm(points, table, 4.0, 3) * EDGE_WARP_PX,
+            _fbm(shifted, table, 4.0, 3) * EDGE_WARP_PX)
+
+
+def cloud_density(points, lat, lon, amount, u, v, temperature, table, *, hours, period,
+                  radius_m, storms, spin, radius_km, detail=None):
+    """Cloud at points on the sphere: its opacity and brightness (0-1).
+
+    ``amount`` is the cover read there, ``u``, ``v`` and ``temperature`` the
+    season's wind and warmth; ``lat``, ``lon`` in radians. The texture rides
+    the wind for ``hours`` of a loop of ``period`` hours. ``detail``
+    (frequency, weight) blends in the same texture at a finer scale, for a
+    map much finer than the World sheet, where the World's texture is one
+    smooth blob.
+    """
+    # The wind as a direction on the sphere, for streaks and drift.
+    east = (-np.sin(lon), np.cos(lon), np.zeros_like(lon))
+    north = (-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat))
+    wind = [u * east[i] + v * north[i] for i in range(3)]
+    # Streaks lengthen with the wind and vanish in a calm, so they turn
+    # smoothly where the winds reverse rather than flipping at a latitude.
+    speed = np.maximum(np.sqrt(sum(w * w for w in wind)), STREAK_WIND_MS)
+
+    def texture_at(shift_hours):
+        # Carried downwind, then streaked along the wind.
+        travel = shift_hours * 3600.0 / radius_m
+        moved = [points[i] - wind[i] * travel for i in range(3)]
+        streak = _fbm(moved, table, 3.0, 2)
+        warped = [moved[i] + wind[i] / speed * streak * 0.08 for i in range(3)]
+        texture = _fbm(warped, table, TEXTURE_FREQUENCY, TEXTURE_OCTAVES)
+        if detail is None:
+            return texture
+        frequency, weight = detail
+        return texture * (1.0 - weight) + _fbm(warped, table, frequency, TEXTURE_OCTAVES) * weight
+
+    if hours:
+        # Two texture phases a loop apart, faded so the loop is seamless.
+        weight = hours / period
+        noise = texture_at(hours) * (1.0 - weight) + texture_at(hours - period) * weight
+    else:
+        noise = texture_at(0.0)
+    texture = np.clip(0.5 + noise * 1.35, 0.0, 1.0)
+    # Cover decides how much of the sky the texture fills; a cell is never
+    # a flat sheet, so even an overcast season keeps breaks in it.
+    soft = 0.11
+    density = np.clip((texture - (1.0 - 0.92 * amount) + soft) / (2.0 * soft), 0.0, 1.0)
+    density = density * density * (3.0 - 2.0 * density)
+    # Thickness: warm, wet air builds deep bright cloud; cold air thin cloud.
+    warm = np.clip((temperature + 35.0) / 45.0, 0.35, 1.0)
+    density = density * (0.45 + 0.55 * amount) * warm
+    if storms:
+        swirl = swirl_density(storms, lat, lon, spin, radius_km)
+        # The swirl is cloud too: the same texture runs through its bands.
+        density = np.maximum(density, np.clip(swirl * (0.35 + 0.9 * texture), 0.0, 1.0))
+    # Inside a cloud field the tops are lumpy: thinner and greyer where the
+    # texture dips, so an overcast region still reads as cloud, not paint.
+    alpha = np.clip(density, 0.0, 1.0) ** 0.85 * (0.72 + 0.24 * texture)
+    brightness = 0.78 + 0.1 * density + 0.12 * texture
+    return alpha, brightness
+
+
+def cloud_pixels(alpha, brightness, shadow):
+    """RGBA uint8 of cloud (opacity, brightness) over its own ``shadow``."""
+    white = np.array((250.0, 251.0, 253.0), np.float32)
+    dark = np.array((10.0, 14.0, 22.0), np.float32)
+    s = shadow * SHADOW_STRENGTH
+    out_alpha = alpha + s * (1.0 - alpha)
+    rgb = ((brightness[..., None] * white * alpha[..., None]
+            + dark * (s * (1.0 - alpha))[..., None]) / np.maximum(out_alpha, 1e-6)[..., None])
+    return np.dstack((np.clip(rgb, 0, 255), np.clip(out_alpha * 255.0, 0, 255))).astype(np.uint8)
 
 
 # ---------------------------------------------------------------------------

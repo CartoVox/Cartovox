@@ -255,26 +255,34 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     lit_all = light_field(town_lights(world_dir), _roads(world_dir), width, height)
     lat_all = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
     lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
-    night, dusk_rgb, light_rgb = (np.array(c, np.float32) for c in (NIGHT_RGB, DUSK_RGB, LIGHT_RGB))
-    on_low, on_high = LIGHTS_ON
     out = np.empty((height, width, 4), dtype=np.uint8)
     for top in range(0, height, NIGHT_BAND_ROWS):
         rows = slice(top, top + NIGHT_BAND_ROWS)
         elevation = sun_elevation(lat_all[rows][:, None], lon[None, :], sun)
-        dark = darkness(elevation).astype(np.float32)
-        band = (dusk(elevation) * (1.0 - dark)).astype(np.float32)
-        shown = np.clip((dark - on_low) / (on_high - on_low), 0.0, 1.0)
-        lit = lit_all[rows] * (shown * shown * (3.0 - 2.0 * shown))
-        shade = NIGHT_OPACITY * dark
-        warm = DUSK_OPACITY * band
-        base = shade + warm * (1.0 - shade)
-        # Lights over the darkened ground, both over the sheet.
-        alpha = lit + base * (1.0 - lit)
-        under = night * shade[..., None] + dusk_rgb * (warm * (1.0 - shade))[..., None]
-        rgb = ((light_rgb * lit[..., None] + under * (1.0 - lit)[..., None])
-               / np.maximum(alpha, 1e-6)[..., None])
-        out[rows, :, :3] = np.clip(rgb, 0, 255)
-        out[rows, :, 3] = np.clip(alpha * 255.0, 0, 255)
+        night_pixels(elevation, lit_all[rows], out[rows])
+    return out
+
+
+def night_pixels(elevation, lights, out):
+    """The night over ground where the sun stands ``elevation`` degrees,
+    with the ``lights`` (0-1) there coming on as it darkens, written into
+    ``out`` (RGBA uint8, the same shape)."""
+    night, dusk_rgb, light_rgb = (np.array(c, np.float32) for c in (NIGHT_RGB, DUSK_RGB, LIGHT_RGB))
+    on_low, on_high = LIGHTS_ON
+    dark = darkness(elevation).astype(np.float32)
+    band = (dusk(elevation) * (1.0 - dark)).astype(np.float32)
+    shown = np.clip((dark - on_low) / (on_high - on_low), 0.0, 1.0)
+    lit = lights * (shown * shown * (3.0 - 2.0 * shown))
+    shade = NIGHT_OPACITY * dark
+    warm = DUSK_OPACITY * band
+    base = shade + warm * (1.0 - shade)
+    # Lights over the darkened ground, both over the sheet.
+    alpha = lit + base * (1.0 - lit)
+    under = night * shade[..., None] + dusk_rgb * (warm * (1.0 - shade))[..., None]
+    rgb = ((light_rgb * lit[..., None] + under * (1.0 - lit)[..., None])
+           / np.maximum(alpha, 1e-6)[..., None])
+    out[..., :3] = np.clip(rgb, 0, 255)
+    out[..., 3] = np.clip(alpha * 255.0, 0, 255)
     return out
 
 

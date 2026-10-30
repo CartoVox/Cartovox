@@ -258,6 +258,7 @@
           showFrame();
           ensureVectors();
           startAnimation();
+          broadcast();
           loadEvents();
         } catch (error) {
           if (currentWorld(version, worldId)) {
@@ -449,29 +450,70 @@
         return [((lon + 180) / 360) * canvas.width, ((90 - lat) / 180) * canvas.height];
       }
 
-      function drawStorms() {
-        const canvas = node('weather-year-storms');
-        const ctx = canvas?.getContext?.('2d');
-        if (!ctx) return;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (!stormsShown() || !year.events) return;
+      /* The storms of the step shown: each one's path so far, where it is
+         now and the landfalls it has made, in latitude and longitude. The
+         panel draws them on its world; a continent or region map draws
+         them through its own frame (continent-weather.js). */
+      function stormMarks() {
+        if (!stormsShown() || !year.events) return [];
         const window = stepWindow(year.step);
-        if (!window) return;
+        if (!window) return [];
+        const marks = [];
         currentEvents().forEach(event => {
           const elapsed = elapsedInWindow(event, window.start, window.end, window.yearDays);
           if (elapsed === null) return;
           const track = event.track || [];
           const shown = Math.max(1, Math.min(track.length, Math.floor(elapsed) + 1));
-          const colour = stormColour(event);
-          const cyclone = event.kind === 'cyclone';
+          const head = track[shown - 1];
+          marks.push({
+            kind: event.kind, colour: stormColour(event), name: event.name || '',
+            path: track.slice(0, shown).map(point => ({ lat: point.lat, lon: point.lon })),
+            head: head ? { lat: head.lat, lon: head.lon, wind: head.wind } : null,
+            landfalls: (event.landfalls || []).filter(landfall => {
+              const at = ((landfall.day - event.start_day) % window.yearDays + window.yearDays) % window.yearDays;
+              return at <= elapsed;
+            }).map(landfall => ({ lat: landfall.lat, lon: landfall.lon })),
+          });
+        });
+        return marks;
+      }
+
+      /* The year as it stands, for the other maps of this world: a
+         continent or region map plays the same step over its own frame
+         (continent-weather.js listens for "cartovox:weather-year"). */
+      function snapshot(marks = stormMarks()) {
+        return {
+          open: isOpen() && Boolean(year.index), worldId: year.worldId,
+          layer: year.layer, step: displayStep(), steps: year.steps, ice: iceEnabled(),
+          revision: year.index?.source_revision || null,
+          date: year.index?.dates?.[year.step] || null,
+          storms: marks,
+        };
+      }
+
+      function broadcast(marks) {
+        const Event = win?.CustomEvent;
+        if (!Event || typeof doc.dispatchEvent !== 'function') return;
+        doc.dispatchEvent(new Event('cartovox:weather-year', { detail: snapshot(marks) }));
+      }
+
+      function drawStorms() {
+        const canvas = node('weather-year-storms');
+        const ctx = canvas?.getContext?.('2d');
+        const marks = stormMarks();
+        broadcast(marks);
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        marks.forEach(mark => {
+          const colour = mark.colour;
+          const cyclone = mark.kind === 'cyclone';
           // The path so far, broken at the seam.
           ctx.lineWidth = cyclone ? 1.6 : 1.1;
           ctx.strokeStyle = colour;
           ctx.globalAlpha = cyclone ? 0.9 : 0.6;
           ctx.beginPath();
           let previous = null;
-          for (let index = 0; index < shown; index += 1) {
-            const point = track[index];
+          for (const point of mark.path) {
             const [x, y] = toCanvas(canvas, point.lat, point.lon);
             if (!previous || Math.abs(point.lon - previous.lon) > 180) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
@@ -479,7 +521,7 @@
           }
           ctx.stroke();
           // Where it is now, sized by its wind.
-          const head = track[shown - 1];
+          const head = mark.head;
           if (!head) return;
           const [hx, hy] = toCanvas(canvas, head.lat, head.lon);
           const radius = cyclone ? 3 + Math.max(0, head.wind - 15) / 6 : 2.5;
@@ -496,9 +538,7 @@
             ctx.stroke();
           }
           // Landfalls already made, as rings on the coast.
-          (event.landfalls || []).forEach(landfall => {
-            const at = ((landfall.day - event.start_day) % window.yearDays + window.yearDays) % window.yearDays;
-            if (at > elapsed) return;
+          mark.landfalls.forEach(landfall => {
             const [lx, ly] = toCanvas(canvas, landfall.lat, landfall.lon);
             ctx.strokeStyle = colour;
             ctx.lineWidth = 1.5;
@@ -976,11 +1016,13 @@
         renderLegend();
         preloadFrames();
         showFrame();
+        broadcast();
       }
 
       function changeIce() {
         preloadFrames();
         showFrame();
+        broadcast();
       }
 
       function changeOverlays() {
@@ -1041,6 +1083,7 @@
         setEnlarged(false);
         panel?.classList.add('hidden');
         toggle?.setAttribute('aria-pressed', 'false');
+        broadcast();
       }
 
       function init() {
@@ -1147,6 +1190,7 @@
         isPlaying: () => year.playing,
         isInitialized: () => initialized,
         hasYear: () => Boolean(year.index),
+        snapshot: () => snapshot(),
       });
       return controller;
     }

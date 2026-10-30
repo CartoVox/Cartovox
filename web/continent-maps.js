@@ -42,6 +42,11 @@
    opens it (openHome), "Planet" in the scope switch shows the host planet,
    and a chip on the planet's map goes back to the region.
 
+   The living world rides over the map (continent-weather.js): the Weather
+   panel's year played on the map's frame with its storms, the Satellite
+   look's clouds and night side, and the weather year's day in a reading and
+   on a place's card.
+
    Loads with the World workspace, not at Library start. */
 (function attachAtlasContinentMaps(root, factory) {
   'use strict';
@@ -264,6 +269,8 @@
     let exporter = null;
     // Sculpting on the continent (continent-sculpt.js), made with the stage.
     let sculptor = null;
+    // The weather year, clouds and night over the map (continent-weather.js).
+    let livingLayer = null;
 
     function announce(text) {
       const status = el('continents-status');
@@ -465,6 +472,16 @@
       canvas = stage.querySelector('canvas');
       wireStage();
       return stage;
+    }
+
+    /* The living world over the open map: the Weather panel's year, the
+       Satellite look's clouds and night, the weather at a point. */
+    function living() {
+      if (!livingLayer && win.AtlasContinentWeather) {
+        livingLayer = win.AtlasContinentWeather.create({ document: doc, window: win,
+          redraw: () => draw(), current: () => open });
+      }
+      return livingLayer;
     }
 
     /* What continent-sculpt.js reads of the viewer and asks of it. */
@@ -669,6 +686,7 @@
         // in the layer browser meanwhile selects one behind the continent.
         worldLayer: appState().activeLayer || null,
       };
+      living()?.reset();
       stage.hidden = false;
       stage.dataset.subject = open.region ? 'region' : 'continent';
       if (homeChip) homeChip.hidden = true;
@@ -747,6 +765,7 @@
       flight = 0;
       layer().reset(null);
       sculptor?.reset();
+      livingLayer?.reset();
       const wasHome = open.home;
       open = null;
       distanceScale()?.useMeasurer(null);
@@ -863,11 +882,18 @@
       const base = subjectRoute(open, 'tile')
         + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}`;
       if (kind === 'geography') return `${base}&kind=geography`;
-      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}`;
+      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
+    }
+
+    /* The World map's look as its tiles are drawn in: a new look (the
+       Satellite look's ground) is a new picture. */
+    function appearanceQuery() {
+      const revision = appState().mapPresentation?.appearance_revision;
+      return revision ? `&appearance=${encodeURIComponent(revision)}` : '';
     }
 
     function image(tile) {
-      const key = `${open.view}|${open.season || ''}|${choicesQuery()}|${tile.level}|${tile.x}|${tile.y}`;
+      const key = `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
       let entry = open.images.get(key);
       if (!entry) {
         const picture = new win.Image();
@@ -1003,6 +1029,9 @@
           ctx.drawImage(entry.picture, sx, sy, extent + 0.5, extent + 0.5);
         }
       }
+      // The weather year's frame (continent-weather.js), under the coast.
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      if (living()?.paintUnder(ctx, width, height)) waiting += 1;
       // The coast, as vectors traced at this level.
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
@@ -1021,6 +1050,8 @@
       const toScreen = (x, y) => [(x - camera.cx) * camera.scale + width / 2,
         (y - camera.cy) * camera.scale + height / 2];
       paintLines(ctx, toScreen);
+      // Clouds, night and storms over the ground, under the names.
+      if (living()?.paintOver(ctx, width, height, toScreen)) waiting += 1;
       sculptor?.paint(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
       if (open.region) paintPlaces(ctx, toScreen, width, height);
@@ -1371,6 +1402,7 @@
         <h4 class="continent-reading-head">${escapeHtml(t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
         ${table(worldRows)}`;
       host.dataset.continentCell = `${cell.row},${cell.col}`;
+      living()?.annotateReading(host, cell);
       if (inspector.classList.contains('hidden')) {
         inspector.classList.remove('hidden');
         inspectorOpened = true;
@@ -1406,6 +1438,7 @@
         region: open.region ? `${open.region}:${open.level || 'standard'}` : null });
       card.dataset.feature = id;
       card.dataset.kind = body.type === 'place' ? `place:${body.place?.class || ''}` : body.kind;
+      living()?.annotateCard(card, body);
       card.hidden = false;
       placePanels();
     }
@@ -2024,6 +2057,7 @@
       focused: () => open?.focus?.id || null,
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload,
       sculpt: () => sculpt(),
+      living: () => livingLayer?.state() || null,
       legendView, refreshChoices,
     });
   }

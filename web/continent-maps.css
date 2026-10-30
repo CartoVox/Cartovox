@@ -112,6 +112,16 @@
   font: 400 var(--text-xs)/1.4 var(--sans);
 }
 #app .continent-note:empty { display: none; }
+/* The weather year's date, or the night's hour, while they are drawn over
+   the map (continent-weather.js): in the corner above the zoom controls. */
+#app .continent-living {
+  position: absolute; right: var(--space-2); bottom: calc(var(--space-4) * 2);
+  max-width: min(28rem, calc(100% - var(--space-4) * 2));
+  margin: 0; padding: 2px var(--space-2);
+  background: var(--dock-surface); color: var(--dock-ink);
+  font: 400 var(--text-xs)/1.4 var(--sans);
+}
+#app .continent-living:empty, #app .continent-living[hidden] { display: none; }
 
 /* Find, in the bar: the matches drop under it (continent-maps.js places
    them below the search box). */

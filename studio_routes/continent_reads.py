@@ -13,6 +13,9 @@
 * ``GET …/continent-overlays?number=N``: the world's rivers near the
   continent, in latitude and longitude, and the continent's own realm,
   state and county borders, roads, railways and sea lanes (``settled``).
+* ``GET …/continent-weather?number=N&kind=K``: the weather year's radar,
+  the Satellite look's clouds and night side over the continent's frame,
+  and the weather at a point (``weather_read``).
 
 A continent that has not been generated answers 409, as does a world made
 before continent maps (with ``needs_update``).
@@ -137,6 +140,53 @@ def get_continent_overlays(world_dir: str, query: Query) -> RouteResponse:
     """The world's rivers near the continent, and its own borders and routes."""
     from world.continent_views import overlays
     return JsonResponse(overlays(world_dir, _number(query)))
+
+
+def weather_read(world_dir: str, fm, query: Query) -> RouteResponse:
+    """The living world over a continent's or region's frame
+    (world/frame_weather.py), by ``kind``:
+
+    * ``radar`` (``layer``, ``step``, ``steps``, ``ice``, ``revision``): a
+      frame of the weather year, PNG;
+    * ``clouds`` (``season``, ``frame``): the Satellite look's clouds, WebP;
+    * ``night`` (``season``, ``hour`` of local time at the frame's centre):
+      the night side and the map's own lights, PNG;
+    * ``sky`` (``season``): what the clouds and night are drawn from;
+    * ``at`` (``fx``, ``fy``, ``step``, ``steps``): the weather year's day
+      at a point.
+    """
+    from world import frame_weather as fw
+    kind = query_value(query, "kind", "radar")
+    rev = query_value(query, "rev")
+    cache = "private, max-age=31536000, immutable" if rev else "private, no-cache"
+    season = query_value(query, "season", "midsummer") or "midsummer"
+    if kind == "radar":
+        body = fw.radar_png(world_dir, fm, str(query_value(query, "layer", "rain") or "rain"),
+                            query_value(query, "step", "0"), query_value(query, "steps", "12"),
+                            ice=query_value(query, "ice", "1") not in ("0", "false"),
+                            revision=query_value(query, "revision") or None)
+        return BinaryResponse(body, "image/png", cache_control=cache)
+    if kind == "clouds":
+        body = fw.clouds_webp(world_dir, fm, season, query_value(query, "frame", "0"))
+        return BinaryResponse(body, "image/webp", cache_control=cache)
+    if kind == "night":
+        body = fw.night_png(world_dir, fm, season, query_value(query, "hour", "0"))
+        return BinaryResponse(body, "image/png", cache_control=cache)
+    if kind == "sky":
+        return JsonResponse(fw.sky_info(world_dir, fm, season))
+    if kind == "at":
+        return JsonResponse(fw.weather_at(world_dir, fm, _finite_query(query, "fx", "0.5"),
+                                          _finite_query(query, "fy", "0.5"),
+                                          query_value(query, "step", "0"),
+                                          query_value(query, "steps", "12")))
+    raise ValueError("kind is radar, clouds, night, sky or at")
+
+
+@_guarded
+def get_continent_weather(world_dir: str, query: Query) -> RouteResponse:
+    """The weather year, clouds and night over a continent map."""
+    from world.frame_weather import frame_map
+    return weather_read(world_dir, frame_map(world_dir, number=_number(query)), query)
 
 
 @_guarded

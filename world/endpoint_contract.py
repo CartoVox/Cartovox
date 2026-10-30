@@ -235,6 +235,8 @@ SERVICE_OWNER_RULES = (
     ("/continents", "world.continents"),
     # A stroke painted on a continent map, made into the world's edit.
     ("/continent-sculpt", "world.continent_sculpt"),
+    # The weather year, clouds and night over a continent's or region's frame.
+    ("/continent-weather", "world.frame_weather"),
     ("/continent-", "world.continent_views"),
     # A region map's peoples: its places, roads, labels and cards.
     ("/region-maps/{path}/places", "world.region_gazetteer"),
@@ -251,6 +253,7 @@ SERVICE_OWNER_RULES = (
     ("/region-tile", "world.region_views"),
     ("/region-cell", "world.region_views"),
     ("/region-overlays", "world.region_views"),
+    ("/region-weather", "world.frame_weather"),
     ("/large-map/", "world.large_maps"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
@@ -479,10 +482,12 @@ def _side_effect(method: str, pattern: str) -> str:
             # A continent's record is a derived cache, written when missing;
             # an open continent map reads it (world/continent_views.py).
             return "local-cache-write"
-        if "/region-maps/{path}/" in pattern or "/region-atlas" in pattern:
+        if ("/region-maps/{path}/" in pattern or "/region-atlas" in pattern
+                or pattern.endswith("/region-weather")):
             # A region map's peoples record is a derived cache under
-            # regions/, settled when missing (world/region_peoples.py); so
-            # are its atlas plates, drawn when missing (world/region_atlas.py).
+            # regions/, settled when missing (world/region_peoples.py), and
+            # its night lights read it (world/frame_weather.py); so are its
+            # atlas plates, drawn when missing (world/region_atlas.py).
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section")):

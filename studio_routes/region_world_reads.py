@@ -14,6 +14,9 @@ world/region_views.py).
 * ``GET …/region-cell?region=R&level=L&fx=F&fy=F``: one fine cell's reading.
 * ``GET …/region-overlays?region=R&level=L``: the world's rivers and realm
   borders near the region, in latitude and longitude.
+* ``GET …/region-weather?region=R&level=L&kind=K``: the weather year's
+  radar, the Satellite look's clouds and night side over the region's frame,
+  and the weather at a point (world/frame_weather.py).
 * ``GET …/region-atlas[?region=R&level=L&lang=de]``: the region's atlas
   plates (a region world's own region by default), and
   ``…/region-atlas/plate`` one plate's picture, lettered in the interface
@@ -154,6 +157,16 @@ def get_region_cell(_world_id: str, world_dir: str, query: Query) -> RouteRespon
     rid, level = _region(query)
     fx, fy = sheet_fractions(lambda: RegionSubject(world_dir, rid, level), query)
     return JsonResponse(read_cell(world_dir, rid, level, fx, fy))
+
+
+@_guarded
+def get_region_weather(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The weather year, clouds and night over a region map, and the
+    weather at a point (studio_routes/continent_reads.py ``weather_read``)."""
+    from studio_routes.continent_reads import weather_read
+    from world.frame_weather import frame_map
+    rid, level = _region(query)
+    return weather_read(world_dir, frame_map(world_dir, region=rid, level=level), query)
 
 
 @_guarded

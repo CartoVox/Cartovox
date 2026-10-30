@@ -235,6 +235,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "satellite": "render",
     "satellite_clouds": "render",
     "satellite_overlays": "render",
+    # The weather year, clouds and night over a continent's or region's map.
+    "frame_weather": "render",
     "sea_ice": "render",
     "hazard_maps": "render",
     "styles": "render",
