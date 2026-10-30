@@ -558,6 +558,12 @@
     // A platform levelled to one height: drawn as a flatten is.
     if (mode === 'built_island') return 'flatten';
     if (mode === 'island_move') return 'move';
+    // A stroke painted on a continent map: drawn as its tool is.
+    if (mode === 'fold') {
+      const tool = String(operation?.tool || 'raise');
+      return ['lower', 'canyon', 'coast', 'sea'].includes(tool) ? 'lower'
+        : ['flatten', 'smooth', 'terrace'].includes(tool) ? (tool === 'terrace' ? 'flatten' : tool) : 'raise';
+    }
     if (mode === 'footprint_target') return operation?.action === 'remove'
       ? 'lower' : 'flatten';
     if (mode === 'footprint_delta') return Number(operation?.delta_m || 0) >= 0

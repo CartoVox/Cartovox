@@ -233,6 +233,8 @@ SERVICE_OWNER_RULES = (
     ("/continents/{path}/feature", "world.continent_gazetteer"),
     ("/continents/{path}/focus", "world.continent_gazetteer"),
     ("/continents", "world.continents"),
+    # A stroke painted on a continent map, made into the world's edit.
+    ("/continent-sculpt", "world.continent_sculpt"),
     ("/continent-", "world.continent_views"),
     # A region map's peoples: its places, roads, labels and cards.
     ("/region-maps/{path}/places", "world.region_gazetteer"),
@@ -435,7 +437,7 @@ READ_COMPUTE_SUFFIXES = (
     "/nation-brief/check", "/nation-operation", "/nations/preview", "/river-line-check",
     "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-quick-look",
-    "/sculpt-review",
+    "/sculpt-review", "/continent-sculpt",
     "/tester-report/preview", "/travel/route", "/weather-year/route",
 )
 JOB_CONTROL_SUFFIXES = (

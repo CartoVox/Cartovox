@@ -90,6 +90,12 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
                 validate_stroke(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "fold":
+            from .continent_sculpt import validate_fold
+            try:
+                validate_fold(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         elif operation.get("mode") == "built_island":
             from .built_islands import validate as validate_built_island
             try:

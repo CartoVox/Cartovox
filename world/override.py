@@ -414,6 +414,17 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 terrain_protection.restore(out)
             continue
 
+        if mode == "fold":
+            # A stroke painted on a continent map: each world cell changes
+            # by the stroke's mean over its fine cells (world/continent_sculpt).
+            from .continent_sculpt import apply_fold
+            apply_fold(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
         if mode == "built_island":
             # A built island's platform, as the filled polygon it compiles to
             # (world/built_islands). The terrain protection holds it at its

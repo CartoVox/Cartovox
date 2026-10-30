@@ -651,6 +651,7 @@
     "POST /api/worlds/{world_id}/coast-lab/apply": {"service": "world.coast_lab", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/coast-lab/try": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/codex/vault-sync": {"service": "world.codex", "side_effect": "local-project-mutation"},
+    "POST /api/worlds/{world_id}/continent-sculpt": {"service": "world.continent_sculpt", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/continents/{path}/generate": {"service": "world.continents", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/erosion-lab/accept": {"service": "world.erosion_lab", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/erosion-lab/preview": {"service": "world.erosion_lab", "side_effect": "read-only-computation"},

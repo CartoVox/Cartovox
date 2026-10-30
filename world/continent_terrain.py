@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -404,19 +404,21 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
 
 def survey_power(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                  scales: Mapping[str, float], owned: np.ndarray,
-                 boundary: Optional[Mapping[str, Any]] = None) -> np.ndarray:
+                 boundary: Optional[Mapping[str, Any]] = None,
+                 edits: Optional[Sequence[Mapping[str, Any]]] = None) -> np.ndarray:
     """The stream power of the tile's stored land cells on the first routing
     of its ground, before any erosion: what the continent's power scale is
     the 99th percentile of (world/continent_generation.py)."""
     return tile_ground(window, crop, cfg, seed=seed, scales=scales, survey=owned,
-                       boundary=boundary)
+                       boundary=boundary, edits=edits)
 
 
 def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 scales: Mapping[str, float],
                 timings: Optional[Dict[str, float]] = None,
                 survey: Optional[np.ndarray] = None,
-                boundary: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                boundary: Optional[Mapping[str, Any]] = None,
+                edits: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -424,7 +426,11 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     cells on the first routing is returned (:func:`survey_power`).
     ``boundary`` stands in for the world's water on the tile
     (:func:`tile_boundary`): a region's finer steps, refined from the step
-    above rather than from the world, pass their own."""
+    above rather than from the world, pass their own. ``edits`` are the
+    strokes painted on the continent that reach the tile
+    (world/continent_sculpt.py): their fine shape is laid on the generated
+    detail before the rivers and the erosion, their mean already being the
+    world's."""
     from . import built_islands
     timings = {} if timings is None else timings
     clock = time.perf_counter()
@@ -497,6 +503,9 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         return (values > sea_level) | held
 
     z = guard(z)
+    if edits:
+        from .continent_sculpt import lay_on
+        z = guard(lay_on(z, window, crop, edits, crop.radius_km))
     lap("terrain")
 
     # -- rivers: the world's courses as corridors, its outlets and inflows --

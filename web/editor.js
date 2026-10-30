@@ -6405,6 +6405,14 @@ class MapEditor {
           + ` · ${editorDisplayUnit('area-km2', Number(operation.area_km2 || 0), 0)}`
           + ` · ${this.islandMoveSummary(operation)}`;
         button.title = editorText('Show where the island goes');
+      } else if (operation.mode === 'fold') {
+        // Painted on a continent map: one edit, folded into the world's cells.
+        const where = operation.made_on || {};
+        button.textContent = `${index + 1} · ${editorText('{tool} on continent {number} at {detail}', {
+          tool: editorText(this.strokeToolName(operation.tool)), number: where.number,
+          detail: editorDisplayUnit('distance-km', Number(where.detail_km || 0), 1) })}`
+          + ` · ${editorText('{count} world cells', { count: (operation.fold?.cells || []).length })}`;
+        button.title = editorText('Painted on a continent map; its mean over each world cell is the world’s edit');
       } else if (operation.mode === 'level') {
         button.textContent = `${index + 1} · `
           + editorText('Level all land · plain rising to {height}',
@@ -6718,6 +6726,8 @@ class MapEditor {
       return options.prospective || options.applied ? ''
         : this.strokeMarkup(operation, index, plate);
     }
+    // A stroke painted on a continent map is drawn there, at its detail.
+    if (operation.mode === 'fold') return '';
     // Levelling has no place on the map: it is all of the land.
     if (operation.mode === 'level') return '';
     if (operation.mode === 'island_move') {
@@ -9151,6 +9161,18 @@ class MapEditor {
     }
     if (review.preserved?.cells) rows.push([editorText('Held ground'), area(review.preserved.area_km2)]);
     if (review.released?.cells) rows.push([editorText('Released ground'), area(review.released.area_km2)]);
+    // One edit whichever map it was made on: where it was made, and every
+    // map the rebuild brings up to date (world/continent_sculpt.py).
+    const made = (review.made_on || []).filter(row => row.map === 'continent');
+    if (made.length) {
+      const places = [...new Set(made.map(row => row.name || editorText('Continent {number}', { number: row.number })))];
+      rows.push([editorText('Made on'), places.map(name => editorText('the {name} map', { name })).join(' · ')]);
+    }
+    const maps = review.maps || [];
+    if (maps.length > 1) {
+      rows.push([editorText('Maps updated'), maps.map(row => (row.map === 'world'
+        ? editorText('The world') : editorText('the {name} map', { name: row.name }))).join(' · ')]);
+    }
     return rows;
   }
 

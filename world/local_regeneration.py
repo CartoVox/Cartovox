@@ -170,6 +170,18 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
             old, new = island_masks(grid, operation, saved["elevation"])
         return (old | new, "moved island", True)
 
+    if str(operation.get("mode") or "") == "fold":
+        # A stroke painted on a continent map changes exactly the world
+        # cells its fold names (world/continent_sculpt.py); on another grid
+        # it is painted as the stroke itself.
+        fold = operation.get("fold") or {}
+        if tuple(fold.get("grid") or ()) == (grid.h, grid.w):
+            mask = np.zeros((grid.h, grid.w), dtype=bool)
+            mask.reshape(-1)[np.asarray(fold.get("cells") or [], dtype=np.int64)] = True
+            return (mask, "continent stroke", True)
+        from .sculpt_stroke import stroke_mask
+        return (stroke_mask(grid, {**operation, "mode": "stroke"}), "continent stroke", True)
+
     if str(operation.get("mode") or "") == "stroke":
         # A painted stroke touches exactly the capsule its path swept.
         from .sculpt_stroke import stroke_mask

@@ -1071,6 +1071,29 @@
     return mask;
   }
 
+  /* A stroke painted on a continent map (world/continent_sculpt.py
+     apply_fold): each world cell its fold names changes by the stroke's
+     mean over its fine cells. Folded on another grid, the stroke itself is
+     painted instead. Returns the touched row span or null. */
+  function applyFold(grid, out, op) {
+    const fold = op?.fold || {};
+    const shape = Array.isArray(fold.grid) ? fold.grid.map(Number) : [];
+    if (shape[0] !== grid.h || shape[1] !== grid.w) return applyStroke(grid, out, { ...op, mode: 'stroke' });
+    const cells = fold.cells || [];
+    const change = fold.delta_m || [];
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    for (let k = 0; k < cells.length; k += 1) {
+      const i = Number(cells[k]);
+      if (!(i >= 0 && i < grid.w * grid.h)) continue;
+      out[i] += Number(change[k]) || 0;
+      const row = Math.floor(i / grid.w);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    }
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
   function applyFootprint(grid, out, op) {
     const mask = decodeFootprint(grid, op.footprint);
     if (!mask) return null;
@@ -1817,6 +1840,8 @@
       span = levelLand(grid, out, op);
     } else if (mode === 'stroke') {
       span = applyStroke(grid, out, op);
+    } else if (mode === 'fold') {
+      span = applyFold(grid, out, op);
     } else if (mode === 'built_island') {
       span = applyStroke(grid, out, builtIslandStroke(op));
     } else if (mode === 'island_move') {
@@ -1988,6 +2013,7 @@
     rangeChange,
     applyBrush,
     applyFootprint,
+    applyFold,
     levelLand,
     levelHeight,
     capCells,

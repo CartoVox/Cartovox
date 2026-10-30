@@ -667,5 +667,30 @@
     }
   }
 
-  return { SculptChanges, REFRESH_MS, FADE_MS };
+  /** Where a change raises and lowers the ground, by the rule the World
+      map's outline follows (past OUTLINE_SHARE of the largest change and
+      never under OUTLINE_FLOOR_M), as marching-squares segments in cells of
+      a w x h grid, with the ink each is drawn in. Another map's preview (a
+      continent's, continent-sculpt.js) outlines its pending edits so. */
+  function changeContours(patch, w, h, saved, field) {
+    let raised = 0;
+    let lowered = 0;
+    for (let i = 0; i < w * h; i += 1) {
+      const change = field[i] - saved[i];
+      if (change > raised) raised = change;
+      else if (-change > lowered) lowered = -change;
+    }
+    const out = [];
+    for (const [sign, largest, ink, kind] of [[1, raised, RAISED_INK, 'raised'], [-1, lowered, LOWERED_INK, 'lowered']]) {
+      if (largest <= OUTLINE_FLOOR_M) continue;
+      const level = Math.max(OUTLINE_FLOOR_M, largest * OUTLINE_SHARE);
+      out.push({ kind, ink, segments: patch.contourSegments(w, h, saved, field, level, sign) });
+    }
+    return out;
+  }
+
+  return {
+    SculptChanges, REFRESH_MS, FADE_MS, changeContours,
+    INKS: Object.freeze({ raised: RAISED_INK, lowered: LOWERED_INK, casing: CASING_INK, path: PATH_INK }),
+  };
 }));

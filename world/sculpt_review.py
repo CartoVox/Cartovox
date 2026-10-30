@@ -149,6 +149,10 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
         measured_delta=None if replay else delta,
         terrain_protection=kept, released_terrain=released,
         sculpt_protection=sculpt)
+    # Which maps the batch updates: the world, and each continent map its
+    # change reaches or an edit in it was made on (world/continent_sculpt.py).
+    from .continent_sculpt import maps_updated
+    updated = maps_updated(world_dir, changed_records, None if replay else np.abs(delta) > 0.5)
     final_stat = os.stat(data_path)
     source_changed = (int(final_stat.st_size) != source_snapshot["size_bytes"]
                       or str(final_stat.st_mtime_ns)
@@ -163,6 +167,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
                         "note": ("Applied terrain history or captured preservation requires replay from the generated base. Its elevation changes are not measured in this review."
                                  if replay else "Measured pending sculpt changes on saved terrain; final erosion and dependent world changes are not predicted.")},
             "preserved": area(kept), "released": area(released), "sculpt_only": area(sculpt),
+            "maps": updated["maps"], "made_on": updated["made_on"],
             "local_regeneration": local_regeneration,
             "local_rebuild": local_rebuild,
             "plan": estimate_plan,

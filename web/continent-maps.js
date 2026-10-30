@@ -195,6 +195,8 @@
     let homeChip = null;
     // Export › Large map… (large-map-export.js), made when first asked for.
     let exporter = null;
+    // Sculpting on the continent (continent-sculpt.js), made with the stage.
+    let sculptor = null;
 
     function announce(text) {
       const status = el('continents-status');
@@ -359,6 +361,8 @@
             <select id="continent-view-select"></select></label>
           <label class="continent-field" id="continent-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
             <select id="continent-season-select"></select></label>
+          <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
+                  aria-pressed="false" aria-controls="continent-sculpt">${escapeHtml(t('Sculpt'))}</button>
           <fieldset class="continent-overlays">
             <legend class="sr-only">${escapeHtml(t('Overlays'))}</legend>
             <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> ${escapeHtml(t('Labels'))}</label>
@@ -386,6 +390,51 @@
       canvas = stage.querySelector('canvas');
       wireStage();
       return stage;
+    }
+
+    /* What continent-sculpt.js reads of the viewer and asks of it. */
+    function sculpt() {
+      if (!sculptor && win.AtlasContinentSculpt) {
+        sculptor = win.AtlasContinentSculpt.create({ doc, win, viewer: Object.freeze({
+          current: () => open,
+          stage: () => stage,
+          canvas: () => canvas,
+          draw,
+          reload,
+          kmToScreen: km => (open ? km / open.info.frame.cell_km * open.camera.scale : 0),
+          screenToPlace(px, py) {
+            if (!open) return null;
+            const { width, height } = size();
+            const frame = open.info.frame;
+            const x = open.camera.cx + (px - width / 2) / open.camera.scale;
+            const y = open.camera.cy + (py - height / 2) / open.camera.scale;
+            const place = laea()?.fromFraction(frame, x / frame.width, y / frame.height);
+            return place && Number.isFinite(place.lat) ? { lat: place.lat, lon: place.lon, x, y } : null;
+          },
+        }) });
+      }
+      return sculptor;
+    }
+
+    /* The open continent read again after its tiles were rebuilt: its new
+       revision names new tiles, so the drawn ones are let go. */
+    async function reload() {
+      if (!open) return false;
+      const current = open;
+      const { ok, body } = await getJson(current.region
+        ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
+        : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
+      if (!ok || open !== current) return false;
+      current.info = body;
+      current.images = new Map();
+      current.coasts = new Map();
+      layer().reset(current.worldId, current.region
+        ? { region: current.region, level: current.level } : current.number);
+      syncBar();
+      loadOverlays(current);
+      draw();
+      stage?.setAttribute('data-revision', String(body.revision || ''));
+      return true;
     }
 
     function note(text) {
@@ -478,6 +527,10 @@
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
+      // Sculpting reaches the world through a continent's tiles; a region
+      // map is sculpted on the world for now.
+      el('continent-sculpt-toggle').hidden = Boolean(open.region) || !win.AtlasContinentSculpt;
+      stage.setAttribute('data-revision', String(body.revision || ''));
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
       syncBar();
@@ -487,6 +540,16 @@
       note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
         name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
+      // A world edit made since its tiles were built: the tiles it reaches
+      // are built again now, the rest kept (world/continent_generation.py).
+      if (!open.region && body.status === 'out_of_date' && sculpt()) {
+        const opened = open;
+        note(t('The world changed since this map was built; updating the tiles it reaches…'));
+        sculpt().bringUpToDate(opened).then(() => {
+          if (open === opened) note(t('{name}: the continent’s own fields at {cell} km cells', {
+            name: opened.info.name || '', cell: grouped(opened.info.frame.cell_km, 1) }));
+        });
+      }
       return true;
     }
 
@@ -519,6 +582,7 @@
       if (flight) win.cancelAnimationFrame?.(flight);
       flight = 0;
       layer().reset(null);
+      sculptor?.reset();
       const wasHome = open.home;
       open = null;
       if (wasHome) showHomeChip();
@@ -704,6 +768,7 @@
       const toScreen = (x, y) => [(x - camera.cx) * camera.scale + width / 2,
         (y - camera.cy) * camera.scale + height / 2];
       paintLines(ctx, toScreen);
+      sculptor?.paint(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
       if (open.region) paintPlaces(ctx, toScreen, width, height);
       const names = layer().paint(ctx, {
@@ -851,7 +916,7 @@
       const readout = el('map-dock-readout');
       const floor = readout?.offsetParent ? Math.min(box.bottom, readout.getBoundingClientRect().top) : box.bottom;
       const bottom = Math.max(8, Math.round(box.bottom - floor + 8));
-      for (const id of ['continent-dossier', 'continent-focus', 'continent-export']) {
+      for (const id of ['continent-dossier', 'continent-focus', 'continent-export', 'continent-sculpt']) {
         const panel = el(id);
         if (!panel || panel.hidden) continue;
         panel.style.top = `${top}px`;
@@ -1312,11 +1377,17 @@
       let drag = null;
       canvas.addEventListener('pointerdown', event => {
         if (event.button !== 0 || !open) return;
+        // Sculpting paints or places with a plain drag; Shift-drag pans.
+        if (sculptor?.pointerDown(event)) {
+          canvas.setPointerCapture?.(event.pointerId);
+          return;
+        }
         stopFlight();
         drag = { x: event.clientX, y: event.clientY, cx: open.camera.cx, cy: open.camera.cy, moved: false };
         canvas.setPointerCapture?.(event.pointerId);
       });
       canvas.addEventListener('pointermove', event => {
+        if (sculptor?.pointerMove(event)) return;
         if (!drag || !open) return;
         const dx = event.clientX - drag.x;
         const dy = event.clientY - drag.y;
@@ -1326,6 +1397,7 @@
         draw();
       });
       canvas.addEventListener('pointerup', event => {
+        if (sculptor?.pointerUp(event)) return;
         if (!drag) return;
         const moved = drag.moved;
         drag = null;
@@ -1354,6 +1426,7 @@
         event.preventDefault();
       });
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
+      stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
       stage.querySelector('#continent-season-select').addEventListener('change', event => {
         if (!open) return;
@@ -1413,9 +1486,12 @@
       if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
       if (doc.querySelector('dialog[open], .map-dock-menu[open]')) return;
       event.preventDefault();
-      // Esc steps back one thing at a time: the export menu and panel, the
-      // focus, the card, the continent.
-      if (!el('continent-export-items')?.hidden) closeExportMenu();
+      // Esc steps back one thing at a time: a line being drawn or the
+      // Sculpt panel, the export menu and panel, the focus, the card, the
+      // continent.
+      if (sculptor?.key(event)) return;
+      if (sculptor?.active()) sculptor.hide();
+      else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
       else if (open.focus) leaveFocus();
       else if (!el('continent-dossier')?.hidden) closeCard();
@@ -1494,7 +1570,8 @@
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo,
       focused: () => open?.focus?.id || null,
-      showPanel, hidePanel, openLargeMap,
+      showPanel, hidePanel, openLargeMap, reload,
+      sculpt: () => sculpt(),
     });
   }
 

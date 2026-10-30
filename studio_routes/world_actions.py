@@ -982,6 +982,39 @@ def post_sculpt_review(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
+                          _context: Context) -> JsonResponse:
+    """A stroke painted on a continent map, made into the world's edit.
+
+    ``{"number": N, "edit": <a painted stroke>}`` answers the record to stage
+    and apply as any other sculpt (its ``fold`` is the stroke's mean over
+    each world cell, measured on the continent's fine ground), the fine
+    change for the pending preview and what it comes to on both maps
+    (world/continent_sculpt.py). Writes nothing."""
+    from world.continents import ContinentsUnavailable
+    from world.continent_sculpt import fold
+    try:
+        number = int(body.get("number"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "A continent is named by its number"}, 400)
+    edit = body.get("edit")
+    pending = body.get("pending") or []
+    if not isinstance(edit, dict) or not isinstance(pending, list):
+        return JsonResponse({"error": "Send the stroke as 'edit' and those before it as 'pending'"},
+                            400)
+    try:
+        return JsonResponse(fold(world_dir, number, edit,
+                                 [row for row in pending if isinstance(row, dict)]))
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 409)
+    except (ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 503)
+
+
 def post_sculpt_quick_look(world_id: str, world_dir: str, body: Body,
                            _context: Context) -> JsonResponse:
     """Climate, rivers and biomes solved coarsely over the pending edits."""
@@ -1203,6 +1236,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_preview),
     _world_route("/api/worlds/{world_id}/sculpt-quick-look", "sculpt-quick-look",
                  post_sculpt_quick_look),
+    _world_route("/api/worlds/{world_id}/continent-sculpt", "continent-sculpt",
+                 post_continent_sculpt),
 )
 
 

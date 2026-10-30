@@ -1,0 +1,646 @@
+"""Sculpting both ways: the continent through the world, the world through
+the continent (docs/continent-maps.md, phase C9).
+
+**One edit list.** An edit painted on a continent map is kept where every
+other sculpt is, in the world's own ``overrides.json``: one
+``elevation_nudges`` record in latitude and longitude, with the map and the
+detail it was made at (``made_on``). It is a painted stroke's record
+(world/sculpt_stroke.py) with ``mode: "fold"`` and two things more:
+
+* ``made_on``: the map (a continent's number), its level and its cell size
+  in km, so a review can say where it was made and which maps it updates.
+* ``fold``: what it does to the world, measured on the continent's own fine
+  ground when it was made. The stroke is applied to the continent's fine
+  cells; its change is averaged over each world cell's fine cells, and
+  those averages, in metres, are the world's edit (the blank canvas's HD
+  patch folds back the same way, ``foldRegion`` in web/world-canvas-hd.js).
+
+**Continent to world.** The world applies a fold as the per-cell change it
+holds (:func:`apply_fold`), in its place in the edit list, and is rebuilt as
+after any sculpt, locally where it can be. A stroke finer than a world cell
+changes the world's mean a little; its full shape lives on the continent.
+
+**World to continent.** A continent's tiles are rebuilt from the world
+(world/continent_generation.py), so every world edit reaches them as the
+smooth change of the world's cells it is. A tile whose share of the world
+did not change keeps its bytes. Each fold reaching a tile is laid on its
+fine ground before the erosion (:func:`lay_on`), as a child map's strokes
+are (world/regional_sculpt.py): the stroke again, in the order the edits
+were made, less its mean over every world cell, because the world's cells
+already hold that mean. So the continent's mean over a world cell is still
+the world's, exactly (rule 1 of the plan, both ways), and the fine shape of
+every continent edit stands on top of the world's later edits. Because the
+strokes are kept in latitude and longitude they survive a world rebuild and
+a change of the continent's detail.
+
+A raise or lower stroke's change does not depend on the ground under it, so
+its fine shape is laid on again exactly. A flatten, smooth or terrace
+stroke's is measured again on the ground the tile is building, which
+already holds the stroke's mean: the shape comes back the same, its depth
+can differ a little where the ground did.
+
+Nothing here writes a file.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import math
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, SMOOTH_LENGTH_SHARE,
+                            STROKE_TOOLS, WOODLAND_TOOLS, CLIFF_FACE_SHARE, PortableNoise,
+                            cliff_face, falloff, noise_frequency, terrace, validate_stroke)
+
+#: The mode of a record made on a continent map.
+FOLD_MODE = "fold"
+#: The painted tools that move the ground; forests and clearings paint the
+#: world's biomes and are kept as the world's own strokes.
+TOOLS = tuple(tool for tool in STROKE_TOOLS if tool not in WOODLAND_TOOLS)
+#: The maps an edit can be made on besides the world.
+MAPS = ("continent",)
+#: Most world cells one edit may change: a stroke across a whole continent.
+MAX_FOLD_CELLS = 250_000
+#: The fold's metres are kept to the millimetre; a smaller mean is none.
+FOLD_DIGITS = 3
+#: Most fine cells a stroke's box may hold on one map (about 1,500 square).
+MAX_BOX_CELLS = 2_250_000
+#: Most strokes pending before one being measured.
+MAX_PENDING = 200
+
+
+# ---------------------------------------------------------------------------
+# The record
+# ---------------------------------------------------------------------------
+
+def is_fold(operation: Any) -> bool:
+    return isinstance(operation, Mapping) and operation.get("mode") == FOLD_MODE
+
+
+def _made_on(value: Any) -> Dict[str, Any]:
+    if not isinstance(value, Mapping) or value.get("map") not in MAPS:
+        raise ValueError("A continent edit says which map it was made on")
+    try:
+        number = int(value.get("number"))
+        detail = float(value.get("detail_km"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("A continent edit names its continent and its detail") from exc
+    if number < 1 or not (math.isfinite(detail) and detail > 0.0):
+        raise ValueError("A continent edit names its continent and its detail")
+    return {"map": str(value["map"]), "number": number,
+            "level": str(value.get("level") or "standard")[:20],
+            "detail_km": round(detail, 4)}
+
+
+def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
+    """The stroke's parameters (``sculpt_stroke.validate_stroke``), once the
+    record's map and fold are checked; ``ValueError`` when it is not one."""
+    params = validate_stroke(operation)
+    if params["tool"] not in TOOLS:
+        raise ValueError("A continent edit moves the ground: forests are painted on the world")
+    _made_on(operation.get("made_on"))
+    fold = operation.get("fold")
+    if not isinstance(fold, Mapping):
+        raise ValueError("A continent edit carries what it does to the world")
+    shape = fold.get("grid")
+    cells = fold.get("cells")
+    delta = fold.get("delta_m")
+    if not (isinstance(shape, Sequence) and len(shape) == 2
+            and all(isinstance(v, int) and v > 0 for v in shape)):
+        raise ValueError("A continent edit's fold names the world's grid")
+    if not (isinstance(cells, Sequence) and isinstance(delta, Sequence)
+            and len(cells) == len(delta) <= MAX_FOLD_CELLS):
+        raise ValueError("A continent edit's fold is its cells and their change")
+    size = int(shape[0]) * int(shape[1])
+    index = np.asarray(cells, dtype=np.int64) if len(cells) else np.zeros(0, np.int64)
+    change = np.asarray(delta, dtype=np.float64) if len(delta) else np.zeros(0)
+    if index.size and (index.min() < 0 or index.max() >= size or np.any(np.diff(index) <= 0)):
+        raise ValueError("A continent edit's fold cells are the world's, each once, in order")
+    if not np.all(np.isfinite(change)) or np.any(np.abs(change) > 20000.0):
+        raise ValueError("A continent edit's fold changes the ground by finite metres")
+    return params
+
+
+def made_on(operation: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where an edit was made, or None for the world map."""
+    if not is_fold(operation):
+        return None
+    try:
+        return _made_on(operation.get("made_on"))
+    except ValueError:
+        return None
+
+
+def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+    """A continent edit on the world, in place: each world cell changed by
+    the mean of the fine change over it. On another grid than the one it was
+    folded on (a world rebuilt at another resolution), the stroke itself is
+    painted on the world instead."""
+    fold = operation.get("fold") or {}
+    shape = tuple(int(v) for v in fold.get("grid") or ())
+    if shape == tuple(out.shape):
+        cells = np.asarray(fold.get("cells") or [], dtype=np.int64)
+        if cells.size:
+            flat = out.reshape(-1)
+            flat[cells] += np.asarray(fold.get("delta_m"), dtype=np.float64)
+        return
+    from .sculpt_stroke import apply_stroke
+    apply_stroke(grid, out, {**operation, "mode": "stroke"})
+
+
+def describe(operation: Mapping[str, Any], names: Mapping[int, str] | None = None) -> str:
+    """The edit in the review's words: where it was made and what it does."""
+    where = made_on(operation) or {}
+    name = (names or {}).get(int(where.get("number") or 0))
+    fold = operation.get("fold") or {}
+    count = len(fold.get("cells") or ())
+    place = name or f"continent {where.get('number')}"
+    return (f"{str(operation.get('tool') or 'stroke').capitalize()} stroke on the {place} map "
+            f"at {float(where.get('detail_km') or 0):g} km, changing {count:,} world "
+            f"cell{'s' if count != 1 else ''}")
+
+
+# ---------------------------------------------------------------------------
+# A stroke on any cells of the sphere
+# ---------------------------------------------------------------------------
+
+def _unit(lat, lon) -> np.ndarray:
+    a, b = np.radians(np.asarray(lat, dtype=float)), np.radians(np.asarray(lon, dtype=float))
+    return np.stack([np.cos(a) * np.cos(b), np.cos(a) * np.sin(b), np.sin(a)], axis=-1)
+
+
+def _points(params: Mapping[str, Any]) -> List[Tuple[float, float]]:
+    if params.get("polygon"):
+        return [(float(lat), float(lon)) for lat, lon in params["polygon"]]
+    return [(float(lat), float(lon)) for lat, lon, _p in params["nodes"]]
+
+
+def box_on(frame, params: Mapping[str, Any], row0: int, row1: int, col0: int, col1: int,
+           pad_cells: int = 0) -> Optional[Tuple[slice, slice]]:
+    """The rows and columns, of ``row0:row1`` by ``col0:col1`` of ``frame``'s
+    plane, a stroke can reach: its points' box on the plane grown by twice
+    its radius (an equal-area plane stretches distance up to about that) and
+    ``pad_cells``; None when it reaches none of them. Slices are relative to
+    ``row0`` and ``col0``."""
+    points = _points(params)
+    lat = np.array([p[0] for p in points])
+    lon = np.array([p[1] for p in points])
+    x, y = frame.forward_km(lat, lon)
+    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+        return None
+    cell = float(frame.cell_km)
+    reach = 2.0 * float(params["radius_km"]) / cell + 2 + int(pad_cells)
+    cols = (x - frame.x_min_km) / cell
+    rows = (frame.y_max_km - y) / cell
+    top = max(int(math.floor(rows.min() - reach)), row0)
+    bottom = min(int(math.ceil(rows.max() + reach)) + 1, row1)
+    left = max(int(math.floor(cols.min() - reach)), col0)
+    right = min(int(math.ceil(cols.max() + reach)) + 1, col1)
+    if top >= bottom or left >= right:
+        return None
+    return slice(top - row0, bottom - row0), slice(left - col0, right - col0)
+
+
+def _polygon_weights(params, lat, lon) -> np.ndarray:
+    """A filled stroke's weight: 1 inside its corners (even-odd, straight in
+    latitude and longitude, tried a turn of the world either side), feathered
+    inward from its edges when asked (``sculpt_stroke.polygon_weights``)."""
+    corners = params["polygon"]
+    inside = np.zeros(lat.shape, dtype=bool)
+    for turn in (-360.0, 0.0, 360.0):
+        x = lon + turn
+        hit = np.zeros(lat.shape, dtype=bool)
+        j = len(corners) - 1
+        for i in range(len(corners)):
+            yi, xi = corners[i]
+            yj, xj = corners[j]
+            crosses = (yi > lat) != (yj > lat)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                at = (xj - xi) * (lat - yi) / (yj - yi) + xi
+            hit ^= crosses & (x < at)
+            j = i
+        inside |= hit
+    weights = inside.astype(np.float64)
+    if params.get("polygon_falloff") != "inward-v1" or not inside.any():
+        return weights
+    radius_km = float(params["radius_km"])
+    planet = float(params["planet_radius_km"])
+    rr = np.nonzero(inside)
+    clat, clon = lat[rr], lon[rr]
+    scale = np.cos(np.radians(clat))
+    km_per_degree = math.pi * planet / 180.0
+    distance = np.full(clat.shape, radius_km, dtype=np.float64)
+    for (ay, ax), (by, bx) in zip(corners, corners[1:] + corners[:1]):
+        dx, dy = (bx - ax) * scale, by - ay
+        length_sq = dx * dx + dy * dy
+        for turn in (-360.0, 0.0, 360.0):
+            sx, sy = (ax - clon - turn) * scale, ay - clat
+            along = np.clip(np.divide(-(sx * dx + sy * dy), length_sq,
+                                      out=np.zeros_like(clat), where=length_sq > 0.0), 0.0, 1.0)
+            distance = np.minimum(distance, np.hypot(sx + along * dx, sy + along * dy)
+                                  * km_per_degree)
+    weights[rr] = falloff(np.maximum(0.0, 1.0 - distance / radius_km), params["hardness"])
+    return weights
+
+
+def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
+                 cell_km: float) -> np.ndarray:
+    """A stroke's weight in [0, 1] on cells at ``lat``, ``lon`` (degrees, any
+    shape): the capsule its path sweeps on the sphere through the brush's
+    falloff, combined by maximum along the stroke, with its pressure and a
+    cliff's face, as ``sculpt_stroke.stroke_weights`` weighs a world's cells."""
+    if params.get("polygon"):
+        return _polygon_weights(params, lat, lon)
+    planet = float(params["planet_radius_km"])
+    radius_km = float(params["radius_km"])
+    xyz = _unit(lat, lon)
+    nodes = params["nodes"]
+    vectors = [_unit(a, b) for a, b, _p in nodes]
+    segments = [(0, 0)] if len(vectors) == 1 else [(k, k + 1) for k in range(len(vectors) - 1)]
+    size_by_pressure = params["pressure"] in ("size", "both")
+    strength_by_pressure = params["pressure"] in ("strength", "both")
+    cliff = params["tool"] == "cliff"
+    flip = -1.0 if params.get("side") == "right" else 1.0
+    weights = np.zeros(lat.shape, dtype=np.float64)
+    nearest = np.full(lat.shape, np.inf) if cliff else None
+    for a, b in segments:
+        start, end = vectors[a], vectors[b]
+        pa, pb = nodes[a][2], nodes[b][2]
+        chord = end - start
+        chord_sq = float(np.dot(chord, chord))
+        to_start = xyz @ start
+        if chord_sq <= 1e-18:
+            along = np.zeros_like(to_start)
+            cosine = np.clip(to_start, -1.0, 1.0)
+            side = np.ones_like(to_start)
+        else:
+            start_dot_chord = float(np.dot(start, chord))
+            to_chord = xyz @ chord
+            along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
+            length = np.sqrt(np.maximum(
+                1e-18, 1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
+            cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
+            side = np.where(xyz @ np.cross(start, end) >= 0.0, flip, -flip)
+        distance = np.arccos(cosine) * planet
+        pressure = pa + (pb - pa) * along
+        size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
+                if size_by_pressure else 1.0)
+        weight = falloff(distance / (radius_km * size), params["hardness"])
+        if strength_by_pressure:
+            weight = weight * pressure
+        np.maximum(weights, weight, out=weights)
+        if cliff:
+            closer = distance < np.abs(nearest)
+            nearest = np.where(closer, side * distance, nearest)
+    if cliff:
+        weights *= cliff_face(nearest, max(float(cell_km), radius_km * CLIFF_FACE_SHARE))
+    return weights
+
+
+def _blurred(z: np.ndarray, cells: int) -> np.ndarray:
+    from .regional_refinement_places import _box_mean
+    return _box_mean(_box_mean(z, cells), cells)
+
+
+def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
+                  cell_km: float, reached: Optional[np.ndarray] = None) -> np.ndarray:
+    """``z`` (fine cells at ``lat``, ``lon``) with one stroke applied: the
+    world's tools (``sculpt_stroke.apply_stroke``) on cells of ``cell_km``."""
+    z = np.asarray(z, dtype=np.float64)
+    weights = cell_weights(params, lat, lon, cell_km)
+    if reached is not None:
+        weights = np.where(reached, weights, 0.0)
+    selected = weights > 0.0
+    if params["affect"] == "land":
+        selected &= z > 0.0
+    elif params["affect"] == "sea":
+        selected &= z <= 0.0
+    out = z.copy()
+    if not selected.any():
+        return out
+    tool = params["tool"]
+    w = weights[selected]
+    h = z[selected]
+    strength = params["strength"]
+    delta = params["delta_m"]
+    if tool in ("raise", "cliff"):
+        new = h + w * abs(delta)
+    elif tool == "lower":
+        new = h - w * abs(delta)
+    elif tool == "smooth":
+        length = float(params["radius_km"]) * SMOOTH_LENGTH_SHARE
+        soft = _blurred(z, max(1, int(round(length / max(float(cell_km), 1e-6)))))
+        new = h + (soft[selected] - h) * w * strength
+    elif tool == "flatten":
+        new = h + (params["target_m"] - h) * w * strength
+    elif tool == "coast":
+        new = h + (0.0 - h) * w * strength
+    elif tool == "land":
+        target = params["target_m"]
+        new = np.where(h < target, h + (target - h) * w * strength, h)
+    elif tool == "sea":
+        target = params["target_m"]
+        new = np.where(h > target, h + (target - h) * w * strength, h)
+    elif tool == "terrace":
+        new = h + (terrace(h, params["step_m"]) - h) * w * strength
+    elif tool in ("canyon", "mesa"):
+        face = w ** 4
+        target = h - abs(delta) if tool == "canyon" else params["target_m"]
+        new = np.where(h > 0.0, np.maximum(KEEP_COAST_MARGIN_M,
+                                           h + (target - h) * face * strength), h)
+    else:  # noise, mountains
+        xyz = _unit(lat[selected], lon[selected])
+        noise = PortableNoise(params["seed"])
+        freq = noise_frequency(params["radius_km"], params["scale_km"] or None,
+                               params["planet_radius_km"])
+        offset = (params["seed"] % 997) * 0.013
+        if tool == "noise":
+            texture = noise.fbm(xyz[:, 0], xyz[:, 1], xyz[:, 2], octaves=4, freq=freq,
+                                offset=offset)
+            new = h + texture * abs(delta) * w * strength
+        else:
+            texture = noise.ridged(xyz[:, 0], xyz[:, 1], xyz[:, 2], octaves=5, freq=freq,
+                                   offset=offset)
+            new = h + (0.25 + 0.75 * texture) * abs(delta) * w * strength
+    if params["keep_coast"]:
+        new = np.where(h > 0.0, np.maximum(new, KEEP_COAST_MARGIN_M),
+                       np.minimum(new, -KEEP_COAST_MARGIN_M))
+    out[selected] = new
+    return out
+
+
+def stroke_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
+    """A continent edit's stroke, read as ``validate_stroke`` reads one, with
+    the planet's radius its distances are measured on."""
+    params = validate_stroke(operation)
+    if params["tool"] not in TOOLS:
+        raise ValueError("A continent edit moves the ground: forests are painted on the world")
+    params["planet_radius_km"] = float(planet_radius_km)
+    return params
+
+
+# ---------------------------------------------------------------------------
+# Continent to world: the fold
+# ---------------------------------------------------------------------------
+
+def world_cells(world_grid, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+    """The world cell (flat index) holding each fine cell's centre."""
+    row = np.clip(np.floor((90.0 - lat) / (180.0 / world_grid.h)).astype(np.int64),
+                  0, world_grid.h - 1)
+    col = np.mod(np.floor((lon + 180.0) / (360.0 / world_grid.w)).astype(np.int64),
+                 world_grid.w)
+    return row * world_grid.w + col
+
+
+def fold_change(change: np.ndarray, cells: np.ndarray, counts: np.ndarray
+                ) -> Tuple[np.ndarray, np.ndarray]:
+    """Each world cell's mean of the fine ``change`` (fine cells in
+    ``cells``, each world cell's fine cell count in ``counts``): the world
+    cells the change reaches and their means, kept to the millimetre."""
+    total = np.bincount(cells.ravel(), weights=np.asarray(change, float).ravel(),
+                        minlength=counts.size)
+    mean = np.round(total / np.maximum(counts, 1), FOLD_DIGITS)
+    reached = np.flatnonzero(np.abs(mean) > 0.5 * 10.0 ** -FOLD_DIGITS)
+    return reached, mean[reached]
+
+
+def _edit_id(record: Mapping[str, Any]) -> str:
+    body = json.dumps({k: v for k, v in record.items() if k != "id"}, sort_keys=True)
+    return "edit_continent_" + hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+
+
+def fold(world_dir: str, number: int, raw: Mapping[str, Any],
+         pending: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:
+    """A stroke painted on continent ``number``, made into the world's edit.
+
+    The stroke is applied to the continent's fine ground as it stands, with
+    the strokes still pending before it (``pending``, earlier records this
+    returned) laid on first, in their order; its
+    change, averaged over each world cell, is the record's ``fold``. Returns
+    the record (to stage and apply as any other edit), the fine change over
+    the box it reaches (for the pending preview, at the continent's own
+    resolution) and what it comes to on both maps. Reads only."""
+    from . import continent_generation as gen
+    from . import continents as cn
+    from .continent_views import arrays
+    if not isinstance(raw, Mapping):
+        raise ValueError("A continent edit is an object")
+    record = cn.continent_record(world_dir, number)
+    if record.get("status") != "generated":
+        raise LookupError("Update this continent map before sculpting on it"
+                          if record.get("status") == "out_of_date"
+                          else "Generate this continent map before sculpting on it")
+    analysis = cn.analyse(world_dir)
+    world_grid = analysis["grid"]
+    cf = cn._find(analysis, number)["frames"][gen.LEVEL]
+    frame = cf.frame
+    params = stroke_params({**raw, "mode": "stroke"}, world_grid.radius_km)
+    box = box_on(frame, params, 0, frame.h, 0, frame.w)
+    if box is None:
+        raise ValueError("The stroke does not reach this continent map")
+    rows, cols = box
+    if (rows.stop - rows.start) * (cols.stop - cols.start) > MAX_BOX_CELLS:
+        raise ValueError("The stroke reaches too far: paint it in parts")
+    z = np.asarray(arrays(world_dir, number, ["elevation"])["elevation"], dtype=np.float64)
+    lat_all = frame.lat_deg
+    lon_all = frame.lon_deg
+    reached_all = np.isfinite(lat_all) & np.isfinite(lon_all)
+    if pending:
+        z = z.copy()
+        for earlier in list(pending)[:MAX_PENDING]:
+            if not is_fold(earlier):
+                continue
+            before = stroke_params({**earlier, "mode": "stroke"}, world_grid.radius_km)
+            reach = box_on(frame, before, 0, frame.h, 0, frame.w)
+            if reach is None:
+                continue
+            z[reach] = stroke_ground(before, z[reach], np.nan_to_num(lat_all[reach]),
+                                     np.nan_to_num(lon_all[reach]), frame.cell_km,
+                                     reached=reached_all[reach])
+    lat = np.nan_to_num(lat_all[box])
+    lon = np.nan_to_num(lon_all[box])
+    reached = reached_all[box]
+    after = stroke_ground(params, z[box], lat, lon, frame.cell_km, reached=reached)
+    change = np.where(reached, after - z[box], 0.0)
+    every = world_cells(world_grid, np.nan_to_num(lat_all), np.nan_to_num(lon_all))
+    counts = np.bincount(every[reached_all], minlength=world_grid.w * world_grid.h)
+    cells, means = fold_change(np.where(reached, change, 0.0),
+                               np.where(reached, every[box], 0), counts)
+    if cells.size > MAX_FOLD_CELLS:
+        raise ValueError("The stroke changes too much of the world: paint it in parts")
+    edit = {key: value for key, value in dict(raw).items()
+            if key not in {"fold", "made_on", "mode", "id", "schema_version"}}
+    edit.update({
+        "mode": FOLD_MODE, "domain": "terrain", "action": "reshape",
+        "made_on": {"map": "continent", "number": int(number), "level": gen.LEVEL,
+                    "detail_km": round(float(frame.cell_km), 4)},
+        "fold": {"grid": [int(world_grid.h), int(world_grid.w)],
+                 "cells": cells.astype(int).tolist(),
+                 "delta_m": [float(v) for v in means]},
+    })
+    edit["id"] = str(raw.get("id") or "") if str(raw.get("id") or "").startswith("edit_") \
+        else _edit_id(edit)
+    moved = np.abs(change) > 0.5
+    return {
+        "record": edit,
+        "preview": {"row0": rows.start, "col0": cols.start,
+                    "rows": rows.stop - rows.start, "cols": cols.stop - cols.start,
+                    "delta_f32": base64.b64encode(
+                        change.astype("<f4").tobytes()).decode("ascii")},
+        "summary": {
+            "fine_cells": int(moved.sum()),
+            "fine_raised_m": round(float(change.max()), 1) if change.size else 0.0,
+            "fine_lowered_m": round(float(-change.min()), 1) if change.size else 0.0,
+            "world_cells": int(cells.size),
+            "world_raised_m": round(float(means.max()), 2) if means.size else 0.0,
+            "world_lowered_m": round(float(-means.min()), 2) if means.size else 0.0,
+            "detail_km": round(float(frame.cell_km), 3),
+            "world_cell_km": round(math.pi * float(world_grid.radius_km) / world_grid.h, 1),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# World to continent: the folds laid on a tile's fine ground
+# ---------------------------------------------------------------------------
+
+def fold_records(world_dir: str) -> List[Dict[str, Any]]:
+    """Every continent edit the world applies, in the order they were made."""
+    import os
+    from .edit_schema import enabled_operations, normalise_overrides
+    from .manifest import read_json
+    data = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    try:
+        nudges = normalise_overrides(data)["elevation_nudges"]
+    except TypeError:
+        return []
+    out = []
+    for op in enabled_operations(nudges):
+        if not is_fold(op):
+            continue
+        try:
+            validate_fold(op)
+        except ValueError:
+            continue
+        out.append(op)
+    return out
+
+
+def reaching(records: Sequence[Mapping[str, Any]], frame, row0: int, row1: int,
+             col0: int, col1: int, planet_radius_km: float) -> List[Dict[str, Any]]:
+    """The edits whose stroke reaches rows ``row0:row1`` and columns
+    ``col0:col1`` of ``frame``'s plane, each kept whole (the record minus
+    its fold, which only the world reads)."""
+    out = []
+    for op in records:
+        params = stroke_params({**op, "mode": "stroke"}, planet_radius_km)
+        if box_on(frame, params, row0, row1, col0, col1) is not None:
+            out.append({k: v for k, v in op.items() if k != "fold"})
+    return out
+
+
+def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
+           planet_radius_km: float) -> np.ndarray:
+    """A tile's fine ground with the continent edits ``edits`` laid on it.
+
+    Each stroke is applied in turn on the ground as the ones before it left
+    it; the change they make together, less its mean over every world cell
+    (the world's cells already hold that mean), is added to ``z``. Cells
+    past the antipode's circle are not touched."""
+    if not edits:
+        return z
+    base = np.asarray(z, dtype=np.float64)
+    current = base.copy()
+    reached = window.reached
+    lat, lon = window.lat, window.lon
+    for op in edits:
+        params = stroke_params({**op, "mode": "stroke"}, planet_radius_km)
+        pad = 0
+        if params["tool"] == "smooth":
+            pad = int(math.ceil(params["radius_km"] * SMOOTH_LENGTH_SHARE * 2.0
+                                / window.cell_km)) + 1
+        box = box_on(window.frame, params, window.row0, window.row1, window.col0,
+                     window.col1, pad_cells=pad)
+        if box is None:
+            continue
+        current[box] = np.where(reached[box],
+                                stroke_ground(params, current[box], lat[box], lon[box],
+                                              window.cell_km, reached=reached[box]),
+                                current[box])
+    change = current - base
+    if not np.any(change):
+        return z
+    row, col = crop.cell_of(lat, lon)
+    blocks = crop.shape[0] * crop.shape[1]
+    block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
+    counts = np.bincount(block, minlength=blocks + 1).astype(float)
+    mean = np.bincount(block, weights=change.ravel(), minlength=blocks + 1) \
+        / np.maximum(counts, 1.0)
+    mean[blocks] = 0.0
+    residual = np.where(reached, change - mean[block].reshape(change.shape), 0.0)
+    return base + residual
+
+
+def maps_updated(world_dir: str, changed: Sequence[Mapping[str, Any]],
+                 reached: Optional[np.ndarray]) -> Dict[str, Any]:
+    """Which maps a reviewed batch updates, and where its edits were made.
+
+    The world, always; and every generated continent map whose frame holds a
+    world cell the batch changes (``reached``, the measured change; None
+    when it could not be measured, and then every generated continent). An
+    edit made on a continent updates that continent's map whatever it
+    measures."""
+    import os
+    from . import continents as cn
+    from .manifest import read_json
+    made = []
+    numbers = set()
+    for row in changed:
+        operation = row.get("after") or row.get("before") or {}
+        where = made_on(operation)
+        if where:
+            made.append({"id": operation.get("id"), "change": row.get("change"), **where})
+            numbers.add(where["number"])
+    maps = [{"map": "world", "name": "The world"}]
+    try:
+        analysis = cn.analyse(world_dir)
+    except (cn.ContinentsUnavailable, OSError, ValueError, KeyError):
+        return {"maps": maps, "made_on": made}
+    grid = analysis["grid"]
+    names = {}
+    for continent in analysis["continents"]:
+        number = continent["number"]
+        names[number] = continent.get("name") or f"Continent {number}"
+        stored = read_json(cn.record_path(world_dir, number), None)
+        if not isinstance(stored, Mapping) or stored.get("status") not in ("generated", "partial"):
+            if number not in numbers:
+                continue
+        if number in numbers or reached is None:
+            hit = True
+        else:
+            frame = continent["frames"]["standard"].frame
+            rows, cols = np.nonzero(reached)
+            lat = 90.0 - (rows + 0.5) * 180.0 / grid.h
+            lon = -180.0 + (cols + 0.5) * 360.0 / grid.w
+            x, y = frame.forward_km(lat, lon)
+            with np.errstate(invalid="ignore"):
+                hit = bool(np.any((x >= frame.x_min_km)
+                                  & (x <= frame.x_min_km + frame.w * frame.cell_km)
+                                  & (y <= frame.y_max_km)
+                                  & (y >= frame.y_max_km - frame.h * frame.cell_km)))
+        if hit and os.path.isdir(os.path.join(world_dir, cn.CACHE_DIR, str(number))):
+            maps.append({"map": "continent", "number": number, "name": names[number]})
+    for row in made:
+        row["name"] = names.get(row["number"])
+    return {"maps": maps, "made_on": made}
+
+
+def digest(edits: Sequence[Mapping[str, Any]]) -> str:
+    """What a tile's ground was sculpted with, as a short stamp ('' none)."""
+    if not edits:
+        return ""
+    return hashlib.sha256(json.dumps(list(edits), sort_keys=True).encode()).hexdigest()[:16]
