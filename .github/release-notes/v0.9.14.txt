@@ -454,6 +454,13 @@ This note grows as the work lands.
   region's own ground. The town is planned at its true size, with the rivers
   and roads round it.
 
+## Speed and memory
+
+- New worlds take about as long to build as in Delta V12, even with the
+  wandering rivers and the valleys cut along them: a Full build spends about
+  2 seconds less shaping its rivers than the first Delta V13 builds did, and
+  its water stage is back to its Delta V12 time.
+
 ## Saving, updating and the Library
 
 - The Library's "Continue your world" band no longer prints the world's
