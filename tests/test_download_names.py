@@ -44,6 +44,8 @@ ROOT = Path(__file__).resolve().parents[1]
     ("ashen_project.cartovox", "application/zip", "ashen_project.cartovox"),
     ("scene.atlas-scene", "application/zip", "scene.atlas-scene"),
     ("ashen_rebuild-map.npz", "application/octet-stream", "ashen_rebuild-map.npz"),
+    # A Universal VTT map is JSON, sent as such, under its own extension.
+    ("Harbour.dd2vtt", "application/json", "Harbour.dd2vtt"),
     ("ashen.atlas-collection.zip", "application/zip", "ashen.atlas-collection.zip"),
     # A type that says nothing leaves the name as it is.
     ("notes", "application/octet-stream", "notes"),

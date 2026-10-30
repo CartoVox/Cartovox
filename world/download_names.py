@@ -70,6 +70,8 @@ FILE_TYPES = (
     ("obj", "model/obj"),
     # Sent as application/octet-stream, which says nothing about a name.
     ("npz", None),
+    # A Universal VTT map is JSON under a name of its own (world/vtt_export.py).
+    ("dd2vtt", None),
     ("mp4", "video/mp4"),
     ("webm", "video/webm"),
 )
