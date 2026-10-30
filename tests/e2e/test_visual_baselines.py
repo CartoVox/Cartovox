@@ -225,6 +225,17 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     if theme:
         _apply_theme(page, theme)
         name = f"{name}-{theme.split('-')[0]}"
+    settle(page)
+    if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
+        # These views now sharpen asynchronously. Compare the completed
+        # viewport drawing rather than a scheduling-dependent base preview.
+        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
+                               timeout=MAP_DRAW_TIMEOUT)
+    compare_screen(atlas_page, name)
+
+
+def settle(page):
+    """Wait for the styled, idle, unscrolled page a screenshot compares."""
     # The stylesheets must have applied: under load a screenshot can land on
     # the unstyled document, which is a race, not a regression.
     page.wait_for_function(
@@ -260,11 +271,12 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     assert page.evaluate("""() => window.scrollY === 0 && [...document.querySelectorAll(
       'main, section, .tab-view, .workspace-body')].every(node => node.scrollTop === 0)""")
-    if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
-        # These views now sharpen asynchronously. Compare the completed
-        # viewport drawing rather than a scheduling-dependent base preview.
-        page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
-                               timeout=MAP_DRAW_TIMEOUT)
+
+
+def compare_screen(atlas_page, name):
+    """Photograph the settled page and compare it with this platform's
+    baseline ``name`` at the page's viewport (recorded when missing)."""
+    page = atlas_page.page
     # The publication and storage notices intentionally remove themselves
     # after a short reading interval.  A screen captured while that timer is
     # expiring compares browser scheduling rather than the persistent layout;

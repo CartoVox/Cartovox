@@ -4,11 +4,15 @@ On a Sketch world's smallest continent: every view and style in the bar's
 View list draws (no blank picture, no console error), the views drawn at
 world detail say so, each projection draws its sheet, the layer browser
 offers every map type the world has, and nothing in the bar or the browser
-is cut off.
+is cut off. Three continent screens are held to visual baselines (Relief,
+Biomes with its key, and a view at world detail with its badge); the World
+map's key filters the continent's classes; a projection sheet reads the
+map's own cell under a click; Export lists the continent's atlas plates.
 """
 import pytest
 
 from tests.e2e.test_continent_map_flow import WORLD_ID, WORLD_NAME, _build_world, _nothing_clipped
+from tests.e2e.test_visual_baselines import compare_screen, settle
 
 pytestmark = pytest.mark.e2e
 
@@ -24,6 +28,22 @@ def _settled(page, view, projection="laea"):
             && stage.dataset.projection === projection
             && stage.getAttribute('aria-busy') === 'false';
         }""", arg=[view, projection], timeout=120_000)
+
+
+def _photograph(atlas_page, view, name):
+    """A continent screen against its visual baseline: the view drawn, its
+    names placed, the page settled."""
+    page = atlas_page.page
+    page.locator("#continent-view-select").select_option(view)
+    _settled(page, view)
+    page.wait_for_function(
+        "() => document.getElementById('continent-stage').dataset.labels === 'ready'",
+        timeout=120_000)
+    settle(page)
+    page.add_style_tag(content=(
+        "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas, "
+        "#globe-coords { visibility: hidden !important; }"))
+    compare_screen(atlas_page, name)
 
 
 def _colours(page) -> int:
@@ -61,6 +81,11 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     atlas_page.wait_for_map_ready()
     assert page.evaluate("n => AtlasContinentMaps.instance.openContinent(n)", number)
     _settled(page, "relief")
+
+    # Three continent screens, before anything else is opened over them.
+    _photograph(atlas_page, "relief", "continent-relief")
+    _photograph(atlas_page, "biomes", "continent-biomes")
+    _photograph(atlas_page, "currents", "continent-world-detail")
 
     info = page.evaluate(
         "async ([id, n]) => (await (await fetch(`/api/worlds/${id}/continent-map?number=${n}`)).json())",
@@ -114,6 +139,49 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     page.locator('#generated-map-library .layer-btn[data-layer="globes"]').click()
     _settled(page, "relief", "orthographic")
     page.locator("#btn-close-map-library").click()
+
+    # The World map's key filters the continent: None leaves a view the
+    # World map's painters draw, and one drawn by the continent's own
+    # rules, with fewer colours; All brings them back. The choice is the
+    # World map's own.
+    page.locator("#continent-projection-select").select_option("laea")
+    _settled(page, "relief")
+    for view in ("drainage_basins", "biomes"):
+        page.locator("#continent-view-select").select_option(view)
+        _settled(page, view)
+        legend = page.locator("#map-layer-legend")
+        legend.locator("[data-map-class]").first.wait_for(state="attached")
+        before = _colours(page)
+        legend.locator('[data-map-filter-action="none"]').evaluate("node => node.click()")
+        page.wait_for_function("""() => document.getElementById('continent-stage')
+          .getAttribute('aria-busy') === 'false'""", timeout=120_000)
+        _settled(page, view)
+        assert _colours(page) < before, view
+        assert page.evaluate("""view => [...dynamicMapFilter(state.mapCatalog
+          .find(row => row.id === view)).selected].length""", view) == 0
+        legend.locator('[data-map-filter-action="all"]').evaluate("node => node.click()")
+        _settled(page, view)
+
+    # A click on a projection sheet reads the map's own cell there.
+    page.locator("#continent-projection-select").select_option("albers")
+    _settled(page, "biomes", "albers")
+    box = page.locator("#continent-canvas").bounding_box()
+    page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
+    page.locator("#cell-inspector").get_by_text("fine cell").first.wait_for(state="visible")
+    page.locator("#continent-projection-select").select_option("laea")
+    _settled(page, "biomes")
+
+    # Export > Atlas plates: the whole continent, then its realms.
+    page.locator("#continent-export-button").evaluate("node => node.click()")
+    page.locator('[data-continent-export="plates"]').evaluate("node => node.click()")
+    plates = page.locator("#continent-plates .continent-plate")
+    plates.first.wait_for(state="visible")
+    assert plates.count() >= 2
+    page.wait_for_function("""() => {
+      const image = document.querySelector('#continent-plates .continent-plate img');
+      return image?.complete && image.naturalWidth > 0; }""", timeout=180_000)
+    _nothing_clipped(page, "#continent-plates")
+    page.locator("[data-continent-plates-close]").evaluate("node => node.click()")
 
     page.locator("#continent-canvas").focus()
     page.keyboard.press("Escape")
