@@ -183,6 +183,8 @@
     // A region world's own region: { worldId, region, level, name }.
     let homeRegion = null;
     let homeChip = null;
+    // Export › Large map… (large-map-export.js), made when first asked for.
+    let exporter = null;
 
     function announce(text) {
       const status = el('continents-status');
@@ -354,6 +356,13 @@
             <label><input type="checkbox" data-overlay="borders" checked> ${escapeHtml(t('Borders'))}</label>
             <label><input type="checkbox" data-overlay="rivers" checked> ${escapeHtml(t('Rivers'))}</label>
           </fieldset>
+          <div class="continent-export-menu">
+            <button type="button" class="continent-export-button" id="continent-export-button"
+                    aria-haspopup="menu" aria-expanded="false" aria-controls="continent-export-items">${escapeHtml(t('Export'))}</button>
+            <div class="continent-export-items" id="continent-export-items" role="menu" hidden>
+              <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map…'))}</button>
+            </div>
+          </div>
         </div>
         <div class="continent-find-results" id="continent-find-results" hidden
              aria-label="${escapeHtml(t('Places found'))}"></div>
@@ -487,6 +496,8 @@
       const worldLayer = open.worldLayer;
       closeCard();
       closeFind();
+      closeExportMenu();
+      exporter?.close();
       const focusPanel = el('continent-focus');
       if (focusPanel) {
         focusPanel.hidden = true;
@@ -819,7 +830,7 @@
       const readout = el('map-dock-readout');
       const floor = readout?.offsetParent ? Math.min(box.bottom, readout.getBoundingClientRect().top) : box.bottom;
       const bottom = Math.max(8, Math.round(box.bottom - floor + 8));
-      for (const id of ['continent-dossier', 'continent-focus']) {
+      for (const id of ['continent-dossier', 'continent-focus', 'continent-export']) {
         const panel = el(id);
         if (!panel || panel.hidden) continue;
         panel.style.top = `${top}px`;
@@ -1120,8 +1131,49 @@
       else draw();
     }
 
+    // -- Export › Large map… ------------------------------------------------
+
+    function closeExportMenu() {
+      const items = el('continent-export-items');
+      if (items) items.hidden = true;
+      el('continent-export-button')?.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleExportMenu() {
+      const items = el('continent-export-items');
+      if (!items) return;
+      items.hidden = !items.hidden;
+      el('continent-export-button')?.setAttribute('aria-expanded', items.hidden ? 'false' : 'true');
+      if (!items.hidden) items.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    }
+
+    function openLargeMap() {
+      closeExportMenu();
+      if (!open || !win.AtlasLargeMapExport) return;
+      if (!exporter) {
+        exporter = win.AtlasLargeMapExport.createPanel({
+          doc, win, host: stage, getJson,
+          poll: (worldId, options) => bridge().pollGenerationLogs?.(worldId, options),
+          onLayout: () => placePanels(),
+        });
+      }
+      closeCard();
+      exporter.open({
+        worldId: open.worldId, subject: { kind: 'continent', number: open.number },
+        name: open.info.name || t('Continent {number}', { number: open.number }),
+        views: open.info.views.map(view => ({ ...view, title: t(view.title) })),
+        seasons: open.info.seasons,
+        seasonLabels: Object.fromEntries(open.info.seasons.map(season => [season, t(SEASON_LABELS[season] || season)])),
+        view: open.view, season: open.season,
+      });
+    }
+
     function onStageClick(event) {
       const target = event.target;
+      if (target.closest?.('#continent-export-button')) { toggleExportMenu(); return; }
+      const exportItem = target.closest?.('[data-continent-export]');
+      if (exportItem) { openLargeMap(); return; }
+      if (!target.closest?.('#continent-export-items')) closeExportMenu();
       const closer = target.closest?.('[data-continent-close]');
       if (closer) {
         if (closer.dataset.continentClose === 'focus') leaveFocus(); else closeCard();
@@ -1314,8 +1366,11 @@
       if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
       if (doc.querySelector('dialog[open], .map-dock-menu[open]')) return;
       event.preventDefault();
-      // Esc steps back one thing at a time: the focus, the card, the continent.
-      if (open.focus) leaveFocus();
+      // Esc steps back one thing at a time: the export menu and panel, the
+      // focus, the card, the continent.
+      if (!el('continent-export-items')?.hidden) closeExportMenu();
+      else if (exporter?.isOpen()) exporter.close();
+      else if (open.focus) leaveFocus();
       else if (!el('continent-dossier')?.hidden) closeCard();
       else close();
     }
@@ -1392,7 +1447,7 @@
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo,
       focused: () => open?.focus?.id || null,
-      showPanel, hidePanel,
+      showPanel, hidePanel, openLargeMap,
     });
   }
 

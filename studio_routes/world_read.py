@@ -19,6 +19,7 @@ from studio_routes.continent_reads import (
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
 )
 from studio_routes.map_symbols import get_map_symbols
+from studio_routes.large_maps import get_large_map_download, get_large_map_plan
 from studio_routes.observatory import get_observatory
 from studio_routes.map_measurements import get_map_measurements
 from studio_routes.place_finder import get_place_finder, get_place_shortlists
@@ -264,6 +265,9 @@ WORLD_READ_ROUTES = (
                  r"continents/(?P<path>[^/]+)/feature", get_continent_feature),
     _world_route("/api/worlds/{world_id}/continents/{path}/focus",
                  r"continents/(?P<path>[^/]+)/focus", get_continent_focus),
+    _world_route("/api/worlds/{world_id}/large-map/plan", "large-map/plan", get_large_map_plan),
+    _world_route("/api/worlds/{world_id}/large-map/download", "large-map/download",
+                 get_large_map_download),
     _world_route("/api/worlds/{world_id}/region-maps", "region-maps", get_region_maps),
     _world_route("/api/worlds/{world_id}/region-maps/{path}",
                  r"region-maps/(?P<path>[^/]+)", get_region_map),

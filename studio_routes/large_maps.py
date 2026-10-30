@@ -1,0 +1,117 @@
+"""Very large maps of a continent or a region (world/large_maps.py).
+
+* ``GET …/large-map/plan?number=N&size=…&view=…&format=…&layers=…``: the
+  picture's size and the export's estimate (time, disk, memory), with
+  ``fits`` and the refusal when it will not fit this machine; a region is
+  ``region=<id>&level=<level>`` instead of ``number``.
+* ``POST …/large-map/export`` (the same choices as JSON): the export as a
+  background job; its outputs carry the download address.
+* ``GET …/large-map/download?id=<export id>``: the finished file, under a
+  name that ends in its format's extension.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+import zipfile
+
+from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.world_read_common import Query
+
+
+def request_from_query(query: Query) -> dict[str, Any]:
+    """The export choices a plan's query string carries, as the export's body."""
+    region = query_value(query, "region")
+    subject: dict[str, Any] = ({"kind": "region", "id": region,
+                                "level": query_value(query, "level", "standard")}
+                               if region else {"kind": "continent",
+                                               "number": query_value(query, "number", "")})
+    body: dict[str, Any] = {"subject": subject}
+    for key in ("size", "format", "view", "season", "text_scale", "title"):
+        value = query_value(query, key)
+        if value not in (None, ""):
+            body[key] = value
+    layers = query_value(query, "layers")
+    if layers is not None:
+        body["layers"] = [name for name in str(layers).split(",") if name and name != "none"]
+    return body
+
+
+def _answer(read: Callable[[], RouteResponse]) -> RouteResponse:
+    from world.continents import ContinentsUnavailable
+    try:
+        return read()
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except (ValueError, TypeError, EOFError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 503)
+
+
+def get_large_map_plan(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """What a large map export will make and what it will take."""
+    from world.large_maps import plan
+    return _answer(lambda: JsonResponse(plan(world_dir, request_from_query(query))))
+
+
+def _download(world_dir: str, export_id: str) -> RouteResponse:
+    """The file and the name it was given when it was made (a name ending in
+    its format's extension, world/download_names.py)."""
+    from world.large_maps import FORMATS, finished_file
+    path, name = finished_file(world_dir, export_id)
+    return FileResponse(path, download_name=name, content_type=FORMATS.get(path.rsplit(".", 1)[-1]))
+
+
+def get_large_map_download(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> RouteResponse:
+    """A finished large map."""
+    return _answer(lambda: _download(world_dir, query_value(query, "id", "") or ""))
+
+
+def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any],
+                          context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    """Export a large map in the background. A request that will not fit
+    this machine's disk or memory is refused with its estimate."""
+    from world.jobs import JobLaunch
+    from world.large_maps import new_export_id, plan, run_job
+    from world.manifest import load_manifest
+    answer: dict[str, Any] = {}
+
+    def read() -> RouteResponse:
+        answer.update(plan(world_dir, body or {}))
+        return JsonResponse({})
+
+    failed = _answer(read)
+    if failed.status != 200:
+        return failed
+    estimate = answer["estimate"]
+    if not estimate["fits"]:
+        return JsonResponse({"error": estimate["refusal"]["message"], "refused": True,
+                             "estimate": estimate}, 409)
+    request = answer["request"]
+    export_id = new_export_id()
+    manifest = load_manifest(world_dir) or {}
+    launch = context.get("launch")
+    if launch is None:
+        raise RuntimeError("Job route lacks context launch")
+    payload, status = launch(JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=(f"[   0.0s] exporting a {request['long_px']}-pixel {request['format'].upper()} "
+                    f"of {answer['subject']['name']}"),
+        first_step="Placing the names and symbols…",
+        runner=lambda handle: run_job(handle, world_dir, world_id, request, export_id),
+        kind="large_map_export", cancellable=True,
+        # Nothing of the world is written: the file goes in its export cache.
+        world_dir=None,
+        memory_estimate_bytes=int(estimate["peak_bytes"]),
+        started_response={"export_id": export_id, "estimate": estimate,
+                          "width": answer["width"], "height": answer["height"]}))
+    return JsonResponse(payload, status)

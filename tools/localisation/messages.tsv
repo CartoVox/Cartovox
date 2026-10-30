@@ -9484,3 +9484,38 @@ Volcanic ground	Vulkanischer Boden	Terrains volcaniques	Terreno volcánico	Terre
 Seismic hazard	Erdbebengefahr	Risque sismique	Peligro sísmico	Perigo sísmico	Zagrożenie sejsmiczne
 Tsunami exposure	Tsunamigefährdung	Exposition aux tsunamis	Exposición a tsunamis	Exposição a tsunamis	Narażenie na tsunami
 Erosion cuts valleys along the rivers' wandering courses; channels swing further on shorter bends, so fewer run straight.	Die Erosion schneidet Täler entlang der mäandrierenden Flussläufe; Rinnen schwingen weiter in kürzeren Bögen, sodass weniger gerade verlaufen.	L’érosion creuse les vallées le long des cours sinueux des rivières ; les chenaux ondulent davantage en boucles plus courtes, si bien que moins restent droits.	La erosión excava los valles a lo largo de los cursos sinuosos de los ríos; los cauces oscilan más en curvas más cortas, así que menos corren rectos.	A erosão escava os vales ao longo dos cursos sinuosos dos rios; os canais oscilam mais em curvas mais curtas, por isso menos correm a direito.	Erozja żłobi doliny wzdłuż krętych biegów rzek; koryta wahają się mocniej na krótszych zakrętach, więc mniej biegnie prosto.
+Large map…	Große Karte…	Grande carte…	Mapa grande…	Mapa grande…	Duża mapa…
+Large map	Große Karte	Grande carte	Mapa grande	Mapa grande	Duża mapa
+Close large map	Große Karte schließen	Fermer la grande carte	Cerrar el mapa grande	Fechar o mapa grande	Zamknij dużą mapę
+4K · 4,096 px	4K · 4.096 px	4K · 4 096 px	4K · 4096 px	4K · 4096 px	4K · 4096 px
+8K · 8,192 px	8K · 8.192 px	8K · 8 192 px	8K · 8192 px	8K · 8192 px	8K · 8192 px
+16K · 16,384 px	16K · 16.384 px	16K · 16 384 px	16K · 16 384 px	16K · 16 384 px	16K · 16 384 px
+PNG picture	PNG-Bild	Image PNG	Imagen PNG	Imagem PNG	Obraz PNG
+PDF, vectors over tiles	PDF, Vektoren über Kacheln	PDF, vecteurs sur tuiles	PDF, vectores sobre teselas	PDF, vetores sobre mosaicos	PDF, wektory na kafelkach
+SVG, vectors over tiles	SVG, Vektoren über Kacheln	SVG, vecteurs sur tuiles	SVG, vectores sobre teselas	SVG, vetores sobre mosaicos	SVG, wektory na kafelkach
+As on screen	Wie auf dem Bildschirm	Comme à l’écran	Como en pantalla	Como no ecrã	Jak na ekranie
+1.5 times	1,5-mal	1,5 fois	1,5 veces	1,5 vezes	1,5 raza
+Twice	Doppelt	Deux fois	El doble	O dobro	Dwukrotnie
+Three times	Dreifach	Trois fois	El triple	O triplo	Trzykrotnie
+Title, scale and north arrow	Titel, Maßstab und Nordpfeil	Titre, échelle et flèche du nord	Título, escala y flecha del norte	Título, escala e seta do norte	Tytuł, skala i strzałka północy
+Pixels on the long side	Pixel an der langen Seite	Pixels sur le grand côté	Píxeles en el lado largo	Píxeis no lado maior	Piksele na dłuższym boku
+Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.	Kachel für Kachel in der gewählten Größe gezeichnet, Namen und Symbole für diese Größe gesetzt. {name} wird vollständig exportiert.	Dessinée tuile par tuile à la taille choisie, noms et symboles placés pour cette taille. {name} est exporté en entier.	Dibujado tesela a tesela al tamaño que elijas, con nombres y símbolos colocados para ese tamaño. {name} se exporta entero.	Desenhado mosaico a mosaico no tamanho que escolher, com nomes e símbolos colocados para esse tamanho. {name} é exportado inteiro.	Rysowana kafelek po kafelku w wybranym rozmiarze, z nazwami i symbolami ułożonymi dla tego rozmiaru. {name} jest eksportowany w całości.
+Working out the size…	Größe wird ermittelt…	Calcul de la taille…	Calculando el tamaño…	A calcular o tamanho…	Obliczanie rozmiaru…
+The large map could not be planned.	Die große Karte konnte nicht geplant werden.	La grande carte n’a pas pu être planifiée.	No se pudo planificar el mapa grande.	Não foi possível planear o mapa grande.	Nie udało się zaplanować dużej mapy.
+{width} × {height} px · about {time} · {size} on disk	{width} × {height} px · etwa {time} · {size} auf der Festplatte	{width} × {height} px · environ {time} · {size} sur le disque	{width} × {height} px · unos {time} · {size} en disco	{width} × {height} px · cerca de {time} · {size} em disco	{width} × {height} px · około {time} · {size} na dysku
+This map will not fit on this machine.	Diese Karte passt nicht auf diesen Rechner.	Cette carte ne tient pas sur cette machine.	Este mapa no cabe en este equipo.	Este mapa não cabe neste computador.	Ta mapa nie zmieści się na tym komputerze.
+Export large map	Große Karte exportieren	Exporter la grande carte	Exportar mapa grande	Exportar mapa grande	Eksportuj dużą mapę
+Starting the large map…	Große Karte wird gestartet…	Démarrage de la grande carte…	Iniciando el mapa grande…	A iniciar o mapa grande…	Uruchamianie dużej mapy…
+The large map could not start.	Die große Karte konnte nicht starten.	La grande carte n’a pas pu démarrer.	El mapa grande no pudo empezar.	Não foi possível iniciar o mapa grande.	Nie udało się uruchomić dużej mapy.
+Exporting the large map; follow it in the build dock.	Die große Karte wird exportiert; verfolge es im Build-Dock.	Exportation de la grande carte ; suivez-la dans le dock de construction.	Exportando el mapa grande; síguelo en el panel de construcción.	A exportar o mapa grande; acompanhe na doca de construção.	Eksportowanie dużej mapy; śledź postęp w doku budowania.
+The large map was stopped.	Die große Karte wurde angehalten.	La grande carte a été arrêtée.	Se detuvo el mapa grande.	O mapa grande foi parado.	Duża mapa została zatrzymana.
+The large map failed.	Die große Karte ist fehlgeschlagen.	La grande carte a échoué.	El mapa grande falló.	O mapa grande falhou.	Duża mapa nie powiodła się.
+The large map is ready.	Die große Karte ist fertig.	La grande carte est prête.	El mapa grande está listo.	O mapa grande está pronto.	Duża mapa jest gotowa.
+Download {name}	{name} herunterladen	Télécharger {name}	Descargar {name}	Transferir {name}	Pobierz {name}
+{count} h	{count} h	{count} h	{count} h	{count} h	{count} godz.
+Exporting a large map	Große Karte wird exportiert	Exportation d’une grande carte	Exportando un mapa grande	A exportar um mapa grande	Eksportowanie dużej mapy
+Large map ready	Große Karte fertig	Grande carte prête	Mapa grande listo	Mapa grande pronto	Duża mapa gotowa
+Large map export failed	Export der großen Karte fehlgeschlagen	Échec de l’export de la grande carte	Falló la exportación del mapa grande	A exportação do mapa grande falhou	Eksport dużej mapy nie powiódł się
+Large map export stopped	Export der großen Karte angehalten	Export de la grande carte arrêté	Exportación del mapa grande detenida	Exportação do mapa grande parada	Eksport dużej mapy zatrzymany
+{count} s	{count} s	{count} s	{count} s	{count} s	{count} s
+{count} min	{count} min	{count} min	{count} min	{count} min	{count} min

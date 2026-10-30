@@ -22,6 +22,7 @@
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
     continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
+    large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* Jobs that build a world. Queued, they have not begun simulating, so the
@@ -78,11 +79,14 @@
           ? 'City plans saved; the simulation was not re-run.'
           : job.kind === 'living_history'
             ? 'Scrub the Chronicle\'s years to watch the borders move.'
-            : 'Saved.',
+            : job.kind === 'large_map_export'
+              ? 'Download it from the Large map panel of the continent map.'
+              : 'Saved.',
       /* A rebuild that failed after it began writing puts its world back
          (world/publication_rollback.py), so nothing needs recovering. */
       recovery: job.failure?.kind === 'world_unchanged' ? 'The world is as it was before this rebuild; nothing was lost.'
         : job.kind === 'animation_export' ? 'Previous animations are kept. Retry from the source’s Export animation controls.'
+        : job.kind === 'large_map_export' ? 'Nothing was kept. Export again from the continent map.'
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',

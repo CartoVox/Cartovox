@@ -172,6 +172,8 @@ def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypa
 #: computed are named for where they come from.
 ROUTE_NAMES = {
     ("animation_exports.py", "get_animation"): ["animation_id + path.suffix"],
+    # Named with its extension when made (world/large_maps.py run_export).
+    ("large_maps.py", "_download"): ["name"],
     ("collection.py", "dispatch_collection_route"): ["identifier + '.cartovox'"],
     ("world_exports.py", "_saved_file"): ["download_name"],
     ("world_exports.py", "get_projection"): ["f'{_stem(world_dir)}_{output_name}'"],

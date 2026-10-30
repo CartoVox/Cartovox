@@ -1,0 +1,1312 @@
+"""Very large maps: a continent map or a region map exported whole, up to
+16,384 pixels on its long side (docs/region-worlds.md, phase R6).
+
+Export › Large map… in the continent viewer asks for a size (4K, 8K, 16K or
+any long side from 1,024 to 16,384 pixels), a view the map can draw, the
+layers, a format (PNG, PDF or SVG) and a size for its lettering. Then:
+
+* **An estimate first.** :func:`plan` gives the picture's size, the time,
+  the disk and the memory it will take on this machine, and refuses what
+  will not fit (too little disk or memory) before anything starts.
+* **Tile by tile.** The raster is drawn in 512-pixel tiles, a band of them
+  at a time across the picture; no array is ever larger than one band
+  (512 rows by the picture's width). Each pixel is sampled from the map's
+  own fine fields at its own place (bilinear for measures, smooth class
+  edges for classes; world/continent_views.py), so two tiles agree on any
+  pixel they share and the seams cannot be seen.
+* **Vectors over the raster.** Coast, rivers, borders, an optional
+  graticule, the map symbols (world/symbol_placement.py, at the level that
+  matches the export) and the names (world/continent_labels.py, placed by
+  the label engine at the zoom that matches and magnified with the map,
+  so they stay clear of each other) are one scene (world/large_map_draw.py):
+  anti-aliased into each band of a PNG, vectors in a PDF or an SVG over
+  their raster tiles. A scale bar, a north arrow and a title cartouche
+  stand on the map; names under them are left out.
+* **A background job.** :func:`run_job` runs it through the job registry,
+  with progress and Stop; the file lands in the world's export cache and is
+  downloaded under a name that ends in its format's extension
+  (world/download_names.py).
+
+The world, its continents and its regions are only read.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+import shutil
+import time
+import uuid
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from . import continent_views as cv
+from .large_map_draw import Line, Lettering, Scene, Shape, Use, rgba, text_width
+
+#: The sizes on offer, by the long side in pixels.
+SIZES = {"4k": 4096, "8k": 8192, "16k": 16384}
+MIN_LONG_PX = 1024
+MAX_LONG_PX = 16384
+FORMATS = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml"}
+#: What can be drawn over the raster, and what is on unless asked.
+LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "graticule", "furniture")
+DEFAULT_LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "furniture")
+#: How much larger than on screen names and symbols are set; a picture
+#: viewed close as a print wants them larger.
+TEXT_SCALES = (1.0, 1.5, 2.0, 3.0)
+#: Raster tiles and bands, in pixels.
+TILE_PX = 512
+#: Raster tiles read their fields together this many pixels across.
+CHUNK_PX = 2048
+#: Coast lines are traced through samples this many pixels apart.
+COAST_STEP_PX = 2
+#: Where finished exports are kept: packed on request, so a cache.
+EXPORT_DIR = os.path.join(".export-cache", "large-maps")
+#: Finished exports kept per world; older ones are removed.
+KEEP = 2
+MAX_TITLE = 80
+
+#: Cost on the reference Mac (M5 Pro), measured on 4K, 8K and 16K exports
+#: of a Standard continent (docs/scientific-evidence/large-maps-r6-2026-10-29):
+#: seconds per million pixels drawn for each format, and the scene's cost
+#: before the first band (reading the fields, placing the names and the
+#: symbols), which grows with the map's cells.
+SECONDS_PER_MEGAPIXEL = {"png": 0.26, "pdf": 0.30, "svg": 0.26}
+SECONDS_FIXED = 4.0
+SECONDS_PER_CELL = 6e-6
+#: Bytes on disk per pixel: a relief PNG takes 1.5 bytes a pixel at one
+#: pixel a cell and less as the cells grow (smooth between them), falling
+#: with the cell's size in pixels to the power 0.43; each format's share of
+#: that, and a tenth more to be safe.
+BYTES_PER_PIXEL_AT_ONE = 1.5
+BYTES_FALL = 0.43
+FORMAT_BYTES = {"png": 1.0, "pdf": 0.75, "svg": 0.95}
+#: Memory beyond the map's own fields: a band of RGB, its RGBA drawing
+#: layer and a tile's working arrays, with room for the scene.
+TILE_WORK_BYTES = 192 * 1024 ** 2
+#: What a continent's fields, names and symbols hold while it is drawn,
+#: per cell of its frame (1.4 GB for the measured 2.35-million-cell frame).
+CONTINENT_BYTES_PER_CELL = 640
+DISK_RESERVE_BYTES = 1024 ** 3
+
+#: The viewer's inks and halo (web/continent-labels.js INKS, HALO).
+INKS = {"land": "rgb(70, 54, 38)", "relief": "rgb(92, 58, 30)", "life": "rgb(42, 78, 40)",
+        "water": "rgb(28, 78, 122)", "peoples": "rgb(102, 30, 48)", "place": "rgb(24, 26, 30)"}
+HALO = "rgba(250, 247, 238, 0.92)"
+WATER_KINDS = frozenset(("sea", "bay", "cove", "strait", "sound", "river", "tributary", "lake"))
+RELIEF_KINDS = frozenset(("range", "spur", "peak", "pass", "plateau", "valley", "gorge"))
+LIFE_KINDS = frozenset(("forest", "desert", "dune_sea", "heath", "moor", "marsh"))
+RIVER_INK = "rgba(54, 118, 178, 0.9)"
+BORDER_INK = "rgba(122, 32, 52, 0.85)"
+COAST_INK = "rgba(48, 62, 74, 0.75)"
+GRATICULE_INK = "rgba(40, 52, 64, 0.38)"
+LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
+
+
+class LargeMapError(ValueError):
+    """A request this app cannot export."""
+
+
+class LargeMapStopped(Exception):
+    """The author stopped the export."""
+
+
+# ---------------------------------------------------------------------------
+# What is asked for
+# ---------------------------------------------------------------------------
+
+def long_side(size: Any) -> int:
+    """The long side in pixels of ``4k``, ``8k``, ``16k`` or a number."""
+    if isinstance(size, str) and size.strip().lower() in SIZES:
+        return SIZES[size.strip().lower()]
+    try:
+        value = int(float(size))
+    except (TypeError, ValueError):
+        raise LargeMapError("Choose 4K, 8K, 16K or a size in pixels") from None
+    if not MIN_LONG_PX <= value <= MAX_LONG_PX:
+        raise LargeMapError(f"A large map is {MIN_LONG_PX:,} to {MAX_LONG_PX:,} pixels "
+                            "on its long side")
+    return value
+
+
+def default_text_scale(long_px: int) -> float:
+    return 1.0 if long_px <= 4096 else 1.5 if long_px <= 8192 else 2.0
+
+
+def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
+    """An export request, checked and written the one way it is kept."""
+    body = dict(body or {})
+    subject = body.get("subject") or {}
+    kind = str(subject.get("kind") or "continent")
+    if kind == "continent":
+        raw = str(subject.get("number", ""))
+        if not (raw.isdigit() and len(raw) <= 6):
+            raise LargeMapError("A continent is named by its number")
+        clean_subject: Dict[str, Any] = {"kind": "continent", "number": int(raw)}
+    elif kind == "region":
+        rid = str(subject.get("id") or "")
+        if not re.fullmatch(r"r[0-9a-f]{10,40}", rid):
+            raise LargeMapError("A region is named by its id")
+        clean_subject = {"kind": "region", "id": rid, "level": str(subject.get("level") or "standard")}
+    else:
+        raise LargeMapError("A large map is of a continent or a region")
+    long_px = long_side(body.get("size", "4k"))
+    fmt = str(body.get("format") or "png").lower()
+    if fmt not in FORMATS:
+        raise LargeMapError("Choose PNG, PDF or SVG")
+    layers = body.get("layers")
+    if layers is None:
+        layers = list(DEFAULT_LAYERS)
+    if not isinstance(layers, (list, tuple)) or any(str(v) not in LAYERS for v in layers):
+        raise LargeMapError("Layers are " + ", ".join(LAYERS))
+    scale = body.get("text_scale")
+    scale = default_text_scale(long_px) if scale in (None, "") else float(scale)
+    if scale not in TEXT_SCALES:
+        raise LargeMapError("Lettering is 1, 1.5, 2 or 3 times its size on screen")
+    season = body.get("season") or None
+    title = str(body.get("title") or "").strip()[:MAX_TITLE]
+    return {"subject": clean_subject, "long_px": long_px, "format": fmt,
+            "view": str(body.get("view") or "relief"),
+            "season": str(season) if season else None,
+            "layers": [name for name in LAYERS if name in {str(v) for v in layers}],
+            "text_scale": scale, "title": title}
+
+
+# ---------------------------------------------------------------------------
+# What is exported: a continent map or a region map
+# ---------------------------------------------------------------------------
+
+class Subject:
+    """A map that can be exported: its frame, name, views and fields."""
+
+    kind = ""
+    frame: Any = None
+    name = ""
+    map_style = "natural"
+
+    def views(self) -> List[Dict[str, Any]]:
+        raise NotImplementedError
+
+    def cells(self, names: Sequence[str], window: Tuple[int, int, int, int]) -> Dict[str, np.ndarray]:
+        """Fields ``names`` over cells ``[r0, r1, c0, c1]`` of the frame."""
+        raise NotImplementedError
+
+    def rivers(self) -> List[Tuple[np.ndarray, float]]:
+        """Each river as plane km points and a weight."""
+        return []
+
+    def borders(self) -> List[np.ndarray]:
+        """Realm borders as plane km points."""
+        return []
+
+    def symbol_source(self):
+        """The field source symbols are placed on (its frame may be coarser
+        than the export's), or None."""
+        return None
+
+    def labels(self) -> Optional[Dict[str, Any]]:
+        """The placed labels and the frame shape they are placed on."""
+        return None
+
+    def describe(self) -> Dict[str, Any]:
+        return {"kind": self.kind, "name": self.name, "width": self.frame.w,
+                "height": self.frame.h, "cell_km": round(self.frame.cell_km, 6)}
+
+
+def _world_name(world_dir: str) -> str:
+    from .manifest import load_manifest
+    manifest = load_manifest(world_dir) or {}
+    return str(manifest.get("name") or os.path.basename(os.path.normpath(world_dir)))
+
+
+def _map_style(world_dir: str) -> str:
+    from .presentation import load_presentation
+    return load_presentation(world_dir).get("map_style") or "natural"
+
+
+def _plane(frame, lat, lon) -> np.ndarray:
+    x, y = frame.forward_km(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+    return np.stack([np.asarray(x, dtype=float), np.asarray(y, dtype=float)], axis=-1)
+
+
+def _world_lines(world_dir: str, frame, kind: str) -> List[Any]:
+    """The world's own rivers or realm borders near a frame, as plane km."""
+    from .sphere import Grid
+
+    def near(lat, lon):
+        fx, fy = frame.fractions(np.asarray(lat), np.asarray(lon))
+        return np.isfinite(fx) & (fx > -0.02) & (fx < 1.02) & (fy > -0.02) & (fy < 1.02)
+
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        height, width = data["elevation"].shape
+        land = np.asarray(data["land"], dtype=bool)
+        realm = np.asarray(data["realm"]) if "realm" in data.files else None
+    out: List[Any] = []
+    if kind == "borders":
+        if realm is None:
+            return []
+        for line in cv._realm_borders(realm, land, height, width, near):
+            points = np.asarray(line, dtype=float)
+            out.append(_plane(frame, points[:, 0], points[:, 1]))
+        return out
+    from .render import _visible_river_reaches
+    from .upsample import saved_river_reaches
+    reaches = saved_river_reaches(world_dir, Grid(width, height, frame.radius_km))
+    for reach in _visible_river_reaches(reaches, width):
+        points = np.asarray(reach.get("geometry_xy") or [], dtype=float)
+        if points.ndim != 2 or len(points) < 2:
+            continue
+        lon = points[:, 0] / width * 360.0 - 180.0
+        lat = 90.0 - points[:, 1] / height * 180.0
+        if not near(lat, lon).any():
+            continue
+        q = max(float(reach.get("mean_discharge_m3s") or 0.0), 0.01)
+        order = max(int(reach.get("stream_order") or 1), 1)
+        out.append((_plane(frame, lat, lon), _river_weight(order, q)))
+    return out
+
+
+def _river_weight(order: float, discharge: float) -> float:
+    """The viewer's river weight (world/continent_views.py ``overlays``)."""
+    return float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(max(discharge, 0.0) + 1), 0.62, 2.8))
+
+
+def _reach_lines(frame, fields: Mapping[str, np.ndarray]) -> List[Tuple[np.ndarray, float]]:
+    """A frame's own rivers (world/continent_hydrology.py ``reach_graph``)."""
+    from .continent_hydrology import reach_graph
+    arrays, _summary = reach_graph(frame, fields)
+    points = arrays["points_km"].astype(float)
+    out = []
+    for start, count, order, q in zip(arrays["reach_start"], arrays["reach_count"],
+                                      arrays["reach_order"], arrays["reach_discharge_m3s"]):
+        if count < 2:
+            continue
+        out.append((points[start:start + count], _river_weight(float(order), float(q))))
+    return out
+
+
+RIVER_FIELDS = ("is_river", "lake", "land", "flow_direction", "stream_order",
+                "discharge_mean_m3s", "drainage_km2")
+
+
+class ContinentSubject(Subject):
+    kind = "continent"
+
+    def __init__(self, world_dir: str, number: int):
+        self.world_dir = os.path.realpath(world_dir)
+        self.number = int(number)
+        self.record = cv._record(self.world_dir, self.number)
+        if self.record.get("status") not in ("generated", "partial"):
+            raise LargeMapError("Generate this continent's map first")
+        self.rev = cv.revision(self.world_dir, self.number, self.record)
+        self.frame = cv._frame(self.world_dir, self.number)
+        info = cv.describe(self.world_dir, self.number)
+        self.name = info.get("name") or f"Continent {self.number}"
+        self.map_style = _map_style(self.world_dir)
+        self._views = info["views"]
+
+    def views(self) -> List[Dict[str, Any]]:
+        return list(self._views)
+
+    def cells(self, names, window):
+        r0, r1, c0, c1 = window
+        fields = cv.arrays(self.world_dir, self.number, names, self.rev)
+        return {name: value[r0:r1, c0:c1] for name, value in fields.items()}
+
+    def rivers(self):
+        from .continent_features import hydrology_stored
+        if hydrology_stored():
+            fields = cv.arrays(self.world_dir, self.number, RIVER_FIELDS, self.rev)
+            if all(name in fields for name in RIVER_FIELDS):
+                return _reach_lines(self.frame, fields)
+        return _world_lines(self.world_dir, self.frame, "rivers")
+
+    def borders(self):
+        return _world_lines(self.world_dir, self.frame, "borders")
+
+    def symbol_source(self):
+        from .field_source import ContinentFieldSource, WorldFieldSource
+        return ContinentFieldSource(WorldFieldSource(self.world_dir), self.number)
+
+    def labels(self):
+        from .continent_gazetteer import catalogue
+        cat = catalogue(self.world_dir, self.number)
+        return {"placed": cat["labels"], "shape": cat["shape"]}
+
+
+class RegionSubject(Subject):
+    kind = "region"
+    #: Rivers and symbols are read whole from the finest step no larger than this.
+    VECTOR_CELLS = 2048
+
+    def __init__(self, world_dir: str, rid: str, level: str):
+        from . import region_generation as rg
+        from . import region_maps as rm
+        self.world_dir = os.path.realpath(world_dir)
+        self.rid = rid
+        self.level = level
+        if level not in rm.LEVEL_ORDER:
+            raise LargeMapError("Choose standard, high or ultra")
+        self.spec = rm.read_spec(self.world_dir, rid)
+        self.plan = rm.plan_level(self.world_dir, self.spec, level)
+        status = rg.level_status(self.world_dir, self.spec, level, self.plan)
+        if status.get("status") not in ("generated", "partial"):
+            raise LargeMapError("Generate this region's map first")
+        self.steps = self.plan["steps"]
+        self.finest = self.steps[-1]
+        self.frame = self.finest.frame
+        self.name = self.spec.get("name") or "Region"
+        self.map_style = _map_style(self.world_dir)
+        self.available = set(rg.available_fields(self.finest.kind))
+
+    def views(self):
+        out = []
+        for key, spec in cv.VIEWS.items():
+            if all(name in self.available for name in spec["fields"]):
+                out.append({"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal"))})
+        return out
+
+    def _read(self, names, window, step=None):
+        from .region_generation import level_fields
+        return level_fields(self.world_dir, self.rid, self.level, names, window=window,
+                            plan=self.plan, step=step)
+
+    def cells(self, names, window):
+        r0, r1, c0, c1 = window
+        names = list(names)
+        stored = [n for n in names if not n.startswith("_")]
+        derived = [n for n in names if n.startswith("_")]
+        out: Dict[str, np.ndarray] = {}
+        if stored:
+            out.update(self._read(stored, window))
+        if "_koppen" in derived:
+            fields = self._read(cv.VIEWS["koppen"]["fields"], window)
+            out["_koppen"] = cv.koppen_classes(fields, cv._season_weights(self.world_dir))
+        if "_signed" in derived or "_shade" in derived:
+            # The shade's slopes are read two cells past the window, so a
+            # window's edge is shaded as the cells beyond it say.
+            grow = 2
+            big = (max(r0 - grow, 0), min(r1 + grow, self.frame.h),
+                   max(c0 - grow, 0), min(c1 + grow, self.frame.w))
+            base = self._read(("elevation", "land"), big)
+            signed = cv.signed_height(base["elevation"], base["land"])
+            cut = (slice(r0 - big[0], r1 - big[0]), slice(c0 - big[2], c1 - big[2]))
+            if "_signed" in derived:
+                out["_signed"] = signed[cut]
+            if "_shade" in derived:
+                out["_shade"] = cv.hill_shade(signed, self.frame.cell_km)[cut]
+        return out
+
+    def _vector_step(self):
+        fit = [s for s in self.steps if max(s.frame.w, s.frame.h) <= self.VECTOR_CELLS]
+        return fit[-1] if fit else self.steps[0]
+
+    def rivers(self):
+        """The region's own rivers from its finest simulated step that fits,
+        once its tiles carry water (phase R3); the world's until then."""
+        from .region_generation import available_fields
+        steps = [s for s in self.steps if s.kind == "simulated"
+                 and max(s.frame.w, s.frame.h) <= self.VECTOR_CELLS]
+        if steps and all(name in available_fields(steps[-1].kind) for name in RIVER_FIELDS):
+            fields = self._read(RIVER_FIELDS, None, step=steps[-1].step)
+            lines = _reach_lines(steps[-1].frame, fields)
+            if lines:
+                return lines
+        return _world_lines(self.world_dir, self.frame, "rivers")
+
+    def borders(self):
+        return _world_lines(self.world_dir, self.frame, "borders")
+
+    def symbol_source(self):
+        from .field_source import RegionFieldSource, WorldFieldSource
+        return RegionFieldSource(WorldFieldSource(self.world_dir), self.rid, self.level,
+                                 step=self._vector_step().step)
+
+
+def subject_for(world_dir: str, subject: Mapping[str, Any]) -> Subject:
+    if subject["kind"] == "continent":
+        return ContinentSubject(world_dir, subject["number"])
+    return RegionSubject(world_dir, subject["id"], subject["level"])
+
+
+# ---------------------------------------------------------------------------
+# The picture's layout
+# ---------------------------------------------------------------------------
+
+class Layout:
+    """Pixels of the export over its subject's frame: the picture's size,
+    pixels per cell, and the label zoom and symbol level that match."""
+
+    def __init__(self, frame, long_px: int, text_scale: float):
+        self.frame = frame
+        self.long_px = int(long_px)
+        self.scale = self.long_px / float(max(frame.w, frame.h))
+        self.width = max(1, int(round(frame.w * self.scale)))
+        self.height = max(1, int(round(frame.h * self.scale)))
+        self.text_scale = float(text_scale)
+
+    @property
+    def pixels(self) -> int:
+        return self.width * self.height
+
+    def bands(self) -> List[Tuple[int, int]]:
+        return [(y, min(TILE_PX, self.height - y)) for y in range(0, self.height, TILE_PX)]
+
+    def tiles(self) -> int:
+        return math.ceil(self.width / TILE_PX) * math.ceil(self.height / TILE_PX)
+
+    def px(self, points_km: np.ndarray) -> np.ndarray:
+        """Plane km to export pixels (x across, y down)."""
+        f = self.frame
+        points = np.asarray(points_km, dtype=float)
+        x = (points[..., 0] - f.x_min_km) / f.cell_km * self.scale
+        y = (f.y_max_km - points[..., 1]) / f.cell_km * self.scale
+        return np.stack([x, y], axis=-1)
+
+    def km_per_px(self) -> float:
+        return self.frame.cell_km / self.scale
+
+    def label_zoom(self, zooms: Sequence[int]) -> Tuple[int, float]:
+        """The label zoom whose names, magnified with the map, are nearest
+        the lettering size asked for, and how much they are magnified."""
+        first, last = int(zooms[0]), int(zooms[1])
+        wanted = math.log2(max(self.long_px / (TILE_PX * self.text_scale), 1e-9))
+        zoom = min(max(int(round(wanted)), first), last)
+        return zoom, self.long_px / (TILE_PX * 2.0 ** zoom)
+
+
+# ---------------------------------------------------------------------------
+# The raster, tile by tile
+# ---------------------------------------------------------------------------
+
+def view_fields(subject: Subject, view: str, season: Optional[str]) -> List[str]:
+    if not any(row["id"] == view for row in subject.views()):
+        raise LargeMapError(f"This map cannot draw {view!r}")
+    names = list(cv._field_names(view, season)) + ["_signed", "_shade"]
+    if view == "koppen":
+        names = ["_koppen", "_signed", "_shade"]
+    if subject.kind == "continent" or "lake" in getattr(subject, "available", ()):
+        names.append("lake")
+    return names
+
+
+def _pixel_cells(start: int, count: int, scale: float) -> np.ndarray:
+    """Cell positions (centres at whole numbers) of pixel centres."""
+    return (start + np.arange(count) + 0.5) / scale - 0.5
+
+
+def _window(rows: np.ndarray, cols: np.ndarray, frame) -> Tuple[int, int, int, int]:
+    """The cells a pixel block samples, with two to spare on every side."""
+    r0 = max(int(math.floor(rows[0])) - 2, 0)
+    r1 = min(int(math.ceil(rows[-1])) + 3, frame.h)
+    c0 = max(int(math.floor(cols[0])) - 2, 0)
+    c1 = min(int(math.ceil(cols[-1])) + 3, frame.w)
+    return r0, r1, c0, c1
+
+
+def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, int],
+               rows: np.ndarray, cols: np.ndarray, layout: Layout, view: str,
+               season: Optional[str], style: str) -> np.ndarray:
+    """One block of pixels (``rows`` by ``cols`` cell positions) of a view,
+    RGB uint8, from fields read over ``window``."""
+    r0, _r1, c0, _c1 = window
+    lr, lc = rows - r0, cols - c0
+    sampled = {}
+    for name, value in fields.items():
+        if name in cv._CLASS_FIELDS or name == "lake":
+            sampled[name] = cv.sample_classes(value, lr, lc, layout.scale)
+        else:
+            sampled[name] = cv.sample(value, lr, lc)
+    land = sampled["_signed"] > 0
+    if "elevation" not in sampled:
+        sampled["elevation"] = sampled["_signed"]
+    rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+    if "lake" in sampled:
+        lake = np.asarray(sampled["lake"]).astype(bool) & land
+        if lake.any():
+            water = LAKE_RGB * (0.88 + 0.16 * sampled["_shade"][..., None])
+            rgb = np.where(lake[..., None], water, rgb)
+    return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
+
+
+def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[str],
+                 y0: int, rows_px: int, names: Sequence[str]) -> Iterable[Tuple[int, np.ndarray]]:
+    """The tiles of the band at pixel row ``y0``: each tile's left pixel and
+    its RGB. Fields are read for a few tiles at a time."""
+    style = subject.map_style
+    rows = _pixel_cells(y0, rows_px, layout.scale)
+    for x0 in range(0, layout.width, CHUNK_PX):
+        chunk = min(CHUNK_PX, layout.width - x0)
+        cols = _pixel_cells(x0, chunk, layout.scale)
+        window = _window(rows, cols, layout.frame)
+        fields = subject.cells(names, window)
+        for tx in range(x0, x0 + chunk, TILE_PX):
+            width = min(TILE_PX, x0 + chunk - tx)
+            tile_cols = cols[tx - x0:tx - x0 + width]
+            yield tx, paint_tile(fields, window, rows, tile_cols, layout, view, season, style)
+
+
+def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[str],
+                 x0: int, y0: int, width: int, height: int) -> np.ndarray:
+    """Any block of the raster, drawn on its own (for seam tests and
+    previews): the same pixels the tiles draw."""
+    names = view_fields(subject, view, season)
+    rows = _pixel_cells(y0, height, layout.scale)
+    cols = _pixel_cells(x0, width, layout.scale)
+    window = _window(rows, cols, layout.frame)
+    fields = subject.cells(names, window)
+    return paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style)
+
+
+# ---------------------------------------------------------------------------
+# The vectors
+# ---------------------------------------------------------------------------
+
+def _chaikin(points: np.ndarray, rounds: int = 2) -> np.ndarray:
+    """A polyline rounded by corner cutting, its ends kept."""
+    for _ in range(rounds):
+        if len(points) < 3:
+            return points
+        q = 0.75 * points[:-1] + 0.25 * points[1:]
+        r = 0.25 * points[:-1] + 0.75 * points[1:]
+        middle = np.empty((2 * len(q), 2))
+        middle[0::2], middle[1::2] = q, r
+        points = np.vstack([points[:1], middle[1:-1], points[-1:]])
+    return points
+
+
+def _split_finite(points: np.ndarray) -> List[np.ndarray]:
+    ok = np.isfinite(points).all(axis=1)
+    out, start = [], None
+    for i, good in enumerate(np.r_[ok, False]):
+        if good and start is None:
+            start = i
+        elif not good and start is not None:
+            if i - start >= 2:
+                out.append(points[start:i])
+            start = None
+    return out
+
+
+def coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> List[np.ndarray]:
+    """The coast in export pixels: the zero of the signed height, traced
+    through samples :data:`COAST_STEP_PX` apart, band by band. Bands share
+    their edge row of samples, so lines meet across them."""
+    import contourpy
+    step = COAST_STEP_PX
+    xs = np.arange(0, layout.width + step, step, dtype=float)
+    cols = (xs + 0.5) / layout.scale - 0.5
+    out: List[np.ndarray] = []
+    for y0, rows_px in layout.bands():
+        if stop():
+            raise LargeMapStopped("Stopped")
+        ys = np.arange(y0, y0 + rows_px + step, step, dtype=float)
+        ys = ys[ys <= layout.height + step]
+        rows = (ys + 0.5) / layout.scale - 0.5
+        window = _window(rows, cols, layout.frame)
+        signed = subject.cells(["_signed"], window)["_signed"]
+        z = cv.sample(signed, rows - window[0], cols - window[2])
+        if not (z.min() < 0 < z.max()):
+            continue
+        for line in contourpy.contour_generator(z=z).lines(0.0):
+            if len(line) < 2:
+                continue
+            out.append(np.stack([xs[0] + line[:, 0] * step, ys[0] + line[:, 1] * step], axis=1))
+    return out
+
+
+def graticule(layout: Layout) -> Tuple[List[np.ndarray], List[Tuple[str, float, float, str]]]:
+    """Parallels and meridians over the frame at a round interval, and
+    their degree labels where they meet the left and bottom edges."""
+    f = layout.frame
+    edge = np.linspace(0.0, 1.0, 41)
+    xs = np.r_[edge * f.w, np.full(41, f.w), edge * f.w, np.zeros(41)]
+    ys = np.r_[np.zeros(41), edge * f.h, np.full(41, f.h), edge * f.h]
+    lat, lon = f.inverse_km(f.x_min_km + xs * f.cell_km, f.y_max_km - ys * f.cell_km)
+    lat, lon = lat[np.isfinite(lat)], lon[np.isfinite(lon)]
+    pole = None
+    for value in (90.0, -90.0):
+        px = layout.px(_plane(f, value, 0.0))
+        if np.isfinite(px).all() and 0 <= px[0] <= layout.width and 0 <= px[1] <= layout.height:
+            pole = value
+    lat_lo, lat_hi = float(lat.min()), float(lat.max())
+    if pole is not None:
+        lat_lo, lat_hi = (lat_lo, 90.0) if pole > 0 else (-90.0, lat_hi)
+        lon_lo, lon_hi = -180.0, 180.0
+    else:
+        offset = (lon - f.lon0 + 180.0) % 360.0 - 180.0
+        lon_lo, lon_hi = f.lon0 + float(offset.min()), f.lon0 + float(offset.max())
+    span = max(lat_hi - lat_lo, (lon_hi - lon_lo) * math.cos(math.radians((lat_lo + lat_hi) / 2)))
+    step = next((s for s in (1, 2, 5, 10, 15, 30) if span / s <= 9), 30)
+    lines, labels = [], []
+    for value in np.arange(math.ceil(lat_lo / step) * step, lat_hi + 1e-9, step):
+        if abs(value) >= 90:
+            continue
+        lons = np.linspace(lon_lo, lon_hi, 721)
+        for part in _split_finite(layout.px(_plane(f, np.full_like(lons, value), lons))):
+            lines.append(part)
+            left = part[np.argmin(part[:, 0])]
+            if left[0] < layout.width * 0.05 and 0 < left[1] < layout.height:
+                labels.append((_degrees(value, "N", "S"), max(left[0], 0.0), left[1], "lat"))
+    for value in np.arange(math.ceil(lon_lo / step) * step, lon_hi + 1e-9, step):
+        lats = np.linspace(max(lat_lo, -89.5), min(lat_hi, 89.5), 721)
+        meridian = ((value + 180.0) % 360.0) - 180.0
+        for part in _split_finite(layout.px(_plane(f, lats, np.full_like(lats, meridian)))):
+            lines.append(part)
+            low = part[np.argmax(part[:, 1])]
+            if low[1] > layout.height * 0.95 and 0 < low[0] < layout.width:
+                labels.append((_degrees(meridian, "E", "W"), low[0], min(low[1], layout.height), "lon"))
+    return lines, labels
+
+
+def _degrees(value: float, positive: str, negative: str) -> str:
+    if abs(value) < 1e-9:
+        return "0°"
+    return f"{abs(value):g}° {positive if value > 0 else negative}"
+
+
+def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
+    """The map symbols at the level the export's size calls for, as the
+    browser chooses and sizes them (web/map-symbols.js)."""
+    from . import map_symbols
+    from . import symbol_placement as sp
+    source = subject.symbol_source()
+    if source is None:
+        return []
+    fields = sp.SymbolFields(source)
+    sf = fields.frame
+    base_x, _base_y = sp.base_tiles(sf)
+    k = layout.text_scale
+    # The symbol frame's width in export pixels.
+    plate = sf.w * sf.cell_km / layout.km_per_px()
+    css = plate / k
+    level = int(math.floor(math.log2(max(1.0, css) / (base_x * sp.LATTICE * 10))))
+    level = max(0, min(sp.MAX_LEVEL, level))
+    columns, rows = sp.tile_count(sf, level)
+    across = base_x * sp.LATTICE * 2 ** level
+    cell = plate / across
+    same = sf.same_grid(layout.frame)
+    library = map_symbols.library(map_symbols.set_for_style(subject.map_style))
+    lod_from = library["lod_from_px"]
+    placed = []
+    for y in range(rows):
+        if stop():
+            raise LargeMapStopped("Stopped")
+        for x in range(columns):
+            placed.extend(sp.place_tile(fields, level, x, y))
+    if not placed:
+        return []
+    fx = np.array([p["x"] for p in placed])
+    fy = np.array([p["y"] for p in placed])
+    if same:
+        xy = np.stack([fx * layout.frame.w * layout.scale, fy * layout.frame.h * layout.scale], axis=1)
+    else:
+        xy = layout.px(_plane(layout.frame, [p["lat"] for p in placed], [p["lon"] for p in placed]))
+    out = []
+    for record, (x, y) in zip(placed, xy):
+        size = min(float(record["s"]) * plate, sp.CAP * cell)
+        if not (size > 1.0) or not (np.isfinite(x) and np.isfinite(y)):
+            continue
+        if x < -size or y < -size or x > layout.width + size or y > layout.height + size:
+            continue
+        lod = 0
+        for index in range(1, len(lod_from)):
+            if size / k >= lod_from[index]:
+                lod = index
+        key = f"{record['id']}@{lod}"
+        if key not in scene.symbols:
+            from .large_map_draw import symbol_drawing
+            drawing = library["symbols"].get(record["id"])
+            if drawing is None:
+                continue
+            scene.symbols[key] = symbol_drawing(drawing, lod, library["paint"])
+        out.append(Use(key, float(x), float(y), size, float(record.get("r", 0.0)),
+                       bool(record.get("m"))))
+    out.sort(key=lambda use: (use.y, use.x))
+    return out
+
+
+def _group(label: Mapping[str, Any]) -> str:
+    kind = label["kind"]
+    if kind == "place":
+        return "place"
+    if kind == "realm":
+        return "peoples"
+    if kind in WATER_KINDS:
+        return "water"
+    if kind in RELIEF_KINDS:
+        return "relief"
+    if kind in LIFE_KINDS:
+        return "life"
+    return "land"
+
+
+def _face(label: Mapping[str, Any], satellite: bool) -> str:
+    if satellite:
+        return "sans"
+    if label.get("upper"):
+        return "caps"
+    if label.get("italic"):
+        return "italic"
+    return "sans"
+
+
+def _mark(kind: str, x: float, y: float, size: float, ink, halo, ratio: float) -> List[Shape]:
+    """A place's mark, as the viewer draws it (web/continent-labels.js ``markPath``)."""
+    from matplotlib.path import Path
+    r = size / 2.0
+    outline = 2.5 * ratio
+    if kind == "peak":
+        vertices = np.array([[x, y - r], [x + r, y + r * 0.8], [x - r, y + r * 0.8], [x, y - r]])
+        codes = np.array([1, 2, 2, 79], dtype=np.uint8)
+    elif kind in ("fort", "ruin", "built_island"):
+        vertices = np.array([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]])
+        codes = np.array([1, 2, 2, 2, 79], dtype=np.uint8)
+    elif kind in ("capital", "city", "town", "island", "pass"):
+        circle = Path.circle((x, y), r)
+        vertices, codes = np.asarray(circle.vertices), np.asarray(circle.codes)
+    else:
+        vertices = np.array([[x, y - r], [x + r, y], [x, y + r], [x - r, y], [x, y - r]])
+        codes = np.array([1, 2, 2, 2, 79], dtype=np.uint8)
+    hollow = kind in ("pass", "ruin")
+    shapes = [Shape(vertices, codes, fill=None, stroke=halo, width=outline)]
+    if hollow:
+        shapes.append(Shape(vertices, codes, fill=None, stroke=ink, width=1.2 * ratio))
+    else:
+        shapes.append(Shape(vertices, codes, fill=ink))
+    if kind == "capital":
+        dot = Path.circle((x, y), r * 0.42)
+        shapes.append(Shape(np.asarray(dot.vertices), np.asarray(dot.codes), fill=halo))
+    return shapes
+
+
+def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Layout, *,
+                  features: bool = True, places: bool = True, satellite: bool = False,
+                  keep_out: Sequence[Tuple[float, float, float, float]] = ()
+                  ) -> Tuple[List[Dict[str, Any]], int]:
+    """The names shown at the export's label zoom, magnified with the map:
+    each with its boxes (export pixels), its glyphs, face and mark. Names
+    that would cross the picture's edge or the map furniture are left out.
+    Returns the names and the zoom they were set at."""
+    from .continent_labels import cell_px, layout as label_layout
+    from .labels import text_advances
+    zoom, ratio = layout.label_zoom(placed["zooms"])
+    ppc = cell_px(shape[0], shape[1], zoom)
+    out = []
+    for label in placed["labels"]:
+        if not (label["min_zoom"] <= zoom <= label["max_zoom"]):
+            continue
+        is_place = label["kind"] == "place"
+        if (is_place and not places) or (not is_place and not features):
+            continue
+        geometry = label_layout(label, label["variant"], zoom, shape)
+        if geometry is None:
+            continue
+        boxes = [tuple(v * ratio for v in box) for box in geometry["boxes"]]
+        if any(b[0] < 0 or b[1] < 0 or b[2] > layout.width or b[3] > layout.height for b in boxes):
+            continue
+        if any(_overlaps(b, k) for b in boxes for k in keep_out):
+            continue
+        size = float(label["size"]) * ratio
+        advances = [a * ratio for a in text_advances(label["text"], label["size"], label["tracking"])]
+        glyphs = []
+        if "glyphs" in geometry:
+            for (gx, gy, angle), ch, advance in zip(geometry["glyphs"], label["text"], advances):
+                glyphs.append((ch, gx * ratio, gy * ratio, float(angle), advance))
+        else:
+            x0, y0, _x1, y1 = (v * ratio for v in geometry["text_box"])
+            x = x0
+            for ch, advance in zip(label["text"], advances):
+                glyphs.append((ch, x + advance / 2.0, (y0 + y1) / 2.0, 0.0, advance))
+                x += advance
+        mark = None
+        if label.get("mark") and "offset_px" in geometry:
+            ar, ac = label["anchor"]
+            mark = ((ac + 0.5) * ppc * ratio, (ar + 0.5) * ppc * ratio,
+                    float(label.get("mark_px") or 6) * ratio)
+        out.append({"id": label["id"], "kind": label["kind"], "class": label["class"],
+                    "text": label["text"], "boxes": boxes, "glyphs": glyphs, "size": size,
+                    "face": _face(label, satellite), "bold": bool(label.get("bold")),
+                    "group": _group(label), "mark": mark, "priority": label["priority"]})
+    return out, zoom
+
+
+def _overlaps(a, b, pad: float = 2.0) -> bool:
+    return not (a[2] + pad <= b[0] or a[0] - pad >= b[2] or a[3] + pad <= b[1] or a[1] - pad >= b[3])
+
+
+def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
+                     satellite: bool) -> Tuple[List[Shape], List[Lettering]]:
+    marks: List[Shape] = []
+    letters: List[Lettering] = []
+    halo = rgba(HALO)
+    # Lowest priority first, so the most important are drawn on top.
+    for name in sorted(names, key=lambda n: (n["priority"], n["id"])):
+        ink = rgba("rgb(244, 240, 230)") if satellite else rgba(INKS[name["group"]])
+        mark_halo = rgba("rgba(12, 16, 20, 0.85)") if satellite else halo
+        size = name["size"]
+        if name["mark"]:
+            x, y, across = name["mark"]
+            kind = name["class"] if name["kind"] == "place" else name["kind"]
+            marks.extend(_mark(kind, x, y, across, ink, mark_halo, ratio))
+        letters.append(Lettering(name["glyphs"], name["face"], size, ink,
+                                 halo=mark_halo, halo_width=max(2.0 * ratio, size * 0.28),
+                                 bold=name["bold"]))
+    return marks, letters
+
+
+# ---------------------------------------------------------------------------
+# The map furniture
+# ---------------------------------------------------------------------------
+
+def _nice(value: float) -> float:
+    """The largest of 1, 2 or 5 times a power of ten not above ``value``."""
+    if value <= 0:
+        return 0.0
+    power = 10 ** math.floor(math.log10(value))
+    for step in (5, 2, 1):
+        if step * power <= value:
+            return step * power
+    return power
+
+
+def _two_figures(value: float) -> float:
+    """``value`` rounded to two significant figures."""
+    if value <= 0:
+        return 0.0
+    return round(value, 1 - int(math.floor(math.log10(value))))
+
+
+def _rect(x0, y0, x1, y1) -> Tuple[np.ndarray, np.ndarray]:
+    return (np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], dtype=float),
+            np.array([1, 2, 2, 2, 79], dtype=np.uint8))
+
+
+def _text_line(text: str, face: str, size: float, x: float, y: float, ink, *,
+               anchor: str = "start", tracking_em: float = 0.0) -> Lettering:
+    """A straight line of the cartouche, set at its face's own widths;
+    ``y`` is the line's middle."""
+    from .large_map_draw import glyph
+    width = text_width(face, text, size, tracking_em)
+    x0 = x if anchor == "start" else x - width / 2.0 if anchor == "middle" else x - width
+    glyphs = []
+    for ch in text:
+        advance = glyph(face, ch)[2] * size
+        glyphs.append((ch, x0 + advance / 2.0, y, 0.0, None))
+        x0 += advance + tracking_em * size
+    return Lettering(glyphs, face, size, ink)
+
+
+def _scale_bar(x: float, y: float, length_px: float, length: float, unit: str,
+               u: float, ink, paper) -> Tuple[List[Shape], List[Lettering]]:
+    """A bar of four alternating segments with its ends and middle numbered."""
+    shapes: List[Shape] = []
+    height = 1.6 * u
+    for index in range(4):
+        x0 = x + index * length_px / 4
+        vertices, codes = _rect(x0, y, x0 + length_px / 4, y + height)
+        shapes.append(Shape(vertices, codes, fill=ink if index % 2 == 0 else paper,
+                            stroke=ink, width=0.35 * u))
+    texts = []
+    for fraction in (0.0, 0.5, 1.0):
+        value = length * fraction
+        label = f"{value:g}" + (f" {unit}" if fraction == 1.0 else "")
+        texts.append(_text_line(label, "sans", BAR_TEXT_U * u, x + length_px * fraction,
+                                y + height + 2.6 * u, ink, anchor="middle"))
+    return shapes, texts
+
+
+#: The scale bars' numbers, in thousandths of the picture's long side.
+BAR_TEXT_U = 3.2
+
+
+def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, world: str
+              ) -> Tuple[List[Shape], List[Lettering], List[Tuple[float, float, float, float]]]:
+    """The title cartouche with its scale bars (bottom left) and the north
+    arrow (top right); and the boxes they take, kept clear of names."""
+    u = layout.long_px / 1000.0
+    ink = rgba("rgb(42, 36, 30)")
+    paper = rgba("rgba(250, 247, 238, 0.94)")
+    margin = 12.0 * u
+    f = layout.frame
+    km_per_px = layout.km_per_px()
+    # Scale bars: true at the frame's centre (an equal-area plane).
+    target = layout.width * 0.16
+    km = _nice(target * km_per_px)
+    km_px = km / km_per_px
+    miles = _nice(km / 1.609344)
+    mile_px = miles * 1.609344 / km_per_px
+    lat0 = f"{abs(f.lat0):.1f}° {'N' if f.lat0 >= 0 else 'S'}"
+    lon0 = f"{abs(f.lon0):.1f}° {'E' if f.lon0 >= 0 else 'W'}"
+    ratio = km_per_px * 1000.0 / (0.0254 / 300.0)
+    lines = [
+        (title, "caps", 13.0 * u, 0.12),
+        (subtitle, "sans", 4.6 * u, 0.0),
+        (f"{world}", "sans", 3.6 * u, 0.0),
+        (f"Lambert azimuthal equal-area, centred {lat0} {lon0} · "
+         f"{f.cell_km:.2f} km cells · 1 : {_two_figures(ratio):,.0f} at 300 dpi", "sans", 3.0 * u, 0.0),
+    ]
+    widths = [text_width(face, text, size, track) for text, face, size, track in lines]
+    last = text_width("sans", f"{km:g} km", BAR_TEXT_U * u)
+    inner = max(max(widths), km_px + last / 2.0 + 4.0 * u)
+    pad = 6.0 * u
+    heights = [size * 1.45 for _t, _f, size, _k in lines]
+    bars = 2 * (1.6 * u + 6.4 * u)
+    box_w = inner + 2 * pad
+    box_h = sum(heights) + bars + 3 * pad
+    x0 = margin
+    y1 = layout.height - margin
+    y0 = y1 - box_h
+    vertices, codes = _rect(x0, y0, x0 + box_w, y1)
+    shapes = [Shape(vertices, codes, fill=paper, stroke=ink, width=0.6 * u)]
+    inset, inset_codes = _rect(x0 + 1.6 * u, y0 + 1.6 * u, x0 + box_w - 1.6 * u, y1 - 1.6 * u)
+    shapes.append(Shape(inset, inset_codes, stroke=ink, width=0.25 * u))
+    texts = []
+    y = y0 + pad
+    for (text, face, size, track), height in zip(lines, heights):
+        y += height / 2.0
+        texts.append(_text_line(text, face, size, x0 + pad, y, ink, tracking_em=track))
+        y += height / 2.0
+    y += pad
+    for length, unit, px in ((km, "km", km_px), (miles, "miles", mile_px)):
+        bar_shapes, bar_texts = _scale_bar(x0 + pad + 2 * u, y, px, length, unit, u, ink, paper)
+        shapes.extend(bar_shapes)
+        texts.extend(bar_texts)
+        y += 1.6 * u + 6.4 * u
+    boxes = [(x0, y0, x0 + box_w, y1)]
+    # The north arrow, pointing to the pole from where it stands.
+    size = 22.0 * u
+    cx, cy = layout.width - margin - size * 0.5, margin + size * 0.75
+    cell_x = cx / layout.scale - 0.5
+    cell_y = cy / layout.scale - 0.5
+    lat, lon = f.inverse_km(f.x_min_km + (cell_x + 0.5) * f.cell_km,
+                            f.y_max_km - (cell_y + 0.5) * f.cell_km)
+    angle = 0.0
+    if np.isfinite(lat) and np.isfinite(lon):
+        here = layout.px(_plane(f, float(lat), float(lon)))
+        north = layout.px(_plane(f, min(float(lat) + 0.05, 89.999), float(lon)))
+        dx, dy = north[0] - here[0], north[1] - here[1]
+        if math.hypot(dx, dy) > 0:
+            angle = math.degrees(math.atan2(dx, -dy))
+    turn = math.radians(angle)
+
+    def at(px_, py_):
+        return (cx + px_ * math.cos(turn) - py_ * math.sin(turn),
+                cy + px_ * math.sin(turn) + py_ * math.cos(turn))
+
+    half = size / 2.0
+    tip, tail, left, right = at(0, -half), at(0, half * 0.55), at(-half * 0.32, half * 0.75), at(half * 0.32, half * 0.75)
+    dark = np.array([tip, tail, left, tip], dtype=float)
+    light = np.array([tip, right, tail, tip], dtype=float)
+    shape_codes = np.array([1, 2, 2, 79], dtype=np.uint8)
+    shapes.append(Shape(light, shape_codes, fill=paper, stroke=ink, width=0.5 * u))
+    shapes.append(Shape(dark, shape_codes, fill=ink, stroke=ink, width=0.5 * u))
+    nx, ny = at(0, -half - 5.0 * u)
+    texts.append(_text_line("N", "caps", 7.0 * u, nx, ny, ink, anchor="middle"))
+    boxes.append((cx - half - 8 * u, cy - half - 10 * u, cx + half + 8 * u, cy + half + 4 * u))
+    return shapes, texts, boxes
+
+
+# ---------------------------------------------------------------------------
+# The scene
+# ---------------------------------------------------------------------------
+
+def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
+                stop: Callable[[], bool] = lambda: False,
+                progress: Callable[[float, str], None] = lambda *_a: None
+                ) -> Tuple[Scene, Dict[str, Any]]:
+    """Everything drawn over the raster, in export pixels, and an account
+    of it (counts, the label zoom, the symbol level)."""
+    layers = set(request["layers"])
+    k = layout.text_scale
+    scene = Scene(layout.width, layout.height)
+    info: Dict[str, Any] = {}
+    satellite = subject.map_style == "satellite"
+    keep_out: List[Tuple[float, float, float, float]] = []
+    furniture_items: Tuple[List[Shape], List[Lettering]] = ([], [])
+    if "furniture" in layers:
+        view = next((row for row in subject.views() if row["id"] == request["view"]), {})
+        title = request.get("title") or subject.name
+        subtitle = view.get("title") or request["view"]
+        if request.get("season"):
+            subtitle += f" · {request['season']}"
+        shapes, texts, keep_out = furniture(layout, subject, title, subtitle,
+                                            world=_world_name(subject.world_dir))
+        furniture_items = (shapes, texts)
+    if "graticule" in layers:
+        lines, labels = graticule(layout)
+        ink = rgba(GRATICULE_INK)
+        scene.add("graticule", [Line(line, ink, 0.9 * k) for line in lines])
+        size = 9.0 * k
+        letters = []
+        for text, x, y, kind in labels:
+            if kind == "lat":
+                letters.append(_text_line(text, "sans", size, x + 4 * k, y - size * 0.7, ink))
+            else:
+                letters.append(_text_line(text, "sans", size, x, y - size * 0.9, ink, anchor="middle"))
+        for letter in letters:
+            letter.halo, letter.halo_width = rgba(HALO), 2.0 * k
+        scene.add("graticule-labels", letters)
+    if "rivers" in layers:
+        progress(0.01, "Drawing the rivers…")
+        ink = rgba(RIVER_INK)
+        rivers = []
+        for points, weight in subject.rivers():
+            for part in _split_finite(layout.px(points)):
+                rivers.append(Line(_chaikin(part), ink, weight * k * 1.1))
+        scene.add("rivers", rivers)
+    if "coast" in layers:
+        progress(0.02, "Tracing the coast…")
+        ink = rgba(COAST_INK)
+        scene.add("coast", [Line(line, ink, 1.1 * k) for line in coast_lines(subject, layout, stop)])
+    if "borders" in layers:
+        ink = rgba(BORDER_INK)
+        borders = []
+        for points in subject.borders():
+            for part in _split_finite(layout.px(points)):
+                borders.append(Line(_chaikin(part, 3), ink, 1.3 * k, dash=(5.0 * k, 3.0 * k)))
+        scene.add("borders", borders)
+    if "symbols" in layers:
+        progress(0.04, "Placing the map symbols…")
+        scene.add("symbols", _symbols(subject, layout, scene, stop))
+    if "labels" in layers or "places" in layers:
+        progress(0.08, "Placing the names…")
+        placed = subject.labels()
+        if placed is not None:
+            names, zoom = export_labels(placed["placed"], placed["shape"], layout,
+                                        features="labels" in layers, places="places" in layers,
+                                        satellite=satellite, keep_out=keep_out)
+            _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"])
+            marks, letters = _lettering_items(names, ratio, satellite)
+            scene.add("place-marks", marks)
+            scene.add("names", letters)
+            info.update({"label_zoom": zoom, "label_ratio": round(ratio, 4), "names": len(names)})
+    if furniture_items[0] or furniture_items[1]:
+        scene.add("furniture", furniture_items[0])
+        scene.add("furniture-text", furniture_items[1])
+    info["counts"] = scene.count()
+    return scene, info
+
+
+# ---------------------------------------------------------------------------
+# The estimate
+# ---------------------------------------------------------------------------
+
+def estimate(layout: Layout, fmt: str, room: Mapping[str, int], *, fields_bytes: int = 0
+             ) -> Dict[str, Any]:
+    """Time, disk and memory of an export on this machine, and whether it
+    fits (``fits``, else ``refusal``)."""
+    from .generation_performance import RESERVE_BYTES
+    from .region_maps import _gb
+    megapixels = layout.pixels / 1e6
+    cells = layout.frame.w * layout.frame.h
+    seconds = SECONDS_FIXED + cells * SECONDS_PER_CELL + megapixels * SECONDS_PER_MEGAPIXEL[fmt]
+    per_pixel = BYTES_PER_PIXEL_AT_ONE * max(layout.scale, 1.0) ** -BYTES_FALL
+    disk = int(layout.pixels * per_pixel * FORMAT_BYTES[fmt] * 1.1)
+    band = layout.width * TILE_PX * (3 + 4 + 4)
+    peak = int(band + TILE_WORK_BYTES + fields_bytes)
+    free = int(room.get("disk_free_bytes") or 0)
+    available = int(room.get("memory_available_bytes") or 0)
+    refusal = None
+    if free and disk + DISK_RESERVE_BYTES > free:
+        refusal = {"reason": "disk", "needed_bytes": disk + DISK_RESERVE_BYTES, "free_bytes": free,
+                   "message": (f"This map needs about {_gb(disk)} on disk, and {_gb(free)} is "
+                               f"free with {_gb(DISK_RESERVE_BYTES)} to keep spare. Choose a "
+                               "smaller size, or free some space.")}
+    elif available and peak + RESERVE_BYTES > available:
+        refusal = {"reason": "memory", "needed_bytes": peak + RESERVE_BYTES, "free_bytes": available,
+                   "message": (f"Drawing this map needs about {_gb(peak)} of memory and "
+                               f"{_gb(available)} is free now. Close other apps and try again.")}
+    return {"seconds": round(seconds, 1), "disk_bytes": disk, "peak_bytes": peak,
+            "band_bytes": int(band), "fits": refusal is None, "refusal": refusal,
+            "estimated": True}
+
+
+def _fields_bytes(subject: Subject, names: Sequence[str]) -> int:
+    """Memory the subject's fields take while drawing: a continent keeps its
+    whole frame of each field, its names and the symbols' pooled fields; a
+    region reads a chunk of tiles at a time, and its rivers and symbols from
+    a coarser step."""
+    if subject.kind == "continent":
+        return int(subject.frame.w * subject.frame.h * CONTINENT_BYTES_PER_CELL)
+    step = subject._vector_step().frame
+    return int(TILE_PX * CHUNK_PX * 4 * (len(names) + 4) * 4 + step.w * step.h * 100)
+
+
+def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, int]] = None
+         ) -> Dict[str, Any]:
+    """What an export request will make, and its estimate."""
+    from .region_maps import machine_room
+    request = clean_request(body)
+    subject = subject_for(world_dir, request["subject"])
+    names = view_fields(subject, request["view"], request["season"])
+    if request["season"] and not any(row["id"] == request["view"] and row.get("seasonal")
+                                     for row in subject.views()):
+        raise LargeMapError("This view has no seasons")
+    layout = Layout(subject.frame, request["long_px"], request["text_scale"])
+    room = room if room is not None else machine_room(_export_root(world_dir))
+    return {"request": request, "subject": subject.describe(), "views": subject.views(),
+            "seasons": list(cv.SEASONS), "sizes": SIZES, "layers": list(LAYERS),
+            "formats": list(FORMATS), "text_scales": list(TEXT_SCALES),
+            "width": layout.width, "height": layout.height,
+            "km_per_px": round(layout.km_per_px(), 6), "tiles": layout.tiles(),
+            "bands": len(layout.bands()),
+            "estimate": estimate(layout, request["format"], room,
+                                 fields_bytes=_fields_bytes(subject, names))}
+
+
+# ---------------------------------------------------------------------------
+# Exporting
+# ---------------------------------------------------------------------------
+
+def _export_root(world_dir: str) -> str:
+    return os.path.join(world_dir, EXPORT_DIR)
+
+
+def export_dir(world_dir: str, export_id: str) -> str:
+    if not re.fullmatch(r"lm_[0-9a-f]{16}", str(export_id or "")):
+        raise LargeMapError("An export is named by its id")
+    return os.path.join(_export_root(world_dir), export_id)
+
+
+def new_export_id() -> str:
+    return "lm_" + uuid.uuid4().hex[:16]
+
+
+def download_title(world_dir: str, subject: Subject, request: Mapping[str, Any]) -> str:
+    """The name a finished export is saved under, before its extension."""
+    from .world_ids import export_stem
+    view = next((row["title"] for row in subject.views() if row["id"] == request["view"]),
+                request["view"])
+    season = f" {request['season']}" if request.get("season") else ""
+    return f"{export_stem(world_dir)} - {subject.name} - {view}{season} {request['long_px']} px"
+
+
+def export(world_dir: str, request: Mapping[str, Any], target: str, *,
+           progress: Callable[[float, str], None] = lambda *_a: None,
+           stop: Callable[[], bool] = lambda: False) -> Dict[str, Any]:
+    """Draw ``request`` (as :func:`clean_request` writes it) into ``target``:
+    band by band, tile by tile. Returns what was drawn and what it took."""
+    from .large_map_draw import draw_band, pdf_content, svg_content
+    from .large_map_writers import BandedPNG, TiledPDF, TiledSVG
+    started = time.time()
+    subject = subject_for(world_dir, request["subject"])
+    layout = Layout(subject.frame, request["long_px"], request["text_scale"])
+    names = view_fields(subject, request["view"], request["season"])
+    scene, info = build_scene(subject, layout, request, stop=stop, progress=progress)
+    scene_seconds = time.time() - started
+    fmt = request["format"]
+    title = request.get("title") or subject.name
+    bands = layout.bands()
+    temporary = target + ".partial"
+    try:
+        with open(temporary, "wb") as stream:
+            if fmt == "png":
+                writer: Any = BandedPNG(stream, layout.width, layout.height,
+                                        text={"Title": title, "Software": "CartoVox"})
+            elif fmt == "pdf":
+                writer = TiledPDF(stream, layout.width, layout.height, title=title)
+            else:
+                writer = TiledSVG(stream, layout.width, layout.height, title=title)
+            for index, (y0, rows_px) in enumerate(bands):
+                if stop():
+                    raise LargeMapStopped("Stopped")
+                band = np.empty((rows_px, layout.width, 3), dtype=np.uint8) if fmt == "png" else None
+                for x0, tile in raster_tiles(subject, layout, request["view"], request["season"],
+                                             y0, rows_px, names):
+                    if band is not None:
+                        band[:, x0:x0 + tile.shape[1]] = tile
+                    else:
+                        writer.image(x0, y0, tile)
+                if band is not None:
+                    draw_band(scene, band, y0)
+                    writer.write(band)
+                progress(0.1 + 0.85 * (index + 1) / len(bands),
+                         f"Drawing band {index + 1} of {len(bands)}…")
+            if fmt == "pdf":
+                pdf_content(scene, writer)
+            elif fmt == "svg":
+                for piece in svg_content(scene):
+                    writer.write(piece)
+            writer.close()
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+    return {"width": layout.width, "height": layout.height, "format": fmt,
+            "bytes": os.path.getsize(target), "seconds": round(time.time() - started, 1),
+            "scene_seconds": round(scene_seconds, 1), "tiles": layout.tiles(),
+            "bands": len(bands), **info}
+
+
+def _prune(world_dir: str, keep: str) -> None:
+    """Keep the newest :data:`KEEP` finished exports (and ``keep``)."""
+    root = _export_root(world_dir)
+    if not os.path.isdir(root):
+        return
+    rows = []
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if re.fullmatch(r"lm_[0-9a-f]{16}", name) and os.path.isdir(path) and name != keep:
+            rows.append((os.path.getmtime(path), path))
+    rows.sort(reverse=True)
+    for _mtime, path in rows[KEEP - 1:]:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def finished_file(world_dir: str, export_id: str) -> Tuple[str, str]:
+    """The finished file of an export and the name it downloads under."""
+    from .manifest import read_json
+    folder = export_dir(world_dir, export_id)
+    meta = read_json(os.path.join(folder, "export.json"), None)
+    if not meta:
+        raise FileNotFoundError("This large map is not available. Export it again.")
+    path = os.path.join(folder, meta["file"])
+    if not os.path.isfile(path):
+        raise FileNotFoundError("This large map is not available. Export it again.")
+    return path, meta["download_name"]
+
+
+def run_export(world_dir: str, request: Mapping[str, Any], export_id: str, *,
+               progress: Callable[[float, str], None] = lambda *_a: None,
+               stop: Callable[[], bool] = lambda: False) -> Dict[str, Any]:
+    """Export into the world's export cache under ``export_id``."""
+    from .download_names import download_name
+    from .manifest import atomic_write_json
+    folder = export_dir(world_dir, export_id)
+    os.makedirs(folder, exist_ok=True)
+    try:
+        subject = subject_for(world_dir, request["subject"])
+        fmt = request["format"]
+        name = download_name(download_title(world_dir, subject, request), FORMATS[fmt])
+        target = os.path.join(folder, f"large-map.{fmt}")
+        result = export(world_dir, request, target, progress=progress, stop=stop)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    meta = {"id": export_id, "file": os.path.basename(target), "download_name": name,
+            "content_type": FORMATS[fmt], "request": dict(request), "result": result}
+    atomic_write_json(os.path.join(folder, "export.json"), meta)
+    _prune(world_dir, export_id)
+    return meta
+
+
+def run_job(handle, world_dir: str, world_id: str, request: Mapping[str, Any], export_id: str) -> None:
+    """The background job behind ``POST …/large-map/export``."""
+    from urllib.parse import quote
+    from .jobs import GenerationCancelled
+    try:
+        meta = run_export(world_dir, request, export_id, progress=handle.progress,
+                          stop=handle.stop_requested)
+    except (GenerationCancelled, LargeMapStopped) as exc:
+        handle.cancelled(exc, "Large map stopped", "[large map] stopped; nothing was kept")
+        return
+    except Exception as exc:
+        handle.fail(exc, f"The large map failed: {exc}")
+        return
+    handle.complete("The large map is ready to download", outputs={
+        "large_map": {"id": export_id, "name": meta["download_name"],
+                      "url": (f"/api/worlds/{quote(world_id)}/large-map/download?id={export_id}"),
+                      **{k: meta["result"][k] for k in ("width", "height", "format", "bytes", "seconds")}}})

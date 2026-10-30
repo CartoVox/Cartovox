@@ -27,6 +27,7 @@ from PIL import Image
 
 from studio_routes.actions import number_field
 from studio_routes.animation_exports import post_animation
+from studio_routes.large_maps import post_large_map_export
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
@@ -2410,6 +2411,8 @@ WORLD_JOB_ROUTES = (
              post_region_generate),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
+    _world_route("/api/worlds/{world_id}/large-map/export", "large-map/export",
+                 post_large_map_export),
     JobRoute("/api/worlds/{world_id}/revisions/{path}/restore",
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/revisions/"
                         r"(?P<path>[^/]+)/restore$"),

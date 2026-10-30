@@ -1,0 +1,284 @@
+/* Export › Large map… (world/large_maps.py): a continent map, and later a
+   region map, exported whole at 4K, 8K, 16K or any long side up to 16,384
+   pixels, as a PNG, or as a PDF or SVG with vectors over raster tiles.
+
+   The panel asks for the size, the view, the format, the lettering size and
+   the layers; every change asks the server for the plan (the picture's size
+   and the export's time, disk and memory on this machine), and a request
+   that will not fit is refused before it starts. Export runs as a job in the
+   build dock; when it finishes the panel offers the file to download.
+
+   Markup and requests only: the viewer (continent-maps.js) opens it and
+   places it beside its other panels. */
+(function attachLargeMapExport(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasLargeMapExport = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function largeMapExportModule() {
+  'use strict';
+
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (_match, name) => String(values[name] ?? ''));
+  const SIZES = Object.freeze([
+    { value: '4k', label: '4K · 4,096 px' },
+    { value: '8k', label: '8K · 8,192 px' },
+    { value: '16k', label: '16K · 16,384 px' },
+    { value: 'custom', label: 'Custom' },
+  ]);
+  const FORMATS = Object.freeze([
+    { value: 'png', label: 'PNG picture' },
+    { value: 'pdf', label: 'PDF, vectors over tiles' },
+    { value: 'svg', label: 'SVG, vectors over tiles' },
+  ]);
+  const LETTERING = Object.freeze([
+    { value: '', label: 'Automatic' },
+    { value: '1', label: 'As on screen' },
+    { value: '1.5', label: '1.5 times' },
+    { value: '2', label: 'Twice' },
+    { value: '3', label: 'Three times' },
+  ]);
+  /* world/large_maps.py LAYERS, and which are on unless unticked. */
+  const LAYERS = Object.freeze([
+    { value: 'coast', label: 'Coast', on: true },
+    { value: 'rivers', label: 'Rivers', on: true },
+    { value: 'borders', label: 'Borders', on: true },
+    { value: 'symbols', label: 'Symbols', on: true },
+    { value: 'labels', label: 'Names', on: true },
+    { value: 'places', label: 'Places', on: true },
+    { value: 'graticule', label: 'Graticule', on: false },
+    { value: 'furniture', label: 'Title, scale and north arrow', on: true },
+  ]);
+  const MIN_PX = 1024;
+  const MAX_PX = 16384;
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[ch]);
+  }
+
+  function bytesText(bytes) {
+    const value = Number(bytes) || 0;
+    if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(1)} GB`;
+    return `${Math.max(1, Math.round(value / 1024 ** 2))} MB`;
+  }
+
+  function timeText(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) || 0));
+    if (value < 90) return t('{count} s', { count: value });
+    if (value < 5400) return t('{count} min', { count: Math.round(value / 60) });
+    return t('{count} h', { count: (value / 3600).toFixed(1) });
+  }
+
+  function options(rows, chosen) {
+    return rows.map(row => `<option value="${escapeHtml(row.value)}"${row.value === chosen ? ' selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('');
+  }
+
+  /* The choices as the plan's query string (studio_routes/large_maps.py). */
+  function planQuery(subject, choice) {
+    const params = new URLSearchParams();
+    if (subject.kind === 'region') {
+      params.set('region', subject.id);
+      params.set('level', subject.level || 'standard');
+    } else {
+      params.set('number', String(subject.number));
+    }
+    params.set('size', choice.size);
+    params.set('view', choice.view);
+    if (choice.season) params.set('season', choice.season);
+    params.set('format', choice.format);
+    if (choice.text_scale) params.set('text_scale', choice.text_scale);
+    params.set('layers', choice.layers.length ? choice.layers.join(',') : 'none');
+    return params.toString();
+  }
+
+  function createPanel({ doc, win, host, getJson, poll, onLayout }) {
+    let panel = null;
+    let current = null;
+    let planRequest = 0;
+    let planTimer = 0;
+
+    function el(selector) { return panel?.querySelector(selector); }
+
+    function build() {
+      if (panel) return panel;
+      panel = doc.createElement('aside');
+      panel.id = 'continent-export';
+      panel.className = 'continent-panel continent-export';
+      panel.hidden = true;
+      panel.setAttribute('aria-labelledby', 'continent-export-title');
+      host.appendChild(panel);
+      panel.addEventListener('change', onChange);
+      panel.addEventListener('input', event => { if (event.target.id === 'large-map-custom') onChange(); });
+      panel.addEventListener('click', onClick);
+      return panel;
+    }
+
+    function choice() {
+      const sizeChoice = el('#large-map-size')?.value || '4k';
+      const custom = Math.round(Number(el('#large-map-custom')?.value) || 0);
+      return {
+        size: sizeChoice === 'custom' ? String(Math.max(MIN_PX, Math.min(MAX_PX, custom || MIN_PX))) : sizeChoice,
+        view: el('#large-map-view')?.value || 'relief',
+        season: el('#large-map-season-field')?.hidden ? '' : (el('#large-map-season')?.value || ''),
+        format: el('#large-map-format')?.value || 'png',
+        text_scale: el('#large-map-lettering')?.value || '',
+        layers: [...panel.querySelectorAll('[data-large-map-layer]')].filter(box => box.checked).map(box => box.value),
+      };
+    }
+
+    function render() {
+      const { views, seasons } = current;
+      const viewOptions = views.map(view => ({ value: view.id, label: view.title }));
+      panel.innerHTML = `<header class="continent-panel-head">
+          <div class="continent-panel-title">
+            <span class="continent-panel-kind">${escapeHtml(t('Export'))}</span>
+            <h3 id="continent-export-title">${escapeHtml(t('Large map'))}</h3>
+          </div>
+          <button type="button" class="continent-panel-close" data-panel-close data-large-map-close aria-label="${escapeHtml(t('Close large map'))}">×</button>
+        </header>
+        <div class="continent-panel-body">
+          <p class="continent-export-intro">${escapeHtml(t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' }))}</p>
+          <label class="continent-export-field"><span>${escapeHtml(t('Size'))}</span>
+            <select id="large-map-size">${options(SIZES, current.size || '4k')}</select></label>
+          <label class="continent-export-field" id="large-map-custom-field" hidden><span>${escapeHtml(t('Pixels on the long side'))}</span>
+            <input type="number" id="large-map-custom" min="${MIN_PX}" max="${MAX_PX}" step="256" value="12000"></label>
+          <label class="continent-export-field"><span>${escapeHtml(t('View'))}</span>
+            <select id="large-map-view">${options(viewOptions, current.view)}</select></label>
+          <label class="continent-export-field" id="large-map-season-field" hidden><span>${escapeHtml(t('Season'))}</span>
+            <select id="large-map-season">${options([{ value: '', label: 'The year' }, ...seasons.map(season => ({ value: season, label: current.seasonLabels?.[season] || season }))], current.season || '')}</select></label>
+          <label class="continent-export-field"><span>${escapeHtml(t('Format'))}</span>
+            <select id="large-map-format">${options(FORMATS, 'png')}</select></label>
+          <label class="continent-export-field"><span>${escapeHtml(t('Lettering'))}</span>
+            <select id="large-map-lettering">${options(LETTERING, '')}</select></label>
+          <fieldset class="continent-export-layers">
+            <legend>${escapeHtml(t('Layers'))}</legend>
+            ${LAYERS.map(layer => `<label><input type="checkbox" data-large-map-layer value="${layer.value}"${layer.on ? ' checked' : ''}> ${escapeHtml(t(layer.label))}</label>`).join('')}
+          </fieldset>
+          <p class="continent-export-estimate" id="large-map-estimate" role="status" aria-live="polite"></p>
+          <div class="continent-panel-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="large-map-start" data-large-map-start disabled>${escapeHtml(t('Export large map'))}</button>
+          </div>
+          <p class="continent-export-result" id="large-map-result" role="status" aria-live="polite"></p>
+        </div>`;
+      syncFields();
+    }
+
+    function syncFields() {
+      const sizeChoice = el('#large-map-size')?.value;
+      el('#large-map-custom-field').hidden = sizeChoice !== 'custom';
+      const view = current.views.find(row => row.id === el('#large-map-view')?.value);
+      el('#large-map-season-field').hidden = !view?.seasonal;
+    }
+
+    function onChange() {
+      if (!current) return;
+      syncFields();
+      win.clearTimeout(planTimer);
+      planTimer = win.setTimeout(refreshPlan, 220);
+    }
+
+    async function refreshPlan() {
+      if (!current) return;
+      const asked = ++planRequest;
+      const estimate = el('#large-map-estimate');
+      const start = el('#large-map-start');
+      estimate.textContent = t('Working out the size…');
+      start.disabled = true;
+      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}/large-map/plan?${planQuery(current.subject, choice())}`);
+      if (asked !== planRequest || !current) return;
+      panel.dataset.plan = ok ? (body.estimate?.fits ? 'fits' : 'refused') : 'error';
+      if (!ok) {
+        estimate.textContent = body.error || t('The large map could not be planned.');
+        return;
+      }
+      const sum = body.estimate || {};
+      estimate.textContent = sum.fits
+        ? t('{width} × {height} px · about {time} · {size} on disk', {
+          width: Number(body.width).toLocaleString(), height: Number(body.height).toLocaleString(),
+          time: timeText(sum.seconds), size: bytesText(sum.disk_bytes) })
+        : (sum.refusal?.message || t('This map will not fit on this machine.'));
+      start.disabled = !sum.fits;
+    }
+
+    async function start() {
+      if (!current) return;
+      const asked = current;
+      const picked = choice();
+      const result = el('#large-map-result');
+      const button = el('#large-map-start');
+      button.disabled = true;
+      result.textContent = t('Starting the large map…');
+      const body = {
+        subject: asked.subject, size: picked.size, view: picked.view, season: picked.season || null,
+        format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
+      };
+      const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (current !== asked) return;
+      if (!ok) {
+        result.textContent = answer.error || t('The large map could not start.');
+        button.disabled = false;
+        return;
+      }
+      panel.dataset.export = 'running';
+      result.textContent = t('Exporting the large map; follow it in the build dock.');
+      const finished = (state, data) => {
+        if (current !== asked) return;
+        button.disabled = false;
+        panel.dataset.export = state;
+        if (state !== 'completed') {
+          result.textContent = state === 'cancelled' ? t('The large map was stopped.') : t('The large map failed.');
+          return;
+        }
+        const file = data?.outputs?.large_map;
+        if (!file?.url) {
+          result.textContent = t('The large map failed.');
+          return;
+        }
+        result.innerHTML = `${escapeHtml(t('The large map is ready.'))} <a class="continent-export-download" id="large-map-download" href="${escapeHtml(file.url)}" download="${escapeHtml(file.name)}">${escapeHtml(t('Download {name}', { name: file.name }))}</a>`;
+      };
+      poll?.(asked.worldId, {
+        kind: 'large_map_export',
+        onComplete: data => finished('completed', data),
+        onFailure: data => finished('failed', data),
+        onCancel: data => finished('cancelled', data),
+      });
+    }
+
+    function onClick(event) {
+      if (event.target.closest?.('[data-large-map-close]')) { close(); return; }
+      if (event.target.closest?.('[data-large-map-start]')) start();
+    }
+
+    /* `options`: the world, the subject ({kind, number} or {kind, id,
+       level}), its name, its views and seasons, and the view on screen. */
+    function open(settings) {
+      build();
+      current = { ...settings };
+      render();
+      panel.hidden = false;
+      onLayout?.();
+      refreshPlan();
+      el('#large-map-size')?.focus({ preventScroll: true });
+    }
+
+    function close() {
+      current = null;
+      planRequest += 1;
+      win.clearTimeout(planTimer);
+      if (panel) {
+        panel.hidden = true;
+        panel.innerHTML = '';
+        delete panel.dataset.plan;
+        delete panel.dataset.export;
+      }
+    }
+
+    return { open, close, isOpen: () => Boolean(current), element: () => panel };
+  }
+
+  return { createPanel, planQuery, SIZES, FORMATS, LAYERS };
+}));

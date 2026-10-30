@@ -240,6 +240,7 @@ SERVICE_OWNER_RULES = (
     ("/region-tile", "world.region_views"),
     ("/region-cell", "world.region_views"),
     ("/region-overlays", "world.region_views"),
+    ("/large-map/", "world.large_maps"),
     ("/historical-map", "world.historical_maps"),
     ("/chronicle-connections", "world.chronicle_connections"),
     ("}/history", "world.living_history"),
@@ -388,7 +389,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
     elif pattern.endswith("/export/project_backup"):
         media_type, shape = "application/x-atlas-project", "binary"
     elif any(marker in pattern for marker in (
-            "/file/", "/render-studio/download",
+            "/file/", "/render-studio/download", "/large-map/download",
             "/tester-report/download")):
         media_type, shape = "negotiated file type", "binary"
     slug = re.sub(r"[^a-z0-9]+", ".", pattern.lower()).strip(".")
@@ -499,6 +500,9 @@ def _side_effect(method: str, pattern: str) -> str:
     if pattern.endswith("}/region-world"):
         # The chosen region recorded and its map built by the region map job.
         return "background-job-and-world-write"
+    if pattern.endswith("/large-map/export"):
+        # A background job writing one picture into the export cache.
+        return "derived-artifact-write"
     if pattern.endswith("/region-maps/{path}/generate"):
         # A background job writing a region's tiles under regions/.
         return "derived-artifact-write"
