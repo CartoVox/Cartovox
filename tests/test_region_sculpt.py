@@ -250,3 +250,125 @@ def test_places_outside_the_edit_stay_and_undo_settles_the_region_as_it_was(
     again = rp.build(str(world), rid, "standard")
     assert json.loads(json.dumps(again, sort_keys=True)) == \
         json.loads(json.dumps(first, sort_keys=True))
+
+
+def _level_bytes(world, rid):
+    """Every archive of the region's level (its tiles, water, surface, reach
+    graph), by path: the region's bytes."""
+    import hashlib
+    import os
+    root = world / "regions" / rid / "standard"
+    out = {}
+    for base, _dirs, files in os.walk(root):
+        rel = os.path.relpath(base, root)
+        if rg.INPUTS_DIR in rel.split(os.sep):
+            continue
+        for name in files:
+            if name.endswith(".npz"):
+                path = os.path.join(base, name)
+                with open(path, "rb") as handle:
+                    out[os.path.join(rel, name)] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+def _drift_like_a_rebuild(world, far_cell=None):
+    """What a whole-world rebuild after an edit far away does to the cells
+    under a region: every measure moves by a few parts in a hundred
+    thousand, heights by under a millimetre, and the basins are numbered
+    again in the same order (docs/scientific-evidence/region-local-2026-10-30)."""
+    rng = np.random.default_rng(11)
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    for name, value in arrays.items():
+        if value.dtype.kind != "f":
+            continue
+        if name == "elevation":
+            moved = value + rng.uniform(-8e-4, 8e-4, value.shape)
+        else:
+            moved = value * (1.0 + rng.uniform(-3e-5, 3e-5, value.shape))
+        arrays[name] = moved.astype(value.dtype)
+    arrays["drainage_basin_id"] = np.where(arrays["drainage_basin_id"] > 0,
+                                           arrays["drainage_basin_id"] * 3 + 11, 0)
+    if far_cell is not None:
+        arrays["elevation"].flat[far_cell] += 400.0
+    np.savez_compressed(world / "world_data.npz", **arrays)
+
+
+def _with_basins(world):
+    # Two drainage basins on the continent, numbered as a world numbers them.
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    cols = np.indices(arrays["land"].shape)[1]
+    arrays["drainage_basin_id"] = np.where(arrays["land"], np.where(cols < 7, 5, 9),
+                                           0).astype(np.int32)
+    np.savez_compressed(world / "world_data.npz", **arrays)
+
+
+def test_a_far_edit_rebuilds_no_tile_and_leaves_the_region_its_bytes(
+        tmp_path, small_levels):  # noqa: F811
+    world = _world(tmp_path)
+    _with_basins(world)
+    rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    held = _level_bytes(world, rid)
+    # The world rebuilt after an edit on the far side of the planet: every
+    # cell moved a little, its basins numbered again, the far cell raised.
+    far = {"id": "edit_far", "mode": "delta", "lat": -40.0, "lon": 0.0, "radius_km": 300.0,
+           "delta_m": 400.0}
+    _drift_like_a_rebuild(world, far_cell=60 * 144 + 72)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [far]}))
+    assert rg.level_status(str(world), rm.read_spec(str(world), rid), "standard")["status"] \
+        == "out_of_date"
+    record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    by_step = record["measured"]["by_step"]
+    assert [(row["built"], row["water"], row["surface"]) for row in by_step] \
+        == [(0, 0, 0)] * len(by_step)
+    assert _level_bytes(world, rid) == held
+    assert rg.level_status(str(world), rm.read_spec(str(world), rid), "standard")["status"] \
+        == "generated"
+
+
+def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
+        tmp_path, small_levels):  # noqa: F811
+    import shutil
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    finest = steps[-1]
+    before = _digests(world, rid)
+    # A small raise at the region's north-west corner. Its volume is spread
+    # over its world cell, which lifts the rest of the region by under a
+    # centimetre: less than the step above's heights are read to.
+    corner = _stroke(path=[{"lat": 2.42, "lon": 178.42}, {"lat": 2.40, "lon": 178.46}],
+                     radius_km=1.5, delta_m=10.0)
+    record = rsc.fold(str(world), rid, "standard", corner)["record"]
+    _apply_to_world(world, [record])
+    session = rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    done = session["measured"]["by_step"][-1]
+    # The simulated steps are built again (the stroke reaches every tile of
+    # them); the finest step builds the tiles the stroke or the changed
+    # ground and rivers above reach, and keeps the rest as they were.
+    assert 0 < done["built"] < len(finest.tiles)
+    assert done["kept"] == len(finest.tiles) - done["built"]
+    after = _digests(world, rid)
+    unchanged = {t[0] for t, b in zip(after[-1], before[-1]) if t == b}
+    assert unchanged and len(unchanged) <= done["kept"]
+
+    # Built again from nothing on the same world and edit list: the steps
+    # above are the same bytes, and so is every tile built again, as it was
+    # built (before its rivers are joined across the seams). The tiles kept
+    # read ground above that moved less than the tolerance, and differ from
+    # the fresh build by less than it.
+    fresh = tmp_path / "fresh"
+    shutil.copytree(world, fresh)
+    shutil.rmtree(fresh / "regions" / rid / "standard")
+    rg.generate(str(fresh), rid, "standard", workers=1, room=_room())
+    assert _digests(fresh, rid)[:-1] == after[:-1]
+    ours = json.loads((world / "regions" / rid / "standard" / "build.json").read_text())
+    theirs = json.loads((fresh / "regions" / rid / "standard" / "build.json").read_text())
+    for mine, other in zip(ours["steps"][-1]["tiles"], theirs["steps"][-1]["tiles"]):
+        if mine["id"] not in unchanged:
+            assert mine["unjoined_digest"] == other["unjoined_digest"], mine["id"]
+    z, known = _ground(world, rid, finest)
+    z_fresh, known_fresh = _ground(fresh, rid, finest)
+    assert (known == known_fresh).all()
+    assert np.abs(z - z_fresh)[known].max() < rg.HEIGHT_TOLERANCE_M

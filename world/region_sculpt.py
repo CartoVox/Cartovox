@@ -21,8 +21,10 @@ the erosion, less its mean over each cell of the step above (for the first
 step, each world cell): the step above already holds that mean. So each
 step's mean over every cell above it is still that cell's own (rule 1 at
 every level), and the stroke's full shape stands on the finest ground. Only
-the tiles whose task changed are built again, and the region's peoples are
-then settled again where the ground changed (world/region_peoples.py).
+the tiles the stroke reaches, or whose world or ground above moved by more
+than it is read to (world/region_generation.py ``task_reads``), are built
+again, and the region's peoples are then settled again where the ground
+changed (world/region_peoples.py).
 
 Nothing here writes a file.
 """

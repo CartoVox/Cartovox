@@ -27,10 +27,13 @@ frames them) and keeps each step's tiles under
   to ``region_maps.SURVEY_TILES`` of its tiles, before any is built.
 * **Resumable and cancellable.** ``build.json`` is written as each tile is
   finished, with its digest; a stopped build keeps its tiles and builds only
-  the rest when asked again. Each tile is kept while its own task is
-  unchanged (its cut of the world, the strokes painted on region and
-  continent maps that reach it, what it reads of the step above); a step
-  framed or made by other rules is built again from scratch.
+  the rest when asked again. Each tile is kept while what it reads holds
+  (``task_reads``): its rules and the strokes painted on region and
+  continent maps that reach it exactly, its cut of the world and what it
+  reads of the step above within a tolerance of what it read when built
+  (kept beside it, ``step-<k>/inputs/``). A world rebuilt after an edit far
+  away moves every cell a little and keeps every tile. A step framed or
+  made by other rules is built again from scratch.
 * **Sculpted strokes** (world/region_sculpt.py): every fold in the world's
   edit list is laid on each step's tiles it reaches before the erosion,
   less its mean over each cell of the step above.
@@ -47,6 +50,7 @@ import json
 import os
 import shutil
 import time
+import zipfile
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
@@ -412,24 +416,102 @@ def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> No
     atomic_write_json(build_path(world_dir, rid, level), record)
 
 
-def _digest_arrays(fields: Mapping[str, np.ndarray], known: np.ndarray) -> str:
-    digest = hashlib.sha256()
-    known = np.ascontiguousarray(known)
-    digest.update(f"known|{known.shape}|".encode("utf-8"))
-    digest.update(known.tobytes())
-    for name in sorted(fields):
-        value = np.ascontiguousarray(fields[name])
-        digest.update(f"|{name}|{value.dtype.str}|{value.shape}|".encode("utf-8"))
-        digest.update(value.tobytes())
-    return digest.hexdigest()
+# ---------------------------------------------------------------------------
+# What a tile reads, and when that has changed
+# ---------------------------------------------------------------------------
+#
+# A world rebuilt after any edit, however far away, moves every cell's
+# climate and water a little (its climate is solved over the whole planet):
+# rain by under a millimetre in thousands, heights by a millimetre, the
+# world's statistics (its law of stream order, its landform thresholds) by
+# a fifth of a percent, and it numbers its basins and aquifers again
+# (docs/scientific-evidence/region-local-2026-10-30). A tile is kept while
+# what it reads moves less than the tolerances below; its frame, rules,
+# seed, yardsticks and strokes, which cells the step above stores and the
+# ground of its own step's tiles must not move at all.
+
+#: Heights a tile reads are unchanged while every cell moves less than this
+#: (or two of the height steps a procedural tile keeps, when coarser).
+HEIGHT_TOLERANCE_M = 0.02
+HEIGHT_FIELDS = frozenset({"elevation", "hydrology_routing_elevation_m", "_lake_level_m",
+                           "_ridge_broad_m"})
+#: Every other measure is unchanged while each cell moves less than this
+#: share of its own size plus a tenth of the largest the read holds. A far
+#: edit moves the world's groundwater and rivers by up to a tenth of it.
+RELATIVE_TOLERANCE = 0.01
+FLOOR_SHARE = 0.1
+#: The world's own statistics a tile reads, unchanged within this share.
+STATISTICS_TOLERANCE = 0.01
+#: A class (a river, a flow direction, land) is unchanged while no more than
+#: this share of the read's cells change it: a flat cell's direction flipping
+#: on ground that moved a fraction of a millimetre. A small read (the
+#: world's cells round a tile) holds its classes exactly.
+CLASS_SHARE = 1e-4
+#: The numbers the world gives its basins and aquifers: a tile reads only
+#: which cells share one and their order, so the world numbering them
+#: again keeps it.
+LABEL_FIELDS = frozenset({"drainage_basin_id", "aquifer_id"})
+#: Each tile's reads as it was last built, per pass, under its step's folder.
+INPUTS_DIR = "inputs"
 
 
-def above_digest(task: Mapping[str, Any]) -> str:
-    """What a finer step's tile reads of the step above, as a digest: the
-    step above's ground, water and surface under the tile's window's
-    parent blocks and the ring of them its water reads. The step above
-    rebuilt round an edit leaves this the same for every tile the edit's
-    change does not reach."""
+def inputs_path(world_dir: str, rid: str, level: str, step: int, mode: str,
+                tile_id: str) -> str:
+    """What a tile's ``mode`` pass (build, water, surface) read when it last
+    ran: the reference its reads are measured against. A survey reads what
+    its tile's build reads, and is measured against the build's."""
+    return os.path.join(step_dir(world_dir, rid, level, step), INPUTS_DIR, mode,
+                        f"{tile_id}{cg.TILE_SUFFIX}")
+
+
+def _labels(value: np.ndarray) -> np.ndarray:
+    """Labels by their rank among the read's own: the same cells sharing
+    the same labels in the same order read the same."""
+    return np.unique(value, return_inverse=True)[1].reshape(value.shape).astype(np.int64)
+
+
+def _numbers(value: Any, path: str, out: Dict[str, float]) -> Any:
+    """``value`` with every number moved into ``out`` (by its path), leaving
+    the shape and the words."""
+    if isinstance(value, Mapping):
+        return {k: _numbers(v, f"{path}.{k}", out) for k, v in sorted(value.items())}
+    if isinstance(value, (list, tuple)):
+        return [_numbers(v, f"{path}[{i}]", out) for i, v in enumerate(value)]
+    if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool):
+        out[path] = float(value)
+        return "#"
+    return value
+
+
+def _near_deltas(task: Mapping[str, Any], deltas: Sequence[Mapping[str, float]]) -> list:
+    """The world's deltas a tile's water can lay on its ground: those whose
+    mouth lies within its window and the reach the water pass looks
+    (``continent_hydrology._delta_plains``), with room to spare."""
+    from .frames import LAEAFrame
+    f = task["frame"]
+    frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
+                      f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
+    factor = int(task["factor"])
+    r0, r1, c0, c1 = rs.window_bounds(task["tile"], factor)
+    near = 2.0 * factor * frame.cell_km
+    out = []
+    for delta in deltas:
+        x, y = frame.forward_km(np.array(delta["lat"]), np.array(delta["lon"]))
+        x, y = float(x), float(y)
+        if not (np.isfinite(x) and np.isfinite(y)):
+            continue
+        if (frame.x_min_km + c0 * frame.cell_km - near <= x
+                <= frame.x_min_km + c1 * frame.cell_km + near
+                and frame.y_max_km - r1 * frame.cell_km - near <= y
+                <= frame.y_max_km - r0 * frame.cell_km + near):
+            out.append(dict(delta))
+    return out
+
+
+def _above_window(task: Mapping[str, Any]):
+    """What a finer step's tile reads of the step above: its ground, water
+    and surface under the tile's window's parent blocks and the ring of them
+    its water reads."""
     parent = task["parent"]
     f = int(task["factor"])
     b = rs.window_bounds(task["tile"], f)
@@ -439,8 +521,126 @@ def above_digest(task: Mapping[str, Any]) -> str:
             off_c + b[2] // f - ring, off_c + b[3] // f + ring]
     names = tuple(dict.fromkeys(["elevation", "land", *parent["names"],
                                  *(parent.get("water_names") or ())]))
-    fields, known = rs.read_window(parent["tiles"], need, names)
-    return _digest_arrays(fields, known)
+    return rs.read_window(parent["tiles"], need, names)
+
+
+def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]]] = None
+               ) -> Dict[str, Any]:
+    """What one tile's pass reads, split in two: ``key``, a digest of what
+    must hold exactly (the frame, rules, seed, yardsticks and strokes, which
+    cells the step above stores, and ``own``: the digests of its own step's
+    archives a water or surface pass reads, by tile id), and ``arrays`` and
+    ``statistics``, read within a tolerance (:func:`reads_hold`): the
+    world's fields cut to its window and the step above's under it (labels
+    by their order, :func:`_labels`), and the world's statistics. A ground or
+    survey pass leaves out what only the water reads
+    (``continent_generation.water_only_fields``)."""
+    digest = hashlib.sha256()
+    routed = task.get("mode") in ("water", "surface")
+    skipped = frozenset() if routed else cg.water_only_fields()
+    statistics: Dict[str, float] = {}
+    arrays: Dict[str, np.ndarray] = {}
+    plain = {k: v for k, v in task.items()
+             if k not in ("path", "crop", "water", "surface", "parent", "config", "ridge",
+                          "landform_thresholds")}
+    # Where the world lies is not what it holds: a copied world keeps its tiles.
+    plain["config"] = {k: v for k, v in (task.get("config") or {}).items() if k != "out_dir"}
+    for name in ("ridge", "landform_thresholds"):
+        if name in task:
+            plain[name] = _numbers(task[name], name, statistics)
+    if routed and task.get("water") is not None:
+        water = {k: v for k, v in task["water"].items() if k not in ("archives", "deltas")}
+        water["order_fit"] = _numbers(list(water.get("order_fit") or []), "order_fit",
+                                      statistics)
+        deltas = _near_deltas(task, task["water"].get("deltas") or [])
+        water["deltas"] = [{"lat": d["lat"], "lon": d["lon"]} for d in deltas]
+        for i, delta in enumerate(deltas):
+            statistics[f"deltas[{i}].reach_km"] = float(delta["reach_km"])
+        plain["water"] = water
+    crop = task["crop"]
+    plain["crop"] = {k: crop[k] for k in ("height", "width", "radius_km", "row0", "row1",
+                                          "col0", "ncols")}
+    known = None
+    fields = {f"crop/{name}": value for name, value in crop["fields"].items()
+              if name not in skipped}
+    if task.get("parent") is not None:
+        parent = task["parent"]
+        # Where the step above's archives lie is not what they hold.
+        plain["parent"] = {**{k: v for k, v in parent.items() if k != "tiles"},
+                           "tiles": [{k: v for k, v in tile.items()
+                                      if k not in ("path", "water", "surface")}
+                                     for tile in parent["tiles"]]}
+        above, known = _above_window(task)
+        fields.update({f"above/{name}": value for name, value in above.items()})
+    for name, value in fields.items():
+        value = np.asarray(value)
+        arrays[name] = _labels(value) if name.split("/", 1)[1] in LABEL_FIELDS else value
+    digest.update(json.dumps(plain, sort_keys=True, default=cg._plain).encode("utf-8"))
+    if known is not None:
+        digest.update(np.packbits(np.ascontiguousarray(known)).tobytes())
+        digest.update(json.dumps(list(known.shape)).encode("utf-8"))
+    if own is not None:
+        digest.update(json.dumps(sorted(own.items())).encode("utf-8"))
+    return {"key": digest.hexdigest(), "arrays": arrays, "statistics": statistics}
+
+
+def _tolerance(name: str, held: np.ndarray) -> np.ndarray:
+    """How far each cell of a measure may move and read the same."""
+    held = held.astype(np.float64)
+    finite = np.isfinite(held)
+    if name.split("/", 1)[1] in HEIGHT_FIELDS:
+        span = float(np.ptp(held[finite])) if finite.any() else 0.0
+        return np.full(held.shape, max(HEIGHT_TOLERANCE_M, 2.0 * span / rs.HEIGHT_STEPS))
+    size = float(np.abs(held[finite]).max()) if finite.any() else 0.0
+    return RELATIVE_TOLERANCE * (np.abs(np.where(finite, held, 0.0)) + FLOOR_SHARE * size)
+
+
+def reads_hold(path: str, reads: Mapping[str, Any], same_key: bool = True) -> bool:
+    """Whether a tile's reads are those it was last built from
+    (``path``, :func:`write_reads`): the same key (unless not ``same_key``:
+    a survey against its tile's build), every measure within its tolerance
+    of the one it read then, and every class but a few cells
+    (:data:`CLASS_SHARE`) the same. A reference that is not there holds
+    nothing."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            held = {name: np.asarray(data[name]) for name in data.files}
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False
+    meta = json.loads(bytes(held.pop("_reads", np.zeros(0, np.uint8))).decode("utf-8") or "{}")
+    if (same_key and meta.get("key") != reads["key"]) or set(meta.get("statistics") or {}) \
+            != set(reads["statistics"]) or set(held) != set(reads["arrays"]):
+        return False
+    for name, then in (meta.get("statistics") or {}).items():
+        now = reads["statistics"][name]
+        if abs(now - then) > STATISTICS_TOLERANCE * max(abs(now), abs(then)):
+            return False
+    for name, now in reads["arrays"].items():
+        then = held[name]
+        if then.shape != np.shape(now) or then.dtype != np.asarray(now).dtype:
+            return False
+        if then.dtype.kind not in "fc":
+            if np.count_nonzero(then != now) > CLASS_SHARE * then.size:
+                return False
+            continue
+        now = np.asarray(now, dtype=np.float64)
+        then64 = then.astype(np.float64)
+        if not np.array_equal(np.isfinite(now), np.isfinite(then64)):
+            return False
+        moved = np.abs(np.where(np.isfinite(now), now - then64, 0.0))
+        if (moved > _tolerance(name, then)).any():
+            return False
+    return True
+
+
+def write_reads(path: str, reads: Mapping[str, Any]) -> None:
+    """Keep what a tile's pass read, as the reference its next reads are
+    measured against."""
+    meta = json.dumps({"key": reads["key"], "statistics": reads["statistics"]},
+                      sort_keys=True).encode("utf-8")
+    cg.write_archive(path, {**reads["arrays"], "_reads": np.frombuffer(meta, dtype=np.uint8)})
 
 
 def _own_reads(task: Mapping[str, Any]) -> List[str]:
@@ -492,13 +692,15 @@ def generate(world_dir: str, rid: str, level: str, *,
     ``level``. Raises :class:`RegionRefused` when the level will not fit
     this machine. Returns the build record.
 
-    A level built before keeps every tile whose task is unchanged
-    (``continent_generation.task_key``: its cut of the world, the strokes
-    laid on it, and for a finer step what it reads of the step above, by
-    content), step by step down to the finest. A step solved as one tile
-    (a small region's simulated steps) moves a little everywhere when
-    anything under it changes, and every finer tile is then built again
-    (docs/scientific-evidence/region-sculpt-2026-10-29)."""
+    A level built before keeps every tile whose reads hold
+    (:func:`task_reads`, :func:`reads_hold`: its rules and strokes exactly,
+    its cut of the world and what it reads of the step above within a
+    tolerance of what it read when built), step by step down to the finest;
+    a step's water is routed again where the ground it reads was built
+    again. A stroke on a small region reaches every tile of its simulated
+    steps, which are then built again whole; the finer tiles whose ground
+    above moved by less than the tolerance are kept
+    (docs/scientific-evidence/region-local-2026-10-30)."""
     from . import region_surface as rsf
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
@@ -599,19 +801,26 @@ def generate(world_dir: str, rid: str, level: str, *,
                                     tiles, seed_k, edits)
             return _with_drawing(out, drawing)
 
-        def key_of(task, own=None):
-            # The tiles of this step it reads (water, surface), by their
-            # recorded archives, and for a finer step what it reads above.
-            reads = dict(own or {})
-            if sf.step > 0:
-                reads["_above"] = above_digest(task)
-                # Where the step above's archives lie is not what they hold:
-                # a copied world keeps its tiles.
-                task = {**task, "parent": {**task["parent"], "tiles": [
-                    {name: value for name, value in tile.items()
-                     if name not in ("path", "water", "surface")}
-                    for tile in task["parent"]["tiles"]]}}
-            return cg.task_key(task, reads if (own is not None or sf.step > 0) else None)
+        held_reads: Dict[tuple, Dict[str, Any]] = {}
+
+        def key_of(mode, task, own=None):
+            # What the pass reads (task_reads), kept until it has run. ``own``:
+            # the archives of this step it reads (water, surface), by digest.
+            reads = task_reads(task, own)
+            held_reads[(mode, task["tile"]["id"])] = reads
+            return reads["key"]
+
+        def holds(mode, tile_id):
+            # Its reads within their tolerance of those it was last built
+            # from (a survey's, of those its tile's ground was built from).
+            survey = mode == "survey"
+            return reads_hold(inputs_path(world_dir, rid, level, sf.step,
+                                          "build" if survey else mode, tile_id),
+                              held_reads[(mode, tile_id)], same_key=not survey)
+
+        def keep_reads(mode, tile_id):
+            write_reads(inputs_path(world_dir, rid, level, sf.step, mode, tile_id),
+                        held_reads.pop((mode, tile_id)))
 
         # -- the step's erosion yardsticks, from a sample of its tiles -------
         # Each sampled tile's survey is kept with it under what it was
@@ -625,10 +834,11 @@ def generate(world_dir: str, rid: str, level: str, *,
         unsurveyed = []
         for task in tasks_for("survey", sample, first_scales):
             tile_id = task["tile"]["id"]
-            survey_keys[tile_id] = key_of(task)
+            survey_keys[tile_id] = key_of("survey", task)
             held = surveys.get(tile_id)
-            if held and held.get("key") == survey_keys[tile_id]:
+            if held and held.get("key") == survey_keys[tile_id] and holds("survey", tile_id):
                 tiles_by_id[tile_id]["survey"] = held
+                held_reads.pop(("survey", tile_id))
             else:
                 unsurveyed.append(task)
         count = workers if workers is not None else cg.worker_count(
@@ -642,6 +852,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                 "key": survey_keys[result["id"]], "below": int(result["below"]),
                 "bins": bins.astype(int).tolist(), "counts": counts[bins].astype(int).tolist(),
                 "relief_m": result.get("relief_m")}
+            held_reads.pop(("survey", result["id"]))
             surveyed.append(result["id"])
             progress(before + share * 0.1 * len(surveyed) / max(1, len(unsurveyed)),
                      f"Measuring the ground of step {sf.step + 1} of {len(steps)}")
@@ -666,9 +877,9 @@ def generate(world_dir: str, rid: str, level: str, *,
             if tile["id"] not in survey_keys:
                 tiles_by_id[tile["id"]].pop("survey", None)
 
-        # -- the step's tiles: those whose task changed ----------------------
+        # -- the step's tiles: those whose reads moved ----------------------
         build_tasks = {task["tile"]["id"]: task for task in tasks_for("build", sf.tiles, scales)}
-        keys = {tile_id: key_of(task) for tile_id, task in build_tasks.items()}
+        keys = {tile_id: key_of("build", task) for tile_id, task in build_tasks.items()}
         kept: Dict[str, Dict[str, Any]] = {}
         for tile_id, tile in candidates.items():
             if tile.get("key") != keys.get(tile_id):
@@ -679,10 +890,11 @@ def generate(world_dir: str, rid: str, level: str, *,
                 cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile_id))
                 == tile.get("digest"))
             # A tile whose archives were removed (the cache limit, a cleanup)
-            # is built again, whatever its key says.
+            # is built again, whatever it reads.
             if held and not missing_files(world_dir, {"region": rid, "level": level, "steps": [
-                    {"step": sf.step, "tiles": [tile]}]}):
+                    {"step": sf.step, "tiles": [tile]}]}) and holds("build", tile_id):
                 kept[tile_id] = tile
+                held_reads.pop(("build", tile_id))
         for tile_id, tile in kept.items():
             survey = tiles_by_id[tile_id].get("survey")
             tiles_by_id[tile_id] = {k_: v for k_, v in tile.items() if k_ != "survey"}
@@ -705,6 +917,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                           "peak_rss_bytes")})
             tile["key"] = keys[result["id"]]
             tile["edits"] = len(build_tasks[result["id"]].get("edits") or [])
+            keep_reads("build", result["id"])
             if procedural:
                 tile["unjoined_digest"] = result["digest"]
                 unjoined = unjoined_path(world_dir, rid, level, sf.step, result["id"])
@@ -736,14 +949,15 @@ def generate(world_dir: str, rid: str, level: str, *,
             water_keys = {}
             for tile_id, task in water_tasks.items():
                 around = reads[tile_id] if reads is not None else _own_reads(task)
-                water_keys[tile_id] = key_of(task, {other: tiles_by_id[other].get("digest")
-                                                    for other in around})
+                water_keys[tile_id] = key_of("water", task, {
+                    other: tiles_by_id[other].get("digest") for other in around})
             thirsty = [t for t in sf.tiles
                        if not (tiles_by_id[t["id"]].get("water_key") == water_keys[t["id"]]
                                and tiles_by_id[t["id"]].get("water_algorithm") == WATER_ALGORITHM
                                and cg.file_digest(water_path(world_dir, rid, level, sf.step,
                                                              t["id"]))
-                               == tiles_by_id[t["id"]].get("water_digest"))]
+                               == tiles_by_id[t["id"]].get("water_digest")
+                               and holds("water", t["id"]))]
             for tile in thirsty:
                 for name in ("water_digest", "surface_digest", "surface_key"):
                     tiles_by_id[tile["id"]].pop(name, None)
@@ -755,6 +969,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                              "water_seconds": result["seconds"],
                              "water_algorithm": WATER_ALGORITHM,
                              "water_key": water_keys[result["id"]]})
+                keep_reads("water", result["id"])
                 routed_now.append(result)
                 publish()
                 done = len(sf.tiles) - len(thirsty) + len(routed_now)
@@ -784,14 +999,15 @@ def generate(world_dir: str, rid: str, level: str, *,
             surface_keys = {}
             for tile_id, task in surface_tasks.items():
                 around = reads[tile_id] if reads is not None else _own_reads(task)
-                surface_keys[tile_id] = key_of(task, {
+                surface_keys[tile_id] = key_of("surface", task, {
                     other: f"{tiles_by_id[other].get('digest')}|"
                            f"{tiles_by_id[other].get('water_digest')}" for other in around})
             bare = [t for t in sf.tiles
                     if not (tiles_by_id[t["id"]].get("surface_key") == surface_keys[t["id"]]
                             and cg.file_digest(rsf.surface_path(world_dir, rid, level, sf.step,
                                                                 t["id"]))
-                            == tiles_by_id[t["id"]].get("surface_digest"))]
+                            == tiles_by_id[t["id"]].get("surface_digest")
+                            and holds("surface", t["id"]))]
             for tile in bare:
                 tiles_by_id[tile["id"]].pop("surface_digest", None)
             classified: List[Dict[str, Any]] = []
@@ -801,6 +1017,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                     "surface_digest": result["digest"], "surface_bytes": result["bytes"],
                     "surface_seconds": result["seconds"],
                     "surface_key": surface_keys[result["id"]]})
+                keep_reads("surface", result["id"])
                 classified.append(result)
                 publish()
                 done = len(sf.tiles) - len(bare) + len(classified)
