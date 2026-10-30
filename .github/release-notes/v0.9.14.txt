@@ -823,6 +823,14 @@ This note grows as the work lands.
   took about 40 seconds less and a Quick build about 10 seconds less. The
   ground, the city plans and the saving at the end now share the work across
   the machine's cores, and the rivers are drawn once instead of twice.
+- Create's memory figure for a region is now what the build really uses at
+  its busiest moment, measured on real builds: an 80 km region on a 12-core
+  Mac with plenty of memory reads about 5.3 GB at Standard, 5.9 GB at High
+  and 6.2 GB at Ultra, down from 7.8, 7.9 and 8.6 GB.
+- Region and continent builds now fit themselves to the machine's memory as
+  well as its cores: an 8 GB laptop builds a few pieces at a time instead of
+  swapping, and Create shows the memory and time for that machine, saying
+  when memory makes the build slower and by how much.
 
 ## Saving, updating and the Library
 
@@ -858,6 +866,9 @@ This note grows as the work lands.
 - A region world brought in from a project backup, or one whose map is
   waiting to be built again, keeps its region's own picture on its Library
   card instead of showing the planet it was cut from.
+- A region world's Library picture is now drawn smoothly from the region's
+  finest detail at the size the card shows it, sharp on high-resolution
+  screens, instead of looking blocky.
 
 ## Settings and the app
 
