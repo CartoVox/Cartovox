@@ -41,6 +41,7 @@ import numpy as np
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
+    "crater",
 )
 #: The tools that paint where trees grow rather than where the ground is.
 #: They ride the stroke machinery (validation, the pending list, undo, the
@@ -310,6 +311,13 @@ def validate_stroke(operation: Mapping[str, Any], *,
         "polygon_falloff": polygon_falloff,
         "seed": detail_seed(operation),
     }
+    if tool == "crater":
+        # One centre and its own settings (world/craters.py); it moves the
+        # ground wherever it lies, land or sea.
+        from .craters import validate as validate_crater
+        params.update(validate_crater(operation))
+        params["affect"] = "all"
+        params["keep_coast"] = False
     return params
 
 
@@ -597,6 +605,14 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
     strength = params["strength"]
     delta = params["delta_m"]
 
+    if tool == "crater":
+        from .craters import crater_heights
+        lat, lon, _p = params["nodes"][0]
+        xyz = grid.xyz[first:last + 1][selected]
+        distance = np.arccos(np.clip(xyz @ _unit(lat, lon), -1.0, 1.0)) * grid.radius_km
+        band[selected] = crater_heights(params, h, distance, math.pi * grid.radius_km / grid.h)
+        out[first:last + 1] = band
+        return
     if tool == "raise":
         new = h + w * abs(delta)
     elif tool == "lower":
@@ -705,6 +721,11 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     """A plain-language line for lists and reviews."""
     params = validate_stroke(operation)
     nodes = params["nodes"]
+    if params["tool"] == "crater":
+        from .craters import rim_radius_km
+        kind = {"impact": "impact crater", "maar": "maar"}.get(params["crater_kind"], "caldera")
+        line = f"{kind} · {round(2.0 * rim_radius_km(params)):,} km across"
+        return line + (" · keeps a lake when rain allows" if params["keep_lake"] else "")
     if params["fill"] == "polygon":
         line = (f"{params['tool']} · polygon, {len(nodes)} corners"
                 f" · {round(params['radius_km']):,} km brush")

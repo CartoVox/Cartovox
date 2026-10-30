@@ -631,3 +631,45 @@ def test_a_moved_island_among_brushes_agrees_on_a_finer_grid():
         dict(STROKE, tool="raise", delta_m=700),
         dict(MOVE, id="edit_moveparity02", target={"lat": 40, "lon": 120}),
     ], width=360, height=180)
+
+
+@pytest.mark.parametrize("kind,lat,lon,rim_km", [
+    ("caldera", 30.0, 20.0, 450.0),     # on high ground
+    ("caldera", -50.0, -120.0, 400.0),  # a seamount's summit at sea
+    ("impact", 5.0, -60.0, 700.0),      # complex: flat floor, central peak
+    ("impact", -35.0, 100.0, 600.0),    # drowned at sea
+    ("maar", 40.0, -10.0, 300.0),
+])
+def test_a_crater_is_the_same_landform_in_both_engines(kind, lat, lon, rim_km):
+    from world.craters import REACH
+    crater = {"mode": "stroke", "tool": "crater", "crater_kind": kind,
+              "depth_share": 0.4, "keep_lake": True,
+              "radius_km": rim_km * REACH, "path": [{"lat": lat, "lon": lon}]}
+    _assert_same([crater, dict(STROKE, tool="raise"), crater])
+
+
+def test_the_browser_snaps_a_caldera_to_the_summit_python_would():
+    from world.craters import summit_near
+    grid, elevation = _world()
+    source = textwrap.dedent(f"""
+        const engine = require({json.dumps(ENGINE.as_posix())});
+        let raw = '';
+        process.stdin.on('data', chunk => raw += chunk);
+        process.stdin.on('end', () => {{
+          const data = JSON.parse(raw);
+          const grid = engine.createGrid(data.w, data.h, data.radius);
+          const hit = engine.summitNear(grid, Float64Array.from(data.elevation), 30, 20, 600);
+          process.stdout.write(JSON.stringify(hit));
+        }});
+    """)
+    payload = json.dumps({"w": grid.w, "h": grid.h, "radius": grid.radius_km,
+                          "elevation": elevation.ravel().tolist()})
+    process = subprocess.run([NODE, "-e", source], input=payload, capture_output=True,
+                             text=True, timeout=60)
+    hit = json.loads(process.stdout)
+    lat, lon = np.radians(30.0), np.radians(20.0)
+    centre = np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+    distance = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre), -1, 1)) * grid.radius_km
+    row, col = divmod(summit_near(elevation, distance, 600.0), grid.w)
+    assert abs(hit["lat"] - grid.lat_deg[row]) < 1e-9
+    assert abs(hit["lon"] - grid.lon_deg[col]) < 1e-9

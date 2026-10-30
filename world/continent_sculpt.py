@@ -407,6 +407,13 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
     h = z[selected]
     strength = params["strength"]
     delta = params["delta_m"]
+    if tool == "crater":
+        from .craters import crater_heights
+        centre = _unit(params["nodes"][0][0], params["nodes"][0][1])
+        cosine = np.clip(_unit(lat[selected], lon[selected]) @ centre, -1.0, 1.0)
+        out[selected] = crater_heights(params, h, np.arccos(cosine) * params["planet_radius_km"],
+                                       cell_km)
+        return out
     if tool in ("raise", "cliff"):
         new = h + w * abs(delta)
     elif tool == "lower":
@@ -451,6 +458,27 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
                        np.minimum(new, -KEEP_COAST_MARGIN_M))
     out[selected] = new
     return out
+
+
+def snap_caldera(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarray,
+                 lat: np.ndarray, lon: np.ndarray, reached: np.ndarray
+                 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """A caldera set on the highest ground within its rim of where it was
+    placed, on the map's own cells (the World map's Sculptor snaps on the
+    world's): the record and its parameters with the centre moved there.
+    Any other edit is returned as it is."""
+    if params.get("tool") != "crater" or params.get("crater_kind") != "caldera":
+        return dict(raw), params
+    from .craters import rim_radius_km, summit_near
+    centre = _unit(params["nodes"][0][0], params["nodes"][0][1])
+    distance = np.arccos(np.clip(_unit(lat, lon) @ centre, -1.0, 1.0)) * params["planet_radius_km"]
+    peak = summit_near(np.where(reached, z, -np.inf), np.where(reached, distance, np.inf),
+                       rim_radius_km(params))
+    if peak is None:
+        return dict(raw), params
+    point = {"lat": round(float(lat.ravel()[peak]), 6), "lon": round(float(lon.ravel()[peak]), 6)}
+    record = {**dict(raw), "path": [point], "lat": point["lat"], "lon": point["lon"]}
+    return record, {**params, "nodes": [(point["lat"], point["lon"], 1.0)]}
 
 
 def edit_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
@@ -596,6 +624,7 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
     lat = np.nan_to_num(lat_all[box])
     lon = np.nan_to_num(lon_all[box])
     reached = reached_all[box]
+    raw, params = snap_caldera(raw, params, z[box], lat, lon, reached)
     after = stroke_ground(params, z[box], lat, lon, frame.cell_km, reached=reached)
     change = np.where(reached, after - z[box], 0.0)
     every = world_cells(world_grid, np.nan_to_num(lat_all), np.nan_to_num(lon_all))

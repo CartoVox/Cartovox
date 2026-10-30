@@ -271,6 +271,14 @@
       intensityLabel: 'Depth',
       defaults: { intensity: 1400, strength: 0.84 },
     },
+    // A caldera, an impact crater or a maar (world/craters.py): one stroke
+    // record of one centre, so continent and region maps lay it as theirs.
+    crater: {
+      name: 'Crater', kind: 'shape', controls: ['radius', 'crater'],
+      description: 'Places a crater: a caldera collapses the summit of the mountain under it into a steep-walled bowl, an impact crater has a raised rim and, when it is large, a central peak, and a maar is a small shallow explosion crater. The bowl is closed, so the rain fills it: a wet place gets a crater lake, a dry one a dry bowl or a salt pan.',
+      instruction: 'Click the centre, or hold and drag out to the rim. A caldera moves onto the highest ground within its rim. Keep a lake holds the bowl as it is placed, so the rain can fill it.',
+      defaults: {},
+    },
     land: {
       name: 'Add island', kind: 'shape',
       controls: ['radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
@@ -504,6 +512,20 @@
     return Math.abs(value) / (TOOL_CHANGE_SCALE[tool] || 1);
   }
 
+  /* Craters (world/craters.py): the kinds, and how far past its rim a
+     crater reaches. */
+  const CRATER_KINDS = Object.freeze(['caldera', 'impact', 'maar']);
+  const CRATER_REACH = 1.6;
+
+  function isCrater(operation) {
+    return operation?.mode === 'stroke' && operation?.tool === 'crater';
+  }
+
+  /** A crater's rim radius in km. */
+  function craterRimKm(operation) {
+    return Number(operation?.radius_km || 0) / CRATER_REACH;
+  }
+
   function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue,
                             aspectValue, irregularityValue, extra = {}) {
     const radius = Number(radiusKm);
@@ -540,6 +562,18 @@
         return { ...common, delta_m: -intensity, aspect: 2.4,
           bearing_deg: bearing, mode: 'basin',
           label: 'structural basin', strength: strength(0.84) };
+      case 'crater': {
+        // The record's radius is the crater's reach; its rim stands at
+        // radius / CRATER_REACH (world/craters.py REACH).
+        const crater = (extra && extra.crater) || {};
+        const kind = CRATER_KINDS.includes(crater.kind) ? crater.kind : 'caldera';
+        const share = Number(crater.depthShare);
+        return { mode: 'stroke', tool: 'crater', crater_kind: kind,
+          radius_km: Math.max(5, Math.min(1500, radius * CRATER_REACH)),
+          ...(kind === 'caldera' ? { depth_share: Number.isFinite(share)
+            ? Math.max(0.05, Math.min(0.9, share)) : 0.3 } : {}),
+          keep_lake: Boolean(crater.keepLake), label: 'crater' };
+      }
       case 'land':
         return { ...common, mode: 'island', delta_m: intensity,
           aspect: Number.isFinite(suppliedAspect)
@@ -558,6 +592,7 @@
     // A platform levelled to one height: drawn as a flatten is.
     if (mode === 'built_island') return 'flatten';
     if (mode === 'island_move') return 'move';
+    if (isCrater(operation)) return 'lower';
     // A stroke painted on a continent map: drawn as its tool is.
     if (mode === 'fold') {
       const tool = String(operation?.tool || 'raise');
@@ -1015,6 +1050,10 @@
     brushRadiusForFootprint,
     brushIntensityForChange,
     operationForTool,
+    CRATER_KINDS,
+    CRATER_REACH,
+    isCrater,
+    craterRimKm,
     operationKind,
     operationGlyph,
     BUILT_ISLAND_DEFAULT_M,

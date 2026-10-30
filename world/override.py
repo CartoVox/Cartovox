@@ -1425,6 +1425,12 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 kept_ground.mask.sum())
             step(f"  imported ground kept as supplied on "
                  f"{kept_ground.mask.mean():.0%} of the world")
+    # A crater that keeps its lake is held as it was placed, as a kept lake
+    # basin is: the ice, the erosion, the drainage repair and the outlet
+    # passes leave its bowl and rim, and the rain decides its water
+    # (world/craters.py).
+    from .craters import hold_kept
+    wear_protection = hold_kept(grid, nudges, elev, wear_protection)
 
     # 3. Climate Cascade
     step("climate: insolation, pressure, winds, currents, moisture transport",

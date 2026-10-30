@@ -387,6 +387,7 @@
     <symbol id="i-sc-peak" viewBox="0 0 24 24"><path d="M3 19l9-14 9 14z"/></symbol>
     <symbol id="i-sc-plateau" viewBox="0 0 24 24"><path d="M3 19l4-9h10l4 9"/></symbol>
     <symbol id="i-sc-basin" viewBox="0 0 24 24"><path d="M3 8l4 9h10l4-9"/></symbol>
+    <symbol id="i-sc-crater" viewBox="0 0 24 24"><path d="M2 15h3l2-5 2 6h6l2-6 2 5h3"/><path d="M11 16l1-2 1 2"/></symbol>
     <symbol id="i-sc-island" viewBox="0 0 24 24"><path d="M5 14c1-4 3-6 7-6s6 3 7 6"/><path d="M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
     <symbol id="i-sc-move-island" viewBox="0 0 24 24"><path d="M3 17c1.5-2.5 4-3 6-1.5s4 1.5 5.5-.5"/><path d="M13 4h7v7M20 4l-8 8"/></symbol>
     <symbol id="i-sc-built-island" viewBox="0 0 24 24"><path d="M5 15V8h14v7"/><path d="M5 11h14M9 8v3M15 8v3M12 11v4"/><path d="M3 19c3-2 5 2 8 0s5 2 8 0"/></symbol>
@@ -2880,6 +2881,7 @@
                         <button class="editor-tool-btn" data-tool="mountain" title="One rounded summit (P)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-peak"/></svg><span data-i18n="Peak">Peak</span></button>
                         <button class="editor-tool-btn" data-tool="plateau" title="A broad highland" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-plateau"/></svg><span data-i18n="Plateau">Plateau</span></button>
                         <button class="editor-tool-btn" data-tool="basin" title="A structural depression" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Basin">Basin</span></button>
+                        <button class="editor-tool-btn" data-tool="crater" title="A caldera on a summit, an impact crater or a maar; the rain decides whether it holds a lake" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-crater"/></svg><span data-i18n="Crater">Crater</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island">Island</span></button>
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
                         <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
@@ -2961,6 +2963,24 @@
                         <input type="range" id="editor-radius-slider" min="0" max="1000" step="1" value="560" data-scale="log" data-min="10" data-max="1500">
                         <output id="editor-radius-val">250 km</output>
                       </label>
+                      <label class="slider" data-sculpt-control="crater" hidden>
+                        <span title="A caldera collapses the summit under it; an impact crater has a rim and, when large, a central peak; a maar is small and shallow" data-i18n="Kind" data-i18n-attrs="title">Kind</span>
+                        <select id="editor-crater-kind">
+                          <option value="caldera" data-i18n="Caldera">Caldera</option>
+                          <option value="impact" data-i18n="Impact crater">Impact crater</option>
+                          <option value="maar" data-i18n="Maar">Maar</option>
+                        </select>
+                      </label>
+                      <label class="slider" id="editor-crater-depth-row" data-sculpt-control="crater" hidden>
+                        <span title="How far the caldera's floor sinks below the summit, as a share of the summit's height" data-i18n="Depth" data-i18n-attrs="title">Depth</span>
+                        <input type="range" id="editor-crater-depth" min="5" max="90" step="5" value="30">
+                        <output id="editor-crater-depth-value">30%</output>
+                      </label>
+                      <div class="slider" data-sculpt-control="crater" hidden>
+                        <label class="sculpt-inline-check" title="Hold the bowl and its rim as placed through the rebuild, as a kept lake basin is held, so the rain fills it wherever it can" data-i18n-attrs="title">
+                          <input type="checkbox" id="editor-crater-keep-lake" checked> <span data-i18n="Keep a lake">Keep a lake</span>
+                        </label>
+                      </div>
                       <label class="slider" data-sculpt-control="blend" hidden>
                         <span title="Blend the ground around the preserved area into it over this distance; Hard edge keeps a step" data-i18n="Soft edge" data-i18n-attrs="title">Soft edge</span>
                         <input type="range" id="editor-blend-slider" min="0" max="1000" step="1" value="0" data-scale="log0" data-min="10" data-max="500">

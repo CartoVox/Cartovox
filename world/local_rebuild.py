@@ -224,15 +224,20 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     if passes <= 0:
         return worn + delta, None, saved_cut
 
-    def run(height, operations):
+    # One protection for both runs, or the saved world's and the edited
+    # world's (a crater that keeps its lake is held only in the edited one).
+    saved_held, edited_held = (protection if isinstance(protection, tuple)
+                               else (protection, protection))
+
+    def run(height, operations, held):
         water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
-                          terrain_protection=protection)
+                          terrain_protection=held)
         configure_hydrology_feature_removals(grid, water, operations)
         water.run(erosion_passes=passes, water=False)
         return water.elev, getattr(water, "line_valley_cut_m", None)
 
-    before, _cut = run(unworn, removals[0])
-    after, edited_cut = run(unworn + delta, removals[1])
+    before, _cut = run(unworn, removals[0], saved_held)
+    after, edited_cut = run(unworn + delta, removals[1], edited_held)
     footprint = np.asarray(footprint, dtype=bool)
     change = after - before
     kept = np.where(footprint, change, 0.0)
@@ -847,7 +852,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     built_up = deposited & land
     from .built_islands import sealed_ground
     sealed = sealed_ground(grid, region_briefs, nudges)
-    wear_protection = ctx.terrain_protection
     # The edit worn by the erosion passes inside its footprint, as a full
     # rebuild wears it, on the land the erosion of a full rebuild reads (the
     # built fans came after it).
@@ -857,6 +861,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         raise LocalUnavailable("the saved ground does not hold the ground before erosion")
     unworn = saved_before if unworn is None else np.asarray(unworn, dtype=np.float64)
     stored = getattr(saved, "stored_overrides", None) or {}
+    # A crater that keeps its lake is held as placed, as a full rebuild
+    # holds it (world/craters.py): on the edited ground for the edited run,
+    # and on the saved ground for the saved one, whose craters were held so.
+    from .craters import hold_kept
+    wear_protection = hold_kept(grid, nudges, unworn + worn_delta, ctx.terrain_protection)
+    saved_protection = hold_kept(
+        grid, list(stored.get("elevation_nudges", []))
+        + terrain_operations(stored.get("region_briefs", [])), unworn, ctx.terrain_protection)
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
@@ -871,7 +883,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                "air, which only a whole rebuild solves")
     before, record_wear, line_cut = wear(
         grid, cfg, unworn, worn_delta, saved_before, read_land, masks["water"],
-        sealed=sealed, protection=wear_protection,
+        sealed=sealed, protection=(saved_protection, wear_protection),
         removals=(stored.get("feature_removals", []), feature_removals),
         saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
     if moved_layer.any():

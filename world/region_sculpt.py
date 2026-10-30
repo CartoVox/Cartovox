@@ -154,6 +154,7 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
         if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
             continue
         z, _set_down = cs.lay_record(before, z, lat, lon, frame.cell_km, reached=reached)
+    raw, params = cs.snap_caldera(raw, params, z, lat, lon, reached)
     after = cs.stroke_ground(params, z, lat, lon, frame.cell_km, reached=reached)
     change = np.where(reached, after - z, 0.0)
     counts = world_counts(world_dir, rid, level, sf, grid)

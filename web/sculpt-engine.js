@@ -433,6 +433,7 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa',
+    'crater',
   ]);
   /* Forest and clearing paint the biomes (world/sculpt_stroke.py,
      woodland_from_strokes), never the ground: the live terrain is untouched
@@ -485,6 +486,10 @@
         ? nodes.map(node => ({ lat: node[0], lon: node[1] })) : null,
       seed: pathSeed((op.path || []).map(node => ({ lat: node.lat, lon: node.lon })),
         op.detail_seed),
+      // A crater's own settings (world/craters.py).
+      craterKind: CRATER_KINDS.includes(op.crater_kind) ? op.crater_kind : 'impact',
+      depthShare: numberIn(op.depth_share, CRATER.depthShare, CRATER.minShare, CRATER.maxShare),
+      keepLake: Boolean(op.keep_lake),
     };
   }
 
@@ -722,12 +727,156 @@
     return extras;
   }
 
+  /* ---------------------------------------------------------------------
+     Craters (world/craters.py): a caldera, an impact crater or a maar,
+     placed at one centre. The same radial profiles, cell for cell. */
+  const CRATER_KINDS = Object.freeze(['caldera', 'impact', 'maar']);
+  const CRATER = Object.freeze({
+    reach: 1.6, depthShare: 0.3, minShare: 0.05, maxShare: 0.9,
+    calderaFloor: 0.7, freeboard: 0.25, freeboardM: 20.0, rimWidth: 0.12, rimCells: 0.75,
+    simpleComplexKm: 4.0, simpleDepth: 0.2, simpleRim: 0.036,
+    depthPower: 0.3, rimPower: 0.4, complexFloor: 0.5, peakRadius: 0.25, peakHeight: 0.5,
+    maxImpactDepthM: 7000.0, maarDepth: 0.1, maarRim: 0.02, maarMaxDepthM: 250.0,
+    maarMaxRimM: 60.0, maarFloor: 0.4, blendInner: 0.85, blendOuter: 1.15, keptRadius: 1.3,
+  });
+
+  function smoothstep(t) {
+    const u = clip(t, 0, 1);
+    return u * u * (3 - 2 * u);
+  }
+
+  /** An impact crater's or a maar's height above the ground round it. */
+  function craterProfile(kind, diameterKm, r) {
+    let depth;
+    let rim;
+    let floor = null;
+    let peak = false;
+    if (kind === 'maar') {
+      depth = Math.min(CRATER.maarDepth * diameterKm * 1000, CRATER.maarMaxDepthM);
+      rim = Math.min(CRATER.maarRim * diameterKm * 1000, CRATER.maarMaxRimM);
+      floor = CRATER.maarFloor;
+    } else if (diameterKm <= CRATER.simpleComplexKm) {
+      depth = CRATER.simpleDepth * diameterKm * 1000;
+      rim = CRATER.simpleRim * diameterKm * 1000;
+    } else {
+      const ratio = diameterKm / CRATER.simpleComplexKm;
+      depth = Math.min(CRATER.simpleDepth * CRATER.simpleComplexKm * 1000
+        * ratio ** CRATER.depthPower, CRATER.maxImpactDepthM);
+      rim = CRATER.simpleRim * CRATER.simpleComplexKm * 1000 * ratio ** CRATER.rimPower;
+      floor = CRATER.complexFloor;
+      peak = true;
+    }
+    if (r <= 1) {
+      const bottom = rim - depth;
+      let inside = floor === null ? bottom + depth * r * r
+        : bottom + depth * smoothstep((r - floor) / (1 - floor));
+      if (peak) {
+        inside += CRATER.peakHeight * depth
+          * 0.5 * (1 + Math.cos(Math.PI * Math.min(r / CRATER.peakRadius, 1)));
+      }
+      return inside;
+    }
+    const far = CRATER.reach ** -3;
+    return Math.max(rim * (r ** -3 - far) / (1 - far), 0);
+  }
+
+  /** The cells a crater reaches (weight > 0), their distance on the ground
+      from its centre, and its new heights over `field`. */
+  function craterChange(grid, params, field, weights, span) {
+    const centre = unit(params.nodes[0][0], params.nodes[0][1]);
+    const rimKm = params.radiusKm / CRATER.reach;
+    const cells = [];
+    const ratio = [];
+    for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
+      if (!(weights[i] > 0)) continue;
+      const row = Math.floor(i / grid.w);
+      const column = i - row * grid.w;
+      const cl = grid.cosLat[row];
+      const cosine = clip(cl * grid.cosLon[column] * centre[0]
+        + cl * grid.sinLon[column] * centre[1] + grid.sinLat[row] * centre[2], -1, 1);
+      cells.push(i);
+      ratio.push(Math.acos(cosine) * grid.radiusKm / rimKm);
+    }
+    const next = new Float64Array(cells.length);
+    if (params.craterKind === 'caldera') {
+      let summit = -Infinity;
+      let low = Infinity;
+      let all = -Infinity;
+      cells.forEach((i, k) => {
+        if (ratio[k] <= 1 && field[i] > summit) summit = field[i];
+        if (ratio[k] >= 1.2 && field[i] < low) low = field[i];
+        if (field[i] > all) all = field[i];
+      });
+      if (!Number.isFinite(summit)) summit = all;
+      if (!Number.isFinite(low)) low = summit;
+      const height = summit > 0 ? summit : summit - low;
+      const depth = params.depthShare * Math.max(height, 0);
+      const floor = summit - depth;
+      const crest = floor + Math.max(CRATER.freeboard * depth, CRATER.freeboardM);
+      // The crest band is never narrower than the map's cells (world/craters.py).
+      const band = Math.max(CRATER.rimWidth, CRATER.rimCells * grid.dlatKm / rimKm);
+      cells.forEach((i, k) => {
+        const r = ratio[k];
+        const h = field[i];
+        let value = h;
+        if (r <= 1) {
+          const bowl = floor + (h - floor) * smoothstep((r - CRATER.calderaFloor) / (1 - CRATER.calderaFloor));
+          value = Math.min(h, bowl);
+        }
+        if (r > CRATER.calderaFloor && value < crest) {
+          const ring = Math.exp(-0.5 * (Math.max(Math.abs(r - 1) - band, 0) / CRATER.rimWidth) ** 2);
+          value = Math.max(value, value + (crest - value) * ring);
+        }
+        next[k] = value;
+      });
+      return { cells, next };
+    }
+    let sum = 0;
+    let count = 0;
+    let total = 0;
+    cells.forEach((i, k) => {
+      total += field[i];
+      if (ratio[k] >= 1) { sum += field[i]; count += 1; }
+    });
+    const level = count ? sum / count : total / Math.max(cells.length, 1);
+    cells.forEach((i, k) => {
+      const r = ratio[k];
+      const z = craterProfile(params.craterKind, 2 * rimKm, r);
+      const blend = smoothstep((r - CRATER.blendInner) / (CRATER.blendOuter - CRATER.blendInner));
+      next[k] = (1 - blend) * (level + z) + blend * (field[i] + z);
+    });
+    return { cells, next };
+  }
+
+  /** The highest cell of `field` within `reachKm` of a point, where a
+      caldera snaps (world/craters.summit_near); null when none is. */
+  function summitNear(grid, field, lat, lon, reachKm) {
+    const centre = unit(lat, lon);
+    const reach = Number(reachKm) / grid.radiusKm;
+    let best = null;
+    visitCaps(grid, [[lat * DEG, lon * DEG]], reach, (index, row, column) => {
+      const cl = grid.cosLat[row];
+      const cosine = clip(cl * grid.cosLon[column] * centre[0]
+        + cl * grid.sinLon[column] * centre[1] + grid.sinLat[row] * centre[2], -1, 1);
+      if (Math.acos(cosine) > reach) return;
+      if (best === null || field[index] > field[best]) best = index;
+    });
+    if (best === null) return null;
+    const row = Math.floor(best / grid.w);
+    return { lat: grid.latDeg[row], lon: grid.lonDeg[best % grid.w], height: field[best] };
+  }
+
   function applyStroke(grid, out, op) {
     const params = strokeParams(op);
     if (!params.nodes.length) return null;
     const weights = new Float64Array(grid.size);
     const span = strokeWeights(grid, params, weights, 0, strokeSide(grid, params));
     if (!span) return null;
+    if (params.tool === 'crater') {
+      const { cells, next } = craterChange(grid, params, out, weights, span);
+      cells.forEach((i, k) => { out[i] = next[k]; });
+      return span;
+    }
     const extras = strokeExtras(grid, params, out);
     const [r0, r1] = span;
     for (let i = r0 * grid.w; i < (r1 + 1) * grid.w; i += 1) {
@@ -2015,6 +2164,11 @@
     applyWoodland,
     woodlandField,
     rangeChange,
+    craterChange,
+    craterProfile,
+    summitNear,
+    CRATER,
+    CRATER_KINDS,
     applyBrush,
     applyFootprint,
     applyFold,

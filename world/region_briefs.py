@@ -143,7 +143,7 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
            "underdark", "catacomb", "catacombs"),
           kind="Cave system", terrain="rough",
           says="a cave system, with the ground above it broken"),
-    _term(("volcano", "volcanic", "volcanoes", "caldera", "lava"),
+    _term(("volcano", "volcanic", "volcanoes", "lava"),
           kind="Volcanic country", fantasy="firelands", terrain="raise",
           says="volcanic country, standing higher and rougher"),
     _term(("ashland", "ashlands", "ashen", "ash waste", "ash wastes",
@@ -292,6 +292,25 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("mangrove", "mangroves", "mangrove swamp", "mangrove coast"),
           kind="Mangrove coast", wetland="mangrove",
           says="mangroves"),
+    # A crater is one landform at the region's centre (world/craters.py),
+    # the Crater tool's own edit; its lake is the rain's, and "crater lake"
+    # holds the bowl as a kept lake basin is held.
+    _term(("crater lake", "crater lakes", "caldera lake", "caldera lakes"),
+          kind="Crater lake", terrain="crater_lake",
+          says="a caldera whose bowl is kept, so it holds a lake wherever the "
+               "rain can fill it"),
+    _term(("caldera", "calderas"),
+          kind="Caldera", terrain="caldera",
+          says="a caldera: the highest ground here collapsed into a bowl with a steep "
+               "wall and a rim; a lake fills it if the rain allows"),
+    _term(("maar", "maars", "explosion crater", "explosion craters"),
+          kind="Maar", terrain="maar",
+          says="a maar: a shallow explosion crater with a low rim"),
+    _term(("crater", "craters", "impact crater", "impact craters", "meteor crater",
+           "meteorite crater", "impact basin", "astrobleme"),
+          kind="Crater", terrain="crater",
+          says="an impact crater: a raised rim, a bowl and, when it is large, a "
+               "central peak"),
     _term(("canyon", "gorge", "ravine", "chasm", "rift"),
           kind="Canyon", terrain="lower",
           says="a cut in the ground"),
@@ -523,6 +542,12 @@ def read_description(text: Any) -> Dict[str, Any]:
     matched.sort(key=lambda row: row["at"])
     terrain = next((row["term"]["terrain"] for row in matched
                     if row["term"]["terrain"]), "")
+    # A crater is the landform itself: "a volcanic caldera" is a caldera,
+    # not volcanic country raised round one.
+    crater = next((row["term"]["terrain"] for row in matched
+                   if row["term"]["terrain"] in CRATER_KINDS), "")
+    if crater and terrain in ("raise", "rough", "lower"):
+        terrain = crater
     bearing: Optional[float] = None
     if terrain in _DIRECTED:
         phrases = sorted(((word, degrees, says) for words, degrees, says in DIRECTIONS
@@ -932,6 +957,9 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
                     operation["hardness"] = region["terrain_hardness"]
             out.extend(operations)
             continue
+        if reading["terrain"] in CRATER_KINDS:
+            out.append(_crater_operation(region, reading["terrain"]))
+            continue
         recipe = _TERRAIN_OPERATIONS.get(reading["terrain"])
         if not recipe:
             continue
@@ -961,6 +989,30 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
             operation["delta_m"] = math.copysign(abs(amount) * factor, operation.get("delta_m", 1500.0))
         out.append(operation)
     return out
+
+
+#: The crater words' terrains and the Crater tool's kind each places
+#: (world/craters.py); a crater lake is a caldera that keeps its lake.
+CRATER_KINDS = {"crater_lake": "caldera", "caldera": "caldera", "maar": "maar",
+                "crater": "impact"}
+
+
+def _crater_operation(region: Mapping[str, Any], terrain: str) -> Dict[str, Any]:
+    """The Crater tool's record for a region: its rim on the region's own
+    edge (a rectangle's inscribed circle), at the region's centre."""
+    from .craters import REACH
+    radius = region.get("radius_km")
+    if radius is None:
+        radius = max(5.0, min(float(region["lat_span_deg"]) * KM_PER_DEGREE,
+                              float(region["lon_span_deg"]) * KM_PER_DEGREE
+                              * max(0.08, math.cos(math.radians(region["lat"])))) / 2.0)
+    lat, lon = float(region["lat"]), _wrap(float(region["lon"]))
+    return {"id": f"edit_region_{region['id']}", "enabled": True, "domain": "terrain",
+            "action": "reshape", "from_region_brief": region["id"],
+            "mode": "stroke", "tool": "crater", "crater_kind": CRATER_KINDS[terrain],
+            "keep_lake": terrain == "crater_lake",
+            "radius_km": max(5.0, min(1500.0, float(radius) * REACH)),
+            "path": [{"lat": round(lat, 6), "lon": round(lon, 6)}], "lat": lat, "lon": lon}
 
 
 #: Terrain words that follow the drawn shape rather than a round brush. A

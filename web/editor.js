@@ -527,6 +527,18 @@ class MapEditor {
     this.listen(document.getElementById('editor-polygon-equilateral'),
       'change', () => this.updateToolControls());
 
+    // A crater's kind, a caldera's depth and the kept lake.
+    const craterDepth = document.getElementById('editor-crater-depth');
+    const craterChanged = () => {
+      const output = document.getElementById('editor-crater-depth-value');
+      if (output && craterDepth) output.textContent = `${Math.round(Number(craterDepth.value))}%`;
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    };
+    ['editor-crater-kind', 'editor-crater-keep-lake'].forEach(id =>
+      this.listen(document.getElementById(id), 'change', craterChanged));
+    this.listen(craterDepth, 'input', craterChanged);
+
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
     this.listen(document.getElementById('editor-radius-slider'),
@@ -1228,6 +1240,10 @@ class MapEditor {
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
       });
+    // A caldera's depth is a share of its summit; the other craters' depths
+    // follow their size.
+    const craterDepth = document.getElementById('editor-crater-depth-row');
+    if (craterDepth) craterDepth.hidden = !controls.has('crater') || this.craterSettings().kind !== 'caldera';
     const autoTarget = document.getElementById('editor-target-auto')
       ?.closest('.sculpt-inline-check');
     if (autoTarget) autoTarget.hidden = this.activeTool !== 'flatten';
@@ -1374,7 +1390,19 @@ class MapEditor {
     return window.AtlasSculptPreview?.operationForTool(
       this.activeTool, this.brushRadiusKm, this.brushIntensityM,
       this.brushBearingDeg, this.brushStrength, this.brushAspect,
-      this.brushIrregularity, { blend_km: this.brushBlendKm }) || null;
+      this.brushIrregularity, { blend_km: this.brushBlendKm,
+        crater: this.craterSettings() }) || null;
+  }
+
+  /** The Crater tool's kind, a caldera's depth and whether it keeps a lake,
+      as its controls stand. */
+  craterSettings() {
+    const share = Number(document.getElementById('editor-crater-depth')?.value);
+    return {
+      kind: document.getElementById('editor-crater-kind')?.value || 'caldera',
+      depthShare: Number.isFinite(share) ? share / 100 : 0.3,
+      keepLake: document.getElementById('editor-crater-keep-lake')?.checked !== false,
+    };
   }
 
   /* ----- one brush, several ways to set it ------------------------------ */
@@ -5944,6 +5972,7 @@ class MapEditor {
                 ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
               : operation.mode === 'island_move'
                 ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
+              : window.AtlasSculptPreview?.isCrater?.(operation) ? this.craterLabel(operation)
                 : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -6300,6 +6329,22 @@ class MapEditor {
       operation.guided_repair = structuredClone(this.guidedRepair);
       this.guidedRepair = null;
     }
+    if (window.AtlasSculptPreview?.isCrater?.(operation)) {
+      // A crater is a stroke of one centre; a caldera moves onto the
+      // highest ground within its rim, as the terrain now stands.
+      let centre = { lat: operation.lat, lon: operation.lon };
+      if (operation.crater_kind === 'caldera') {
+        const peak = this.live?.summitNear?.(centre.lat, centre.lon,
+          window.AtlasSculptPreview.craterRimKm(operation));
+        if (peak) {
+          centre = { lat: Math.round(peak.lat * 10000) / 10000,
+            lon: Math.round(peak.lon * 10000) / 10000 };
+        }
+      }
+      operation.lat = centre.lat;
+      operation.lon = centre.lon;
+      operation.path = [{ lat: centre.lat, lon: centre.lon }];
+    }
     const label = operation.label || operation.mode || 'terrain edit';
     delete operation.label;
     this.recordOperation('elevation_nudges', operation);
@@ -6430,6 +6475,9 @@ class MapEditor {
           + editorText('Level all land · plain rising to {height}',
             { height: editorDisplayUnit('length-m', Number(operation.target_m || 200), 0) });
         button.title = editorText('Every piece of land levelled; the coast and the sea stay');
+      } else if (preview.isCrater?.(operation)) {
+        button.textContent = `${index + 1} · ${this.craterLabel(operation)}`;
+        button.title = editorText('Show the crater');
       } else if (operation.mode === 'stroke') {
         const toolName = editorText(this.strokeToolName(operation.tool));
         const length = planet && operation.path?.length > 1
@@ -6570,6 +6618,7 @@ class MapEditor {
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
+      crater: 'Crater',
     })[stroke] || 'Stroke';
   }
 
@@ -6639,6 +6688,44 @@ class MapEditor {
       lower: 'lower', sea: 'lower' })[operation.tool] || 'smooth';
     return `<g class="sculpt-operation is-stroke is-${kind} is-selected">`
       + `${this.strokeOutlineMarkup(operation, path, planet, plate)}</g>`;
+  }
+
+  /** A crater: its rim, how far its apron reaches, and its centre. */
+  craterMarkup(operation, index, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm();
+    const lat = Number(operation.path?.[0]?.lat ?? operation.lat);
+    const lon = Number(operation.path?.[0]?.lon ?? operation.lon);
+    if (!planet || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    const rim = { lat, lon, radius_km: preview.craterRimKm(operation) };
+    const classes = ['sculpt-operation', 'is-lower', 'is-crater'];
+    if (options.prospective) classes.push('is-prospective');
+    if (options.applied) classes.push('is-applied', 'is-selected');
+    if (operation.enabled === false) classes.push('is-disabled');
+    if (!options.prospective && (this.selectedOperationIndex === index
+        || this.hoverOperationIndex === index)) classes.push('is-selected');
+    const centre = window.AtlasMapGeometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height }, lat, lon);
+    const label = options.prospective ? 'C' : options.applied ? 'A' : String(index + 1);
+    return `<g class="${classes.join(' ')}">`
+      + this.pathMarkup(preview.footprintSegments(rim, planet, preview.CRATER_REACH), plate,
+        'sculpt-footprint is-affected')
+      + this.pathMarkup(preview.footprintSegments(rim, planet, 1), plate,
+        'sculpt-footprint is-nominal')
+      + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" `
+      + `cy="${centre.y.toFixed(2)}" r="7"></circle>`
+      + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" `
+      + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
+  }
+
+  /** A crater's kind and size, in the Edits list's words. */
+  craterLabel(operation) {
+    const kind = ({ caldera: 'Caldera', impact: 'Impact crater', maar: 'Maar' })[operation.crater_kind]
+      || 'Crater';
+    const across = editorDisplayUnit('distance-km',
+      2 * window.AtlasSculptPreview.craterRimKm(operation), 0);
+    return `${editorText(kind)} · ${editorText('{size} across', { size: across })}`
+      + (operation.keep_lake ? ` · ${editorText('keeps a lake when rain allows')}` : '');
   }
 
   /** A stroke's line and its reach at both ends, or a filled polygon's edge. */
@@ -6734,6 +6821,9 @@ class MapEditor {
     const preview = window.AtlasSculptPreview;
     const radius = this.currentPlanetRadiusKm();
     if (!preview || !radius) return '';
+    if (preview.isCrater?.(operation)) {
+      return this.craterMarkup(operation, index, plate, options);
+    }
     if (operation.mode === 'stroke') {
       return options.prospective || options.applied ? ''
         : this.strokeMarkup(operation, index, plate);

@@ -718,6 +718,13 @@
       return this.engine.sampleAt(this.grid, this.saved, lat, lon);
     }
 
+    /** The highest ground within `reachKm` of a point, as the terrain now
+        stands: where a caldera snaps (world/craters.py). */
+    summitNear(lat, lon, reachKm) {
+      if (!this.ready) return null;
+      return this.engine.summitNear(this.grid, this.current(), lat, lon, reachKm);
+    }
+
     summary() {
       if (!this.ready) return null;
       if (!this.summaryCache) {

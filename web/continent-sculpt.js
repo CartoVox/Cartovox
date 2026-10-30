@@ -51,7 +51,12 @@
     { id: 'smooth', label: 'Smooth' },
     { id: 'flatten', label: 'Flatten', target: true },
     { id: 'mountains', label: 'Mountains', height: true },
+    // One centre, measured on the map's own cells like a stroke
+    // (world/craters.py); Size is its rim's radius.
+    { id: 'crater', label: 'Crater', crater: true },
   ]);
+  /* How far past its rim a crater reaches (world/craters.py REACH). */
+  const CRATER_REACH = 1.6;
   /* The world's own records, placed from the continent: points to click
      (`min` of them, finished with Finish or Enter) or one click. */
   const DRAW_TOOLS = Object.freeze([
@@ -206,7 +211,8 @@
       || { ...value, id: `edit_continent_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}` };
     let panel = null;
     let tool = 'raise';
-    const settings = { size: 50, height: 300, target: 200, strength: 0.8 };
+    const settings = { size: 50, height: 300, target: 200, strength: 0.8,
+      craterKind: 'caldera', keepLake: true };
     // Pending edits, in the order made: { bucket, record, preview?, picture?, contours?, summary? }.
     let pending = [];
     let gesture = null;
@@ -325,6 +331,14 @@
             <input type="number" id="continent-sculpt-target" min="-6000" max="6000" step="10"></label>
           <label class="continent-field" id="continent-sculpt-strength-field"><span>${escapeHtml(t('Strength'))}</span>
             <input type="range" id="continent-sculpt-strength" min="0.05" max="1" step="0.05"></label>
+          <label class="continent-field" id="continent-sculpt-crater-field" hidden><span>${escapeHtml(t('Kind'))}</span>
+            <select id="continent-sculpt-crater-kind">
+              <option value="caldera">${escapeHtml(t('Caldera'))}</option>
+              <option value="impact">${escapeHtml(t('Impact crater'))}</option>
+              <option value="maar">${escapeHtml(t('Maar'))}</option>
+            </select></label>
+          <label class="sculpt-inline-check" id="continent-sculpt-lake-field" hidden>
+            <input type="checkbox" id="continent-sculpt-keep-lake" checked> <span>${escapeHtml(t('Keep a lake'))}</span></label>
         </div>
         <p class="continent-sculpt-hint" id="continent-sculpt-hint"></p>
         <div class="continent-sculpt-shape" id="continent-sculpt-shape" hidden>
@@ -373,7 +387,11 @@
       el('continent-sculpt-strength').value = String(settings.strength);
       el('continent-sculpt-height-field').hidden = !spec?.height;
       el('continent-sculpt-target-field').hidden = !spec?.target;
-      el('continent-sculpt-strength-field').hidden = isDraw() || isMove();
+      el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater);
+      el('continent-sculpt-crater-field').hidden = !spec?.crater;
+      el('continent-sculpt-lake-field').hidden = !spec?.crater;
+      el('continent-sculpt-crater-kind').value = settings.craterKind;
+      el('continent-sculpt-keep-lake').checked = settings.keepLake;
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool);
       el('continent-sculpt-size').min = String(minRadius(open));
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
@@ -395,6 +413,8 @@
         ? t('Click an island to pick it up, then drag it; drag its round handle to turn it (hold Shift for 15° steps).')
         : isDraw()
         ? (toolSpec().max === 1 ? t('Click the map to place it.') : t('Click the points, then Finish (or press Enter).'))
+        : spec?.crater
+        ? t('Click the centre; Size is the rim’s radius. A caldera moves onto the highest ground within its rim.')
         : t('Drag to paint; a click is one dab. Shift-drag moves the map.');
       el('continent-sculpt-shape').hidden = !gesture?.draw;
       const list = el('continent-sculpt-pending');
@@ -436,6 +456,8 @@
 
     function onInput(event) {
       const id = event.target?.id;
+      if (id === 'continent-sculpt-crater-kind') { settings.craterKind = event.target.value; return; }
+      if (id === 'continent-sculpt-keep-lake') { settings.keepLake = event.target.checked; return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
       if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
@@ -551,6 +573,8 @@
         return true;
       }
       if (!gesture?.paint) return false;
+      // A crater is placed at the one point pressed.
+      if (toolSpec(gesture.tool)?.crater) return true;
       const at = point(event);
       if (!at) return true;
       const last = gesture.points[gesture.points.length - 1];
@@ -582,7 +606,11 @@
     async function paintStroke(strokeTool, points) {
       const open = current();
       if (!open) return;
-      const edit = {
+      const edit = toolSpec(strokeTool)?.crater ? {
+        tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
+        radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
+        keep_lake: settings.keepLake,
+      } : {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
         radius_km: settings.size, hardness: 0.35, strength: settings.strength,
         delta_m: settings.height, target_m: settings.target,
