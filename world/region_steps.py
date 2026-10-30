@@ -15,16 +15,25 @@ above's own cells, so a block's mean is that cell's value exactly.
 * **What stays the world's.** Winds, the coast's character (wear, tidal
   range, fjords, deposits), built islands, lakes and salt pans, and the
   ground's permeability are the world's, read at each parent cell.
-* **Water.** A finer step's water leaves its window at the window's rim and
-  at the sea; the world's rivers are already cut into the step above. The
-  rivers of the finer ground are phase C4's (:func:`routing_hook`).
+* **Water.** The step above's water is the boundary of every finer tile,
+  as the world's is a continent tile's (:func:`level_boundary`): its rivers
+  are laid in as corridors, its water leaves the window where its flow
+  leaves it, and water entering the window brings its catchment. The step
+  above is read :data:`WATER_MARGIN_BLOCKS` cells round the window for it
+  (:func:`water_crop`).
 * **Simulated steps** (down to about 1 km a cell) solve the climate on
   their ground, as a continent tile does; their geology is the step above's,
-  read at each fine cell, with the slope measured afresh.
-* **Procedural steps** keep their ground only: heights as 16-bit steps of
-  the tile's own range (a few millimetres to a few centimetres), the land
-  and the coast forms. Their climate is read from the finest simulated step
-  when asked (world/region_generation.py ``level_fields``).
+  read at each fine cell, with the slope measured afresh. Once every tile
+  of the step is built, its water is routed by the continent tiles' water
+  pass (world/continent_hydrology.py) on the ground every tile stored, with
+  the step above at every tile edge, and kept in ``water/<tile>.npz``.
+* **Procedural steps** keep their ground: heights as 16-bit steps of the
+  tile's own range (a few millimetres to a few centimetres), the land and
+  the coast forms. Their rivers and lakes are carried down from the step
+  above (:func:`carry_water`): its rivers follow the drainage the fine
+  ground's valleys were cut on, its lakes keep their level. Their climate
+  is read from the finest simulated step when asked
+  (world/region_generation.py ``level_fields``).
 
 A tile is a pure function of the step above, the world and its seed, so
 tiles build in any order on any number of workers to the same bytes.
@@ -56,6 +65,15 @@ GEOLOGY_SMOOTH = ("plate_boundary_distance_km", "boundary_intensity", "surface_c
 
 #: What a procedural step keeps, and its types.
 PROCEDURAL_FIELDS = {"elevation": np.float32, "land": np.bool_, "coast_kind": np.int8}
+#: The water a procedural step carries down from the step above, kept in
+#: its tiles: zero (or -1) off its rivers and lakes, so it packs to almost
+#: nothing.
+CARRIED_FIELDS = {"is_river": np.bool_, "lake": np.bool_, "lake_id": np.int32,
+                  "lake_depth_m": np.float32, "flow_direction": np.int8,
+                  "drainage_km2": np.float32, "discharge_mean_m3s": np.float32}
+#: Cells of the step above read round a window for its water: a river
+#: entering the window starts in the ring.
+WATER_MARGIN_BLOCKS = 2
 #: Heights are kept as this many steps of each tile's own range.
 HEIGHT_STEPS = 65534
 #: The finest height step kept, metres.
@@ -74,6 +92,15 @@ def parent_names(kind_above: str, kind: str) -> tuple:
         names += [name for name in _climate_fields()]
         names += [*GEOLOGY_NEAREST, *GEOLOGY_BY_GROUND, *GEOLOGY_SMOOTH]
     return tuple(dict.fromkeys(names))
+
+
+def parent_water_names(kind_above: str) -> tuple:
+    """The step above's water a step reads: all a simulated step routed, or
+    what a procedural step carried."""
+    if kind_above == "simulated":
+        from .continent_hydrology import TILE_FIELDS
+        return tuple(TILE_FIELDS)
+    return tuple(CARRIED_FIELDS)
 
 
 def world_names(kind: str) -> tuple:
@@ -96,33 +123,48 @@ class LevelCrop(WorldCrop):
     """The step above under one tile's window, in a world crop's shape.
 
     ``fields`` are the step above's cells under the window's parent blocks
-    (``window.coarse_shape``). Points are read on the plane: the window's
-    fine cells and block centres exactly, any other latitude and longitude
-    through the projection.
+    (``window.coarse_shape``) and ``margin`` cells more all round. Points
+    are read on the plane: the window's fine cells and block centres
+    exactly, any other latitude and longitude through the projection. A
+    cell's index (in ``rows`` and ``cols``, or a receiver's flat index) is
+    its place in ``fields``.
     """
 
-    def __init__(self, window: TileWindow, fields: Mapping[str, np.ndarray]):
+    def __init__(self, window: TileWindow, fields: Mapping[str, np.ndarray], margin: int = 0):
         self.window = window
         self.factor = int(window.factor)
+        self.margin = m = int(margin)
         rows, cols = window.coarse_shape
-        self.height, self.width = rows, cols
+        self.height, self.width = rows + 2 * m, cols + 2 * m
         self.radius_km = float(window.frame.radius_km)
-        self.row0, self.row1 = 0, rows
-        self.col0, self.ncols = 0, cols
+        self.row0, self.row1 = 0, self.height
+        self.col0, self.ncols = 0, self.width
         self.full = False
         self.fields = dict(fields)
-        self.rows = np.arange(rows)
-        self.cols = np.arange(cols)
+        self.rows = np.arange(self.height)
+        self.cols = np.arange(self.width)
         self.dlat = self.dlon = None
         self.cell_km = float(window.cell_km) * self.factor
         f = self.factor
         fine_rows, fine_cols = window.shape
-        self._fine = (np.broadcast_to(((np.arange(fine_rows) + 0.5) / f - 0.5)[:, None],
+        self._fine = (np.broadcast_to(((np.arange(fine_rows) + 0.5) / f - 0.5 + m)[:, None],
                                       window.shape),
-                      np.broadcast_to(((np.arange(fine_cols) + 0.5) / f - 0.5)[None, :],
+                      np.broadcast_to(((np.arange(fine_cols) + 0.5) / f - 0.5 + m)[None, :],
                                       window.shape))
-        self._blocks = (np.broadcast_to(np.arange(rows, dtype=float)[:, None], (rows, cols)),
-                        np.broadcast_to(np.arange(cols, dtype=float)[None, :], (rows, cols)))
+        self._blocks = (np.broadcast_to(np.arange(m, rows + m, dtype=float)[:, None],
+                                        (rows, cols)),
+                        np.broadcast_to(np.arange(m, cols + m, dtype=float)[None, :],
+                                        (rows, cols)))
+
+    def with_fields(self, fields: Mapping[str, np.ndarray]) -> "LevelCrop":
+        return LevelCrop(self.window, fields, self.margin)
+
+    def place(self, window: TileWindow, rows, cols):
+        """Where cells' centres lie on the window's fine cells, as
+        ``WorldCrop.place`` gives them: each cell is ``factor`` fine cells."""
+        f = self.factor
+        return ((np.asarray(rows, dtype=float) - self.margin + 0.5) * f,
+                (np.asarray(cols, dtype=float) - self.margin + 0.5) * f)
 
     def local(self, lat, lon):
         if lat is self.window.lat:
@@ -131,8 +173,10 @@ class LevelCrop(WorldCrop):
             return self._blocks
         frame = self.window.frame
         x, y = frame.forward_km(lat, lon)
-        fy = (frame.y_max_km - y) / self.cell_km - 0.5 - self.window.row0 / self.factor
-        fx = (x - frame.x_min_km) / self.cell_km - 0.5 - self.window.col0 / self.factor
+        fy = (frame.y_max_km - y) / self.cell_km - 0.5 - self.window.row0 / self.factor \
+            + self.margin
+        fx = (x - frame.x_min_km) / self.cell_km - 0.5 - self.window.col0 / self.factor \
+            + self.margin
         return fy, fx
 
     def cell_of(self, lat, lon):
@@ -175,8 +219,9 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
                 names: Sequence[str]) -> tuple:
     """Fields ``names`` over the frame's rows and columns ``bounds``
     (``[r0, r1, c0, c1]``, which may reach past the frame), stitched from the
-    stored cells of ``tiles`` (each with its ``path`` and its window's
-    ``bounds``). Returns the arrays and which cells some tile stores."""
+    stored cells of ``tiles`` (each with its ``path``, its water archive's
+    if it has one (``water``), and its window's ``bounds``). Returns the
+    arrays and which cells some tile stores."""
     r0, r1, c0, c1 = (int(v) for v in bounds)
     shape = (r1 - r0, c1 - c0)
     known = np.zeros(shape, dtype=bool)
@@ -187,11 +232,17 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
         ac0, ac1 = max(c0, tc0), min(c1, tc1)
         if ar0 >= ar1 or ac0 >= ac1 or not os.path.isfile(tile["path"]):
             continue
-        with np.load(tile["path"], allow_pickle=False) as data:
-            files = set(data.files)
-            raw = {name: np.asarray(data[name]) for name in
-                   ("owned", "window", "elevation_q", "elevation_offset", "elevation_step",
-                    *names) if name in files}
+        raw: Dict[str, np.ndarray] = {}
+        # A simulated step's water archive holds the same window and cells
+        # as its ground's.
+        for path in (tile["path"], tile.get("water")):
+            if not path or not os.path.isfile(path):
+                continue
+            with np.load(path, allow_pickle=False) as data:
+                raw.update({name: np.asarray(data[name]) for name in
+                            ("owned", "window", "elevation_q", "elevation_offset",
+                             "elevation_step", *names)
+                            if name in data.files and name not in raw})
         arrays = decode(raw)
         wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
         src = (slice(ar0 - wr0, ar1 - wr0), slice(ac0 - wc0, ac1 - wc0))
@@ -222,20 +273,6 @@ def window_bounds(tile: Mapping[str, Any], factor: int) -> list:
 # ---------------------------------------------------------------------------
 # One finer tile (run in a worker process)
 # ---------------------------------------------------------------------------
-
-def routing_hook(window: TileWindow, crop: LevelCrop, ground: Mapping[str, np.ndarray],
-                 cfg) -> Dict[str, np.ndarray]:
-    """Where a simulated step's routing lands (phase C4: fine routing with the
-    step above's water at its edges). Nothing is routed in R1; the fields it
-    returns would be kept with the tile."""
-    return {}
-
-
-def _rim(shape) -> np.ndarray:
-    rim = np.zeros(shape, dtype=bool)
-    rim[0, :] = rim[-1, :] = rim[:, 0] = rim[:, -1] = True
-    return rim
-
 
 def inherit_geology(window: TileWindow, crop: LevelCrop,
                     ground: Mapping[str, np.ndarray]) -> Dict[str, np.ndarray]:
@@ -286,10 +323,11 @@ def _world_crop(task: Mapping[str, Any]) -> WorldCrop:
                      c["col0"], c["ncols"], c["fields"])
 
 
-def _world_fields(crop: WorldCrop, window: TileWindow) -> Dict[str, np.ndarray]:
-    """The world's own fields at the window's parent blocks."""
-    row, col = crop.cell_of(window.coarse_lat, window.coarse_lon)
-    fy, fx = crop.local(window.coarse_lat, window.coarse_lon)
+def _world_fields(crop: WorldCrop, lat: np.ndarray, lon: np.ndarray) -> Dict[str, np.ndarray]:
+    """The world's own fields at points ``lat``, ``lon`` (a window's parent
+    blocks)."""
+    row, col = crop.cell_of(lat, lon)
+    fy, fx = crop.local(lat, lon)
     out = {}
     for name, value in crop.fields.items():
         if name.startswith(WORLD_SMOOTH_PREFIXES):
@@ -315,6 +353,285 @@ def _seasonal_names(fields: Dict[str, np.ndarray]) -> None:
                     fields.get(q, np.zeros(np.shape(fields["elevation"]))), dtype=float)
 
 
+# ---------------------------------------------------------------------------
+# The step above's water
+# ---------------------------------------------------------------------------
+
+def _ring_points(window: TileWindow, margin: int):
+    """Latitude and longitude of the window's parent blocks' centres and of
+    ``margin`` blocks more all round."""
+    from .continent_tiles import _UNREACHED_LAT
+    f = window.factor
+    frame = window.frame
+    rows = np.arange(window.row0 // f - margin, window.row1 // f + margin)
+    cols = np.arange(window.col0 // f - margin, window.col1 // f + margin)
+    x = frame.x_min_km + (cols + 0.5) * f * window.cell_km
+    y = frame.y_max_km - (rows + 0.5) * f * window.cell_km
+    lat, lon = frame.inverse_km(*np.meshgrid(x, y))
+    reached = np.isfinite(lat) & np.isfinite(lon)
+    return np.where(reached, lat, _UNREACHED_LAT), np.where(reached, lon, 0.0)
+
+
+def _held_outlets(land: np.ndarray, held: np.ndarray, receiver: np.ndarray,
+                  drainage: np.ndarray, cell_km2: float) -> np.ndarray:
+    """Where each lake the step above holds at a level lets its water out:
+    the cells whose catchment holds more than their own ground and what
+    reaches them from upstream. The continent tiles' water lets a lake's
+    catchment out at the first cell along its outflow whose water does not
+    run back in (``continent_hydrology._lake_releases``), which may lie a
+    few cells off the shore; no other stored cell gains water so (inflow at
+    a window's edge is injected outside the tile's own cells)."""
+    flat = receiver.ravel()
+    area = drainage.ravel()
+    sending = land.ravel() & ~held.ravel() & (flat >= 0)
+    arriving = np.bincount(flat[sending], weights=area[sending], minlength=area.size)
+    release = (area - arriving - cell_km2).reshape(land.shape)
+    return land & ~held & (release > np.maximum(2.0 * cell_km2, 0.01 * drainage))
+
+
+def _straight_back(receiver: np.ndarray, inside: np.ndarray, fields: Dict[str, np.ndarray],
+                   steps: int) -> np.ndarray:
+    """``receiver`` with every cell inside the window whose water leaves it
+    into the ring and comes straight back (within ``steps`` cells of the
+    ring) sent to the cell it comes back to.
+
+    Otherwise its leaving would be an exit beside the river it joins, and
+    the fine routing, which holds that river's course deeper than the
+    ground round it, would let the river out there. What it carries is
+    taken off the ring cells it passed (their water enters the window again
+    as inflow), so nothing is counted twice."""
+    flat = receiver.ravel().copy()
+    ring = ~inside.ravel()
+    measures = [name for name in ("drainage_km2", "discharge_mean_m3s", "discharge_peak_m3s",
+                                  "discharge_min_m3s", "discharge_midwinter_m3s",
+                                  "discharge_spring_m3s", "discharge_midsummer_m3s",
+                                  "discharge_autumn_m3s") if name in fields]
+    values = {name: np.asarray(fields[name], dtype=np.float64).ravel().copy()
+              for name in measures}
+    leaving = np.flatnonzero(inside.ravel() & (flat >= 0) & ring[np.maximum(flat, 0)])
+    for cell in leaving.tolist():
+        path = []
+        cursor = int(flat[cell])
+        while cursor >= 0 and ring[cursor] and len(path) < steps:
+            path.append(cursor)
+            cursor = int(flat[cursor])
+        if cursor < 0 or ring[cursor] or cursor == cell:
+            continue
+        for name in measures:
+            for passed in path:
+                values[name][passed] = max(0.0, values[name][passed] - values[name][cell])
+        flat[cell] = cursor
+    for name in measures:
+        fields[name] = values[name].reshape(receiver.shape).astype(np.asarray(fields[name]).dtype)
+    return flat.reshape(receiver.shape)
+
+
+def water_crop(task: Mapping[str, Any], window: TileWindow) -> LevelCrop:
+    """The step above round a tile's window and :data:`WATER_MARGIN_BLOCKS`
+    cells beyond it, holding its ground and its water in the shape the
+    continent tiles' water reads the world's (world/continent_hydrology.py):
+
+    * each cell's ``channel_receiver`` from its ``flow_direction``;
+    * the lakes it holds at a level (``lake``; where its water ends) with
+      their levels and outlets; a hollow it let its water cross is ground;
+    * ``_routed``: the cells whose water it routed (every land cell of a
+      simulated step, a procedural step's rivers).
+
+    The world's own fields (winds, salt pans) are read at each cell.
+    """
+    from .continent_hydrology import _frame_receivers, lake_levels
+    m = WATER_MARGIN_BLOCKS
+    f = window.factor
+    parent = task["parent"]
+    off_r, off_c = (int(v) for v in parent["offset"])
+    bounds = [off_r + window.row0 // f - m, off_r + window.row1 // f + m,
+              off_c + window.col0 // f - m, off_c + window.col1 // f + m]
+    water_names = tuple(parent["water_names"])
+    read, known = read_window(parent["tiles"], bounds, ("elevation", "land", *water_names))
+    if not known.any():
+        raise RuntimeError(f"no tile of the step above lies under tile {task['tile']['id']}")
+    shape = known.shape
+    fields = _world_fields(_world_crop(task), *_ring_points(window, m))
+    fields["elevation"] = nearest_fill(read["elevation"], known)
+    land = np.asarray(nearest_fill(read["land"], known), dtype=bool)
+    fields["land"] = land
+    # A cell no tile above stores (past the step above's own frame) carries
+    # no water.
+    none = {"flow_direction": -1, "lake_id": -1, "aquifer_id": -1}
+    for name in water_names:
+        if name in read:
+            fields[name] = np.where(known, read[name], none.get(name, 0)).astype(read[name].dtype)
+    code = np.asarray(fields.get("flow_direction", np.full(shape, -1)), dtype=np.int64)
+    lake = np.asarray(fields.get("lake", np.zeros(shape, dtype=bool)), dtype=bool)
+    held = lake & land & (code < 0)
+    fields["lake"] = held
+    for name, off in (("lake_id", -1), ("lake_depth_m", 0)):
+        if name in fields:
+            fields[name] = np.where(held, fields[name], off).astype(fields[name].dtype)
+    receiver = _frame_receivers(code)[0].reshape(shape)
+    inside = np.zeros(shape, dtype=bool)
+    inside[m:shape[0] - m, m:shape[1] - m] = True
+    receiver = _straight_back(receiver, inside, fields, 2 * m)
+    fields["channel_receiver"] = receiver
+    fields["_lake_level_m"] = lake_levels(fields)
+    fields["_endorheic"] = land & np.asarray(fields.get("endorheic", np.zeros(shape, bool)),
+                                             dtype=bool)
+    drainage = np.asarray(fields.get("drainage_km2", np.zeros(shape)), dtype=float)
+    fields["lake_outlet"] = _held_outlets(land, held, receiver, drainage,
+                                          (window.cell_km * f) ** 2)
+    routed = np.ones(shape, dtype=bool) if parent["kind"] == "simulated" \
+        else np.asarray(fields.get("is_river", np.zeros(shape, bool)), dtype=bool)
+    fields["_routed"] = land & known & routed
+    return LevelCrop(window, fields, margin=m)
+
+
+def level_boundary(window: TileWindow, crop: LevelCrop) -> Dict[str, Any]:
+    """The step above's water on a tile's fine cells, as
+    ``continent_terrain.tile_boundary`` gives the world's: its rivers' and
+    flow paths' links, where its water leaves the window and what enters it.
+    Its sinks are the cells it routed whose water ends there (its held lakes
+    and closed basins), numbered as the window's own parent blocks are."""
+    from .continent_terrain import tile_boundary
+    boundary = tile_boundary(window, crop)
+    keep = (crop.fields["lake"] | crop.fields["_routed"]).ravel()
+    rows, cols = window.coarse_shape
+    sinks = []
+    for sink in boundary["sinks"]:
+        if not keep[int(sink)]:
+            continue
+        r, c = divmod(int(sink), crop.width)
+        r, c = r - crop.margin, c - crop.margin
+        if 0 <= r < rows and 0 <= c < cols:
+            sinks.append(r * cols + c)
+    boundary["sinks"] = sinks
+    return boundary
+
+
+def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
+                boundary: Mapping[str, Any], cfg, seed: int) -> Dict[str, np.ndarray]:
+    """A procedural tile's water, carried down from the step above
+    (:data:`CARRIED_FIELDS`) rather than simulated:
+
+    * its held lakes at their level and area on the fine ground
+      (``continent_hydrology.world_lakes``);
+    * its rivers in the corridors its rivers cut in the fine ground (the
+      ground's own, ``seed``): only those cells are routed, as the continent
+      tiles' water routes (``tile_water``: into the sea or the lake the cell
+      above drains into, another lake beside it a wall), on a surface that
+      holds the courses deeper than all the window's relief, so a river
+      keeps to its course where the fine ground would lead it off (the step
+      above may hold a river along a slope, past a lake);
+    * their catchment the step above's, conserved: each river cell above
+      adds what it gathers beyond its upstream rivers, shared over its own
+      corridor cells, and a river entering the window brings its catchment;
+    * a fine cell is river where it carries at least half the catchment of
+      the river above it (the rule a continent tile keeps the world's rivers
+      by), or where it gathers the most water of a river cell above, and on
+      down to the sea, a lake or the edge; their discharge is the step
+      above's per km² of catchment.
+
+    No climate is solved here, so no channel heads of the fine ground's own
+    are added: a procedural step's rivers are the step above's, drawn on
+    finer ground.
+    """
+    from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
+                                      _direction_codes, _drainable, _lake_entry, _move_to_land,
+                                      _receivers, accumulate_many, world_lakes)
+    from .regional_refinement_hydrology import _downstream_order, priority_flood
+    shape = window.shape
+    cell_km = window.cell_km
+    f = window.factor
+    m = crop.margin
+    fields = crop.fields
+    z = np.asarray(ground["elevation"], dtype=float)
+    land = np.asarray(ground["land"], dtype=bool) & window.reached
+    lake, level, lake_id = world_lakes(window, crop, z, land)
+    flowing = land & ~lake
+    # The step above's rivers, cell by cell (its own grid, with the ring).
+    above_land = np.asarray(fields["land"], dtype=bool)
+    rivers_above = np.asarray(fields["is_river"], dtype=bool) & above_land
+    area_above = np.where(rivers_above, np.asarray(fields["drainage_km2"], dtype=float), 0.0)
+    down = np.asarray(fields["channel_receiver"], dtype=np.int64).ravel()
+    flat_rivers = rivers_above.ravel()
+    feeding = flat_rivers & (down >= 0) & flat_rivers[np.maximum(down, 0)]
+    upstream = np.bincount(down[feeding], weights=area_above.ravel()[feeding],
+                           minlength=down.size)
+    gain = np.maximum(area_above.ravel() - upstream, 0.0)
+    # The corridors: the courses held deeper than all the window's relief.
+    span = float(np.ptp(z[flowing])) if flowing.any() else 0.0
+    courses = crop.with_fields({**fields, "drainage_km2": area_above})
+    hold = _course_hold(window, courses, z, seed, relief=np.full(shape, span))
+    corridor = flowing & (hold > 0.0)
+    routing_z = np.where(corridor, z - hold, z)
+    steps = [np.full(shape, math.hypot(dy * cell_km, dx * cell_km)) for dy, dx in OFFSETS]
+    row, col = crop.cell_of(window.lat, window.lon)
+    block = (row * crop.width + col).ravel()
+    above_river = rivers_above.ravel()[block].reshape(shape)
+    # Each river cell above adds its gain over its corridor cells.
+    sharing = (corridor & above_river).ravel()
+    count = np.bincount(block[sharing], minlength=down.size)
+    local = np.where(sharing, gain[block] / np.maximum(count[block], 1), 0.0).reshape(shape)
+    # A river entering the window brings its catchment, at the centre of the
+    # cell it enters (on its corridor).
+    inside = np.zeros(above_land.shape, dtype=bool)
+    inside[m:inside.shape[0] - m, m:inside.shape[1] - m] = True
+    entering = flat_rivers & ~inside.ravel() & (down >= 0) & inside.ravel()[np.maximum(down, 0)]
+    inflow = np.zeros(shape)
+    for source in np.flatnonzero(entering).tolist():
+        r, c = divmod(int(down[source]), crop.width)
+        y = min(max(int((r - m + 0.5) * f), 0), shape[0] - 1)
+        x = min(max(int((c - m + 0.5) * f), 0), shape[1] - 1)
+        inflow[y, x] += float(area_above.ravel()[source])
+    inflow = _move_to_land(inflow, corridor, f)
+    exits = boundary["exits"] & corridor
+    may_enter = _lake_entry(crop, row, col)
+    drainable = _drainable(lake_id, ~land | ~window.reached, may_enter)
+    seeds = (np.any(drainable, axis=0) | exits) & corridor
+    filled, flood_parent, flood_order = priority_flood(routing_z, corridor, seeds)
+    routing = _breach(routing_z, corridor, filled, flood_parent, seeds)
+    surface = np.where(lake, level, float(getattr(cfg, "sea_level_m", 0.0)))
+    receiver = _receivers(routing, corridor, flood_parent, exits, steps, surface, drainable)
+    (drainage,) = accumulate_many([np.where(corridor, local + inflow, 0.0)], receiver,
+                                  _downstream_order(routing, flood_order), clamp=[False])
+    receiver = np.where(corridor, receiver, -1)
+    need = np.where(above_river, 0.5 * area_above.ravel()[block].reshape(shape), np.inf)
+    # Every river cell above holds a river: at least the fine cell of its
+    # own that gathers the most water (where its channel leaves it).
+    gathered = np.where(corridor & above_river, drainage, -1.0).ravel()
+    most = np.full(crop.height * crop.width, -1.0)
+    np.maximum.at(most, block, gathered)
+    outflow = corridor & above_river & (drainage > 0.0) \
+        & (gathered.reshape(shape) >= most[block].reshape(shape))
+    rivers = _continue_downstream(corridor & ((drainage >= need) | outflow), receiver, corridor)
+    discharge = np.asarray(fields["discharge_mean_m3s"], dtype=float)[row, col]
+    catchment = np.asarray(fields["drainage_km2"], dtype=float)[row, col]
+    per_km2 = np.where(catchment > 0.0, discharge / np.maximum(catchment, 1e-9), 0.0)
+    return {"is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
+            "lake_depth_m": np.where(lake, level - z, 0.0),
+            "flow_direction": np.where(rivers, _direction_codes(receiver, shape), -1),
+            "drainage_km2": np.where(rivers, drainage, 0.0),
+            "discharge_mean_m3s": np.where(rivers, per_km2 * drainage, 0.0)}
+
+
+def _owned(window: TileWindow) -> np.ndarray:
+    """The cells a finer tile stores: its square core, on the frame."""
+    owned = np.zeros(window.shape, dtype=bool)
+    owned[window.core_slices()] = True
+    return owned & window.inside
+
+
+def _water_tile(task: Mapping[str, Any], window: TileWindow, started: float) -> Dict[str, Any]:
+    """Route one simulated tile's water on the ground every tile of its step
+    stored, with the step above at the window's edge: the continent tiles'
+    water pass (world/continent_generation.py ``_run_water``)."""
+    from .config import load_saved_config
+    from .continent_generation import _run_water
+    crop = water_crop(task, window)
+    cfg, _report = load_saved_config(task["config"])
+    timings = {"window": round(time.perf_counter() - started, 4)}
+    return _run_water(task, window, crop, _owned(window), cfg, started, timings)
+
+
 #: Fields a finer simulated step keeps at full precision; the rest of its
 #: real-valued fields fit half precision (temperatures to a hundredth of a
 #: degree, rain and runoff to a millimetre or two, distances to a few km).
@@ -322,10 +639,11 @@ FULL_PRECISION = ("elevation",)
 
 
 def nested_types() -> Dict[str, Any]:
-    """What a finer simulated step keeps, and its types."""
-    from .continent_generation import stored_fields
+    """What a finer simulated step's ground archive keeps, and its types
+    (its water archive keeps the continent tiles' water types)."""
+    from .continent_generation import ground_fields
     return {name: (np.float16 if dtype == np.float32 and name not in FULL_PRECISION else dtype)
-            for name, dtype in stored_fields().items()}
+            for name, dtype in ground_fields().items()}
 
 
 def pack_heights(z: np.ndarray, owned: np.ndarray) -> Dict[str, np.ndarray]:
@@ -341,7 +659,8 @@ def pack_heights(z: np.ndarray, owned: np.ndarray) -> Dict[str, np.ndarray]:
 
 
 def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
-    """Survey or build one tile of a finer step (``task["mode"]``)."""
+    """Survey, build or route the water of one tile of a finer step
+    (``task["mode"]``)."""
     from .config import load_saved_config
     from .continent_climate import tile_climate
     from .continent_generation import (SURVEY_BINS, _peak_rss_bytes, detail_bytes,
@@ -353,21 +672,22 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
                       f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
     window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
+    if task["mode"] == "water":
+        return _water_tile(task, window, started)
     kind = task["kind"]
     world = _world_crop(task)
-    fields = _world_fields(world, window)
+    fields = _world_fields(world, window.coarse_lat, window.coarse_lon)
     fields.update(_parent_window(task, window, task["parent"]["names"]))
     fields["land"] = np.asarray(fields["land"], dtype=bool)
     _seasonal_names(fields)
     crop = LevelCrop(window, fields)
     sq = window.core_slices()
-    owned = np.zeros(window.shape, dtype=bool)
-    owned[sq] = True
-    owned &= window.inside
+    owned = _owned(window)
     cfg, _report = load_saved_config(task["config"])
     shape = window.shape
-    boundary = {"segments": [], "exits": _rim(shape), "sinks": [],
-                "inflow_area": np.zeros(shape), "inflow_discharge": np.zeros(shape)}
+    # The step above's water: its rivers as corridors, its exits and inflows.
+    above_water = water_crop(task, window)
+    boundary = level_boundary(window, above_water)
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
@@ -400,8 +720,9 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         climate = tile_climate(window, crop, ground, cfg, season_samples=task["season_samples"],
                                weights=task["season_weights"])
         timings["climate"] = round(time.perf_counter() - clock, 4)
-        routed = routing_hook(window, crop, ground, cfg)
-        merged = {**ground, **geology, **climate, **routed}
+        # Its water is routed once every tile of the step is built (mode
+        # "water"), on the ground they all stored.
+        merged = {**ground, **geology, **climate}
         for name, dtype in nested_types().items():
             value = np.asarray(merged[name])
             if dtype == np.float16:
@@ -410,9 +731,14 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
     else:
         arrays.update(pack_heights(ground["elevation"], owned))
-        for name in ("land", "coast_kind"):
-            dtype = PROCEDURAL_FIELDS[name]
-            value = np.asarray(ground[name]).astype(dtype)
+        clock = time.perf_counter()
+        carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"])
+        timings["water"] = round(time.perf_counter() - clock, 4)
+        merged = {**ground, **carried}
+        for name, dtype in {**PROCEDURAL_FIELDS, **CARRIED_FIELDS}.items():
+            if name == "elevation":
+                continue
+            value = np.asarray(merged[name]).astype(dtype)
             arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
     clock = time.perf_counter()
     digest = write_archive(task["path"], arrays)

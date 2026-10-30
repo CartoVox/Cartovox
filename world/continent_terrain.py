@@ -159,11 +159,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop) -> Dict[str, Any]:
     area_row = crop.cell_area_km2()
 
     def place(global_rows, global_cols):
-        lat = 90.0 - (np.asarray(global_rows) + 0.5) * crop.dlat
-        lon = -180.0 + (np.asarray(global_cols) + 0.5) * crop.dlon
-        x, y = window.frame.forward_km(lat, lon)
-        return ((window.frame.y_max_km - y) / window.cell_km - window.row0,
-                (x - window.frame.x_min_km) / window.cell_km - window.col0)
+        return crop.place(window, global_rows, global_cols)
 
     rows_c, cols_c = np.nonzero(land)
     g_rows = crop.rows[rows_c]

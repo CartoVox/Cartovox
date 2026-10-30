@@ -348,12 +348,70 @@ def test_tiles_are_the_same_bytes_on_two_workers_and_a_stopped_build_carries_on(
     status = rg.level_status(str(world), rm.read_spec(str(world), rid), "standard")
     assert status["status"] == "partial"
     serial = rg.generate(str(world), rid, "standard", workers=1, room=_room())
-    digests = [[t["digest"] for t in s["tiles"]] for s in serial["steps"]]
+    digests = [[(t["digest"], t.get("water_digest")) for t in s["tiles"]]
+               for s in serial["steps"]]
     assert all(all(d) for d in digests)
+    # A simulated step's tiles each have their water.
+    assert all(all(w for _d, w in d) for d, s in zip(digests, serial["steps"])
+               if s["kind"] == "simulated")
     import shutil
     shutil.rmtree(rg.level_dir(str(world), rid, "standard"))
     pooled = rg.generate(str(world), rid, "standard", workers=2, room=_room())
-    assert [[t["digest"] for t in s["tiles"]] for s in pooled["steps"]] == digests
+    assert [[(t["digest"], t.get("water_digest")) for t in s["tiles"]]
+            for s in pooled["steps"]] == digests
+
+
+def test_every_step_holds_the_rivers_of_the_step_above(tmp_path, small_levels):
+    """The water through the steps, on the river of the test world: each
+    simulated step routes its own (continent phase C4's pass, the step above
+    at every tile edge), each procedural step carries the step above's down,
+    and every river cell above has a river under it, its catchment kept."""
+    from world.continent_hydrology import OFFSETS
+    world = _world(tmp_path)
+    extent = {"kind": "centre", "lat": 3.75, "lon": -165.0, "width": 300, "height": 160}
+    rid = rm.create_region(str(world), extent, room=_room())["id"]
+    rg.generate(str(world), rid, "high", workers=1, room=_room())
+    steps = rm.plan_level(str(world), rm.read_spec(str(world), rid), "high")["steps"]
+    assert [sf.kind for sf in steps] == ["simulated", "simulated", "procedural"]
+    names = ["is_river", "lake", "land", "drainage_km2", "flow_direction"]
+    for above, sf in zip(steps, steps[1:]):
+        detail = rg.read_detail(rg.tile_path(str(world), rid, "high", sf.step,
+                                             sf.tiles[0]["id"]))
+        if sf.kind == "simulated":
+            assert "is_river" in detail["simulated"] and "discharge_mean_m3s" in detail["simulated"]
+        else:
+            assert "is_river" in detail["derived"] and "stream_order" in detail["on_demand"]
+        a, a_known = _stored(world, rid, "high", above, names)
+        b, b_known = _stored(world, rid, "high", sf, names)
+        f = sf.factor
+        off_r = (above.y_units - sf.y_units) // above.units
+        off_c = (sf.x_units - above.x_units) // above.units
+        h, w = (sf.frame.h // f) * f, (sf.frame.w // f) * f
+        whole = (ds._block_mean(b_known[:h, :w].astype(float), f) == 1.0) \
+            & a_known[off_r:off_r + h // f, off_c:off_c + w // f]
+        above_river = a["is_river"][off_r:off_r + h // f, off_c:off_c + w // f] & whole
+        assert above_river.sum() > 20
+        fine = np.where(b["is_river"], b["drainage_km2"], 0.0)[:h, :w]
+        held = fine.reshape(h // f, f, w // f, f).max(axis=(1, 3))
+        assert (held[above_river] > 0).all(), f"step {sf.step} lost a river"
+        # The largest river's catchment, by the fine cells round its own.
+        from world.regional_refinement_geometry import _neighbourhood
+        area = a["drainage_km2"][off_r:off_r + h // f, off_c:off_c + w // f]
+        largest = np.argmax(np.where(above_river, area, -1.0))
+        ratio = _neighbourhood(held, np.max).ravel()[largest] / area.ravel()[largest]
+        assert 0.9 < ratio < 1.1, f"step {sf.step} catchment {ratio:.3f}"
+        # A river runs on to the sea, a lake, the frame's edge or another
+        # river, but at a few seams between procedural tiles.
+        river = b["is_river"] & b_known
+        rows, cols = np.nonzero(river)
+        code = b["flow_direction"][rows, cols].astype(int)
+        assert (code >= 0).all()
+        r2 = rows + np.array([o[0] for o in OFFSETS])[code]
+        c2 = cols + np.array([o[1] for o in OFFSETS])[code]
+        on = (r2 >= 0) & (r2 < river.shape[0]) & (c2 >= 0) & (c2 < river.shape[1])
+        r2, c2 = np.clip(r2, 0, river.shape[0] - 1), np.clip(c2, 0, river.shape[1] - 1)
+        dry = on & b_known[r2, c2] & b["land"][r2, c2] & ~b["lake"][r2, c2] & ~river[r2, c2]
+        assert dry.sum() <= 0.005 * river.sum(), f"step {sf.step}: {dry.sum()} ends on land"
 
 
 def test_the_routes_create_generate_refuse_and_delete_a_region(tmp_path, small_levels,

@@ -22,9 +22,10 @@ continent_generation.py) given any extent, not only a continent's:
   above and conserving its every cell's mean. The first step reads the world
   (the continent tiles' own engine). Down to about :data:`PHYSICS_FLOOR_KM`
   a step is *simulated*: its climate is solved on its ground (phase C3) and
-  routing runs there. Finer steps are *procedural*: relief, erosion with its
-  channel heads and coast forms generated from seeds, conserved to the cell
-  above; their climate is read on demand from the finest simulated step.
+  its water routed there (phase C4). Finer steps are *procedural*: relief,
+  erosion and coast forms generated from seeds, conserved to the cell
+  above, with the step above's rivers and lakes carried down onto them;
+  their climate is read on demand from the finest simulated step.
 * **Every step's frame nests in the one above.** All steps share the
   plane's lattice (cell edges at whole multiples of the step's cell from the
   centre), and each step's frame reaches past the extent by a ring of cells
@@ -88,8 +89,14 @@ OUTLINE_SAMPLES = 1024
 #: geology and climate; world/continents.py); a finer simulated step
 #: inherits its geology and keeps all but its heights in half precision; a
 #: procedural step keeps its ground alone, in about two bytes a cell.
-SECONDS_PER_CELL = {"first": 3.0e-5, "simulated": 1.0e-5, "procedural": 6.0e-6}
-DISK_BYTES_PER_CELL = {"first": 48.0, "simulated": 32.0, "procedural": 2.0}
+#: The water (continent phase C4) adds: to the first step what it adds to a
+#: continent (30% to the time, 25% to the disk); to a finer simulated step
+#: its routing, about four fifths of its build again, and 14 bytes a cell;
+#: to a procedural step the rivers and lakes it carries down, a fifth of the
+#: time and a tenth of a byte a cell (an 80 km High region on the test
+#: world: 14.2 s and 31.2 MB before, 17.6 s and 32.7 MB with the water).
+SECONDS_PER_CELL = {"first": 3.9e-5, "simulated": 1.8e-5, "procedural": 7.2e-6}
+DISK_BYTES_PER_CELL = {"first": 60.0, "simulated": 46.0, "procedural": 2.2}
 PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2,
                          "procedural": 700 * 1024 ** 2}
 

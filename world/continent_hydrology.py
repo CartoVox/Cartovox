@@ -133,6 +133,21 @@ def world_aids(world_dir: str, fields: Mapping[str, np.ndarray]) -> Dict[str, An
     from .manifest import read_json
     out: Dict[str, Any] = {}
     land = np.asarray(fields["land"], dtype=bool)
+    out["_lake_level_m"] = lake_levels(fields)
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    closed = {int(b["id"]) for b in graph.get("drainage_basins") or []
+              if b.get("terminal_kind") not in (None, "ocean")}
+    basin = np.asarray(fields.get("drainage_basin_id", np.zeros(land.shape, np.int32)))
+    out["_endorheic"] = land & np.isin(basin, sorted(closed)) if closed else \
+        np.zeros(land.shape, dtype=bool)
+    return out
+
+
+def lake_levels(fields: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Each lake cell's level, m (NaN off the lakes): one per lake, the
+    median of its cells' surfaces (its ground and depth), which reads past
+    float noise."""
+    land = np.asarray(fields["land"], dtype=bool)
     lake = np.asarray(fields.get("lake", np.zeros(land.shape, bool)), dtype=bool)
     level = np.full(land.shape, np.nan, dtype=np.float32)
     if lake.any() and "lake_id" in fields and "lake_depth_m" in fields:
@@ -149,14 +164,7 @@ def world_aids(world_dir: str, fields: Mapping[str, np.ndarray]) -> Dict[str, An
         medians = [float(np.median(chunk)) for chunk in np.split(values, starts[1:])]
         by_id = dict(zip(lake_ids[starts].tolist(), medians))
         level[cells] = np.array([by_id[k] for k in ids[cells].tolist()], dtype=np.float32)
-    out["_lake_level_m"] = level
-    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
-    closed = {int(b["id"]) for b in graph.get("drainage_basins") or []
-              if b.get("terminal_kind") not in (None, "ocean")}
-    basin = np.asarray(fields.get("drainage_basin_id", np.zeros(land.shape, np.int32)))
-    out["_endorheic"] = land & np.isin(basin, sorted(closed)) if closed else \
-        np.zeros(land.shape, dtype=bool)
-    return out
+    return level
 
 
 def order_law(fields: Mapping[str, np.ndarray]) -> Tuple[float, float]:
@@ -1103,14 +1111,9 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
         largest = crop.neighbourhood(largest, np.max)
     weight = np.sqrt(drainage / np.maximum(largest, 1e-9)) * np.where(rivers, 1.0, FLOW_PATH_WEIGHT)
     shape = window.shape
-    frame = window.frame
 
     def place(global_rows, global_cols):
-        lat = 90.0 - (np.asarray(global_rows) + 0.5) * crop.dlat
-        lon = -180.0 + (np.asarray(global_cols) + 0.5) * crop.dlon
-        x, y = frame.forward_km(lat, lon)
-        return ((frame.y_max_km - y) / window.cell_km - window.row0,
-                (x - frame.x_min_km) / window.cell_km - window.col0)
+        return crop.place(window, global_rows, global_cols)
 
     rows_c, cols_c = np.nonzero((rivers | paths) & (receiver >= 0))
     target = receiver[rows_c, cols_c].astype(np.int64)
@@ -1126,11 +1129,13 @@ def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any
              float(weight[rows_c[k], cols_c[k]])) for k in np.flatnonzero(keep)]
 
 
-def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int) -> np.ndarray:
+def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int,
+                 relief: Optional[np.ndarray] = None) -> np.ndarray:
     """How far the routing surface is lowered along the world's rivers, m:
     the terrain's corridors (world/continent_terrain.py, the same noise and
-    bends), as deep as the fine relief within a world cell of them, the
-    deepest for the river carrying most of the water near it."""
+    bends), as deep as the fine relief within a world cell of them (or
+    ``relief``, m, where the caller gives it), the deepest for the river
+    carrying most of the water near it."""
     import cv2
     from . import downscale as ds
     from .continent_terrain import WARP_COL_SALT, WARP_ROW_SALT
@@ -1141,9 +1146,10 @@ def _course_hold(window: TileWindow, crop: WorldCrop, z: np.ndarray, seed: int) 
         return np.zeros(z.shape)
     factor = window.factor
     world_km = window.cell_km * factor
-    kernel = np.ones((2 * factor + 1, 2 * factor + 1), np.uint8)
-    ground = z.astype(np.float32)
-    relief = (cv2.dilate(ground, kernel) - cv2.erode(ground, kernel)).astype(float)
+    if relief is None:
+        kernel = np.ones((2 * factor + 1, 2 * factor + 1), np.uint8)
+        ground = z.astype(np.float32)
+        relief = (cv2.dilate(ground, kernel) - cv2.erode(ground, kernel)).astype(float)
 
     def noise(salt):
         return coordinate_fbm(seed ^ salt, window.y_km, window.x_km, world_km, 3, ds.HURST)
@@ -1157,8 +1163,7 @@ def _without_outlets(crop: WorldCrop) -> WorldCrop:
     water crossing the window's edge."""
     fields = dict(crop.fields)
     fields.pop("lake_outlet", None)
-    return WorldCrop(crop.height, crop.width, crop.radius_km, crop.row0, crop.row1, crop.col0,
-                     crop.ncols, fields)
+    return crop.with_fields(fields)
 
 
 def _lake_releases(window: TileWindow, crop: WorldCrop, receiver: np.ndarray,
@@ -1189,18 +1194,14 @@ def _lake_releases(window: TileWindow, crop: WorldCrop, receiver: np.ndarray,
                    np.asarray(fields.get("lake_id", np.full(land.shape, -1)), dtype=np.int64), -1)
     area_row = crop.cell_area_km2()
     shape = window.shape
-    frame = window.frame
     target = receiver.ravel()
     flat_lake = lake_id.ravel()
     ground = flowing.ravel()
     walk = 4 * window.factor
 
     def place(row, col):
-        lat = 90.0 - (row + 0.5) * crop.dlat
-        lon = -180.0 + (col + 0.5) * crop.dlon
-        x, y = frame.forward_km(np.array(lat), np.array(lon))
-        return (float((frame.y_max_km - y) / window.cell_km - window.row0),
-                float((x - frame.x_min_km) / window.cell_km - window.col0))
+        y, x = crop.place(window, row, col)
+        return float(y), float(x)
 
     def inside(y, x):
         return math.isfinite(y) and math.isfinite(x) and 0 <= y < shape[0] and 0 <= x < shape[1]
@@ -1260,9 +1261,7 @@ def _season_boundary(crop: WorldCrop, window: TileWindow, name: str):
     fields = dict(crop.fields)
     fields.pop("lake_outlet", None)
     fields["discharge_mean_m3s"] = fields.get(name, fields.get("discharge_mean_m3s"))
-    season = WorldCrop(crop.height, crop.width, crop.radius_km, crop.row0, crop.row1,
-                       crop.col0, crop.ncols, fields)
-    return tile_boundary(window, season)
+    return tile_boundary(window, crop.with_fields(fields))
 
 
 def _continue_downstream(rivers: np.ndarray, receiver: np.ndarray, flowing: np.ndarray) -> np.ndarray:

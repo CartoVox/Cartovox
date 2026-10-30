@@ -242,15 +242,24 @@ def continent_seed(world_seed: int, number: int) -> int:
 
 def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
            tiles: Sequence[Mapping[str, Any]],
-           path_for: Optional[Callable[[str], str]] = None) -> List[Dict[str, Any]]:
+           path_for: Optional[Callable[[str], str]] = None,
+           water_for: Optional[Callable[[str], str]] = None) -> List[Dict[str, Any]]:
     """One self-contained task per tile: the world cut to its footprint.
-    ``path_for(tile_id)`` is where each tile is written (by default the
-    continent's Standard tiles). A water task (``mode`` "water") also names
-    every tile's ground archive, which it reads round its window."""
+    ``path_for(tile_id)`` is where each tile's ground is written and
+    ``water_for(tile_id)`` its water (by default the continent's Standard
+    tiles; a region's first step passes its own). A water task (``mode``
+    "water") also names every tile's ground archive, which it reads round
+    its window."""
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
     listed = [tile["id"] for tile in cf.tiles]
+    if path_for is None:
+        def path_for(tile_id):
+            return tile_path(world_dir, number, tile_id)
+    if water_for is None:
+        def water_for(tile_id):
+            return water_path(world_dir, number, tile_id)
     out = []
     for tile in tiles:
         window = TileWindow(frame, cf.factor, tile, cf.reach_km)
@@ -268,12 +277,10 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
             "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
             "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
             "season_weights": inputs["season_weights"], "season_samples": inputs["season_samples"],
-            "path": (water_path(world_dir, number, tile["id"]) if mode == "water"
-                     else path_for(tile["id"]) if path_for is not None
-                     else tile_path(world_dir, number, tile["id"])),
+            "path": water_for(tile["id"]) if mode == "water" else path_for(tile["id"]),
             "water": dict(inputs.get("water") or {},
                           world_seed=int(inputs["config"].get("seed") or 0),
-                          archives=[(t["id"], tile_path(world_dir, number, t["id"]))
+                          archives=[(t["id"], path_for(t["id"]))
                                     for t in cf.tiles] if mode == "water" else []),
         })
     return out

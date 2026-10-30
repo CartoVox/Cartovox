@@ -94,10 +94,13 @@ PLATE_SHARE = 0.05
 #: bytes per stored cell on disk and about 470 MB at a tile worker's peak.
 #: Phase C3's climate on the same tiles takes about a fifth more time,
 #: brings the disk to 48 bytes a cell and a worker's peak to about 850 MB
-#: (docs/scientific-evidence/continent-c3-2026-10-29/README.md).
-SECONDS_PER_CELL = 3.0e-5
+#: (docs/scientific-evidence/continent-c3-2026-10-29/README.md). Phase C4's
+#: water, routed on the built tiles, adds about 30% to the time and 25% to
+#: the disk at the same peak
+#: (docs/scientific-evidence/continent-c4-2026-10-29/README.md).
+SECONDS_PER_CELL = 3.9e-5
 SECONDS_TO_READ_WORLD = 7.0
-DISK_BYTES_PER_CELL = 48.0
+DISK_BYTES_PER_CELL = 60.0
 PEAK_BYTES_PER_WORKER = 850 * 1024 ** 2
 ESTIMATE_BASIS = ("Estimated from the Standard tiles built on four worlds on the reference "
                   "Mac: time per solved cell on one worker, shared over the tile workers "

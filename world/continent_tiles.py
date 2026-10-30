@@ -150,6 +150,23 @@ class WorldCrop:
     def shape(self) -> Tuple[int, int]:
         return self.row1 - self.row0, self.ncols
 
+    def with_fields(self, fields: Mapping[str, np.ndarray]) -> "WorldCrop":
+        """The same cells holding ``fields`` instead."""
+        return WorldCrop(self.height, self.width, self.radius_km, self.row0, self.row1,
+                         self.col0, self.ncols, fields)
+
+    def place(self, window: "TileWindow", rows, cols):
+        """Where the centres of the cells at rows and columns ``rows``,
+        ``cols`` (the world's, as ``self.rows`` and ``self.cols`` hold them)
+        lie on ``window``'s fine cells: fractional (row, column), cell k
+        spanning [k, k + 1)."""
+        lat = 90.0 - (np.asarray(rows) + 0.5) * self.dlat
+        lon = -180.0 + (np.asarray(cols) + 0.5) * self.dlon
+        frame = window.frame
+        x, y = frame.forward_km(lat, lon)
+        return ((frame.y_max_km - y) / window.cell_km - window.row0,
+                (x - frame.x_min_km) / window.cell_km - window.col0)
+
     @staticmethod
     def cut(field: np.ndarray, row0: int, row1: int, col0: int, ncols: int) -> np.ndarray:
         field = np.asarray(field)
