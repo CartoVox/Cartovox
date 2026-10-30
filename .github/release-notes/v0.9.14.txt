@@ -460,6 +460,9 @@ This note grows as the work lands.
   wandering rivers and the valleys cut along them: a Full build spends about
   2 seconds less shaping its rivers than the first Delta V13 builds did, and
   its water stage is back to its Delta V12 time.
+- The Library starts with about 240 KB less code to read: the tools for
+  bringing in an existing map now load when you open Create, not when the
+  app starts.
 
 ## Saving, updating and the Library
 
