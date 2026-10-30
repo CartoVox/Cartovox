@@ -4,7 +4,7 @@
  * occupancy rejection, and procedural vector roofs. No external engine or assets.
  */
 import {lockedStreetsFor,avoidsLockedStreets,verifyLockedConnections} from './cartovox-settlement-locked-streets.js';
-import {ASSETS, ART_STYLES, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
+import {ASSETS, ART_STYLES, CASTLE_ASSETS, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
 import {validateWaterSystem,waterGeometry,waterReport,barProperties} from './cartovox-settlement-water.js';
 import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
@@ -1591,6 +1591,9 @@ pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='roa
   const patch=Array.from({length:36},(_,j)=>{const a=j*Math.PI/18,f=1+.09*Math.sin(a*5+phase);return [x+Math.cos(a)*rx*f,y+Math.sin(a)*ry*f];});
   washes.push(polygon(patch,i%3?p.land:p.road,'none',0).replace('fill="','opacity=".08" fill="'));
  }
+ // A castle's artwork is defined only when the scene draws one of its buildings.
+ const castleArt=scene.features.some(f=>CASTLE_ASSETS.has(f.properties?.asset)||CASTLE_ASSETS.has(f.properties?.kind));
+ const sceneAssets=castleArt?ASSETS:ASSETS.filter(a=>!CASTLE_ASSETS.has(a.id));
 
- return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${round(bounds.width*scale)}" height="${round(bounds.height*scale)}" data-px-per-metre="${scale}"><title>${escape(scene.name)}</title>${symbols?artworkDefinitions(p,style,r.assetSet==='refined'?1.5:1):''}<defs><clipPath id="cartovox-ground-clip"><rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"/></clipPath><pattern id="cartovox-aquifer-pattern" patternUnits="userSpaceOnUse" width="12" height="12"><rect width="12" height="12" fill="${mix(p.land,p.water,.18)}" fill-opacity=".28"/><path d="M-3 12 L12 -3 M3 15 L15 3" stroke="${p.water}" stroke-width="1" stroke-opacity=".48"/></pattern>${illustrationDefinitions(p)}${woodlandDefinitions(p,symbols)}${customDefinitions.join('')}</defs><rect data-bg="paper" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${ground}"/><g data-ground-washes="true" clip-path="url(#cartovox-ground-clip)">${washes.join('')}</g><g${r.svg?.clipId?' id="'+escape(r.svg.clipId)+'"':''}>${pieces.join('')}</g></svg>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${round(bounds.width*scale)}" height="${round(bounds.height*scale)}" data-px-per-metre="${scale}"><title>${escape(scene.name)}</title>${symbols?artworkDefinitions(p,style,r.assetSet==='refined'?1.5:1,sceneAssets):''}<defs><clipPath id="cartovox-ground-clip"><rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"/></clipPath><pattern id="cartovox-aquifer-pattern" patternUnits="userSpaceOnUse" width="12" height="12"><rect width="12" height="12" fill="${mix(p.land,p.water,.18)}" fill-opacity=".28"/><path d="M-3 12 L12 -3 M3 15 L15 3" stroke="${p.water}" stroke-width="1" stroke-opacity=".48"/></pattern>${illustrationDefinitions(p)}${woodlandDefinitions(p,symbols)}${customDefinitions.join('')}</defs><rect data-bg="paper" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${ground}"/><g data-ground-washes="true" clip-path="url(#cartovox-ground-clip)">${washes.join('')}</g><g${r.svg?.clipId?' id="'+escape(r.svg.clipId)+'"':''}>${pieces.join('')}</g></svg>`;
 }

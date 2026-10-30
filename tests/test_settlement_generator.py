@@ -363,14 +363,14 @@ recipe.skin={version:1,name:'External artwork'};assert.match((await call('genera
 
 def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
-import {ASSETS} from './web/cartovox-settlement-art.js';
+import {ASSETS,CASTLE_ASSETS} from './web/cartovox-settlement-art.js';
 import {renderScene} from './web/cartovox-settlement.js';
 assert.equal(ASSETS.length,63);assert.equal(new Set(ASSETS.map(a=>a.id)).size,63);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
 for(const match of uses)assert.ok(ids.has(match[1]),match[1]);
-for(const asset of ASSETS)assert.ok(svg.includes('id="cartovox-art-'+asset.id+'-0"'));
+for(const asset of ASSETS)assert.equal(svg.includes('id="cartovox-art-'+asset.id+'-0"'),!CASTLE_ASSETS.has(asset.id),asset.id);
 assert.equal(renderScene(r.semantic),svg);
 assert.ok(svg.includes('data-asset="market"'));assert.ok(svg.includes('data-asset="well"'));
 console.log(JSON.stringify(r.source));

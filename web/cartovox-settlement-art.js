@@ -12,6 +12,9 @@ export const ASSETS=[
  ['woodpile','Stacked firewood','Scenery'],['fence','Post and rail fence','Scenery'],['pen','Livestock pen','Scenery'],['beehives','Row of beehives','Scenery'],['midden','Midden heap','Scenery'],['signpost','Crossroads signpost','Scenery'],['shrine','Wayside shrine','Scenery'],['stocks','Village stocks','Scenery'],['grindstone','Grindstone and anvil','Scenery'],['boat','Beached rowing boat','Scenery'],['jetty','Timber jetty','Scenery'],
  ['grain','Grain field','Fields'],['vegetables','Vegetable beds','Fields'],['orchard','Fruit orchard','Fields'],['vineyard','Vineyard rows','Fields'],['flax','Flax and hemp beds','Fields'],['fallow','Fallow ground','Fields'],['pasture','Grazing pasture','Fields']
 ].map(([id,name,category])=>({id,name,category}));
+/** Artwork only a castle's buildings use. A scene without them leaves these symbols out,
+ * so a plan with no castle draws exactly as it did before castles existed. */
+export const CASTLE_ASSETS=new Set(['keep','timberkeep','barracks','stable','kitchen']);
 /**
  * Which artwork a feature kind can actually use.
  *

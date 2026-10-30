@@ -32,7 +32,11 @@ function audit(out){
  const roads=features.filter(f=>f.properties.kind==='road'&&!f.properties.castle);
  const gateOnRoad=roads.some(r=>[pts(r)[0],pts(r).at(-1)].some(p=>Math.hypot(p[0]-meta.gate[0],p[1]-meta.gate[1])<.6));
  const kinds=[...new Set(castle.map(f=>f.properties.castle_part))].sort();
+ // Every artwork the castle uses is defined in its own SVG.
+ const symbols=new Set([...out.source.svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
+ const unresolved=[...out.source.svg.matchAll(/<use href="#([^"]+)"/g)].filter(m=>!symbols.has(m[1])).length;
  return {meta,clashes,housesInCastle,openEnds,circuits:circuits.length,
+  unresolved,castleArt:symbols.has('cartovox-art-keep-0'),
   keepInside:pts(keep).every(p=>within(p,ring(inner))),keepSide:keep.properties.side_m,gateOnRoad,kinds,
   named:buildings.every(f=>f.properties.name&&f.properties.castle_ward),
   homes:homes.length,townHomes:homes.filter(h=>!h.properties.farm_id).length,ids:features.map(f=>f.id).join(),svg:out.source.svg.length};
@@ -55,6 +59,7 @@ console.log(JSON.stringify(out));
         assert row['kind'] == 'castle', name
         assert row['clashes'] == [] and row['openEnds'] == 0 and row['circuits'] >= 1, name
         assert row['keepInside'] and 15 <= row['keepSide'] <= 30, name
+        assert row['unresolved'] == 0 and row['castleArt'], name
         # Alone, it has no town: the only houses are the farms' out in its fields.
         assert row['gateOnRoad'] and row['named'] and row['townHomes'] == 0, name
         assert all(150 <= m <= 600 for m in row['meta']['circuits_m']), (name, row['meta'])
