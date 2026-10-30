@@ -247,8 +247,10 @@ def check_tiles(tiles: Iterable[Sequence[Optional[str]]], *, where: str = "",
                 tallies: Optional[Dict[str, Tally]] = None) -> Dict[str, Tally]:
     """Every tile's archives (``(ground, water, surface)`` paths) checked."""
     tallies = {} if tallies is None else tallies
-    for paths in tiles:
-        arrays = _load(paths, TILE_NAMES)
+    for ground, water, *rest in tiles:
+        # The water archive first: its heights are the ground with the
+        # rivers' channels cut in, the ground every view draws.
+        arrays = _load((water, ground, *rest), TILE_NAMES)
         if "owned" not in arrays:
             continue
         r0, _r1, c0, _c1, _f = (int(v) for v in arrays["window"])

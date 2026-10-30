@@ -551,10 +551,11 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
     surface = task["surface"]
     clock = time.perf_counter()
     ground = assemble(window, crop, surface["archives"], GROUND_FIELDS)
+    # The heights are the water archive's: the ground with its channels cut.
     ground.update({name: value for name, value in
                    assemble(window, crop, surface["water_archives"],
-                            (*WATER_FIELDS, "land")).items()
-                   if name in WATER_FIELDS})
+                            (*WATER_FIELDS, "elevation", "land")).items()
+                   if name in WATER_FIELDS or name == "elevation"})
     timings["assemble"] = round(time.perf_counter() - clock, 4)
     clock = time.perf_counter()
     result = tile_surface(window, crop, ground, cfg, weights=task["season_weights"],

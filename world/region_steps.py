@@ -31,7 +31,8 @@ above's own cells, so a block's mean is that cell's value exactly.
   tile's own range (a few millimetres to a few centimetres), the land and
   the coast forms. Their rivers and lakes are carried down from the step
   above (:func:`carry_water`): its rivers follow the drainage the fine
-  ground's valleys were cut on, its lakes keep their level. Their climate
+  ground's valleys were cut on, their channels cut into the heights kept,
+  its lakes keep their level. Their climate
   is read from the finest simulated step when asked
   (world/region_generation.py ``level_fields``).
 
@@ -238,8 +239,9 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
             continue
         raw: Dict[str, np.ndarray] = {}
         # A simulated step's water and surface archives hold the same window
-        # and cells as its ground's.
-        for path in (tile["path"], tile.get("water"), tile.get("surface")):
+        # and cells as its ground's. The water archive is read first: its
+        # heights are the ground with the rivers' channels cut in.
+        for path in (tile.get("water"), tile["path"], tile.get("surface")):
             if not path or not os.path.isfile(path):
                 continue
             with np.load(path, allow_pickle=False) as data:
@@ -532,7 +534,10 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
       the river above it (the rule a continent tile keeps the world's rivers
       by), or where it gathers the most water of a river cell above, and on
       down to the sea, a lake or the edge; their discharge is the step
-      above's per km² of catchment.
+      above's per km² of catchment;
+    * their channels cut into the ground (``elevation``,
+      ``continent_hydrology.carve_channels``), each cell above keeping its
+      mean height.
 
     No climate is solved here, so no channel heads of the fine ground's own
     are added: a procedural step's rivers are the step above's, drawn on
@@ -540,7 +545,7 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
-                                      _receivers, accumulate_many, world_lakes)
+                                      _receivers, accumulate_many, carve_channels, world_lakes)
     from .regional_refinement_hydrology import _downstream_order, priority_flood
     shape = window.shape
     cell_km = window.cell_km
@@ -593,7 +598,8 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     seeds = (np.any(drainable, axis=0) | exits) & corridor
     filled, flood_parent, flood_order = priority_flood(routing_z, corridor, seeds)
     routing = _breach(routing_z, corridor, filled, flood_parent, seeds)
-    surface = np.where(lake, level, float(getattr(cfg, "sea_level_m", 0.0)))
+    sea_level = float(getattr(cfg, "sea_level_m", 0.0))
+    surface = np.where(lake, level, sea_level)
     receiver = _receivers(routing, corridor, flood_parent, exits, steps, surface, drainable)
     (drainage,) = accumulate_many([np.where(corridor, local + inflow, 0.0)], receiver,
                                   _downstream_order(routing, flood_order), clamp=[False])
@@ -608,11 +614,18 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
         & (gathered.reshape(shape) >= most[block].reshape(shape))
     rivers = _continue_downstream(corridor & ((drainage >= need) | outflow), receiver, corridor)
     per_km2 = river_flow_per_km2(fields, rivers_above)[row, col]
-    return {"is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
+    discharge = np.where(rivers, per_km2 * drainage, 0.0)
+    # The channels cut into the ground as a simulated step's are, each cell
+    # above keeping its mean (its depth by the mean flow: no peak is kept).
+    water_level = np.where(land, np.where(lake, level, np.nan), sea_level)
+    depth = np.where(rivers, np.clip(0.42 * np.maximum(discharge, 0.01) ** 0.30, 0.18, 45.0), 0.0)
+    carved = carve_channels(z, rivers, receiver, depth, water_level, window, crop, land & ~lake)
+    return {"elevation": carved,
+            "is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
             "lake_depth_m": np.where(lake, level - z, 0.0),
             "flow_direction": np.where(rivers, _direction_codes(receiver, shape), -1),
             "drainage_km2": np.where(rivers, drainage, 0.0),
-            "discharge_mean_m3s": np.where(rivers, per_km2 * drainage, 0.0)}
+            "discharge_mean_m3s": discharge}
 
 
 def river_flow_per_km2(fields: Mapping[str, np.ndarray], rivers: np.ndarray) -> np.ndarray:
@@ -759,10 +772,11 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             value = value.astype(dtype)
             arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
     else:
-        arrays.update(pack_heights(ground["elevation"], owned))
         clock = time.perf_counter()
         carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"])
         timings["water"] = round(time.perf_counter() - clock, 4)
+        # The heights with the carried rivers' channels cut in.
+        arrays.update(pack_heights(carried["elevation"], owned))
         merged = {**ground, **carried}
         for name, dtype in {**PROCEDURAL_FIELDS, **CARRIED_FIELDS}.items():
             if name == "elevation":

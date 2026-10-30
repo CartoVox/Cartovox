@@ -61,7 +61,10 @@ from . import continents as cn
 #: on the continent are laid on the tiles they reach.
 #: continent-tiles-5: a world cell's runoff is kept over its fine land, each
 #: cell within its rain, and the evaporation is what the runoff leaves.
-TERRAIN_ALGORITHM = "continent-tiles-5"
+#: continent-tiles-6: the rivers' channels are cut into the stored heights
+#: (kept with the water), each world cell keeping its mean, and the world's
+#: lakes flood the fine ground below their level joined to them.
+TERRAIN_ALGORITHM = "continent-tiles-6"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

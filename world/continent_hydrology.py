@@ -24,12 +24,16 @@ way a child map does (world/regional_refinement_hydrology.py):
   where the water flows. Where the fine water carries a world cell's whole
   catchment, it carries the world's discharge, season by season.
 * **Lakes.** The world's lakes keep their level: each fills the fine ground
-  below its surface round the world's cells it covers. Hollows of the fine
+  below its surface joined to the world's cells it covers. Hollows of the fine
   ground fill, spill and merge by their own water balance: inflow against
   Penman's open-water evaporation (world/lake_forcing.py) less the rain on
   them. A humid hollow that overflows has its sill cut by its outflow
   (world/basin_outlets.py, ``lowering_m``) down to a shallow remnant; a dry
   one stays closed, fresh or saline, and ends its rivers.
+* **Channels cut into the ground.** The rivers' channels are cut into the
+  stored heights, deeper for more water and running downhill from source to
+  mouth, and what is cut is spread over the same world cell's dry ground,
+  so its mean is the world's (:func:`carve_channels`).
 * **What follows.** Stream order by the world's own law of areas, basins and
   closed basins, river regimes, floodplain width and the ground a flood
   reaches, deltas at the fine mouths, the water that makes wetlands, and the
@@ -72,8 +76,11 @@ GROUND_FIELDS = ("elevation", "land", "terrain_slope_m_m", "aridity", "temp_annu
                  *(f"season_{s}_precip_mm" for s in SEASONS))
 
 #: The water fields a tile keeps, with their archive types (the world
-#: archive's where it keeps the same field).
+#: archive's where it keeps the same field). Its ``elevation`` is the
+#: ground with the rivers' channels cut in (:func:`carve_channels`): every
+#: reader takes a tile's height from here, not from its ground archive.
 TILE_FIELDS = {
+    "elevation": np.float32,
     "flow_direction": np.int8, "drainage_km2": np.float32,
     "discharge_mean_m3s": np.float32,
     **{f"discharge_{s}_m3s": np.float32 for s in SEASONS},
@@ -102,10 +109,12 @@ MIN_LAKE_CELLS = 4
 MIN_LAKE_DEPTH_M = 1.0
 #: Hollows shallower than this are the ground's texture: water crosses them.
 HOLLOW_DEPTH_M = 0.5
-#: Depth below a world lake's level over which the fine ground decides its
-#: shore: a fine cell this far below the level floods half a world cell
-#: further out than the world's own shore.
-LAKE_SHORE_CUE_M = 50.0
+#: A river's channel is cut no lower than this above the water it runs
+#: into or beside (the sea, a lake at its level).
+RIVER_FLOOR_M = 0.1
+#: The most the ground beside a carved channel may rise to keep its parent
+#: cell's mean, m: room only, never reached (a bound keep_means spreads by).
+CARVE_RISE_ROOM_M = 10000.0
 
 #: The water table is a subdued copy of the ground (Haitjema and
 #: Mitchell-Bruker 2005, *Ground Water* 43: 781-786): it follows this share
@@ -390,14 +399,17 @@ def world_gains(crop: WorldCrop, names: Sequence[str]) -> Dict[str, np.ndarray]:
 def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray):
     """The world's lakes on the fine ground, each at its own level.
 
-    A lake covers as many fine cells as its world cells hold, the ones its
-    shore rule ranks first: where the world's lake and land cells meet, half
-    way between their centres, moved by the fine ground (lower ground floods
-    first, :data:`LAKE_SHORE_CUE_M`), so the shore follows the fine valleys
-    and spurs as a child map's does, and the lake keeps the world's area.
-    No cell above the lake's level is water, and every lake cell is joined
-    to the cells under the world's lake. Returns the mask, each cell's level
-    and lake id."""
+    A lake keeps the world's level and its area follows the fine ground:
+    every fine cell below the level that is joined, through ground below
+    the level, to the fine cells under the world's lake is water, so no dry
+    shore stands below the water beside it. A hollow below the level that
+    is not joined to the lake stays dry ground: a basin of its own, which
+    drains elsewhere or holds its own lake by the water's rules
+    (:func:`hollow_lakes`). A lake takes no ground below its outlet, the
+    world cells whose water joins its outflow (:func:`_lake_basins`): that
+    valley falls below its level too, and is its river's, not the lake's.
+    Where two lakes reach the same ground, the higher holds it (one lake,
+    one level). Returns the mask, each cell's level and lake id."""
     import cv2
     fields = crop.fields
     level = np.asarray(fields.get("_lake_level_m"), dtype=float) if "_lake_level_m" in fields \
@@ -408,42 +420,69 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     wet = np.isfinite(level)
     ids = np.where(wet, np.asarray(fields["lake_id"], dtype=np.int64), -1)
     row, col = crop.cell_of(window.lat, window.lon)
-    # Each fine cell's lake: the world lake over it, else its neighbour's with
-    # the highest level (one lake, one level).
-    filled = np.where(wet, level, -np.inf)
-    pick = crop.neighbourhood(filled, np.argmax)
-    stack_level = crop.neighbourhood(filled, lambda values, axis: values)
-    stack_id = crop.neighbourhood(ids, lambda values, axis: values)
-    near_level = np.take_along_axis(stack_level, pick[None], axis=0)[0][row, col]
-    near_id = np.take_along_axis(stack_id, pick[None], axis=0)[0][row, col]
     here_id = ids[row, col]
-    lake_id = np.where(here_id >= 0, here_id, near_id)
-    lake_level = np.where(here_id >= 0, level[row, col], near_level)
-    reached = window.reached
-    share = crop.bilinear(wet.astype(float), *crop.local(window.lat, window.lon))
-    cue = np.clip((np.where(np.isfinite(lake_level), lake_level, z) - z) / LAKE_SHORE_CUE_M,
-                  -1.0, 1.0)
-    score = share + 0.5 * cue
-    candidate = land & reached & (lake_id >= 0) & np.isfinite(lake_level) & (z < lake_level)
-    # As many cells as the world's lake cells hold, best ranked first.
-    cells = np.flatnonzero(candidate.ravel())
-    target = np.bincount(np.where(reached & (here_id >= 0), here_id, -1).ravel() + 1)
-    keep = np.zeros(z.size, dtype=bool)
-    if cells.size:
-        owner = lake_id.ravel()[cells]
-        cells = cells[np.lexsort((-score.ravel()[cells], owner))]
-        owner = lake_id.ravel()[cells]
-        rank = np.arange(cells.size) - np.searchsorted(owner, owner, side="left")
-        want = np.where(owner + 1 < target.size, target[np.minimum(owner + 1, target.size - 1)], 0)
-        keep[cells[rank < want]] = True
-    candidate = keep.reshape(z.shape)
-    under = candidate & (here_id >= 0)
-    count, labels = cv2.connectedComponents(candidate.astype(np.uint8), connectivity=8)
-    touched = np.zeros(count, dtype=bool)
-    touched[labels[under]] = True
-    touched[0] = False
-    lake = touched[labels] & candidate
-    return lake, np.where(lake, lake_level, np.nan), np.where(lake, lake_id, -1)
+    here_level = np.where(here_id >= 0, level[row, col], -np.inf)
+    basin = _lake_basins(crop, ids)
+    basin = None if basin is None else basin[row, col]
+    open_ground = land & window.reached
+    seeds = open_ground & (here_id >= 0) & (z < here_level)
+    lake = np.zeros(z.shape, dtype=bool)
+    lake_level = np.full(z.shape, np.nan)
+    lake_id = np.full(z.shape, -1, dtype=np.int64)
+    if not seeds.any():
+        return lake, lake_level, lake_id
+    found = np.unique(here_id[seeds])
+    surfaces = np.array([float(np.max(here_level[seeds & (here_id == k)])) for k in found])
+    # Highest first: a lower lake does not take ground a higher one holds.
+    for k in np.argsort(-surfaces, kind="stable").tolist():
+        surface = float(surfaces[k])
+        below = open_ground & ~lake & (z < surface)
+        if basin is not None:
+            below &= basin != -2 - found[k]
+        count, labels = cv2.connectedComponents(below.astype(np.uint8), connectivity=8)
+        touched = np.zeros(count, dtype=bool)
+        touched[labels[seeds & (here_id == found[k]) & below]] = True
+        touched[0] = False
+        mine = touched[labels]
+        lake |= mine
+        lake_level = np.where(mine, surface, lake_level)
+        lake_id = np.where(mine, int(found[k]), lake_id)
+    return lake, lake_level, lake_id
+
+
+def _lake_basins(crop: WorldCrop, ids: np.ndarray) -> Optional[np.ndarray]:
+    """Where each crop cell's water goes first along the world's channels:
+    into lake ``k`` (``k``; ``ids`` is crop-shaped, -1 off the lakes), into
+    lake ``k``'s outflow below it (``-2 - k``: the valley its outlet's river
+    runs down, and the slopes draining into it), or neither (-1: the sea, a
+    sink, another basin, or out of the crop). None where the crop carries
+    no channels."""
+    channel = crop.fields.get("channel_receiver")
+    if channel is None:
+        return None
+    down = _crop_index(crop, np.asarray(channel, dtype=np.int64)).ravel()
+    flat_ids = np.asarray(ids, dtype=np.int64).ravel()
+    label = np.where(flat_ids >= 0, flat_ids, -1)
+    # Each lake's outflow, cell by cell to the next lake or the end of the
+    # channel: from its outlet (``lake_outlet``, beside it) and from any of
+    # its cells whose channel leads on.
+    starts = [(int(flat_ids[c]), int(down[c]))
+              for c in np.flatnonzero((flat_ids >= 0) & (down >= 0)).tolist()]
+    outlets = crop.fields.get("lake_outlet")
+    if outlets is not None:
+        near = crop.neighbourhood(np.asarray(ids, dtype=np.int64), np.max).ravel()
+        flat_outlets = np.asarray(outlets, dtype=bool).ravel() & (flat_ids < 0)
+        starts += [(int(near[c]), int(c)) for c in np.flatnonzero(flat_outlets & (near >= 0))]
+    for k, cell in starts:
+        while cell >= 0 and label[cell] == -1:
+            label[cell] = -2 - k
+            cell = int(down[cell])
+    here = np.arange(flat_ids.size)
+    # Every other cell takes the label its path meets first (pointer doubling).
+    end = np.where(label != -1, here, np.where(down >= 0, down, here))
+    for _ in range(int(math.ceil(math.log2(max(end.size, 2)))) + 1):
+        end = end[end]
+    return label[end].reshape(np.shape(ids))
 
 
 def open_water_mm(cfg, window: TileWindow, crop: WorldCrop, ground, cells: np.ndarray,
@@ -855,7 +894,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     # The world's courses hold its rivers: the corridors the terrain cut, on
     # the same bends, deepened on the routing surface by the relief round
     # them, so no fine valley a world cell away takes a world river's water.
-    # The ground is not cut again; its means are the world's.
+    # Only the rivers' own channels are cut into the ground, once they are
+    # known (:func:`carve_channels`).
     hold = _course_hold(window, crop, z, corridor_seed)
     routing_z = np.where(flowing, routing_z - hold, routing_z)
     # A region's finer step keeps the step above's divides as well as its
@@ -950,7 +990,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
         # A divide raised for the routing fills no hollow: the hollows are
         # those of the ground with its courses held, as on a continent.
         filled = np.minimum(filled, priority_flood(natural_z, flowing, seeds)[0])
-    hollow, _levels, records = hollow_lakes(
+    hollow, hollow_level, records = hollow_lakes(
         z, flowing, filled, receiver, flows["discharge_mean_m3s"], drainage, cfg, window, crop,
         ground, weights=weights, samples=samples, seconds_year=seconds_year)
     # What each lake loses leaves the water passing its outflow and every
@@ -1018,6 +1058,16 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     world_regime = np.asarray(fields.get("channel_regime_id", np.zeros(world_land.shape)),
                               dtype=np.int64)[row, col]
     regime = np.where(rivers, np.where(active, regime, np.maximum(world_regime, 1)), 0)
+    bankfull = np.maximum(np.maximum(peak, mean), 0.01)
+    bank_depth = np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0)
+    # The channels are cut into the ground, each world cell's mean kept
+    # (the step above's cell's on a region's finer step): the ground every
+    # view draws is the ground the water was routed on, and from here on
+    # everything reads it.
+    water_level = np.where(lake_w, lake_level, np.where(hollow, hollow_level, np.nan))
+    water_level = np.where(land, water_level, sea_level)
+    z = carve_channels(z, rivers, receiver, np.where(rivers, bank_depth, 0.0), water_level,
+                       window, crop, land & ~lake)
     flat_z = z.ravel()
     down = np.maximum(receiver.ravel(), 0)
     dr, dc = np.divmod(down, shape[1])
@@ -1025,13 +1075,11 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     step_km = np.hypot((dr - rows_i) * cell_km, (dc - cols_i) * cell_km).reshape(shape)
     channel_slope = np.clip((z - flat_z[down].reshape(shape)) / np.maximum(step_km * 1000.0, 1.0),
                             0.0, None)
-    bankfull = np.maximum(np.maximum(peak, mean), 0.01)
     width_m = np.clip(4.8 * bankfull ** 0.5, 1.2, 2600.0)
     confinement = np.clip(0.18 + 18.0 * channel_slope, 0.0, 1.0)
     floodplain = np.where(rivers, np.clip(width_m / 1000.0 * (8.0 + 34.0 * (1.0 - confinement))
                                           * float(getattr(cfg, "floodplain_development", 1.0)),
                                           0.0, 95.0), 0.0)
-    bank_depth = np.clip(0.42 * bankfull ** 0.30, 0.18, 45.0)
     exposure = _flood_reach(z, rivers, receiver, order, step_km, floodplain, bank_depth, flowing)
     lap("rivers_detail")
 
@@ -1101,6 +1149,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
         "aquifer_id": np.where(land, aquifer_id, -1),
         "aquifer_thickness_m": np.where(land & (aquifer_id >= 0), thickness, 0.0),
         "depth_to_water_m": depth_to_water,
+        "elevation": z,
         "lake_records": [{k: v for k, v in r.items() if k != "cells"} for r in records],
     }
     return out
@@ -1341,6 +1390,110 @@ def _continue_downstream(rivers: np.ndarray, receiver: np.ndarray, flowing: np.n
             out[cursor] = True
             cursor = int(target[cursor])
     return out.reshape(rivers.shape)
+
+
+def _sources_first(rivers: np.ndarray, receiver: np.ndarray) -> List[int]:
+    """The river cells, each after every river cell above it."""
+    flat = rivers.ravel()
+    target = receiver.ravel()
+    cells = np.flatnonzero(flat)
+    down = target[cells]
+    joins = down[(down >= 0)]
+    joins = joins[flat[joins]]
+    above = np.bincount(joins, minlength=flat.size).tolist()
+    target_list = target.tolist()
+    ready = [int(c) for c in cells.tolist() if above[c] == 0]
+    out: List[int] = []
+    while ready:
+        cell = ready.pop()
+        out.append(cell)
+        nxt = target_list[cell]
+        if nxt >= 0 and flat[nxt]:
+            above[nxt] -= 1
+            if above[nxt] == 0:
+                ready.append(nxt)
+    return out
+
+
+def carve_channels(z: np.ndarray, rivers: np.ndarray, receiver: np.ndarray, depth: np.ndarray,
+                   water_level: np.ndarray, window: TileWindow, crop: WorldCrop,
+                   spread: np.ndarray) -> np.ndarray:
+    """The ground with its rivers' channels cut in, so every river runs
+    downhill on the ground every view draws.
+
+    Each river cell is lowered by its channel's depth (``depth``, m, by its
+    discharge), then its bed runs no higher than the bed above it, source
+    to mouth: where the water was routed through a sill (a breach, a held
+    course) the channel is cut through it at the level of the reach above.
+    No bed is cut below the water beside it (``water_level``: the sea's or
+    a lake's surface on water cells, NaN on land), nor below the water its
+    river runs into further down, so no carved channel stands below a lake
+    or the sea. A bed is only ever lowered.
+
+    What is cut is put back on the same parent cell (``crop``'s cell: the
+    world's, or the step above's on a region's finer step): a slight rise
+    over its ``spread`` cells (its dry ground off the rivers), smooth across
+    the parent cells' edges, so each parent cell's mean height is what it
+    was. A parent cell with no such ground takes it back on its rivers."""
+    shape = z.shape
+    flat_z = np.asarray(z, dtype=float).ravel()
+    river = rivers.ravel()
+    if not river.any():
+        return np.asarray(z, dtype=float).copy()
+    target = receiver.ravel()
+    height, width = shape
+    level = np.where(np.isfinite(water_level), water_level, -np.inf)
+    padded = np.full((height + 2, width + 2), -np.inf)
+    padded[1:-1, 1:-1] = level
+    beside = np.full(shape, -np.inf)
+    for dy, dx in OFFSETS:
+        np.maximum(beside, padded[1 + dy:1 + dy + height, 1 + dx:1 + dx + width], out=beside)
+    floor = np.where(river, beside.ravel() + RIVER_FLOOR_M, -np.inf)
+    order = _sources_first(rivers, receiver)
+    # The water a river runs into floors it all the way up.
+    floor_list = floor.tolist()
+    for cell in reversed(order):
+        nxt = int(target[cell])
+        if nxt >= 0 and river[nxt] and floor_list[nxt] > floor_list[cell]:
+            floor_list[cell] = floor_list[nxt]
+    floor = np.asarray(floor_list)
+    bed = np.where(river, np.minimum(flat_z, np.maximum(flat_z - np.asarray(depth, dtype=float)
+                                                        .ravel(), floor)), flat_z)
+    bed_list = bed.tolist()
+    for cell in order:
+        nxt = int(target[cell])
+        if nxt >= 0 and river[nxt]:
+            cap = max(bed_list[cell], floor_list[nxt])
+            if bed_list[nxt] > cap:
+                bed_list[nxt] = cap
+    bed = np.asarray(bed_list)
+    # Each parent cell's mean over the window, put back on its dry ground off
+    # the rivers: spread smoothly across the parent cells' edges (a rise
+    # stepping at every edge would draw the parent grid in the relief), then
+    # exact per parent cell, and never lowering that ground (a shore would
+    # fall below the lake beside it).
+    from .continent_climate import keep_means
+    row, col = crop.cell_of(window.lat, window.lon)
+    blocks = crop.shape[0] * crop.shape[1]
+    reached = window.reached.ravel()
+    block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
+    takers = spread.ravel() & ~river & reached
+    total = np.bincount(block, weights=flat_z, minlength=blocks + 1)
+    fixed = np.bincount(block, weights=np.where(takers, 0.0, bed), minlength=blocks + 1)
+    count = np.bincount(block, weights=takers.astype(float), minlength=blocks + 1)
+    goal = np.where(count > 0, (total - fixed) / np.maximum(count, 1.0), np.nan)[:blocks]
+    out = keep_means(bed.reshape(shape), window, crop, goal.reshape(crop.shape),
+                     where=takers.reshape(shape), low=bed.reshape(shape),
+                     high=bed.reshape(shape) + CARVE_RISE_ROOM_M).ravel()
+    # A parent cell with no such ground takes back what was cut on its rivers.
+    cut = np.where(river, flat_z - bed, 0.0)
+    volume = np.bincount(block, weights=cut, minlength=blocks + 1)
+    rivers_in = np.bincount(block, weights=(river & reached).astype(float), minlength=blocks + 1)
+    bare = (count == 0) & (rivers_in > 0)
+    bare[blocks] = False
+    back = river & reached & bare[block]
+    out = np.where(back, bed + volume[block] / np.maximum(rivers_in[block], 1.0), out)
+    return out.reshape(shape)
 
 
 def _direction_codes(receiver: np.ndarray, shape) -> np.ndarray:

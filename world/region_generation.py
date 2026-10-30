@@ -63,7 +63,10 @@ from .continent_hydrology import WATER_ALGORITHM
 #: above's coastal band.
 #: region-tiles-5: the continent-tiles-5 runoff, and a procedural step's
 #: rivers carry the nearest river above's flow per km² of catchment.
-TILE_ALGORITHM = "region-tiles-5"
+#: region-tiles-6: every step's rivers are cut into its heights, each cell
+#: above keeping its mean, and the lakes of the step above flood the fine
+#: ground below their level joined to them.
+TILE_ALGORITHM = "region-tiles-6"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
@@ -122,7 +125,8 @@ def step_detail(sf: rm.StepFrame) -> Dict[str, Any]:
     from .continent_climate import TILE_FIELDS as CLIMATE
     from .continent_hydrology import TILE_FIELDS as WATER
     climate = sorted(CLIMATE)
-    water = sorted(WATER)
+    # The water archive's heights are the terrain's, with the channels cut.
+    water = sorted(name for name in WATER if name not in TERRAIN)
     geology = sorted(name for name in cg.TILE_FIELDS if name not in TERRAIN)
     base = {"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 9),
             "procedural": list(TERRAIN)}
