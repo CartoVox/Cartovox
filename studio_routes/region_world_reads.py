@@ -29,6 +29,7 @@ import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
+from studio_routes.continent_reads import _choices, sheet_fractions
 from world.ui_text import language as interface_language
 
 
@@ -127,25 +128,32 @@ def get_region_tile(_world_id: str, world_dir: str, query: Query) -> RouteRespon
         return BinaryResponse(body, "application/json", cache_control=cache)
     season = query_value(query, "season") or None
     view = query_value(query, "view", "relief") or "relief"
+    variant = query_value(query, "variant") or None
+    choices = _choices(query)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import RegionSubject
-        body = render(RegionSubject(world_dir, rid, level), view,
-                      query_value(query, "projection", "") or "",
-                      long_px=_integer_query(query, "px", "1600"), season=season)
+        subject = RegionSubject(world_dir, rid, level)
+        subject.choose(variant, choices)
+        body = render(subject, view, query_value(query, "projection", "") or "",
+                      long_px=_integer_query(query, "px", "1600"), season=season,
+                      labels=query_value(query, "labels", "1") not in ("0", "false"),
+                      code=interface_language(query_value(query, "lang")))
         return BinaryResponse(body, "image/png", cache_control=cache)
     body = render_tile(world_dir, rid, level, view, z, x, y, season=season, rev=rev,
-                       variant=query_value(query, "variant") or None)
+                       variant=variant, choices=choices)
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 
 @_guarded
 def get_region_cell(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
-    """The fine cell at fractions of the region's frame."""
+    """The fine cell at fractions of the region's frame, or under a point
+    of one of its projection sheets."""
+    from world.large_maps import RegionSubject
     from world.region_views import read_cell
     rid, level = _region(query)
-    return JsonResponse(read_cell(world_dir, rid, level, _finite_query(query, "fx", "0.5"),
-                                  _finite_query(query, "fy", "0.5")))
+    fx, fy = sheet_fractions(lambda: RegionSubject(world_dir, rid, level), query)
+    return JsonResponse(read_cell(world_dir, rid, level, fx, fy))
 
 
 @_guarded

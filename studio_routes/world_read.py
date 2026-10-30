@@ -26,6 +26,7 @@ from studio_routes.region_world_reads import (
     get_region_world_sheet_info,
 )
 from studio_routes.continent_reads import (
+    get_continent_atlas, get_continent_atlas_plate,
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
 )
 from studio_routes.map_symbols import get_map_symbols
@@ -267,6 +268,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
     _world_route("/api/worlds/{world_id}/continent-overlays", "continent-overlays",
                  get_continent_overlays),
+    _world_route("/api/worlds/{world_id}/continent-atlas", "continent-atlas", get_continent_atlas),
+    _world_route("/api/worlds/{world_id}/continent-atlas/plate", "continent-atlas/plate",
+                 get_continent_atlas_plate),
     _world_route("/api/worlds/{world_id}/continents/{path}/labels",
                  r"continents/(?P<path>[^/]+)/labels", get_continent_labels),
     _world_route("/api/worlds/{world_id}/continents/{path}/features",

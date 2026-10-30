@@ -283,20 +283,22 @@ def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = 
 
 def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
-                variant: Optional[str] = None) -> bytes:
+                variant: Optional[str] = None, choices=None) -> bytes:
     """One tile of a view as PNG bytes: the continent views' own rules, or
     for every other catalogue view and style the World map's painters
-    (world/continent_catalog.py)."""
+    (world/continent_catalog.py), with the World map key's ``choices``."""
     from PIL import Image
     from .presentation import load_presentation
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
     if view not in cv.VIEWS:
         return _catalogue_tile(world_dir, rid, level, plan, view, z, x, y, season=season,
-                               rev=rev, variant=variant)
+                               rev=rev, variant=variant, choices=choices)
     style = load_presentation(world_dir).get("map_style") or "natural"
     satellite = view == "relief" and style == "satellite"
-    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, z, x, y)
+    include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
+    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, include,
+           z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -335,6 +337,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         rgb = cv.satellite_colour(sampled, land)
     else:
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+        if include is not None:
+            rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
+                                  sampled["_shade"], include)
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     alpha = np.where(outside, 0, 255).astype(np.uint8)
@@ -345,11 +350,14 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
 
 
 def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: int, x: int,
-                    y: int, *, season: Optional[str], rev: str, variant: Optional[str]) -> bytes:
+                    y: int, *, season: Optional[str], rev: str, variant: Optional[str],
+                    choices=None) -> bytes:
     from . import continent_catalog as cc
     if season is not None and season not in cv.SEASONS:
         raise ValueError("a season is one of " + ", ".join(cv.SEASONS))
-    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, z, x, y)
+    choices = choices or cc.DEFAULT_CHOICES
+    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, choices,
+           z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -359,7 +367,7 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
     rows, cols = cv._pixel_cells(window)
     target = catalogue_target(world_dir, rid, level, rev)
     rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
-                         season=season)
+                         season=season, choices=choices)
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     return _remember(key, cv._png(rgb, outside))

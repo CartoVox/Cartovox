@@ -374,6 +374,8 @@
     "GET /api/worlds/{world_id}/coast-lab/image": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/coast-lab/section": {"service": "world.coast_lab", "side_effect": "read-only-computation"},
     "GET /api/worlds/{world_id}/codex/zip": {"service": "world.codex", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/continent-atlas": {"service": "world.continent_views", "side_effect": "local-cache-write"},
+    "GET /api/worlds/{world_id}/continent-atlas/plate": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-cell": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-map": {"service": "world.continent_views", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/continent-overlays": {"service": "world.continent_views", "side_effect": "local-cache-write"},

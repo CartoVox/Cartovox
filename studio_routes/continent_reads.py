@@ -3,8 +3,13 @@
 * ``GET …/continent-map?number=N``: the frame, tile pyramid and views.
 * ``GET …/continent-tile?number=N&view=V&level=L&x=X&y=Y[&season=S]``: one
   512-pixel tile as PNG; ``kind=geography`` gives the tile's coast as SVG
-  path data instead.
-* ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading.
+  path data instead, ``kind=projection`` a whole sheet in another
+  projection. The World map key's choices ride along: ``variant``,
+  ``include``, ``p_<parameter>`` and ``o_<switch>``.
+* ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading
+  (``projection=P&sx=&sy=``: the cell under a point of a sheet).
+* ``GET …/continent-atlas?number=N`` and ``…/continent-atlas/plate``: the
+  continent's atlas plates and one plate's picture.
 * ``GET …/continent-overlays?number=N``: the world's rivers near the
   continent, in latitude and longitude, and the continent's own realm,
   state and county borders, roads, railways and sea lanes (``settled``).
@@ -20,6 +25,7 @@ import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
+from world.ui_text import language as interface_language
 
 
 def _number(query: Query) -> int:
@@ -27,6 +33,13 @@ def _number(query: Query) -> int:
     if not (raw.isdigit() and len(raw) <= 6):
         raise LookupError("A continent is named by its number")
     return int(raw)
+
+
+def _choices(query: Query):
+    """The World map key's choices a tile request carries
+    (world/continent_catalog.py ``choices_from_query``)."""
+    from world.continent_catalog import choices_from_query
+    return choices_from_query(lambda name: query_value(query, name), list(query))
 
 
 def _guarded(read):
@@ -74,24 +87,48 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
         return BinaryResponse(body, "application/json", cache_control=cache)
     season = query_value(query, "season") or None
     view = query_value(query, "view", "relief") or "relief"
+    variant = query_value(query, "variant") or None
+    choices = _choices(query)
     if kind == "projection":
         from world.continent_projections import render
         from world.large_maps import ContinentSubject
-        body = render(ContinentSubject(world_dir, number), view,
-                      query_value(query, "projection", "") or "",
-                      long_px=_integer_query(query, "px", "1600"), season=season)
+        subject = ContinentSubject(world_dir, number)
+        subject.choose(variant, choices)
+        body = render(subject, view, query_value(query, "projection", "") or "",
+                      long_px=_integer_query(query, "px", "1600"), season=season,
+                      labels=query_value(query, "labels", "1") not in ("0", "false"),
+                      code=interface_language(query_value(query, "lang")))
         return BinaryResponse(body, "image/png", cache_control=cache)
     body = render_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
-                       variant=query_value(query, "variant") or None)
+                       variant=variant, choices=choices)
     return BinaryResponse(body, "image/png", cache_control=cache)
+
+
+def sheet_fractions(subject_of, query: Query):
+    """The map-frame fractions a reading is taken at: ``fx``/``fy``, or on a
+    projection sheet (``projection``, ``sx``/``sy`` across and down it) the
+    point of the map's own frame shown there
+    (world/continent_projections.py ``sheet_point``)."""
+    projection = query_value(query, "projection")
+    if not projection or projection == "laea":
+        return _finite_query(query, "fx", "0.5"), _finite_query(query, "fy", "0.5")
+    from world.continent_projections import sheet_point
+    point = sheet_point(subject_of(), projection, _finite_query(query, "sx", "0.5"),
+                        _finite_query(query, "sy", "0.5"))
+    if point is None:
+        raise LookupError("That point is beyond this map; readings are taken on the map itself")
+    return point
 
 
 @_guarded
 def get_continent_cell(world_dir: str, query: Query) -> RouteResponse:
-    """The fine cell at fractions of the continent's frame."""
+    """The fine cell at fractions of the continent's frame, or under a
+    point of one of its projection sheets."""
     from world.continent_views import read_cell
-    return JsonResponse(read_cell(world_dir, _number(query), _finite_query(query, "fx", "0.5"),
-                                  _finite_query(query, "fy", "0.5")))
+    from world.large_maps import ContinentSubject
+    number = _number(query)
+    fx, fy = sheet_fractions(lambda: ContinentSubject(world_dir, number), query)
+    return JsonResponse(read_cell(world_dir, number, fx, fy))
 
 
 @_guarded
@@ -99,3 +136,27 @@ def get_continent_overlays(world_dir: str, query: Query) -> RouteResponse:
     """The world's rivers near the continent, and its own borders and routes."""
     from world.continent_views import overlays
     return JsonResponse(overlays(world_dir, _number(query)))
+
+
+@_guarded
+def get_continent_atlas(world_dir: str, query: Query) -> RouteResponse:
+    """A continent's atlas plates in order (the whole continent, then its
+    realms; world/continent_atlas.py), each with its revision; the reader's
+    interface language (``lang``) letters their own words."""
+    from world.continent_atlas import plates
+    return JsonResponse(plates(world_dir, _number(query),
+                               interface_language(query_value(query, "lang"))))
+
+
+@_guarded
+def get_continent_atlas_plate(world_dir: str, query: Query) -> RouteResponse:
+    """One plate of a continent's atlas as PNG (``thumb=1``: its
+    thumbnail), drawn first when it is not kept."""
+    from world.continent_atlas import plate_png
+    path = plate_png(world_dir, _number(query), str(query_value(query, "id", "") or ""),
+                     thumb=query_value(query, "thumb") in ("1", "true"),
+                     code=interface_language(query_value(query, "lang")))
+    with open(path, "rb") as handle:
+        body = handle.read()
+    cache = "private, max-age=31536000, immutable" if query_value(query, "rev") else "private, no-cache"
+    return BinaryResponse(body, "image/png", cache_control=cache)

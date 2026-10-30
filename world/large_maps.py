@@ -184,11 +184,19 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
         raise LargeMapError("Lettering is 1, 1.5, 2 or 3 times its size on screen")
     season = body.get("season") or None
     title = str(body.get("title") or "").strip()[:MAX_TITLE]
-    return {"subject": clean_subject, "long_px": long_px, "format": fmt,
-            "view": str(body.get("view") or "relief"),
-            "season": str(season) if season else None,
-            "layers": [name for name in LAYERS if name in {str(v) for v in layers}],
-            "text_scale": scale, "title": title}
+    out = {"subject": clean_subject, "long_px": long_px, "format": fmt,
+           "view": str(body.get("view") or "relief"),
+           "season": str(season) if season else None,
+           "layers": [name for name in LAYERS if name in {str(v) for v in layers}],
+           "text_scale": scale, "title": title}
+    # The World map key's choices for the view, as on screen
+    # (world/continent_catalog.py ``Choices``).
+    if body.get("variant"):
+        out["variant"] = str(body["variant"])[:80]
+    if isinstance(body.get("choices"), Mapping):
+        from .continent_catalog import clean_choices
+        out["choices"] = clean_choices(body["choices"])
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +210,15 @@ class Subject:
     frame: Any = None
     name = ""
     map_style = "natural"
+    #: The World map key's choices for the view drawn: its property
+    #: (``variant``) and its classes, parameters and switches
+    #: (world/continent_catalog.py ``Choices``); None for its defaults.
+    variant: Optional[str] = None
+    choices: Any = None
+
+    def choose(self, variant: Optional[str], choices) -> None:
+        self.variant = variant or None
+        self.choices = choices
 
     def views(self) -> List[Dict[str, Any]]:
         raise NotImplementedError
@@ -452,7 +469,8 @@ class RegionSubject(Subject):
             if all(name in self.available for name in spec["fields"]):
                 out.append({"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal"))})
         # Every other catalogue view and style (world/continent_catalog.py).
-        out += [{"id": row["id"], "title": row["title"], "seasonal": row["seasonal"]}
+        out += [{"id": row["id"], "title": row["title"], "seasonal": row["seasonal"],
+                 "detail": row["detail"]}
                 for row in catalogue_views(self.world_dir, region=True)]
         return out
 
@@ -660,21 +678,30 @@ def _window(rows: np.ndarray, cols: np.ndarray, frame) -> Tuple[int, int, int, i
 
 def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, int],
                rows: np.ndarray, cols: np.ndarray, layout: Layout, view: str,
-               season: Optional[str], style: str) -> np.ndarray:
+               season: Optional[str], style: str, *, world_dir: Optional[str] = None,
+               include=None) -> np.ndarray:
     """One block of pixels (``rows`` by ``cols`` cell positions) of a view,
-    RGB uint8, from fields read over ``window``."""
+    RGB uint8, from fields read over ``window``; ``include`` the World map
+    key's classes shown (continent_views.hide_classes)."""
     r0, _r1, c0, _c1 = window
     lr, lc = rows - r0, cols - c0
     sampled = {}
     for name, value in fields.items():
         if name in cv._CLASS_FIELDS or name == "lake":
             sampled[name] = cv.sample_classes(value, lr, lc, layout.scale)
+        elif value.ndim == 3:
+            # A colour field (natural colour), channel by channel.
+            sampled[name] = np.stack([cv.sample(value[..., k], lr, lc)
+                                      for k in range(value.shape[2])], axis=-1)
         else:
             sampled[name] = cv.sample(value, lr, lc)
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
     rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+    if include is not None and world_dir:
+        rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
+                              sampled["_shade"], include)
     if "lake" in sampled:
         lake = np.asarray(sampled["lake"]).astype(bool) & land
         if lake.any():
@@ -684,16 +711,20 @@ def paint_tile(fields: Mapping[str, np.ndarray], window: Tuple[int, int, int, in
 
 
 def _catalogue_pixels(target, view: str, season: Optional[str], rows: np.ndarray,
-                      cols: np.ndarray, scale: float) -> np.ndarray:
+                      cols: np.ndarray, scale: float, subject: Optional[Subject] = None
+                      ) -> np.ndarray:
     from .continent_catalog import paint_block
+    chosen = {"variant": getattr(subject, "variant", None),
+              "choices": getattr(subject, "choices", None)}
     if len(rows) < 2 or len(cols) < 2:
         # The painters need a step between pixels: a one-pixel edge strip
         # is drawn as two and cut.
         rows2 = rows if len(rows) > 1 else np.array([rows[0], rows[0] + 1.0 / scale])
         cols2 = cols if len(cols) > 1 else np.array([cols[0], cols[0] + 1.0 / scale])
-        rgb = paint_block(target, view, rows2, cols2, scale, season=season)[:len(rows), :len(cols)]
+        rgb = paint_block(target, view, rows2, cols2, scale, season=season,
+                          **chosen)[:len(rows), :len(cols)]
     else:
-        rgb = paint_block(target, view, rows, cols, scale, season=season)
+        rgb = paint_block(target, view, rows, cols, scale, season=season, **chosen)
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -707,8 +738,9 @@ def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[s
         target = subject.catalogue_target()
         for tx in range(0, layout.width, TILE_PX):
             cols = _pixel_cells(tx, min(TILE_PX, layout.width - tx), layout.scale)
-            yield tx, _catalogue_pixels(target, view, season, rows, cols, layout.scale)
+            yield tx, _catalogue_pixels(target, view, season, rows, cols, layout.scale, subject)
         return
+    include = getattr(subject.choices, "include", None)
     for x0 in range(0, layout.width, CHUNK_PX):
         chunk = min(CHUNK_PX, layout.width - x0)
         cols = _pixel_cells(x0, chunk, layout.scale)
@@ -717,7 +749,8 @@ def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[s
         for tx in range(x0, x0 + chunk, TILE_PX):
             width = min(TILE_PX, x0 + chunk - tx)
             tile_cols = cols[tx - x0:tx - x0 + width]
-            yield tx, paint_tile(fields, window, rows, tile_cols, layout, view, season, style)
+            yield tx, paint_tile(fields, window, rows, tile_cols, layout, view, season, style,
+                                 world_dir=subject.world_dir, include=include)
 
 
 def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[str],
@@ -729,10 +762,12 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
     cols = _pixel_cells(x0, width, layout.scale)
     if names == CATALOGUE:
         return _catalogue_pixels(subject.catalogue_target(), view, season, rows, cols,
-                                 layout.scale)
+                                 layout.scale, subject)
     window = _window(rows, cols, layout.frame)
     fields = subject.cells(names, window)
-    return paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style)
+    return paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style,
+                      world_dir=subject.world_dir,
+                      include=getattr(subject.choices, "include", None))
 
 
 # ---------------------------------------------------------------------------
@@ -1119,7 +1154,7 @@ BAR_TEXT_U = 3.2
 
 
 def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, world: str,
-              code: str = "en"
+              code: str = "en", world_detail: bool = False
               ) -> Tuple[List[Shape], List[Lettering], List[Tuple[float, float, float, float]]]:
     """The title cartouche with its scale bars (bottom left) and the north
     arrow (top right); and the boxes they take, kept clear of names. The
@@ -1150,6 +1185,10 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
         (f"{world}", "sans", 3.6 * u, 0.0),
         (say(projection, code), "sans", 3.0 * u, 0.0),
     ]
+    if world_detail:
+        # A view whose field is the world's, resampled (the viewer's badge,
+        # world/continent_catalog.py DETAIL): the sheet says so too.
+        lines.insert(2, (say(Text("Drawn at world detail"), code), "sans", 3.6 * u, 0.0))
     widths = [text_width(face, text, size, track) for text, face, size, track in lines]
     last = text_width("sans", f"{km:g} {units['km']}", BAR_TEXT_U * u)
     inner = max(max(widths), km_px + last / 2.0 + 4.0 * u)
@@ -1215,6 +1254,22 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
 # The scene
 # ---------------------------------------------------------------------------
 
+def _world_detail(subject: Subject, request: Mapping[str, Any], view: Mapping[str, Any]) -> bool:
+    """Whether the view is drawn at world detail on this map: by the
+    classification, or because a fine view fell back to the world's."""
+    if view.get("detail") == "world":
+        return True
+    if request["view"] in cv.VIEWS or view.get("detail") is None:
+        return False
+    from .continent_catalog import bundle
+    try:
+        made = bundle(subject.catalogue_target(), request["view"], variant=subject.variant,
+                      season=request.get("season"))
+    except (KeyError, ValueError, OSError):
+        return False
+    return made.get("detail") == "world"
+
+
 def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                 stop: Callable[[], bool] = lambda: False,
                 progress: Callable[[float, str], None] = lambda *_a: None
@@ -1236,7 +1291,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
             subtitle += f" · {request['season']}"
         shapes, texts, keep_out = furniture(layout, subject, title, subtitle,
                                             world=_world_name(subject.world_dir),
-                                            code=request.get("language") or "en")
+                                            code=request.get("language") or "en",
+                                            world_detail=_world_detail(subject, request, view))
         furniture_items = (shapes, texts)
     if "graticule" in layers:
         lines, labels = graticule(layout)
@@ -1418,6 +1474,9 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
     from .large_map_writers import BandedPNG, TiledPDF, TiledSVG
     started = time.time()
     subject = subject or subject_for(world_dir, request["subject"])
+    if request.get("variant") or request.get("choices"):
+        from .continent_catalog import choices_from_record
+        subject.choose(request.get("variant"), choices_from_record(request.get("choices")))
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     names = view_fields(subject, request["view"], request["season"])
     scene, info = build_scene(subject, layout, request, stop=stop, progress=progress)

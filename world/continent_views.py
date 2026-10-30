@@ -119,6 +119,37 @@ CATALOG_VIEWS: Dict[str, Tuple[str, Optional[str]]] = {
     "tsunami_exposure": ("tsunami_exposure", None),
 }
 
+#: The views here whose classes are the World map's own (the same values
+#: and colours, world/dynamic_map_controls.py): its key's class filter hides
+#: a class here as it does there. A value the key does not list (no soil,
+#: no climate) is never hidden.
+CLASS_FILTERS = frozenset(("biomes", "soils", "resources", "bedrock", "rock_types", "koppen",
+                           "vegetation_types", "seismic_hazard", "tsunami_exposure"))
+
+
+def class_field(view: str) -> str:
+    return "_koppen" if view == "koppen" else _field_names(view, None)[0]
+
+
+def hide_classes(world_dir: str, view: str, rgb: np.ndarray, classes: np.ndarray,
+                 land: np.ndarray, shade: np.ndarray, include) -> np.ndarray:
+    """``rgb`` with the World map's classes not in ``include`` (its keys)
+    drawn as plain ground, as the World map leaves them."""
+    from .dynamic_map_controls import dynamic_map_spec
+    if include is None or view not in CLASS_FILTERS:
+        return rgb
+    spec = dynamic_map_spec(world_dir, view) or {}
+    shown = set(include)
+    hidden = [int(row["value"]) for row in spec.get("categories") or []
+              if row["key"] not in shown and row.get("value") is not None]
+    if not hidden:
+        return rgb
+    off = np.isin(np.asarray(classes, dtype=np.int64), hidden)
+    plain = np.where(land[..., None], LAND_RGB * (0.78 + 0.3 * shade[..., None]),
+                     SEA_RGB * (0.9 + 0.12 * shade[..., None]))
+    return np.where(off[..., None], plain, rgb)
+
+
 #: Whole-frame arrays kept between tiles, by bytes.
 _ARRAY_BYTES = 640 * 1024 ** 2
 #: Drawn tiles kept, by bytes of PNG and JSON.
@@ -625,17 +656,20 @@ def _png(rgb: np.ndarray, outside: np.ndarray) -> bytes:
 
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
-                variant: Optional[str] = None) -> bytes:
+                variant: Optional[str] = None, choices=None) -> bytes:
     """One tile of a view as PNG bytes: the views here by their own rules,
     every other catalogue view and style by the World map's painters
-    (world/continent_catalog.py)."""
+    (world/continent_catalog.py). ``choices`` are the World map key's
+    (continent_catalog.Choices); the views here honour its class filter."""
     from PIL import Image
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
     if view not in VIEWS:
         return _catalogue_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
-                               variant=variant)
-    key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, level, x, y)
+                               variant=variant, choices=choices)
+    include = choices.include if choices is not None and view in CLASS_FILTERS else None
+    key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, include,
+           level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -670,6 +704,9 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         rgb = satellite_colour(sampled, land)
     else:
         rgb = colour(view, sampled, land, sampled["_shade"], season, style=style)
+        if include is not None:
+            rgb = hide_classes(world_dir, view, rgb, sampled[class_field(view)], land,
+                               sampled["_shade"], include)
     # Pixels past the frame's edge are left clear.
     outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
               ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
@@ -684,11 +721,13 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
 
 
 def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
-                    season: Optional[str], rev: str, variant: Optional[str]) -> bytes:
+                    season: Optional[str], rev: str, variant: Optional[str],
+                    choices=None) -> bytes:
     from . import continent_catalog as cc
     if season is not None and season not in SEASONS:
         raise ValueError("a season is one of " + ", ".join(SEASONS))
-    key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant,
+    choices = choices or cc.DEFAULT_CHOICES
+    key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant, choices,
            level, x, y)
     with _LOCK:
         if key in _TILES:
@@ -699,7 +738,7 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     rows, cols = _pixel_cells(window)
     target = cc.continent_target(world_dir, number, rev)
     rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
-                         season=season)
+                         season=season, choices=choices)
     outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
               ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
     body = _png(rgb, outside)

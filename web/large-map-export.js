@@ -118,7 +118,13 @@
     function choice() {
       const sizeChoice = el('#large-map-size')?.value || '4k';
       const custom = Math.round(Number(el('#large-map-custom')?.value) || 0);
+      const view = el('#large-map-view')?.value || 'relief';
+      // The view on screen exports with its key's choices (classes,
+      // property, parameters, switches); another view with its defaults.
+      const chosen = current?.choices && view === current.view ? current.choices : null;
       return {
+        ...(chosen?.variant ? { variant: chosen.variant } : {}),
+        ...(chosen ? { choices: { include: chosen.include, parameters: chosen.parameters, overlays: chosen.overlays } } : {}),
         size: sizeChoice === 'custom' ? String(Math.max(MIN_PX, Math.min(MAX_PX, custom || MIN_PX))) : sizeChoice,
         view: el('#large-map-view')?.value || 'relief',
         season: el('#large-map-season-field')?.hidden ? '' : (el('#large-map-season')?.value || ''),

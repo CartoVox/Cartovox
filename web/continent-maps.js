@@ -445,6 +445,7 @@
                     aria-haspopup="menu" aria-expanded="false" aria-controls="continent-export-items">${escapeHtml(t('Export'))}</button>
             <div class="continent-export-items" id="continent-export-items" role="menu" hidden>
               <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map…'))}</button>
+              <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates…'))}</button>
             </div>
           </div>
         </div>
@@ -454,6 +455,8 @@
                aria-labelledby="continent-dossier-title"></aside>
         <aside class="continent-panel continent-focus" id="continent-focus" hidden
                aria-labelledby="continent-focus-title"></aside>
+        <aside class="continent-panel continent-plates" id="continent-plates" hidden
+               aria-labelledby="continent-plates-title"></aside>
         <p class="continent-note" id="continent-note" role="status" aria-live="polite"></p>`;
       const container = el('map-container');
       if (container?.parentElement === viewport) container.after(stage); else viewport.prepend(stage);
@@ -555,6 +558,7 @@
       if (projection !== undefined) open.projection = projection || 'laea';
       syncBar();
       markLibrary();
+      win.renderMapLayerLegend?.(null);
       draw();
     }
 
@@ -568,7 +572,7 @@
     /* A reprojected sheet of the open view (world/continent_projections.py),
        fetched once per view, season and projection. */
     function sheet() {
-      const key = `${open.view}|${open.season || ''}|${open.projection}`;
+      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}`;
       if (open.sheet?.key === key) return open.sheet;
       const picture = new win.Image();
       const entry = { key, picture, ready: false, failed: false };
@@ -581,7 +585,8 @@
         draw();
       };
       picture.src = `${subjectRoute(open, 'tile')}&kind=projection&projection=${encodeURIComponent(open.projection)}`
-        + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}`;
+        + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}${choicesQuery()}`
+        + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}`;
       open.sheet = entry;
       return entry;
     }
@@ -598,6 +603,8 @@
         const x = ((0 - camera.cx) * camera.scale + width / 2) * ratio;
         const y = ((frame.height / 2 - tall / 2 - camera.cy) * camera.scale + height / 2) * ratio;
         ctx.drawImage(entry.picture, x, y, cells * camera.scale * ratio, tall * camera.scale * ratio);
+        // Where the sheet lies on screen (CSS pixels), for readings on it.
+        open.sheetBox = { x: x / ratio, y: y / ratio, width: cells * camera.scale, height: tall * camera.scale };
       }
       return entry.ready || entry.failed ? 0 : 1;
     }
@@ -672,6 +679,7 @@
       distanceScale()?.useMeasurer(measureScale);
       syncBar();
       markLibrary();
+      win.renderMapLayerLegend?.(null);
       loadOverlays(open);
       draw();
       note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
@@ -719,6 +727,7 @@
       closeCard();
       closeFind();
       closeExportMenu();
+      closePlates();
       exporter?.close();
       const focusPanel = el('continent-focus');
       if (focusPanel) {
@@ -740,6 +749,8 @@
       if (stage) stage.hidden = true;
       doc.body.classList.remove('continent-map-open');
       unmarkLibrary();
+      // The World map's key shows the world's view again.
+      win.renderMapLayerLegend?.(win.currentMapView?.());
       if (inspectorOpened) {
         el('cell-inspector')?.classList.add('hidden');
         inspectorOpened = false;
@@ -778,16 +789,79 @@
       draw();
     }
 
+    /* The World map's key for the open view, shown in the World map's own
+       key (#map-layer-legend, app-world-maps.js asks for it here): the
+       World map view it stands for, with only the choices this map's tiles
+       honour (world/continent_catalog.py `filters`). Its classes, property,
+       parameters and switches are the World map's own state for that view
+       (map-catalog.js `dynamicMapFilter`), so a class turned off here is
+       off on the world too. Undefined while no map is open; null when the
+       open view has no such key. */
+    function legendView() {
+      if (!open) return undefined;
+      const filters = open.info.views.find(row => row.id === open.view)?.filters;
+      const full = filters && (appState().mapCatalog || [])
+        .find(view => view.id === filters.catalogue && view.dynamic);
+      if (!full) return null;
+      // The World map's state for the view, made from its whole key first.
+      win.dynamicMapFilter?.(full);
+      const overlays = new Set(filters.overlays || []);
+      const parameters = new Set(filters.parameters || []);
+      const dynamic = full.dynamic;
+      return { ...full, dynamic: { ...dynamic,
+        categories: filters.classes ? dynamic.categories : [],
+        overlays: (dynamic.overlays || []).filter(row => overlays.has(row.key)),
+        parameters: (dynamic.parameters || []).filter(row => parameters.has(row.key)),
+        ...(filters.variants ? {} : { variants: [] }) } };
+    }
+
+    /* The key's choices for the open view, as its tiles and exports carry
+       them (world/continent_catalog.py `Choices`); null for none. Classes
+       are sent only when they differ from the view's defaults. */
+    function choices() {
+      const view = legendView();
+      const filter = view && win.dynamicMapFilter?.(view);
+      if (!filter) return null;
+      const dynamic = view.dynamic;
+      const defaults = (dynamic.categories || []).filter(row => row.default !== false).map(row => row.key).sort();
+      const selected = [...filter.selected].sort();
+      return {
+        variant: (dynamic.variants || []).length ? filter.variant || null : null,
+        include: (dynamic.categories || []).length && selected.join(',') !== defaults.join(',') ? selected : null,
+        parameters: Object.fromEntries((dynamic.parameters || [])
+          .filter(row => filter.parameters?.[row.key]).map(row => [row.key, filter.parameters[row.key]])),
+        overlays: Object.fromEntries((dynamic.overlays || []).map(row => [row.key, Boolean(filter.overlays?.[row.key])])),
+      };
+    }
+
+    function choicesQuery() {
+      const chosen = choices();
+      if (!chosen) return '';
+      const parts = [];
+      if (chosen.variant) parts.push(`variant=${encodeURIComponent(chosen.variant)}`);
+      if (chosen.include) parts.push(`include=${encodeURIComponent(chosen.include.join(',') || '_none')}`);
+      for (const [key, value] of Object.entries(chosen.parameters)) parts.push(`p_${key}=${encodeURIComponent(value)}`);
+      for (const [key, on] of Object.entries(chosen.overlays)) parts.push(`o_${key}=${on ? 1 : 0}`);
+      return parts.length ? `&${parts.join('&')}` : '';
+    }
+
+    /* A choice made in the key: the map drawn again with it. */
+    function refreshChoices() {
+      if (!open) return;
+      win.renderMapLayerLegend?.(null);
+      draw();
+    }
+
     function tileUrl(tile, kind) {
       const info = open.info;
       const base = subjectRoute(open, 'tile')
         + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}`;
       if (kind === 'geography') return `${base}&kind=geography`;
-      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}`;
+      return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}`;
     }
 
     function image(tile) {
-      const key = `${open.view}|${open.season || ''}|${tile.level}|${tile.x}|${tile.y}`;
+      const key = `${open.view}|${open.season || ''}|${choicesQuery()}|${tile.level}|${tile.x}|${tile.y}`;
       let entry = open.images.get(key);
       if (!entry) {
         const picture = new win.Image();
@@ -1086,7 +1160,7 @@
       const readout = el('map-dock-readout');
       const floor = readout?.offsetParent ? Math.min(box.bottom, readout.getBoundingClientRect().top) : box.bottom;
       const bottom = Math.max(8, Math.round(box.bottom - floor + 8));
-      for (const id of ['continent-dossier', 'continent-focus', 'continent-export', 'continent-sculpt']) {
+      for (const id of ['continent-dossier', 'continent-focus', 'continent-export', 'continent-sculpt', 'continent-plates']) {
         const panel = el(id);
         if (!panel || panel.hidden) continue;
         panel.style.top = `${top}px`;
@@ -1200,8 +1274,22 @@
     // -- reading a cell ----------------------------------------------------
 
     async function readAt(px, py) {
-      // A reprojected sheet is a picture: readings are on the map's own frame.
-      if (!open || open.projection !== 'laea') return;
+      if (!open) return;
+      if (open.projection !== 'laea') {
+        // On a sheet: the reading of the map's own cell shown there.
+        const box = open.sheetBox;
+        if (!box || open.sheet?.key !== sheet().key) return;
+        const sx = (px - box.x) / box.width;
+        const sy = (py - box.y) / box.height;
+        if (sx < 0 || sx > 1 || sy < 0 || sy > 1) return;
+        const current = open;
+        const { ok, body } = await getJson(`${subjectRoute(current, 'cell')}&projection=${encodeURIComponent(current.projection)}`
+          + `&sx=${sx.toFixed(6)}&sy=${sy.toFixed(6)}`);
+        if (open !== current) return;
+        if (!ok) { note(t(body.error || '')); return; }
+        showReading(body);
+        return;
+      }
       const { width, height } = size();
       const camera = open.camera;
       const frame = open.info.frame;
@@ -1502,14 +1590,75 @@
         seasons: open.info.seasons,
         seasonLabels: Object.fromEntries(open.info.seasons.map(season => [season, t(SEASON_LABELS[season] || season)])),
         view: open.view, season: open.season,
+        // The key's choices, for an export of the view on screen.
+        choices: choices(),
       });
+    }
+
+    /* Export › Atlas plates: a continent's plates (the whole continent,
+       then each realm framed whole, world/continent_atlas.py) or a region
+       map's (world/region_atlas.py), each drawn when first asked for and
+       saved as a PNG. */
+    async function openPlates() {
+      closeExportMenu();
+      if (!open) return;
+      closeCard();
+      exporter?.close();
+      const panel = el('continent-plates');
+      const current = open;
+      const language = win.__atlasInterfaceLanguage?.language?.() || 'en';
+      const worldId = encodeURIComponent(current.worldId);
+      const where = current.region
+        ? `region-atlas?region=${encodeURIComponent(current.region)}&level=${encodeURIComponent(current.level || 'standard')}`
+        : `continent-atlas?number=${current.number}`;
+      panel.hidden = false;
+      panel.innerHTML = `<header class="continent-panel-head">
+          <div class="continent-panel-title"><span class="continent-panel-kind">${escapeHtml(t('Export'))}</span>
+            <h3 id="continent-plates-title">${escapeHtml(t('Atlas plates'))}</h3></div>
+          <button type="button" class="continent-panel-close" data-panel-close data-continent-plates-close
+                  aria-label="${escapeHtml(t('Close atlas plates'))}">×</button>
+        </header>
+        <div class="continent-panel-body"><p class="continent-export-intro" role="status">${escapeHtml(t('Reading the plates…'))}</p></div>`;
+      placePanels();
+      const { ok, body } = await getJson(`/api/worlds/${worldId}/${where}&lang=${encodeURIComponent(language)}`);
+      if (open !== current || panel.hidden) return;
+      const list = panel.querySelector('.continent-panel-body');
+      const rows = ok ? body.plates || [] : [];
+      if (!rows.length) {
+        list.innerHTML = `<p class="continent-export-intro">${escapeHtml(t(body.error || (body.updating
+          ? 'The region is being brought up to date; its plates follow.' : 'This map has no atlas plates yet.')))}</p>`;
+        return;
+      }
+      const said = plate => globalThis.AtlasInterfaceLanguage?.say(plate.i18n?.subtitle, plate.subtitle || '') ?? (plate.subtitle || '');
+      const address = plate => (plate.url ? plate.url
+        : `/api/worlds/${worldId}/continent-atlas/plate?number=${current.number}&id=${encodeURIComponent(plate.id)}`
+          + `&rev=${encodeURIComponent(plate.revision)}${language !== 'en' ? `&lang=${encodeURIComponent(language)}` : ''}`);
+      list.innerHTML = `<p class="continent-export-intro">${escapeHtml(t('Each plate is drawn when first shown, then kept. Choose one to save it.'))}</p>
+        <ul class="continent-plate-list">${rows.map(plate => `
+          <li><a class="continent-plate" href="${escapeHtml(address(plate))}" download="${escapeHtml(`${plate.title}.png`)}"
+                 data-continent-plate="${escapeHtml(plate.id)}">
+            <img src="${escapeHtml(plate.thumb_url || `${address(plate)}&thumb=1`)}" alt="" loading="lazy">
+            <span class="continent-plate-title">${escapeHtml(plate.title)}</span>
+            <span class="continent-plate-subtitle">${escapeHtml(said(plate))}</span>
+          </a></li>`).join('')}</ul>`;
+    }
+
+    function closePlates() {
+      const panel = el('continent-plates');
+      if (!panel) return;
+      panel.hidden = true;
+      panel.innerHTML = '';
     }
 
     function onStageClick(event) {
       const target = event.target;
       if (target.closest?.('#continent-export-button')) { toggleExportMenu(); return; }
       const exportItem = target.closest?.('[data-continent-export]');
-      if (exportItem) { openLargeMap(); return; }
+      if (exportItem) {
+        if (exportItem.dataset.continentExport === 'plates') openPlates(); else openLargeMap();
+        return;
+      }
+      if (target.closest?.('[data-continent-plates-close]')) { closePlates(); return; }
       if (!target.closest?.('#continent-export-items')) closeExportMenu();
       const closer = target.closest?.('[data-continent-close]');
       if (closer) {
@@ -1845,8 +1994,9 @@
       labelsDrawn: () => (open ? layer().drawn() : []),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo,
       focused: () => open?.focus?.id || null,
-      showPanel, hidePanel, openLargeMap, reload,
+      showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload,
       sculpt: () => sculpt(),
+      legendView, refreshChoices,
     });
   }
 

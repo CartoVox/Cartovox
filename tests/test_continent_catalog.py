@@ -229,3 +229,117 @@ def test_a_town_is_marked_where_it_stands_on_the_plane(tmp_path):
         {"towns": [{"lat": 40.0, "lon": 10.0, "row": 0, "col": 0}]}))
     mask = _asset_mask(str(tmp_path), frame.shape, plane_of(frame, (180, 360)))
     assert np.argwhere(mask).tolist() == [[25, 30]]
+
+
+def test_the_world_maps_key_choices_draw_on_the_continent(built):
+    """A tile carries the World map key's choices: a class turned off is
+    drawn as plain ground (on a view of its own rules and on one the World
+    map's painters draw), a switch and a palette change the picture, the
+    defaults draw what no choices draw, and a class the key does not know
+    is refused."""
+    world, number = built["world"], built["number"]
+    target = cc.continent_target(world, number)
+    for view in ("biomes", "drainage_basins"):
+        plain = cv.render_tile(world, number, view, 0, 0, 0)
+        assert cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices()) == plain
+        none = cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices(include=()))
+        assert none != plain and _colours(none) < _colours(plain), view
+    switches = cc.Choices(overlays=(("ice_cover", False), ("land_deposits", False),
+                                    ("marine_sediments", False)))
+    assert (cv.render_tile(world, number, "rock_families", 0, 0, 0, choices=switches)
+            != cv.render_tile(world, number, "rock_families", 0, 0, 0))
+    viridis = cc.Choices(parameters=(("palette", "viridis"),))
+    assert (cv.render_tile(world, number, "rugosity", 0, 0, 0, choices=viridis)
+            != cv.render_tile(world, number, "rugosity", 0, 0, 0))
+    with pytest.raises(ValueError):
+        cc.paint_block(target, "drainage_basins", np.arange(4.0), np.arange(4.0), 1.0,
+                       choices=cc.Choices(include=("no_such_class",)))
+    with pytest.raises(ValueError):
+        cc.paint_block(target, "rugosity", np.arange(4.0), np.arange(4.0), 1.0,
+                       choices=cc.Choices(parameters=(("palette", "no_such_palette"),)))
+    # A request's choices, read and kept as an export keeps them.
+    query = {"include": ["a,b"], "p_palette": ["viridis"], "o_ice_cover": ["0"],
+             "p_nonsense": ["x"]}
+    read = cc.choices_from_query(lambda name: (query.get(name) or [None])[0], list(query))
+    assert read == cc.Choices(("a", "b"), (("palette", "viridis"),), (("ice_cover", False),))
+    kept = cc.clean_choices({"include": ["b", "a"], "parameters": {"palette": "viridis"},
+                             "overlays": {"ice_cover": False, "rivers": True}})
+    assert cc.choices_from_record(kept) == read
+    # The viewer says which choices each view's tiles honour.
+    rows = {row["id"]: row for row in cv.describe(world, number)["views"]}
+    assert rows["biomes"]["filters"]["classes"] and not rows["biomes"]["filters"]["variants"]
+    assert rows["rock_families"]["filters"]["overlays"] == list(cc.TILE_OVERLAYS)
+    assert "filters" not in rows["relief"]
+
+
+def test_a_large_map_says_when_its_view_is_drawn_at_world_detail(built):
+    from world import large_maps as lm
+    world, number = built["world"], built["number"]
+    subject = lm.ContinentSubject(world, number)
+    layout = lm.Layout(subject.frame, 1200, 1.0)
+
+    def words(view):
+        request = lm.clean_request({"subject": {"kind": "continent", "number": number},
+                                    "view": view, "size": 1200})
+        row = next(row for row in subject.views() if row["id"] == view)
+        _shapes, texts, _boxes = lm.furniture(
+            layout, subject, "T", "S", world="W",
+            world_detail=lm._world_detail(subject, request, row))
+        return " | ".join("".join(g[0] for g in text.glyphs) for text in texts)
+
+    assert "Drawn at world detail" in words("currents")
+    assert "Drawn at world detail" not in words("relief")
+    assert "Drawn at world detail" not in words("drainage")
+    request = lm.clean_request({"subject": {"kind": "continent", "number": number},
+                                "view": "biomes", "variant": "x",
+                                "choices": {"include": ["desert"], "overlays": {"rivers": True}}})
+    assert request["choices"] == {"include": ["desert"], "parameters": {}, "overlays": {}}
+    assert "choices" not in lm.clean_request({"subject": {"kind": "continent", "number": number}})
+
+
+def test_a_projection_sheet_is_lettered_and_read_on_the_map(built):
+    from world.large_maps import ContinentSubject
+    world, number = built["world"], built["number"]
+    subject = ContinentSubject(world, number)
+    # The middle of a sheet is the middle of the map; past the globe there
+    # is nothing to read.
+    for projection in cp.PROJECTIONS:
+        fx, fy = cp.sheet_point(subject, projection, 0.5, 0.5)
+        assert abs(fx - 0.5) < 0.05 and abs(fy - 0.5) < 0.05, projection
+    assert cp.sheet_point(subject, "orthographic", 0.005, 0.005) is None
+    names = cp.whole_map_names(subject)
+    assert names and all(np.isfinite(row["lat"]) for row in names)
+    lettered = cp.render(subject, "biomes", "albers", long_px=600)
+    bare = cp.render(subject, "biomes", "albers", long_px=600, labels=False)
+    assert lettered != bare
+    proj = cp.Projection("albers", subject.frame.lat0, subject.frame.lon0, (0.0, 40.0))
+    assert cp.caption(subject, proj, "relief").startswith("Albers equal-area conic, centred")
+    assert cp.caption(subject, proj, "currents").endswith("Drawn at world detail")
+    assert "zentriert" in cp.caption(subject, proj, "relief", "de")
+
+
+def test_a_continents_atlas_is_the_whole_continent_then_each_realm(built):
+    from world import continent_atlas as ca
+    from world.continent_gazetteer import catalogue
+    world, number = built["world"], built["number"]
+    before = _hashes(world)
+    rows = ca.plates(world, number)["plates"]
+    assert rows[0]["kind"] == "continent" and rows[0]["id"] == "continent"
+    realms = [row for row in rows if row["kind"] == "realm"]
+    assert realms, "a settled continent has realms"
+    found = catalogue(world, number)
+    features = {f["id"]: f for f in found["features"] if f["kind"] == "realm"}
+    for row in realms:
+        # Framed on the whole realm: every one of its cells is on the plate.
+        r, c = np.divmod(np.asarray(features[row["id"]]["cells"]), found["shape"][1])
+        r0, r1, c0, c1 = row["window"]
+        assert r.min() >= r0 and r.max() < r1 and c.min() >= c0 and c.max() < c1
+        assert ca.realm_outline(world, number, row["realm"])
+    path = ca.plate_png(world, number, realms[0]["id"])
+    assert max(Image.open(path).size) == ca.PLATE_PX
+    assert ca.plate_png(world, number, realms[0]["id"]) == path
+    assert os.path.isfile(ca.plate_png(world, number, "continent", thumb=True))
+    with pytest.raises(ca.PlateNotFound):
+        ca.plate_png(world, number, "realm-nowhere")
+    # Only the atlas's own cache is written.
+    assert _hashes(world) == before

@@ -177,12 +177,9 @@ def _world_plain(world_dir: str, lat: np.ndarray, lon: np.ndarray, style: str) -
     return neutral_colours(z, plain["land"], np.full(z.shape, 0.75), style)
 
 
-def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
-           season: Optional[str] = None) -> bytes:
-    """One view of a continent or region map (a large-map ``subject``) as a
-    PNG sheet in ``projection``."""
-    from PIL import Image
-    long_px = int(min(max(int(long_px), 256), MAX_PX))
+def _sheet(subject, projection: str, long_px: int):
+    """The projection about the map, the projected box the sheet shows and
+    the sheet's size in pixels."""
     frame = subject.frame
     lat_all = np.asarray(frame.lat_deg)
     finite = np.isfinite(lat_all)
@@ -193,6 +190,34 @@ def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
         width, height = long_px, max(1, int(round(long_px * (y1 - y0) / (x1 - x0))))
     else:
         width, height = max(1, int(round(long_px * (x1 - x0) / (y1 - y0)))), long_px
+    return proj, (x0, x1, y0, y1), width, height
+
+
+def sheet_point(subject, projection: str, sx: float, sy: float) -> Optional[Tuple[float, float]]:
+    """Where a point of a sheet (fractions ``sx`` across, ``sy`` down) lies
+    on the map's own frame, as fractions of it; None where the sheet shows
+    the world beyond the map, or nothing. Readings are taken there."""
+    proj, (x0, x1, y0, y1), _w, _h = _sheet(subject, projection, DEFAULT_PX)
+    lat, lon = proj.inverse(x0 + float(sx) * (x1 - x0), y1 - float(sy) * (y1 - y0))
+    if not (np.isfinite(lat) and np.isfinite(lon)):
+        return None
+    fx, fy = subject.frame.fractions(float(lat), float(lon))
+    fx, fy = float(fx), float(fy)
+    if not (np.isfinite(fx) and np.isfinite(fy) and 0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+        return None
+    return fx, fy
+
+
+def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
+           season: Optional[str] = None, labels: bool = True, code: str = "en") -> bytes:
+    """One view of a continent or region map (a large-map ``subject``) as a
+    PNG sheet in ``projection``: the map's names at its whole-map zoom
+    (``labels``) and a caption naming the projection, in interface
+    language ``code``."""
+    from PIL import Image
+    long_px = int(min(max(int(long_px), 256), MAX_PX))
+    frame = subject.frame
+    proj, (x0, x1, y0, y1), width, height = _sheet(subject, projection, long_px)
     xs = x0 + (np.arange(width) + 0.5) / width * (x1 - x0)
     ys = y1 - (np.arange(height) + 0.5) / height * (y1 - y0)
     gx, gy = np.meshgrid(xs, ys)
@@ -220,9 +245,122 @@ def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
     rgb = np.where(lines[..., None], rgb * 0.62 + GRATICULE_INK * 0.38, rgb)
     alpha = np.where(reached, 255, 0).astype(np.uint8)
     image = Image.fromarray(np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), alpha]), "RGBA")
+    to_px = _to_sheet(proj, (x0, x1, y0, y1), width, height)
+    if labels:
+        _draw_names(image, subject, to_px)
+    _draw_caption(image, subject, proj, view, code)
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", compress_level=4)
     return buffer.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Names and caption
+# ---------------------------------------------------------------------------
+
+NAME_INK = (36, 30, 24, 255)
+HALO = (250, 247, 238, 255)
+
+
+def _to_sheet(proj: Projection, box, width: int, height: int):
+    x0, x1, y0, y1 = box
+
+    def to_px(lat, lon):
+        x, y = proj.forward(lat, lon)
+        return ((np.asarray(x) - x0) / (x1 - x0) * width,
+                (y1 - np.asarray(y)) / (y1 - y0) * height)
+    return to_px
+
+
+def _font(size: int, bold: bool = False):
+    from .dynamic_map_paint import _region_label_font
+    return _region_label_font(max(9, int(round(size))))
+
+
+def whole_map_names(subject) -> list:
+    """The names the map shows when it is seen whole (its shallowest label
+    zoom), with their latitude and longitude, most important first."""
+    try:
+        placed = subject.labels()
+    except (OSError, ValueError, KeyError):
+        return []
+    if not placed:
+        return []
+    record, shape = placed["placed"], placed["shape"]
+    zooms = record.get("zooms") or [0]
+    height, width = shape
+    out = []
+    for label in record.get("labels") or []:
+        if label.get("zoom") != zooms[0] or not label.get("anchor"):
+            continue
+        col, row = label["anchor"]
+        lat, lon = subject.frame.lonlat_at((float(col) + 0.5) / width, (float(row) + 0.5) / height)
+        if not (np.isfinite(lat) and np.isfinite(lon)):
+            continue
+        out.append({**label, "lat": float(lat), "lon": float(lon)})
+    out.sort(key=lambda row: (-float(row.get("priority") or 0), int(row.get("rank") or 9)))
+    return out
+
+
+def _draw_names(image, subject, to_px) -> None:
+    """The map's names where they stand on the sheet, each with a halo, a
+    place's with its mark; a name that would crowd another is left out."""
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(image)
+    unit = max(image.width, image.height) / 1600.0
+    taken = []
+    for label in whole_map_names(subject):
+        x, y = (float(v) for v in to_px(label["lat"], label["lon"]))
+        if not (np.isfinite(x) and np.isfinite(y)):
+            continue
+        text = label["text"].upper() if label.get("upper") else label["text"]
+        font = _font(min(float(label.get("size") or 12), 26.0) * unit * 1.3)
+        left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=2)
+        w, h = right - left, bottom - top
+        mark = bool(label.get("mark"))
+        tx, ty = (x + 5 * unit, y - h / 2) if mark else (x - w / 2, y - h / 2)
+        box = (tx - 2, ty - 2, tx + w + 2, ty + h + 2)
+        if box[0] < 0 or box[1] < 0 or box[2] > image.width or box[3] > image.height:
+            continue
+        if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in taken):
+            continue
+        taken.append(box)
+        if mark:
+            r = 2.6 * unit
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=NAME_INK, outline=HALO, width=1)
+        draw.text((tx - left, ty - top), text, font=font, fill=NAME_INK, stroke_width=2,
+                  stroke_fill=HALO)
+
+
+TITLES = {"albers": "Albers equal-area conic", "equirectangular": "Equirectangular",
+          "orthographic": "Globe centred on this map"}
+
+
+def caption(subject, proj: Projection, view: str, code: str = "en") -> str:
+    """What the sheet's corner says: its projection, and when the view is
+    the world's, resampled, that it is drawn at world detail."""
+    from .ui_text import Text, say
+    lat = f"{abs(math.degrees(proj.lat0)):.1f}° {'N' if proj.lat0 >= 0 else 'S'}"
+    lon = f"{abs(math.degrees(proj.lon0)):.1f}° {'E' if proj.lon0 >= 0 else 'W'}"
+    parts = [say(Text("{projection}, centred {lat} {lon}",
+                      projection=Text(TITLES[proj.kind]), lat=lat, lon=lon), code)]
+    row = next((row for row in subject.views() if row["id"] == view), {})
+    if row.get("detail") == "world":
+        parts.append(say(Text("Drawn at world detail"), code))
+    return " · ".join(parts)
+
+
+def _draw_caption(image, subject, proj: Projection, view: str, code: str) -> None:
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(image)
+    unit = max(image.width, image.height) / 1600.0
+    font = _font(13 * unit)
+    text = caption(subject, proj, view, code)
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    pad = 6 * unit
+    x, y = 10 * unit, image.height - 10 * unit - (bottom - top) - 2 * pad
+    draw.rectangle((x, y, x + right - left + 2 * pad, y + bottom - top + 2 * pad), fill=HALO)
+    draw.text((x + pad - left, y + pad - top), text, font=font, fill=NAME_INK)
 
 
 def describe() -> Dict[str, Any]:

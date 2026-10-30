@@ -492,11 +492,30 @@
         handleTablistKey(event, '.map-category-btn');
       }
 
+      /* A continent or region map open over the World map shows its own
+         view's key in the World map's (continent-maps.js `legendView`):
+         its choices change that map. */
+      function continentMap() {
+        const continent = context.window?.AtlasContinentMaps?.instance;
+        return continent?.legendView?.() !== undefined ? continent : null;
+      }
+
+      function legendView() {
+        const continent = continentMap();
+        if (continent) return continent.legendView();
+        return state.mapCatalog.find(item => item.id === state.activeLayer);
+      }
+
+      function refreshLegendView() {
+        const continent = continentMap();
+        if (continent) continent.refreshChoices();
+        else refreshActiveDynamicMap();
+      }
+
       function handleLegendClick(event) {
         const action = event.target?.closest?.('[data-map-filter-action]');
         if (!action) return;
-        const view = state.mapCatalog.find(
-          item => item.id === state.activeLayer);
+        const view = legendView();
         const filter = dynamicMapFilter(view);
         if (!filter) return;
         if (action.dataset.mapFilterAction === 'collapse') {
@@ -513,23 +532,23 @@
           category => category.key);
         filter.selected = action.dataset.mapFilterAction === 'all'
           ? new Set(keys) : new Set();
-        refreshActiveDynamicMap();
+        refreshLegendView();
       }
 
       function handleLegendChange(event) {
         const input = event.target;
-        const view = state.mapCatalog.find(
-          item => item.id === state.activeLayer);
+        const view = legendView();
         if (input.matches?.('[data-map-season]')
             || (input.dataset?.mapParameter === 'season' && seasonParameter(view))) {
           setMapSeason(input.value);
+          continentMap()?.refreshChoices?.();
           return;
         }
         const filter = dynamicMapFilter(view);
         if (!filter) return;
         if (input.matches?.('[data-map-variant]')) {
           filter.variant = input.dataset.mapVariant;
-          refreshActiveDynamicMap();
+          refreshLegendView();
         } else if (input.matches?.('[data-map-parameter-group]')) {
           // A group narrows the list; the map keeps what it shows until a
           // species is chosen.
@@ -543,14 +562,14 @@
           }
           if (view.id === 'species_ranges' && input.dataset.mapParameter === 'compare_species'
               && input.value === 'none') filter.variant = 'suitability';
-          refreshActiveDynamicMap();
+          refreshLegendView();
         } else if (input.matches?.('[data-map-class]')) {
           if (input.checked) filter.selected.add(input.dataset.mapClass);
           else filter.selected.delete(input.dataset.mapClass);
-          refreshActiveDynamicMap();
+          refreshLegendView();
         } else if (input.matches?.('[data-map-overlay]')) {
           filter.overlays[input.dataset.mapOverlay] = input.checked;
-          refreshActiveDynamicMap();
+          refreshLegendView();
         }
       }
 
@@ -565,8 +584,7 @@
       function handleLegendInput(event) {
         const input = event.target;
         if (!input?.matches?.('[data-map-parameter-search]')) return;
-        const view = state.mapCatalog.find(
-          item => item.id === state.activeLayer);
+        const view = legendView();
         const filter = dynamicMapFilter(view);
         if (!filter) return;
         browseState(filter, input.dataset.mapParameterSearch).query = input.value;
@@ -578,8 +596,7 @@
       function handleLegendKey(event) {
         const input = event.target;
         if (!input?.matches?.('[data-map-parameter-search]')) return;
-        const view = state.mapCatalog.find(
-          item => item.id === state.activeLayer);
+        const view = legendView();
         const filter = dynamicMapFilter(view);
         if (!filter) return;
         const key = input.dataset.mapParameterSearch;
@@ -589,7 +606,7 @@
           if (!first || filter.parameters?.[key] === first) return;
           if (!filter.parameters) filter.parameters = {};
           filter.parameters[key] = first;
-          refreshActiveDynamicMap();
+          refreshLegendView();
         } else if (event.key === 'Escape' && input.value) {
           event.preventDefault();
           event.stopPropagation();

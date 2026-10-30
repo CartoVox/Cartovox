@@ -35,7 +35,7 @@ from __future__ import annotations
 import os
 import threading
 from collections import OrderedDict
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -118,6 +118,107 @@ STYLES = ("tolkien", "nautical", "modern", "political", "realms", "ink", "grimda
 
 def style_view(key: str) -> str:
     return f"style_{key}"
+
+
+# ---------------------------------------------------------------------------
+# The World map's per-view choices
+# ---------------------------------------------------------------------------
+
+#: The World map's parameters that change a view's fields (so its bundle),
+#: and those that change only its paint.
+FIELD_PARAMETERS = ("origin", "season", "direction", "sea_level_delta", "species",
+                    "compare_species")
+PAINT_PARAMETERS = ("palette", "land_fill")
+#: The World map's context switches a tile honours. Its rivers, lakes,
+#: labels and graticule are the map's own layers here (the bar's switches).
+TILE_OVERLAYS = ("marine_sediments", "land_deposits", "ice_cover", "spread", "wild_crops",
+                 "arid_support", "tracks", "active_only")
+
+
+class Choices(NamedTuple):
+    """What the author chose on the World map's key for a view, as a tile
+    request carries it: the classes shown (None for the view's defaults),
+    its parameters and its context switches, each as sorted pairs."""
+    include: Optional[Tuple[str, ...]] = None
+    parameters: Tuple[Tuple[str, str], ...] = ()
+    overlays: Tuple[Tuple[str, bool], ...] = ()
+
+    def fields_key(self) -> Tuple[Tuple[str, str], ...]:
+        return tuple((k, v) for k, v in self.parameters if k in FIELD_PARAMETERS)
+
+
+DEFAULT_CHOICES = Choices()
+
+
+def choices_from_query(get: Callable[[str], Optional[str]], names) -> Choices:
+    """A tile request's choices: ``include`` (class keys joined by commas,
+    ``_none`` for none), ``p_<parameter>`` and ``o_<switch>`` (0 or 1).
+    ``names`` are the request's parameter names."""
+    raw = get("include")
+    include = None
+    if raw is not None:
+        include = tuple(sorted({key for key in str(raw).split(",") if key and key != "_none"}))
+    parameters, overlays = [], []
+    for name in sorted(names):
+        if name.startswith("p_") and name[2:] in FIELD_PARAMETERS + PAINT_PARAMETERS:
+            parameters.append((name[2:], str(get(name) or "")))
+        elif name.startswith("o_") and name[2:] in TILE_OVERLAYS:
+            overlays.append((name[2:], str(get(name) or "") in ("1", "true")))
+    return Choices(include, tuple(parameters), tuple(overlays))
+
+
+def clean_choices(raw: Mapping[str, Any]) -> Dict[str, Any]:
+    """Choices as an export request keeps them (JSON): ``include`` (a list,
+    or None for the defaults), ``parameters`` and ``overlays``."""
+    include = raw.get("include")
+    parameters = raw.get("parameters") if isinstance(raw.get("parameters"), Mapping) else {}
+    overlays = raw.get("overlays") if isinstance(raw.get("overlays"), Mapping) else {}
+    return {
+        "include": (sorted({str(key)[:80] for key in include})[:400]
+                    if isinstance(include, (list, tuple)) else None),
+        "parameters": {str(key): str(value)[:80] for key, value in parameters.items()
+                       if str(key) in FIELD_PARAMETERS + PAINT_PARAMETERS},
+        "overlays": {str(key): bool(value) for key, value in overlays.items()
+                     if str(key) in TILE_OVERLAYS},
+    }
+
+
+def choices_from_record(record: Optional[Mapping[str, Any]]) -> Choices:
+    if not record:
+        return DEFAULT_CHOICES
+    include = record.get("include")
+    return Choices(None if include is None else tuple(sorted(include)),
+                   tuple(sorted((record.get("parameters") or {}).items())),
+                   tuple(sorted((record.get("overlays") or {}).items())))
+
+
+def resolve(spec: Mapping[str, Any], choices: Optional[Choices]) -> Dict[str, Any]:
+    """The classes, parameters and switches a view is painted with: the
+    choices checked against the World map's spec, the defaults otherwise."""
+    choices = choices or DEFAULT_CHOICES
+    categories = spec.get("categories") or []
+    valid = {row["key"] for row in categories}
+    if choices.include is None:
+        selected = {row["key"] for row in categories if row.get("default", True)}
+    else:
+        selected = set(choices.include)
+        unknown = selected - valid
+        if unknown:
+            raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
+    parameters: Dict[str, str] = {}
+    offered = {str(row.get("key")): row for row in spec.get("parameters") or []}
+    for key, value in choices.parameters:
+        row = offered.get(key)
+        if row is None or value == "":
+            continue
+        options = {str(option.get("key")) for option in row.get("options") or []}
+        if options and value not in options:
+            raise ValueError(f"{key} must be one of " + ", ".join(sorted(options)))
+        parameters[key] = value
+    overlays = {row["key"]: bool(row.get("default", True)) for row in spec.get("overlays") or []
+                if row["key"] in TILE_OVERLAYS}
+    overlays.update({key: on for key, on in choices.overlays if key in overlays})
+    return {"selected": selected, "parameters": parameters, "overlays": overlays}
 
 
 def catalogue_titles() -> Dict[str, Tuple[str, str]]:
@@ -219,12 +320,15 @@ def _size(bundle: Mapping[str, Any]) -> int:
 
 
 def _defaults(spec: Mapping[str, Any]) -> Dict[str, str]:
+    """The view's field parameters: the author's choices on the World map's
+    key (``spec["chosen"]``, set by ``bundle``), else the view's defaults."""
     out = {"origin": "", "season": "annual", "direction": "outbound", "sea_level_delta": "0",
            "species": "", "compare_species": "none"}
     for parameter in spec.get("parameters") or []:
         key = str(parameter.get("key") or "")
         if key in out and parameter.get("default") not in (None, ""):
             out[key] = str(parameter["default"])
+    out.update(spec.get("chosen") or {})
     return out
 
 
@@ -468,11 +572,14 @@ def _style_bundle(target: Target, key: str) -> Dict[str, np.ndarray]:
 
 
 def bundle(target: Target, view: str, *, variant: Optional[str] = None,
-           season: Optional[str] = None) -> Dict[str, Any]:
+           season: Optional[str] = None, parameters: Tuple[Tuple[str, str], ...] = ()
+           ) -> Dict[str, Any]:
     """The view's fields on the target's compute frame, computed once and
     kept: ``fields``, the World map's ``spec`` (categories, ramp), its
-    ``value_scale`` and its ``detail`` (``fine`` or ``world``)."""
-    key = (target.key, target.rev, view, variant, season)
+    ``value_scale`` and its ``detail`` (``fine`` or ``world``).
+    ``parameters`` are the World map's field parameters chosen for it
+    (``Choices.fields_key``)."""
+    key = (target.key, target.rev, view, variant, season, tuple(parameters))
     with _LOCK:
         if key in _BUNDLES:
             _BUNDLES.move_to_end(key)
@@ -482,7 +589,7 @@ def bundle(target: Target, view: str, *, variant: Optional[str] = None,
         with _LOCK:
             if key in _BUNDLES:
                 return _BUNDLES[key]
-        made = _make_bundle(target, view, variant, season)
+        made = _make_bundle(target, view, variant, season, parameters)
         with _LOCK:
             _BUNDLES[key] = made
             _BUILDING.pop(key, None)
@@ -494,7 +601,8 @@ def bundle(target: Target, view: str, *, variant: Optional[str] = None,
 
 
 def _make_bundle(target: Target, view: str, variant: Optional[str],
-                 season: Optional[str]) -> Dict[str, Any]:
+                 season: Optional[str], parameters: Tuple[Tuple[str, str], ...] = ()
+                 ) -> Dict[str, Any]:
     if view.startswith("style_"):
         key = view[len("style_"):]
         if key not in STYLES:
@@ -518,6 +626,9 @@ def _make_bundle(target: Target, view: str, variant: Optional[str],
     if not spec:
         raise ValueError(f"{view} is unavailable for this saved world")
     variant = validate_view_variant(view, variant)
+    if parameters:
+        # The recipes read them through _defaults.
+        spec = {**spec, "chosen": resolve(spec, Choices(parameters=tuple(parameters)))["parameters"]}
     detail = DETAIL[view]
     fields = None
     fallback = None
@@ -583,11 +694,14 @@ def _halo(values: np.ndarray, n: int) -> np.ndarray:
 
 
 def paint_block(target: Target, view: str, rows: np.ndarray, cols: np.ndarray, scale: float, *,
-                variant: Optional[str] = None, season: Optional[str] = None) -> np.ndarray:
+                variant: Optional[str] = None, season: Optional[str] = None,
+                choices: Optional[Choices] = None) -> np.ndarray:
     """RGB (float, 0..255) of a block of pixels at display positions
-    ``rows`` by ``cols`` (``scale`` pixels a display cell)."""
+    ``rows`` by ``cols`` (``scale`` pixels a display cell), with the
+    World map's ``choices`` for the view (its defaults when None)."""
     from . import continent_views as cv
-    made = bundle(target, view, variant=variant, season=season)
+    choices = choices or DEFAULT_CHOICES
+    made = bundle(target, view, variant=variant, season=season, parameters=choices.fields_key())
     n = HALO_PX
     hrows, hcols = _halo(np.asarray(rows, dtype=float), n), _halo(np.asarray(cols, dtype=float), n)
     ground = target.ground(hrows, hcols, scale)
@@ -613,7 +727,7 @@ def paint_block(target: Target, view: str, rows: np.ndarray, cols: np.ndarray, s
         rgb = _paint_figure(view, fields, ground, made, target.style)
     else:
         rgb = _paint_view(target, view, fields, ground, made, variant,
-                          pixel_frame(target.display, hrows, hcols))
+                          pixel_frame(target.display, hrows, hcols), choices)
     if not view.startswith("style_"):
         lake = ground["lake"] & land
         if lake.any():
@@ -624,7 +738,7 @@ def paint_block(target: Target, view: str, rows: np.ndarray, cols: np.ndarray, s
 
 def _paint_view(target: Target, view: str, fields: Dict[str, np.ndarray],
                 ground: Mapping[str, np.ndarray], made: Mapping[str, Any],
-                variant: Optional[str], frame) -> np.ndarray:
+                variant: Optional[str], frame, choices: Choices = DEFAULT_CHOICES) -> np.ndarray:
     from PIL import Image
     from .dynamic_map_paint import neutral_colours
     from .dynamic_map_types import _FieldBundle
@@ -640,15 +754,25 @@ def _paint_view(target: Target, view: str, fields: Dict[str, np.ndarray],
     fields["land"] = land
     fields["lake"] = ground["lake"]
     rgb = neutral_colours(ground["signed"], land, shade, target.style, spec.get("shallows", "glow"))
-    selected = {row["key"] for row in spec.get("categories") or [] if row.get("default", True)}
+    chosen = resolve(spec, choices)
+    selected = chosen["selected"]
+    switches = chosen["overlays"]
     rgb = paint_view(view, rgb, shade, _FieldBundle(fields), spec, selected, land, frame=frame,
-                     world_dir=target.world_dir, variant_key=variant or "", scale=1)
+                     world_dir=target.world_dir, variant_key=variant or "",
+                     palette_key=chosen["parameters"].get("palette", "default"),
+                     land_fill_key=chosen["parameters"].get("land_fill", "50"),
+                     marine_sediments=switches.get("marine_sediments", False),
+                     land_deposits=switches.get("land_deposits", False),
+                     ice_cover=switches.get("ice_cover", False),
+                     spread_enabled=switches.get("spread", False),
+                     wild_crops_enabled=switches.get("wild_crops", False),
+                     arid_support_enabled=switches.get("arid_support", False), scale=1)
     marks = _marks(view)
     if marks is None:
         return rgb
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
     try:
-        marks(image, target.world_dir, view, selected, frame)
+        marks(image, target.world_dir, view, selected, frame, switches)
     except (OSError, ValueError, KeyError):
         return rgb
     return np.asarray(image, dtype=np.float64)
@@ -658,12 +782,14 @@ def _marks(view: str):
     """The World map's point marks a view carries (sites, wind arrows),
     placed through the tile's frame; labels are the map's own (C6)."""
     if view in ("coastal_landforms", "landmark_sites"):
-        def sites(image, world_dir, view_id, selected, frame):
+        def sites(image, world_dir, view_id, selected, frame, switches):
             from .geosite_maps import draw_sites
-            draw_sites(image, world_dir, view_id, selected, 1, labels=False, frame=frame)
+            draw_sites(image, world_dir, view_id, selected, 1, labels=False, frame=frame,
+                       tracks=switches.get("tracks", False),
+                       active_only=switches.get("active_only", False))
         return sites
     if view == "monsoon":
-        def arrows(image, world_dir, view_id, selected, frame):
+        def arrows(image, world_dir, view_id, selected, frame, _switches):
             from .hazard_maps import draw_marks
             draw_marks(image, world_dir, view_id, selected, 1, frame=frame)
         return arrows
@@ -805,6 +931,16 @@ PROJECTIONS = (
 )
 
 
+def filters(view: str, *, native: bool = False) -> Dict[str, Any]:
+    """What of the World map's key for ``catalogue`` (the World map view a
+    map's view stands for) its tiles honour: the class filter, and for a
+    view drawn by the World map's painters its properties, parameters and
+    the context switches a tile can draw."""
+    return {"catalogue": view, "classes": True, "variants": not native,
+            "parameters": [] if native else list(FIELD_PARAMETERS + PAINT_PARAMETERS),
+            "overlays": [] if native else list(TILE_OVERLAYS)}
+
+
 def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
            native_catalog: Mapping[str, Tuple[str, Optional[str]]], *,
            region: bool = False) -> Dict[str, Any]:
@@ -817,10 +953,17 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
     group_of: Dict[str, str] = {}
     for catalogue_id, (view, _season) in native_catalog.items():
         group_of.setdefault(view, titles.get(catalogue_id, ("", "terrain"))[1])
+    from .continent_views import CLASS_FILTERS
     rows = [{"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal")),
              "group": group_of.get(key, "terrain"), "detail": FINE}
             for key, spec in native.items()]
-    rows += views(world_dir, region=region)
+    for row in rows:
+        if row["id"] in CLASS_FILTERS:
+            row["filters"] = filters(row["id"], native=True)
+    for row in views(world_dir, region=region):
+        if row["id"] in DETAIL:
+            row["filters"] = filters(row["id"])
+        rows.append(row)
     order = [group["id"] for group in MAP_GROUPS]
     rows.sort(key=lambda row: order.index(row["group"]) if row["group"] in order else len(order))
     used = {row["group"] for row in rows}

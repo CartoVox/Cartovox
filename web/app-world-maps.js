@@ -676,6 +676,10 @@
       }
 
       function renderMapLayerLegend(view) {
+        // A continent or region map open over the World map shows its own
+        // view's key here (continent-maps.js `legendView`).
+        const continent = window.AtlasContinentMaps?.instance?.legendView?.();
+        if (continent !== undefined) return services.mapLegendDomain.render(continent);
         if (window.AtlasMapKeyView?.enabled(state, view)) {
           services.mapLegendDomain.render(null);
           return;
