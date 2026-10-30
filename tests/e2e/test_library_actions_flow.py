@@ -1,4 +1,4 @@
-"""Library actions stay on one accessible row in both library arrangements."""
+"""Library actions stay on one accessible row (wrapped on a phone) in both library arrangements."""
 import pytest
 from playwright.sync_api import expect
 
@@ -27,7 +27,12 @@ def check_row(atlas_page):
       viewport: innerWidth,
     })""")
     boxes = geometry['buttons']
-    assert max(box['top'] for box in boxes) - min(box['top'] for box in boxes) < 1
+    if atlas_page.viewport['width'] > 620:
+        assert max(box['top'] for box in boxes) - min(box['top'] for box in boxes) < 1
+    else:
+        # On a phone the actions wrap rather than scroll sideways (8a358385d),
+        # so every action is whole without scrolling.
+        assert geometry['scrollWidth'] <= geometry['width'] + 1
     assert max(box['height'] for box in boxes) - min(box['height'] for box in boxes) < 1
     assert all(box['icon'] for box in boxes)
     assert page.locator('#library-open-tabletop use').get_attribute('href') == '#i-dice'

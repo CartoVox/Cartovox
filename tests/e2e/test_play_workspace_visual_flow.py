@@ -38,7 +38,12 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
         assert title.bounding_box()['height'] <= title.evaluate('el => parseFloat(getComputedStyle(el).lineHeight)') + 1
         select = page.locator('#campaign-select').bounding_box()
         create = page.locator('#campaign-new').bounding_box()
-        assert abs(select['y'] + select['height'] - create['y'] - create['height']) < 2
+        if create['y'] >= select['y'] + select['height'] - 1:
+            # The name keeps a readable width and New campaign wraps under it
+            # (8a358385d); then the two line up on the left.
+            assert abs(create['x'] - select['x']) < 2
+        else:
+            assert abs(select['y'] + select['height'] - create['y'] - create['height']) < 2
     checks = page.locator('#campaign-map-views input[type="checkbox"]')
     for check in checks.all():
         assert check.bounding_box()['height'] <= 20
