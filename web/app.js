@@ -497,9 +497,17 @@ document.querySelectorAll('[data-open-drawing-drafts]').forEach(button => {
   button.addEventListener('click', () => worldCanvasDomain.openLibrary());
 });
 
-const importWorkshopDomain = appActions.composeImportWorkshopDomain();
+// The map interpretation and its Candidates step load with Create. Before
+// then nothing can have been imported, so the calls a restored draft, a
+// finished build or a fresh brief make answer as an empty import would.
+const importWorkshopDomain = workspaceAssets.defer('create', () => appActions.composeImportWorkshopDomain(), {
+  clearTerrainImport: () => {}, resetImportCleanup: () => {}, syncImportGenerateAvailability: () => {},
+  importOperations: () => [], whenSettled: () => Promise.resolve(),
+});
 
-const importCandidatesDomain = appActions.composeImportCandidatesDomain();
+const importCandidatesDomain = workspaceAssets.defer('create', () => appActions.composeImportCandidatesDomain(), {
+  chosenCandidate: () => null, chosenName: () => '', chosenPicture: () => '',
+});
 
 const importMosaicDomain = workspaceAssets.defer('create', () => appActions.composeImportMosaicDomain());
 importMosaicDomain.init();

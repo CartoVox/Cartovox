@@ -9310,9 +9310,11 @@
   <script src="world-canvas-commands.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas-lifecycle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="world-canvas.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
-  <script src="import-interview.js" defer></script>
-  <script src="import-workshop.js" defer></script>
-  <script src="import-candidates.js" defer></script>
+  <!-- The map interpretation, its interview and its Candidates step bind to
+       Create's own markup, so they load with Create rather than the Library. -->
+  <script src="import-interview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="import-workshop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="import-candidates.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="import-mosaic.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="generation-recipes.js" defer></script>
   <script src="world-recipe.js" defer></script>

@@ -321,8 +321,12 @@
   /* The blank canvas is the Import/Draw path's second door; the desk
      offers it as a first step of its own, the way it offers Import. */
   function openBlankCanvas() {
-    openTab('explorer');
-    window.setTimeout(() => document.getElementById('btn-draw-world')?.click(), 0);
+    const button = document.querySelector('.tab-btn[data-tab="explorer"]');
+    if (button) setActiveWorkspace(button.dataset.workspace);
+    // The canvas door is bound when Create's workspace loads, so the click
+    // waits for the Create tab to open rather than for one turn of the loop.
+    Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
+      .then(() => window.setTimeout(() => document.getElementById('btn-draw-world')?.click(), 0));
   }
 
   function resetWorkspaceScroll(workspaceId) {
