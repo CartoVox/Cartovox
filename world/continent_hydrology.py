@@ -856,8 +856,25 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     # the same bends, deepened on the routing surface by the relief round
     # them, so no fine valley a world cell away takes a world river's water.
     # The ground is not cut again; its means are the world's.
-    routing_z = np.where(flowing, routing_z - _course_hold(window, crop, z, corridor_seed),
-                         routing_z)
+    hold = _course_hold(window, crop, z, corridor_seed)
+    routing_z = np.where(flowing, routing_z - hold, routing_z)
+    # A region's finer step keeps the step above's divides as well as its
+    # courses (:func:`basin_walls`), never across a course; its hollows are
+    # still the ground's own.
+    natural_z = routing_z
+    walls = None
+    if getattr(crop, "nested", False):
+        # A course crosses no divide of its own, but where a link runs
+        # corner to corner the divides of the cells either side meet on it:
+        # the deeper half of every course stays open.
+        import cv2
+        reach = np.ones((2 * window.factor + 1, 2 * window.factor + 1), np.uint8)
+        deepest = cv2.dilate(hold.astype(np.float32), reach).astype(float)
+        walls = basin_walls(window, crop, flowing) & ~((hold > 0.0) & (hold >= 0.5 * deepest))
+    if walls is not None and walls.any():
+        span = float(np.ptp(routing_z[flowing])) if flowing.any() else 0.0
+        routing_z = np.where(walls, routing_z + DIVIDE_WALL_SPANS * span + DIVIDE_WALL_M,
+                             routing_z)
     lap("boundary")
 
     # -- routing: priority flood, breaching, steepest descent, swing -----------
@@ -929,6 +946,10 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     lap("accumulate")
 
     # -- the fine ground's own lakes: fill, spill, merge ------------------------
+    if routing_z is not natural_z:
+        # A divide raised for the routing fills no hollow: the hollows are
+        # those of the ground with its courses held, as on a continent.
+        filled = np.minimum(filled, priority_flood(natural_z, flowing, seeds)[0])
     hollow, _levels, records = hollow_lakes(
         z, flowing, filled, receiver, flows["discharge_mean_m3s"], drainage, cfg, window, crop,
         ground, weights=weights, samples=samples, seconds_year=seconds_year)
@@ -1083,6 +1104,50 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
         "lake_records": [{k: v for k, v in r.items() if k != "cells"} for r in records],
     }
     return out
+
+
+#: How high a divide of the step above stands on a region's finer step's
+#: routing surface: this many times the window's relief, and metres more.
+DIVIDE_WALL_SPANS = 2.0
+DIVIDE_WALL_M = 100.0
+
+
+def basin_walls(window: TileWindow, crop: WorldCrop, flowing: np.ndarray) -> np.ndarray:
+    """The step above's divides on a region's finer step: its fine cells on
+    the edge between two cells of the step above whose water ends in
+    different places (the sea at different mouths, different lakes, a sink,
+    or where it leaves the crop).
+
+    The step above's rivers are held as corridors, but its divides are not,
+    and the fine relief within its cells can tip a whole side valley's water
+    over a divide into the next basin, so the step above's largest rivers
+    lost up to half their catchment. Raised on the routing surface (never
+    on the ground), the divides keep each basin's water in it. One side of
+    each divide is enough: any step across it starts or ends on a wall
+    cell. ``crop`` is the step above (``region_steps.LevelCrop``), with its
+    ``channel_receiver``."""
+    fields = crop.fields
+    receiver = np.asarray(fields["channel_receiver"], dtype=np.int64).ravel()
+    # Each cell's last cell downstream, by pointer doubling.
+    terminal = np.arange(receiver.size)
+    after = np.where(receiver >= 0, receiver, terminal)
+    for _ in range(int(math.ceil(math.log2(max(receiver.size, 2)))) + 1):
+        terminal = after[terminal]
+        after = after[after]
+    lake = np.asarray(fields.get("lake", np.zeros(crop.shape, bool)), dtype=bool).ravel()
+    ids = np.asarray(fields.get("lake_id", np.full(crop.shape, -1)), dtype=np.int64).ravel()
+    # Water that ends in a lake ends in the whole lake, not in one of its cells.
+    label = np.where(lake[terminal] & (ids[terminal] >= 0), -2 - ids[terminal], terminal)
+    row, col = crop.cell_of(window.lat, window.lon)
+    fine = label.reshape(crop.shape)[row, col]
+    height, width = fine.shape
+    padded = np.pad(fine, 1, mode="edge")
+    ground = np.pad(flowing, 1)
+    walls = np.zeros(fine.shape, dtype=bool)
+    for dy, dx in OFFSETS:
+        near = (slice(1 + dy, 1 + dy + height), slice(1 + dx, 1 + dx + width))
+        walls |= (padded[near] > fine) & ground[near]
+    return walls & flowing
 
 
 def _course_segments(window: TileWindow, crop: WorldCrop) -> List[Tuple[Any, Any, float]]:

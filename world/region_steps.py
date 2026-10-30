@@ -130,6 +130,10 @@ class LevelCrop(WorldCrop):
     its place in ``fields``.
     """
 
+    #: A finer step of a region: its water keeps the step above's divides
+    #: (``continent_hydrology.basin_walls``) as well as its courses.
+    nested = True
+
     def __init__(self, window: TileWindow, fields: Mapping[str, np.ndarray], margin: int = 0):
         self.window = window
         self.factor = int(window.factor)
@@ -779,6 +783,10 @@ def survey_sample(tiles: Sequence[Mapping[str, Any]], count: int) -> list:
 SEAM_REACH_CELLS = 3
 #: How far, in cells, a river carried across a seam may look for water.
 SEAM_SEARCH_CELLS = 48
+#: A river of the next tile starting with no river above it and at least
+#: this share of a seam end's catchment (and at most its inverse) is taken
+#: for that tile's copy of the same river.
+SEAM_COPY_SHARE = 0.5
 #: The water a seam's rivers are read in (with the ground), and rewritten.
 SEAM_FIELDS = ("is_river", "flow_direction", "drainage_km2", "discharge_mean_m3s")
 
@@ -869,12 +877,24 @@ def _close_strip(fields: Dict[str, np.ndarray], known: np.ndarray, near: np.ndar
             continue                 # an earlier river was carried through it
         own = np.zeros(river.size, dtype=bool)
         own[list(_upstream(end, receiver, river))] = True
-        water = sea | lake | (river & ~own)
-        path = _way_to_water(start, water, land & ~lake & ~river, z, width, SEAM_SEARCH_CELLS)
-        if not path:
-            continue
         area = float(flat["drainage_km2"][end])
         flow = float(flat["discharge_mean_m3s"][end])
+        # The next tile routed the same river from its own window's edge: a
+        # river there that starts with no river above it but with about this
+        # catchment is its copy, and is joined at its head, so the next step
+        # does not count the catchment twice. Else any water will do.
+        fed = np.bincount(receiver[river & (receiver >= 0)], minlength=river.size) > 0
+        drainage = np.asarray(flat["drainage_km2"], dtype=float)
+        copy = river & ~own & ~fed & (drainage >= SEAM_COPY_SHARE * area) \
+            & (drainage <= area / SEAM_COPY_SHARE)
+        passable = land & ~lake & ~river
+        path = _way_to_water(start, copy, passable, z, width, SEAM_SEARCH_CELLS) \
+            if copy.any() else []
+        if not path:
+            water = sea | lake | (river & ~own)
+            path = _way_to_water(start, water, passable, z, width, SEAM_SEARCH_CELLS)
+        if not path:
+            continue
         for here, there in zip(path[:-1], path[1:]):
             r, c = divmod(here, width)
             rr, cc = divmod(there, width)
