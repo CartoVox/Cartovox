@@ -314,8 +314,8 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
       most :data:`regional_deposits.MAX_SEA_BLOCK_LAND` land, its lowest
       land cells sunk first, as the child maps' parent cells are.
 
-    The land a moved region island set down (``set_down``) is kept as what
-    the sea built is. Returns the land the world's means are then put back
+    The land a moved island or a raise stroke out at sea set down
+    (``set_down``) is kept as what the sea built is. Returns the land the world's means are then put back
     on.
     """
     from .regional_deposits import MAX_SEA_BLOCK_LAND
@@ -515,14 +515,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         return (values > sea_level) | held
 
     z = guard(z)
-    # The land a moved region island set down (world/region_island_moves.py)
-    # stands where the step above is open sea: the coast guard holds it as
-    # land, and the settle and the world's coast leave it be.
+    # The land a moved island set down (world/region_island_moves.py) and a
+    # raise stroke painted out at sea stand where the step above is sea: the
+    # coast guard holds them as land, and the settle and the world's coast
+    # leave them be.
     set_down = None
     if edits:
         from .continent_sculpt import lay_on
         set_down = np.zeros(shape, dtype=bool)
-        z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down)
+        z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down,
+                   sea_level=sea_level)
         if set_down.any():
             keep_sea = keep_sea & ~set_down
             keep_land = keep_land | set_down

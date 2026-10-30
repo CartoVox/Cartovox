@@ -215,6 +215,8 @@ def test_strokes_lay_on_as_before_when_no_island_is_set_down(tmp_path, small_lev
 
     class Crop:
         shape = (4, 4)
+        # Over land: a raise stroke has no sea to stand over.
+        fields = {"land": np.ones((4, 4), dtype=bool)}
 
         @staticmethod
         def cell_of(lat, lon):
@@ -224,3 +226,41 @@ def test_strokes_lay_on_as_before_when_no_island_is_set_down(tmp_path, small_lev
     plain = cs.lay_on(z, window, Crop, [folded], RADIUS)
     marked = cs.lay_on(z, window, Crop, [folded], RADIUS, set_down=mask)
     assert np.array_equal(plain, marked) and not mask.any()
+
+
+def test_a_raise_stroke_painted_out_at_sea_stands_on_the_region(tmp_path, small_levels):  # noqa: F811
+    """A raise stroke out in the open sea leaves an islet on the region's
+    ground where the step above (and the world) is sea: the coast checks,
+    the settle and the world's coast hold it as land, as they hold a moved
+    island, and every step still keeps each cell above's mean."""
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    k = rsc.paint_step(steps)
+    sf = steps[k]
+    z, known = _ground(world, rid, sf)
+    # The sea cell furthest from any land and from the frame's edge.
+    sea = (known & (z <= 0.0)).astype(np.uint8)
+    sea[[0, -1], :] = 0
+    sea[:, [0, -1]] = 0
+    far = cv2.distanceTransform(sea, cv2.DIST_L2, 3)
+    row, col = np.unravel_index(int(np.argmax(far)), far.shape)
+    assert far[row, col] > 12
+    lat, lon = float(sf.frame.lat_deg[row, col]), float(sf.frame.lon_deg[row, col])
+    stroke = {"tool": "raise", "path": [{"lat": lat, "lon": lon}],
+              "radius_km": 3.0 * sf.frame.cell_km, "hardness": 0.3, "strength": 1.0,
+              "delta_m": round(-float(z[row, col]) + 400.0)}
+    record = rsc.fold(str(world), rid, "standard", stroke)["record"]
+    _apply_to_world(world, [record])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    # The step above holds the place as sea; the painted step and the
+    # finest hold an islet there.
+    above, _k = _ground(world, rid, steps[k - 1])
+    assert above[rim._cell_of(steps[k - 1].frame, lat, lon)] < 0.0
+    for fine in (sf, steps[-1]):
+        ground, _known = _ground(world, rid, fine)
+        r, c = rim._cell_of(fine.frame, lat, lon)
+        reach = max(2, int(round(1.5 * sf.frame.cell_km / fine.frame.cell_km)))
+        near = ground[r - reach:r + reach + 1, c - reach:c + reach + 1]
+        # Land of some height, not a skin at the shore.
+        assert (near > 0.0).sum() >= 1 and near.max() > 100.0
+    assert max(_nesting_error(world, rid, steps)) < 1.0

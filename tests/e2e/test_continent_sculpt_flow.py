@@ -5,7 +5,10 @@ continent's fine cells. Apply reviews it (the review says it was made on the
 continent and updates both maps), rebuilds the world and brings the
 continent's tiles up to date: the world's cells rise by the stroke's mean over
 them, and the continent shows the stroke's full shape. Undo takes the edit
-out of the world's list and both maps come back as they were.
+out of the world's list and both maps come back as they were. Move island
+then picks up an island only the continent holds, drags it out to sea and
+applies it as one world edit: the continent shows it at its new place, its
+old site is sea, and Undo takes it back.
 """
 from pathlib import Path
 
@@ -193,3 +196,109 @@ def test_a_stroke_painted_on_a_continent_reaches_the_world_and_undo_brings_both_
     assert np.array_equal(_elevation(world_dir), world_before)
     status, tiles_undone = _tiles(world_dir, number)
     assert status == "generated" and tiles_undone == tiles_before
+
+    _move_an_island(page, world_dir, number, world_before, tiles_before)
+
+
+def _islet(world_dir, number):
+    """An island only the continent holds, the cell deepest inside it, and
+    the nearest open sea on the stored tiles some way off (frame cells)."""
+    import cv2
+    from world import continent_generation as gen
+    from world import continent_island_moves as cim
+    from world import continents as cn
+    frame = cn.frame_continent(str(world_dir), number).frame
+    z = _fine(world_dir, number)
+    stored = gen.tile_owner(str(world_dir), number) >= 0
+    land = (stored & (z > 0)).astype(np.uint8)
+    _count, labels = cv2.connectedComponents(land, connectivity=4)
+    sizes = np.bincount(labels.ravel())
+    open_sea = cv2.erode((stored & (z <= 0)).astype(np.uint8), np.ones((21, 21), np.uint8)) > 0
+    sea_rows, sea_cols = np.nonzero(open_sea)
+    seen = []
+    for k in np.argsort(sizes):
+        if k == 0 or not 12 <= sizes[k] <= 20000:
+            continue
+        island = labels == k
+        inside = cv2.distanceTransform(island.astype(np.uint8), cv2.DIST_L2, 3)
+        row, col = np.unravel_index(int(np.argmax(inside)), inside.shape)
+        lat, lon = float(frame.lat_deg[row, col]), float(frame.lon_deg[row, col])
+        try:
+            kind = cim.pick(str(world_dir), number, lat, lon)["kind"]
+        except ValueError as exc:
+            kind = str(exc)
+        seen.append((int(sizes[k]), kind))
+        if kind != "continent":
+            continue
+        reach = (sea_rows - row) ** 2 + (sea_cols - col) ** 2
+        far = reach >= 30 ** 2
+        if not far.any():
+            continue
+        best = int(np.argmin(np.where(far, reach, np.inf)))
+        return frame, island, (row, col), (int(sea_rows[best]), int(sea_cols[best]))
+    pytest.fail(f"the continent has no island of its own to move: {seen[:20]}")
+
+
+def _move_an_island(page, world_dir, number, world_before, tiles_before):
+    """Move island on the continent: an island only the continent holds is
+    picked up, dragged out to sea and applied as one world edit; the
+    continent shows it at its new place and its old site is sea. Undo takes
+    it back."""
+    frame, island, (row, col), (sea_row, sea_col) = _islet(world_dir, number)
+    if page.locator("#continent-sculpt").is_hidden():
+        page.locator("#continent-sculpt-toggle").click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator('[data-sculpt-tool="move_island"]').click()
+    # Close enough to see the island whole and its new place.
+    page.evaluate("([fx, fy]) => AtlasContinentMaps.instance.flyTo(fx, fy, 3)",
+                  [(col + sea_col + 1) / 2 / frame.w, (row + sea_row + 1) / 2 / frame.h])
+    page.wait_for_function(
+        "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
+    camera = page.evaluate("() => AtlasContinentMaps.instance.camera()")
+    box = page.locator("#continent-canvas").bounding_box()
+
+    def screen(r, c):
+        return (box["x"] + (c + 0.5 - camera["cx"]) * camera["scale"] + box["width"] / 2,
+                box["y"] + (r + 0.5 - camera["cy"]) * camera["scale"] + box["height"] / 2)
+
+    x0, y0 = screen(row, col)
+    x1, y1 = screen(sea_row, sea_col)
+    page.mouse.click(x0, y0)
+    page.wait_for_function("() => AtlasContinentMaps.instance.sculpt().held()?.kind === 'continent'",
+                           timeout=60_000)
+    assert "Picked up an island" in page.locator("#continent-sculpt-status").inner_text()
+    page.mouse.move(x0, y0)
+    page.mouse.down()
+    page.mouse.move(x1, y1, steps=10)
+    page.mouse.up()
+    page.wait_for_function(
+        "() => document.getElementById('continent-sculpt')?.dataset.pending === '1'"
+        " && document.getElementById('continent-sculpt').getAttribute('aria-busy') === 'false'",
+        timeout=60_000)
+    record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()[0]")
+    assert record["mode"] == "fold" and record["tool"] == "move_island"
+    assert record["made_on"]["map"] == "continent" and record["made_on"]["number"] == number
+    assert "on the continent" in page.locator("#continent-sculpt-pending").inner_text()
+
+    page.locator("#continent-sculpt-apply").click()
+    page.locator("#text-input-modal").wait_for(state="visible", timeout=120_000)
+    assert "made on" in page.locator("#text-input-modal").inner_text().lower()
+    _confirm(page)
+    _updated(page, 3)
+    assert record["id"] in (world_dir / "overrides.json").read_text()
+    z = _fine(world_dir, number)
+    # The old site is sea; the island stands out at sea.
+    assert (z[island] <= 0).mean() > 0.9
+    near = z[sea_row - 20:sea_row + 21, sea_col - 20:sea_col + 21]
+    assert (near > 0).sum() > 0.3 * island.sum()
+
+    # Undo, from the continent's own panel: both maps come back as they were.
+    if page.locator("#continent-sculpt").is_hidden():
+        page.locator("#continent-sculpt-toggle").click()
+    page.locator("#continent-sculpt").wait_for(state="visible")
+    page.locator("#continent-sculpt-undo").click()
+    _confirm(page, alternative=True)
+    _updated(page, 4)
+    assert record["id"] not in (world_dir / "overrides.json").read_text()
+    assert np.array_equal(_elevation(world_dir), world_before)
+    assert _tiles(world_dir, number) == ("generated", tiles_before)

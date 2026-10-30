@@ -18,13 +18,13 @@
    * Draw at the world's detail (range, island, built island, wall, river,
      story pin): the world's own records, placed in latitude and longitude
      from the continent. They reach the continent as the world's change.
-   * Move island, on a region map: click an island to pick it up
-     (POST …/region-sculpt with `pick`), drag it and turn it by its round
+   * Move island: click an island to pick it up (POST …/continent-sculpt
+     or …/region-sculpt with `pick`), drag it and turn it by its round
      handle. The world's own landmass is moved as on the World map (its
-     island_move record); an island only the region holds is measured on
-     the region (an `island_move` edit) and folds back as a stroke does. The
-     held island is drawn with the map's own pictures, moved and turned, so
-     it is as sharp as the map.
+     island_move record, made on this map); an island only the continent or
+     region holds is measured on its own ground (an `island_move` edit) and
+     folds back as a stroke does. The held island is drawn with the map's
+     own pictures, moved and turned, so it is as sharp as the map.
 
    Apply reviews the batch as the World map's Sculptor does
    (POST …/sculpt-review: the review says which maps it updates), rebuilds
@@ -62,8 +62,8 @@
     { id: 'river', label: 'River', min: 2, max: 400 },
     { id: 'pin', label: 'Story pin', min: 1, max: 1 },
   ]);
-  /* Move island, on a region map (world/region_island_moves.py): click an
-     island to pick it up, drag it, turn it by its handle. */
+  /* Move island (world/continent_island_moves.py, region_island_moves.py):
+     click an island to pick it up, drag it, turn it by its handle. */
   const MOVE_TOOL = Object.freeze({ id: 'move_island', label: 'Move island' });
   const HANDLE_PX = 14;
   const SEA_INK = '#41708f';
@@ -230,24 +230,27 @@
           staged: t('Staged; Apply rebuilds the world and this region.'),
           drawn: t('Drawn here and applied at the world’s detail; the region follows the world.'),
           updating: t('Updating the region’s tiles the edit reaches…'),
-          done: t('Both maps are up to date.') }
+          done: t('Both maps are up to date.'),
+          move: t('An island the world holds moves as on the World map; one only the region holds moves on the region’s own ground, and its average over each world cell becomes the world’s edit.'),
+          moveStaged: t('Staged; Apply moves the land on the world and brings this region up to date.'),
+          moveMeasuring: t('Measuring the move on the region…') }
         : { title: t('Sculpt the continent'), close: t('Close Sculpt the continent'),
           measuring: t('Measuring the stroke on the continent…'),
           staged: t('Staged; Apply rebuilds the world and this continent.'),
           drawn: t('Drawn here and applied at the world’s detail; the continent follows the world.'),
           updating: t('Updating the continent’s tiles the edit reaches…'),
-          done: t('Both maps are up to date.') };
+          done: t('Both maps are up to date.'),
+          move: t('An island the world holds moves as on the World map; one only the continent holds moves on the continent’s own ground, and its average over each world cell becomes the world’s edit.'),
+          moveStaged: t('Staged; Apply moves the land on the world and brings this continent up to date.'),
+          moveMeasuring: t('Measuring the move on the continent…') };
     }
 
-    /* Whether an edit of the world's list was made on the open map. */
+    /* Whether an edit of the world's list was made on the open map. A
+       landmass moved from a continent or region map is the world's own
+       record, saying where it was made. */
     function madeHere(row, open) {
       const where = row?.made_on || {};
-      // A landmass moved from a region map is the world's own record.
-      if (row?.mode === 'island_move') {
-        return Boolean(open.region) && where.map === 'region' && where.region === open.region
-          && where.level === open.level;
-      }
-      if (row?.mode !== 'fold') return false;
+      if (row?.mode !== 'fold' && row?.mode !== 'island_move') return false;
       return open.region
         ? where.map === 'region' && where.region === open.region && where.level === open.level
         : where.map !== 'region' && Number(where.number) === Number(open.number);
@@ -307,7 +310,7 @@
           <legend>${escapeHtml(t('Draw at the world’s detail'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons(DRAW_TOOLS, 'draw')}</div>
         </fieldset>
-        <fieldset class="continent-sculpt-group" id="continent-sculpt-move-group" hidden>
+        <fieldset class="continent-sculpt-group" id="continent-sculpt-move-group">
           <legend>${escapeHtml(t('Move the land'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons([MOVE_TOOL], 'move')}</div>
         </fieldset>
@@ -358,11 +361,6 @@
     function sync() {
       if (!panel) return;
       const open = current();
-      // Move island is a region map's: a continent map paints and draws.
-      if (isMove() && !open?.region) {
-        tool = 'raise';
-        held = null;
-      }
       const spec = toolSpec();
       for (const control of panel.querySelectorAll('[data-sculpt-tool]')) {
         control.setAttribute('aria-pressed', String(control.dataset.sculptTool === tool));
@@ -375,7 +373,6 @@
       el('continent-sculpt-target-field').hidden = !spec?.target;
       el('continent-sculpt-strength-field').hidden = isDraw() || isMove();
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool);
-      el('continent-sculpt-move-group').hidden = !open?.region;
       el('continent-sculpt-size').min = String(minRadius(open));
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
@@ -383,7 +380,7 @@
         el('continent-sculpt-title').textContent = named.title;
         panel.querySelector('[data-panel-close]')?.setAttribute('aria-label', named.close);
         el('continent-sculpt-note').textContent = isMove()
-          ? t('An island the world holds moves as on the World map; one only the region holds moves on the region’s own ground, and its average over each world cell becomes the world’s edit.')
+          ? named.move
           : isDraw()
           ? named.drawn
           : (open.region
@@ -411,8 +408,9 @@
       const record = row.record;
       if (row.island) {
         const area = grouped(row.island.pick.area_km2 || 0, row.island.pick.area_km2 < 100 ? 1 : 0);
-        return row.island.kind === 'world'
-          ? t('Move island: {area} km² of the world’s land', { area })
+        if (row.island.kind === 'world') return t('Move island: {area} km² of the world’s land', { area });
+        return row.island.kind === 'continent'
+          ? t('Move island: {area} km² on the continent', { area })
           : t('Move island: {area} km² on the region', { area });
       }
       if (record.mode === 'fold') {
@@ -624,7 +622,7 @@
       }
     }
 
-    // -- moving an island (region maps) -------------------------------------
+    // -- moving an island --------------------------------------------------
 
     /* A place as the viewer's cells (its frame's), or null. */
     function cellsOf(place) {
@@ -706,7 +704,7 @@
         if (index >= 0) {
           held = { ...pending[index].island, row: index };
         } else {
-          // Picked up from the region's ground: the server finds the island.
+          // Picked up from the map's ground: the server finds the island.
           gesture = { move: true, phase: 'pick', anchor: at, last: at, moved: false };
           pickAt(at);
           return;
@@ -724,8 +722,10 @@
       say(t('Picking up the island…'));
       let answer;
       try {
-        answer = await post(route(open, 'region-sculpt'), {
-          region: open.region, level: open.level, pick: { lat: at.lat, lon: at.lon } });
+        const pick = { lat: at.lat, lon: at.lon };
+        answer = await (open.region
+          ? post(route(open, 'region-sculpt'), { region: open.region, level: open.level, pick })
+          : post(route(open, 'continent-sculpt'), { number: open.number, pick }));
       } catch (error) {
         answer = { ok: false, body: { error: String(error?.message || error) } };
       } finally {
@@ -818,7 +818,7 @@
 
     /* Released after a drag or a turn: one pending edit, or the held one's
        replaced. The world's landmass is its own record; an island only the
-       region holds is measured on the region. */
+       continent or region holds is measured on its ground. */
     async function commitMove(island) {
       const open = current();
       const id = island.row >= 0 ? pending[island.row]?.record.id : undefined;
@@ -828,20 +828,21 @@
           rotation_deg: island.turn, lat: island.target.lat, lon: island.target.lon,
           ...(id ? { id } : {}) });
         keepRow(island, { bucket: 'elevation_nudges', record });
-        say(t('Staged; Apply moves the land on the world and brings this region up to date.'));
+        say(words(open).moveStaged);
         sync();
         return;
       }
       busy = true;
       sync();
-      say(t('Measuring the move on the region…'));
+      say(words(open).moveMeasuring);
       const folds = pending.filter((row, index) => index !== island.row && row.record.mode === 'fold')
         .map(row => row.record);
+      const edit = { mode: 'island_move', pick: island.pick.pick, target: island.target,
+        rotation_deg: island.turn, ...(id ? { id } : {}) };
       try {
-        const { ok, body } = await post(route(open, 'region-sculpt'), {
-          region: open.region, level: open.level, pending: folds,
-          edit: { mode: 'island_move', pick: island.pick.pick, target: island.target,
-            rotation_deg: island.turn, ...(id ? { id } : {}) } });
+        const { ok, body } = await (open.region
+          ? post(route(open, 'region-sculpt'), { region: open.region, level: open.level, pending: folds, edit })
+          : post(route(open, 'continent-sculpt'), { number: open.number, pending: folds, edit }));
         if (current() !== open) return;
         if (!ok) { say(body.error || t('The move could not be measured.')); return; }
         keepRow(island, { bucket: 'elevation_nudges', record: prepare('elevation_nudges', body.record),

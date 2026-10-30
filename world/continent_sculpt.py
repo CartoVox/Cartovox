@@ -534,13 +534,13 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
         for earlier in list(pending)[:MAX_PENDING]:
             if not is_fold(earlier):
                 continue
-            before = stroke_params({**earlier, "mode": "stroke"}, world_grid.radius_km)
+            before = edit_params(earlier, world_grid.radius_km)
             reach = box_on(frame, before, 0, frame.h, 0, frame.w)
             if reach is None:
                 continue
-            z[reach] = stroke_ground(before, z[reach], np.nan_to_num(lat_all[reach]),
-                                     np.nan_to_num(lon_all[reach]), frame.cell_km,
-                                     reached=reached_all[reach])
+            z[reach], _set_down = lay_record(before, z[reach], np.nan_to_num(lat_all[reach]),
+                                             np.nan_to_num(lon_all[reach]), frame.cell_km,
+                                             reached=reached_all[reach])
     lat = np.nan_to_num(lat_all[box])
     lon = np.nan_to_num(lon_all[box])
     reached = reached_all[box]
@@ -624,20 +624,25 @@ def reaching(records: Sequence[Mapping[str, Any]], frame, row0: int, row1: int,
 
 
 def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
-           planet_radius_km: float, set_down: Optional[np.ndarray] = None) -> np.ndarray:
+           planet_radius_km: float, set_down: Optional[np.ndarray] = None,
+           sea_level: float = 0.0) -> np.ndarray:
     """A tile's fine ground with the continent edits ``edits`` laid on it.
 
     Each stroke is applied in turn on the ground as the ones before it left
     it; the change they make together, less its mean over every world cell
     (the world's cells already hold that mean), is added to ``z``. Cells
     past the antipode's circle are not touched. ``set_down``, when given, is
-    marked where a moved region island set its land down."""
+    marked where a moved island set its land down, and where a raise stroke
+    left land above ``sea_level`` over the coarser map's sea (``crop``'s):
+    new islets the coarser map is too coarse to hold."""
     if not edits:
         return z
     base = np.asarray(z, dtype=np.float64)
     current = base.copy()
     reached = window.reached
     lat, lon = window.lat, window.lon
+    moved = None
+    raised = None
     for op in edits:
         params = edit_params(op, planet_radius_km)
         pad = 0
@@ -650,9 +655,17 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
             continue
         laid, land = lay_record(params, current[box], lat[box], lon[box], window.cell_km,
                                 reached=reached[box])
+        if set_down is not None and params["tool"] == "raise":
+            grew = reached[box] & (laid > current[box])
+            if grew.any():
+                if raised is None:
+                    raised = np.zeros(base.shape, dtype=bool)
+                raised[box] |= grew
         current[box] = np.where(reached[box], laid, current[box])
         if set_down is not None and land is not None:
-            set_down[box] |= land & reached[box]
+            if moved is None:
+                moved = np.zeros(base.shape, dtype=bool)
+            moved[box] |= land & reached[box]
     change = current - base
     if not np.any(change):
         return z
@@ -661,13 +674,14 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
     counts = np.bincount(block, minlength=blocks + 1).astype(float)
     total = np.bincount(block, weights=change.ravel(), minlength=blocks + 1)
-    if set_down is not None and set_down.any():
+    if moved is not None and moved.any():
+        set_down |= moved
         # A moved island's land keeps its whole height: the rest of each
         # cell above takes the mean back, at most ISLAND_SEA_SHARE_M a
         # cell, so the sea round it is not dug into pits; what is left
         # (all of it, where the island covers the cell) the island takes.
         # Each cell's mean is still exactly its own.
-        land = set_down.ravel() & reached.ravel()
+        land = moved.ravel() & reached.ravel()
         others = np.bincount(block, weights=(~land).astype(float), minlength=blocks + 1)
         sea_share = np.clip(total / np.maximum(others, 1.0), -ISLAND_SEA_SHARE_M,
                             ISLAND_SEA_SHARE_M)
@@ -675,12 +689,18 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
         sea_share[blocks] = 0.0
         island_share[blocks] = 0.0
         taken = np.where(land, island_share[block], sea_share[block])
-        residual = np.where(reached, change - taken.reshape(change.shape), 0.0)
-        return base + residual
-    mean = total / np.maximum(counts, 1.0)
-    mean[blocks] = 0.0
-    residual = np.where(reached, change - mean[block].reshape(change.shape), 0.0)
-    return base + residual
+    else:
+        mean = total / np.maximum(counts, 1.0)
+        mean[blocks] = 0.0
+        taken = mean[block]
+    out = base + np.where(reached, change - taken.reshape(change.shape), 0.0)
+    if raised is not None:
+        # A raise stroke painted out at sea stands as a moved island does:
+        # the land it leaves over the coarser map's sea is set down. Its
+        # mean is taken back evenly, as any stroke's, so it keeps its shape.
+        coarse_sea = ~np.asarray(crop.fields["land"], dtype=bool)[row, col]
+        set_down |= raised & (out > sea_level) & coarse_sea & reached
+    return out
 
 
 def maps_updated(world_dir: str, changed: Sequence[Mapping[str, Any]],

@@ -991,21 +991,36 @@ def post_continent_sculpt(world_id: str, world_dir: str, body: Body,
     and apply as any other sculpt (its ``fold`` is the stroke's mean over
     each world cell, measured on the continent's fine ground), the fine
     change for the pending preview and what it comes to on both maps
-    (world/continent_sculpt.py). Writes nothing."""
+    (world/continent_sculpt.py).
+
+    Move island (world/continent_island_moves.py): ``{"number", "pick":
+    {"lat", "lon"}}`` picks up the island there (the world's own landmass
+    or one only the continent holds); an ``edit`` with ``mode:
+    "island_move"`` (the pick, its ``target`` and ``rotation_deg``) answers a
+    continent island's record. Writes nothing."""
     from world.continents import ContinentsUnavailable
     from world.continent_sculpt import fold
+    from world import continent_island_moves
     try:
         number = int(body.get("number"))
     except (TypeError, ValueError):
         return JsonResponse({"error": "A continent is named by its number"}, 400)
     edit = body.get("edit")
     pending = body.get("pending") or []
-    if not isinstance(edit, dict) or not isinstance(pending, list):
+    picked = body.get("pick")
+    if picked is None and (not isinstance(edit, dict) or not isinstance(pending, list)):
         return JsonResponse({"error": "Send the stroke as 'edit' and those before it as 'pending'"},
                             400)
     try:
-        return JsonResponse(fold(world_dir, number, edit,
-                                 [row for row in pending if isinstance(row, dict)]))
+        if picked is not None:
+            if not isinstance(picked, dict):
+                raise ValueError("Say where to pick up the island: pick.lat and pick.lon")
+            return JsonResponse(continent_island_moves.pick(
+                world_dir, number, float(picked.get("lat")), float(picked.get("lon"))))
+        pending = [row for row in pending if isinstance(row, dict)]
+        if edit.get("mode") == "island_move":
+            return JsonResponse(continent_island_moves.move(world_dir, number, edit, pending))
+        return JsonResponse(fold(world_dir, number, edit, pending))
     except ContinentsUnavailable as exc:
         return JsonResponse({"error": str(exc), "needs_update": True}, 409)
     except LookupError as exc:

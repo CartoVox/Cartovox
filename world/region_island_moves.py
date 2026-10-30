@@ -326,15 +326,19 @@ def _outline(mask: np.ndarray) -> List[Tuple[int, int]]:
     return _outer_loop(_grow(mask)) or []
 
 
-def _on_finest(steps, points_latlon: Sequence[Tuple[float, float]]) -> List[List[float]]:
-    """Points as the viewer's cells (the finest step's), x then y."""
-    finest = steps[-1].frame
+def on_cells(frame, points_latlon: Sequence[Tuple[float, float]]) -> List[List[float]]:
+    """Points as ``frame``'s cells, x then y."""
     lat = np.array([p[0] for p in points_latlon], dtype=float)
     lon = np.array([p[1] for p in points_latlon], dtype=float)
-    x, y = finest.forward_km(lat, lon)
-    return [[round(float((a - finest.x_min_km) / finest.cell_km), 3),
-             round(float((finest.y_max_km - b) / finest.cell_km), 3)]
+    x, y = frame.forward_km(lat, lon)
+    return [[round(float((a - frame.x_min_km) / frame.cell_km), 3),
+             round(float((frame.y_max_km - b) / frame.cell_km), 3)]
             for a, b in zip(x, y) if np.isfinite(a) and np.isfinite(b)]
+
+
+def _on_finest(steps, points_latlon: Sequence[Tuple[float, float]]) -> List[List[float]]:
+    """Points as the viewer's cells (the finest step's), x then y."""
+    return on_cells(steps[-1].frame, points_latlon)
 
 
 def _plane_centre(frame, mask: np.ndarray, row0: int = 0, col0: int = 0) -> Dict[str, float]:
@@ -405,6 +409,30 @@ def _picked(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dic
             "bounds": bounds, "z": z, "known": known, "island": island}
 
 
+def world_pick(world_dir: str, grid, landmass: np.ndarray, where: Mapping[str, Any],
+               frame) -> Dict[str, Any]:
+    """The world's landmass (its flat cells) picked up on a finer map: the
+    ``island_move`` record to set down, made on ``where``, and its outline
+    and middle in the viewer's cells (``frame``'s)."""
+    row, col = divmod(int(landmass[0]), grid.w)
+    trace = trace_landmass(grid, _world_heights(world_dir),
+                           90.0 - (row + 0.5) * 180.0 / grid.h,
+                           -180.0 + (col + 0.5) * 360.0 / grid.w)
+    if trace.get("error") == "wraps":
+        raise ValueError("This landmass reaches all the way round the world, so it "
+                         "cannot be moved as one piece")
+    if trace.get("error"):
+        raise ValueError("Click on land to pick up an island")
+    source = {"lat": _js_round(trace["centre"]["lat"]), "lon": _js_round(trace["centre"]["lon"])}
+    record = {"mode": island_moves.MODE, "label": "move island", "polygon": trace["outline"],
+              "source": source, "target": dict(source), "rotation_deg": 0,
+              "lat": source["lat"], "lon": source["lon"],
+              "area_km2": int(round(trace["area_km2"])), "made_on": dict(where)}
+    return {"kind": "world", "record": record, "area_km2": record["area_km2"],
+            "outline_cells": on_cells(frame, [(p["lat"], p["lon"]) for p in trace["outline"]]),
+            "centre_cells": (on_cells(frame, [(source["lat"], source["lon"])]) or [None])[0]}
+
+
 def pick(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[str, Any]:
     """The island under (lat, lon) on region ``rid``'s map, picked up.
 
@@ -416,27 +444,11 @@ def pick(world_dir: str, rid: str, level: str, lat: float, lon: float) -> Dict[s
     found = _picked(world_dir, rid, level, float(lat), float(lon))
     steps = found["steps"]
     if found["world"] is not None:
-        grid = found["plan"]["grid"]
         painted = steps[found["painted"]]
-        row, col = divmod(int(found["world"][0]), grid.w)
-        trace = trace_landmass(grid, _world_heights(world_dir),
-                               90.0 - (row + 0.5) * 180.0 / grid.h,
-                               -180.0 + (col + 0.5) * 360.0 / grid.w)
-        if trace.get("error") == "wraps":
-            raise ValueError("This landmass reaches all the way round the world, so it "
-                             "cannot be moved as one piece")
-        if trace.get("error"):
-            raise ValueError("Click on land to pick up an island")
-        source = {"lat": _js_round(trace["centre"]["lat"]), "lon": _js_round(trace["centre"]["lon"])}
         where = {"map": "region", "region": rid, "level": level, "step": int(found["painted"]),
                  "detail_km": round(float(painted.frame.cell_km), 6)}
-        record = {"mode": island_moves.MODE, "label": "move island", "polygon": trace["outline"],
-                  "source": source, "target": dict(source), "rotation_deg": 0,
-                  "lat": source["lat"], "lon": source["lon"],
-                  "area_km2": int(round(trace["area_km2"])), "made_on": where}
-        return {"kind": "world", "record": record, "area_km2": record["area_km2"],
-                "outline_cells": _on_finest(steps, [(p["lat"], p["lon"]) for p in trace["outline"]]),
-                "centre_cells": (_on_finest(steps, [(source["lat"], source["lon"])]) or [None])[0]}
+        return world_pick(world_dir, found["plan"]["grid"], found["world"], where,
+                          steps[-1].frame)
     sf = found["sf"]
     island = found["island"]
     _whole(island, found["known"])
@@ -725,7 +737,7 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     ``move``, kept on the finest step's cells), as
     :func:`world.region_sculpt.fold` makes one for a stroke, and what it
     comes to on both maps. Reads only."""
-    from .region_sculpt import _cell_centres, stored_ground, world_counts
+    from .region_sculpt import stored_ground, world_counts
     if not isinstance(raw, Mapping):
         raise ValueError("A region edit is an object")
     picked = island_moves._point(raw.get("pick"), "picked")
@@ -737,25 +749,53 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     frame = sf.frame
     grid = found["plan"]["grid"]
     row0, _r1, col0, _c1 = found["bounds"]
-    stamp = _stamp(frame, found["z"], found["known"], found["island"], row0, col0)
     where = {"map": "region", "region": rid, "level": level, "step": int(found["step"]),
              "detail_km": round(float(frame.cell_km), 6)}
+    edit = move_edit(frame, found["z"], found["known"], found["island"], row0, col0, where, raw)
+    counts = world_counts(world_dir, rid, level, sf, grid)
+    summary = folded(edit, frame, grid, counts, pending,
+                     lambda rows, cols: stored_ground(world_dir, rid, level, sf,
+                                                      (rows.start, rows.stop,
+                                                       cols.start, cols.stop)))
+    supplied = str(raw.get("id") or "")
+    edit["id"] = supplied if supplied.startswith("edit_") \
+        else cs._edit_id(edit).replace("edit_continent_", "edit_region_")
+    return {"record": edit, "summary": {**summary, "step": int(found["step"])}}
+
+
+def move_edit(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0: int,
+              col0: int, where: Mapping[str, Any], raw: Mapping[str, Any]) -> Dict[str, Any]:
+    """The fold record (without its fold) of an island of ``frame``'s ground
+    (``z`` a window with its corner at ``row0``, ``col0``) set down at
+    ``raw["target"]`` and turned ``raw["rotation_deg"]``, made on
+    ``where``."""
+    stamp = _stamp(frame, z, known, island, row0, col0)
     target = island_moves._point(raw.get("target"), "target")
-    edit = {
+    return {
         "mode": cs.FOLD_MODE, "domain": "terrain", "action": "reshape", "tool": TOOL,
-        "label": "move island", "made_on": where, "move": stamp,
-        "source": _plane_centre(frame, found["island"], row0, col0),
+        "label": "move island", "made_on": dict(where), "move": stamp,
+        "source": _plane_centre(frame, island, row0, col0),
         "target": {"lat": round(target[0], 5), "lon": round(target[1], 5)},
         "rotation_deg": round(island_moves.rotation_deg(raw), 2),
         "lat": round(target[0], 5), "lon": round(target[1], 5),
         "area_km2": stamp["area_km2"],
     }
+
+
+def folded(edit: Dict[str, Any], frame, grid, counts: np.ndarray,
+           pending: Sequence[Mapping[str, Any]], ground) -> Dict[str, Any]:
+    """A moved island's ``fold`` (its change, with the edits still pending
+    before it laid on first, averaged over each world cell), put on
+    ``edit``, and what it comes to on both maps. ``ground(rows, cols)`` is
+    ``frame``'s stored heights over those rows and columns and which of
+    them are stored; ``counts`` how many stored cells each world cell
+    holds."""
+    from .region_sculpt import _cell_centres
     params = validate_move(edit)
     changes, owners = [], []
     set_down = 0
     for rows, cols in _boxes(frame, params):
-        z, known = stored_ground(world_dir, rid, level, sf,
-                                 (rows.start, rows.stop, cols.start, cols.stop))
+        z, known = ground(rows, cols)
         lat, lon = _cell_centres(frame, rows, cols)
         reached = known & np.isfinite(lat) & np.isfinite(lon)
         lat, lon = np.nan_to_num(lat), np.nan_to_num(lon)
@@ -771,25 +811,18 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
         owners.append(np.where(reached, cs.world_cells(grid, lat, lon), 0).ravel())
         set_down += int(land.sum())
     change = np.concatenate(changes)
-    counts = world_counts(world_dir, rid, level, sf, grid)
     cells, means = cs.fold_change(change, np.concatenate(owners), counts)
     if cells.size > cs.MAX_FOLD_CELLS:
         raise ValueError("The move changes too much of the world")
     edit["fold"] = {"grid": [int(grid.h), int(grid.w)], "cells": cells.astype(int).tolist(),
                     "delta_m": [float(v) for v in means]}
-    supplied = str(raw.get("id") or "")
-    edit["id"] = supplied if supplied.startswith("edit_") \
-        else cs._edit_id(edit).replace("edit_continent_", "edit_region_")
     return {
-        "record": edit,
-        "summary": {
-            "area_km2": stamp["area_km2"],
-            "set_down_cells": set_down,
-            "fine_raised_m": round(float(change.max()), 1) if change.size else 0.0,
-            "fine_lowered_m": round(float(-change.min()), 1) if change.size else 0.0,
-            "world_cells": int(cells.size),
-            "world_raised_m": round(float(means.max()), 2) if means.size else 0.0,
-            "world_lowered_m": round(float(-means.min()), 2) if means.size else 0.0,
-            "detail_km": round(float(frame.cell_km), 4), "step": int(found["step"]),
-        },
+        "area_km2": edit["move"]["area_km2"],
+        "set_down_cells": set_down,
+        "fine_raised_m": round(float(change.max()), 1) if change.size else 0.0,
+        "fine_lowered_m": round(float(-change.min()), 1) if change.size else 0.0,
+        "world_cells": int(cells.size),
+        "world_raised_m": round(float(means.max()), 2) if means.size else 0.0,
+        "world_lowered_m": round(float(-means.min()), 2) if means.size else 0.0,
+        "detail_km": round(float(frame.cell_km), 4),
     }

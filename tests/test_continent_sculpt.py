@@ -213,3 +213,153 @@ def test_a_fold_on_another_grid_paints_the_stroke_and_bad_folds_are_refused():
                    {**same, "tool": "forest"}):
         with pytest.raises(ValueError):
             cs.validate_fold(broken)
+
+
+def _open_sea(world, frame):
+    """The continent's cells whose world cell and its eight neighbours are
+    all sea."""
+    with np.load(world / "world_data.npz") as data:
+        land = np.asarray(data["land"], dtype=bool)
+    grown = land.copy()
+    grown[1:] |= land[:-1]
+    grown[:-1] |= land[1:]
+    grown = grown | np.roll(grown, 1, axis=1) | np.roll(grown, -1, axis=1)
+    cells = cs.world_cells(Grid(144, 72, RADIUS), np.nan_to_num(frame.lat_deg),
+                           np.nan_to_num(frame.lon_deg))
+    return ~grown.ravel()[cells]
+
+
+def test_move_island_on_a_continent_moves_the_world_landmass_or_the_continent_island(
+        tmp_path, small_tiles):
+    """Move island on a continent map: the world's landmass is picked up
+    as the world's own record, made on the continent; an island only the
+    continent holds is moved on its fine ground and stands at its new place
+    over the world's open sea, and taking the edit away gives the continent
+    its bytes back."""
+    import cv2
+    from world import continent_island_moves as cim
+    from world import island_moves
+    world = tmp_path / "world_move"
+    _saved_world(tmp_path, "world_move")
+    first = gen.generate(str(world), 1, workers=1)
+    frame = cn.frame_continent(str(world), 1).frame
+    z = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    _count, labels = cv2.connectedComponents((z > 0).astype(np.uint8), connectivity=4)
+    sizes = np.bincount(labels.ravel())
+    sizes[0] = 0
+
+    # The continent itself is the world's landmass.
+    rows, cols = np.nonzero(labels == int(np.argmax(sizes)))
+    middle = len(rows) // 2
+    mainland = {"lat": float(frame.lat_deg[rows[middle], cols[middle]]),
+                "lon": float(frame.lon_deg[rows[middle], cols[middle]])}
+    picked = cim.pick(str(world), 1, mainland["lat"], mainland["lon"])
+    assert picked["kind"] == "world"
+    island_moves.validate(picked["record"])
+    assert cs.made_on(picked["record"]) == {"map": "continent", "number": 1, "level": "standard",
+                                            "detail_km": round(frame.cell_km, 4)}
+    assert len(picked["outline_cells"]) == len(picked["record"]["polygon"]) >= 4
+
+    # A small island of the continent's own, moved out over open sea.
+    k = next(k for k in np.argsort(-sizes) if 6 <= sizes[k] <= 40)
+    islet = labels == k
+    rows, cols = np.nonzero(islet)
+    picked = cim.pick(str(world), 1, float(frame.lat_deg[rows[0], cols[0]]),
+                      float(frame.lon_deg[rows[0], cols[0]]))
+    assert picked["kind"] == "continent"
+    assert picked["area_km2"] == pytest.approx(islet.sum() * frame.cell_km ** 2)
+    sea_rows, sea_cols = np.nonzero(_open_sea(world, frame) & (z < -500.0))
+    reach = (sea_rows - rows.mean()) ** 2 + (sea_cols - cols.mean()) ** 2
+    inside = ((sea_rows > 4) & (sea_cols > 4) & (sea_rows < frame.h - 5)
+              & (sea_cols < frame.w - 5) & (reach >= 36))
+    best = int(np.argmin(np.where(inside, reach, np.inf)))
+    tr, tc = int(sea_rows[best]), int(sea_cols[best])
+    target = {"lat": float(frame.lat_deg[tr, tc]), "lon": float(frame.lon_deg[tr, tc])}
+    moved = cim.move(str(world), 1, {"mode": "island_move", "pick": picked["pick"],
+                                     "target": target, "rotation_deg": 20})
+    record = moved["record"]
+    assert record["mode"] == "fold" and record["tool"] == "move_island"
+    assert record["id"].startswith("edit_continent_")
+    assert cs.validate_fold(record)["tool"] == "move_island"
+    assert record["made_on"] == picked["made_on"]
+    assert moved["summary"]["set_down_cells"] >= 0.6 * islet.sum()
+    # A stroke measured with the move pending before it.
+    assert cs.fold(str(world), 1, _stroke(8.0, 168.0, delta_m=40.0), [record])["record"]["fold"]
+    with pytest.raises(ValueError, match="world's own landmass"):
+        cim.move(str(world), 1, {"pick": mainland, "target": target})
+
+    with np.load(world / "world_data.npz") as data:
+        world_before = np.asarray(data["elevation"])
+    _apply_to_world(world, [record])
+    cn._ANALYSES.clear()
+    gen.generate(str(world), 1, workers=1)
+    moved_z = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    # The old site is sea; the island stands out over the world's open sea.
+    assert (moved_z[islet] < 0.0).all()
+    assert (moved_z[tr - 2:tr + 3, tc - 2:tc + 3] > 0.0).sum() >= 0.5 * islet.sum()
+    # The continent keeps every whole world land cell's mean.
+    with np.load(world / "world_data.npz") as data:
+        world_after = data["elevation"].astype(float).ravel()
+        world_land = data["land"].ravel()
+    means, whole = _world_cell_means(world, 1, moved_z)
+    assert np.abs(means[whole & world_land] - world_after[whole & world_land]).max() < 0.02
+
+    # Undo: the world as it was gives the continent its bytes back.
+    with np.load(world / "world_data.npz") as data:
+        arrays = {name: np.asarray(data[name]) for name in data.files}
+    arrays["elevation"] = world_before
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": []}))
+    cn._ANALYSES.clear()
+    assert _digests(gen.generate(str(world), 1, workers=1)) == _digests(first)
+
+
+def test_a_raise_stroke_painted_out_at_sea_stands_on_the_continent(tmp_path, small_tiles):
+    """A raise stroke out over the world's open sea leaves an islet on the
+    continent, held as land by the coast checks, the settle and the world's
+    coast as a moved island is; over the world's land it lays on as
+    before."""
+    world = tmp_path / "world_islet"
+    _saved_world(tmp_path, "world_islet")
+    gen.generate(str(world), 1, workers=1)
+    cf = cn.frame_continent(str(world), 1)
+    frame = cf.frame
+    z = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    # Open sea on the tiles the continent stores, a few cells in from them.
+    stored = gen.tile_owner(str(world), 1) >= 0
+    stored[:4] = stored[-4:] = False
+    stored[:, :4] = stored[:, -4:] = False
+    for _ in range(4):
+        stored[1:] &= stored[:-1].copy()
+        stored[:-1] &= stored[1:].copy()
+        stored[:, 1:] &= stored[:, :-1].copy()
+        stored[:, :-1] &= stored[:, 1:].copy()
+    sea_rows, sea_cols = np.nonzero(_open_sea(world, frame) & stored)
+    row, col = int(sea_rows[0]), int(sea_cols[0])
+    lat, lon = float(frame.lat_deg[row, col]), float(frame.lon_deg[row, col])
+    stroke = {"tool": "raise", "path": [{"lat": lat, "lon": lon}], "radius_km": 70.0,
+              "hardness": 0.3, "strength": 1.0, "delta_m": round(-z[row, col] + 700.0)}
+    record = cs.fold(str(world), 1, stroke)["record"]
+    _apply_to_world(world, [record])
+    cn._ANALYSES.clear()
+    gen.generate(str(world), 1, workers=1)
+    islet = gen.generated_fields(str(world), 1, ["elevation"])["elevation"].astype(float)
+    # It keeps its shape: land of some height, not a skin at the shore.
+    near = islet[row - 3:row + 4, col - 3:col + 4]
+    assert (near > 0.0).sum() >= 3 and near.max() > 100.0
+    with np.load(world / "world_data.npz") as data:
+        assert not data["land"].ravel()[cs.world_cells(Grid(144, 72, RADIUS), lat, lon)]
+
+    # Laid on a tile, the stroke marks its land as set down only over sea.
+    window = next(w for w in (ct.TileWindow(cf.frame, cf.factor, tile, cf.reach_km)
+                              for tile in cf.tiles)
+                  if w.row0 <= row < w.row1 and w.col0 <= col < w.col1)
+    base = np.full(window.shape, -100.0)
+    edits = [{key: value for key, value in record.items() if key != "fold"}]
+    for land, marked in ((False, True), (True, False)):
+        crop = ct.WorldCrop(72, 144, RADIUS, 0, 72, 0, 144, {"land": np.full((72, 144), land)})
+        mask = np.zeros(window.shape, dtype=bool)
+        laid = cs.lay_on(base, window, crop, edits, RADIUS, set_down=mask)
+        assert mask.any() == marked
+        if not marked:
+            assert np.array_equal(laid, cs.lay_on(base, window, crop, edits, RADIUS))
