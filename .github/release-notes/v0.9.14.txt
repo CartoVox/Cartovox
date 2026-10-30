@@ -196,6 +196,11 @@ This note grows as the work lands.
 - Raise, Mountains, Land and Cliff strokes painted out at sea on a continent
   or region map now stand as new islets and shoals. Before, they were erased
   wherever the coarser map showed open sea.
+- After an edit far from a region, its towns, villages, castles, roads and
+  divisions stay exactly as they were and are no longer settled again, so a
+  50-mile region world is up to date in about a second and a half instead of
+  about four. An edit in or near the region still settles it again, keeping
+  every place the edit did not reach where it was.
 
 ## Maps and exports
 
