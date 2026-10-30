@@ -390,6 +390,11 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
     # Offered only for a line that leaves a river and rejoins it.
     assert offer.is_hidden()
     page.locator("#btn-minimize-sculptor").click()
+    # Delta V13's river changes moved seed 11's courses: its one movable
+    # course now lies under the Planet card, a floating card the author
+    # closes to draw under it; so does the journey.
+    page.get_by_role("button", name="Close planet", exact=True).click()
+    page.locator("#world-planet").wait_for(state="hidden")
     places, course = _course_move(world_dir, page)
 
     # 1. Drawn: the saved world says which stretch it would replace; ticked,

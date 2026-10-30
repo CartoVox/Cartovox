@@ -156,6 +156,10 @@ def _journey(atlas_page):
     expect(today).to_contain_text("°C")
     page.locator('#continent-dossier [data-continent-close="card"]').click()
     expect(page.locator("#continent-dossier")).to_be_hidden()
+    # A ruling realm's name stands over the region's middle when it is seen
+    # whole (98a8e5412), and a click on a name opens its card; with the
+    # names off, the same click is a reading of the ground.
+    page.locator("#continent-labels-toggle").uncheck()
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     reading = page.locator("#cell-inspector-body .continent-weather-today")

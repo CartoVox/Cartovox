@@ -81,15 +81,18 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
         towns = page.locator('#atlas-region-plate-list [data-region-plate^="town-"]')
         assert divisions.count() == len(record["divisions"]) and towns.count() >= 1
         expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
+        # A plate is framed on its subject (58e4faeba), so a tall division's
+        # is portrait since its borders settle on the fine ground (57923a03a):
+        # whole-size plates are read by their long side.
         page.wait_for_function("""() => {
           const image = document.getElementById('atlas-plate-img');
-          return image?.complete && image.naturalWidth >= 2000;
+          return image?.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
         }""", timeout=120_000)
         divisions.first.click()
         expect(page.locator("#atlas-plate-title")).to_have_text(record["divisions"][0]["name"])
         page.wait_for_function("""() => {
           const image = document.getElementById('atlas-plate-img');
-          return image?.src.includes('id=division-') && image.complete && image.naturalWidth >= 2000;
+          return image?.src.includes('id=division-') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
         }""", timeout=120_000)
 
         # In German the plates are lettered in German: the list is read again
@@ -105,7 +108,7 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
         expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
         page.wait_for_function("""() => {
           const image = document.getElementById('atlas-plate-img');
-          return image?.src.includes('lang=de') && image.complete && image.naturalWidth >= 2000;
+          return image?.src.includes('lang=de') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
         }""", timeout=120_000)
         page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "en")
         page.wait_for_function("""() => document.documentElement.lang === 'en'

@@ -19,7 +19,8 @@ def test_selected_atlas_formats_draw_without_resimulation(atlas_page):
     fields = (root / "world_data.npz").read_bytes()
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('world', 'atlas')
-    tabs = page.locator('#atlas-collections [role="tab"]')
+    # A planet world's atlas hides the Region collection (58e4faeba).
+    tabs = page.locator('#atlas-collections [role="tab"]:not([hidden])')
     boxes = [tab.bounding_box() for tab in tabs.all()]
     assert len(boxes) == 3
     assert max(box['y'] for box in boxes) - min(box['y'] for box in boxes) < 1

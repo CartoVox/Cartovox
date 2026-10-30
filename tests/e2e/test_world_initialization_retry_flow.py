@@ -15,7 +15,9 @@ def test_partial_world_initialization_can_retry_without_losing_authored_data(atl
     save_lore_overrides(str(root), {'renames':{'world':'Authored retry world'}})
     protected = {name: (root/name).read_bytes() for name in (
         'world_data.npz', 'lore_overrides.json', 'codex/Author retry note.md')}
-    page.evaluate('''() => {
+    # globe.js loads with the planet group, not the Library, since ac134932f.
+    page.evaluate('''async () => {
+      await workspaceAssets.ensure('planet');
       const Original = PlanetGlobe;
       window.retryProbe = {attempts:0};
       PlanetGlobe = class extends Original {

@@ -110,6 +110,11 @@ def _photograph(page, path, kind):
 def test_coast_and_river_ink_sit_on_their_geometry_from_1x_to_street_zoom(atlas_page, tmp_path, projection):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
+    # Since fe8dbf972 the World map re-simulates the ground on screen by
+    # itself past five pixels a cell, and that HD picture, with its own coast
+    # and river lines, covers the tiles whose ink this journey measures. The
+    # author's own switch for it (Automatically) is turned off here.
+    atlas_page.page.evaluate("localStorage.setItem('cartovox.mapRealDetailAuto', 'off')")
     atlas_page.open_fixture_world()
     page.wait_for_function(READY, timeout=90_000)
     if page.evaluate('AtlasMapProjection.activeId()') != projection:

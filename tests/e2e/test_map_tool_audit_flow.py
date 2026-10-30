@@ -170,7 +170,7 @@ def test_every_map_look_and_shallows_option_redraws_without_changing_simulation(
     _appearance(page)
     look = page.get_by_role('combobox', name='Map look', exact=True)
     options = look.locator('option').evaluate_all('nodes=>nodes.map(n=>n.value)')
-    assert len(options) == 15
+    assert len(options) == 16  # the Satellite look joined in 6215c1678
     for value in options:
         look.select_option(value)
         _ready(page)
