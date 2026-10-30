@@ -531,8 +531,10 @@
         }
         const keys = (view.dynamic.categories || []).map(
           category => category.key);
+        // All leaves on the World map's classes a continent's own list
+        // does not show.
         filter.selected = action.dataset.mapFilterAction === 'all'
-          ? new Set(keys) : new Set();
+          ? new Set([...filter.selected, ...keys]) : new Set();
         refreshLegendView();
       }
 
@@ -1118,11 +1120,15 @@
       function dynamicMapFilter(view) {
         if (!view?.dynamic) return null;
         const key = dynamicMapFilterKey(view);
+        // A continent or region map classed by its own things lists those
+        // and keeps this state over the World map's classes and its own
+        // together (`filterCategories`, continent-maps.js `worldKeyView`).
+        const categories = view.dynamic.filterCategories || view.dynamic.categories || [];
         if (!state.dynamicMapFilters[key]) {
           const variants = view.dynamic.variants || [];
           state.dynamicMapFilters[key] = {
             selected: new Set(
-              (view.dynamic.categories || [])
+              categories
                 .filter(category => category.default !== false)
                 .map(category => category.key)),
             overlays: Object.fromEntries(
@@ -1145,7 +1151,6 @@
         // ones, so a new nation or province was left out of the drawing
         // until the app restarted. New classes come in as they would on a
         // first visit; ones the author turned off stay off; gone ones go.
-        const categories = view.dynamic.categories || [];
         const known = categories.map(category => category.key).join('\n');
         if (filter.known === undefined) {
           filter.known = known;

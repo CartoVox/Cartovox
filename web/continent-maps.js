@@ -677,6 +677,8 @@
         images: new Map(), coasts: new Map(), places: null, lines: null,
         // Each view's key as its tiles draw it, by view, season and choices.
         keys: new Map(),
+        // The map's own classes of a view classed by its own things.
+        classes: new Map(),
         camera: null,
         // The name chosen (its card is open), and the focus, if any.
         chosen: null, focus: null,
@@ -825,16 +827,45 @@
       const full = filters && (appState().mapCatalog || [])
         .find(view => view.id === filters.catalogue && view.dynamic);
       if (!full) return null;
-      // The World map's state for the view, made from its whole key first.
-      win.dynamicMapFilter?.(full);
       const overlays = new Set(filters.overlays || []);
       const parameters = new Set(filters.parameters || []);
       const dynamic = full.dynamic;
-      return { ...full, continentKey: !filters.variants, dynamic: { ...dynamic,
-        categories: filters.classes ? dynamic.categories : [],
+      // A view classed by the map's own things (its drainage basins) lists
+      // them once they come (`ownClasses`), and the World map's state for
+      // it is kept over the world's classes and the map's together
+      // (`filterCategories`, map-catalog.js `dynamicMapFilter`).
+      const own = filters.own_classes ? ownClasses() : null;
+      const known = new Set((own || []).map(row => row.key));
+      const kept = own ? { ...full, dynamic: { ...dynamic, filterCategories: [
+        ...(dynamic.categories || []).filter(row => !known.has(row.key)), ...own] } } : full;
+      // The World map's state for the view, made from its whole key first.
+      win.dynamicMapFilter?.(kept);
+      return { ...kept, continentKey: !filters.variants, dynamic: { ...kept.dynamic,
+        categories: filters.classes ? own || dynamic.categories : [],
         overlays: (dynamic.overlays || []).filter(row => overlays.has(row.key)),
         parameters: (dynamic.parameters || []).filter(row => parameters.has(row.key)),
         ...(filters.variants ? {} : { variants: [] }) } };
+    }
+
+    /* The open view's own classes (world/continent_catalog.py `key`, its
+       `categories`), fetched once per view with the view's defaults; null
+       until they come, when the key and the tiles are drawn again. */
+    function ownClasses() {
+      const held = open.classes.get(open.view);
+      if (held) return held.categories;
+      const entry = { categories: null };
+      open.classes.set(open.view, entry);
+      const current = open;
+      const view = open.view;
+      getJson(`${subjectRoute(open, 'tile')}&kind=key&view=${encodeURIComponent(view)}`
+        + `&rev=${open.info.revision}`)
+        .then(({ ok, body }) => {
+          if (!ok || open !== current || !Array.isArray(body.categories)) return;
+          entry.categories = body.categories;
+          if (open.view === view) refreshChoices();
+        })
+        .catch(() => {});
+      return null;
     }
 
     /* The open view's key as its tiles draw it (world/continent_views.py
@@ -898,7 +929,9 @@
       if (!filter) return null;
       const dynamic = view.dynamic;
       const defaults = (dynamic.categories || []).filter(row => row.default !== false).map(row => row.key).sort();
-      const selected = [...filter.selected].sort();
+      // The classes this map lists: the World map's state may hold others.
+      const listed = new Set((dynamic.categories || []).map(row => row.key));
+      const selected = [...filter.selected].filter(key => listed.has(key)).sort();
       return {
         variant: (dynamic.variants || []).length ? filter.variant || null : null,
         include: (dynamic.categories || []).length && selected.join(',') !== defaults.join(',') ? selected : null,

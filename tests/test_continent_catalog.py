@@ -239,10 +239,9 @@ def test_the_world_maps_key_choices_draw_on_the_continent(built):
     is refused."""
     world, number = built["world"], built["number"]
     target = cc.continent_target(world, number)
-    # stream_order: one the World map's painters draw, whose classes every
-    # continent with rivers shows (a continent may hold none of the basins
-    # the world lists).
-    for view in ("biomes", "stream_order"):
+    # drainage_basins and stream_order: ones the World map's painters draw,
+    # the basins classed by the continent's own.
+    for view in ("biomes", "drainage_basins", "stream_order"):
         plain = cv.render_tile(world, number, view, 0, 0, 0)
         assert cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices()) == plain
         none = cv.render_tile(world, number, view, 0, 0, 0, choices=cc.Choices(include=()))
@@ -409,6 +408,48 @@ def test_every_continent_and_region_view_has_a_key_that_is_what_it_draws(built):
     winter = cv.continent_key(world, number, "temperature", season="midwinter")["value_scale"]
     year = cv.continent_key(world, number, "temperature")["value_scale"]
     assert winter["minimum"] < year["minimum"]
+
+
+def test_drainage_basins_are_the_maps_own(built):
+    """A continent and a region holding none of the basins the world lists
+    are classed by their own: each basin they route is a class with a
+    colour of its own, those the world lists keep its key and colour, the
+    key lists them by name or size, and a tile draws them where the
+    world's list drew plain ground."""
+    from world import region_views as rv
+    from world.dynamic_map_controls import dynamic_map_spec
+    world, number, rid = built["world"], built["number"], built["rid"]
+    listed = {row["key"]: row for row in dynamic_map_spec(world, "drainage_basins")["categories"]}
+    for target in (cc.continent_target(world, number), rv.catalogue_target(world, rid, "standard")):
+        made = cc.bundle(target, "drainage_basins")
+        rows = made["spec"]["categories"]
+        basin = np.asarray(made["fields"]["drainage_basin_id"])
+        land = np.asarray(made["fields"]["land"], dtype=bool)
+        assert 0 < len(rows) <= cc.BASIN_CLASSES
+        held = set(np.unique(basin[land]).tolist())
+        assert all(int(row["value"]) in held for row in rows)
+        assert len({row["color"] for row in rows}) == len(rows)
+        for row in rows:
+            if row["key"] in listed:
+                assert row["color"] == listed[row["key"]]["color"]
+            assert row["label"].endswith(" basin") or row["label"].endswith(" km²"), row
+        # The largest first, and they cover most of the map's land.
+        assert np.isin(basin[land], [row["value"] for row in rows]).mean() > 0.5
+        key = cc.key(target, "drainage_basins")
+        assert [row["key"] for row in key["categories"]] == [row["key"] for row in rows]
+        assert len(key["entries"]) == len(rows)
+        # A World map key choice of a basin the map does not hold is taken.
+        world_only = sorted(set(listed) - {row["key"] for row in rows})[:1]
+        assert cc.resolve(made["spec"], cc.Choices(include=tuple(world_only)))["selected"] \
+            == set(world_only)
+    # The continent's rivers name some of its basins.
+    rows = cc.bundle(cc.continent_target(world, number), "drainage_basins")["spec"]["categories"]
+    assert any(row["label"].endswith(" basin") for row in rows)
+    tile = cv.render_tile(world, number, "drainage_basins", 0, 0, 0)
+    one = cv.render_tile(world, number, "drainage_basins", 0, 0, 0,
+                         choices=cc.Choices(include=(rows[0]["key"],)))
+    none = cv.render_tile(world, number, "drainage_basins", 0, 0, 0, choices=cc.Choices(include=()))
+    assert _colours(tile) > _colours(one) > _colours(none)
 
 
 def test_a_region_biomes_view_has_no_world_cell_blocks(built):

@@ -147,11 +147,19 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     # World map's own.
     page.locator("#continent-projection-select").select_option("laea")
     _settled(page, "relief")
-    # (stream order: a continent may hold none of the basins the world lists)
-    for view in ("stream_order", "biomes"):
+    for view in ("drainage_basins", "stream_order", "biomes"):
         page.locator("#continent-view-select").select_option(view)
         _settled(page, view)
         legend = page.locator("#map-layer-legend")
+        if view == "drainage_basins":
+            # The key lists the continent's own basins, not the world's.
+            page.wait_for_function("""() => {
+              const view = AtlasContinentMaps.instance.legendView();
+              const shown = document.querySelectorAll('#map-layer-legend [data-map-class]');
+              return Boolean(view?.dynamic?.filterCategories)
+                && shown.length === view.dynamic.categories.length;
+            }""", timeout=120_000)
+            _settled(page, view)
         legend.locator("[data-map-class]").first.wait_for(state="attached")
         before = _colours(page)
         legend.locator('[data-map-filter-action="none"]').evaluate("node => node.click()")

@@ -64,6 +64,12 @@
       });
     }
 
+    /* How many of the classes the key lists are on: a continent's own list
+       may leave out classes the World map's state holds. */
+    function shownSelected(view, filter) {
+      return (view.dynamic.categories || []).filter(row => filter.selected.has(row.key)).length;
+    }
+
     /* The attributes that identify a legend control across a re-render, so
        a keyboard user typing in the search or stepping through the groups
        keeps their place when the key is drawn again. */
@@ -386,7 +392,7 @@
               input.checked = Boolean(filter.overlays[input.dataset.mapOverlay]);
             }
             const count = target.querySelector('[data-map-class-count]');
-            if (count) count.textContent = `${filter.selected.size} of ${(view.dynamic.categories || []).length} selected`;
+            if (count) count.textContent = `${shownSelected(view, filter)} of ${(view.dynamic.categories || []).length} selected`;
             return;
           }
           categoryStructure = structure;
@@ -610,7 +616,7 @@
                 : `<label>${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
               <div>
                 <strong data-i18n="Visible classes">Visible classes</strong>
-                <span data-map-class-count>${filter.selected.size} of ${categories.length} selected</span>
+                <span data-map-class-count>${shownSelected(view, filter)} of ${categories.length} selected</span>
               </div>
               <div class="map-filter-actions">
                 ${classesCollapsed ? '' : `

@@ -112,6 +112,14 @@ REPLACED: Dict[str, Tuple[str, Optional[str], Optional[str]]] = {
     "sailing_chart": ("winds", "midsummer", None),
 }
 
+#: Catalogue views whose classes are things the world lists (the World
+#: map's drainage basins are its 32 largest watersheds), of which a
+#: continent or region holds its own: classed here by the map's own
+#: (``_own_basins``), the world's key and colour kept for those it lists.
+OWN_CLASSES = frozenset(("drainage_basins",))
+#: The most basins a map's key lists, as the World map's.
+BASIN_CLASSES = 32
+
 #: The eight styles of the World map's cartography folder.
 STYLES = ("tolkien", "nautical", "modern", "political", "realms", "ink", "grimdark", "imhof")
 
@@ -197,7 +205,9 @@ def resolve(spec: Mapping[str, Any], choices: Optional[Choices]) -> Dict[str, An
     choices checked against the World map's spec, the defaults otherwise."""
     choices = choices or DEFAULT_CHOICES
     categories = spec.get("categories") or []
-    valid = {row["key"] for row in categories}
+    # A map classed by its own basins still takes the World map's keys for
+    # the ones it does not hold: the key's state is the World map's.
+    valid = {row["key"] for row in categories} | set(spec.get("world_keys") or ())
     if choices.include is None:
         selected = {row["key"] for row in categories if row.get("default", True)}
     else:
@@ -444,7 +454,14 @@ def _fine_bundle(target: Target, view: str, variant: Optional[str],
         calculated = calculate(view, native, target.world_dir, source.radius_km)
         component = (str(_variant(view, variant)["field"]) if _variant(view, variant)
                      else SCALED_VIEW_REGISTRY[view]["primary_field"])
-        return {**base, component: np.asarray(calculated[component])}
+        values = np.asarray(calculated[component])
+        if view == "endorheic_basins":
+            # A closed hollow the map's own water fills is a basin the
+            # world does not list: its terminus is the hollow's lake.
+            from .continent_hydrology import FINE_ID_BASE
+            own = land & (np.asarray(data["drainage_basin_id"], dtype=np.int64) >= FINE_ID_BASE)
+            values = np.where(own, 2, values).astype(values.dtype)
+        return {**base, component: values}
     raise ValueError(f"{view} has no fine recipe")
 
 
@@ -686,8 +703,115 @@ def _make_bundle(target: Target, view: str, variant: Optional[str],
         if "lake" in own.files:
             fields["lake"] = np.asarray(own["lake"])
     fields = {name: _fit(value, target.compute.shape) for name, value in fields.items()}
+    if view in OWN_CLASSES and "drainage_basin_id" in fields:
+        spec = {**spec, "categories": _own_basins(target, fields, spec),
+                "world_keys": [row["key"] for row in spec.get("categories") or []]}
     return {"fields": fields, "spec": spec, "detail": detail, "fallback": fallback,
             "value_scale": _value_scale(spec, view, variant, fields)}
+
+
+def _own_basins(target: Target, fields: Mapping[str, np.ndarray],
+                spec: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The map's own drainage basins as the view's classes, largest first:
+    where its own routed water ends (``drainage_basin_id``, the world's
+    basin a river reaches the sea or a lake in, or a fine closed hollow's
+    own). Every one the world lists keeps its key and colour; the rest, up
+    to :data:`BASIN_CLASSES` in all, get keys of their own. Each is called
+    by its largest river's name where that river has one, by its size
+    otherwise."""
+    from .dynamic_map_controls import _category, _hex, _realm_color
+    from .map_appearance import grade_hex
+    basin = np.asarray(fields["drainage_basin_id"], dtype=np.int64)
+    land = np.asarray(fields["land"], dtype=bool)
+    values, counts = np.unique(basin[land & (basin > 0)], return_counts=True)
+    ranked = [(int(values[k]), int(counts[k])) for k in np.argsort(-counts, kind="stable")]
+    listed = {int(row["value"]): row for row in spec.get("categories") or []}
+    room = max(0, BASIN_CLASSES - sum(1 for value, _n in ranked if value in listed))
+    extra = {value for value, _n in [row for row in ranked if row[0] not in listed][:room]}
+    names = _basin_names(target, fields)
+    cell_km2 = float(target.compute.cell_km) ** 2
+    style = str(spec.get("map_style") or "natural")
+    used = {listed[value]["color"] for value, _n in ranked if value in listed}
+    turn = 0
+    out = []
+    for value, count in ranked:
+        if value not in listed and value not in extra:
+            continue
+        area = float(f"{count * cell_km2:.3g}")
+        label = (f"{names[value]} basin" if value in names
+                 else f"Watershed of {area:,.0f} km²")
+        if value in listed:
+            out.append({**listed[value], "label": label})
+            continue
+        # A colour of its own, the World map's sequence taken in the order
+        # of size (a basin's number would put two near hues side by side),
+        # past any the world's basins on the map hold.
+        colour = grade_hex(_hex(_realm_color(37 + turn)), style)
+        while colour in used:
+            turn += 1
+            colour = grade_hex(_hex(_realm_color(37 + turn)), style)
+        turn += 1
+        used.add(colour)
+        out.append(_category(f"basin_{value}", label, colour, value))
+    return out
+
+
+def _basin_names(target: Target, fields: Mapping[str, np.ndarray]) -> Dict[int, str]:
+    """Each basin's name, its largest named river's: on a continent the
+    map's own rivers (world/continent_gazetteer.py), by the cell each
+    reaches the sea or a lake at; on a region the world's, by the largest
+    water the map routes near the world's mouth."""
+    import math
+    basin = np.asarray(fields["drainage_basin_id"], dtype=np.int64)
+    land = np.asarray(fields["land"], dtype=bool)
+    best: Dict[int, Tuple[float, str]] = {}
+
+    def keep(value: int, size: float, name: str) -> None:
+        if value > 0 and name and (value not in best or size > best[value][0]):
+            best[value] = (size, name)
+
+    if target.key[0] == "continent":
+        from .continent_features import ContinentNotGenerated
+        from .continent_gazetteer import catalogue
+        try:
+            cat = catalogue(target.world_dir, int(target.key[2]))
+        except (ContinentNotGenerated, OSError, ValueError, KeyError):
+            return {}
+        if tuple(cat["shape"]) != basin.shape:
+            return {}
+        for feature in cat["features"]:
+            name = (feature.get("name") or {}).get("name")
+            if feature.get("kind") != "river" or not name or not feature.get("mouth"):
+                continue
+            row, col = feature["mouth"]
+            keep(int(basin[row, col]), float(feature["measure"]), str(name))
+        return {value: name for value, (_size, name) in best.items()}
+    from .continent_features import frame_cell, parse_coordinate
+    from .manifest import read_json
+    summary = read_json(os.path.join(target.world_dir, "world_summary.json"), {}) or {}
+    names = (summary.get("names") or {}).get("rivers") or {}
+    frame = target.compute
+    if "drainage_km2" not in fields:
+        return {}
+    drainage = np.asarray(fields["drainage_km2"], dtype=float)
+    world_w = target.source.world.shapes()["elevation"][1]
+    reach = int(math.ceil(2.0 * math.pi * frame.radius_km / world_w / frame.cell_km)) + 1
+    for index, row in enumerate(summary.get("rivers") or [], 1):
+        name = names.get(f"R{row.get('rank', index)}")
+        point = parse_coordinate(row.get("mouth"))
+        cell = frame_cell(frame, *point) if point and name else None
+        if cell is None:
+            continue
+        # The world's mouth is a world cell's centre: the river reaches the
+        # sea where the map's water near it is largest.
+        window = (slice(max(0, cell[0] - reach), cell[0] + reach + 1),
+                  slice(max(0, cell[1] - reach), cell[1] + reach + 1))
+        near = np.where(land[window] & (basin[window] > 0), drainage[window], -1.0)
+        if near.max() < 0:
+            continue
+        at = np.unravel_index(int(np.argmax(near)), near.shape)
+        keep(int(basin[window][at]), float(row.get("basin_km2") or 0.0), str(name))
+    return {value: name for value, (_size, name) in best.items()}
 
 
 def _fit(value, shape: Tuple[int, int]):
@@ -974,6 +1098,10 @@ def key(target: Target, view: str, *, season: Optional[str] = None,
     selected = resolve(spec, choices)["selected"]
     out["entries"] = [[row.get("color") or row.get("colour"), row["label"]]
                       for row in spec.get("categories") or [] if row["key"] in selected]
+    if view in OWN_CLASSES:
+        # The map's own classes, for the World map's key to list in place
+        # of the world's (web/continent-maps.js ``worldKeyView``).
+        out["categories"] = list(spec.get("categories") or [])
     return out
 
 
@@ -1039,8 +1167,10 @@ def filters(view: str, *, native: bool = False) -> Dict[str, Any]:
     """What of the World map's key for ``catalogue`` (the World map view a
     map's view stands for) its tiles honour: the class filter, and for a
     view drawn by the World map's painters its properties, parameters and
-    the context switches a tile can draw."""
-    return {"catalogue": view, "classes": True, "variants": not native,
+    the context switches a tile can draw. ``own_classes``: the map lists
+    classes of its own for the view, in its key (``key``)."""
+    return {"catalogue": view, "classes": True, "own_classes": view in OWN_CLASSES,
+            "variants": not native,
             "parameters": [] if native else list(FIELD_PARAMETERS + PAINT_PARAMETERS),
             "overlays": [] if native else list(TILE_OVERLAYS)}
 
