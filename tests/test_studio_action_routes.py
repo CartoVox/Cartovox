@@ -53,8 +53,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # divide check 38; 40 with its branch check; Sculpt review is 41; the
     # Nations panel's strength and reach preview is 42. Region maps (R1),
     # region-world candidates (R2), a region world's campaign table (R5) and
-    # continent sculpting (C9) make 46.
-    assert len(world_patterns) == len(set(world_patterns)) == 46
+    # continent sculpting (C9) make 46; region sculpting 47.
+    assert len(world_patterns) == len(set(world_patterns)) == 47
+    assert "/api/worlds/{world_id}/region-sculpt" in world_patterns
     assert "/api/worlds/{world_id}/region-maps" in world_patterns
     assert "/api/worlds/{world_id}/region-world/candidates" in world_patterns
     assert "/api/worlds/{world_id}/campaigns/region-table" in world_patterns
