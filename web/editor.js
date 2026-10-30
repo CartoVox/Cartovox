@@ -3380,6 +3380,17 @@ class MapEditor {
     this.updateToolControls();
   }
 
+  /** True for a plain key the open Sculptor answers: L, B and the tool
+      letters. The map's own one-letter shortcuts (atlas-command.js) hear a
+      key on the document before the Sculptor hears it on the window, so
+      they ask this first and leave such a key alone. */
+  ownsKey(event) {
+    if (!this.sculptorOpen() || event.metaKey || event.ctrlKey || event.altKey) return false;
+    const key = String(event.key || '').toLowerCase();
+    return key === 'b' || (key === 'l' && !event.shiftKey)
+      || (key.length === 1 && Boolean(SCULPT_TOOL_KEYS[key]));
+  }
+
   /** [ ] resize, Shift+[ ] strength, L cycles the view, letters pick tools. */
   handleBrushKey(event) {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;

@@ -974,6 +974,8 @@
       const onMap = doc.body.dataset.activeWorkspace === 'world'
         && doc.getElementById('tab-studio')?.classList.contains('active');
       if (!onMap || !activeWorld()) return;
+      // While the Sculptor is open its own letters win (editor.js ownsKey).
+      if (win?.mapEditor?.ownsKey?.(event)) return;
       const key = event.key.toLowerCase();
       const tool = MAP_TOOLS.find(row => row[2] === key);
       if (!tool) return;
