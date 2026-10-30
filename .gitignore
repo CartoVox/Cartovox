@@ -365,3 +365,4 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/region-detail-2026-10-29/*.md
 !docs/scientific-evidence/region-audit-2026-10-29/*.md
 !docs/scientific-evidence/tile-channels-2026-10-29/*.md
+!docs/scientific-evidence/continent-c6-places-2026-10-29/*.md
