@@ -50,6 +50,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 import numpy as np
 
 from .edit_schema import EDIT_BUCKETS, enabled_operations, normalise_overrides
+from .ui_text import Text
 
 #: How far downwind rain and its shadow are followed from a changed cell.
 CLIMATE_DECAY_KM = 1200.0
@@ -311,13 +312,13 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     except (TypeError, ValueError):
         erosion_passes = 2
     if str(saved_config.get("terrain_heightmap_path") or "").strip():
-        block("imported", "an imported map's land, rivers and biome guide are read from its "
-                          "sheet on every rebuild")
+        block("imported", Text("an imported map's land, rivers and biome guide are read from its "
+                               "sheet on every rebuild"))
     for bucket in ("elevation_nudges", "region_briefs"):
         row = changes[bucket]
         if row["changed"] or row["removed"] or row["reordered"]:
-            block("replay", "an earlier terrain edit or described region changed or was "
-                            "removed, so the ground is rebuilt from the first edit")
+            block("replay", Text("an earlier terrain edit or described region changed or was "
+                                 "removed, so the ground is rebuilt from the first edit"))
     pending_nudges = [op for op in enabled_operations(changes["elevation_nudges"]["added"])]
     new_regions = changes["region_briefs"]["added"]
     region_terrain = terrain_operations(new_regions)
@@ -344,8 +345,8 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         before_land = land_mask(grid, elevation)
         after_land = land_mask(grid, new_elevation)
         if not np.array_equal(before_land, after_land):
-            block("coast", "the edit moves the coast, which reaches the ocean currents "
-                           "and the planet's air")
+            block("coast", Text("the edit moves the coast, which reaches the ocean currents "
+                                "and the planet's air"))
     removals = changes["feature_removals"]
     for op in removals["added"] + removals["changed"] + removals["removed"]:
         if str(op.get("domain") or "") not in ("hydrology", "ecology"):
@@ -370,9 +371,9 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                     and (op in removals["removed"]
                          or earlier.get("points") != op.get("points")
                          or earlier.get("enabled", True) != op.get("enabled", True))):
-                block("valley", "a river line that was moved, switched off or taken away "
-                                "leaves a valley in the saved ground, which only a full "
-                                "rebuild takes out")
+                block("valley", Text("a river line that was moved, switched off or taken away "
+                                     "leaves a valley in the saved ground, which only a full "
+                                     "rebuild takes out"))
             elif erosion_passes and earlier is None and op.get("enabled", True) is not False:
                 # The valley's banks come down beside it: ground that changes
                 # height, for the water and the air alike.
@@ -381,7 +382,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         try:
             mask, _evidence, _exact = _mask_for_operation(world_dir, grid, op)
         except (KeyError, TypeError, ValueError):
-            block("geometry", "an edited river, lake or biome could not be found on the saved grid")
+            block("geometry", Text("an edited river, lake or biome could not be found on the saved grid"))
             continue
         if op.get("domain") == "hydrology":
             water_seeds |= mask
@@ -395,20 +396,20 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         if reading.get("hydrology") == "sealed":
             built |= mask
         if reading.get("climate"):
-            block("placed_climate", "a described region places a climate, which is "
-                                    "steered with every other placed climate")
+            block("placed_climate", Text("a described region places a climate, which is "
+                                         "steered with every other placed climate"))
         if reading.get("surface"):
-            block("described_sand", "a described region names a desert's sand, which "
-                                    "warms the air over it")
+            block("described_sand", Text("a described region names a desert's sand, which "
+                                         "warms the air over it"))
         if reading.get("delta"):
-            block("delta", "a described region asks for a delta, which is built with "
-                           "the whole world's river mouths")
+            block("delta", Text("a described region asks for a delta, which is built with "
+                                "the whole world's river mouths"))
         if reading.get("vegetation") or reading.get("wetland"):
             ground_cover |= mask
     if any(str(op.get("mode") or "") == "island_move" for op in pending_nudges):
-        block("island_move", "a moved island takes its coast, its rain and its rivers to "
-                             "another part of the world, which the whole planet's air and "
-                             "sea answer")
+        block("island_move", Text("a moved island takes its coast, its rain and its rivers to "
+                                  "another part of the world, which the whole planet's air and "
+                                  "sea answer"))
     for op in pending_nudges:
         if str(op.get("mode") or "") == "built_island":
             # Paved and sealed: the water and the ground cover change under it.
@@ -447,8 +448,8 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         warm = fields.get("temp_warmest")
         ice = fields.get("ice_fraction")
         if ice is not None and np.any(np.asarray(ice)[climate_seeds & land] > 0.0):
-            block("ice", "the edit changes ground under ice, whose cover is held to the "
-                         "planet's target")
+            block("ice", Text("the edit changes ground under ice, whose cover is held to the "
+                              "planet's target"))
         if warm is not None:
             from .climate import LAND_ICE_WARM_SEASON_C
             from .config import CONFIG
@@ -456,8 +457,8 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                 "lapse_rate_c_per_km", CONFIG.lapse_rate_c_per_km))
             summer = np.asarray(warm, dtype=float) - np.maximum(delta, 0.0) / 1000.0 * lapse
             if np.any(summer[climate_seeds & land] < LAND_ICE_WARM_SEASON_C[0] + 2.0):
-                block("ice", "the edit raises ground to where summers keep snow, and the "
-                             "planet's ice cover is held to its target")
+                block("ice", Text("the edit raises ground to where summers keep snow, and the "
+                                  "planet's ice cover is held to its target"))
         reasons["water"].append("rain changes under the climate's footprint")
     glacial = fields.get("glacial_intensity")
     if glacial is not None and height.any():
@@ -488,10 +489,10 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                 np.asarray(fields.get("temp_annual", fields["temp_warmest"]), dtype=float) - cooled,
                 np.asarray(fields["temp_warmest"], dtype=float) - cooled)
         if worn.any():
-            block("glacial_history", "the edit reshapes ground the glaciers of the last ice age "
-                                     "wore or would grow on, and how they wear it follows the "
-                                     "climate the edit changes, which only a full rebuild "
-                                     "solves first")
+            block("glacial_history", Text("the edit reshapes ground the glaciers of the last ice age "
+                                          "wore or would grow on, and how they wear it follows the "
+                                          "climate the edit changes, which only a full rebuild "
+                                          "solves first"))
 
     # Water: whole basins, through open lakes to their outlet.
     basin_id = fields["drainage_basin_id"].astype(np.int64)
@@ -546,10 +547,10 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
 
     share = _area(grid, ground, land)["share_of_land"]
     if share >= LOCAL_LAND_SHARE:
-        block("too_large", f"the edit reaches {share:.0%} of the land, more than "
-                           f"{LOCAL_LAND_SHARE:.0%}")
+        block("too_large", Text("the edit reaches {share} of the land, more than {limit}",
+                                share=f"{share:.0%}", limit=f"{LOCAL_LAND_SHARE:.0%}"))
     if not ground.any() and not blockers:
-        block("nothing", "nothing the simulation reads changes")
+        block("nothing", Text("nothing the simulation reads changes"))
     if check_saved_ground and not any(row["code"] in ("replay", "nothing") for row in blockers):
         reason = saved_ground_reason(world_dir, stored)
         if reason:

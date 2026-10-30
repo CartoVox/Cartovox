@@ -26,30 +26,35 @@
     el.addEventListener('click', action); host.append(el); return el;
   }
   function paragraph(host, text) {const el = document.createElement('p'); el.textContent = text; host.append(el);}
+  // A field the server wrote, in the reader's language (world/ui_text.py), or its English.
+  function said(record, field) {
+    const english = record?.[field] ?? '';
+    return globalThis.AtlasInterfaceLanguage?.say(record?.i18n?.[field], english) ?? english;
+  }
   function localRegenerationReview(card, boundary, draftId) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
     const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?'Local rebuild boundary · solves the area around the edit':boundary.execution?.current_mode==='resume_at_peoples'?'Local rebuild boundary · starts at the peoples':boundary.execution?.selective_available?'Local rebuild boundary · starts at the names':'Local rebuild boundary · full-world rebuild required';details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
     paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
-    paragraph(details,boundary.dependency_boundary?.statement||'');
+    paragraph(details,said(boundary.dependency_boundary,'statement'));
     // How Apply carries the batch, from the local rebuild's own decision.
     const execution=boundary.execution||{},reasons=execution.blockers||[];
-    paragraph(details,execution.statement||'');
+    paragraph(details,said(execution,'statement'));
     if(reasons.length){
       const blockerDetails=document.createElement('details'),blockerSummary=document.createElement('summary'),blockers=document.createElement('ul');
       blockers.className='local-regeneration-blockers';
       const count=reasons.length,heading='Why this edit rebuilds the whole world · {count}';
       blockerSummary.textContent=globalThis.AtlasInterfaceLanguage?.t(heading,{count})??heading.replace('{count}',String(count));
       blockerDetails.append(blockerSummary);
-      for(const item of reasons){const row=document.createElement('li'),title=document.createElement('strong'),description=document.createElement('span');title.textContent=item.title;description.textContent=item.detail;row.append(title,description);blockers.append(row);}
+      for(const item of reasons){const row=document.createElement('li'),title=document.createElement('strong'),description=document.createElement('span');title.textContent=said(item,'title');description.textContent=said(item,'detail');row.append(title,description);blockers.append(row);}
       blockerDetails.append(blockers);details.append(blockerDetails);
     }
-    if(execution.fallback)paragraph(details,execution.fallback);
-    if(boundary.keeps?.statement)paragraph(details,boundary.keeps.statement);
+    if(execution.fallback)paragraph(details,said(execution,'fallback'));
+    if(boundary.keeps?.statement)paragraph(details,said(boundary.keeps,'statement'));
     const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
     paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
-    paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${boundary.protections?.statement||''}`);
+    paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${said(boundary.protections,'statement')}`);
     paragraph(details,`Evidence ${boundary.review_id} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
     const download=button(details,'Download boundary evidence',()=>{
       window.AtlasHelpers.saveBlob(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}),`rebuild-${draftId}-boundary.json`,{attach:false});

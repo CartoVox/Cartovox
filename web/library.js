@@ -617,7 +617,7 @@
           // Which build made it, when that is not this one; and whose
           // previous version a kept copy is (world/version_update.py).
           w.version_update && !pending
-            ? `<span class="card-made-with" data-tip="${escapeHtml(w.version_update.reason || "This version's generator may move its continents.")}">${escapeHtml(t('Made with {version}', { version: t(w.version_update.made_with) }))}</span>` : '',
+            ? `<span class="card-made-with" data-tip="${escapeHtml(say(w.version_update.i18n?.reason, w.version_update.reason || t("This version's generator may move its continents.")))}">${escapeHtml(t('Made with {version}', { version: t(w.version_update.made_with) }))}</span>` : '',
           w.kept_version
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Kept as it was when {name} was updated to {version}.', { name: w.kept_version.name || t('its world'), version: w.kept_version.updated_to || t('a newer version') }))}">${escapeHtml(t('Previous version'))}</span>` : '',
         ].filter(Boolean);

@@ -344,6 +344,7 @@
         elements.mapCategoryBar?.addEventListener?.(
           'keydown', handleCategoryKey);
         win.addEventListener?.('resize', updateLayerScrollControls);
+        win.addEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
         elements.mapLayerLegend?.addEventListener?.(
           'click', handleLegendClick);
         elements.mapLayerLegend?.addEventListener?.(
@@ -371,6 +372,7 @@
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         doc.removeEventListener?.('click', handleRiversClick);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
+        win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         node('map-key-toggle')?.removeEventListener?.('click', handleKeyViewClick);
         elements.mapCategoryBar?.removeEventListener?.(
@@ -1248,8 +1250,10 @@
         return KeyView.url(`${url.pathname}${url.search}`, context.origin, keyed);
       }
 
-      function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
-        view = KeyView.display(state, view?.source_view || view);
+      /* The open map's names -- its title, the viewport's accessible name,
+         its description and picture -- in the reader's language. Set from
+         script, so they are said again when the language arrives or changes. */
+      function sayMapViewNames(view) {
         if (elements.activeMapViewTitle) {
           elements.activeMapViewTitle.textContent = t(view.title);
         }
@@ -1267,6 +1271,24 @@
         if (elements.activeMapViewDescription) {
           elements.activeMapViewDescription.textContent = view.description ? t(view.description) : '';
         }
+        if (elements.activeMapImg) {
+          // The contract's alt text is the server's English; its usual form
+          // is said in the reader's language, anything else as it was sent.
+          const alt = view.contract?.visual_encoding?.accessibility?.alt_text;
+          elements.activeMapImg.alt = !alt || alt === `${view.title} map for the active world`
+            ? t('{map} map for the active world', { map: t(view.title) }) : alt;
+        }
+      }
+
+      function sayActiveMapNames() {
+        if (!state.activeWorldId) return;
+        const view = state.mapCatalog?.find?.(item => item.id === state.activeLayer);
+        if (view) sayMapViewNames(KeyView.display(state, view?.source_view || view));
+      }
+
+      function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
+        view = KeyView.display(state, view?.source_view || view);
+        sayMapViewNames(view);
         renderActiveMapEvidence(view);
         // Every overlay and pointer reading follows the sheet's projection.
         win.AtlasMapProjection?.setActive?.(view?.projection?.id || 'equirectangular');
@@ -1279,13 +1301,6 @@
           scale: context.mapDetailOriginalScale?.(view),
           original: true,
         });
-        if (elements.activeMapImg) {
-          // The contract's alt text is the server's English; its usual form
-          // is said in the reader's language, anything else as it was sent.
-          const alt = view.contract?.visual_encoding?.accessibility?.alt_text;
-          elements.activeMapImg.alt = !alt || alt === `${view.title} map for the active world`
-            ? t('{map} map for the active world', { map: t(view.title) }) : alt;
-        }
         if (elements.mapMouseCoords && !state.atlasRectangleArmed) {
           const points = visibleInteractionPoints(view);
           elements.mapMouseCoords.textContent = view.inspectable === false

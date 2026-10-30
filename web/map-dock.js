@@ -49,7 +49,7 @@
       summary.textContent = t(label);
       summary.dataset.i18n = label;
       const panel = make('div', 'map-dock-popover');
-      panel.setAttribute('aria-label', t(`${label} options`));
+      named(panel, `${label} options`);
       details.append(summary, panel);
       return [details, panel];
     }
@@ -517,6 +517,11 @@
       setBarShown(!pref.hidden, false);
       syncLegend();
     }
+    function named(node, english) {
+      node.setAttribute('aria-label', english);
+      node.setAttribute('data-i18n-attrs', 'aria-label');
+    }
+
     function init() {
       if (active) return;
       host = el('map-viewport');
@@ -537,13 +542,16 @@
       corner = make('div', 'map-dock-corner');
       corner.id = 'map-dock-corner';
       corner.setAttribute('role', 'group');
-      corner.setAttribute('aria-label', t('Map view'));
+      // The dock is built as the page loads, before the reader's catalogue
+      // arrives: its names are the English messages, marked so the
+      // interface language says them now and on every later change.
+      named(corner, 'Map view');
       const zoom = tools.querySelector('.zoom-controls');
       if (zoom) corner.appendChild(zoom);
       barSwitch = make('button', 'hud-action map-dock-switch');
       barSwitch.id = 'btn-map-toolbar';
       barSwitch.type = 'button';
-      barSwitch.setAttribute('aria-label', t('Toolbar'));
+      named(barSwitch, 'Toolbar');
       barSwitch.setAttribute('aria-controls', 'map-dock map-dock-readout');
       corner.appendChild(barSwitch);
       // Bottom right, on its own: the readout keeps the bottom left (a
@@ -552,11 +560,11 @@
       dock = make('div', 'map-dock');
       dock.id = 'map-dock';
       dock.setAttribute('role', 'group');
-      dock.setAttribute('aria-label', t('Map toolbar'));
+      named(dock, 'Map toolbar');
       grip = make('button', 'map-dock-grip');
       grip.id = 'map-dock-grip';
       grip.type = 'button';
-      grip.setAttribute('aria-label', t('Move the toolbar'));
+      named(grip, 'Move the toolbar');
       grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Home');
       grip.title = t('Drag to move; double-click to return');
       const row = make('div', 'map-dock-actions');
@@ -604,6 +612,12 @@
       doc.addEventListener('keydown', onKey, true);
       win.addEventListener('resize', resize);
       win.addEventListener('atlas:preferences-changed', onPreferences);
+      // The tooltips are set from script, so they are said again when the
+      // reader's language arrives or changes.
+      win.addEventListener('atlas:interface-language-changed', () => {
+        grip.title = t('Drag to move; double-click to return');
+        barSwitch.title = dock.hidden ? t('Show the toolbar') : t('Hide the toolbar');
+      });
       if (win.MutationObserver) {
         // Popovers are placed before they paint: a mutation callback runs
         // before the frame that would show them.

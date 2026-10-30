@@ -239,3 +239,74 @@ def test_the_sculptor_prose_names_its_buttons_as_they_read():
         for key in naming:
             said = rows[key][column].replace("{review}", review).replace("{look}", look)
             assert ("{review}" not in key or review in said) and ("{look}" not in key or look in said)
+
+
+def _journeys():
+    """Day-by-day journals over every ground, road kind, climb, ford and border."""
+    import numpy as np
+    from world.biomes import BIOME_NAMES
+    from world.route_kinds import ROAD_KIND_PRIORITY
+    from world.sphere import Grid
+    from world.travel_reading import _journal
+
+    grid, shape = Grid(64, 32, 6371.0), (32, 64)
+    rng = np.random.default_rng(7)
+    for trial in range(2 * len(BIOME_NAMES)):
+        biome = np.full(shape, trial % len(BIOME_NAMES), dtype=np.int16)
+        biome[:, 40:] = rng.integers(0, len(BIOME_NAMES), (32, 24))
+        roads = np.zeros(shape, bool)
+        roads[:, 2 + trial % 30:] = trial % 3 != 0
+        road_code = np.full(shape, trial % len(ROAD_KIND_PRIORITY), dtype=np.int16) if trial % 4 else None
+        rail_code = np.where(rng.random(shape) > (0.1 if trial % 5 == 0 else 0.9), 0, -1) if trial % 2 else None
+        row = int(rng.integers(0, 32))
+        yield _journal([(row, col) for col in range(2, 60)], grid, mode="ship" if trial % 7 == 0 else "foot",
+                       days=float(rng.integers(1, 60)), biome=biome, elevation=rng.random(shape) * 4000,
+                       rivers=rng.random(shape) > 0.7, realm=rng.integers(-1, 4, shape).astype(np.int16),
+                       roads=roads, runoff=rng.random(shape) * 300, land=rng.random(shape) > 0.1,
+                       places=[{"name": "Arn", "row": row, "col": 20}, {"row": row, "col": 30}], factor=1,
+                       realm_name=lambda value: f"Realm {value + 1}", road_code=road_code, rail_code=rail_code)
+
+
+def test_every_message_the_travel_journal_can_send_is_a_catalog_message():
+    from world.biomes import BIOME_NAMES
+    from world.travel_reading import ROAD_KIND_WORDS
+    said = set()
+    for entries in _journeys():
+        for entry in json.loads(json.dumps(entries)):
+            # The English stays exactly what the journal always wrote.
+            assert english(entry["i18n"]["title"]) == entry["title"]
+            assert english(entry["i18n"]["text"]) == entry["text"]
+            said |= keys(entry["i18n"])
+        assert entries[-1]["text"].endswith("; journey's end.")
+    assert len(said) > 40
+    every = ({"Through " + name.lower() for name in BIOME_NAMES + ["open country"]}
+             | {f"on {words}" for words in ROAD_KIND_WORDS.values()}
+             | {f"part of the way on {words}" for words in ROAD_KIND_WORDS.values()})
+    assert sorted((said | every) - catalog()) == []
+
+
+def test_the_rebuild_review_says_its_reasons_and_statements_from_catalog_messages():
+    import ast
+    from world import local_regeneration
+    from world.gallery import EDIT_KINDS
+    known = catalog()
+    titles = set(local_regeneration.FULL_REBUILD_TITLES.values())
+    # Each reason world/edit_influence.py gives reads as the review's sentence.
+    tree = ast.parse((ROOT / "world/edit_influence.py").read_text(encoding="utf-8"))
+    reasons = {node.args[0].value for node in ast.walk(tree)
+               if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Text"
+               and isinstance(node.args[0], ast.Constant)}
+    sentences = {local_regeneration._sentence(Text(reason)).key for reason in reasons}
+    assert len(reasons) >= 13 and all(key[0].isupper() and key.endswith(".") for key in sentences)
+    assert sorted((titles | sentences | set(EDIT_KINDS.values())) - known) == []
+    keep = local_regeneration._keeps({"feature_removals": [
+        {"action": "keep", "feature_type": "settlement"}, {"action": "keep", "feature_type": "road"},
+        {"action": "keep", "feature_type": "road"}, {"action": "keep", "feature_type": "lake"}]})
+    assert keep["statement"].startswith("This world keeps 1 town, 2 roads, 1 lake basin. To hold a place")
+    assert english(keep["i18n"]["statement"]) == keep["statement"]
+    assert sorted(keys(keep["i18n"]) - known) == []
+    reason = local_regeneration._full_rebuild_reasons(
+        {"blockers": [{"code": "too_large", "reason": Text("the edit reaches {share} of the land, more than {limit}",
+                                                           share="31%", limit="15%")}]}, "")[0]
+    assert reason["detail"] == "The edit reaches 31% of the land, more than 15%."
+    assert english(reason["i18n"]["detail"]) == reason["detail"] and sorted(keys(reason["i18n"]) - known) == []

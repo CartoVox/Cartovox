@@ -14,6 +14,13 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function atlasGalleryModule() {
   'use strict';
 
+  // The wall's words in the reader's language (web/interface-language.js),
+  // and a sentence the server wrote from the message it sent beside it.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
+    ?? String(english ?? '');
+
   const KIND_LABELS = Object.freeze({
     world: 'World sheets', continent: 'Continent sheets', region: 'Regional sheets',
     city: 'City plans', style: 'Style renders',
@@ -50,9 +57,18 @@
     return (items || []).slice().sort(compare);
   }
 
+  function kindNoun(item) {
+    return KIND_NOUN[item.kind] ? t(KIND_NOUN[item.kind]) : item.kind;
+  }
+
+  // Which later edit the sheet predates, as the server said it.
+  function staleReason(item) {
+    return item.stale?.reason ? say(item.stale.i18n?.reason, item.stale.reason) : t('a later edit');
+  }
+
   function letteringLabel(item) {
     if (item.kind === 'style' || item.kind === 'city') return '';
-    return item.variant === 'unlabelled' ? 'no labels' : 'named';
+    return item.variant === 'unlabelled' ? t('no labels') : t('named');
   }
 
   function create(context = {}) {
@@ -83,7 +99,7 @@
       ownedListeners.push(() => target.removeEventListener(type, handler));
     }
 
-    function say(message, isError = false) {
+    function status(message, isError = false) {
       const status = el('gallery-status');
       if (!status) return;
       status.textContent = message || '';
@@ -110,24 +126,24 @@
       const kinds = (data?.kinds || Object.keys(KIND_LABELS)).filter(kind => counts[kind]);
       select.innerHTML = ['<option value="" data-i18n="Every kind">Every kind</option>']
         .concat(kinds.map(kind => `<option value="${escapeHtml(kind)}">`
-          + `${escapeHtml(KIND_LABELS[kind] || kind)} (${counts[kind]})</option>`)).join('');
+          + `${escapeHtml(KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : kind)} (${counts[kind]})</option>`)).join('');
       if (filters.kind && !counts[filters.kind]) filters.kind = '';
       select.value = filters.kind;
     }
 
     function cardHtml(item, index) {
       const lettering = letteringLabel(item);
-      const meta = [item.world_name, KIND_NOUN[item.kind] || item.kind, lettering]
+      const meta = [item.world_name, kindNoun(item), lettering]
         .filter(Boolean).map(escapeHtml).join(' · ');
-      const drawn = item.drawn_at ? `Drawn ${escapeHtml(formatDate(item.drawn_at))}` : '';
+      const drawn = item.drawn_at ? escapeHtml(t('Drawn {date}', { date: formatDate(item.drawn_at) })) : '';
       const stale = item.stale
-        ? `<span class="gallery-stale" title="${escapeHtml(item.stale.label || 'Earlier saved world')}">`
-          + `Before ${escapeHtml(item.stale.reason || 'a later edit')}</span>`
+        ? `<span class="gallery-stale" title="${escapeHtml(item.stale.label || t('Earlier saved world'))}">`
+          + `${escapeHtml(t('Before {reason}', { reason: staleReason(item) }))}</span>`
         : '';
       return `
         <article class="gallery-card" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}">
           <button type="button" class="gallery-card-open" data-gallery-open="${index}"
-                  aria-label="View ${escapeHtml(item.title)} from ${escapeHtml(item.world_name)}">
+                  aria-label="${escapeHtml(t('View {title} from {world}', { title: item.title, world: item.world_name }))}">
             <img src="${escapeHtml(item.preview_url || item.url)}" alt="" loading="lazy" decoding="async">
           </button>
           <div class="gallery-card-body">
@@ -151,17 +167,19 @@
       const total = data.items?.length || 0;
       if (count) {
         const worlds = data.counts?.worlds || 0;
-        count.textContent = visible.length === total
-          ? `${total} sheet${total === 1 ? '' : 's'} across ${worlds} world${worlds === 1 ? '' : 's'}`
-          : `${visible.length} of ${total} sheets`;
+        count.textContent = visible.length !== total
+          ? t('{visible} of {total} sheets', { visible: visible.length, total })
+          : total === 1 && worlds === 1 ? t('1 sheet across 1 world')
+          : total === 1 ? t('1 sheet across {worlds} worlds', { worlds })
+          : worlds === 1 ? t('{total} sheets across 1 world', { total })
+          : t('{total} sheets across {worlds} worlds', { total, worlds });
       }
       if (!total) {
-        grid.innerHTML = `<div class="empty-state"><p>No drawn sheets yet. Generate a world with
-          Atlas checked, or draw an atlas for a saved world from its Atlas tab, and it appears here.</p></div>`;
+        grid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('No drawn sheets yet. Generate a world with Atlas checked, or draw an atlas for a saved world from its Atlas tab, and it appears here.'))}</p></div>`;
         return;
       }
       if (!visible.length) {
-        grid.innerHTML = '<div class="empty-state"><p>Nothing matches these filters.</p></div>';
+        grid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('Nothing matches these filters.'))}</p></div>`;
         return;
       }
       grid.innerHTML = visible.map((item, index) => cardHtml(item, index)).join('');
@@ -171,21 +189,21 @@
 
     async function load() {
       const version = ++loadVersion;
-      say('Listing every drawn sheet…');
+      status(t('Listing every drawn sheet…'));
       try {
         const response = await request('/api/gallery');
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'The gallery could not be listed');
+        if (!response.ok) throw new Error(body.error || t('The gallery could not be listed'));
         if (version !== loadVersion) return data;
         data = body;
         renderWorldOptions();
         renderKindOptions();
         render();
-        say('');
+        status('');
       } catch (error) {
         if (version !== loadVersion) return data;
         logError('Failed to load the gallery:', error);
-        say(`The gallery could not be listed: ${error.message}`, true);
+        status(t('The gallery could not be listed: {error}', { error: error.message }), true);
         const grid = el('gallery-grid');
         if (grid) grid.innerHTML = '';
       }
@@ -214,10 +232,10 @@
       }
       if (title) title.textContent = item.title;
       if (meta) {
-        const parts = [item.world_name, KIND_NOUN[item.kind] || item.kind, letteringLabel(item)]
+        const parts = [item.world_name, kindNoun(item), letteringLabel(item)]
           .filter(Boolean);
-        if (item.drawn_at) parts.push(`drawn ${formatDate(item.drawn_at)}`);
-        if (item.stale) parts.push(`before ${item.stale.reason}`);
+        if (item.drawn_at) parts.push(t('drawn {date}', { date: formatDate(item.drawn_at) }));
+        if (item.stale) parts.push(t('before {reason}', { reason: staleReason(item) }));
         meta.textContent = parts.join(' · ');
       }
       if (full) full.href = item.url;

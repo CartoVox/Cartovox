@@ -1488,7 +1488,7 @@
         <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
           <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
-            <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
+            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span></li>`).join('')}</ol>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ` · ${escapeHtml(t('port'))}` : ''}</span>`).join('')

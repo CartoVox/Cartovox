@@ -155,7 +155,10 @@ def test_a_whole_rebuild_gives_the_decisions_own_reason(tmp_path, monkeypatch, c
     world = _world(tmp_path)
     result = _review(world, {"elevation_nudges": [_brush()]})
     assert result["execution"]["current_mode"] == "full_world"
-    assert result["execution"]["blockers"] == [{
+    blockers = result["execution"]["blockers"]
+    # The review says the title in the reader's language from its sidecar.
+    assert blockers[0].pop("i18n") == {"title": {"key": title, "values": {}}}
+    assert blockers == [{
         "code": code, "title": title,
         "detail": "The edit reaches 31% of the land."}]
 

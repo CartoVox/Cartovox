@@ -10,6 +10,7 @@ import numpy as np
 from .biomes import BIOME_NAMES
 from .route_kinds import ROAD_KIND_PRIORITY
 from .sphere import Grid
+from .ui_text import Joined, Text, messages
 from world.travel_ground import _route_distance, _edge_distances, _cell_distance_weights
 from world.travel_settings import LAND_COSTS, MODES, RAIL_WALK, _land
 
@@ -19,7 +20,7 @@ ROAD_KIND_WORDS = {"royal": "the royal road", "cart": "a cart road", "pass": "th
                    "causeway": "a causeway", "footpath": "a footpath", "old": "an old road"}
 
 
-def _road_words(cells, road_code, how: str) -> str:
+def _road_words(cells, road_code, how: str) -> Text:
     """"on a made road", or the kind the day's road mostly is."""
     kind = None
     if road_code is not None:
@@ -27,9 +28,10 @@ def _road_words(cells, road_code, how: str) -> str:
         if codes:
             kind = ROAD_KIND_PRIORITY[max(set(codes), key=codes.count)]
     words = ROAD_KIND_WORDS.get(kind)
+    # One message per road kind, so each language words the road's case.
     if how == "on":
-        return f"on {words}" if words else "on a made road"
-    return f"part of the way on {words}" if words else "part of the way by road"
+        return Text(f"on {words}") if words else Text("on a made road")
+    return Text(f"part of the way on {words}") if words else Text("part of the way by road")
 
 
 def _display_coordinates(grid: Grid, path: List[Tuple[int, int]],
@@ -329,6 +331,9 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
     underfoot, a climb or a descent, a river forded, a border crossed, a road
     taken, water running short, a settlement passed. It is derived from the
     same fields the route was solved on, so the log and the cost agree.
+
+    Its title and sentence are ``Text`` (world/ui_text.py), so the panel
+    says them in the reader's language; the English is the saved text.
     """
     if len(path) < 2 or days <= 0:
         return []
@@ -380,27 +385,31 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
         drop = float(previous_elev - elev.min())
         if mode == "ship":
             near_shore = float(np.mean([coastal_zone[c] if coastal_zone is not None else coastal[c] or land[c] for c in cells]))
-            notes.append("coastal waters" if near_shore > 0.35 else "open water")
+            # The day's first note opens its sentence, so it is the capitalised message.
+            notes.append(Text("Coastal waters") if near_shore > 0.35 else Text("Open water"))
         else:
-            notes.append(f"through {ground.lower()}")
+            # One message per ground ("Through boreal forest"), so each
+            # language words its own preposition and case.
+            notes.append(Text("Through " + ground.lower()))
             if climb > 900.0:
-                notes.append(f"a hard climb of {int(round(climb / 100.0) * 100)} m"
-                             + (" over a high pass" if elev.max() > 2500.0 else ""))
+                height = int(round(climb / 100.0) * 100)
+                notes.append(Text("a hard climb of {height} m over a high pass", height=height)
+                             if elev.max() > 2500.0 else Text("a hard climb of {height} m", height=height))
             elif drop > 900.0:
-                notes.append(f"a long descent of {int(round(drop / 100.0) * 100)} m")
+                notes.append(Text("a long descent of {height} m", height=int(round(drop / 100.0) * 100)))
             fords = sum(bool(rivers[b]) and not bool(rivers[a])
                         for a, b in zip(cells, cells[1:]))
             if fords == 1:
-                notes.append("a river to ford")
+                notes.append(Text("a river to ford"))
             elif fords > 1:
-                notes.append(f"{fords} rivers to ford")
+                notes.append(Text("{count} rivers to ford", count=fords))
             rail = (float(np.mean([rail_code[c] >= 0 for c in cells]))
                     if rail_code is not None else 0.0)
             road = float(np.mean([roads[c] for c in cells]))
             if rail > 0.6:
-                notes.append("by rail")
+                notes.append(Text("by rail"))
             elif rail > 0.25:
-                notes.append("part of the way by rail")
+                notes.append(Text("part of the way by rail"))
             elif road > 0.6:
                 notes.append(_road_words(cells, road_code, "on"))
             elif road > 0.25:
@@ -408,36 +417,38 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             dry = float(np.mean([bool(parched[c]) or float(runoff[c]) <= dry_threshold
                                  for c in cells]))
             if dry > 0.6:
-                notes.append("water scarce, carry a reserve")
+                notes.append(Text("water scarce, carry a reserve"))
             if any(coastal[c] for c in cells) and dominant not in (0, 1):
-                notes.append("along the coast")
+                notes.append(Text("along the coast"))
         realm_now = [int(realm[c]) for c in cells if realm[c] >= 0]
         if realm_now and realm_now[-1] != previous_realm:
-            notes.append(f"crossed into {realm_name(realm_now[-1])}")
+            notes.append(Text("crossed into {realm}", realm=realm_name(realm_now[-1])))
             previous_realm = realm_now[-1]
         passed = []
         for place, xyz in place_cells:
             place_distance = min(float(grid.great_circle_km(xyz, grid.xyz[c]))
                            for c in cells[::max(1, len(cells) // 12)])
             if place_distance <= 45.0:
-                passed.append(place.get("name", "a settlement"))
+                passed.append(place.get("name") if "name" in place else Text("a settlement"))
         if passed:
-            notes.append("passed " + ", ".join(passed[:2]))
+            notes.append(Text("passed {places}", places=Joined(passed[:2], ", ")))
         previous_elev = float(elev[-1])
         mid = cells[len(cells) // 2]
         # Degrees, like every other coordinate CartoVox hands out; this was
         # radians, which nothing read until the journey became a CSV.
         lat = round(float(grid.lat2d_deg[mid]), 4) if hasattr(grid, "lat2d_deg") else None
         lon = round(float(grid.lon2d_deg[mid]), 4) if hasattr(grid, "lon2d_deg") else None
-        title = (f"Day {first_day + 1}" if last_day - first_day == 1
-                 else f"Days {first_day + 1}–{last_day}")
+        title = (Text("Day {day}", day=first_day + 1) if last_day - first_day == 1
+                 else Text("Days {first}–{last}", first=first_day + 1, last=last_day))
         entries.append({
-            "day": first_day + 1, "until": last_day, "title": title,
-            "text": "; ".join(notes[:1]).capitalize()
-                    + ("; " + "; ".join(notes[1:]) if len(notes) > 1 else "") + ".",
+            "day": first_day + 1, "until": last_day, "title": title, "text": notes,
             "ground": ground, "lat": lat, "lon": lon,
             "distance_km": round(distance, 1),
         })
     if entries:
-        entries[-1]["text"] = entries[-1]["text"].rstrip(".") + "; journey's end."
+        entries[-1]["text"].append(Text("journey's end"))
+    for entry in entries:
+        # "Through tundra; a river to ford; passed Arn." -- the notes in turn.
+        entry["text"] = Joined([Joined(entry["text"], "; "), "."], "")
+        entry["i18n"] = messages(entry, ("title", "text"))
     return entries

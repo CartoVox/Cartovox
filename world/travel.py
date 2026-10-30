@@ -22,6 +22,7 @@ from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
 from .travel_geometry import TravelGrid
+from .ui_text import Text
 from world.travel_ground import (
     _astar,
     _physical_edge_costs,
@@ -482,6 +483,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             "route": {"type": "LineString",
                       "coordinates": _display_coordinates(grid, alternate_path)},
         })
+    grid_note = Text("Solved on the saved {width}×{height} terrain cells, preserving narrow land and water passages. "
+                     "Journey times remain estimates based on the selected travel assumptions.", width=w, height=h)
     return {
         "start": start_place,
         "end": end_place,
@@ -527,7 +530,6 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "routing_model": ROUTING_MODEL,
         "endpoint_access": endpoint_access,
         "door_to_door": door_to_door,
-        "grid_note": (
-            f"Solved on the saved {w}×{h} terrain cells, preserving narrow land and water passages. "
-            "Journey times remain estimates based on the selected travel assumptions."),
+        "grid_note": grid_note,
+        "i18n": {"grid_note": grid_note.message()},
     }

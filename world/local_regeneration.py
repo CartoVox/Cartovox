@@ -21,6 +21,7 @@ from .edit_influence import LOCAL_LAND_SHARE
 from .feature_selection import selection_mask
 from .range_brush import range_mask
 from .terrain_footprint import decode_mask
+from .ui_text import Joined, Text, messages
 
 
 SCHEMA_VERSION = 2
@@ -261,7 +262,9 @@ def _mask_summary(grid, mask: np.ndarray, request: np.ndarray
 
 
 #: A plain title for each reason world/edit_influence.analyse gives for
-#: rebuilding the whole world; its own reason text is the detail.
+#: rebuilding the whole world; its own reason text is the detail. The
+#: review's titles and statements are ``Text`` (world/ui_text.py), so the
+#: review says them in the reader's language.
 FULL_REBUILD_TITLES = {
     "imported": "An imported map is read again whole",
     "replay": "An earlier edit changed",
@@ -281,10 +284,22 @@ FULL_REBUILD_TITLES = {
 
 
 def _sentence(text: str) -> str:
+    if isinstance(text, Text) and text.key[:1].isalpha():
+        # The same sentence capitalised and stopped, as its own message.
+        key = text.key.strip()
+        return Text(key[0].upper() + key[1:] + ("" if key.endswith(".") else "."), **text.values)
     text = str(text or "").strip()
     if not text:
         return ""
     return text[0].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
+def _said(record: dict[str, Any], *fields: str) -> dict[str, Any]:
+    """``record`` with the sidecar its ``Text`` fields are said from."""
+    sidecar = messages(record, fields)
+    if sidecar:
+        record["i18n"] = sidecar
+    return record
 
 
 def _full_rebuild_reasons(local_rebuild: Mapping[str, Any] | None,
@@ -300,23 +315,23 @@ def _full_rebuild_reasons(local_rebuild: Mapping[str, Any] | None,
         if code == "nothing":
             # Nothing the simulation reads changes, yet the rebuild cannot
             # start at the names: the saved simulation is missing or stale.
-            reasons.append({
+            reasons.append(_said({
                 "code": "no_saved_simulation",
-                "title": "No saved simulation to start from",
-                "detail": _sentence(resume_reason or "the world has no saved simulation this rebuild could start from"),
-            })
+                "title": Text("No saved simulation to start from"),
+                "detail": _sentence(resume_reason or Text("the world has no saved simulation this rebuild could start from")),
+            }, "title", "detail"))
             continue
-        reasons.append({
+        reasons.append(_said({
             "code": code,
-            "title": FULL_REBUILD_TITLES.get(code, "The whole world is solved again"),
+            "title": Text(FULL_REBUILD_TITLES.get(code, "The whole world is solved again")),
             "detail": _sentence(row.get("reason")),
-        })
+        }, "title", "detail"))
     if not reasons:
-        reasons.append({
+        reasons.append(_said({
             "code": "whole_world_batch",
-            "title": "This batch is applied by the whole-world rebuild",
-            "detail": "Only terrain, river and built-ground edits can rebuild just the area they reach.",
-        })
+            "title": Text("This batch is applied by the whole-world rebuild"),
+            "detail": Text("Only terrain, river and built-ground edits can rebuild just the area they reach."),
+        }, "title", "detail"))
     return reasons
 
 
@@ -332,15 +347,15 @@ def _keeps(effective_overrides: Mapping[str, Any]) -> dict[str, Any]:
                 key = keys.get(str(row.get("feature_type") or ""))
                 if key:
                     counts[key] += 1
-    kept = [f"{count} {label if count != 1 else label[:-1]}" for label, count in (
-        ("towns", counts["towns"]), ("roads", counts["roads"]),
-        ("river valleys", counts["river_valleys"]),
-        ("lake basins", counts["lake_basins"])) if count]
-    lead = f"This world keeps {', '.join(kept)}. " if kept else ""
-    return {
-        **counts,
-        "statement": lead + "To hold a place through this rebuild, select it on the map and choose Keep: a kept town stays on its cell, a kept road holds its line, and a kept river valley or lake basin keeps its saved heights, though the water in it still follows the rebuild.",
-    }
+    kept = [Text("{count} " + (label if count != 1 else label[:-1]), count=count)
+            for label, count in (
+                ("towns", counts["towns"]), ("roads", counts["roads"]),
+                ("river valleys", counts["river_valleys"]),
+                ("lake basins", counts["lake_basins"])) if count]
+    how = Text("To hold a place through this rebuild, select it on the map and choose Keep: a kept town stays on its cell, a kept road holds its line, and a kept river valley or lake basin keeps its saved heights, though the water in it still follows the rebuild.")
+    statement = (Joined([Text("This world keeps {places}.", places=Joined(kept, ", ")), how])
+                 if kept else how)
+    return _said({**counts, "statement": statement}, "statement")
 
 
 def review_boundary(world_dir: str, world_id: str, grid,
@@ -408,10 +423,11 @@ def review_boundary(world_dir: str, world_id: str, grid,
     if unresolved:
         blockers.insert(0, {
             "code": "unresolved_edit_geometry",
-            "title": "Some edit geometry could not be recovered",
-            "detail": "Repair or recreate these edits so the review can measure them: "
-                      + ", ".join(unresolved),
+            "title": Text("Some edit geometry could not be recovered"),
+            "detail": Text("Repair or recreate these edits so the review can measure them: {edits}",
+                           edits=", ".join(unresolved)),
         })
+        _said(blockers[0], "title", "detail")
     payload = {
         "world_id": str(world_id),
         "active_revision": str(active_revision),
@@ -427,53 +443,54 @@ def review_boundary(world_dir: str, world_id: str, grid,
     return {
         "schema_version": SCHEMA_VERSION,
         "review_id": f"local_{digest[:20]}",
-        "requested_footprint": {
+        "requested_footprint": _said({
             **_area(grid, request),
             "operation_count": len(operations),
             "geometry_complete": not unresolved,
-            "statement": "This is the evidenced authored footprint on the saved grid. It is not the guaranteed limit of downstream change.",
-        },
+            "statement": Text("This is the evidenced authored footprint on the saved grid. It is not the guaranteed limit of downstream change."),
+        }, "statement"),
         "operations": operations,
-        "dependency_boundary": {
+        "dependency_boundary": _said({
             "scope": dependency_scope,
             "earliest_stage": earliest,
             "earliest_stage_name": needs.get("stage_name"),
             "systems": required,
             "statement": (
-                "The required stages contain connected world systems whose effects can cross the authored footprint."
+                Text("The required stages contain connected world systems whose effects can cross the authored footprint.")
                 if dependency_scope == "connected_world_systems" else
-                "The edit reaches only derived names, maps, atlas plates or lore."),
-        },
-        "protections": {
+                Text("The edit reaches only derived names, maps, atlas plates or lore.")),
+        }, "statement"),
+        "protections": _said({
             "terrain": _mask_summary(grid, terrain_protection, request),
             "released_terrain": _mask_summary(
                 grid, released_terrain, request),
             "sculpt_only": _mask_summary(grid, sculpt_protection, request),
-            "statement": "Protected terrain keeps its saved elevation, and kept towns, roads, river valleys and lake basins hold their place. Everything else the edit reaches is solved again: rivers, climate, biomes, settlements, routes, names and lore.",
-        },
+            "statement": Text("Protected terrain keeps its saved elevation, and kept towns, roads, river valleys and lake basins hold their place. Everything else the edit reaches is solved again: rivers, climate, biomes, settlements, routes, names and lore."),
+        }, "statement"),
         "keeps": _keeps(effective_overrides),
-        "execution": ({
+        "execution": _said({
             "selective_available": True,
             "current_mode": "resume_after_simulation",
             "blockers": [],
-            "statement": "Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again.",
+            "statement": Text("Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again."),
         } if applied_via == "resume" else {
             "selective_available": True,
             "current_mode": "resume_at_peoples",
             "blockers": [],
-            "statement": "Apply starts at the peoples. Terrain, climate and water are kept from the last rebuild; settlements, roads, realms, names, lore and maps are made again.",
+            "statement": Text("Apply starts at the peoples. Terrain, climate and water are kept from the last rebuild; settlements, roads, realms, names, lore and maps are made again."),
         } if applied_via == "resume_peoples" else {
             "selective_available": True,
             "current_mode": "local_rebuild",
             "blockers": [],
-            "statement": "Apply rebuilds the area the edit reaches: its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild.",
-            "fallback": f"Apply still rebuilds the whole world, and says why, if the edited ground turns a river into another channel and that takes the area past {LOCAL_LAND_SHARE:.0%} of the land, or if it lifts the sea floor under a delta or a barrier above the sea, which makes new coast.",
+            "statement": Text("Apply rebuilds the area the edit reaches: its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild."),
+            "fallback": Text("Apply still rebuilds the whole world, and says why, if the edited ground turns a river into another channel and that takes the area past {share} of the land, or if it lifts the sea floor under a delta or a barrier above the sea, which makes new coast.",
+                             share=f"{LOCAL_LAND_SHARE:.0%}"),
         } if applied_via == "local" else {
             "selective_available": False,
             "current_mode": "full_world",
             "blockers": blockers,
-            "statement": "Apply rebuilds the whole world, for the reasons listed.",
-        }),
+            "statement": Text("Apply rebuilds the whole world, for the reasons listed."),
+        }, "statement", "fallback"),
         "provenance": {
             "algorithm": ALGORITHM,
             "active_revision": str(active_revision),

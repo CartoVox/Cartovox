@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from .manifest import load_manifest
+from .ui_text import Text
 
 GALLERY_SCHEMA_VERSION = 1
 
@@ -64,12 +65,15 @@ def stale_since(drawn_at: float, revisions: Sequence[Mapping[str, Any]]) -> dict
     if not later:
         return None
     created, newest = max(later, key=lambda pair: pair[0])
+    # The reason is said in the reader's language (world/ui_text.py).
+    reason = Text(EDIT_KINDS[str(newest.get("kind"))])
     return {
         "revision": str(newest.get("id") or ""),
         "kind": str(newest.get("kind")),
-        "reason": EDIT_KINDS[str(newest.get("kind"))],
+        "reason": reason,
         "label": str(newest.get("label") or ""),
         "at": int(created),
+        "i18n": {"reason": reason.message()},
     }
 
 

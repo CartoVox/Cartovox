@@ -9316,7 +9316,7 @@ class MapEditor {
     addText(details, 'local-regeneration-footprint', bounds
       ? `Authored footprint · ${area} across ${(footprint.cells || 0).toLocaleString()} saved cells · ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude · ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ' across the date line' : ''}.`
       : `Authored footprint · ${area}. Some changed edits have no recoverable saved-grid geometry.`);
-    addText(details, 'local-regeneration-note', footprint.statement || '');
+    addText(details, 'local-regeneration-note', editorSaid(footprint, 'statement'));
 
     const dependency = local.dependency_boundary || {};
     const dependencyDetails = document.createElement('details');
@@ -9324,7 +9324,7 @@ class MapEditor {
     dependencySummary.textContent = `Affected systems · ${(dependency.systems || []).length}`;
     dependencyDetails.appendChild(dependencySummary);
     addText(dependencyDetails, 'local-regeneration-note',
-      dependency.statement || '');
+      editorSaid(dependency, 'statement'));
     const systems = document.createElement('ol');
     systems.className = 'local-regeneration-systems';
     for (const system of dependency.systems || []) {
@@ -9338,7 +9338,7 @@ class MapEditor {
     // How Apply carries this batch, from the same decision the local
     // rebuild makes (world/edit_influence.analyse), and how to hold places.
     const execution = local.execution || {};
-    addText(details, 'local-regeneration-decision', execution.statement || '');
+    addText(details, 'local-regeneration-decision', editorSaid(execution, 'statement'));
     const reasons = execution.blockers || [];
     if (reasons.length) {
       const blockers = document.createElement('details');
@@ -9348,18 +9348,18 @@ class MapEditor {
       const blockerList = document.createElement('ul');
       for (const blocker of reasons) {
         const item = document.createElement('li');
-        const name = document.createElement('strong'); name.textContent = blocker.title;
-        const detail = document.createElement('span'); detail.textContent = blocker.detail;
+        const name = document.createElement('strong'); name.textContent = editorSaid(blocker, 'title');
+        const detail = document.createElement('span'); detail.textContent = editorSaid(blocker, 'detail');
         item.append(name, detail); blockerList.appendChild(item);
       }
       blockers.appendChild(blockerList); details.appendChild(blockers);
     }
-    if (execution.fallback) addText(details, 'local-regeneration-note', execution.fallback);
-    if (local.keeps?.statement) addText(details, 'local-regeneration-keeps', local.keeps.statement);
+    if (execution.fallback) addText(details, 'local-regeneration-note', editorSaid(execution, 'fallback'));
+    if (local.keeps?.statement) addText(details, 'local-regeneration-keeps', editorSaid(local.keeps, 'statement'));
 
     const protection = local.protections || {};
     addText(details, 'local-regeneration-protection',
-      `Protected elevation overlaps ${(protection.terrain?.overlap_cells || 0).toLocaleString()} changed-footprint cells. ${protection.statement || ''}`);
+      `Protected elevation overlaps ${(protection.terrain?.overlap_cells || 0).toLocaleString()} changed-footprint cells. ${editorSaid(protection, 'statement')}`);
     const provenance = addText(details, 'local-regeneration-provenance',
       `Evidence ${local.review_id} · ${local.provenance?.algorithm || 'boundary contract'}.`);
     provenance.title = `Edit SHA-256 ${local.provenance?.edit_digest_sha256 || 'unavailable'}`;
