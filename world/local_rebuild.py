@@ -23,7 +23,12 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    valleys and estuaries the sea drowned within reach of the edited ground
    are drowned again on it, as a full rebuild
    drowns them (world/coastal_forms.py, :func:`drown_again`); every other
-   stands as the sea left it.
+   stands as the sea left it. The barriers, lagoons, spits and reefs are
+   laid out on the edited coast and on the saved one, and the saved world
+   takes the difference (world/coastal_deposits.py, :func:`deposit_again`):
+   a system the edit's sand or coast changes is built again whole, and
+   every other stands as the sea built it. Ground the repair or the sea's
+   rise moves just past the edit's basins joins the footprint.
 2. **Climate.** A window around the climate's footprint is solved again with
    the saved world as its boundary (world/local_climate.py); outside it the
    saved climate is kept, cell for cell.
@@ -460,8 +465,9 @@ def drown_again(cfg, grid, routed, ground: np.ndarray, ground_land: np.ndarray,
     already, to the byte. The rivers whose valley or funnel meets ``region``
     are drowned again on the edited ground, with the tide each mouth has on
     the coast before the rise, as a full rebuild reads it. Returns the
-    ground, the land, the change (``coastal_form_m``: held and new) and the
-    report of the valleys drowned again (``None`` when there are none).
+    ground, the land, the change (``coastal_form_m``: held and new), the
+    report of the valleys drowned again (``None`` when there are none) and
+    the mouths of their rivers whose load stays in the valley (``ria_mouths``).
     """
     from .coastal_forms import shape_coast
     from .delta_building import mouth_forcing
@@ -481,10 +487,11 @@ def drown_again(cfg, grid, routed, ground: np.ndarray, ground_land: np.ndarray,
                                ) from exc
     change = np.where(held, saved_form, 0.0)
     if shaped is None:
-        return {"elevation": elevation, "land": land, "change_m": change, "report": None}
+        return {"elevation": elevation, "land": land, "change_m": change, "report": None,
+                "ria_mouths": []}
     return {"elevation": shaped["elevation"], "land": shaped["land"],
             "change_m": np.where(shaped["drowned"], shaped["change_m"], change),
-            "report": shaped["report"]}
+            "report": shaped["report"], "ria_mouths": shaped["ria_mouths"]}
 
 
 def forms_report(saved: Optional[Mapping[str, Any]], again: Optional[Mapping[str, Any]],
@@ -529,6 +536,192 @@ def forms_report(saved: Optional[Mapping[str, Any]], again: Optional[Mapping[str
     out["land_share_lost"] = round(km2 / max(before_km2, 1e-9), 6)
     out["deepest_m"] = round(float(-np.asarray(elevation)[drowned].min()), 1)
     out["landmasses_after"] = int(landmasses)
+    return out
+
+
+#: A barrier or spit density, or a reef's, that the edit moves by no more than
+#: this is held as saved. The drift spreads a river's sand along the coast as
+#: a diffusion about :data:`world.coastal_deposits.DRIFT_KM` wide, so what an
+#: edit changes falls off within a few of those lengths of the coast it
+#: touches; the rest of the coast it reaches only in the last decimals.
+DENSITY_TOLERANCE = 1e-3
+
+
+def deposit_again(cfg, grid, saved: SimpleNamespace, edited: SimpleNamespace,
+                  reference, *, hotspots=None, wear_m=None,
+                  systems_from: Optional[Mapping[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """The barriers, lagoons, spits and reefs a local rebuild lays out again
+    where the edit's sand and coast reach them (world/coastal_deposits.py).
+
+    ``edited`` and ``reference`` are the inputs of
+    :func:`world.coastal_deposits.deposit_coast` on the edited world and on
+    the saved one (``hydro``, ``elev``, ``land``, ``blocked``,
+    ``built_deltas``, ``drowned``, ``sinks``, ``walls``, ``climate``), both
+    before any deposit; ``reference`` may also be an earlier call's
+    ``reference_run``. A full rebuild reads its first climate, which the
+    saved world does not keep: the reference reads the saved climate, and
+    the edited world the saved one or, once its window is solved again, its
+    own. ``saved`` holds the saved ``change`` (``coastal_deposit_m``),
+    ``fields``, ``elev`` and ``land``.
+
+    The drift is run on both, so what differs between them is the edit's
+    alone, and the saved world takes that difference:
+
+    * **Built systems.** Every system the two runs build differently, with
+      every system of either run or of the saved world it touches, is taken
+      out whole and built as on the edited world; every other stands as
+      saved, to the byte. With ``systems_from`` (an earlier result) the
+      systems are that result's and only the densities and reefs are laid
+      out again.
+    * **Densities and reefs.** A density the edit moves by more than
+      :data:`DENSITY_TOLERANCE` takes the edit's change on the saved value
+      (the edited run's own value where either run has none there), and a
+      reef whose kind the edit changes takes the edited run's kind; every
+      other cell is held as saved.
+
+    Returns ``None`` when the world builds no deposits, else the ground and
+    land after them, the change (``None`` when nothing is built), the
+    fields, the cells built again (``systems``), the cells that differ from
+    the saved world (``changed``), the two runs' reports and the reference
+    run (``reference_run``). Raises :class:`LocalUnavailable` when the edit
+    moves the sea floor under a system held as saved, or when the systems
+    together would close off the sea.
+    """
+    from .coastal_deposits import FIELD_DTYPES, deposit_coast
+    from .sea_basins import land_mask, sea_basins
+
+    def run(inputs):
+        if isinstance(inputs, Mapping):
+            return inputs
+        return deposit_coast(cfg, grid, inputs.hydro, inputs.elev, inputs.land,
+                             blocked=inputs.blocked, built_deltas=inputs.built_deltas,
+                             drowned=inputs.drowned, climate=inputs.climate,
+                             hotspots=hotspots, wear_m=wear_m, sinks=inputs.sinks,
+                             walls=inputs.walls)
+
+    new, old = run(edited), run(reference)
+    if new is None or old is None:
+        return None
+    shape = np.shape(saved.elev)
+    saved_change = np.asarray(saved.change, dtype=np.float64)
+    saved_kind = np.asarray(saved.fields["coastal_deposit_kind"])
+    if systems_from is not None:
+        land, elevation = systems_from["land"], systems_from["elevation"]
+        change = (np.zeros(shape) if systems_from["change_m"] is None
+                  else systems_from["change_m"])
+        systems = built = systems_from["systems"]
+        kind = systems_from["fields"]["coastal_deposit_kind"]
+    else:
+        def change_of(result):
+            return (np.zeros(shape) if result["change_m"] is None
+                    else np.asarray(result["change_m"]))
+
+        new_change, old_change = change_of(new), change_of(old)
+        new_kind = new["fields"]["coastal_deposit_kind"]
+        old_kind = old["fields"]["coastal_deposit_kind"]
+        # 1. The built systems the edit changes, taken whole: a barrier with
+        # its lagoon and inlets, a spit, an atoll island, cell by native step.
+        systems = (new_kind != old_kind) | (new_change != old_change)
+        built = (saved_kind != 0) | (new_kind != 0) | (old_kind != 0) | (saved_change != 0)
+        while True:
+            grown = systems | (grid.neighbors8(systems).any(axis=0) & built)
+            if np.array_equal(grown, systems):
+                break
+            systems = grown
+        held = (saved_change != 0) & ~systems
+        edited_elev = np.asarray(edited.elev, dtype=np.float64)
+        if np.any(held & (edited_elev.astype(np.float32)
+                          != np.asarray(reference.elev).astype(np.float32))):
+            raise LocalUnavailable("the edit moves the sea floor under a barrier, lagoon or "
+                                   "spit that the sea's sand does not build again")
+        edited_land = np.asarray(edited.land, dtype=bool)
+        raised = np.where(systems, np.asarray(new["land"]) & ~edited_land,
+                          held & np.asarray(saved.land, dtype=bool))
+        land = edited_land | raised
+        elevation = np.where(systems, new["elevation"], np.where(held, saved.elev, edited_elev))
+        change = np.where(systems, new_change, saved_change)
+        if np.any(systems & built):
+            # Built again beside the systems held as saved, they must still
+            # leave every sea the sea it was, as the drift's own check keeps
+            # them.
+            before, _ = sea_basins(grid, ~edited_land)
+            after, _ = sea_basins(grid, ~land)
+            if (np.any(~land & ((after < 0) | ((before == 0) & (after != 0))))
+                    or not np.array_equal(land_mask(grid, elevation), land)):
+                raise LocalUnavailable("the barriers and spits laid out again beside the ones "
+                                       "standing would close off part of the sea")
+        kind = np.where(systems, new_kind, saved_kind).astype(np.int8)
+    # 2. The densities and reef fields.
+    fields = {"coastal_deposit_kind": kind}
+    reef_changed = new["fields"]["reef_kind"] != old["fields"]["reef_kind"]
+    reef = np.where(reef_changed, new["fields"]["reef_kind"],
+                    saved.fields["reef_kind"]).astype(np.int8)
+    fields["reef_kind"] = reef
+    for name in ("barrier_density", "spit_density", "reef_density", "cay_density"):
+        a = np.asarray(new["fields"][name], dtype=np.float64)
+        b = np.asarray(old["fields"][name], dtype=np.float64)
+        kept = np.asarray(saved.fields[name])
+        value = np.where((a == 0) | (b == 0), a, np.clip(kept + (a - b), 0.0, 1.0))
+        moved = np.abs(a - b) > DENSITY_TOLERANCE
+        if name in ("reef_density", "cay_density"):
+            value = np.where(reef_changed, a, value)
+            moved |= reef_changed
+        out = np.where(moved, value, kept)
+        if name in ("reef_density", "cay_density"):
+            out = np.where(reef > 0, out, 0.0)
+        fields[name] = out.astype(FIELD_DTYPES[name])
+    changed = change != saved_change
+    for name, values in fields.items():
+        changed |= values != np.asarray(saved.fields[name])
+    return {"elevation": elevation, "land": land,
+            "change_m": change if np.any(change != 0) else None, "fields": fields,
+            "systems": systems & built, "changed": changed,
+            "reports": ((new["report"], old["report"]) if systems_from is None
+                        else systems_from["reports"]), "reference_run": old}
+
+
+def deposits_report(grid, saved: Optional[Mapping[str, Any]], again: Mapping[str, Any],
+                    before_land: np.ndarray) -> Optional[Dict[str, Any]]:
+    """The saved coastal-deposits report with the systems laid out again in it.
+
+    The counts of systems, rivers and sand move by the edit's change (the
+    edited run's less the reference's); the cells, areas and reef cover are
+    measured on the fields (:func:`deposit_again`), ``before_land`` being the
+    land before any deposit.
+    """
+    from .coastal_deposits import REEF_KINDS
+    new, old = again["reports"]
+    out = dict(saved or new)
+    for key in ("barrier_systems", "lagoons", "spits", "atolls", "rivers_supplying",
+                "shore_cells"):
+        out[key] = max(int(out.get(key) or 0) + int(new.get(key) or 0) - int(old.get(key) or 0), 0)
+    for key in ("river_sand_km3", "wear_sand_km3", "sand_left_unplaced_km3", "coast_km",
+                "barrier_coast_km", "spit_coast_km"):
+        out[key] = round(max(float(out.get(key) or 0.0) + float(new.get(key) or 0.0)
+                             - float(old.get(key) or 0.0), 0.0), 2)
+    fields = again["fields"]
+    kind, reef = fields["coastal_deposit_kind"], fields["reef_kind"]
+    area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=float), kind.shape)
+
+    def km2(mask):
+        return round(float(area[mask].sum()), 1)
+
+    raised = np.asarray(again["land"], dtype=bool) & ~np.asarray(before_land, dtype=bool)
+    out.update({
+        "barrier_cells": int((kind == 1).sum()), "lagoon_cells": int((kind == 2).sum()),
+        "lagoon_km2": km2(kind == 2), "inlets": int((kind == 3).sum()),
+        "fringing_reef_coast_km": round(float(
+            (np.sqrt(area) * fields["reef_density"])[reef == 1].sum()), 1),
+        "reef_field_km2": {REEF_KINDS[k]: km2(reef == k) for k in (2, 3, 4)},
+        "reef_cover_km2": {REEF_KINDS[k]: round(float(
+            (area * fields["reef_density"])[reef == k].sum()), 1) for k in (2, 3, 4)},
+        "reef_cells": int((reef > 0).sum()),
+        "cay_cells": int((fields["cay_density"] > 0).sum()),
+        "atoll_islands": int((kind == 5).sum()),
+        "land_share_added": round(float(area[raised].sum())
+                                  / max(float(area[np.asarray(before_land, dtype=bool)].sum()),
+                                        1e-9), 6),
+    })
     return out
 
 
@@ -598,20 +791,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     formed = saved_form != 0
     from .coastal_forms import MAX_REACH_KM, lowstand_m
     reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
-    # Barriers, lagoons, spits and atoll islands the sea built
-    # (world/coastal_deposits.py) are read off the coast within the drift's
-    # reach along it. They stand as the last full rebuild left them, and the
-    # rebuild runs in full when the edit moves ground, or drowns a valley
-    # again, within that reach: the drift spreads each river's sand along
-    # the whole coast, so a built system is not the edit's alone to remake.
-    # The reefs and the densities are kept as saved (none on sea a valley no
-    # longer drowns); the sand an edited catchment sends down is the next
-    # full rebuild's to measure again.
+    # Barriers, lagoons, spits, reefs and atoll islands the sea built
+    # (world/coastal_deposits.py) are read off the coast and the sand the
+    # rivers bring it, spread along it by the drift. When the edit's basins
+    # reach the sea they are laid out again after the valleys are drowned
+    # again, on the edited world and on the saved one, and the saved world
+    # takes the difference (:func:`deposit_again`): the systems the edit
+    # changes are built again whole, the densities it moves take its change,
+    # and every other stands as the last full rebuild left it.
     deposit = getattr(hyd_saved, "coastal_deposit_m", None)
     deposited = (np.zeros(land.shape, dtype=bool) if deposit is None
                  else np.asarray(deposit, dtype=np.float64) != 0)
-    from .coastal_deposits import REACH_KM as DEPOSIT_REACH_KM
-    deposit_reach = int(np.ceil(DEPOSIT_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
 
     # The outlets humid basins cut (world/basin_outlets.py) are read off the
     # water of whole basins. The lakes whose water or spill path the edited
@@ -629,9 +819,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         if np.any(moved_ground[fan_held]):
             raise LocalUnavailable("the edit reshapes a delta the world built out into the sea "
                                    "outside the edited basins")
-        if deposited.any() and (_dilate(moved_ground, deposit_reach) & deposited).any():
-            raise LocalUnavailable("the edit moves ground within reach of a barrier, "
-                                   "lagoon or spit the sea built")
 
     # The sculpt itself first, before the erosion passes are paid for.
     refuse_held_ground(delta != 0)
@@ -653,11 +840,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
     if np.any((unworn + delta > 0.0) & (delta != 0) & ~read_land):
-        # A delta stands on the sea floor its river built on. Raised out of
-        # the sea, that floor is new coast under the fan, which a full
-        # rebuild draws with the ocean and the air.
-        raise LocalUnavailable("the edit raises the sea floor under a delta out of the sea, "
-                               "which moves the coast")
+        # A delta or a barrier stands on the sea floor it was built on.
+        # Raised out of the sea, that floor is new coast under it, and the
+        # coast is what the ocean's currents and the air are solved against:
+        # only a full rebuild draws them again, as the analysis's own coast
+        # refusal says (world/edit_influence.py).
+        raise LocalUnavailable("the edit lifts the sea floor under a delta or a barrier above "
+                               "the sea, and a new coast changes the ocean currents and the "
+                               "air, which only a whole rebuild solves")
     before, record_wear, line_cut = wear(
         grid, cfg, unworn, delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=wear_protection,
@@ -767,23 +957,28 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         mouths[int(built["apex"])] = True
     mouths = mouths.reshape(land.shape)
     routed = None
+    references = []
+
+    def reference_routing():
+        # The same mouths on the saved ground before its fans, on the same
+        # climate: what the edit changed of them. Routed once, for the deltas
+        # and the coastal deposits.
+        if not references:
+            references.append(hydrology(saved_cut_ground.astype(np.float64), read_land,
+                                        saved.clim, []).run(erosion_passes=0))
+        return references[0]
+
     if fans_taken or (mouths & _dilate(~read_land, 1)).any():
         routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
-        # The same mouths on the saved ground before its fans, on the same
-        # climate: what the edit changed of them.
-        reference = hydrology(saved_cut_ground.astype(np.float64), read_land, saved.clim,
-                              []).run(erosion_passes=0)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
-                              reference=reference, taken=fans_taken, blocked=protected)
-        reference = None
+                              reference=reference_routing(), taken=fans_taken,
+                              blocked=protected)
         new_fans = rebuilt["fans"]
         if fans_taken or new_fans:
             built_deltas = sorted(fans_held + new_fans, key=lambda f: -float(f["drainage_km2"]))
             fans_now = fan_cells(land.shape, built_deltas)
             ground = np.where(fan_held, old_elev, rebuilt["elevation"])
             ground_land = rebuilt["land"] | fan_held
-            # A fan built again is moved ground for the deposits too.
-            refuse_held_ground(fans_now != fan)
             grown = _dilate(fans_now & ~fan, 1) & ~masks["water"]
             if grown.any():
                 # Its arms reach the sea as basins of their own, as the
@@ -833,8 +1028,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         ground, land = again["elevation"], again["land"] | built_up
         if np.array_equal(land, saved_land):
             land = saved_land
-        # The coast drowned again is moved ground for the deposits too.
-        refuse_held_ground(new_form != saved_form)
         from .analysis import label_components
         report = again["report"] or {}
         forms_published = forms_report(
@@ -858,19 +1051,131 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             land = (saved_land & ~fan) | fans_now
             if np.array_equal(land, saved_land):
                 land = saved_land
+    # The barriers, lagoons, spits and reefs are laid out again on the coast
+    # the sea's rise left, where the edit's sand and coast reach them, as a
+    # full rebuild lays them out before its final climate (:func:`deposit_again`).
+    from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
+    deposit_fields = {name: getattr(hyd_saved, name) for name in DEPOSIT_FIELDS
+                      if getattr(hyd_saved, name, None) is not None}
+    deposits_record = None
+    deposits_published = (saved.published or {}).get("coastal_deposits")
+    held_deposits = deposited
+    laid = None
+
+    def take_deposits(result):
+        # The fields laid out again, and the sea's ground along the coast the
+        # edit's sand reaches taken into the footprint.
+        nonlocal deposit_fields, deposits_published, deposits_record
+        deposit_fields = result["fields"]
+        changed = result["changed"]
+        grown = changed & ~masks["water"]
+        if grown.any():
+            influence.widen(ctx.out_dir, grid, land, grown,
+                            reason="the barriers, lagoons, spits and reefs the edit's sand "
+                                   "and coast reach, laid out again")
+            masks["water"] = masks["water"] | grown
+            if influence.report["share_of_land"] >= LOCAL_LAND_SHARE:
+                raise LocalUnavailable(
+                    "the barriers, spits and reefs laid out again take its reach to "
+                    f"{influence.report['share_of_land']:.0%} of the land")
+        deposits_published = deposits_report(grid, (saved.published or {}).get(
+            "coastal_deposits"), result, deposit_edited.land)
+        deposits_record = {"cells_built_again": int(result["systems"].sum()),
+                           "cells_changed": int(changed.sum()),
+                           "cells_held": int((deposited & ~result["systems"]).sum())}
+    if (len(deposit_fields) == len(DEPOSIT_FIELDS)
+            and (_dilate(masks["water"], 1) & ~land).any()):
+        from .built_islands import built_mask
+        if routed is None:
+            routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+        # The mouths whose load stays in the valley the sea drowned. The saved
+        # report lists only the largest; the valleys in the edited reach are
+        # drowned on the saved ground too, the same way as on the edited one
+        # (:func:`drown_again`), so both runs hold the same rivers' sand back
+        # there and differ only by the edit.
+        sinks = [row for row in ((saved.published or {}).get("coastal_forms") or {})
+                 .get("ria_mouths") or [] if isinstance(row, Mapping)]
+        saved_change = (np.zeros(land.shape) if deposit is None
+                        else np.asarray(deposit, dtype=np.float64))
+        saved_protected = np.asarray(hyd_saved.terrain_repair_protected, dtype=bool)
+        reference_coast = SimpleNamespace(elev=old_elev - saved_change,
+                                          land=saved_land & ~built_up, drowned=saved_form != 0)
+        saved_sinks = [int(row["mouth"]) for row in sinks if isinstance(row.get("mouth"), int)]
+        edited_sinks = saved_sinks
+        if forms_record is not None:
+            flat = region.reshape(-1)
+            outside_sinks = [int(row["mouth"]) for row in sinks
+                             if isinstance(row.get("mouth"), int)
+                             and not any(isinstance(row.get(key), int)
+                                         and 0 <= row[key] < flat.size and bool(flat[row[key]])
+                                         for key in ("last_land", "mouth"))]
+            before_rise = old_elev - saved_change - saved_form
+            drowned_saved = drown_again(
+                cfg, grid, reference_routing(), before_rise, read_land | fan, old_elev,
+                saved_form, region, taken, blocked=saved_protected, built_deltas=saved_fans,
+                glacial_intensity=getattr(saved.glacial, "intensity", None))
+            reference_coast = SimpleNamespace(
+                elev=np.where(deposited, old_elev - saved_change, drowned_saved["elevation"]),
+                land=drowned_saved["land"], drowned=drowned_saved["change_m"] != 0)
+            saved_sinks = outside_sinks + list(drowned_saved["ria_mouths"])
+            edited_sinks = outside_sinks + list(again["ria_mouths"])
+            drowned_saved = before_rise = None
+        stored_nudges = (list(stored.get("elevation_nudges", []))
+                         + terrain_operations(stored.get("region_briefs", [])))
+        before_land = land & ~built_up
+        deposit_saved = SimpleNamespace(change=saved_change, fields=deposit_fields,
+                                        elev=old_elev, land=saved_land)
+        deposit_edited = SimpleNamespace(
+            hydro=routed, land=before_land, blocked=protected,
+            elev=np.where(fan_held, old_elev, ground).astype(np.float32).astype(np.float64),
+            built_deltas=built_deltas, drowned=formed, sinks=edited_sinks,
+            walls=built_mask(grid, nudges), climate=saved.clim)
+        deposit_extras = {"hotspots": getattr(saved.tec, "hotspots", None),
+                          "wear_m": getattr(saved.tec, "coastal_wear_m", None)}
+        laid = deposit_again(
+            cfg, grid, deposit_saved, deposit_edited,
+            SimpleNamespace(hydro=reference_routing(), elev=reference_coast.elev,
+                            land=reference_coast.land, blocked=saved_protected,
+                            built_deltas=saved_fans, drowned=reference_coast.drowned,
+                            sinks=saved_sinks, walls=built_mask(grid, stored_nudges),
+                            climate=saved.clim),
+            **deposit_extras)
+        if laid is not None:
+            ground, land = laid["elevation"], laid["land"]
+            if np.array_equal(land, saved_land):
+                land = saved_land
+            deposit = laid["change_m"]
+            deposited = (np.zeros(land.shape, dtype=bool) if deposit is None
+                         else np.asarray(deposit) != 0)
+            # The ground under them is the edited ground, and the systems held
+            # stand at their saved heights in it already.
+            held_deposits = np.zeros_like(deposited)
+            take_deposits(laid)
     routed = None
+    references.clear()
+    routed = None
+    references.clear()
     # At the archive's precision, as a full rebuild routes its final ground.
-    elev = np.where(fan_held | deposited, old_elev, ground).astype(np.float32).astype(np.float64)
-    outside = ~masks["water"]
+    elev = np.where(fan_held | held_deposits, old_elev, ground).astype(np.float32).astype(
+        np.float64)
 
-    def refuse_moved_ground(what):
-        moved = outside & (np.abs(elev - (old_elev + delta)) > 1e-3)
-        if moved.any():
-            raise LocalUnavailable(
-                f"{what} moved {int(moved.sum())} cells outside the edit's basins")
+    def take_moved_ground(what):
+        # Ground the edit moved past its basins: the repair breaching a
+        # neighbouring basin's rim, a valley drowned again opening at a mouth
+        # beside them. It is the edit's ground, so the footprint takes it in.
+        moved = ~masks["water"] & (np.abs(elev - (old_elev + delta)) > 1e-3)
+        if not moved.any():
+            return
+        influence.widen(ctx.out_dir, grid, land, moved, reason=f"{what} beside the edit's basins")
+        masks["water"] = masks["water"] | moved
+        share = influence.report["share_of_land"]
+        step(f"  {what} moved {int(moved.sum())} cells beside the edit's basins; the area "
+             f"solved again takes them in")
+        if share >= LOCAL_LAND_SHARE:
+            raise LocalUnavailable(f"{what} take its reach to {share:.0%} of the land")
 
-    refuse_moved_ground("the drainage repair, the lake outlets cut again, the deltas built "
-                        "again or the valleys drowned again")
+    take_moved_ground("the drainage repair, the lake outlets cut again, the deltas built "
+                      "again or the valleys drowned again")
 
     # 2. The climate, solved again in a window around the edit.
     clim = saved.clim
@@ -887,6 +1192,19 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     else:
         clim = copy.copy(clim)
     round_ground(grid, clim)
+    if laid is not None:
+        if record["climate"] is not None:
+            # The waves and the reefs' warmth read on the window's own air,
+            # as a full rebuild reads them on its own first climate; the
+            # systems built before it stand.
+            deposit_edited.climate = clim
+            laid = deposit_again(cfg, grid, deposit_saved, deposit_edited,
+                                 laid["reference_run"], systems_from=laid, **deposit_extras)
+            take_deposits(laid)
+        step(f"  coastal deposits: laid out again on {deposits_record['cells_changed']} cells "
+             f"the edit's sand, coast and air reach ({deposits_record['cells_built_again']} "
+             "built again); every other stands as the sea built it")
+        laid = deposit_edited = deposit_saved = None
     late_cuts = None
     if within is not None:
         # The second pass, on the final climate, as a full rebuild's: the
@@ -905,7 +1223,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                 np.float32).astype(np.float64)
             incision = incision + late.change_m
             late_cuts = late.report
-            refuse_moved_ground("the lake outlets cut on the final climate")
+            take_moved_ground("the lake outlets cut on the final climate")
         late = None
         outlets_record["cut_again"] = sum(
             outlets_record[key]["outcomes"].get("applied", 0) for key in ("first", "after_climate"))
@@ -929,10 +1247,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     hyd.outlet_incision_m = incision
     if deposit is not None:
         hyd.coastal_deposit_m = deposit
-    from .coastal_deposits import FIELDS as DEPOSIT_FIELDS
-    for name in DEPOSIT_FIELDS:
-        if getattr(hyd_saved, name, None) is not None:
-            setattr(hyd, name, getattr(hyd_saved, name))
+    for name, values in deposit_fields.items():
+        setattr(hyd, name, values)
     if land is not saved_land:
         # The barriers, spits and reefs the drift lays out are the sea's: sea
         # a drowned valley no longer covers carries none.
@@ -1019,6 +1335,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                          if record_wear is not None else "whole world, no erosion"),
         "ground_read": "whole world; natural regions, ridges, crop cradles and aquifers held",
         "coastal_forms": forms_record,
+        "coastal_deposits": deposits_record,
         "deltas": fans_record,
         "lake_outlets": (None if outlets_record is None else {
             key: outlets_record[key]
@@ -1034,7 +1351,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         coastal_erosion_report=published.get("coastal_erosion"),
         delta_report=delta_published,
         coastal_forms_report=forms_published,
-        coastal_deposits_report=published.get("coastal_deposits"),
+        coastal_deposits_report=deposits_published,
         aquifer_storage_scale_mm=(published.get("aquifers") or {}).get("storage_scale_mm"),
         frame_record=saved.frame_record, seam_shift=saved.seam_shift,
         **held_ground(ctx.out_dir, published, masks["ground"])))

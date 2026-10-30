@@ -310,9 +310,21 @@ def test_a_local_rebuild_near_the_drowned_coast_drowns_it_again_and_stays_local(
     shutil.copytree(world.built, target)
     log = []
     seed = int(json.loads((target / "world_config.json").read_text())["seed"])
-    stats = resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
-                                      register=False, name_continuity=True,
-                                      log_callback=log.append, local=True)
+    # The footprint the rebuild ends with: the analysis's, widened by the
+    # coast the sea's deposits are laid out again on and the courses beside.
+    from world import edit_influence
+    widened, widen = [], edit_influence.Influence.widen
+
+    def record(self, *args, **kwargs):
+        added = widen(self, *args, **kwargs)
+        widened.append(self.masks["water"].copy())
+        return added
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(edit_influence.Influence, "widen", record)
+        stats = resimulate_with_overrides("probe", seed, "balanced", edits, output_dir=str(target),
+                                          register=False, name_continuity=True,
+                                          log_callback=log.append, local=True)
     said = "\n".join(log)
     assert (stats or {}).get("rebuilt") == "local", said
     assert re.search(r"drowned coasts: \d+ river valleys and \d+ tidal estuaries within reach "
@@ -324,6 +336,8 @@ def test_a_local_rebuild_near_the_drowned_coast_drowns_it_again_and_stays_local(
     assert validate_saved_world(target)["counts"]["error"] == 0
     form = archive["coastal_form_m"]
     outside = ~analyse(str(world.built), {}, edits, check_saved_ground=False).masks["water"]
+    for footprint in widened:
+        outside &= ~footprint
     with np.load(world.built / "world_data.npz") as saved:
         assert form[outside].tobytes() == np.asarray(saved["coastal_form_m"])[outside].tobytes()
         for name in ("coastal_deposit_kind", "barrier_density", "reef_kind", "reef_density"):

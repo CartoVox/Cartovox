@@ -50,12 +50,11 @@ def _site(world_dir):
         land = saved["land"].astype(bool)
         elevation = saved["elevation"].astype(float)
         ice = saved["ice_fraction"] > 0
-        # Built barriers stand as a full rebuild left them, so an edit that
-        # wears them rebuilds the whole world (world/local_rebuild.py); keep
-        # clear of them, and of the drowned valleys, so the area this journey
-        # reviews stays the peak's own. (Lake outlets are cut again, deltas
-        # built again and drowned valleys drowned again where the edit
-        # reaches them.)
+        # Keep clear of the built barriers and the drowned valleys, so the
+        # area this journey reviews stays the peak's own. (Lake outlets are
+        # cut again, deltas built again, drowned valleys drowned again and
+        # the sea's deposits laid out again where the edit reaches them,
+        # world/local_rebuild.py, and each can widen the area.)
         held = np.zeros(land.shape, dtype=bool)
         for key in ("coastal_form_m", "coastal_deposit_m"):
             if key in saved.files:

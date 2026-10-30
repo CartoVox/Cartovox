@@ -64,7 +64,8 @@ entirely and the world is built exactly as before.
 The ground change is saved per cell as ``coastal_deposit_m`` (metres, exact
 in float64: positive where sea became land, the lagoons' change where it
 stayed sea), so the drainage repair's record still describes the repair and
-a local rebuild keeps the built coast. The kinds and densities are saved
+a local rebuild can tell the built coast from the ground under it
+(world/local_rebuild.deposit_again). The kinds and densities are saved
 beside it (:data:`FIELDS`).
 """
 
@@ -103,9 +104,6 @@ WEAR_SAND_SHARE = 0.5
 SHELF_SAND_SHARE = 0.4
 #: How far the drift spreads sand along a coast, km.
 DRIFT_KM = 150.0
-#: How far along and off the coast a built system reads the ground: a local
-#: rebuild whose edit moves ground this close refuses (world/local_rebuild.py).
-REACH_KM = 2.0 * DRIFT_KM
 #: The sand a barrier takes per km of coast: 2 km wide from a 10 m
 #: shoreface base to a 2 m crest, m³.
 BARRIER_M3_PER_KM = 2.0e3 * 12.0 * 1.0e3
