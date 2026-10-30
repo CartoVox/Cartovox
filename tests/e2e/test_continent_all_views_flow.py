@@ -170,6 +170,8 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
         page.locator("#continent-view-select").select_option(view)
         _settled(page, view)
         page.locator(f"#map-layer-legend {selector}").first.wait_for(state="visible")
+    page.locator("#continent-view-select").select_option("biomes")
+    _settled(page, "biomes")
 
     # A click on a projection sheet reads the map's own cell there.
     page.locator("#continent-projection-select").select_option("albers")
