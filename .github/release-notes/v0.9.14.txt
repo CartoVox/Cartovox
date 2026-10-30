@@ -370,6 +370,20 @@ This note grows as the work lands.
   wet coastal ground carried up to twice its rainfall.
 - Continent and region maps built with Delta V12 show as out of date. Child
   maps need refining again.
+- A continent map draws its own realm, state and county borders. They follow
+  the continent's finer ridges and rivers instead of the world map's square
+  cells. Each realm keeps its size to within 2%, counties stay inside their
+  state and states inside their realm. Realm names and the realm shown on
+  each place's card follow the same borders.
+- A continent map lays the world's roads and sea lanes again over its finer
+  ground. They run between the same towns, keep to valleys and passes, and
+  stay on open water around the finer coast. Zoom in to see where a road
+  bridges, fords or takes a ferry over a river. Railways keep the line their
+  author drew.
+- The continent bar has a new Roads switch beside Borders, and each switch
+  hides its own lines. The large-map export of a continent draws the same
+  borders, with counties and states finer than realms, and the same roads,
+  railways and sea lanes.
 
 ## Writing, lore and history
 
