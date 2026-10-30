@@ -612,10 +612,30 @@ def generate(world_dir: str, rid: str, level: str, *,
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
         "disk_bytes": _disk_bytes(record["steps"]),
         "cells": steps[-1].cells}
+    progress(0.995, "Checking the region map")
+    clock = time.perf_counter()
+    record["validation"] = validation(world_dir, rid, level)
+    record["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
+    for line in record["validation"]["warnings"]:
+        log(f"[region] warning: {line}")
     record["status"] = "generated"
     _save(world_dir, rid, level, record)
     progress(1.0, "The region map is ready")
     return record
+
+
+def validation(world_dir: str, rid: str, level: str, *, peoples: bool = False,
+               settled: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The built level's checks (world/tile_validation.py), with its
+    peoples' when ``peoples``: warnings only, so a check that cannot run
+    says so and the map stands."""
+    from . import tile_validation as tv
+    try:
+        if not peoples:
+            return tv.validate_region(world_dir, rid, level)
+        return tv.report({}, tv.peoples_checks(world_dir, rid, level, settled))
+    except Exception as exc:  # noqa: BLE001 - a check never fails a build
+        return {"checks": [], "counts": {}, "warnings": [f"The checks could not run: {exc}"]}
 
 
 #: The share of a job's progress the tiles take when the peoples follow.
@@ -646,10 +666,18 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
         return
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}
+    warnings = list((record.get("validation") or {}).get("warnings") or [])
     if settled is not None:
         outputs["peoples"] = {"places": settled["measured"]["places_by_class"],
                               "divisions": settled["measured"]["divisions"],
                               "seconds": settled["timings"]["total_seconds"]}
+        checked = validation(world_dir, rid, level, peoples=True, settled=settled)
+        record = {**record, "peoples_validation": checked}
+        _save(world_dir, rid, level, record)
+        warnings += checked["warnings"]
+        for line in checked["warnings"]:
+            handle.log(f"[region] warning: {line}")
+    outputs["warnings"] = warnings
     handle.complete("The region map is ready", outputs=outputs)
 
 

@@ -908,6 +908,12 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
                               + int(t.get("surface_bytes") or 0)
                               for t in tiles_by_id.values())),
     }
+    progress(0.995, "Checking the continent map")
+    clock = time.perf_counter()
+    generation["validation"] = validation(world_dir, number)
+    generation["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
+    for line in generation["validation"]["warnings"]:
+        log(f"[continent] warning: {line}")
     record["status"] = "generated"
     record["generated_levels"] = [LEVEL]
     publish()
@@ -922,6 +928,16 @@ def yardstick(value: float) -> float:
     if not (value > 0.0 and np.isfinite(value)):
         return 0.0
     return float(round(2.0 ** (round(np.log2(value) * YARDSTICK_STEPS) / YARDSTICK_STEPS), 9))
+
+
+def validation(world_dir: str, number: int) -> Dict[str, Any]:
+    """The built continent's checks (world/tile_validation.py): warnings
+    only, so a check that cannot run says so and the map stands."""
+    from .tile_validation import validate_continent
+    try:
+        return validate_continent(world_dir, number)
+    except Exception as exc:  # noqa: BLE001 - a check never fails a build
+        return {"checks": [], "counts": {}, "warnings": [f"The checks could not run: {exc}"]}
 
 
 def _percentile(counts: np.ndarray, below: int, q: float) -> float:
@@ -954,7 +970,9 @@ def run_job(handle, world_dir: str, number: int) -> None:
     handle.complete("The continent map is ready", outputs={
         "continent": int(number), "status": record["status"], "level": LEVEL,
         "tiles": len(level["tiles"]), "cells": level["cells"],
-        "measured": (record.get("generation") or {}).get("measured")})
+        "measured": (record.get("generation") or {}).get("measured"),
+        "warnings": list(((record.get("generation") or {}).get("validation") or {})
+                         .get("warnings") or [])})
 
 
 # ---------------------------------------------------------------------------
