@@ -75,6 +75,13 @@ def _implicit_text_accesses(path: Path, root: Path = PROJECT_ROOT) -> list[str]:
             mode = _literal_mode(node, 0, None)
             if mode is not None and not _looks_like_mode(mode):
                 mode = None
+            # ZipFile.open(info, mode="w") names its member first; Path.open
+            # never takes anything but a mode there, so a non-literal first
+            # argument is a binary archive member, not a text file.
+            if (node.args and not isinstance(node.args[0], ast.Constant)
+                    and not (isinstance(node.func.value, ast.Name)
+                             and node.func.value.id == "io")):
+                mode = None
             if mode is not None:
                 label = "Path.open"
         elif isinstance(node.func, ast.Attribute) and node.func.attr == "write_text":
