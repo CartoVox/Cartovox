@@ -40,14 +40,6 @@ class Text(str):
         """The JSON the client says it from: ``{"key", "values"}``."""
         return {"key": self.key, "values": {name: message(value) for name, value in self.values.items()}}
 
-    def __reduce__(self):
-        # A copy or a pickle keeps the message, not just the English.
-        return _text, (self.key, self.values)
-
-
-def _text(key: str, values: Dict[str, Any]) -> "Text":
-    return Text(key, **values)
-
 
 class Joined(str):
     """Several pieces said in turn: ``separator.join``, each piece translated."""
@@ -64,8 +56,10 @@ class Joined(str):
     def message(self) -> Dict[str, Any]:
         return {"join": [message(part) for part in self.parts], "separator": self.separator}
 
-    def __reduce__(self):
-        return Joined, (self.parts, self.separator)
+    def __getnewargs__(self):
+        # A copy or a pickle builds it from its pieces, not from its English
+        # (which __new__ would split into characters).
+        return self.parts, self.separator
 
 
 def message(value: Any) -> Any:
