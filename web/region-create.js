@@ -130,6 +130,8 @@
     let chosen = null;
     let busy = false;
     let pollTimer = 0;
+    // The host planet being built now (its current id), so Cancel can stop it.
+    let building = null;
 
     function sizeBody() {
       const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
@@ -297,6 +299,7 @@
             const response = await win.fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`);
             const data = await response.json();
             if (data.moved_from === id && data.world_id) id = data.world_id;
+            if (building && building.worldId === worldId) building.currentId = id;
             progress(barId, stepId, data);
             if (['completed', 'failed', 'cancelled'].includes(data.status)) { finish(data); return; }
           } catch (_error) { /* the next tick retries */ }
@@ -333,15 +336,26 @@
             return;
           }
           show('candidates');
+          building = { worldId: body.world_id, currentId: body.world_id };
+          const cancel = el('btn-region-host-cancel');
+          if (cancel) cancel.disabled = false;
           el('region-host-progress').hidden = false;
           el('region-candidates-note').textContent = t('Building a {tier} planet from your brief. The places that fit appear here when it is ready.', {
             tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
           const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step',
             { dock: false });
+          building = null;
           el('region-host-progress').hidden = true;
+          if (ended.status === 'cancelled') {
+            // The unfinished planet is deleted on the server; the brief is
+            // as it was, ready to be changed and searched for again.
+            el('region-candidates-note').textContent = '';
+            show('describe');
+            status('region-describe-status', t('The planet was cancelled.'));
+            return;
+          }
           if (ended.status !== 'completed') {
-            el('region-candidates-note').textContent = ended.status === 'cancelled'
-              ? t('The planet was cancelled.') : (ended.error || t('The planet could not be built.'));
+            el('region-candidates-note').textContent = ended.error || t('The planet could not be built.');
             return;
           }
           host = { worldId: ended.world_id, key: hostKey(values) };
@@ -351,7 +365,25 @@
       } finally {
         busy = false;
         el('btn-region-find')?.removeAttribute('aria-busy');
-        if (el('region-describe-status')?.dataset.tone !== 'error') status('region-describe-status', '');
+        const line = el('region-describe-status');
+        if (line && line.dataset.tone !== 'error' && line.textContent !== t('The planet was cancelled.')) {
+          status('region-describe-status', '');
+        }
+      }
+    }
+
+    /* Stop the planet being built through the build dock's own cancel: the
+       server deletes its folder, and the sheet goes back to Describe. */
+    async function cancelHost() {
+      if (!building) return;
+      const button = el('btn-region-host-cancel');
+      if (button) button.disabled = true;
+      status('region-host-step', t('Stopping…'));
+      const { ok, body } = await postJson('/api/generate/cancel', { world_id: building.currentId })
+        .catch(() => ({ ok: false, body: {} }));
+      if (!ok && building && button) {
+        button.disabled = false;
+        status('region-host-step', body.error || t('The planet could not be stopped.'), 'error');
       }
     }
 
@@ -505,6 +537,7 @@
       if (event.target.closest?.('#btn-region-way-draw')) { setWay('draw'); return; }
       if (event.target.closest?.('#btn-region-draw')) { draw(); return; }
       if (event.target.closest?.('#btn-region-find')) { find(); return; }
+      if (event.target.closest?.('#btn-region-host-cancel')) { cancelHost(); return; }
       if (event.target.closest?.('#btn-region-build')) build();
     }
 
@@ -531,8 +564,8 @@
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, choose, build, setWay, draw,
-      state: () => ({ plan, host, candidates, chosen, busy }),
+      init, sync, show, readPlan, find, cancelHost, choose, build, setWay, draw,
+      state: () => ({ plan, host, candidates, chosen, busy, building }),
     });
   }
 

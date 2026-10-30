@@ -827,27 +827,56 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
 
 
 #: A host planet no region was chosen on for this long is one the author
-#: left: the next region world's host clears it away (discard_hosts).
+#: left: the next region world's host, and the Library's next listing, clear
+#: it away (discard_hosts).
 ABANDONED_HOST_SECONDS = 6 * 3600
 
 
 def unchosen_host(manifest: Optional[Mapping[str, Any]]) -> bool:
     """Whether a world is a region world's host planet with no region chosen
     yet: the planet Create searches for places on. It is part of the region
-    world it becomes, never a world of its own, so the Library, its search
-    and the storage panel leave it out until a region is chosen on it."""
+    world it becomes, never a world of its own, so the Library, its search,
+    the storage panel and the Trash leave it out until a region is chosen on
+    it, and it is deleted, never moved to the Trash."""
     record = (manifest or {}).get(MANIFEST_KEY)
     return isinstance(record, Mapping) and not record.get("region")
 
 
+def remove_host(path: str) -> bool:
+    """Delete an unchosen host planet's folder outright (never to the
+    Trash). Whether it is gone."""
+    from .windows_safe import remove_tree
+    try:
+        remove_tree(path)
+    except OSError:
+        pass
+    return not os.path.exists(path)
+
+
+def _touched(path: str, manifest: Optional[Mapping[str, Any]]) -> float:
+    """When a host planet was last written: its manifest's own stamp, or
+    else its folder's, so a build cut short before its stamp was saved
+    still ages."""
+    stamp = (manifest or {}).get("updated_at") or (manifest or {}).get("created_at")
+    if isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+        return float(stamp)
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
+
+
 def discard_hosts(worlds_root: str, *, replaces: Optional[str] = None,
-                  now: Optional[float] = None) -> List[str]:
+                  now: Optional[float] = None,
+                  keep: Sequence[str] = ()) -> List[str]:
     """Delete host planets no region was chosen on: ``replaces`` (the one
-    Create searched before the brief changed) and any left for
-    ABANDONED_HOST_SECONDS. Returns the ids deleted."""
-    import shutil
+    Create searched before the brief changed), any left for
+    ABANDONED_HOST_SECONDS (a build a crash or a quit cut short among them)
+    and any that reached the Trash. ``keep`` names worlds a job is building
+    now, left alone. Returns the ids deleted."""
     import time
     from .manifest import load_manifest
+    from .trash import TRASH_DIRNAME
     now = time.time() if now is None else float(now)
     removed: List[str] = []
     try:
@@ -856,16 +885,23 @@ def discard_hosts(worlds_root: str, *, replaces: Optional[str] = None,
         return removed
     for name in names:
         path = os.path.join(worlds_root, name)
-        if name.startswith(".") or not os.path.isdir(path):
+        if name.startswith(".") or name in keep or not os.path.isdir(path):
             continue
         manifest = load_manifest(path)
         if not unchosen_host(manifest):
             continue
-        touched = float((manifest or {}).get("updated_at") or (manifest or {}).get("created_at") or now)
-        if name == replaces or now - touched > ABANDONED_HOST_SECONDS:
-            shutil.rmtree(path, ignore_errors=True)
-            if not os.path.exists(path):
-                removed.append(name)
+        if (name == replaces or now - _touched(path, manifest) > ABANDONED_HOST_SECONDS) \
+                and remove_host(path):
+            removed.append(name)
+    trash = os.path.join(worlds_root, TRASH_DIRNAME)
+    try:
+        entries = sorted(os.listdir(trash))
+    except OSError:
+        entries = []
+    for name in entries:
+        path = os.path.join(trash, name)
+        if os.path.isdir(path) and unchosen_host(load_manifest(path)) and remove_host(path):
+            removed.append(name)
     return removed
 
 

@@ -639,6 +639,7 @@ def delete_world(world_id: str) -> bool:
     aged out. Deletion used to be a one-way trip into a folder nothing ever
     read again.
     """
+    from .region_worlds import remove_host, unchosen_host
     from .trash import move_to_trash
 
     world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
@@ -647,7 +648,12 @@ def delete_world(world_id: str) -> bool:
     if not os.path.isdir(world_dir):
         rebuild_index()
         return True
-    if move_to_trash(world_dir, world_id) is None:
+    # A region world's host planet before its region is chosen is not a
+    # world of its own: it is deleted, never put in the Trash.
+    if unchosen_host(load_manifest(world_dir)):
+        if not remove_host(world_dir):
+            return False
+    elif move_to_trash(world_dir, world_id) is None:
         return False
     rebuild_index()
     invalidate_search_index()

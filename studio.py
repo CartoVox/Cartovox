@@ -189,6 +189,14 @@ def _reconcile_interrupted_generations(world_id=None):
             status = manifest.get("project_status")
             if status not in ("generating", "editing"):
                 continue
+            # A region world's host planet a quit, a crash or a restart cut
+            # short is no world of its own and nothing can choose a region on
+            # it now: it is deleted, never kept or put in the Trash.
+            from world.region_worlds import remove_host, unchosen_host
+            if unchosen_host(manifest):
+                if remove_host(candidate_dir):
+                    reconciled.append({"world_id": candidate_id, "status": "deleted"})
+                continue
             from world.publication import recover as recover_publication
             from world.terrain_snapshot import recover as recover_foundation
             try:
@@ -238,6 +246,16 @@ def _reconcile_interrupted_generations(world_id=None):
                 updates["interrupted_job"] = explanation
             update_manifest(candidate_dir, updates)
             reconciled.append({"world_id": candidate_id, "status": next_status})
+    if world_id is None:
+        # And the host planets left for hours, or that reached the Trash.
+        from world.region_worlds import discard_hosts
+        with JOBS_LOCK:
+            live_world_ids = REGISTRY.live_world_ids()
+        for gone in discard_hosts(root, keep=sorted(live_world_ids)):
+            reconciled.append({"world_id": gone, "status": "deleted"})
+    if any(row["status"] == "deleted" for row in reconciled):
+        from world.manager import rebuild_index
+        rebuild_index()
     return reconciled
 
 

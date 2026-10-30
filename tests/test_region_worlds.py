@@ -301,6 +301,109 @@ def test_left_and_replaced_host_planets_are_cleared_away(tmp_path):
     assert not rw.unchosen_host({rw.MANIFEST_KEY: chosen}) and not rw.unchosen_host({})
 
 
+def _host_world(root, name, *, status="completed", stamp=None):
+    """A host planet folder with no region chosen yet."""
+    from world.manifest import atomic_write_json, manifest_path
+    folder = root / name
+    folder.mkdir(parents=True)
+    record = rw.host_record(rw.clean_size({"size": "50mi"}), "standard", "a coast", "auto")
+    manifest = {"schema_version": 1, "id": name, "seed": 3, "preset": "balanced",
+                "project_status": status, rw.MANIFEST_KEY: record}
+    if stamp is not None:
+        manifest["updated_at"] = stamp
+    atomic_write_json(manifest_path(str(folder)), manifest)
+    (folder / "payload.bin").write_bytes(b"x" * 1000)
+    return folder
+
+
+def test_the_sweep_ages_unstamped_hosts_keeps_live_ones_and_empties_the_trash(tmp_path):
+    """A build cut short before its manifest was stamped ages by its folder;
+    a host a job is building now is left alone; a host that reached the Trash
+    is deleted from it."""
+    now = 1_800_000_000
+    old = now - rw.ABANDONED_HOST_SECONDS - 60
+    unstamped = _host_world(tmp_path, "unstamped", status="interrupted")
+    os.utime(unstamped, (old, old))
+    _host_world(tmp_path, "building", status="generating", stamp=old)
+    trash = tmp_path / ".trash"
+    _host_world(trash, "trashed-1700000000")
+    kept = trash / "planet-1700000000"
+    kept.mkdir()
+    removed = rw.discard_hosts(str(tmp_path), now=now, keep=["building"])
+    assert sorted(removed) == ["trashed-1700000000", "unstamped"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".trash", "building"]
+    assert [p.name for p in trash.iterdir()] == ["planet-1700000000"]
+
+
+def test_a_deleted_or_cancelled_host_planet_never_reaches_the_trash(tmp_path, monkeypatch):
+    """Deleting an unchosen host planet removes it outright; any that got to
+    the Trash are not listed there."""
+    from world import manager, trash
+    worlds = tmp_path / "worlds"
+    monkeypatch.setattr("world.paths.worlds_root", lambda: worlds)
+    _host_world(worlds, "host")
+    assert manager.delete_world("host")
+    assert not (worlds / "host").exists()
+    assert trash.list_trash() == []
+    _host_world(worlds / trash.TRASH_DIRNAME, "host-1700000000")
+    assert trash.trash_state()["entries"] == []
+
+
+def test_cancelling_a_host_planet_build_deletes_its_folder(tmp_path, monkeypatch):
+    """The cancel the sheet sends (the build dock's own) stops the planet and
+    deletes its half-built folder, not moving it to the Trash."""
+    from types import SimpleNamespace
+    import generate
+    from studio_routes.jobs import _atlas_options
+    from world import manager
+    from world.jobs import GenerationCancelled
+    from world.job_runners import GenerationSpec, run_generation
+    from world.manifest import load_manifest
+    worlds = tmp_path / "worlds"
+    worlds.mkdir()
+    monkeypatch.setattr("world.paths.worlds_root", lambda: worlds)
+    seen = {}
+
+    def build(_cfg, **_kwargs):
+        seen["host"] = rw.unchosen_host(load_manifest(str(worlds / "w")))
+        raise GenerationCancelled("Stopped")
+
+    monkeypatch.setattr(generate, "build_world", build)
+    monkeypatch.setattr(manager, "rebuild_index", lambda: None)
+    options, _error = _atlas_options({})
+    record = rw.host_record(rw.clean_size({"size": "50mi"}), "standard", "a coast", "auto")
+    spec = GenerationSpec(
+        world_id="w", out_dir=str(worlds / "w"), seed=5, preset="balanced", atlas=False,
+        atlas_options=options, tier="sketch", world_name="", user_overrides={},
+        world_brief=None, foundation_history_id="", foundation_path="",
+        terrain_bytes=None, terrain_filename="", terrain_source_bytes=None,
+        terrain_source_filename="", terrain_preparation=None, nation_brief=None,
+        tectonic_intent=None, manifest_extras={rw.MANIFEST_KEY: record})
+    ended = {}
+    handle = SimpleNamespace(log=lambda *a: None, checkpoint=SimpleNamespace(),
+                             update=lambda **_k: None, progress=lambda *a: None,
+                             cancel=lambda: None, skip_atlas_requested=lambda: False,
+                             cancelled=lambda _e, step, _line: ended.setdefault("step", step))
+    run_generation(handle, spec)
+    assert seen["host"] is True
+    assert not (worlds / "w").exists()
+    assert not (worlds / ".trash").exists()
+    assert ended["step"] == "Cancelled safely; the unfinished planet was deleted"
+
+
+def test_a_host_planet_a_crash_cut_short_is_deleted_on_the_next_start(tmp_path):
+    """A host planet still saying "generating" with no job building it (a
+    quit, a crash, a restart) is deleted, not kept as an interrupted world."""
+    import studio
+    from unittest.mock import patch
+    worlds = tmp_path / "worlds"
+    _host_world(worlds, "cut", status="generating", stamp=1_800_000_000)
+    with patch("world.paths.worlds_root", lambda: worlds):
+        changed = studio._reconcile_interrupted_generations()
+    assert changed == [{"world_id": "cut", "status": "deleted"}]
+    assert not (worlds / "cut").exists()
+
+
 def test_a_candidate_preview_is_drawn_sharp_at_the_card_size(small_world):
     """The refined preview has real detail where the old cut from the
     planet's cells was a smear: more edge energy at the same pixels."""

@@ -163,10 +163,16 @@ def list_trash() -> List[Dict[str, Any]]:
     root = trash_root()
     if not os.path.isdir(root):
         return []
+    from .region_worlds import unchosen_host
     entries = []
     for name in sorted(os.listdir(root)):
         path = os.path.join(root, name)
         if not os.path.isdir(path) or name.startswith("."):
+            continue
+        # A region world's host planet before its region is chosen is never
+        # a world of its own: one that got here is not listed, and the next
+        # sweep deletes it (region_worlds.discard_hosts).
+        if unchosen_host(load_manifest(path)):
             continue
         entries.append(_read_entry(name, path))
     entries.sort(key=lambda row: row["deleted_at"], reverse=True)

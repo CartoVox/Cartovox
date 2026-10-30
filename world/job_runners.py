@@ -312,6 +312,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",
                     resolved_config=cfg, project_status="generating")
+    # Straight after the manifest: a region world's host planet says so
+    # before anything else can be cut short (world/region_worlds.py).
+    if spec.manifest_extras:
+        update_manifest(out_dir, dict(spec.manifest_extras))
     from .creation_names import recipe_key
     update_manifest(out_dir, {"memory_profile": spec.memory_profile,
                              "creation_name_key": recipe_key(
@@ -323,8 +327,6 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         author = get_lore_overrides(out_dir)
         author["renames"]["world"] = spec.world_name
         save_lore_overrides(out_dir, author)
-    if spec.manifest_extras:
-        update_manifest(out_dir, dict(spec.manifest_extras))
     rebuild_index()
     handle.checkpoint.world_dir = out_dir
     for message in brief_messages:
@@ -468,10 +470,18 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         _discard_live_fields(out_dir)
         # A new world is built in its own opaque folder. Move the incomplete
         # folder to project-local trash so cancellation can never leave a
-        # half-world in the Library.
-        delete_world(world_id)
+        # half-world in the Library; a region world's host planet is deleted
+        # outright instead, however far it got, so it never shows in the Trash.
+        from .region_worlds import MANIFEST_KEY, remove_host
+        host = bool(spec.manifest_extras and MANIFEST_KEY in spec.manifest_extras)
+        if host:
+            remove_host(out_dir)
+            rebuild_index()
+        else:
+            delete_world(world_id)
         handle.cancelled(
-            exc, "Cancelled safely; incomplete files moved to trash",
+            exc, ("Cancelled safely; the unfinished planet was deleted" if host
+                  else "Cancelled safely; incomplete files moved to trash"),
             "[cancelled] The run stopped at a safe pipeline boundary.")
     except Exception as exc:
         _discard_live_fields(out_dir)

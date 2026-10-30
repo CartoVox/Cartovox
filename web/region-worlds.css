@@ -128,6 +128,7 @@ body.create-workspace-ready #app #tab-explorer[data-create-path="region"][data-c
 #app .region-progress-bar { height: 6px; background: var(--bg-sunken); border: 1px solid var(--line); }
 #app .region-progress-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 #app .region-progress p { margin: 0; color: var(--ink-2); font: 400 var(--text-sm)/1.4 var(--sans); }
+#app .region-progress-actions { display: flex; justify-content: flex-start; }
 
 #app .region-candidates {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));

@@ -709,6 +709,7 @@
     "id:btn-region-build": "button",
     "id:btn-region-draw": "button",
     "id:btn-region-find": "button",
+    "id:btn-region-host-cancel": "button",
     "id:btn-region-lens": "button",
     "id:btn-region-way-describe": "button",
     "id:btn-region-way-draw": "button",

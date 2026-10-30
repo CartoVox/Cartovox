@@ -9383,6 +9383,7 @@ That size cannot be planned.	Diese Größe lässt sich nicht planen.	Cette taill
 The planet could not be built.	Der Planet konnte nicht gebaut werden.	La planète n’a pas pu être construite.	No se pudo construir el planeta.	Não foi possível construir o planeta.	Nie udało się zbudować planety.
 The planet could not be searched.	Der Planet konnte nicht durchsucht werden.	La planète n’a pas pu être parcourue.	No se pudo explorar el planeta.	Não foi possível pesquisar o planeta.	Nie udało się przeszukać planety.
 The planet could not be started.	Der Planet konnte nicht gestartet werden.	La planète n’a pas pu être lancée.	No se pudo iniciar el planeta.	Não foi possível iniciar o planeta.	Nie udało się rozpocząć planety.
+The planet could not be stopped.	Der Planet konnte nicht angehalten werden.	La planète n’a pas pu être arrêtée.	No se pudo detener el planeta.	Não foi possível parar o planeta.	Nie udało się zatrzymać planety.
 The planet was cancelled.	Der Planet wurde abgebrochen.	La planète a été annulée.	Se canceló el planeta.	O planeta foi cancelado.	Planeta została anulowana.
 The region could not be built.	Die Region konnte nicht gebaut werden.	La région n’a pas pu être construite.	No se pudo construir la región.	Não foi possível construir a região.	Nie udało się zbudować regionu.
 The region could not be started.	Die Region konnte nicht gestartet werden.	La région n’a pas pu être lancée.	No se pudo iniciar la región.	Não foi possível iniciar a região.	Nie udało się rozpocząć regionu.
@@ -9391,9 +9392,7 @@ The region was stopped; its finished tiles are kept.	Die Region wurde angehalten
 Too large for this machine	Zu groß für diesen Rechner	Trop grand pour cette machine	Demasiado grande para este equipo	Demasiado grande para esta máquina	Za duży dla tego komputera
 about {count} h	etwa {count} h	environ {count} h	unas {count} h	cerca de {count} h	około {count} h
 up to {height} m	bis {height} m	jusqu’à {height} m	hasta {height} m	até {height} m	do {height} m
-{count} places of {size} on its planet, best first. The square on each is the region; the picture round it is the planet’s own ground.	{count} Orte von {size} auf seinem Planeten, die besten zuerst. Das Quadrat ist jeweils die Region, das Bild darum der Boden des Planeten.	{count} lieux de {size} sur sa planète, les meilleurs d’abord. Le carré est la région ; l’image autour est le sol de la planète.	{count} lugares de {size} en su planeta, los mejores primero. El cuadrado es la región; la imagen de alrededor es el terreno del planeta.	{count} locais de {size} no seu planeta, os melhores primeiro. O quadrado é a região; a imagem à volta é o terreno do planeta.	{count} miejsc o rozmiarze {size} na jego planecie, najlepsze najpierw. Kwadrat to region, obraz wokół to grunt planety.
 {rain} mm of rain	{rain} mm Regen	{rain} mm de pluie	{rain} mm de lluvia	{rain} mm de chuva	{rain} mm deszczu
-{score}% match	{score} % Übereinstimmung	{score} % de correspondance	{score} % de coincidencia	{score} % de correspondência	{score}% dopasowania
 {share}% land	{share} % Land	{share} % de terres	{share} % de tierra	{share} % de terra	{share}% lądu
 {size} km cells	{size}-km-Zellen	cellules de {size} km	celdas de {size} km	células de {size} km	komórki {size} km
 {size} m cells	{size}-m-Zellen	cellules de {size} m	celdas de {size} m	células de {size} m	komórki {size} m

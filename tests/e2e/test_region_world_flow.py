@@ -95,6 +95,30 @@ def _one_new_region_card(atlas_page, worlds_before, world_id):
     assert image.evaluate("img => Math.min(img.naturalWidth, img.naturalHeight)") >= 600
 
 
+def _cancel_the_planet_and_describe_again(atlas_page):
+    page = atlas_page.page
+    worlds = atlas_page.server.data_root / "worlds"
+    page.locator("#btn-region-find").click()
+    cancel = page.locator("#btn-region-host-cancel")
+    cancel.wait_for(state="visible")
+    host_id = page.evaluate("() => AtlasRegionCreate.instance.state().building.worldId")
+    # Cancelled once its folder is being written, so there is a folder to delete.
+    page.wait_for_function("""id => fetch(`/api/generate/status?world_id=${encodeURIComponent(id)}&since=999999`)
+      .then(r => r.json()).then(job => job.status === 'running' && Number(job.progress) > 0)""",
+                           arg=host_id, timeout=120_000)
+    _nothing_clipped(page, "#region-host-progress")
+    cancel.click()
+    page.locator('[data-region-stage="describe"]').wait_for(state="visible", timeout=120_000)
+    page.locator("#region-describe-status").filter(
+        has_text="The planet was cancelled.").wait_for(state="visible")
+    assert page.locator("#region-brief").input_value() == BRIEF
+    assert page.evaluate("() => AtlasRegionCreate.instance.state().host") is None
+    assert not (worlds / host_id).exists()
+    trash = page.request.get(f"{atlas_page.server.url}/api/trash").json()
+    assert trash["entries"] == [], trash
+    assert not (worlds / ".trash").exists() or not any((worlds / ".trash").iterdir())
+
+
 def _journey(atlas_page):
     page = atlas_page.page
     worlds_before = {world["id"] for world in
@@ -122,6 +146,11 @@ def _journey(atlas_page):
     assert "40 m cells" in standard.inner_text()
     assert page.locator('#region-level-options [data-level="ultra"]').inner_text().count("5.0 m")
     _nothing_clipped(page, "#create-region")
+
+    # The planet's build can be cancelled from the sheet: its half-built
+    # folder is deleted, not put in the Trash, and the sheet is back on
+    # Describe with the brief as it was.
+    _cancel_the_planet_and_describe_again(atlas_page)
 
     # Choose a place: the host planet is built, then the places that fit.
     page.locator("#btn-region-find").click()
