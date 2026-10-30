@@ -22,7 +22,8 @@ from world import (
     regional_refinement_simulation,
 )
 
-ALGORITHM = "cartovox-nested-refinement-v1"
+#: v2: the runoff kept over the fine land within the rain (refinement v13).
+ALGORITHM = "cartovox-nested-refinement-v2"
 
 
 def fingerprint(value) -> str:

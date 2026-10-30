@@ -17,6 +17,7 @@ from world.regional_refinement_geometry import (
     _take,
     _window,
     conserve,
+    conserve_within,
     fine_cell_area_km2,
     fit_factor,
     ground_spread,
@@ -268,8 +269,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     if coarse_runoff is not None:
         scale = (np.ones(shape) if rain is None else
                  rain / np.maximum(ds._bilinear(np.maximum(coarse_rain, 0.0), factor), 1e-6))
-        runoff = conserve(np.maximum(ds._bilinear(coarse_runoff, factor), 0.0) * np.clip(scale, 0.0, 6.0),
-                          np.maximum(coarse_runoff, 0.0), factor, multiplicative=True)
+        start = np.maximum(ds._bilinear(coarse_runoff, factor), 0.0) * np.clip(scale, 0.0, 6.0)
+        runoff = keep_runoff(start, coarse_runoff, land, coarse_land, rain, factor)
     lap("climate")
 
     # -- water on the finished ground -----------------------------------------
@@ -439,6 +440,33 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
         "parent_thresholds": {"area_km2": parent_area, "mean_m3s": mean_minimum,
                               "peak_m3s": peak_minimum},
     }
+
+
+def keep_runoff(start: np.ndarray, coarse: np.ndarray, land: np.ndarray, coarse_land: np.ndarray,
+                rain: Optional[np.ndarray], factor: int) -> np.ndarray:
+    """The fine runoff (``start``, the parent's spread by the rain) with each
+    parent land cell's runoff kept as the mean of its fine *land*, as a
+    continent tile keeps the world's (``continent_climate.keep_runoff``): the
+    parent's runoff is a depth over its land, and a fine coast leaves part
+    of its cell to the sea.
+
+    No fine cell runs off more than its ``rain``, nor less than nothing; a
+    parent cell whose fine land cannot hold its runoff within those bounds
+    keeps as much as they allow. Cells under a parent sea cell, and the fine
+    sea, keep ``start``."""
+    target = np.maximum(np.asarray(coarse, dtype=float), 0.0)
+    parent_land = ds._expand(np.asarray(coarse_land, dtype=bool), factor).astype(bool)
+    free = land & parent_land
+    # The fine sea of a parent land cell stands at the parent's runoff and
+    # is held, so a block's mean is the parent's exactly when its land's is;
+    # a parent sea cell's block is held as it is.
+    value = np.where(free | ~parent_land, start, ds._expand(target, factor))
+    goal = np.where(coarse_land, target, ds._block_mean(value, factor))
+    high = np.full(value.shape, np.inf) if rain is None else np.maximum(rain, 0.0)
+    high = np.where(free, high, value)
+    low = np.where(free, 0.0, value)
+    kept = conserve_within(value, goal, factor, low, high, fixed=~free)
+    return np.where(free, np.clip(kept, 0.0, high), start)
 
 
 def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:

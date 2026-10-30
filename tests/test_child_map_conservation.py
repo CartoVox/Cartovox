@@ -27,6 +27,7 @@ from world import downscale as ds
 from world import regional_coasts
 from world import regional_refinement as rr
 from world.regional_refinement_geometry import _neighbourhood, conserve, conserve_within
+from world.regional_refinement_simulation import keep_runoff
 
 #: The dome's interior, more than a margin from any coast.
 INLAND_BOUNDS = (-4.0, 4.0, -8.0, 8.0)
@@ -179,3 +180,29 @@ def test_the_hd_region_settles_its_coast_the_same_way(bounds):
     assert np.isin(labels[wet], np.unique(labels[(keep_sea | edge) & wet])).all()
     share = land.reshape(rows, factor, cols, factor).mean(axis=(1, 3))
     assert (share[~coarse_land] < 0.5).all()
+
+
+def test_a_child_map_keeps_its_parents_runoff_over_its_land_within_the_rain():
+    """A parent cell's runoff is a depth over its land, never more than the
+    rain (the region audit's finding 1, as continent tiles keep it)."""
+    factor = 4
+    coarse = np.array([[500.0, 800.0], [0.0, 300.0]])
+    coarse_land = np.array([[True, True], [False, True]])
+    rng = np.random.default_rng(3)
+    start = rng.uniform(50.0, 400.0, (8, 8))
+    rain = np.full((8, 8), 600.0)
+    land = np.ones((8, 8), dtype=bool)
+    land[:4, :2] = False          # half the first parent cell is fine sea
+    land[4:, :4] = False          # the parent sea cell is fine sea...
+    land[7, 0] = True             # ...but for one cell of land
+    kept = keep_runoff(start, coarse, land, coarse_land, rain, factor)
+    assert np.all(kept[land] <= rain[land] + 1e-9) and np.all(kept[land] >= 0.0)
+    # The first parent cell's runoff is the mean of its fine land, not of
+    # all its cells (its sea would have doubled its land's).
+    first = kept[:4, :4][land[:4, :4]]
+    assert abs(first.mean() - 500.0) < 1e-6
+    # 800 mm cannot fall as runoff from 600 mm of rain: it keeps all it can.
+    assert np.allclose(kept[:4, 4:], 600.0)
+    assert abs(kept[4:, 4:].mean() - 300.0) < 1e-6
+    # Land under a parent sea cell keeps its own share of the rain.
+    assert kept[7, 0] == start[7, 0]

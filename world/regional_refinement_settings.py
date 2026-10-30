@@ -52,7 +52,11 @@ SCHEMA_VERSION = 1
 #: Built ground on the biomes and relief, and no coast form, deposit or reef
 #: of the natural shore on its wall (world/built_islands.py). A child map
 #: with no built island is the same bytes.
-ALGORITHM = "cartovox-regional-refinement-v12"
+#: v13 (29 October 2026): a parent land cell's runoff is kept as the mean of
+#: its fine land, not of all its fine cells, and no fine cell runs off more
+#: than its rain (up to 2,200 mm over it on a wet coast before);
+#: ``regional_refinement_simulation.keep_runoff``.
+ALGORITHM = "cartovox-regional-refinement-v13"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:
