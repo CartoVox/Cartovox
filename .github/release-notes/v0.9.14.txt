@@ -1015,6 +1015,12 @@ This note grows as the work lands.
   build-time estimate now read in your language.
 - Some specialist sentences, such as a market's notes on how its sea catch
   is landed, are still in English.
+- New world on the title screen now opens Create on its first step: the
+  brief for a generated world, with the cursor in it, a region's own
+  Describe, or the Import/Draw choice. It no longer reopens the candidates
+  from an earlier search.
+- Travel prepares its map when you open Travel rather than every time a
+  world opens, so opening a world does a little less work.
 
 ## Known limits
 
