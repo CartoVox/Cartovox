@@ -405,14 +405,16 @@ def test_a_chapter_path_too_long_for_windows_is_refused(tmp_path, monkeypatch):
     from world.manuscript import books
     from world.manuscript.base import ManuscriptError
 
-    books.create_book(str(tmp_path), "Dawn")
+    # A title holds at most 120 characters, so the world's own folder must be
+    # deep enough for one to cross Windows' limit; a short --basetemp is not.
+    world = tmp_path / ("w" * max(1, 150 - len(str(tmp_path))))
+    books.create_book(str(world), "Dawn")
     # Windows' own measure, without making every read in the test a Windows one.
     monkeypatch.setattr(books, "too_long_for_windows",
                         lambda path: len(os.path.abspath(path)) > windows_safe.WINDOWS_MAX_PATH)
-    long_title = "A" * max(1, windows_safe.WINDOWS_MAX_PATH - len(str(tmp_path)) - 30)
     with pytest.raises(ManuscriptError, match="too long"):
-        books.create_chapter(str(tmp_path), "Dawn", long_title[:120])
-    books.create_chapter(str(tmp_path), "Dawn", "One")
+        books.create_chapter(str(world), "Dawn", "A" * 120)
+    books.create_chapter(str(world), "Dawn", "One")
 
 
 # ---------------------------------------------------------------------------
