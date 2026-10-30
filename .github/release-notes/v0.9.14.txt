@@ -618,6 +618,15 @@ This note grows as the work lands.
   rises, instead of long smooth arcs drawn between the world's cells.
 - The sea floor on continent and region maps no longer shows sharp steps at
   the edge of every world cell along the shelves.
+- The Watersheds view on a continent or region map now colours the map's own
+  drainage basins, each in its own colour with the divides between them,
+  where it often drew plain relief before. The key names each basin after
+  its largest river, or by its size when the river has no name. Basins the
+  World map also lists keep their colour there, and the classes you turn off
+  on the World map stay off.
+- On continent and region maps, Endorheic drainage basins now shows a closed
+  hollow the finer ground fills as draining inland, where it was marked
+  unclassified.
 
 ## Writing, lore and history
 
