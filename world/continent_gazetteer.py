@@ -67,10 +67,12 @@ class FeatureNotFound(KeyError):
 
 def _key(world_dir: str, number: int, level: str, record: Mapping[str, Any]) -> tuple:
     from .freshness import input_stamp
-    tiles = tuple(t.get("digest") for t in ((record.get("levels") or {}).get(level) or {}).get("tiles") or [])
+    # Each tile's ground and water: water routed again is a new catalogue.
+    tiles = tuple((t.get("digest"), t.get("water_digest"))
+                  for t in ((record.get("levels") or {}).get(level) or {}).get("tiles") or [])
     return (os.path.realpath(world_dir), int(number), level, ALGORITHM,
             (record.get("generation") or {}).get("inputs"), tiles,
-            input_stamp(world_dir, DEPENDENCIES), cf.hydrology_stored())
+            input_stamp(world_dir, DEPENDENCIES), cf.hydrology_stored(record))
 
 
 def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
@@ -116,6 +118,17 @@ def _realm_lookup(realm: np.ndarray, land: np.ndarray, cell_km: float):
     return np.where(distance * cell_km <= NEAREST_REALM_KM, out, -1)
 
 
+def _world_lake_ids(world_dir: str) -> Optional[np.ndarray]:
+    """The world's lake id at each of its cells (where its lakes' names
+    are kept), or None for a world that saves none."""
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        if "lake_id" not in data.files:
+            return None
+        ids = np.asarray(data["lake_id"], dtype=np.int64)
+        lake = np.asarray(data["lake"], dtype=bool) if "lake" in data.files else ids >= 0
+    return np.where(lake, ids, -1)
+
+
 def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
     from .continent_labels import candidates, place
     from .continent_names import ContinentNamer, name_features
@@ -143,7 +156,8 @@ def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
              "landmass_labels": analysis["label_numbers"], "coastal_sites": coastal,
              "inside": sheet["inside"], "land": np.asarray(fields["land"], dtype=bool),
              "landform": np.where(np.asarray(fields["land"], dtype=bool) & sheet["inside"],
-                                  np.asarray(fields["landform"]), -1)}
+                                  np.asarray(fields["landform"]), -1),
+             "lake_ids": _world_lake_ids(world_dir)}
     cf.adopt_world(features, frame, world, int(sheet["cf"].factor))
     land = np.asarray(fields["land"], dtype=bool) & sheet["inside"]
     realm = np.asarray(fields.get("realm", np.full(shape, -1)), dtype=np.int64)

@@ -261,7 +261,8 @@ def test_a_generated_continent_is_named_labelled_and_read_without_touching_the_w
     assert {row["name"] for row in by_kind["region"]} == {"The Northern Heights",
                                                           "The Southern Weald"}
     assert any(row["name"] == "The Spine of Orm" for row in by_kind["range"])
-    assert listed["water"] == "world"
+    # The tiles' own water (phase C4) is what the rivers and lakes are found from.
+    assert listed["water"] == "continent"
     names = [(row["kind"], row["name"]) for row in listed["features"]]
     assert len(names) == len(set(names))
     places = {row["id"]: row for row in listed["places"]}

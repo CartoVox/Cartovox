@@ -16,9 +16,13 @@ limits, so everything its fine cells resolve is found here as a *feature*:
 * **Coasts.** Bays, coves, straits and sounds (sea a closing of the land
   takes in, by how many open seas it meets), capes and peninsulas (land an
   opening of it takes away) and every island.
-* **Water.** Rivers and their tributaries and lakes, when the continent's
-  tiles carry their own water (phase C4 saves ``is_river``, ``lake`` and
-  ``drainage_km2`` on them). Until then there are none here, and the
+* **Water.** Rivers and their tributaries and lakes, from the continent's
+  own water (phase C4 routes every tile's: ``is_river``, ``lake``,
+  ``drainage_km2``, each cell's ``flow_direction`` and each lake's
+  ``lake_id``). A river follows its own water from its mouth up the larger
+  branch; the world's rivers keep their names by their mouths and its lakes
+  by their ids, and every fine tributary long enough is named as the rest
+  are. A continent whose water is not routed yet has none here, and the
   dossiers read the world's water at world detail.
 
 Each feature has an id made from its kind and the fine cell it is anchored
@@ -62,7 +66,10 @@ WORLD_DETAIL_FIELDS = (
 #: when the tiles store them; the world's values, read cell by cell, would
 #: draw its rivers as staircases.
 HYDROLOGY_FIELDS = ("is_river", "lake", "drainage_km2", "discharge_mean_m3s")
-OPTIONAL_HYDROLOGY_FIELDS = ("lake_depth_m",)
+#: Read with them where the tiles keep them: the way each cell's water goes
+#: (a river follows its own water, not the neighbour with most catchment)
+#: and each lake's id (the world's for its lakes, so they keep its names).
+OPTIONAL_HYDROLOGY_FIELDS = ("lake_depth_m", "flow_direction", "lake_id")
 
 #: Landform numbers (world/physiography.LANDFORMS; -1 is off land).
 COASTAL_PLAIN, PLAIN, BASIN, PLATEAU, HILLS, MOUNTAINS = range(6)
@@ -689,10 +696,22 @@ def _coasts(land, inside, level_cells) -> List[Dict[str, Any]]:
 _NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
 
-def _downstream(river: np.ndarray, drainage: np.ndarray) -> np.ndarray:
-    """Each river cell's next river cell downstream: the neighbour on the
-    river with the most upstream area above its own (-1 at a mouth)."""
+def _downstream(river: np.ndarray, drainage: np.ndarray,
+                direction: Optional[np.ndarray] = None) -> np.ndarray:
+    """Each river cell's next river cell downstream (-1 at a mouth): where
+    its water goes (``direction``, phase C4's ``flow_direction``, a move in
+    ``_NEIGHBOURS`` order), or without it the neighbour on the river with
+    the most upstream area above its own."""
     h, w = river.shape
+    if direction is not None:
+        code = np.asarray(direction, dtype=np.int64)
+        rows, cols = np.indices((h, w))
+        dy = np.array([d[0] for d in _NEIGHBOURS] + [0])[code]
+        dx = np.array([d[1] for d in _NEIGHBOURS] + [0])[code]
+        tr, tc = rows + dy, cols + dx
+        on = (code >= 0) & (tr >= 0) & (tr < h) & (tc >= 0) & (tc < w)
+        target = np.where(on, tr * w + tc, 0)
+        return np.where(river & on & river.ravel()[target], target, -1)
     best = np.where(river, drainage, -np.inf).astype(np.float64)
     target = np.full((h, w), -1, dtype=np.int64)
     flat = np.arange(h * w).reshape(h, w)
@@ -717,7 +736,7 @@ def _rivers(fields, level_cells, cell_km: float) -> List[Dict[str, Any]]:
     drainage = np.asarray(fields["drainage_km2"], dtype=np.float64)
     discharge = np.asarray(fields.get("discharge_mean_m3s", np.zeros_like(drainage)), dtype=np.float64)
     shape = river.shape
-    down = _downstream(river, drainage).ravel()
+    down = _downstream(river, drainage, fields.get("flow_direction")).ravel()
     cells = np.flatnonzero(river.ravel())
     upstream: Dict[int, List[int]] = {}
     for cell in cells.tolist():
@@ -770,12 +789,25 @@ def _rivers(fields, level_cells, cell_km: float) -> List[Dict[str, Any]]:
 
 
 def _lakes(fields, level_cells) -> List[Dict[str, Any]]:
+    """Each lake: its water, one lake to an id where phase C4 gives them
+    (``lake_id``: the world's own for its lakes, so they keep their names;
+    a fine hollow's its own), so two lakes that touch stay two."""
     lake = np.asarray(fields["lake"], dtype=bool)
-    labels, count = _components(lake, connectivity=4)
+    ids = fields.get("lake_id")
     out = []
-    for cells in _groups(labels, count):
-        if len(cells) >= level_cells["lake"]:
-            out.append(_feature("lake", cells, lake.shape, measure=len(cells)))
+    if ids is None:
+        labels, count = _components(lake, connectivity=4)
+        for cells in _groups(labels, count):
+            if len(cells) >= level_cells["lake"]:
+                out.append(_feature("lake", cells, lake.shape, measure=len(cells)))
+        return out
+    ids = np.where(lake, np.asarray(ids, dtype=np.int64), -1)
+    for lake_id in np.unique(ids[ids >= 0]).tolist():
+        labels, count = _components(ids == lake_id, connectivity=4)
+        for cells in _groups(labels, count):
+            if len(cells) >= level_cells["lake"]:
+                out.append(_feature("lake", cells, lake.shape, measure=len(cells),
+                                    lake_id=int(lake_id)))
     return out
 
 
@@ -1048,13 +1080,28 @@ def adopt_world(features: List[Dict[str, Any]], frame, world: Mapping[str, Any],
                 best = (distance, feature)
         if best is not None:
             best[1]["world"] = {"id": key, "name": name, "bucket": "rivers"}
+    # A lake the continent's water holds at the world's level carries the
+    # world's lake id: the site's lake is its largest piece on the frame.
+    world_lakes = world.get("lake_ids")
+    by_lake: Dict[int, Dict[str, Any]] = {}
+    for feature in features:
+        if feature["kind"] == "lake" and feature.get("lake_id") is not None:
+            held = by_lake.get(feature["lake_id"])
+            if held is None or feature["measure"] > held["measure"]:
+                by_lake[feature["lake_id"]] = feature
     for index, site in enumerate(names.get("lake_sites") or [], 1):
         key = f"K{index}"
         name = (names.get("lakes") or {}).get(key) or site.get("name")
         if not name or site.get("row") is None:
             continue
-        cell = frame_cell(frame, *world_cell_point(grid_h, grid_w, site["row"], site["col"]))
-        found = _nearest_feature(features, ("lake",), cell, shape, reach) if cell else None
+        found = None
+        if world_lakes is not None:
+            r, c = int(site["row"]), int(site["col"])
+            if 0 <= r < world_lakes.shape[0] and 0 <= c < world_lakes.shape[1]:
+                found = by_lake.get(int(world_lakes[r, c]))
+        if found is None:
+            cell = frame_cell(frame, *world_cell_point(grid_h, grid_w, site["row"], site["col"]))
+            found = _nearest_feature(features, ("lake",), cell, shape, reach) if cell else None
         if found is not None and "world" not in found:
             found["world"] = {"id": key, "name": name, "bucket": "lakes"}
     # Named coastal landforms (world/geosites.py) keep their names on the
@@ -1138,11 +1185,20 @@ def _share_ranges(features, summits, names, shape, reach) -> set:
 # A generated continent's sheet
 # ---------------------------------------------------------------------------
 
-def hydrology_stored() -> bool:
-    """Whether continent tiles carry their own water (phase C4)."""
-    from .continent_generation import stored_fields
+def hydrology_stored(record: Optional[Mapping[str, Any]] = None) -> bool:
+    """Whether a continent's tiles carry their own water (phase C4): every
+    tile of its record routed by the current rules. Without a record,
+    whether continent tiles keep water at all."""
+    from .continent_generation import LEVEL, stored_fields
+    from .continent_hydrology import WATER_ALGORITHM
     stored = stored_fields()
-    return all(name in stored for name in ("is_river", "lake", "drainage_km2"))
+    if not all(name in stored for name in ("is_river", "lake", "drainage_km2")):
+        return False
+    if record is None:
+        return True
+    tiles = ((record.get("levels") or {}).get(LEVEL) or {}).get("tiles") or []
+    return bool(tiles) and all(t.get("water_digest") and t.get("water_algorithm") == WATER_ALGORITHM
+                               for t in tiles)
 
 
 def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
@@ -1162,7 +1218,7 @@ def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str
     analysis = cn.analyse(world_dir)
     continent = cn._find(analysis, number)
     cf = continent["frames"][level]
-    hydrology = hydrology_stored()
+    hydrology = hydrology_stored(record)
     names = list(SHEET_FIELDS) + list(WORLD_DETAIL_FIELDS)
     if hydrology:
         names += list(HYDROLOGY_FIELDS) + [n for n in OPTIONAL_HYDROLOGY_FIELDS if n in stored_fields()]
@@ -1177,6 +1233,12 @@ def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str
     for tile in cf.tiles:
         r0, r1, c0, c1 = tile["core"]
         built[r0:r1, c0:c1] = True
+    if hydrology:
+        # The world's rivers read cell by cell there would be staircases, and
+        # its flow codes are not the frame's.
+        fields["is_river"] = np.asarray(fields["is_river"], dtype=bool) & built
+        if "flow_direction" in fields:
+            fields["flow_direction"] = np.where(built, fields["flow_direction"], -1)
     return {"fields": fields, "frame": cf.frame, "cf": cf, "level": level,
             "inside": inside & built, "hydrology": hydrology, "record": record,
             "analysis": analysis, "continent": continent}

@@ -168,6 +168,62 @@ def test_rivers_and_lakes_come_only_from_the_continents_own_water():
     assert len(lakes) == 1 and lakes[0]["size_cells"] == 24
 
 
+def test_rivers_follow_their_own_water_and_world_waters_keep_their_names():
+    """With phase C4's flow and lake ids, a river runs where its water goes,
+    lakes that touch stay two, and the world's river and lake keep their
+    names by mouth and by id; a fine tributary is named as the rest are."""
+    from world.continent_hydrology import FINE_ID_BASE
+    from world.frames import LAEAFrame
+    fields = _sheet(water=True)
+    east, south, west = 4, 6, 3  # moves in continent_hydrology.OFFSETS
+    direction = np.full((H, W), -1, dtype=np.int8)
+    direction[100, 45:119] = east
+    direction[100, 119] = east                 # into the sea at the bay
+    direction[80:100, 75] = south
+    # A second river beside the first, running the other way into a lake:
+    # the most-catchment rule alone would take it into the larger river.
+    river, drainage, lake = fields["is_river"], fields["drainage_km2"], fields["lake"]
+    river[99, 92:112] = True
+    drainage[99, 92:112] = np.linspace(4000, 200, 20)
+    direction[99, 92:112] = west
+    lake[96:100, 86:92] = True
+    lake[90:96, 86:92] = True
+    lake_id = np.full((H, W), -1, dtype=np.int32)
+    lake_id[96:100, 86:92] = 7                 # the world's lake 7
+    lake_id[90:96, 86:92] = FINE_ID_BASE + 5   # a fine hollow touching it
+    lake_id[25:29, 30:36] = FINE_ID_BASE + 9
+    fields.update({"flow_direction": direction, "lake_id": lake_id})
+    features = cf.extract(fields, CELL_KM, hydrology=True)
+    rivers = {tuple(f["mouth"]): f for f in _by_kind(features, "river")}
+    assert set(rivers) == {(100, 119), (99, 92)}
+    assert rivers[(99, 92)]["source"] == [99, 111]
+    tributary = _by_kind(features, "tributary")[0]
+    assert tributary["parent"] == rivers[(100, 119)]["id"] and tributary["source"] == [80, 75]
+    lakes = {f["lake_id"]: f for f in _by_kind(features, "lake")}
+    assert set(lakes) == {7, FINE_ID_BASE + 5, FINE_ID_BASE + 9}
+    assert lakes[7]["size_cells"] == 24 and lakes[FINE_ID_BASE + 5]["size_cells"] == 36
+    # The world's names: its river by its mouth, its lake by its id (its
+    # site's world cell is off this frame: only the id finds it).
+    frame = LAEAFrame(10.0, 20.0, CELL_KM, W, H, 6100.0)
+    mouth_lat, mouth_lon = float(frame.lat_deg[100, 118]), float(frame.lon_deg[100, 118])
+    world_ids = np.full((36, 72), -1, dtype=np.int64)
+    world_ids[30, 40] = 7
+    world = {"names": {"rivers": {"R1": "The Amber"}, "lakes": {"K1": "Ormwater"},
+                       "lake_sites": [{"row": 30, "col": 40, "name": "Ormwater"}]},
+             "rivers": [{"rank": 1, "mouth": f"{abs(mouth_lat):.3f}°{'N' if mouth_lat >= 0 else 'S'} "
+                                             f"{abs(mouth_lon):.3f}°{'E' if mouth_lon >= 0 else 'W'}"}],
+             "grid_shape": (36, 72), "physiography": {}, "landmass_labels": {},
+             "lake_ids": world_ids}
+    cf.adopt_world(features, frame, world, 4)
+    assert rivers[(100, 119)]["world"]["name"] == "The Amber"
+    assert lakes[7]["world"]["name"] == "Ormwater"
+    assert "world" not in lakes[FINE_ID_BASE + 5] and "world" not in rivers[(99, 92)]
+    namer = _namer()
+    cnames.name_features(namer, features, lambda feature: 0)
+    assert rivers[(100, 119)]["name"]["name"] == "The Amber"
+    assert tributary["nameable"] and tributary["name"]["named_by"] == "continent"
+
+
 def test_only_features_big_enough_at_the_level_are_named():
     features = cf.extract(_sheet(), CELL_KM)
     for feature in features:
