@@ -2476,7 +2476,8 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
         elevation=fields.get("elevation"), lake=fields.get("lake"),
         flow_angle=fields.get("flow_angle"), dlon_km=getattr(grid, "dlon_km", None),
         dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale),
-        meander_scale=float(config.get("channel_meander_scale", 1.0)))
+        meander_scale=float(config.get("channel_meander_scale", 1.0)),
+        seed=int(config.get("seed", 0) or 0))
     for reach in rebuilt:
         reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
     return rebuilt

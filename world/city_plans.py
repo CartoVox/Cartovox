@@ -276,8 +276,9 @@ RIVER_TOWN_KM = 0.75
 #: past the corners of its sheet, so the river crosses the whole sheet.
 RIVER_WINDOW_KM = 4.0
 #: The cells about a site within which a saved world's drawn reaches are
-#: worked out again for its plan. A course swings less than a cell from the
-#: cells it was routed through (world/river_course.py MAX_SWING_CELLS).
+#: worked out again for its plan. A course swings no more than about a cell
+#: and a half from the cells it was routed through (world/river_course.py
+#: RIVER_SWING_CELLS and MEANDER_ROOM_CELLS).
 RIVER_SEARCH_CELLS = 2
 
 

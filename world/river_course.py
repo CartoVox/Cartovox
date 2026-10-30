@@ -8,13 +8,17 @@ carry the most water, and join their trunk tangentially.
 
 This module turns a reach's cells and the hydrology's own measurements
 (morphology, sinuosity, confinement, discharge) into a continuous course:
-a smooth spline through the routed cells, a wander made of several
-wavelengths whose amplitude the physics allows, kept on land and out of
-standing water, arriving and leaving along the tangent of the reaches it
-connects to. The course starts and ends exactly on the routed cell centres,
-so the network's topology, every export, and every reading that looks up a
-cell stay true. The same function serves the live simulation, the saved
-graph a redraw rebuilds from, the vector sheet and the atlas plates.
+a smooth spline through the routed cells, eased and swung along the whole
+river where the ground beside it lets it (``_river_lines``), with the
+meanders its sinuosity sets laid along it (``meander_form``), kept on land
+and out of standing water, never climbing ground the routing does not,
+arriving and leaving along the tangent of the reaches it connects to. The
+D8 cells stay the hydrology: the course is drawn and measured, and a
+river's head and its mouth stay on their cell centres, so the network's
+topology, every export, and every reading that looks up a cell stay true.
+The same function serves the live simulation, the saved graph a redraw
+rebuilds from, the vector sheet and the atlas plates.
+See docs/scientific-evidence/river-routing-2026-10-30/.
 """
 from __future__ import annotations
 
@@ -34,7 +38,11 @@ SAMPLES_PER_CELL = 6
 # neighbours (``_drawn_anchors``), not through their centres.
 # 5: a reach's ends are eased too, along the river they lie on, the same
 # point for every reach meeting there (``courses_for_reaches``).
-GEOMETRY_MODEL_VERSION = 5
+# 6: every routed cell is drawn at one point eased and swung along the whole
+# river, past its cells where the ground beside them lets it
+# (``_river_lines``), and a reach meanders as its sinuosity sets
+# (``meander_form``, ``_meandered``).
+GEOMETRY_MODEL_VERSION = 6
 
 #: The most the wander's waves together may turn a course, in radians a
 #: cell (about 17 degrees; ``_wander``).
@@ -54,10 +62,73 @@ EASING_PASSES = 2
 #: hydrology gave it by more than this, whatever its morphology.
 MAX_SWING_CELLS = 0.85
 
+#: How far a river's bends may carry its drawn course from its routed
+#: cells' centres where the ground beside them lets it (``_river_lines``),
+#: in cells: about a cell either side, a valley-scale swing a world sheet
+#: shows.
+RIVER_SWING_CELLS = 1.1
+#: The swing's waves are the channel swing's (world/channel_wander.py)
+#: this many times as long, and their own draw of the world's seed.
+SWING_STRETCH = 2.0
+SWING_STREAM = 2
+
 #: Where a leg's bend would carry the drawn course over higher ground, the
 #: bend is tried again at these shares of its offset from the straight leg
 #: before the leg is drawn straight.
 EASED_BEND_SHARES = (0.6, 0.35, 0.15)
+
+#: How far a meander may swing either side of the river's drawn line, in
+#: cells. With the river's wander (``ANCHOR_SHIFT_CELLS``) the bends stay
+#: about inside the cells hydrology routed the river through, the valley
+#: its erosion cut; where a bend would climb out of them it is eased.
+MEANDER_ROOM_CELLS = 0.25
+#: The shortest meander drawn, in cells along the valley. A big river's
+#: bends are about eleven channel widths long (Leopold and Wolman 1960),
+#: 5-15 km, finer than any world's cells: they are drawn this long, as
+#: wide as their sinuosity makes them, so the sheet carries the river's
+#: length and shape at the finest bend it can hold.
+MIN_MEANDER_CELLS = 0.8
+#: Drawn samples per meander, and the most per cell a meandering reach takes.
+MEANDER_SAMPLES_PER_WAVE = 16
+MAX_SAMPLES_PER_CELL = 20
+#: Below this sinuosity a reach is drawn without meanders: a steep or
+#: confined channel's 1.05 is its wander and the spline's own bends.
+MIN_MEANDER_SINUOSITY = 1.08
+#: Over how many cells a reach's meanders come in from its ends.
+MEANDER_EASE_CELLS = 0.35
+#: How near a meander comes to the edge of the routed cells, in cells.
+MEANDER_MARGIN_CELLS = 0.04
+#: How much a bend's length and its angle vary from bend to bend (the
+#: spread of their logarithms).
+MEANDER_LENGTH_SPREAD = 0.3
+MEANDER_ANGLE_SPREAD = 0.18
+
+def _sine_generated_table():
+    """A sine-generated curve (Langbein and Leopold 1966) turns by
+    theta0 cos(k s) along its own length s: its sinuosity, 1 / J0(theta0),
+    and the half-width of its belt as a share of its wavelength on the
+    valley, tabulated by theta0."""
+    theta = np.linspace(0.0, 1.55, 156)
+    along = np.linspace(0.0, 1.0, 2001)
+    direction = theta[:, None] * np.cos(2.0 * np.pi * along[None, :])
+    step = along[1] - along[0]
+    valley = np.cumsum(np.cos(direction), axis=1) * step
+    across = np.cumsum(np.sin(direction), axis=1) * step
+    wavelength = valley[:, -1]
+    return theta, 1.0 / wavelength, (across.max(axis=1) - across.min(axis=1)) / (2.0 * wavelength)
+
+
+_THETA, _SINUOSITY, _HALF_WIDTH = _sine_generated_table()
+
+
+def meander_angle(sinuosity: float) -> float:
+    """The bend angle of a sine-generated curve of this sinuosity, radians."""
+    return float(np.interp(float(sinuosity), _SINUOSITY, _THETA))
+
+
+def meander_half_width(theta0: float) -> float:
+    """The half-width of a sine-generated curve's belt, in valley wavelengths."""
+    return float(np.interp(float(theta0), _THETA, _HALF_WIDTH))
 
 
 def _unwrap(columns: np.ndarray, width: int) -> np.ndarray:
@@ -144,6 +215,22 @@ def wander_amplitude(attributes: Mapping[str, Any], *, meander_scale: float = 1.
                          0.0, MAX_SWING_CELLS * max(float(meander_scale), 0.0)))
 
 
+def swing_amplitude(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
+                    length_cells: float = 10.0) -> float:
+    """How far, in cells, a river's valley-scale bends may swing it
+    (``_river_lines``): its meanders are the reach's sinuosity
+    (``meander_form``), its swing how free its valley leaves it, whatever
+    its sinuosity. A confined torrent swings least; a short river has no
+    room to."""
+    confinement = float(np.clip(float(attributes.get("confinement", 0.5) or 0.0), 0.0, 1.0))
+    morphology = str(attributes.get("morphology", "") or "")
+    kind = {"meandering": 1.0, "wandering": 0.9, "anastomosing": 0.9,
+            "braided": 0.6, "confined": 0.3}.get(morphology, 0.7)
+    room = float(np.clip(length_cells / 4.0, 0.25, 1.0))
+    return float(RIVER_SWING_CELLS * (1.0 - 0.75 * confinement) * kind * room
+                 * max(float(meander_scale), 0.0))
+
+
 def course_seed(path_cells: Sequence[int]) -> int:
     """A reach's own seed: its first and last cells.
 
@@ -187,6 +274,68 @@ def _wander(distance: np.ndarray, amplitude: float, confinement: float,
     return offset
 
 
+def meander_form(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
+                 cell_km: float = 0.0) -> Tuple[float, float]:
+    """The bend angle (radians) and valley wavelength (cells) a reach's
+    meanders are drawn with; (0, 0) for a reach drawn without them.
+
+    The sinuosity is the one hydrology measured for the reach (its slope,
+    discharge and confinement). The wavelength is eleven bankfull widths
+    where the cells hold it (``cell_km``, each cell's size on the ground),
+    and no shorter than ``MIN_MEANDER_CELLS``; a bend too wide for
+    ``MEANDER_ROOM_CELLS`` at that wavelength is drawn flatter.
+    """
+    sinuosity = 1.0 + (float(attributes.get("sinuosity_target", 1.0) or 1.0) - 1.0) * max(
+        float(meander_scale), 0.0)
+    if sinuosity < MIN_MEANDER_SINUOSITY:
+        return 0.0, 0.0
+    theta = meander_angle(sinuosity)
+    width_m = float(attributes.get("bankfull_width_m", 0.0) or 0.0)
+    natural = 11.0 * width_m / 1000.0 / cell_km if cell_km > 0.0 else 0.0
+    wavelength = max(natural, MIN_MEANDER_CELLS)
+    widest = MEANDER_ROOM_CELLS / max(meander_half_width(theta), 1e-9)
+    if wavelength > widest:
+        wavelength = max(widest, MIN_MEANDER_CELLS)
+    if meander_half_width(theta) * wavelength > MEANDER_ROOM_CELLS:
+        theta = float(np.interp(MEANDER_ROOM_CELLS / wavelength, _HALF_WIDTH, _THETA))
+    return theta, wavelength
+
+
+def _meander(distance: np.ndarray, theta: float, wavelength: float, seed: int) -> np.ndarray:
+    """The meanders' offset from the drawn line at each ``distance`` along
+    it (cells).
+
+    A sine-generated curve laid bend by bend: each half-bend, inflection to
+    inflection, turns the channel by theta sin(pi u) over its own length,
+    and lengths and angles vary from bend to bend (by about a third and a
+    fifth, as real trains of bends do), so no two bends are alike. The
+    channel is integrated and read back on the valley, about its own mean.
+    """
+    if theta <= 0.0 or wavelength <= 0.0 or distance.size == 0:
+        return np.zeros_like(distance)
+    rng = np.random.default_rng(int(seed) * 6007 + 29)
+    sinuosity = float(np.interp(theta, _THETA, _SINUOSITY))
+    half = 0.5 * wavelength * sinuosity
+    count = int((float(distance[-1]) + 3.0 * wavelength) * sinuosity / (0.55 * half)) + 4
+    lengths = half * np.clip(np.exp(rng.normal(0.0, MEANDER_LENGTH_SPREAD, count)), 0.55, 1.8)
+    angles = np.minimum(theta * np.clip(np.exp(rng.normal(0.0, MEANDER_ANGLE_SPREAD, count)),
+                                        0.65, 1.25), _THETA[-1])
+    edges = np.concatenate(([0.0], np.cumsum(lengths)))
+    ds = half / 24.0
+    s = np.arange(0.0, edges[-1], ds)
+    bend = np.minimum(np.searchsorted(edges, s, side="right") - 1, count - 1)
+    u = (s - edges[bend]) / lengths[bend]
+    direction = np.where(bend % 2 == 0, 1.0, -1.0) * angles[bend] * np.sin(np.pi * u)
+    valley = np.concatenate(([0.0], np.cumsum(np.cos(direction[:-1]) * ds)))
+    across = np.concatenate(([0.0], np.cumsum(np.sin(direction[:-1]) * ds)))
+    window = max(int(round(2.0 * half / ds)), 1)
+    middle = np.convolve(np.pad(across, window // 2, mode="edge"), np.ones(window) / window,
+                         mode="same")[window // 2:window // 2 + across.size]
+    # Where along its first bend the reach begins.
+    shift = float(rng.uniform(0.0, lengths[0]))
+    return np.interp(distance + shift, valley, across - middle)
+
+
 def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                  attributes: Optional[Mapping[str, Any]] = None,
                  land: Optional[np.ndarray] = None,
@@ -206,7 +355,8 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
                  after_cells: Sequence[int] = (),
                  start_shift: Optional[Sequence[float]] = None,
                  end_shift: Optional[Sequence[float]] = None,
-                 samples_per_cell: int = SAMPLES_PER_CELL) -> np.ndarray:
+                 samples_per_cell: int = SAMPLES_PER_CELL,
+                 cell_shifts: Optional[np.ndarray] = None) -> np.ndarray:
     """The continuous course of one reach, as (x, y) in cell units.
 
     ``path_cells`` are flat cell indices in routing order. The result starts
@@ -220,6 +370,11 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     its first and last cells are drawn off their centres (cell units): the
     reach is eased as part of that river (``_drawn_anchors``), and every
     reach meeting at a cell is drawn through the same point there.
+
+    ``cell_shifts`` (one (dx, dy) a routed cell, ``courses_for_reaches``)
+    say where the river through each cell is drawn instead: its eased line
+    and its swing, laid along the whole river. Between them the reach
+    meanders (``meander_form``); the meanders come to its ends on its line.
     """
     if diagnostics is not None:
         diagnostics["terrain_fallback"] = False
@@ -249,6 +404,13 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     if exit_ is None and flow_angle is not None:
         exit_ = _flow_tangent(flow_angle, path[-1], rows[-1], columns[-1], dlon_km, dlat_km)
     samples = max(2, int(samples_per_cell))
+    theta, wavelength = meander_form(attributes, meander_scale=meander_scale,
+                                     cell_km=float(dlat_km) if dlon_km is not None else 0.0)
+    # A meandering reach is drawn with more samples a cell, its line first
+    # as any other's and then its bends along it (``_meandered``).
+    bends = (max(samples, min(MAX_SAMPLES_PER_CELL,
+                              int(math.ceil(MEANDER_SAMPLES_PER_WAVE / wavelength))))
+             if theta > 0.0 else samples)
     first, last = centres[:-1], centres[1:]
     if np.any((first[:, 1] == last[:, 1]) & ((first[:, 1] == .5) | (first[:, 1] == height-.5))
               & (np.abs(last[:, 0]-first[:, 0]) > 1.5)):
@@ -264,10 +426,13 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         terrain = _terrain if _terrain is not None else _terrain_fields(elevation, land, water if lake is None else lake)
         if terrain[0].shape != (height, width):
             raise ValueError("River artwork terrain must match its native grid")
-    anchors = _drawn_anchors(centres, height,
-                             before=_context(before_cells, width, centres[0]),
-                             after=_context(after_cells, width, centres[-1]),
-                             start_shift=start_shift, end_shift=end_shift)
+    if cell_shifts is not None:
+        anchors = centres + np.asarray(cell_shifts, dtype=float).reshape(-1, 2)
+    else:
+        anchors = _drawn_anchors(centres, height,
+                                 before=_context(before_cells, width, centres[0]),
+                                 after=_context(after_cells, width, centres[-1]),
+                                 start_shift=start_shift, end_shift=end_shift)
     points = _catmull_rom(anchors, samples, entry=entry, exit_=exit_)
     points = _ease_ends(points, samples, entry=entry, exit_=exit_)
     if land is not None or water is not None:
@@ -282,12 +447,13 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         distance = np.concatenate(([0.0], np.cumsum(segments)))
         total = float(distance[-1]) if distance[-1] > 0 else 1.0
         confinement = float(np.clip(float(attributes.get("confinement", 0.5) or 0.0), 0.0, 1.0))
-        amplitude = wander_amplitude(attributes, meander_scale=meander_scale,
-                                     length_cells=total)
+        amplitude = (wander_amplitude(attributes, meander_scale=meander_scale,
+                                      length_cells=total) if cell_shifts is None else 0.0)
+        direction = np.gradient(points, axis=0)
+        norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
+        normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
+        offset = np.zeros(len(points))
         if amplitude > 0.0:
-            direction = np.gradient(points, axis=0)
-            norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
-            normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
             # Pinned at both ends: the course leaves and arrives on the
             # routed cell centres the network is built from. The swing comes
             # in over ``ease`` cells, and no faster than ``MAX_WANDER_TURN``
@@ -300,6 +466,7 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
             taper = taper * taper * (3.0 - 2.0 * taper)
             offset = offset * taper
+        if offset.any():
             if land is not None or water is not None:
                 offset = _keep_on_land(points, normal, offset, width, height, blocked)
             points = points + normal * offset[:, None]
@@ -344,9 +511,187 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
             diagnostics["terrain_fallback"] = bool(fallback_legs)
             diagnostics["terrain_fallback_legs"] = fallback_legs
 
+    if theta > 0.0 and len(points) >= 4:
+        points = _meandered(points, samples, bends, theta, wavelength, course_seed(path_cells),
+                            terrain, blocked, width, height, centres, path)
+
     points[:, 0] = np.mod(points[:, 0], width)
     points[:, 1] = np.clip(points[:, 1], 0.0, float(height))
     return points
+
+
+def _meandered(points, drawn, samples, theta, wavelength, seed, terrain, blocked, width, height,
+               centres=None, cells=None):
+    """``points`` with the reach's meanders laid along them.
+
+    The meanders come to the reach's ends on its line, where the reaches
+    meeting there are drawn through one point. Each routed cell carries a
+    share of them, one to begin with, and the shares run straight from cell
+    to cell, so the course stays continuous. A leg whose meanders would
+    cross the sea or standing water, or on terrain climb into a higher cell,
+    has the shares at its two ends halved and then dropped; a leg with none
+    is the leg already drawn, which does neither.
+
+    ``points`` are drawn ``drawn`` samples a leg; the result, ``samples``.
+    """
+    legs = (len(points) - 1) // drawn
+    if legs < 1 or legs * drawn + 1 != len(points):
+        return points
+    polar = [i for i in range(min(legs, 0 if centres is None else len(centres) - 1))
+             if centres[i][1] == centres[i + 1][1] and centres[i][1] in (.5, height - .5)
+             and abs(centres[i + 1][0] - centres[i][0]) > 1.5]
+    if samples != drawn:
+        at = np.linspace(0.0, len(points) - 1.0, legs * samples + 1)
+        points = np.column_stack((np.interp(at, np.arange(len(points)), points[:, 0]),
+                                  np.interp(at, np.arange(len(points)), points[:, 1])))
+        # Legs across a pole are drawn on their own (``_native_chords``).
+        for i in polar:
+            points[i * samples:(i + 1) * samples + 1] = _native_chords(
+                centres[i:i + 2], samples, width, height)
+    # Laid on the line drawn four times finer, then each leg's samples
+    # spread evenly along the meandering course, so the tight bends are
+    # drawn as curves and every leg keeps its samples.
+    fine = 4
+    at = np.linspace(0.0, len(points) - 1.0, (len(points) - 1) * fine + 1)
+    base = np.column_stack((np.interp(at, np.arange(len(points)), points[:, 0]),
+                            np.interp(at, np.arange(len(points)), points[:, 1])))
+    segments = np.linalg.norm(np.diff(base, axis=0), axis=1)
+    distance = np.concatenate(([0.0], np.cumsum(segments)))
+    total = float(distance[-1])
+    if total <= 0.0:
+        return points
+    # Across the line as it runs over about a cell, so a corner of the line
+    # does not fold the meanders laid along it; inside a bend tighter than
+    # that they swing no further than half its radius.
+    direction = np.gradient(base, axis=0)
+    span = max(int(round(samples * fine * 0.5)), 1)
+    kernel = np.ones(2 * span + 1) / (2 * span + 1)
+    direction = np.column_stack([np.convolve(np.pad(direction[:, k], span, mode="edge"), kernel,
+                                             mode="valid") for k in range(2)])
+    norms = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
+    normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
+    heading = np.unwrap(np.arctan2(direction[:, 1], direction[:, 0]))
+    bend = np.gradient(heading) / np.maximum(np.gradient(distance), 1e-9)
+    # Coming in over a third of a cell, flat at the end, so the course still
+    # leaves and arrives along the tangents its neighbours set.
+    ease = min(MEANDER_EASE_CELLS, total / 4.0)
+    taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
+    taper = taper * taper * (3.0 - 2.0 * taper)
+    offset = taper * taper * _meander(distance, theta, wavelength, seed)
+    inside = offset * bend > 0.0
+    offset = np.where(inside, np.clip(offset, -0.5 / np.maximum(np.abs(bend), 1e-9),
+                                      0.5 / np.maximum(np.abs(bend), 1e-9)), offset)
+    if cells is not None:
+        # Within the routed cells, the valley floor the river runs on: a
+        # bend that would reach past them is drawn smaller, eased over a
+        # fifth of a cell so it rounds off rather than running along an edge.
+        rows, cols = _cells_under(base, width, height)
+        cells = np.union1d(np.asarray(cells, dtype=np.int64), rows * int(width) + cols)
+        room = _room_within(base, normal, np.sign(offset), cells, width, height)
+        fit = np.where(np.abs(offset) > 1e-9,
+                       np.clip((room - MEANDER_MARGIN_CELLS) / np.maximum(np.abs(offset), 1e-9),
+                               0.0, 1.0), 1.0)
+        reach = max(int(round(0.1 / max(float(np.mean(segments)), 1e-9))), 1)
+        fit = _sliding(fit, reach, np.min)
+        fit = _sliding(fit, reach, np.mean)
+        offset = offset * fit
+    share = np.ones(legs + 1)
+    for i in polar:
+        share[i] = share[i + 1] = 0.0
+    per_leg = samples * fine
+    t = np.linspace(0.0, 1.0, per_leg + 1)
+    even = np.linspace(0.0, 1.0, samples + 1)
+
+    def laid(profile):
+        course = base + normal * (offset * profile)[:, None]
+        out = [course[:1]]
+        for i in range(legs):
+            if share[i] == 0.0 and share[i + 1] == 0.0:
+                # A leg without meanders is the leg already drawn.
+                out.append(points[i * samples + 1:(i + 1) * samples + 1])
+                continue
+            leg = course[i * per_leg:(i + 1) * per_leg + 1]
+            along = np.concatenate(([0.0], np.cumsum(np.linalg.norm(np.diff(leg, axis=0), axis=1))))
+            if along[-1] <= 0.0:
+                out.append(leg[::fine][1:])
+                continue
+            want = even[1:] * along[-1]
+            out.append(np.column_stack((np.interp(want, along, leg[:, 0]),
+                                        np.interp(want, along, leg[:, 1]))))
+        return np.vstack(out)
+
+    def crossing(trial, exact=False):
+        """The legs whose meanders cross water the course did not, or climb
+        into a cell it did not climb into (a mouth's last leg enters the
+        sea; a leg that could not be kept off higher ground,
+        ``terrain_fallback``, still climbs), the whole course walked at once
+        so a bend back into a cell it has crossed is seen."""
+        bad = set()
+        if blocked is not None:
+            rows, cols = _cells_under(trial, width, height)
+            wet = np.flatnonzero(blocked[rows, cols] & dry)
+            bad.update(min(int(i) // samples, legs - 1) for i in wet)
+        if terrain is not None:
+            if exact:
+                climbs = [(i, r * width + c) for i, (r, c) in _climbing_segments(trial, *terrain)]
+            else:
+                climbs = zip(*_climbing_cells(trial, *terrain))
+            bad.update(min(int(i) // samples, legs - 1) for i, cell in climbs
+                       if int(cell) not in already)
+        return sorted(bad)
+
+    dry = np.ones(len(points), dtype=bool)
+    if blocked is not None:
+        rows, cols = _cells_under(points, width, height)
+        dry = ~blocked[rows, cols]
+    already = set()
+    if terrain is not None:
+        already = {int(cell) for cell in _climbing_cells(points, *terrain)[1]}
+        already |= {r * width + c for _i, (r, c) in _climbing_segments(points, *terrain)}
+
+    exact = False
+    for _round in range(4 * legs + 8):
+        profile = np.concatenate([share[i] + (share[i + 1] - share[i]) * t[:-1] for i in range(legs)]
+                                 + [share[-1:]])
+        trial = laid(profile)
+        bad = [i for i in crossing(trial, exact) if share[i] > 0.0 or share[i + 1] > 0.0]
+        if not bad:
+            if exact:
+                return trial
+            # What the quick walk settled on, walked exactly.
+            exact = True
+            bad = [i for i in crossing(trial, True) if share[i] > 0.0 or share[i + 1] > 0.0]
+            if not bad:
+                return trial
+        for i in bad:
+            for end in (i, i + 1):
+                share[end] = share[end] * 0.5 if share[end] > 0.25 else 0.0
+    return points
+
+
+def _room_within(points, normal, side, cells, width, height, reach=0.6, step=0.04):
+    """How far each point may move along ``side`` times its normal, cells,
+    before it leaves ``cells`` (flat indices)."""
+    cells = np.unique(np.asarray(cells, dtype=np.int64))
+    room = np.zeros(len(points))
+    open_ = np.ones(len(points), dtype=bool)
+    for t in np.arange(step, reach + step / 2, step):
+        moved = points + normal * (side * t)[:, None]
+        rows, cols = _cells_under(moved, width, height)
+        index = rows * int(width) + cols
+        at = np.minimum(np.searchsorted(cells, index), len(cells) - 1)
+        open_ &= cells[at] == index
+        if not open_.any():
+            break
+        room = np.where(open_, t, room)
+    return room
+
+
+def _sliding(values, half, reduce):
+    """``reduce`` (np.min, np.mean) over a window of ``half`` either side."""
+    padded = np.pad(values, half, mode="edge")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, 2 * half + 1)
+    return reduce(windows, axis=1)
 
 
 def _context(cells, width, near):
@@ -357,19 +702,6 @@ def _context(cells, width, near):
     x = columns.astype(float) + 0.5
     x = x + np.round((near[0] - x) / width) * width
     return np.column_stack((x, rows.astype(float) + 0.5))
-
-
-def junction_shift(window, at, height):
-    """Where the cell at ``window[at]`` is drawn off its centre, eased along
-    the cells of ``window`` (centres, cell units) as ``_drawn_anchors``
-    eases a reach's interior; zero on a top or bottom row."""
-    window = np.asarray(window, dtype=float)
-    if window[at, 1] in (0.5, height - 0.5) or not 0 < at < len(window) - 1:
-        return np.zeros(2)
-    eased = window.copy()
-    for _ in range(EASING_PASSES):
-        eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
-    return np.clip(eased[at] - window[at], -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
 
 
 def _drawn_anchors(centres, height, *, before=None, after=None, start_shift=None,
@@ -391,9 +723,9 @@ def _drawn_anchors(centres, height, *, before=None, after=None, start_shift=None
     ends on the centres a Quick world's zigzag stayed at every junction.
     Given the river's cells above and below (``before``, ``after``, up to
     two each) the reach is eased as part of that river, and its ends are
-    drawn where ``start_shift`` and ``end_shift`` put them: the shift its
-    junction takes along the river through it (``junction_shift``), the
-    same for every reach that meets there.
+    drawn where ``start_shift`` and ``end_shift`` put them, the same for
+    every reach that meets there. ``courses_for_reaches`` eases whole
+    rivers instead (``_river_lines``); this serves a reach drawn alone.
     """
     before = np.zeros((0, 2)) if before is None else np.asarray(before, dtype=float)
     after = np.zeros((0, 2)) if after is None else np.asarray(after, dtype=float)
@@ -427,7 +759,8 @@ def _drawn_legs(anchors, centres, samples, width, height):
         if ca[1] == cb[1] and ca[1] in (.5, height - .5) and abs(cb[0] - ca[0]) > 1.5:
             parts.append(_native_chords(centres[i:i + 2], samples, width, height)[1:])
             continue
-        if ca[0] != cb[0] and ca[1] != cb[1]:
+        if (ca[0] != cb[0] and ca[1] != cb[1]
+                and np.all(np.abs(a - ca) < 0.5) and np.all(np.abs(b - cb) < 0.5)):
             corner = 0.5 * (ca + cb)
             leg = np.where(t <= 0.5, a + (corner - a) * (2.0 * t),
                            corner + (b - corner) * (2.0 * t - 1.0))
@@ -498,7 +831,10 @@ def course_climbs_terrain(points, elevation, *, land=None, water=None, lake=None
     Visit every cell interior crossed by each line segment, including cells
     narrower than the drawing sample spacing. Simultaneous corner crossings
     do not visit the two off-diagonal cells. This constrains raster artwork;
-    it does not invent a subcell terrain or water-head solution.
+    it does not invent a subcell terrain or water-head solution. A course
+    may wind back into a cell it has already crossed: a meander bending
+    back over its own valley floor is not climbing ground the river has
+    not run on.
     """
     return _course_climbs_prepared(points, *_terrain_fields(elevation, land, water if lake is None else lake))
 
@@ -516,10 +852,117 @@ def _terrain_fields(elevation, land, water):
 
 
 def _course_climbs_prepared(points, z, ground, wet):
+    return next(_climbing_segments(points, z, ground, wet), None) is not None
+
+
+def _climbing_cells(points, z, ground, wet, step=0.02):
+    """``_climbing_segments`` read off the course sampled every ``step``
+    cells: each segment that climbs into a cell not crossed before, and
+    that cell (as a flat index). Vectorised, for the searches that try a
+    course many times; a sample this fine can miss a corner sliver, so what
+    they settle on is walked again exactly."""
+    h, w = z.shape
+    points = np.asarray(points, dtype=float)
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    count = np.maximum(np.ceil(lengths / step).astype(np.int64), 1)
+    segment = np.repeat(np.arange(len(lengths)), count)
+    first = np.concatenate(([0], np.cumsum(count)[:-1]))
+    t = (np.arange(int(count.sum())) - np.repeat(first, count)) / np.repeat(count, count)
+    dense = points[segment] + (points[segment + 1] - points[segment]) * t[:, None]
+    dense = np.vstack((dense, points[-1:]))
+    segment = np.append(segment, len(lengths) - 1)
+    rows = np.clip(np.floor(dense[:, 1]).astype(np.int64), 0, h - 1)
+    cols = np.floor(dense[:, 0]).astype(np.int64) % w
+    cells = rows * w + cols
+    change = np.concatenate(([True], cells[1:] != cells[:-1]))
+    cells, segment = cells[change], segment[change]
+    _unique, where = np.unique(cells, return_index=True)
+    new = np.zeros(len(cells), dtype=bool)
+    new[where] = True
+    zf, gf, wf = z.reshape(-1), ground.reshape(-1), wet.reshape(-1)
+    before = np.concatenate(([cells[0]], cells[:-1]))
+    rising = (new & gf[cells] & gf[before] & ~wf[cells] & ~wf[before]
+              & (zf[cells].astype(float) - zf[before].astype(float) > .001))
+    rising[0] = False
+    return segment[rising], cells[rising]
+
+
+def _climbing_segments(points, z, ground, wet):
+    """Each segment of ``points`` (by the index of its first point) on
+    which the course climbs into a cell it has not crossed before, and that
+    cell (row, column)."""
     h, w = z.shape
     points = np.asarray(points, dtype=float)
     if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
         raise ValueError("River artwork needs finite (x, y) points")
+    # A short course (a leg) is walked; a long one at once.
+    if len(points) < 64 or np.any(np.abs(np.diff(points, axis=0)) >= 1.0):
+        yield from _climbing_walk(points, z, ground, wet)
+        return
+    # Accept wrapped saved geometry as well as the unwrapped live spline.
+    jumps = np.diff(points[:, 0])
+    xs = points[:, 0] - w * np.concatenate(([0.0], np.cumsum((jumps > w / 2).astype(float)
+                                                            - (jumps < -w / 2).astype(float))))
+    ys = points[:, 1]
+    if np.any(np.abs(np.diff(xs)) >= 1.0):
+        yield from _climbing_walk(points, z, ground, wet)
+        return
+    ax, ay, bx, by = xs[:-1], ys[:-1], xs[1:], ys[1:]
+    dx, dy = bx - ax, by - ay
+    # Where each segment crosses a column or row boundary: at most one of
+    # each, its steps being shorter than a cell (the walk, _climbing_walk,
+    # does the same arithmetic one segment at a time).
+    times = [np.zeros(len(ax))]
+    for start, stop, step in ((ax, bx, dx), (ay, by, dy)):
+        low, high = np.minimum(start, stop), np.maximum(start, stop)
+        boundary = np.floor(low) + 1.0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = (boundary - start) / step
+        crossing = (np.abs(step) >= 1e-14) & (boundary < np.ceil(high)) & (t > 0) & (t < 1)
+        times.append(np.where(crossing, t, np.nan))
+    times.append(np.ones(len(ax)))
+    times = np.sort(np.column_stack(times), axis=1)
+    tolerance = (4 * np.spacing(np.maximum.reduce([np.ones(len(ax)), np.abs(ax), np.abs(ay),
+                                                   np.abs(bx), np.abs(by)]))
+                 / np.maximum.reduce([np.abs(dx), np.abs(dy), np.full(len(ax), 1e-14)]))
+    last = times[:, 0]
+    middles = []
+    for column in range(1, 4):
+        value = times[:, column]
+        kept = value - last > tolerance
+        middles.append(np.where(kept, (last + value) / 2, np.nan))
+        last = np.where(kept, value, last)
+    middles = np.column_stack(middles)
+    pole = (ay == by) & ((ay == 0.0) | (ay == float(h)))
+    middles[pole] = np.nan
+    segment = np.repeat(np.arange(len(ax)), 3)
+    middle = middles.reshape(-1)
+    real = ~np.isnan(middle)
+    segment, middle = segment[real], middle[real]
+    sx = np.concatenate(([xs[0]], ax[segment] + dx[segment] * middle, [xs[-1]]))
+    sy = np.concatenate(([ys[0]], ay[segment] + dy[segment] * middle, [ys[-1]]))
+    segment = np.concatenate(([0], segment, [len(ax) - 1]))
+    rows = np.minimum(h - 1, np.maximum(0, np.floor(sy).astype(np.int64)))
+    cols = np.floor(sx).astype(np.int64) % w
+    cells = rows * w + cols
+    change = np.concatenate(([True], cells[1:] != cells[:-1]))
+    cells, segment = cells[change], segment[change]
+    _unique, where = np.unique(cells, return_index=True)
+    new = np.zeros(len(cells), dtype=bool)
+    new[where] = True
+    zf, gf, wf = z.reshape(-1), ground.reshape(-1), wet.reshape(-1)
+    before = np.concatenate(([cells[0]], cells[:-1]))
+    rising = (new & gf[cells] & gf[before] & ~wf[cells] & ~wf[before]
+              & (zf[cells].astype(float) - zf[before].astype(float) > .001))
+    rising[0] = False
+    for index, cell in zip(segment[rising].tolist(), cells[rising].tolist()):
+        yield index, divmod(cell, w)
+
+
+def _climbing_walk(points, z, ground, wet):
+    """``_climbing_segments`` one segment at a time, for courses with steps
+    of a cell or more."""
+    h, w = z.shape
     # Every reach leg is checked here, so the walk runs on Python floats:
     # the same arithmetic, without a NumPy scalar per sample.
     xs, ys = points[:, 0].tolist(), points[:, 1].tolist()
@@ -531,17 +974,21 @@ def _course_climbs_prepared(points, z, ground, wet):
         elif dx < -w/2:
             for j in range(i, len(xs)): xs[j] += w
     previous = None
+    crossed = set()
     def cell(x, y):
         return (min(h-1, max(0, math.floor(y))), math.floor(x) % w)
     def climbs(current):
         nonlocal previous
-        rising = (previous is not None and ground[previous] and ground[current]
+        rising = (previous is not None and current not in crossed
+                  and ground[previous] and ground[current]
                   and not wet[previous] and not wet[current]
                   and float(z[current])-float(z[previous]) > .001)
+        if previous is not None:
+            crossed.add(previous)
         previous = current
         return rising
-    if len(xs) and climbs(cell(xs[0], ys[0])): return True
-    for ax, ay, bx, by in zip(xs[:-1], ys[:-1], xs[1:], ys[1:]):
+    if len(xs) and climbs(cell(xs[0], ys[0])): yield 0, previous
+    for index, (ax, ay, bx, by) in enumerate(zip(xs[:-1], ys[:-1], xs[1:], ys[1:])):
         # A segment on a pole is one physical point, not a trip through the
         # neighbouring latitude row. Preserve the previous head across it.
         if ay == by and ay in (0., float(h)):
@@ -565,9 +1012,8 @@ def _course_climbs_prepared(points, z, ground, wet):
         times = unique
         for left, right in zip(times[:-1], times[1:]):
             middle = (left+right)/2
-            if climbs(cell(ax+dx*middle, ay+dy*middle)): return True
-    if len(xs) and climbs(cell(xs[-1], ys[-1])): return True
-    return False
+            if climbs(cell(ax+dx*middle, ay+dy*middle)): yield index, previous
+    if len(xs) and climbs(cell(xs[-1], ys[-1])): yield max(len(xs) - 2, 0), previous
 
 
 def _hermite(p0: np.ndarray, m0: np.ndarray, p1: np.ndarray, m1: np.ndarray,
@@ -704,14 +1150,16 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                         dlat_km: float = 1.0,
                         meander_scale: float = 1.0,
                         scale: float = 1.0,
-                        samples_per_cell: int = SAMPLES_PER_CELL) -> int:
+                        samples_per_cell: int = SAMPLES_PER_CELL,
+                        seed: int = 0) -> int:
     """Set ``geometry_xy`` on every reach that carries a ``path``.
 
     A tributary leaves along its own last leg but is asked to arrive along
     the first leg of the reach it joins, and a trunk sets off along the last
     leg of its largest feeder, so confluences read as water joining water
     rather than lines crossing. ``scale`` multiplies the result for a sheet
-    drawn larger than the grid. Returns how many reaches were given a course.
+    drawn larger than the grid. ``seed`` is the world's: its rivers' swing
+    (``_river_lines``). Returns how many reaches were given a course.
     """
     rows = list(reaches)
     terrain = _terrain_fields(elevation, land, water if lake is None else lake) if elevation is not None else None
@@ -729,28 +1177,10 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             return None
         return max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
 
-    def river_through(reach):
-        """Up to two cells of the river above ``reach`` and below it."""
-        main = main_feeder(reach)
-        above = [] if main is None else [int(c) for c in np.asarray(main["path"])[-EASING_PASSES - 1:-1]]
-        downstream = by_id.get(int(reach.get("downstream_reach", -1)))
-        below = ([] if downstream is None or downstream.get("path") is None
-                 else [int(c) for c in np.asarray(downstream["path"])[1:EASING_PASSES + 1]])
-        return above, below
-
-    # Each junction is drawn at one point, eased along the river through it:
-    # the reach leaving it and that reach's largest feeder.
-    shifts = {}
-    for reach in rows:
-        if reach.get("path") is None or len(reach["path"]) < 2:
-            continue
-        above, _below = river_through(reach)
-        if not above:
-            continue
-        cells = [*above, *[int(c) for c in np.asarray(reach["path"])[:EASING_PASSES + 1]]]
-        window = _context(cells, width, _context(cells[len(above):len(above) + 1], width,
-                                                 (0.0, 0.0))[0])
-        shifts[int(reach.get("id", -1))] = junction_shift(window, len(above), height)
+    # Each routed cell is drawn at one point, the same for every reach
+    # through it: eased and wandering along the river it lies on.
+    shifts = _river_lines(rows, main_feeder, width, height, meander_scale,
+                          terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed)
     count = 0
     for reach in rows:
         path = reach.get("path")
@@ -769,20 +1199,13 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             main = max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
             entry_tangent = _leg_direction(main["path"], width, at_start=False)
         diagnostics = {}
-        above, below = river_through(reach)
-        start_shift = shifts.get(int(reach.get("id", -1)))
-        end_shift = (None if downstream is None
-                     else shifts.get(int(downstream.get("id", -1))))
         course = reach_course(
             path, width, height, attributes=reach, land=land, water=water, lake=lake,
             elevation=elevation, diagnostics=diagnostics, _terrain=terrain, _blocked=blocked,
             flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
             meander_scale=meander_scale, entry_tangent=entry_tangent,
-            exit_tangent=exit_tangent,
-            before_cells=above if start_shift is not None else (),
-            after_cells=below if end_shift is not None else (),
-            start_shift=start_shift, end_shift=end_shift,
-            samples_per_cell=samples_per_cell)
+            exit_tangent=exit_tangent, samples_per_cell=samples_per_cell,
+            cell_shifts=np.asarray([shifts.get(int(c), (0.0, 0.0)) for c in path]))
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course
@@ -790,6 +1213,183 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         reach["geometry_terrain_fallback_legs"] = diagnostics["terrain_fallback_legs"]
         count += 1
     return count
+
+
+def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=None,
+                 blocked=None, dlat_km=1.0, seed=0):
+    """Where each routed cell is drawn, and where each reach's meanders start.
+
+    A river is a run of reaches each the largest feeder of the next, from a
+    head to where it joins a larger river, a lake or the sea. Its cells are
+    eased toward their neighbours along the whole river (``_drawn_anchors``
+    did it a reach at a time) and swung across it (``_swing_field``, as far
+    as ``swing_amplitude`` lets each reach), within ``ANCHOR_SHIFT_CELLS``
+    of their centres: a river's bends span many
+    reaches, and most reaches are two or three cells between junctions, too
+    short to bend at all on their own. Larger rivers are laid first; a
+    tributary ends where its river draws the junction. A river's head and
+    its last cell (a mouth, a lake shore) stay on their centres, as do the
+    cells of a top or bottom row. Returns ``{cell: (dx, dy)}``.
+
+    On even ground a river's bends reach past its routed cells, up to
+    ``RIVER_SWING_CELLS`` from their centres: a channel routed straight down
+    a row or a column for ten cells, drawn inside them, still read as a
+    ruled line on a world sheet. Its course is let out only where the
+    ground beside it is no higher than the river already runs (``terrain``,
+    the course walked as ``_climbing_segments`` walks it) and dry
+    (``blocked``): across a plain it swings, in a valley it keeps to the
+    floor its cells are.
+    """
+    children = {}
+    for reach in rows:
+        main = main_feeder(reach) if reach.get("path") is not None else None
+        if main is not None:
+            children[int(main.get("id", -1))] = reach
+    rivers = []
+    for reach in rows:
+        if reach.get("path") is None or len(reach["path"]) < 2 or main_feeder(reach) is not None:
+            continue
+        chain = [reach]
+        while int(chain[-1].get("id", -1)) in children and len(chain) <= len(rows):
+            chain.append(children[int(chain[-1].get("id", -1))])
+        rivers.append(chain)
+    rivers.sort(key=lambda chain: (-max(float(row.get("mean_discharge_m3s", 0.0) or 0.0)
+                                        for row in chain), -len(chain)))
+    shifts = {}
+    for chain in rivers:
+        cells, owner = [], []
+        for row in chain:
+            path = [int(c) for c in np.asarray(row["path"]).reshape(-1)]
+            for c in (path if not cells else path[1:]):
+                cells.append(c)
+                owner.append(row)
+        rows_of, columns = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
+        centres = np.column_stack((_unwrap(columns, int(width)), rows_of + 0.5))
+        eased = centres.copy()
+        for _ in range(EASING_PASSES):
+            eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+        steps = np.linalg.norm(np.diff(eased, axis=0), axis=1)
+        distance = np.concatenate(([0.0], np.cumsum(steps)))
+        total = float(distance[-1])
+        # The river's wander, each cell swinging as far as its own reach may.
+        attributes = []
+        for row in owner:
+            values = {key: round(float(row.get(key, default) or 0.0), 6)
+                      for key, default in (("sinuosity_target", 1.0), ("confinement", 0.5))}
+            values["morphology"] = str(row.get("morphology", "") or "")
+            attributes.append(values)
+        reach_amplitude = np.array([swing_amplitude(values, meander_scale=meander_scale,
+                                                    length_cells=total) for values in attributes])
+        offset = np.zeros(len(cells))
+        if reach_amplitude.max(initial=0.0) > 0.0 and total > 0.0:
+            # The swing is the ground's (``_swing_field``), read where each
+            # cell is drawn: a river is bent by where it runs, not by how
+            # far it has come, so a change at its head moves no bend below.
+            amplitude = np.convolve(np.pad(reach_amplitude, 1, mode="edge"),
+                                    np.ones(3) / 3.0, mode="valid")
+            offset = amplitude * _swing_field(eased, width, height, dlat_km, seed)
+            # Coming to its ends: a river's head, its mouth, the junction
+            # with the river it joins.
+            ease = min(2.0, total / 3.0)
+            taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
+            offset = offset * taper * taper * (3.0 - 2.0 * taper)
+        tangent = np.gradient(eased, axis=0)
+        norms = np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)
+        normal = np.column_stack((-tangent[:, 1] / norms, tangent[:, 0] / norms))
+        # The eased line inside the cells, as every river is drawn; the
+        # swing on it only where the ground lets it (``_let_out``).
+        shift = np.clip(eased - centres, -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
+        beyond = normal * offset[:, None]
+        fixed = np.zeros(len(cells), dtype=bool)
+        fixed[0] = fixed[-1] = True
+        fixed |= (centres[:, 1] == 0.5) | (centres[:, 1] == height - 0.5)
+        shift[0] = 0.0
+        shift[-1] = shifts.get(cells[-1], (0.0, 0.0))
+        shift[fixed & ~np.isin(np.arange(len(cells)), [0, len(cells) - 1])] = 0.0
+        beyond[fixed] = 0.0
+        if np.abs(beyond).max(initial=0.0) > 1e-9:
+            shift = shift + _let_out(centres + shift, beyond, terrain, blocked, width, height)
+        for index, cell in enumerate(cells):
+            if cell not in shifts:
+                shifts[cell] = (float(shift[index, 0]), float(shift[index, 1]))
+    return shifts
+
+
+def _swing_field(points, width, height, dlat_km, seed):
+    """The world's swing at ``points`` (cell units of a whole-sphere sheet
+    ``width`` by ``height``, its cells ``dlat_km`` tall), in (-1, 1).
+
+    The relief a smooth terrain does not carry (world/channel_wander.py),
+    drawn twice as long: bends of a river's whole valley, 110 to 400 km
+    across, too long for a world sheet's cells to carry them. Zero where the
+    sheet is too coarse for them."""
+    from .channel_wander import wander_at
+    radius_km = float(dlat_km) * float(height) / math.pi
+    lon = np.deg2rad(np.asarray(points[:, 0], dtype=float) / float(width) * 360.0 - 180.0)
+    lat = np.deg2rad(90.0 - np.asarray(points[:, 1], dtype=float) / float(height) * 180.0)
+    xyz = np.column_stack((np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)))
+    field = wander_at(xyz * radius_km / SWING_STRETCH, float(dlat_km) / SWING_STRETCH, int(seed),
+                      SWING_STREAM)
+    return np.zeros(len(points)) if field is None else np.asarray(field, dtype=float)
+
+
+def _let_out(anchors, beyond, terrain, blocked, width, height):
+    """How much of ``beyond`` (a swing off each anchor) a river may take:
+    each cell's share starts whole, and the two cells of a stretch
+    whose line would climb (``_climbing_segments``, which lets a course
+    back into a cell it has crossed) or cross water are halved and then
+    dropped, until no stretch does more than the line without the swing.
+    The line is checked as a reach draws it, a spline through the anchors,
+    and as one falls back to where a bend would climb, straight from
+    anchor to anchor (``reach_course``)."""
+    if terrain is None and blocked is None:
+        return np.zeros_like(beyond)
+    fine = 6
+    t = np.linspace(0.0, 1.0, fine + 1)[:-1]
+
+    def lines(points):
+        straight = np.vstack([points[i] + (points[i + 1] - points[i]) * t[:, None]
+                              for i in range(len(points) - 1)] + [points[-1:]])
+        return _catmull_rom(points, fine), straight
+
+    def climbs(dense, exact):
+        if exact:
+            return [(i, r * width + c) for i, (r, c) in _climbing_segments(dense, *terrain)]
+        return list(zip(*_climbing_cells(dense, *terrain)))
+
+    def stretches(points, exact=False):
+        found = set()
+        for dense in lines(points):
+            if blocked is not None:
+                rows, cols = _cells_under(dense, width, height)
+                wet = blocked[rows, cols]
+                wet[-fine:] = False
+                found.update(int(i) // fine for i in np.flatnonzero(wet))
+            if terrain is not None:
+                found.update(min(int(i) // fine, len(points) - 2) for i, cell in climbs(dense, exact)
+                             if int(cell) not in inside)
+        return found
+
+    inside = set()
+    if terrain is not None:
+        for dense in lines(anchors):
+            inside |= {int(cell) for _i, cell in climbs(dense, False)}
+            inside |= {int(cell) for _i, cell in climbs(dense, True)}
+    share = np.ones(len(anchors))
+    exact = False
+    for _round in range(4 * len(anchors) + 8):
+        trial = anchors + beyond * share[:, None]
+        bad = [i for i in stretches(trial, exact) if share[i] > 0.0 or share[i + 1] > 0.0]
+        if not bad and not exact:
+            # What the quick walk settled on, walked exactly.
+            exact = True
+            bad = [i for i in stretches(trial, True) if share[i] > 0.0 or share[i + 1] > 0.0]
+        if not bad:
+            return beyond * share[:, None]
+        for i in bad:
+            for end in (i, i + 1):
+                share[end] = share[end] * 0.5 if share[end] > 0.25 else 0.0
+    return np.zeros_like(beyond)
 
 
 def walk_receivers(start: int, end: int, receiver: np.ndarray, limit: int, *,

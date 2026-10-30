@@ -193,6 +193,13 @@ BRAID_CONCENTRATION_KG_M3 = 1.0
 #: is the Brahmaputra's, whose wettest season carries about twice its mean.
 FLOOD_RATING_EXPONENT = 1.5
 FLOOD_REFERENCE_VARIABILITY = 2.0
+#: A meandering reach's sinuosity grows from the steepest slope a reach
+#: meanders on to a near-level plain, and from a stream to a big river
+#: (``meandering_sinuosity``): slopes in m/m, flows in m3/s.
+MEANDER_MAX_SLOPE = 0.0035
+MEANDER_LEVEL_SLOPE = 0.00005
+MEANDER_SMALL_M3S = 30.0
+MEANDER_LARGE_M3S = 3000.0
 
 
 def braiding_concentration(threshold):
@@ -225,6 +232,25 @@ def braiding_gradient(bankfull_m3s, bed="gravel"):
     power = 9.81 / BED_WIDTH_COEFFICIENT[bed]
     return (0.9 * BED_D50_M[bed] ** 0.42
             / (power * math.sqrt(max(float(bankfull_m3s), 0.01))))
+
+
+def meandering_sinuosity(slope, mean_m3s, confinement, maturity):
+    """A meandering reach's sinuosity, from its slope and its water.
+
+    Sinuosity rises as the valley flattens and the river grows (Schumm
+    1963; Leopold and Wolman 1957): a small stream on a gentle slope bends
+    a little (1.15), a big river on a near-level plain winds 1.5 to 2.0
+    (the lower Mississippi, the Murray, the Ob). The flattening is counted
+    on a log scale from 3.5 m/km (where a reach stops meandering) to
+    0.05 m/km, the size from 30 to 3,000 m3/s; an unconfined valley and an
+    old landscape let the bends grow fully.
+    """
+    low = float(np.clip(math.log(MEANDER_MAX_SLOPE / max(float(slope), 1e-9))
+                        / math.log(MEANDER_MAX_SLOPE / MEANDER_LEVEL_SLOPE), 0.0, 1.0))
+    size = float(np.clip(math.log(max(float(mean_m3s), 1e-9) / MEANDER_SMALL_M3S)
+                         / math.log(MEANDER_LARGE_M3S / MEANDER_SMALL_M3S), 0.0, 1.0))
+    room = float(np.clip(1.0 - float(confinement), 0.0, 1.0))
+    return 1.15 + 0.85 * low * size * room * (0.6 + 0.4 * float(maturity))
 
 
 def own_paths(reaches):
@@ -1641,7 +1667,7 @@ class Hydrology:
 
             if slope > 0.010 or confinement > 0.78:
                 morphology = "confined"
-                sinuosity = 1.04
+                sinuosity = 1.05
             elif (variability > 1.55
                   and flood_concentration(concentration, variability) >= braid_concentration
                   and gradient >= braiding_gradient(bankfull, bed)):
@@ -1652,9 +1678,9 @@ class Hydrology:
                   and permanence > 0.52):
                 morphology = "anastomosing"
                 sinuosity = 1.28
-            elif slope < 0.0035 and confinement < 0.62:
+            elif slope < MEANDER_MAX_SLOPE and confinement < 0.62:
                 morphology = "meandering"
-                sinuosity = 1.20 + 0.42 * maturity * (1.0 - confinement)
+                sinuosity = meandering_sinuosity(slope, mean_q, confinement, maturity)
             else:
                 morphology = "wandering"
                 sinuosity = 1.10 + 0.16 * maturity
@@ -1745,7 +1771,8 @@ class Hydrology:
             elevation=self.elev, lake=np.asarray(self.lake, dtype=bool),
             flow_angle=getattr(self, "flow_angle_rad", None),
             dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
-            meander_scale=float(self.cfg.channel_meander_scale))
+            meander_scale=float(self.cfg.channel_meander_scale),
+            seed=int(getattr(self.cfg, "seed", 0)))
         for reach in reaches:
             if reach.get("geometry_xy") is None:
                 reach["geometry_xy"] = self._reach_geometry(reach)

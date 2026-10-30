@@ -161,7 +161,8 @@ def _recourse_reaches(reaches: list[dict], grid, land, hydrology) -> list[dict]:
         elevation=getattr(hydrology, "elev", None), lake=getattr(hydrology, "lake", None),
         flow_angle=getattr(hydrology, "flow_angle_rad", None),
         dlon_km=getattr(grid, "dlon_km", None), dlat_km=float(getattr(grid, "dlat_km", 1.0)),
-        meander_scale=float(getattr(hydrology, "channel_meander_scale", 1.0)))
+        meander_scale=float(getattr(hydrology, "channel_meander_scale", 1.0)),
+        seed=int(getattr(hydrology, "seed", 0) or 0))
     return reaches
 
 
@@ -190,7 +191,7 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
         hyd_source = source.get("hydrology") or {}
         hydrology = SimpleNamespace(
             elev=np.asarray(saved["elevation"], dtype=np.float32),
-            channel_meander_scale=float(cfg.channel_meander_scale),
+            channel_meander_scale=float(cfg.channel_meander_scale), seed=int(cfg.seed),
             flow_angle_rad=(np.asarray(saved["flow_angle_rad"], dtype=np.float32)
                             if "flow_angle_rad" in saved.files else None),
             is_river=np.asarray(saved["is_river"], dtype=bool),

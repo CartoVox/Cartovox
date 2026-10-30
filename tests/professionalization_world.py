@@ -382,3 +382,15 @@ def add_river_through_capital(world: Path) -> None:
             "floodplain_width_km": 4.0, "sinuosity_target": 1.6, "confinement": 0.2,
         })
     _write_json(world / "hydrology_graph.json", {"schema_version": 1, "river_reaches": reaches})
+    # The capital stands on its river's drawn line, which winds through and
+    # past the cells it is routed by (world/river_course.py).
+    import numpy as np
+    from world.sphere import Grid
+    from world.upsample import saved_river_reaches
+    points = np.vstack([np.asarray(reach["geometry_xy"], dtype=float)
+                        for reach in saved_river_reaches(str(world), Grid(WIDTH, HEIGHT, 6100.0))])
+    near = points[int(np.argmin(np.hypot(points[:, 0] - 8.5, points[:, 1] - 12.5)))]
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    summary["cradles"][0].update(lat=90.0 - near[1] / HEIGHT * 180.0,
+                                 lon=near[0] / WIDTH * 360.0 - 180.0)
+    _write_json(world / "world_summary.json", summary)

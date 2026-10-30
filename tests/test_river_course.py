@@ -26,12 +26,17 @@ def test_a_course_starts_and_ends_on_its_routed_cell_centres_and_bends_between()
     course = rc.reach_course(path, width, height, attributes=attributes, land=land, water=water)
     assert course.shape[1] == 2 and len(course) > len(path)
     assert np.allclose(course[0], [30.5, 5.5]) and np.allclose(course[-1], [25.5, 12.5])
-    # It is a curve, not a polyline of eighth-turns: many gentle turns, no sharp ones.
+    # It is a curve, not a polyline of eighth-turns: many turns, none a
+    # corner (a bend's apex turns it most, a few tens of degrees a sample).
     vectors = np.diff(course, axis=0)
     norms = np.linalg.norm(vectors, axis=1)
     cosines = np.einsum("ij,ij->i", vectors[:-1], vectors[1:]) / np.maximum(norms[:-1] * norms[1:], 1e-9)
     turns = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
-    assert turns.max() < 40.0 and (turns > 1.0).mean() > 0.5
+    assert turns.max() < 75.0 and (turns > 1.0).mean() > 0.5
+    # It meanders: longer than the same reach drawn without bends.
+    plain = rc.reach_course(path, width, height, attributes=dict(attributes, sinuosity_target=1.0),
+                            land=land, water=water)
+    assert norms.sum() > 1.15 * np.linalg.norm(np.diff(plain, axis=0), axis=1).sum()
     # Deterministic: the same river is the same river on every sheet.
     again = rc.reach_course(path, width, height, attributes=attributes, land=land, water=water)
     assert np.array_equal(course, again)
@@ -88,9 +93,13 @@ def test_confluences_are_tangential_and_every_reach_gets_a_course():
     assert rc.courses_for_reaches(reaches, width, height, land=land, water=water) == 3
     for reach in reaches:
         assert reach["geometry_xy"].shape[1] == 2
-    # The tributary's last step heads the way the trunk sets off (east), not straight at it.
-    tail = side["geometry_xy"][-1] - side["geometry_xy"][-3]
-    trunk_start = trunk["geometry_xy"][2] - trunk["geometry_xy"][0]
+    # The tributary's last third of a cell heads the way the trunk sets off
+    # (east), not straight at it.
+    def along(course, cells):
+        steps = np.concatenate(([0.0], np.cumsum(np.linalg.norm(np.diff(course, axis=0), axis=1))))
+        return int(np.searchsorted(steps, cells))
+    tail = side["geometry_xy"][-1] - side["geometry_xy"][::-1][along(side["geometry_xy"][::-1], 0.35)]
+    trunk_start = trunk["geometry_xy"][along(trunk["geometry_xy"], 0.35)] - trunk["geometry_xy"][0]
     cosine = float(np.dot(tail, trunk_start) / (np.linalg.norm(tail) * np.linalg.norm(trunk_start)))
     assert cosine > 0.5
     # A reach without cells is left alone, and the scale multiplies the sheet.
@@ -156,7 +165,10 @@ def test_cone_artwork_descends_float32_saved_ground_and_keeps_all_native_paths(t
     for live, portable in zip(model.river_reaches,graph['river_reaches']):
         assert np.array_equal(live['path'],portable['cells'])
         assert not rc.course_climbs_terrain(live['geometry_xy'],z,land=land,water=model.lake)
-        assert len(live['geometry_xy']) == 1+rc.SAMPLES_PER_CELL*(len(live['path'])-1)
+        # Every leg has the same samples: SAMPLES_PER_CELL, more where it meanders.
+        legs=len(live['path'])-1
+        assert (len(live['geometry_xy'])-1) % legs == 0
+        assert rc.SAMPLES_PER_CELL <= (len(live['geometry_xy'])-1)//legs <= rc.MAX_SAMPLES_PER_CELL
     replay=[dict(row,path=np.asarray(row['cells'])) for row in graph['river_reaches']]
     rc.courses_for_reaches(replay,65,33,land=land,water=model.lake,elevation=z.astype(np.float32),
                           flow_angle=model.flow_angle_rad,dlon_km=model.g.dlon_km,dlat_km=model.g.dlat_km,
