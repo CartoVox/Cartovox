@@ -467,7 +467,7 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "current_mode": "local_rebuild",
             "blockers": [],
             "statement": "Apply rebuilds the area the edit reaches: its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild.",
-            "fallback": f"Apply still rebuilds the whole world, and says why, if the edited ground turns a river into another channel and that takes the area past {LOCAL_LAND_SHARE:.0%} of the land, or if the edit moves ground a delta or a drowned valley holds.",
+            "fallback": f"Apply still rebuilds the whole world, and says why, if the edited ground turns a river into another channel and that takes the area past {LOCAL_LAND_SHARE:.0%} of the land, or if it lifts the sea floor under a delta or a barrier above the sea, which makes new coast.",
         } if applied_via == "local" else {
             "selective_available": False,
             "current_mode": "full_world",
