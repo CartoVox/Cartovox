@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import large_maps as lm
+from .windows_safe import replace_file
 
 #: Names the plates' rules; a change redraws every plate.
 ALGORITHM = "region-atlas-1"
@@ -309,4 +310,4 @@ def _thumbnail(source: str, target: str) -> None:
         image.thumbnail((THUMB_PX, THUMB_PX), Image.LANCZOS)
         temporary = f"{target}.{os.getpid()}.{threading.get_ident()}.tmp"
         image.convert("RGB").save(temporary, format="PNG", optimize=True)
-    os.replace(temporary, target)
+    replace_file(temporary, target)

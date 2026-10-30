@@ -54,6 +54,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import continents as cn
+from .windows_safe import rename_path, replace_file
 
 #: Names the rules a tile is built by; a change to them is a new id, and a
 #: continent built by another reads out of date. continent-tiles-2 (phase C3):
@@ -177,7 +178,7 @@ def write_archive(path: str, arrays: Mapping[str, np.ndarray]) -> str:
     temporary = f"{path}.{os.getpid()}.tmp"
     with open(temporary, "wb") as handle:
         handle.write(body)
-    os.replace(temporary, path)
+    replace_file(temporary, path)
     return hashlib.sha256(body).hexdigest()
 
 
@@ -1037,7 +1038,7 @@ def delete(world_dir: str, number: int, *, now: Optional[float] = None) -> Dict[
         while os.path.exists(destination):
             suffix += 1
             destination = os.path.join(trash, f"{name}-{suffix}")
-        os.replace(source, destination)
+        rename_path(source, destination)
         moved = os.path.relpath(destination, world_dir)
     cleared = _prune_trash(trash, now)
     return {"number": int(number), "moved_to": moved, "cleared": cleared}

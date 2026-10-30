@@ -48,6 +48,7 @@ import numpy as np
 
 from . import continent_views as cv
 from .large_map_draw import Line, Lettering, Scene, Shape, Use, rgba, text_width
+from .windows_safe import replace_file
 
 #: The sizes on offer, by the long side in pixels.
 SIZES = {"4k": 4096, "8k": 8192, "16k": 16384}
@@ -1407,7 +1408,7 @@ def export(world_dir: str, request: Mapping[str, Any], target: str, *,
                 for piece in svg_content(scene):
                     writer.write(piece)
             writer.close()
-        os.replace(temporary, target)
+        replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.remove(temporary)

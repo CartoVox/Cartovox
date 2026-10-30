@@ -70,6 +70,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import region_maps as rm
+from .windows_safe import replace_file
 
 #: Names the rules below; a change rebuilds every peoples record.
 PEOPLES_ALGORITHM = "region-peoples-1"
@@ -1841,7 +1842,7 @@ def _write(path: str, record: Mapping[str, Any]) -> None:
     temp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(temp, "w", encoding="utf-8") as handle:
         json.dump(record, handle, separators=(",", ":"), sort_keys=True)
-    os.replace(temp, path)
+    replace_file(temp, path)
 
 
 # ---------------------------------------------------------------------------

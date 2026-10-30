@@ -55,6 +55,7 @@ from . import continent_generation as cg
 from . import region_maps as rm
 from . import region_steps as rs
 from .continent_hydrology import WATER_ALGORITHM
+from .windows_safe import rename_path
 
 #: Names the rules a region's tiles are built by; a change is a new id, and a
 #: level built by other rules reads out of date. region-tiles-2: every step
@@ -917,7 +918,7 @@ def delete(world_dir: str, rid: str, level: Optional[str] = None, *,
         while os.path.exists(destination):
             suffix += 1
             destination = os.path.join(trash, f"{name}-{suffix}")
-        os.replace(source, destination)
+        rename_path(source, destination)
         moved = os.path.relpath(destination, world_dir)
     cleared = []
     for name in sorted(os.listdir(trash)) if os.path.isdir(trash) else []:
