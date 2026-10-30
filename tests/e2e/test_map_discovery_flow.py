@@ -118,7 +118,7 @@ def test_search_reaches_advanced_and_atlas_choices_in_essentials(atlas_page):
       && !state.mapDetailPending""", timeout=120000)
     page.locator('#map-discovery-reset').click()
     # Reset the search without hiding the chosen advanced map or leaving Essentials.
-    assert page.locator('#layer-bar [data-layer="style_tolkien"]').get_attribute('aria-selected') == 'true'
+    assert page.locator('#layer-bar [data-layer="style_tolkien"]').get_attribute('aria-pressed') == 'true'
     assert page.evaluate('atlasAppSettings.get().workspace.surface') == 'essentials'
     # The app's reset owns these preferences too, without closing the world.
     page.locator('#btn-favourite-map').click()
