@@ -219,15 +219,19 @@ def test_a_save_that_fails_part_way_leaves_the_previous_history_whole(tmp_path):
     save_history(history, str(tmp_path), render_frames=False)
     before = {name: (tmp_path / name).read_bytes()
               for name in ("history_data.npz", "selected_foundation.npz")}
-    real = np.savez_compressed
+    from world import manifest
 
-    def fail_after_writing_some(target, **arrays):
+    # The archive writer compresses members side by side since 66aa405a6;
+    # it, not np.savez_compressed, is what writes the archive now.
+    real = manifest.savez_compressed
+
+    def fail_after_writing_some(target, arrays):
         first = next(iter(arrays))
-        real(target, **{first: arrays[first]})
+        real(target, {first: arrays[first]})
         raise MemoryError("simulated exhaustion part-way through the archive")
 
     with pytest.MonkeyPatch.context() as patched:
-        patched.setattr(np, "savez_compressed", fail_after_writing_some)
+        patched.setattr(manifest, "savez_compressed", fail_after_writing_some)
         with pytest.raises(MemoryError):
             save_history(history, str(tmp_path), render_frames=False)
     for name, content in before.items():

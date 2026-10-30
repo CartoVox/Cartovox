@@ -54,10 +54,11 @@ def test_only_changed_town_plans_redraw_and_cache_loss_recovers(tmp_path,monkeyp
     fields = {'land':np.ones((12,24),bool),'elevation':np.zeros((12,24)),
               'canopy':np.zeros((12,24)), 'radius_km':6100}
     calls = []
-    original = city_plans.render_city_plan
-    def draw(plan,path,**kwargs):
-        calls.append(plan['name']); return original(plan,path,**kwargs)
-    monkeypatch.setattr(city_plans,'render_city_plan',draw)
+    # Drawn on the main thread and finished on a writer since 1f643424e.
+    original = city_plans.draw_city_plan
+    def draw(plan,**kwargs):
+        calls.append(plan['name']); return original(plan,**kwargs)
+    monkeypatch.setattr(city_plans,'draw_city_plan',draw)
     def build():
         return city_plans.build_city_plans(str(tmp_path),names=names,cradles=cradles,
             secondary=[],realms=[],fields=fields,seed=7,width_px=300)
@@ -79,9 +80,9 @@ def test_a_failed_town_render_keeps_its_previous_sheet(tmp_path,monkeypatch):
         fields={'land':np.ones((12,24),bool),'elevation':np.zeros((12,24))},seed=7,width_px=300)
     row = city_plans.build_city_plans(str(tmp_path),**arguments)[0]
     original = (tmp_path / row['path']).read_bytes()
-    def fail(_plan,path,**_kwargs):
+    def fail(_sheet,_size,path):
         Path(path).write_bytes(b'incomplete'); raise OSError('Disk full')
-    monkeypatch.setattr(city_plans,'render_city_plan',fail)
+    monkeypatch.setattr(city_plans,'finish_city_plan',fail)
     arguments['width_px'] = 400
     with pytest.raises(OSError,match='Disk full'):
         city_plans.build_city_plans(str(tmp_path),**arguments)
