@@ -527,6 +527,10 @@ This note grows as the work lands.
 - The Albers, equirectangular and globe sheets of a continent or region now
   show its names and a caption naming the projection, and clicking a sheet
   gives the reading for that spot.
+- In an HD region, rivers crossing low, lake-filled flats now wander and
+  gather into one another along the lowest ground, instead of running in
+  straight parallel diagonals from lake to lake. Rivers on slopes, and where
+  every river leaves a flat, are unchanged.
 
 ## Writing, lore and history
 
