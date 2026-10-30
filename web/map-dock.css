@@ -120,6 +120,9 @@
   left: 0; right: auto;
   width: min(max(300px, calc(var(--text-sm) * 22)), calc(100vw - 32px));
 }
+/* The dock stays dark in the light theme: a text button in it takes the
+   dock's accent, not the page's (Add terrain detail read 2.3:1 there). */
+#app #tab-studio .map-dock-popover .text-btn { color: var(--dock-accent-hi); }
 #app #tab-studio .map-dock-popover .map-detail-control {
   display: flex; order: 0; justify-content: space-between; gap: var(--space-3); height: auto; min-height: 36px;
   padding: 0; border: 0; background: transparent; white-space: normal;

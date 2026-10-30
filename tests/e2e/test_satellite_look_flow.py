@@ -158,3 +158,34 @@ def test_satellite_look_with_clouds_zoom_export_and_back(atlas_page, tmp_path):
     expect(page.locator('#map-viewport')).to_have_attribute('data-map-look', '')
     expect(page.locator('#map-shallows-select')).to_be_enabled()
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
+
+
+def test_satellite_controls_are_whole_and_pass_axe_in_german_and_the_light_theme(atlas_page, tmp_path):
+    """German labels run longest, and the light theme recolours the page
+    but not the dark dock the controls sit in: both are checked with the
+    clouds alone and with the night side on."""
+    from axe_probe import audit
+    from clipped_text import format_rows, scan
+    page = atlas_page.page
+    page.evaluate("""() => {
+      const key = 'cartovox.appPreferences.v1';
+      const prefs = JSON.parse(localStorage.getItem(key) || '{}');
+      prefs.appearance = { ...(prefs.appearance || {}), language: 'de' };
+      localStorage.setItem(key, JSON.stringify(prefs));
+    }""")
+    atlas_page.reload()
+    page.wait_for_function("document.documentElement.lang === 'de'")
+    atlas_page.set_theme('light')
+    atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    _choose_look(page, 'satellite')
+    expect(page.locator('#map-cloud-layer')).to_have_attribute('data-state', 'ready', timeout=90_000)
+    rows = scan(page)
+    page.locator('#map-satellite-night').check()
+    expect(page.locator('#map-night-layer')).to_have_attribute('data-state', 'ready', timeout=90_000)
+    expect(page.locator('#map-satellite-status')).not_to_be_empty(timeout=30_000)
+    rows += scan(page)
+    audit(page, tmp_path / 'axe.json')
+    page.locator('#map-satellite-night').uncheck()
+    _choose_look(page, 'natural')
+    assert not rows, format_rows(rows)
