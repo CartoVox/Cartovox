@@ -550,6 +550,24 @@ This note grows as the work lands.
   name, above Resume, with seed, folder, builds and dates beside them. The
   full brief is still in the world's overview, and Library search still
   finds a world by its brief.
+- A region world's project backup carries its region's outline and settings
+  rather than its tiles, so it stays small. A copy imported from it builds
+  its region again as it opens, to the same ground, and then opens on it. A
+  backup that includes the display cache brings the tiles along and opens
+  straight away.
+- Update to this version keeps a region world a region world: its region is
+  built again on the updated world in the same run, and the previous version
+  kept in the Library still opens on its own region.
+- When the display cache limit or a storage cleanup removes some of a
+  region's or a continent's tiles, the map says it is partly generated and
+  builds only the missing tiles again. A region world in that state says
+  "Region rebuild needed" on its Library card and builds its region when you
+  open it, instead of opening on missing tiles.
+- Restoring an earlier revision, or any rebuild that changes the world's
+  ground, marks its region and continent maps out of date, and a region
+  world rebuilds its region the next time it opens.
+- Library cards show how much disk a world's region and continent maps take,
+  with the world's total size, those maps included, beside them.
 
 ## Settings and the app
 
