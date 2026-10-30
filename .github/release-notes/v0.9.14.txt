@@ -178,6 +178,10 @@ This note grows as the work lands.
   hills and coast at the new place, even out in open sea. The held island is
   drawn with the map's own detail while you move it, and the region's Undo
   takes the move back.
+- An edit next to a watershed no longer nudges the rivers in the valley
+  beyond it: a local rebuild now also redoes the strip of ground just past
+  the edited area whose slope the edit changed, and the streams that drain
+  it, so everything farther away is exactly as you saved it.
 
 ## Maps and exports
 
