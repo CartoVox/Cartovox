@@ -53,6 +53,18 @@ This note grows as the work lands.
   ocean and deep, large seas edge a continent with coastal lowlands. A few
   metres of sea level no longer decide whether hundreds of metres of upland
   stand beside a shallow sea.
+- A region world that no realm of its planet reaches is now crowned: its
+  peoples form one realm named in its own tongue, its largest or best-sited
+  town becomes the capital with a capital's population, and its shires or
+  baronies are that realm's divisions. If your description names a kingdom,
+  duchy, county, principality, empire, republic, free cities or another kind
+  of realm, the region becomes that kind. Before, "a cold coastal kingdom"
+  could come out as fourteen earls' shires with no king and a largest town
+  of 664 people.
+- The memory each detail level of a region needs is now worked out for that
+  level, from the tiles it builds and how many it builds at once, so
+  Standard, High and Ultra no longer all read 900 MB. The figure is the
+  whole build's memory at its busiest moment.
 
 ## Imported and drawn worlds
 
@@ -258,6 +270,11 @@ This note grows as the work lands.
   the stroke is left exactly as it was. After a small raise in a 50-mile
   region, the finest detail is built again only near the stroke and along
   the rivers below it, about half of it instead of all.
+- The World overview of a region world now describes the region (its area,
+  detail, settlements, realm, rivers and lakes, and climate). It no longer
+  shows the planet's continents, the planet's realms and settlements row,
+  the "You built a Sketch" note or the offer to rebuild the planet at full
+  resolution.
 
 ## Maps and exports
 
@@ -585,6 +602,10 @@ This note grows as the work lands.
   shows a different view, so it never describes the wrong colours.
 - A settlement planned in Settlement Studio from a world's town is saved
   under that town's name rather than "My settlement".
+- Exporting a large map now tells you when the size you picked is bigger
+  than the map's real detail. For example, 16K of a Standard region says
+  which cell size it is drawn from and the size above which the picture is
+  only enlarged, and it names the region detail level that would fill it.
 
 ## Writing, lore and history
 
@@ -610,6 +631,10 @@ This note grows as the work lands.
   region's ground; Show on map opens the region with the town's card.
 - Typing [[ in a chapter of a region world offers the region's own towns,
   villages and shires, towns first, before the host planet's places.
+- Settlement Studio now uses a region town's own biome from the region map,
+  so a frozen fjord town opens with a cold landscape instead of "temperate".
+  Any town whose average year is below freezing opens as tundra, whatever
+  the biome is called.
 
 ## Campaigns and the tabletop
 
@@ -655,6 +680,14 @@ This note grows as the work lands.
   region's own ground, while its seasons and storms are the planet's.
 - A journey with one river crossing says "1 bridge" or "1 ford", and a
   region town's endpoint no longer reads "Town · town".
+- A region's campaign table no longer has a tan strip of blank paper past
+  the map's east edge. The grid cells are sized as close to the miles you
+  chose as whole cells allow, so the region fills the sheet exactly, and the
+  scale shows each cell's true size (for example 2.94 miles for "3 miles" on
+  a 50-mile region).
+- The weather for a journey on a region world now uses the region's own
+  coastline to tell land from sea. A road along the coast no longer ends its
+  last day "at sea · sea ice".
 
 ## The living world
 
@@ -800,6 +833,14 @@ This note grows as the work lands.
   world rebuilds its region the next time it opens.
 - Library cards show how much disk a world's region and continent maps take,
   with the world's total size, those maps included, beside them.
+- A region world's Library card and the Library's Continue panel now
+  describe the region itself: its area, detail level and cell size, its
+  towns, villages and castles, its realm and shires or baronies, its rivers
+  and lakes, and its climate. They no longer show the hidden planet's
+  continents, land area and settlement count.
+- A region world brought in from a project backup, or one whose map is
+  waiting to be built again, keeps its region's own picture on its Library
+  card instead of showing the planet it was cut from.
 
 ## Settings and the app
 
