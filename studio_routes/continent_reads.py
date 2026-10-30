@@ -20,7 +20,8 @@ before continent maps (with ``needs_update``).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from typing import Any, Tuple
 import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
@@ -104,7 +105,7 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
     return BinaryResponse(body, "image/png", cache_control=cache)
 
 
-def sheet_fractions(subject_of, query: Query):
+def sheet_fractions(subject_of: Callable[[], Any], query: Query) -> Tuple[float, float]:
     """The map-frame fractions a reading is taken at: ``fx``/``fy``, or on a
     projection sheet (``projection``, ``sx``/``sy`` across and down it) the
     point of the map's own frame shown there
