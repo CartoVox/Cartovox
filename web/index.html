@@ -735,6 +735,14 @@
           </header>
 
           <div class="create-region-stage" data-region-stage="describe">
+            <div class="region-ways" role="group" aria-label="How to make the region" data-i18n-attrs="aria-label">
+              <button type="button" class="region-way" id="btn-region-way-describe" aria-pressed="true">
+                <strong data-i18n="Describe it">Describe it</strong>
+                <span data-i18n="Say what it is like; CartoVox finds the places that fit on a planet it builds from your words.">Say what it is like; CartoVox finds the places that fit on a planet it builds from your words.</span></button>
+              <button type="button" class="region-way" id="btn-region-way-draw" aria-pressed="false">
+                <strong data-i18n="Draw it">Draw it</strong>
+                <span data-i18n="Draw its coast, rivers and towns on the blank canvas, at the size you choose here.">Draw its coast, rivers and towns on the blank canvas, at the size you choose here.</span></button>
+            </div>
             <div class="create-region-columns">
               <div class="create-region-main">
                 <fieldset class="region-field region-sizes">
@@ -796,6 +804,7 @@
                   </select></label>
                 <p class="region-host-note" id="region-host-note"></p>
                 <button type="button" class="btn btn-primary" id="btn-region-find" data-i18n="Find places for it">Find places for it</button>
+                <button type="button" class="btn btn-primary" id="btn-region-draw" data-i18n="Open the blank canvas">Open the blank canvas</button>
                 <p class="region-status" id="region-describe-status" role="status" aria-live="polite"></p>
               </div>
             </div>

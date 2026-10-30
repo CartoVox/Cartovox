@@ -357,8 +357,13 @@ def invalidate_search_index(worlds_root: Optional[str] = None) -> None:
 
 
 def list_worlds() -> List[Dict[str, Any]]:
-    """List real world folders; manifests/summary outrank stale cache data."""
-    worlds = rebuild_index().get("worlds", [])
+    """List real world folders; manifests/summary outrank stale cache data.
+
+    A region world's host planet before its region is chosen is not listed:
+    it is part of the region world it becomes (world/region_worlds.py)."""
+    from .region_worlds import unchosen_host
+    worlds = [world for world in rebuild_index().get("worlds", [])
+              if not unchosen_host(world.get("manifest"))]
     return sorted(worlds, key=lambda item: (
         not item.get("is_favorite", False),
         -int(item.get("updated_at") or item.get("created_at") or 0),

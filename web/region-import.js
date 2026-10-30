@@ -194,7 +194,10 @@
       }
     }
 
-    function follow(worldId, kind) {
+    /* Follow a job here until it ends, and in the build dock too when
+       `dock`: the region's own build is, its planet is not (it is part of
+       the region world, never a world of its own). */
+    function follow(worldId, kind, { dock = true } = {}) {
       return new Promise(resolve => {
         let id = worldId;
         let done = false;
@@ -205,9 +208,11 @@
           pollTimer = 0;
           resolve({ ...data, world_id: data?.world_id || id });
         };
-        bridge().pollGenerationLogs?.(worldId, {
-          kind, onComplete: finish, onFailure: finish, onCancel: finish,
-        });
+        if (dock) {
+          bridge().pollGenerationLogs?.(worldId, {
+            kind, onComplete: finish, onFailure: finish, onCancel: finish,
+          });
+        }
         const tick = async () => {
           pollTimer = 0;
           if (done) return;
@@ -217,7 +222,7 @@
             if (data.moved_from === id && data.world_id) id = data.world_id;
             progress(data);
             if (['completed', 'failed', 'cancelled'].includes(data.status)) { finish(data); return; }
-          } catch (_error) { /* the dock's own poll retries too */ }
+          } catch (_error) { /* the next tick retries */ }
           if (!done) pollTimer = win.setTimeout(tick, POLL_MS);
         };
         pollTimer = win.setTimeout(tick, POLL_MS);
@@ -259,16 +264,19 @@
       el('import-region-build').hidden = true;
       try {
         if (!host || host.key !== hostKey(values)) {
+          // The planet built for the last description goes with it.
+          const replaces = host?.worldId;
           host = null;
           status(t('Building its planet…'));
-          const { ok, body } = await postJson('/api/region-world/host', values);
+          const { ok, body } = await postJson('/api/region-world/host',
+            { ...values, ...(replaces ? { replaces } : {}) });
           if (!ok) {
             status(body.error || t('The planet could not be started.'), 'error');
             return;
           }
           el('import-region-progress').hidden = false;
           el('import-region-note').textContent = t('Building a planet for your region from your description. Its versions appear here when it is ready.');
-          const ended = await follow(body.world_id, 'generation');
+          const ended = await follow(body.world_id, 'generation', { dock: false });
           el('import-region-progress').hidden = true;
           if (ended.status !== 'completed') {
             el('import-region-note').textContent = ended.status === 'cancelled'

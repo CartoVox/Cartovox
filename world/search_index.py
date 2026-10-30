@@ -349,11 +349,17 @@ def build_index(worlds_root: str, world_ids: Iterable[str] = None,
         except OSError:
             world_ids = []
 
+    from .manifest import load_manifest
+    from .region_worlds import unchosen_host
     worlds = {}
     total = 0
     for world_id in world_ids:
         world_dir = os.path.join(worlds_root, world_id)
         if not os.path.isdir(world_dir):
+            continue
+        # A region world's host planet before its region is chosen is part
+        # of that region world, not a world of its own.
+        if unchosen_host(load_manifest(world_dir)):
             continue
         records = build_world_records(world_dir, world_id,
                                       names.get(world_id, ""))

@@ -96,7 +96,9 @@
     };
   }
 
-  /* What a candidate's card says. */
+  /* What a candidate's card says. Its fit is said as the asks it meets,
+     not a percentage: most places that meet every ask score the same, and
+     nine cards all saying "100% match" told the author nothing. */
   function candidateModel(row, asks) {
     const facts = [
       latLonText(row.lat, row.lon),
@@ -107,7 +109,10 @@
     ];
     const meets = (asks || []).filter(ask => ask.kind in (row.meets || {}))
       .map(ask => ({ label: t(ask.says), met: Boolean(row.meets[ask.kind]) }));
-    return { facts: facts.join(' · '), meets, score: Math.round(Number(row.score) || 0) };
+    const met = meets.filter(item => item.met).length;
+    const fit = !meets.length ? '' : met === meets.length ? t('Meets all you asked')
+      : t('Meets {met} of {count}', { met, count: meets.length });
+    return { facts: facts.join(' · '), meets, fit };
   }
 
   function create(doc, win) {
@@ -264,10 +269,12 @@
       }
     }
 
-    /* Follow a job on this sheet as well as in the build dock, until it
-       ends; resolves with its last status (and the world's new id, if its
-       folder took its name). */
-    function follow(worldId, kind, barId, stepId) {
+    /* Follow a job on this sheet until it ends, and in the build dock too
+       when `dock`: the region's own build is, its planet is not (the planet
+       is part of the region world, never a world of its own, so no "world
+       ready" for it). Resolves with its last status (and the world's new
+       id, if its folder took its name). */
+    function follow(worldId, kind, barId, stepId, { dock = true } = {}) {
       return new Promise(resolve => {
         let id = worldId;
         let done = false;
@@ -278,9 +285,11 @@
           pollTimer = 0;
           resolve({ ...data, world_id: data?.world_id || id });
         };
-        bridge().pollGenerationLogs?.(worldId, {
-          kind, onComplete: finish, onFailure: finish, onCancel: finish,
-        });
+        if (dock) {
+          bridge().pollGenerationLogs?.(worldId, {
+            kind, onComplete: finish, onFailure: finish, onCancel: finish,
+          });
+        }
         const tick = async () => {
           pollTimer = 0;
           if (done) return;
@@ -290,7 +299,7 @@
             if (data.moved_from === id && data.world_id) id = data.world_id;
             progress(barId, stepId, data);
             if (['completed', 'failed', 'cancelled'].includes(data.status)) { finish(data); return; }
-          } catch (_error) { /* the dock's own poll retries too */ }
+          } catch (_error) { /* the next tick retries */ }
           if (!done) pollTimer = win.setTimeout(tick, POLL_MS);
         };
         pollTimer = win.setTimeout(tick, POLL_MS);
@@ -312,10 +321,13 @@
       el('region-candidates').innerHTML = '';
       try {
         if (!host || host.key !== hostKey(values)) {
+          // The planet searched for the last brief goes with it.
+          const replaces = host?.worldId;
           host = null;
           const name = String(el('region-name')?.value || '').trim();
           status('region-describe-status', t('Building its planet…'));
-          const { ok, body } = await postJson('/api/region-world/host', { ...values, ...(name ? { name } : {}) });
+          const { ok, body } = await postJson('/api/region-world/host', {
+            ...values, ...(name ? { name } : {}), ...(replaces ? { replaces } : {}) });
           if (!ok) {
             status('region-describe-status', body.error || t('The planet could not be started.'), 'error');
             return;
@@ -324,7 +336,8 @@
           el('region-host-progress').hidden = false;
           el('region-candidates-note').textContent = t('Building a {tier} planet from your brief. The places that fit appear here when it is ready.', {
             tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
-          const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step');
+          const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step',
+            { dock: false });
           el('region-host-progress').hidden = true;
           if (ended.status !== 'completed') {
             el('region-candidates-note').textContent = ended.status === 'cancelled'
@@ -360,14 +373,14 @@
       const asks = candidates.reading?.asks || [];
       const rows = candidates.candidates || [];
       el('region-candidates-note').textContent = rows.length
-        ? t('{count} places of {size} on its planet, best first. The square on each is the region; the picture round it is the planet’s own ground.', {
+        ? t('{count} places of {size} on its planet, best first. The square on each is the region; the ground round it is a quick preview refined from the planet.', {
           count: rows.length, size: candidates.label })
         : t('No land on this planet fits a region of this size. Try a smaller size or another brief.');
       list.innerHTML = rows.map((row, index) => {
         const model = candidateModel(row, asks);
         return `<li><button type="button" class="region-candidate" data-region-candidate="${index}" aria-pressed="false">
           <img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('Place {rank} on the planet', { rank: row.rank }))}">
-          <span class="region-candidate-head"><strong>${escapeHtml(t('Place {rank}', { rank: row.rank }))}</strong><span class="region-candidate-score">${escapeHtml(t('{score}% match', { score: model.score }))}</span></span>
+          <span class="region-candidate-head"><strong>${escapeHtml(t('Place {rank}', { rank: row.rank }))}</strong>${model.fit ? `<span class="region-candidate-score">${escapeHtml(model.fit)}</span>` : ''}</span>
           <span class="region-candidate-facts">${escapeHtml(model.facts)}</span>
           <ul class="region-candidate-meets">${model.meets.map(item => `<li data-met="${item.met}">${escapeHtml(item.met ? '✓ ' : '· ')}${escapeHtml(item.label)}</li>`).join('')}</ul>
         </button></li>`;
@@ -435,6 +448,52 @@
       }
     }
 
+    // -- Draw it -----------------------------------------------------------
+
+    /* Described, the sheet finds places on a planet; drawn, its size,
+       latitude and brief carry to the blank canvas (import-workshop.js
+       "A region at its true size"). */
+    function setWay(way) {
+      const host_ = section();
+      if (!host_) return;
+      host_.dataset.regionWay = way === 'draw' ? 'draw' : 'describe';
+      el('btn-region-way-describe')?.setAttribute('aria-pressed', String(way !== 'draw'));
+      el('btn-region-way-draw')?.setAttribute('aria-pressed', String(way === 'draw'));
+    }
+
+    // Whether the canvas was opened for a region and still owes its size.
+    let drawStarted = false;
+
+    /* The size the canvas's map shows: a preset in miles follows the
+       canvas's own shape there (2 : 1), a continent is 3,000 km across it,
+       and the author's own size is kept as they gave it. */
+    function drawnSize(values) {
+      if (['50mi', '100mi', '300mi', '1000mi'].includes(values.size)) return { size: values.size };
+      if (values.size === 'continent') return { size: 'custom', width: 3000, height: 1500, unit: 'km' };
+      return { size: 'custom', width: values.width, height: values.height, unit: values.unit };
+    }
+
+    function draw() {
+      const values = inputs();
+      drawStarted = true;
+      doc.dispatchEvent(new win.CustomEvent('atlas:region-draw', {
+        detail: { ...drawnSize(values), latitude_band: values.latitude_band } }));
+      const own = el('import-region-brief');
+      if (own && values.brief) own.value = values.brief;
+      win.AtlasCreateWorkspaceController?.chooseSegment?.('draw');
+      // The canvas door is bound with the workshop; it opens once the route
+      // has changed under it.
+      win.setTimeout(() => el('btn-draw-world')?.click(), 0);
+    }
+
+    /* Leaving Draw for any other route drops the region it was opened for. */
+    function syncDraw() {
+      const path = tab()?.dataset.createPath || '';
+      if (!drawStarted || path === 'draw' || path === 'import') return;
+      drawStarted = false;
+      doc.dispatchEvent(new win.CustomEvent('atlas:region-draw', { detail: null }));
+    }
+
     // -- wiring --------------------------------------------------------------
 
     function onClick(event) {
@@ -442,6 +501,9 @@
       if (go && !go.disabled) { show(go.dataset.regionGo); return; }
       const card = event.target.closest?.('[data-region-candidate]');
       if (card) { choose(Number(card.dataset.regionCandidate)); return; }
+      if (event.target.closest?.('#btn-region-way-describe')) { setWay('describe'); return; }
+      if (event.target.closest?.('#btn-region-way-draw')) { setWay('draw'); return; }
+      if (event.target.closest?.('#btn-region-draw')) { draw(); return; }
       if (event.target.closest?.('#btn-region-find')) { find(); return; }
       if (event.target.closest?.('#btn-region-build')) build();
     }
@@ -461,14 +523,15 @@
         if (['region-width', 'region-height', 'region-brief'].includes(event.target.id)) schedulePlan();
       });
       if (win.MutationObserver) {
-        new win.MutationObserver(sync).observe(view, {
+        new win.MutationObserver(() => { sync(); syncDraw(); }).observe(view, {
           attributes: true, attributeFilter: ['data-create-path', 'data-create-route-state'] });
       }
+      setWay('describe');
       sync();
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, choose, build,
+      init, sync, show, readPlan, find, choose, build, setWay, draw,
       state: () => ({ plan, host, candidates, chosen, busy }),
     });
   }

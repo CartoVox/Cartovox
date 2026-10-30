@@ -265,16 +265,19 @@
       return formatting.dateText(stamp, { dateStyle: 'medium', timeStyle: 'short' });
     }
     /* A card shows its world's biomes sheet without its title band, never
-       the lens last tried in the viewer; a built region world, its region. */
+       the lens last tried in the viewer; a region world, its region, and
+       never the planet it sits on: until its region is drawn the card has
+       no picture. */
     function coverFor(w) {
       const encodedWorldId = encodeURIComponent(w.id);
       const showcase = w.showcase;
       const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
+      const region = w.region_world;
       return {
         showcase,
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
-        thumb: coverUrl || w.region_world?.picture || `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`,
-        fallback: `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
+        thumb: coverUrl || (region ? region.picture || '' : `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`),
+        fallback: region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
       };
     }
 
@@ -452,12 +455,15 @@
       if (!world) return null;
       const saved = when(lastActivity(world));
       const sheet = file => `/api/worlds/${encodeURIComponent(world.id)}/file/${file}?caption=0`;
+      // A region world's title screen shows its region, never its planet.
+      const region = world.region_world;
       return {
         id: world.id,
         name: world.name || world.id,
         saved: saved ? t('Last saved {when}', { when: saved }) : statusLabelFor(world),
-        map: sheet('01_relief.png'),
-        fallback: sheet('02_biomes.png'),
+        map: region ? region.picture || '' : sheet('01_relief.png'),
+        fallback: region ? '' : sheet('02_biomes.png'),
+        region: Boolean(region),
       };
     }
 

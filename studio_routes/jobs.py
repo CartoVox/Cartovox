@@ -445,6 +445,13 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         rw.read_aim(body.get("brief"), body.get("latitude_band"))
     except rw.RegionWorldError as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    # The planet searched before the brief changed, and any the author left,
+    # go: a host planet is never a world of its own.
+    from world.manager import rebuild_index
+    replaces = body.get("replaces")
+    if rw.discard_hosts(str(_context(context, "worlds_root")()),
+                        replaces=replaces if isinstance(replaces, str) else None):
+        rebuild_index()
     seed = body.get("seed")
     if not isinstance(seed, int) or isinstance(seed, bool):
         import secrets

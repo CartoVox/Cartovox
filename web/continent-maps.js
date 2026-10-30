@@ -557,7 +557,8 @@
       el('continent-find-input')?.setAttribute('placeholder',
         open.region ? t('A name in this region') : t('A name on this continent'));
       const back = el('continent-scope-world');
-      back.textContent = open.home ? t('Planet') : t('World');
+      // A region world's planet is shown only when asked for, by name.
+      back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       el('continent-view-select').innerHTML = viewOptions(open.info, open.view);
       const current = open.info.views.find(view => view.id === open.view);

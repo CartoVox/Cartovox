@@ -81,7 +81,7 @@ MIN_CANDIDATES = 6
 #: At most this many window centres are scored on the host planet.
 MAX_CENTRES = 40000
 #: Pixels across a candidate's preview.
-PREVIEW_PIXELS = 176
+PREVIEW_PIXELS = 384
 
 
 class RegionWorldError(ValueError):
@@ -590,17 +590,221 @@ def preview_png(fields: Mapping[str, np.ndarray], lat: float, lon: float,
     return buffer.getvalue()
 
 
+def forward_laea(lat0: float, lon0: float, lat, lon, radius_km: float = EARTH_RADIUS_KM):
+    """Plane points (km east and north) of latitudes and longitudes on the
+    Lambert azimuthal equal-area plane centred on (lat0, lon0): the inverse
+    of :func:`inverse_laea`."""
+    phi0, lam0 = math.radians(lat0), math.radians(lon0)
+    phi = np.deg2rad(np.asarray(lat, dtype=float))
+    delta = np.deg2rad(np.asarray(lon, dtype=float)) - lam0
+    cos_c = math.sin(phi0) * np.sin(phi) + math.cos(phi0) * np.cos(phi) * np.cos(delta)
+    k = np.sqrt(2.0 / np.maximum(1.0 + cos_c, 1e-12))
+    x = radius_km * k * np.cos(phi) * np.sin(delta)
+    y = radius_km * k * (math.cos(phi0) * np.sin(phi) - math.sin(phi0) * np.cos(phi) * np.cos(delta))
+    return x, y
+
+
+#: Fine cells the refinement solves across a preview, at most, per pixel of
+#: it: the window is simulated no finer than the card shows it.
+PREVIEW_CELLS_PER_PIXEL = 0.6
+#: A preview's JPEG quality: a shaded relief at this size is a tenth of the
+#: bytes as a PNG, and the square still draws clean.
+PREVIEW_QUALITY = 88
+#: The share of the regional refinement's own sub-cell relief a preview
+#: adds below its solved cells: at the card's size the full amount reads as
+#: an even orange peel over plains and ranges alike.
+PREVIEW_DETAIL = 0.6
+#: Pixels of land or sea smaller than this in a preview are folded into
+#: what surrounds them: a flat coast near sea level otherwise draws as a
+#: spray of one-pixel islands, each inked.
+PREVIEW_SPECK_PX = 10
+#: How deep a lake is coloured: as a sea this deep.
+LAKE_DEPTH_M = -120.0
+
+
+def _without_specks(land: np.ndarray, lake: np.ndarray) -> np.ndarray:
+    """``land`` with its islets and sea holes under PREVIEW_SPECK_PX pixels
+    folded into what surrounds them (lakes are kept as lakes)."""
+    import cv2
+    out = land.copy()
+    for value in (True, False):
+        mask = (out == value) & ~lake
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)
+        small = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] < PREVIEW_SPECK_PX)
+        small = small[small > 0]
+        if small.size:
+            out[np.isin(labels, small)] = not value
+    return out
+
+
+def preview_context_km(width_km: float, height_km: float, cell_km: float) -> float:
+    """The ground a preview shows across: the region and as much again
+    round it, and at least two host cells, so a small region still shows
+    the coast or range it sits in."""
+    return max(2.0 * max(width_km, height_km), 2.0 * cell_km)
+
+
+def _sample_grid(field: np.ndarray, rows, cols) -> np.ndarray:
+    """A grid at fractional (row, col) positions of its cell centres,
+    bilinear and clamped at its edges."""
+    height, width = field.shape
+    rows = np.clip(np.asarray(rows, dtype=float), 0.0, height - 1.0)
+    cols = np.clip(np.asarray(cols, dtype=float), 0.0, width - 1.0)
+    r0 = np.minimum(np.floor(rows).astype(np.int64), max(height - 2, 0))
+    c0 = np.minimum(np.floor(cols).astype(np.int64), max(width - 2, 0))
+    r1, c1 = np.minimum(r0 + 1, height - 1), np.minimum(c0 + 1, width - 1)
+    fr, fc = rows - r0, cols - c0
+    f = np.asarray(field, dtype=np.float32)
+    top = f[r0, c0] * (1 - fc) + f[r0, c1] * fc
+    bottom = f[r1, c0] * (1 - fc) + f[r1, c1] * fc
+    return top * (1 - fr) + bottom * fr
+
+
+def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon: float,
+                    width_km: float, height_km: float, *,
+                    pixels: int = PREVIEW_PIXELS) -> bytes:
+    """A candidate's picture at the card's own pixels, from the host
+    planet's ground refined in the window: the regional re-simulation
+    (world/downscale.py: generated sub-cell relief, its rain, its rivers
+    routed on it) at the finest scale the picture shows, and below that a
+    fractal relief scaled by the ground's own roughness, so a plain stays
+    smooth and a range gets ridges. Relief shaded, the coast inked, the
+    rivers drawn as lines, the region's square outlined. A JPEG.
+
+    ``saved`` is ``(fields, cfg)`` from ``downscale._saved_fields``. Raises
+    ``ValueError`` for a window the re-simulation cannot frame."""
+    from PIL import Image, ImageDraw
+    from . import downscale as ds
+    from .continent_views import hill_shade
+    from .map_appearance import land_ramp, ramp, ramp_stops
+    from .river_display import WINDOW_SPACING_PX, drawn_threshold_km2
+    fields, cfg = saved
+    height, width = fields["elevation"].shape
+    lat_step, lon_step = 180.0 / height, 360.0 / width
+    cell_km = math.pi * EARTH_RADIUS_KM / height
+    context = preview_context_km(width_km, height_km, cell_km)
+    km_per_px = context / pixels
+    t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * context
+    gx, gy = np.meshgrid(t, -t)
+    pl, po = inverse_laea(lat, lon, gx, gy)
+    east_of = (po - lon + 180.0) % 360.0 - 180.0
+    bounds = ds.clamp_bounds(float(pl.max()), float(pl.min()),
+                             lon + float(east_of.min()), lon + float(east_of.max()))
+    across = max((bounds[0] - bounds[1]) / lat_step, (bounds[3] - bounds[2]) / lon_step, 1.0)
+    scale = max(ds.ALLOWED_SCALES)
+    while scale > min(ds.ALLOWED_SCALES) and across * scale > pixels * PREVIEW_CELLS_PER_PIXEL:
+        scale //= 2
+    scale = ds.fit_scale(bounds, scale, height, width)
+    sea = float(getattr(cfg, "sea_level_m", 0.0))
+    result = ds.downscale_window(
+        fields, bounds=bounds, scale=scale, seed=int(getattr(cfg, "seed", 0)),
+        planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
+        lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
+        sea_level_m=sea, cfg=cfg)
+    # Where the result's fine cells lie: its first row and column are the
+    # window's first coarse cell inside the margin.
+    row0, _row1, col0, _col1 = ds._window_slice(bounds, height, width, lat_step, lon_step,
+                                                ds.MARGIN_CELLS)
+    top = 90.0 - (row0 + ds.MARGIN_CELLS) * lat_step
+    left = -180.0 + (col0 + ds.MARGIN_CELLS) * lon_step
+    fine_lat, fine_lon = lat_step / scale, lon_step / scale
+    rows = (top - pl) / fine_lat - 0.5
+    cols = ((po - left) % 360.0) / fine_lon - 0.5
+    signed = np.asarray(result["elevation"], dtype=np.float32) - sea
+    ground = _sample_grid(signed, rows, cols)
+    # Below the solved cells: relief as rough as the ground round it is.
+    km_per_cell = float(result.get("km_per_cell") or context)
+    octaves = int(np.clip(round(math.log2(max(km_per_cell / km_per_px, 1.0))), 0, 6))
+    if octaves:
+        rough = ds._coarse_relief(np.maximum(signed, -200.0))
+        seed = (int(getattr(cfg, "seed", 0)) * 1_000_003
+                + int(round(lat * 1000)) * 7919 + int(round(lon * 1000))) % (2 ** 63)
+        noise = ds._fbm(np.random.default_rng(seed), ground.shape, octaves=octaves,
+                        start=max(2, int(context / km_per_cell)))
+        ground = ground + (noise * _sample_grid(rough, rows, cols) * PREVIEW_DETAIL
+                           * ds.DETAIL_FRACTION / ds._FBM_RANGE).astype(np.float32)
+    lake = (_sample_grid(np.asarray(result["lake"], dtype=np.float32), rows, cols) > 0.5
+            if result.get("lake") is not None else np.zeros(ground.shape, dtype=bool))
+    land = _without_specks((ground > 0) & ~lake, lake)
+    ground = np.where(land, np.maximum(ground, 0.5), np.minimum(ground, -0.5))
+    shade = hill_shade(np.where(lake, -1.0, ground), km_per_px)
+    land_stops, sea_stops = ramp_stops("natural")
+    rgb = np.where(land[..., None], land_ramp(ground, land_stops),
+                   ramp(np.where(lake, LAKE_DEPTH_M, np.minimum(ground, 0.0)), sea_stops))
+    rgb = rgb * np.where(land[..., None], (0.62 + 0.5 * shade)[..., None],
+                         (0.85 + 0.25 * shade)[..., None])
+    # The coast inked one pixel wide on the land side.
+    padded = np.pad(land, 1, mode="edge")
+    shore = land & ~(padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:])
+    rgb = np.where(shore[..., None], rgb * 0.55, rgb)
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    # Rivers and the square drawn twice as fine and brought down, smooth.
+    fine = 2
+    over = Image.new("RGBA", (pixels * fine, pixels * fine), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(over)
+    threshold = max(float(result.get("channel_threshold_km2") or 1.0), 1e-6)
+    for line in ds.river_lines(result, drawn_threshold_km2(km_per_px, WINDOW_SPACING_PX)):
+        points = np.asarray(line["points"], dtype=float)
+        x_km, y_km = forward_laea(lat, lon, top - points[:, 1] * fine_lat,
+                                  left + points[:, 0] * fine_lon)
+        px = (x_km / context + 0.5) * pixels * fine
+        py = (0.5 - y_km / context) * pixels * fine
+        weight = float(np.clip(0.55 + 0.45 * math.log10(1.0 + line["flow_km2"] / threshold),
+                               0.55, 2.4))
+        draw.line(list(zip(px.tolist(), py.tolist())), fill=(64, 118, 176, 255),
+                  width=max(1, int(round(weight * fine))), joint="curve")
+    scale_px = pixels * fine / context
+    half_w, half_h = width_km / 2.0 * scale_px, height_km / 2.0 * scale_px
+    middle = pixels * fine / 2.0
+    box = [middle - half_w, middle - half_h, middle + half_w, middle + half_h]
+    draw.rectangle(box, outline=(250, 247, 238, 255), width=3 * fine)
+    draw.rectangle(box, outline=(122, 32, 52, 255), width=fine)
+    image = Image.alpha_composite(image.convert("RGBA"),
+                                  over.resize((pixels, pixels), Image.LANCZOS)).convert("RGB")
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=PREVIEW_QUALITY, optimize=True)
+    return buffer.getvalue()
+
+
+def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[Mapping[str, Any]],
+              size: Mapping[str, Any]) -> List[str]:
+    """Each candidate's picture as a data URL, refined in parallel; a
+    window the refinement cannot frame keeps the host planet's own ground."""
+    from concurrent.futures import ThreadPoolExecutor
+    from .downscale import _saved_fields
+    try:
+        saved_fields, cfg, _stamp = _saved_fields(world_dir)
+        saved = (saved_fields, cfg)
+    except (OSError, ValueError, KeyError):
+        saved = None
+
+    def one(row):
+        if saved is not None:
+            try:
+                body = refined_preview(saved, row["lat"], row["lon"],
+                                       size["width_km"], size["height_km"])
+                return "data:image/jpeg;base64," + base64.b64encode(body).decode("ascii")
+            except ValueError:
+                pass
+        body = preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
+        return "data:image/png;base64," + base64.b64encode(body).decode("ascii")
+
+    if not rows:
+        return []
+    with ThreadPoolExecutor(max_workers=max(1, min(len(rows), os.cpu_count() or 4))) as pool:
+        return list(pool.map(one, rows))
+
+
 def search(world_dir: str, size: Mapping[str, Any], text: Any,
            latitude_band: Optional[str] = None, *, count: int = DEFAULT_CANDIDATES
            ) -> Dict[str, Any]:
     """Candidate regions on a saved host planet, best first, each with a
-    preview cut from the planet (a PNG data URL)."""
+    preview of its ground refined in the window (a data URL)."""
     reading = read_aim(text, latitude_band)
     fields = read_host(world_dir)
     found = search_fields(fields, size, reading, count=count)
-    for row in found:
-        picture = preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
-        row["preview"] = "data:image/png;base64," + base64.b64encode(picture).decode("ascii")
+    for row, picture in zip(found, _previews(world_dir, fields, found, size)):
+        row["preview"] = picture
     height, _width = fields["land"].shape
     return {"size": dict(size), "label": size_label(size), "reading": reading,
             "host_cell_km": round(math.pi * EARTH_RADIUS_KM / height, 2),
@@ -620,6 +824,49 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
             "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
             "level": level, "brief": str(text or "").strip()[:4000],
             "latitude_band": str(latitude_band or "auto"), "region": None}
+
+
+#: A host planet no region was chosen on for this long is one the author
+#: left: the next region world's host clears it away (discard_hosts).
+ABANDONED_HOST_SECONDS = 6 * 3600
+
+
+def unchosen_host(manifest: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a world is a region world's host planet with no region chosen
+    yet: the planet Create searches for places on. It is part of the region
+    world it becomes, never a world of its own, so the Library, its search
+    and the storage panel leave it out until a region is chosen on it."""
+    record = (manifest or {}).get(MANIFEST_KEY)
+    return isinstance(record, Mapping) and not record.get("region")
+
+
+def discard_hosts(worlds_root: str, *, replaces: Optional[str] = None,
+                  now: Optional[float] = None) -> List[str]:
+    """Delete host planets no region was chosen on: ``replaces`` (the one
+    Create searched before the brief changed) and any left for
+    ABANDONED_HOST_SECONDS. Returns the ids deleted."""
+    import shutil
+    import time
+    from .manifest import load_manifest
+    now = time.time() if now is None else float(now)
+    removed: List[str] = []
+    try:
+        names = sorted(os.listdir(worlds_root))
+    except OSError:
+        return removed
+    for name in names:
+        path = os.path.join(worlds_root, name)
+        if name.startswith(".") or not os.path.isdir(path):
+            continue
+        manifest = load_manifest(path)
+        if not unchosen_host(manifest):
+            continue
+        touched = float((manifest or {}).get("updated_at") or (manifest or {}).get("created_at") or now)
+        if name == replaces or now - touched > ABANDONED_HOST_SECONDS:
+            shutil.rmtree(path, ignore_errors=True)
+            if not os.path.exists(path):
+                removed.append(name)
+    return removed
 
 
 def record_choice(world_dir: str, rid: str, lat: float, lon: float,

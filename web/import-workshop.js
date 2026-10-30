@@ -76,6 +76,8 @@
       };
       const removeListeners = [];
       let initialized = false;
+      // The region Create › A region › Draw it opened the canvas for.
+      let regionStart = null;
       let traceApplySequence = 0;
       let inspectTimer = null;
       // Work the trace window was closed on without using it, and the upload
@@ -124,6 +126,28 @@
         cleanup.region_world = null;
         cleanup.legend = {};
         cleanup.request_id += 1;
+        // Opened from Create › A region › Draw it: the map is that region
+        // at its true size, already chosen.
+        if (regionStart) {
+          cleanup.region_world = { ...regionStart };
+          cleanup.complete_world = false;
+          cleanup.extent_chosen = true;
+        }
+      }
+
+      /* Create › A region › Draw it (region-create.js) names the region the
+         next map shows: `{size, width, height, unit, latitude_band}`, or null
+         once the author leaves for another route. */
+      function startRegion(detail) {
+        if (!detail || typeof detail !== 'object') {
+          regionStart = null;
+          return;
+        }
+        const latitude_band = detail.latitude_band || 'auto';
+        regionStart = detail.size === 'custom'
+          ? { size: 'custom', width: Number(detail.width) || 50, height: Number(detail.height) || 50,
+            unit: detail.unit === 'km' ? 'km' : 'mi', latitude_band }
+          : { ...regionPreset(detail.size || '50mi', cleanup.region_ratio), latitude_band };
       }
 
       /* The author's legend: cluster index -> class id. Sent with every
@@ -869,6 +893,13 @@
             : (data.world_extent || null);
           if (!cleanup.extent_chosen && data.world_extent?.suggested) {
             cleanup.complete_world = data.world_extent.suggested === 'region';
+          }
+          // A preset region follows the sheet's own shape, known only now
+          // when it was chosen before the map (Create › A region › Draw it).
+          const sheetRatio = Number(data.world_extent?.aspect?.ratio);
+          if (cleanup.region_world && cleanup.region_world.size !== 'custom' && sheetRatio > 0) {
+            cleanup.region_world = { ...regionPreset(cleanup.region_world.size, sheetRatio),
+              latitude_band: cleanup.region_world.latitude_band || 'auto' };
           }
           // The placement reports the width it actually used: the one that
           // reaches a typed share of the planet, or the author's own width
@@ -2991,6 +3022,7 @@
         listen(input, 'change', () => readImportFiles(input.files));
         listen(node('btn-clear-heightfield'), 'click', requestRemoveMap);
         listen(node('btn-draw-world'), 'click', () => openCanvas());
+        listen(doc, 'atlas:region-draw', event => startRegion(event.detail));
         listen(node('btn-import-earth-example'), 'click', loadEarthExample);
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
           event.preventDefault();
@@ -3141,6 +3173,8 @@
             return;
           }
           if (event.target.dataset.importExtent !== undefined) {
+            // The author's own answer outlasts the one A region brought.
+            regionStart = null;
             cleanup.complete_world = event.target.value === 'region';
             cleanup.region_world = event.target.value === 'region-world'
               ? (cleanup.region_world || { ...regionPreset('50mi', cleanup.region_ratio),

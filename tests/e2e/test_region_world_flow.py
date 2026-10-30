@@ -44,8 +44,61 @@ def test_a_region_is_described_chosen_built_and_opened_as_the_home_map(atlas_pag
         rebuild_index()
 
 
+def _edges(body, pixels):
+    """Pixel standard deviation and edge energy (mean squared gradient) of a
+    picture's luminance at ``pixels`` across."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+    image = Image.open(io.BytesIO(body)).convert("L").resize((pixels, pixels), Image.BICUBIC)
+    lum = np.asarray(image, dtype=float)
+    gy, gx = np.gradient(lum)
+    return float(lum.std()), float((gx ** 2 + gy ** 2).mean())
+
+
+def _preview_detail(host_dir, created, page):
+    import base64
+
+    import numpy as np
+
+    from world import region_worlds as rw
+    fields = rw.read_host(str(host_dir))
+    size = created["candidates"]["size"]
+    sources = page.evaluate("() => [...document.querySelectorAll('#region-candidates img')].map(i => i.src)")
+    new, old = [], []
+    for row, src in zip(created["candidates"]["candidates"], sources):
+        new.append(_edges(base64.b64decode(src.split(",", 1)[1]), rw.PREVIEW_PIXELS))
+        old.append(_edges(rw.preview_png(fields, row["lat"], row["lon"], size["width_km"],
+                                         size["height_km"], pixels=176), rw.PREVIEW_PIXELS))
+    new, old = np.mean(new, axis=0), np.mean(old, axis=0)
+    print(f"[previews] std {old[0]:.1f} -> {new[0]:.1f}; edge energy {old[1]:.1f} -> {new[1]:.1f}")
+    assert new[1] > 2.0 * old[1], (old, new)
+
+
+def _one_new_region_card(atlas_page, worlds_before, world_id):
+    """The Library shows exactly one card more than before, the region
+    world's, whose picture is its region drawn at the card's size."""
+    page = atlas_page.page
+    page.wait_for_function("""ids => {
+      const shown = [...document.querySelectorAll('.world-card [data-world-id]')]
+        .map(node => node.dataset.worldId);
+      return new Set(shown).size >= ids.length;
+    }""", arg=sorted(worlds_before) + [world_id])
+    shown = set(page.evaluate("""() => [...document.querySelectorAll('.world-card [data-world-id]')]
+      .map(node => node.dataset.worldId)"""))
+    assert shown - set(worlds_before) == {world_id}, shown
+    image = page.locator(".world-card").filter(
+        has=page.locator(f'[data-world-id="{world_id}"]')).first.locator("img").first
+    page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=image.element_handle())
+    assert "region-world/picture" in image.get_attribute("src")
+    assert image.evaluate("img => Math.min(img.naturalWidth, img.naturalHeight)") >= 600
+
+
 def _journey(atlas_page):
     page = atlas_page.page
+    worlds_before = {world["id"] for world in
+                     page.request.get(f"{atlas_page.server.url}/api/worlds").json()["worlds"]}
     atlas_page.open_workspace("create", "explorer")
     page.locator("#create-start-question").filter(
         has_text="How do you want to begin?").wait_for(state="visible")
@@ -78,8 +131,20 @@ def _journey(atlas_page):
     page.wait_for_function("""() => [...document.querySelectorAll('#region-candidates img')]
       .every(img => img.complete && img.naturalWidth > 0)""")
     first = cards.first
-    assert "match" in first.inner_text() and "cold" in first.inner_text()
+    assert "Meets" in first.inner_text() and "cold" in first.inner_text()
+    assert "% match" not in page.locator("#region-candidates").inner_text()
     _nothing_clipped(page, "#region-candidates")
+
+    # The planet searched is part of the region world to come, not a world
+    # of its own: the Library does not list it.
+    created = page.evaluate("() => AtlasRegionCreate.instance.state()")
+    host_id = created["host"]["worldId"]
+    listed = page.request.get(f"{atlas_page.server.url}/api/worlds").json()["worlds"]
+    assert host_id not in {world["id"] for world in listed}
+    # The previews are drawn at the card's pixels from the ground refined in
+    # the window, not cut from the planet's cells: report their detail
+    # against the old cut at the same places.
+    _preview_detail(atlas_page.server.data_root / "worlds" / host_id, created, page)
 
     # Build the first: the world opens on its region.
     first.click()
@@ -87,14 +152,14 @@ def _journey(atlas_page):
     assert "50 × 50 mi" in page.locator("#region-build-facts").inner_text()
     page.locator("#btn-region-build").click()
     page.wait_for_function(
-        "() => AtlasContinentMaps.instance.current()?.home === true", timeout=400_000)
+        "() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.wait_for_function("""() => {
       const stage = document.getElementById('continent-stage');
       return stage && !stage.hidden && stage.dataset.subject === 'region'
         && stage.getAttribute('aria-busy') === 'false';
     }""", timeout=60_000)
-    assert page.locator("#continent-scope-world").inner_text() == "Planet"
+    assert page.locator("#continent-scope-world").inner_text() == "Show the planet"
     _nothing_clipped(page, "#continent-bar")
 
     # The distance scale measures the region's own frame: a 50-mile region
@@ -169,6 +234,9 @@ def _journey(atlas_page):
         has=page.locator(f'[data-world-id="{world_id}"]')).first
     card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for()
     assert "region-world/picture" in (card.locator("img").first.get_attribute("src") or "")
+    # Exactly one new card, the region's, with a sharp picture; no card for
+    # the planet it was searched on.
+    _one_new_region_card(atlas_page, worlds_before, world_id)
     details = card.locator(".card-details").first.inner_text().lower()
     assert "standard · 40 m cells" in details and "village" in details
     assert "continent" not in details and "m km²" not in details

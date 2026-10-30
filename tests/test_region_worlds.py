@@ -168,7 +168,7 @@ def _hashes(world):
     return out
 
 
-def test_a_region_world_is_chosen_built_and_opened(small_world):
+def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     import time
     from studio_routes.jobs import dispatch_job_route
     from studio_routes.world_actions import dispatch_world_action_route
@@ -191,8 +191,18 @@ def test_a_region_world_is_chosen_built_and_opened(small_world):
     found = act("/api/worlds/world_r2/region-world/candidates", {"count": 6})
     assert found.status == 200, found.body
     rows = found.body["candidates"]
-    assert rows and rows[0]["preview"].startswith("data:image/png;base64,")
+    # Drawn at the card's pixels from the ground refined in the window.
+    assert rows and all(row["preview"].startswith("data:image/jpeg;base64,") for row in rows)
     assert get("/api/worlds/world_r2/region-world").status == 409
+    # Until a region is chosen the planet is no world of its own: not in
+    # the Library, its search or the storage panel.
+    from world import manager
+    from world.search_index import build_index
+    from world.storage import _library_worlds
+    monkeypatch.setattr(manager, "worlds_dir", lambda: str(root))
+    assert "world_r2" not in {w["id"] for w in manager.list_worlds()}
+    assert "world_r2" not in build_index(str(root))["worlds"]
+    assert "world_r2" not in dict(_library_worlds(str(root)))
     chosen = next(row for row in rows if row["land_share"] > 0.2)
 
     registry = JobRegistry("region-world-test", gate=MemoryGate())
@@ -260,3 +270,62 @@ def test_a_region_world_is_chosen_built_and_opened(small_world):
     assert get("/api/worlds/world_r2/region-view", region=rid, level="ultra").status == 409
     # Only the manifest and regions/ changed.
     assert _hashes(world) == before
+    # Chosen, it is the region world, and listed as one.
+    assert "world_r2" in {w["id"] for w in manager.list_worlds()}
+
+
+def test_left_and_replaced_host_planets_are_cleared_away(tmp_path):
+    """A host planet no region was chosen on goes when Create replaces it or
+    when it was left for hours; a chosen region world never does."""
+    from world.manifest import atomic_write_json, manifest_path
+    now = 1_800_000_000
+    size = rw.clean_size({"size": "50mi"})
+
+    def world(name, record, age):
+        folder = tmp_path / name
+        folder.mkdir()
+        atomic_write_json(manifest_path(str(folder)), {
+            "id": name, "updated_at": now - age, rw.MANIFEST_KEY: record})
+
+    host = rw.host_record(size, "standard", "a coast", "auto")
+    chosen = {**host, "stage": "region", "region": "r1"}
+    world("fresh", host, 60)
+    world("replaced", host, 60)
+    world("left", host, rw.ABANDONED_HOST_SECONDS + 60)
+    world("region", chosen, rw.ABANDONED_HOST_SECONDS + 60)
+    world("planet", None, rw.ABANDONED_HOST_SECONDS + 60)
+    removed = rw.discard_hosts(str(tmp_path), replaces="replaced", now=now)
+    assert sorted(removed) == ["left", "replaced"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["fresh", "planet", "region"]
+    assert rw.unchosen_host({rw.MANIFEST_KEY: host})
+    assert not rw.unchosen_host({rw.MANIFEST_KEY: chosen}) and not rw.unchosen_host({})
+
+
+def test_a_candidate_preview_is_drawn_sharp_at_the_card_size(small_world):
+    """The refined preview has real detail where the old cut from the
+    planet's cells was a smear: more edge energy at the same pixels."""
+    import base64
+    import io
+    from PIL import Image
+    from world.downscale import _saved_fields
+    _root, world = small_world
+    size = rw.clean_size({"width": 140, "height": 120, "unit": "km"})
+    fields = rw.read_host(str(world))
+    rows = rw.search_fields(fields, size, rw.read_aim("a hilly coast"), count=6)
+    row = next(row for row in rows if row["land_share"] > 0.2)
+    saved, cfg, _stamp = _saved_fields(str(world))
+    sharp = rw.refined_preview((saved, cfg), row["lat"], row["lon"],
+                               size["width_km"], size["height_km"])
+    old = rw.preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
+
+    def edges(body):
+        image = Image.open(io.BytesIO(body)).convert("L")
+        image = image.resize((rw.PREVIEW_PIXELS, rw.PREVIEW_PIXELS), Image.BICUBIC)
+        gy, gx = np.gradient(np.asarray(image, dtype=float))
+        return float((gx ** 2 + gy ** 2).mean())
+
+    assert Image.open(io.BytesIO(sharp)).size == (rw.PREVIEW_PIXELS, rw.PREVIEW_PIXELS)
+    assert edges(sharp) > 1.5 * edges(old)
+    urls = rw._previews(str(world), fields, rows[:3], size)
+    assert len(urls) == 3
+    assert all(base64.b64decode(url.split(",", 1)[1])[:2] == b"\xff\xd8" for url in urls)

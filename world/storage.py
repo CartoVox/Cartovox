@@ -274,6 +274,10 @@ def world_breakdown(world_dir: str, world_id: str | None = None,
 
 
 def _library_worlds(worlds_root: str) -> list[tuple[str, str]]:
+    """The Library's worlds: every world folder but a region world's host
+    planet before its region is chosen (world/region_worlds.py)."""
+    from .manifest import load_manifest
+    from .region_worlds import unchosen_host
     root = os.path.realpath(worlds_root)
     try:
         children = sorted(os.scandir(root), key=lambda child: child.name)
@@ -282,6 +286,7 @@ def _library_worlds(worlds_root: str) -> list[tuple[str, str]]:
     return [
         (child.name, child.path) for child in children
         if child.is_dir(follow_symlinks=False) and not child.name.startswith(".")
+        and not unchosen_host(load_manifest(child.path))
     ]
 
 

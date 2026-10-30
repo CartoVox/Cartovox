@@ -50,15 +50,17 @@
     let audio = null;
 
     /* --- the world behind the menu --------------------------------------- */
+    /* A region world's picture is its region, not a planet to wrap round
+       the globe: the globe keeps the starter world. */
     function texture(world) {
-      return world ? [world.map, world.fallback] : [];
+      return world && !world.region ? [world.map, world.fallback] : [];
     }
 
     function showWorld(world) {
       if (world === undefined) return;
       // The flat map is the relief alone; the starter world lies under it
       // (title-screen.css) for a world without one.
-      html.style.setProperty('--title-world', world ? `url("${world.map}")` : 'none');
+      html.style.setProperty('--title-world', world?.map ? `url("${world.map}")` : 'none');
       if (globe) wrap(texture(world));
     }
 

@@ -134,7 +134,7 @@ def _journey(atlas_page):
     assert "50 × 25 mi" in facts and "2 towns" in facts
     page.locator("#btn-import-region-build").click()
     page.wait_for_function(
-        "() => AtlasContinentMaps.instance.current()?.home === true", timeout=400_000)
+        "() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
     page.wait_for_function("""() => {
       const stage = document.getElementById('continent-stage');
       return stage && !stage.hidden && stage.dataset.subject === 'region'
