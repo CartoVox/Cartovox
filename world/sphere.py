@@ -7,6 +7,8 @@ every later stage builds on. All neighbourhood operations wrap in longitude and
 reflect at the poles.
 """
 
+import threading
+
 import numpy as np
 
 
@@ -256,6 +258,39 @@ _GRAD3 = np.array(
     ],
     dtype=np.float64,
 )
+#: Each component of the gradients on its own, contiguous: gathered from a
+#: plain list of twelve rather than a column of the table.
+_GRAD3_X, _GRAD3_Y, _GRAD3_Z = (np.ascontiguousarray(_GRAD3[:, k]) for k in range(3))
+
+
+#: Points in each piece of a large noise sample (``Noise3D.sample``), and
+#: how many pieces are solved at once: a Full grid's sample takes a third of
+#: the time on four.
+NOISE_CHUNK = 131072
+NOISE_WORKERS = 4
+_NOISE_POOL: list = []
+_NOISE_POOL_LOCK = threading.Lock()
+
+
+def _noise_in_pieces(x, y, z) -> bool:
+    """Whether a sample is large enough to solve in pieces, and the run lets
+    it (a Low memory build solves one thing at a time)."""
+    if not all(isinstance(part, np.ndarray) for part in (x, y, z)):
+        return False
+    if x.shape != y.shape or x.shape != z.shape or x.size < 2 * NOISE_CHUNK:
+        return False
+    from .generation_performance import current_limit
+    return current_limit() > 1
+
+
+def _noise_pool():
+    """The threads large noise samples are solved on, one set per process."""
+    with _NOISE_POOL_LOCK:
+        if not _NOISE_POOL:
+            from concurrent.futures import ThreadPoolExecutor
+            _NOISE_POOL.append(ThreadPoolExecutor(max_workers=NOISE_WORKERS,
+                                                  thread_name_prefix="noise"))
+        return _NOISE_POOL[0]
 
 
 class Noise3D:
@@ -269,6 +304,25 @@ class Noise3D:
         return p[(p[(p[xi & 255] + (yi & 255)) & 511] + (zi & 255)) & 511] % 12
 
     def sample(self, x, y, z):
+        """The noise at each point (x, y, z), a whole planet's grid in pieces.
+
+        Every point's value is worked out alone, by the same operations in
+        the same order, so a large grid is cut into ``NOISE_CHUNK`` pieces
+        solved side by side: NumPy lets go of the interpreter in each of
+        them, and the pieces are written back in place.
+        """
+        if not _noise_in_pieces(x, y, z):
+            return self._sample(x, y, z)
+        shape = np.shape(x)
+        x, y, z = (np.asarray(part).reshape(-1) for part in (x, y, z))
+        starts = range(0, x.size, NOISE_CHUNK)
+        pieces = _noise_pool().map(
+            lambda start: self._sample(x[start:start + NOISE_CHUNK],
+                                       y[start:start + NOISE_CHUNK],
+                                       z[start:start + NOISE_CHUNK]), starts)
+        return np.concatenate(list(pieces)).reshape(shape)
+
+    def _sample(self, x, y, z):
         xi = np.floor(x).astype(np.int32)
         yi = np.floor(y).astype(np.int32)
         zi = np.floor(z).astype(np.int32)
@@ -291,15 +345,19 @@ class Noise3D:
         za, zb = zi & 255, (zi + 1) & 255
         xf1, yf1, zf1 = xf - 1, yf - 1, zf - 1
 
+        # The last lookup of each corner's hash with its ``% 12`` taken on
+        # the table: the same integers, one whole-array pass a corner fewer.
+        gradient_of = p % 12
+
         def grad(dx, dy, dz):
-            index = p[(pxy[(dx, dy)] + (zb if dz else za)) & 511] % 12
+            index = gradient_of[(pxy[(dx, dy)] + (zb if dz else za)) & 511]
             # Gather each component directly into a contiguous plane. A
             # whole (..., 3) gradient gather made every multiply stride over
             # three channels and retained all three while building its sum.
             # Components and arithmetic order are exactly the same.
-            return (_GRAD3[index, 0] * (xf1 if dx else xf)
-                    + _GRAD3[index, 1] * (yf1 if dy else yf)
-                    + _GRAD3[index, 2] * (zf1 if dz else zf))
+            return (_GRAD3_X[index] * (xf1 if dx else xf)
+                    + _GRAD3_Y[index] * (yf1 if dy else yf)
+                    + _GRAD3_Z[index] * (zf1 if dz else zf))
 
         n000, n100 = grad(0, 0, 0), grad(1, 0, 0)
         n010, n110 = grad(0, 1, 0), grad(1, 1, 0)

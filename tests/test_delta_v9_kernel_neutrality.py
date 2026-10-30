@@ -79,6 +79,21 @@ def test_noise_sample_fbm_and_ridged_keep_every_bit(seed, dtype):
     exact(xyz, saved)
 
 
+@pytest.mark.parametrize('dtype', [np.float32, np.float64])
+def test_a_large_noise_sample_solved_in_pieces_keeps_every_bit(dtype):
+    # A grid this size is cut into pieces solved side by side; one run at a
+    # time (a Low memory build) solves it whole. Both are the original's.
+    from world import sphere
+    noise = Noise3D(60613)
+    xyz = Grid(720, 400, 6100.).xyz.astype(dtype)
+    assert xyz[..., 0].size >= 2 * sphere.NOISE_CHUNK
+    p = xyz*37.5-1024.75
+    reference = old_sample(noise, p[..., 0], p[..., 1], p[..., 2])
+    exact(noise.sample(p[..., 0], p[..., 1], p[..., 2]), reference)
+    with worker_limit(1):
+        exact(noise.sample(p[..., 0], p[..., 1], p[..., 2]), reference)
+
+
 class UnsharedClimate(Climate):
     """Exercise unchanged direct-call calculations for every sample."""
     def base_temperature(self, decl, phase=0., **_kwargs):
