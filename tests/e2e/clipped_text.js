@@ -120,6 +120,13 @@
       const arrow = el.tagName === 'SELECT' && cs.appearance !== 'none' ? 18 : 0;
       const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - arrow;
       if (width > room + 1) problems.push(`shows ${Math.round(room)}px of ${Math.round(width)}px`);
+      // A select wider than the bar it sits in is cut at the bar's edge,
+      // however whole its own words are.
+      else {
+        const cutter = clippers(el.parentElement || el).find(c => !c.scrolls && c.checkX
+          && (box.right > c.right + 1 || box.left < c.left - 1));
+        if (cutter) problems.push(`cut by ${path(cutter.node)}`);
+      }
     } else {
       const rects = textRects(el);
       if (!rects.length) continue;
