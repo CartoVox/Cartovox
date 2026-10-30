@@ -531,6 +531,10 @@ This note grows as the work lands.
   gather into one another along the lowest ground, instead of running in
   straight parallel diagonals from lake to lake. Rivers on slopes, and where
   every river leaves a flat, are unchanged.
+- On a continent map, the Planet card no longer covers the right end of the
+  continent's bar: the bar stops short of the card and wraps onto more rows,
+  so Places, Borders, Roads, Rivers and Export stay in reach on any window
+  size.
 
 ## Writing, lore and history
 
