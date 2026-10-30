@@ -1,14 +1,6 @@
-/* CartoVox distance scale: how far a stretch of the World map is on the ground.
-
-   The bar leads the coordinate line. It is measured, not
-   assumed: two points either side of the middle of what is on screen are
-   read back to degrees through the same geometry the pointer uses, so the
-   projection, the zoom and the pan are all in it, and the great-circle
-   distance between them on this world's own radius gives kilometres per
-   pixel. No flat map keeps one scale everywhere, so the figure is true along
-   the parallel through the middle of the view, and the bar names that
-   parallel. Nothing here is clickable. An open continent or region map
-   measures its own frame instead (useMeasurer). Imperial reads mi or ft. */
+/* CartoVox distance scale: two points either side of the view's middle,
+   read back through the pointer's geometry; true along the middle parallel.
+   A continent or region map measures its own frame (useMeasurer). */
 (function (root, factory) {
   'use strict';
   const api = factory();
