@@ -429,7 +429,7 @@ def post_campaign_region_table(world_id: str, world_dir: str, body: Body,
     (world/region_table.py): the scene to open, made when needed."""
     from world.region_table import open_table
 
-    def read():
+    def read() -> dict:
         settings = {key: body.get(key) for key in ("view", "grid", "cell_miles", "unit")}
         return open_table(world_dir, world_id, str(body.get("campaign_id") or ""), settings)
     return _region_travel(read)

@@ -183,7 +183,7 @@ def _peoples_read(read):
 
 
 @_peoples_read
-def get_region_places(world_dir: str, rid: str, level: str, query: Query):
+def get_region_places(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """Every town, village, hamlet and castle of a region map, with its
     people, lord, livelihood and lore, and its divisions (``class`` narrows)."""
     from world.region_gazetteer import places
@@ -191,7 +191,7 @@ def get_region_places(world_dir: str, rid: str, level: str, query: Query):
 
 
 @_peoples_read
-def get_region_roads(world_dir: str, rid: str, level: str, query: Query):
+def get_region_roads(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """A region map's roads and tracks, their bridges, fords and ferries,
     and its harbours."""
     from world.region_gazetteer import roads
@@ -199,7 +199,7 @@ def get_region_roads(world_dir: str, rid: str, level: str, query: Query):
 
 
 @_peoples_read
-def get_region_labels(world_dir: str, rid: str, level: str, query: Query):
+def get_region_labels(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """The names one tile of a region map shows at one zoom (``z``, and
     ``x``/``y`` for the tile), for the viewer to draw as vectors."""
     from world.region_gazetteer import labels
@@ -213,7 +213,7 @@ def get_region_labels(world_dir: str, rid: str, level: str, query: Query):
 
 
 @_peoples_read
-def get_region_features(world_dir: str, rid: str, level: str, query: Query):
+def get_region_features(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """Every named place and division of a region map (``kind`` and ``q``
     narrow it), for Find places."""
     from world.region_gazetteer import feature_list
@@ -222,7 +222,7 @@ def get_region_features(world_dir: str, rid: str, level: str, query: Query):
 
 
 @_peoples_read
-def get_region_feature(world_dir: str, rid: str, level: str, query: Query):
+def get_region_feature(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """One place's or division's card on a region map (``id``)."""
     from world.region_gazetteer import dossier
     feature = query_value(query, "id") or ""
@@ -232,7 +232,7 @@ def get_region_feature(world_dir: str, rid: str, level: str, query: Query):
 
 
 @_peoples_read
-def get_region_focus(world_dir: str, rid: str, level: str, query: Query):
+def get_region_focus(world_dir: str, rid: str, level: str, query: Query) -> dict:
     """A division's summary on a region map (``id``): its climate, water,
     ground, life, peoples and places, and its outline to frame."""
     from world.region_gazetteer import focus
