@@ -275,6 +275,11 @@ This note grows as the work lands.
   shows the planet's continents, the planet's realms and settlements row,
   the "You built a Sketch" note or the offer to rebuild the planet at full
   resolution.
+- A region map's fine detail is now built in evenly sized pieces that are
+  worked on side by side, so a region builds and updates after an edit a
+  little sooner: an 80 km region at Standard detail builds in about 6
+  seconds instead of 7, and a small raise painted near its edge updates in
+  about 6 seconds instead of 8.
 
 ## Maps and exports
 
