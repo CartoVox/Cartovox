@@ -32,7 +32,9 @@ def test_a_realm_goes_to_war_and_back(atlas_page, tmp_path):
     expect(page.locator('#le-diplomacy-rows')).to_contain_text('(yours)')
     dossier = page.evaluate("fetch('/api/worlds/world_professionalization/gazetteer/entry?id=realms:C1').then(r => r.json())")
     relations = next(section for section in dossier['sections'] if section['id'] == 'relations')
-    assert {'label': 'At war', 'value': 'Eastmark', 'status': 'authored'} in relations['facts']
+    # Labels carry their catalogue key so the dossier speaks the interface language (0d53e61dc).
+    assert {'label': 'At war', 'value': 'Eastmark', 'status': 'authored',
+            'i18n': {'label': {'key': 'At war', 'values': {}}}} in relations['facts']
     page.locator('#le-diplomacy-world').click()
     page.locator('#le-diplomacy-status').filter(has_text="has the world's relations again").wait_for()
     lore = json.loads((world / 'world_lore.json').read_text())

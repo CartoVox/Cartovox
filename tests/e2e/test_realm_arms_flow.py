@@ -71,8 +71,11 @@ def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
     facts = [fact for section in dossier['sections'] for fact in section.get('facts') or []]
     assert {'label': 'Arms', 'value': 'Gules, an anchor or.'}.items() <= next(f for f in facts if f['label'] == 'Arms').items()
     # Drawn as a picture too, which is what a chapter inserts (batch 51).
+    # The label carries its catalogue key for the interface language (0d53e61dc).
     assert dossier['figures'][0] == {'path': 'arms/realm_0.svg', 'label': 'Arms of Westreach', 'kind': 'arms',
-                                     'insert_path': 'arms/realm_0.png'}
+                                     'insert_path': 'arms/realm_0.png',
+                                     'i18n': {'label': {'key': 'Arms of {name}',
+                                                        'values': {'name': 'Westreach'}}}}
 
     # And back to the world's own arms.
     page.locator('#le-arms-world').click()
