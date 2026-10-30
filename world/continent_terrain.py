@@ -425,7 +425,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 boundary: Optional[Mapping[str, Any]] = None,
                 edits: Optional[Sequence[Mapping[str, Any]]] = None,
                 fjords_in_band: bool = False,
-                drawing: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                drawing: Optional[Mapping[str, Any]] = None,
+                held_means: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -436,8 +437,12 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     above rather than from the world, pass their own. ``edits`` are the
     strokes painted on the continent that reach the tile
     (world/continent_sculpt.py): their fine shape is laid on the generated
-    detail before the rivers and the erosion, their mean already being the
-    world's. Finer region steps also pass ``fjords_in_band``: their fjords
+    detail before the rivers and the erosion (after it, on a map coarser
+    than the one they were painted on), where they were painted, on ground
+    read from a ``crop`` with their mean taken out (``held_means``: what that
+    mean was over each of its cells, for a region's finer step; the
+    world's cells keep the strokes' own mean over the tile). Finer region
+    steps also pass ``fjords_in_band``: their fjords
     reach inland only across the step above's coastal band (its land cells
     with sea beside them). A region built from the author's own map passes
     its ``drawing`` (world/region_drawing.py): last of all, the drawn land
@@ -519,12 +524,27 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # raise stroke painted out at sea stand where the step above is sea: the
     # coast guard holds them as land, and the settle and the world's coast
     # leave them be.
+    # A stroke that keeps its footprint (world/continent_sculpt.py
+    # held_folds) is laid whole on ground built without it; the coarser
+    # cells' means are kept to their own plus its mean over them (``whole``,
+    # its change). On a map coarser than the one it was painted on it is
+    # laid after the erosion, its mean where it lies (``late``). The survey
+    # of the ground's stream power leaves them out: the erosion's yardsticks
+    # are the world's, so a stroke on a region of one tile does not wear the
+    # rest of it differently.
+    from .continent_sculpt import keeps_footprint, laid_late, lay_on
+    edits = list(edits or ())
+    late = [op for op in edits if laid_late(op, cell_km)]
+    edits = [op for op in edits if not laid_late(op, cell_km)
+             and not (survey is not None and keeps_footprint(op))]
     set_down = None
+    whole = None
     if edits:
-        from .continent_sculpt import lay_on
         set_down = np.zeros(shape, dtype=bool)
+        laid: Dict[str, Any] = {}
         z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down,
-                   sea_level=sea_level)
+                   sea_level=sea_level, laid=laid)
+        whole = laid.get("change")
         if set_down.any():
             keep_sea = keep_sea & ~set_down
             keep_land = keep_land | set_down
@@ -603,10 +623,20 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             z = shaped.elevation
     lap("coast")
 
-    z, settled = coasts.settle(z, coarse_z, factor, keep_land=keep_land, keep_sea=keep_sea,
+    settle_to = coarse_z if whole is None else coarse_z + ds._block_mean(whole, factor)
+    z, settled = coasts.settle(z, settle_to, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
                                coarse_land=coarse_land, margin=SHORE_MARGIN_M,
                                conserve=conserve_within_room)
+    if late:
+        late_down = np.zeros(shape, dtype=bool)
+        laid = {}
+        z = lay_on(z, window, crop, late, crop.radius_km, set_down=late_down,
+                   sea_level=sea_level, laid=laid)
+        if laid.get("change") is not None:
+            whole = laid["change"] if whole is None else whole + laid["change"]
+        if late_down.any():
+            set_down = late_down if set_down is None else set_down | late_down
     fine_built = np.zeros(shape, dtype=bool)
     if platform is not None:
         z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)
@@ -631,7 +661,13 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     if shaped is not None and shaped.hold is not None:
         # What the coast forms drowned keeps its floor, as in the settle.
         fixed |= shaped.hold & ~land
-    z = keep_world_means(z, window, crop, crop.fields["elevation"], low, high, fixed=fixed)
+    target = crop.fields["elevation"]
+    if held_means is not None:
+        target = np.asarray(target, dtype=float) + held_means
+    elif whole is not None:
+        from .continent_sculpt import crop_means
+        target = np.asarray(target, dtype=float) + crop_means(whole, window, crop)
+    z = keep_world_means(z, window, crop, target, low, high, fixed=fixed)
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None

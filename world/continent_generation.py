@@ -74,7 +74,9 @@ from .windows_safe import rename_path, replace_file
 #: where the fine ground below its outlet lay lower.
 #: continent-tiles-8: sculpt strokes' means are taken back smoothly per
 #: world cell (no cell-sized blocks).
-TERRAIN_ALGORITHM = "continent-tiles-8"
+#: continent-tiles-9: a stroke keeps its footprint: the tiles read the world
+#: with its fold taken out and lay it whole where it was painted.
+TERRAIN_ALGORITHM = "continent-tiles-9"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -269,6 +271,26 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
                       "height_floor_m": ridge.get("height_floor_m")},
             "landform_thresholds": thresholds, "relief_m": scales["relief_m"],
             "season_weights": [float(w) for w in weights], "season_samples": samples}
+
+
+def hold_folds(inputs: Dict[str, Any], edits: Sequence[Mapping[str, Any]]
+               ) -> List[Dict[str, Any]]:
+    """The world as the tiles read it with the strokes' folds taken out of
+    its heights, in place, and the edits marked to be laid where they were
+    painted (world/continent_sculpt.py ``held_folds``)."""
+    from .config import load_saved_config
+    from .continent_sculpt import held_folds
+    if not edits:
+        return list(edits)
+    fields = inputs["fields"]
+    sea_level = float(getattr(load_saved_config(inputs["config"])[0], "sea_level_m", 0.0))
+    held, marked = held_folds(edits, inputs["grid"], fields["elevation"], sea_level)
+    if np.any(held):
+        for name in ("elevation", "hydrology_routing_elevation_m"):
+            if name in fields:
+                value = np.asarray(fields[name])
+                fields[name] = (value.astype(np.float64) - held).astype(value.dtype)
+    return marked
 
 
 def continent_seed(world_seed: int, number: int) -> int:
@@ -729,6 +751,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     progress(0.01, "Reading the world for the continent map…")
     inputs = _world_inputs(world_dir, analysis, continent)
     inputs["seed"] = seed
+    edits = hold_folds(inputs, edits)
     read_seconds = round(time.perf_counter() - started, 3)
     record = dict(fresh)
     record["status"] = "partial"

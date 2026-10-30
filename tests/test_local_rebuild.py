@@ -243,6 +243,36 @@ def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
     assert float(np.mean((saved - local)[cells])) > 5.0
 
 
+def test_a_stroke_from_a_finer_map_keeps_its_mean_where_it_was_painted(worlds):
+    """A stroke painted on a region map folds into the world as its mean over
+    its world cell. The world's wear leaves it (the region erodes its
+    shape): rebuilt in full or locally, that cell rises by exactly the fold,
+    and the rest of the world's ground is the saved world's
+    (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
+    lat, lon = _ridge_site(worlds.built)
+    h, w = _fields(worlds.built, "land")["land"].shape
+    row, col = int((90.0 - lat) / (180.0 / h)), int((lon + 180.0) / (360.0 / w))
+    fold = {"id": "edit_region_footprint", "mode": "fold", "domain": "terrain",
+            "action": "reshape", "tool": "raise",
+            "path": [{"lat": lat, "lon": lon - 0.1}, {"lat": lat, "lon": lon + 0.1}],
+            "radius_km": 2.5, "hardness": 0.3, "strength": 1.0, "delta_m": 300.0,
+            "made_on": {"map": "region", "region": "r0123456789", "level": "standard",
+                        "step": 1, "detail_km": 1.28},
+            "fold": {"grid": [h, w], "cells": [row * w + col], "delta_m": [0.8]}}
+    edits = {"elevation_nudges": [fold]}
+    saved = _fields(worlds.built, "elevation")["elevation"].astype(np.float64)
+    full, _log, _captured = _rebuild(worlds.built, worlds.root / "fold-full", edits, False)
+    local, log, _captured = _rebuild(worlds.built, worlds.root / "fold-local", edits, True)
+    assert "solves that area again" in log and "not possible" not in log
+    for world in (full, local):
+        rose = _fields(world, "elevation")["elevation"].astype(np.float64) - saved
+        assert rose[row, col] == pytest.approx(0.8, abs=1e-3)
+        rose[row, col] = 0.0
+        assert np.abs(rose).max() < 1e-3, world.name
+    for world in (worlds.root / "fold-full", worlds.root / "fold-local"):
+        shutil.rmtree(world)
+
+
 def _worn_into(cell):
     """The local rebuild's wear, with ``cell`` worn 0.1 m more."""
     from world import local_rebuild

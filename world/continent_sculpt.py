@@ -23,15 +23,29 @@ changes the world's mean a little; its full shape lives on the continent.
 **World to continent.** A continent's tiles are rebuilt from the world
 (world/continent_generation.py), so every world edit reaches them as the
 smooth change of the world's cells it is. A tile whose share of the world
-did not change keeps its bytes. Each fold reaching a tile is laid on its
-fine ground before the erosion (:func:`lay_on`), as a child map's strokes
-are (world/regional_sculpt.py): the stroke again, in the order the edits
-were made, less its mean over every world cell, because the world's cells
-already hold that mean. So the continent's mean over a world cell is still
-the world's, exactly (rule 1 of the plan, both ways), and the fine shape of
-every continent edit stands on top of the world's later edits. Because the
-strokes are kept in latitude and longitude they survive a world rebuild and
-a change of the continent's detail.
+did not change keeps its bytes. A stroke's fold keeps its footprint
+(:func:`held_folds`): the tiles read the world with each fold's change
+taken out of its cells, and lay the stroke again whole on their fine
+ground (:func:`lay_on`), in the order the edits were made, where it was
+painted. The world's cells under the stroke are kept to the world's height
+less the fold plus the stroke's own mean over them, so a world cell's mean
+over all its fine cells is the world's again (rule 1 of the plan, both
+ways), and the ground away from the stroke is built from exactly what it
+was built from before it: a tile the stroke does not reach reads the same
+world. The fine shape of every continent edit stands on top of the world's
+later edits. Because the strokes are kept in latitude and longitude they
+survive a world rebuild and a change of the continent's detail.
+
+A moved island, and a stroke whose fold would carry a world cell across
+the sea's level (new land the world now holds, or land it drowned), is
+laid as before, less its mean over every world cell, which already holds
+it (docs/scientific-evidence/stroke-footprint-2026-10-30).
+
+On a map coarser than the one a stroke was painted on (a region's first
+step, under its finer steps), the stroke is measured at the detail it was
+painted at and averaged over each coarser cell, and laid after the
+erosion: the coarser cells hold its mean where it lies, and the finer step
+erodes its shape.
 
 A raise or lower stroke's change does not depend on the ground under it, so
 its fine shape is laid on again exactly. A flatten, smooth or terrace
@@ -81,6 +95,11 @@ MAX_PENDING = 200
 #: Most metres each sea cell round a moved region island gives back so the
 #: cell above keeps its mean (:func:`lay_on`); the island takes the rest.
 ISLAND_SEA_SHARE_M = 100.0
+#: An edit laid where it was painted, on ground built without it
+#: (:func:`held_folds`), rather than less its mean over each coarser cell.
+FOOTPRINT = "footprint"
+#: Most points a side a coarser map's cell measures a finer stroke at.
+MAX_SUBSAMPLES = 8
 
 
 # ---------------------------------------------------------------------------
@@ -478,6 +497,37 @@ def world_cells(world_grid, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
     return row * world_grid.w + col
 
 
+def held_counts(world_grid, frame, counts: np.ndarray) -> np.ndarray:
+    """How many of a map's cells each world cell's mean is taken over: its
+    cells (``counts``, by flat world cell) when the map's frame holds the
+    whole world cell, else as many as the world cell's area holds. A map
+    holding only part of a world cell (a region's) changes it by the
+    stroke's volume over all of it, so the world and the map hold the same
+    volume."""
+    out = np.asarray(counts, dtype=np.float64).copy()
+    cells = np.flatnonzero(out)
+    if not cells.size:
+        return out
+    h, w = int(world_grid.h), int(world_grid.w)
+    row, col = np.divmod(cells, w)
+    top = 90.0 - row * 180.0 / h
+    left = -180.0 + col * 360.0 / w
+    # The cell's corners and the middles of its edges, on the map's plane.
+    lat = top[None, :] - np.array([0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0])[:, None] * 180.0 / h
+    lon = left[None, :] + np.array([0.0, 0.5, 1.0, 0.0, 1.0, 0.0, 0.5, 1.0])[:, None] * 360.0 / w
+    x, y = frame.forward_km(lat, lon)
+    with np.errstate(invalid="ignore"):
+        inside = np.all(np.isfinite(x) & np.isfinite(y)
+                        & (x >= frame.x_min_km) & (x <= frame.x_min_km + frame.w * frame.cell_km)
+                        & (y <= frame.y_max_km) & (y >= frame.y_max_km - frame.h * frame.cell_km),
+                        axis=0)
+    radius = float(world_grid.radius_km)
+    area = (radius * radius * math.radians(360.0 / w)
+            * (np.sin(np.radians(top)) - np.sin(np.radians(top - 180.0 / h))))
+    out[cells] = np.where(inside, out[cells], area / float(frame.cell_km) ** 2)
+    return out
+
+
 def fold_change(change: np.ndarray, cells: np.ndarray, counts: np.ndarray
                 ) -> Tuple[np.ndarray, np.ndarray]:
     """Each world cell's mean of the fine ``change`` (fine cells in
@@ -549,7 +599,8 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
     after = stroke_ground(params, z[box], lat, lon, frame.cell_km, reached=reached)
     change = np.where(reached, after - z[box], 0.0)
     every = world_cells(world_grid, np.nan_to_num(lat_all), np.nan_to_num(lon_all))
-    counts = np.bincount(every[reached_all], minlength=world_grid.w * world_grid.h)
+    counts = held_counts(world_grid, frame,
+                         np.bincount(every[reached_all], minlength=world_grid.w * world_grid.h))
     cells, means = fold_change(np.where(reached, change, 0.0),
                                np.where(reached, every[box], 0), counts)
     if cells.size > MAX_FOLD_CELLS:
@@ -612,6 +663,84 @@ def fold_records(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+def held_folds(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray,
+               sea_level: float = 0.0) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
+    """What the strokes' folds changed the world's cells by, and the records
+    with those strokes marked to be laid where they were painted
+    (``lay: "footprint"``, :func:`lay_on`).
+
+    ``elevation`` is the world's, folds included. Each stroke's fold is the
+    change it holds (on another grid, the stroke painted on the world, as
+    :func:`apply_fold` paints it); the finer maps read the world's heights
+    less their sum. A moved island keeps its mean on the world, as does a
+    stroke whose fold carries one of its world cells across the sea's level,
+    whose coast the world's cells already draw."""
+    world = np.asarray(elevation, dtype=np.float64)
+    held = np.zeros(world.shape, dtype=np.float64)
+    out = []
+    for op in records:
+        record = dict(op)
+        if not _moves_island(op):
+            if _fold_shape(op) == world.shape:
+                change = np.zeros(world.shape, dtype=np.float64)
+                apply_fold(grid, change, op)
+            else:
+                painted = world.copy()
+                apply_fold(grid, painted, op)
+                change = painted - world
+            moved = change != 0.0
+            if moved.any() and not np.any((world[moved] > sea_level)
+                                          != (world[moved] - change[moved] > sea_level)):
+                held += change
+                record["lay"] = FOOTPRINT
+        out.append(record)
+    return held, out
+
+
+def world_layer(grid, nudges: Sequence[Mapping[str, Any]], elevation: np.ndarray,
+                sea_level: float = 0.0, protected: Optional[np.ndarray] = None
+                ) -> Optional[np.ndarray]:
+    """What the strokes painted on continent and region maps that keep their
+    footprint (:func:`held_folds`) change the world's cells by, on its ground
+    with every edit laid (``elevation``); None when nothing.
+
+    The world's own wear (its ice, rivers, drainage repair, lake outlets,
+    deltas and drowned coasts) runs on its ground without them and they are
+    put back on the finished ground, before its last climate and routing:
+    their erosion is the finer map's, which holds their shape. So the world
+    keeps each stroke's mean exactly where it was painted, and a region or
+    continent reads the rest of the world as it was. Cells an author keeps
+    (``protected``, and every keep-area edit) are left out: the edit does
+    not move them."""
+    from .edit_schema import enabled_operations
+    from .terrain_snapshot import baked
+    records = []
+    kept = None if protected is None else np.asarray(protected, dtype=bool).copy()
+    for op in enabled_operations(nudges):
+        if op.get("mode") == "protect":
+            from .terrain_protection import sculpt_protection_mask
+            mask = sculpt_protection_mask(grid, op)
+            kept = mask if kept is None else kept | mask
+            continue
+        if not is_fold(op) or baked(op):
+            continue
+        try:
+            validate_fold(op)
+        except ValueError:
+            continue
+        records.append(op)
+    if not records:
+        return None
+    held, _marked = held_folds(records, grid, elevation, sea_level)
+    if kept is not None:
+        held = np.where(kept, 0.0, held)
+    return held if np.any(held) else None
+
+
+def _fold_shape(operation: Mapping[str, Any]) -> tuple:
+    return tuple(int(v) for v in (operation.get("fold") or {}).get("grid") or ())
+
+
 def reaching(records: Sequence[Mapping[str, Any]], frame, row0: int, row1: int,
              col0: int, col1: int, planet_radius_km: float) -> List[Dict[str, Any]]:
     """The edits whose stroke reaches rows ``row0:row1`` and columns
@@ -659,18 +788,101 @@ def _spread_means(crop, lat, lon, means: np.ndarray, block: np.ndarray,
     return field + np.append(shortfall(field), 0.0)[block]
 
 
+def keeps_footprint(operation: Mapping[str, Any]) -> bool:
+    """Whether an edit is laid where it was painted (:func:`held_folds`)."""
+    return operation.get("lay") == FOOTPRINT and not _moves_island(operation)
+
+
+def laid_late(operation: Mapping[str, Any], cell_km: float) -> bool:
+    """Whether a map of ``cell_km`` cells is coarser than the one the stroke
+    was painted on (by half a cell or more): it holds the stroke's mean
+    where it lies, after its erosion, and leaves its shape to the finer map."""
+    if not keeps_footprint(operation):
+        return False
+    try:
+        detail = float((operation.get("made_on") or {}).get("detail_km"))
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(detail) and detail > 0.0 and float(cell_km) >= 1.5 * detail
+
+
+def _subsamples(operation: Mapping[str, Any], cell_km: float, cells: int) -> int:
+    """Points a side each cell measures a stroke at: as fine as the map it
+    was painted on, within :data:`MAX_SUBSAMPLES` and :data:`MAX_BOX_CELLS`."""
+    if not laid_late(operation, cell_km):
+        return 1
+    detail = float(operation["made_on"]["detail_km"])
+    sub = max(1, min(int(round(float(cell_km) / detail)), MAX_SUBSAMPLES))
+    while sub > 1 and cells * sub * sub > MAX_BOX_CELLS:
+        sub -= 1
+    return sub
+
+
+def _measured_finer(params: Mapping[str, Any], z: np.ndarray, window, box, reached,
+                    sub: int) -> np.ndarray:
+    """``z`` (the window's cells in ``box``) with one stroke applied as its
+    mean over ``sub`` by ``sub`` points of every cell, on the window's plane."""
+    rows, cols = box
+    nr, nc = rows.stop - rows.start, cols.stop - cols.start
+    frame = window.frame
+    cell = float(window.cell_km)
+    r = window.row0 + rows.start + (np.arange(nr * sub) + 0.5) / sub
+    c = window.col0 + cols.start + (np.arange(nc * sub) + 0.5) / sub
+    lat, lon = frame.inverse_km(*np.meshgrid(frame.x_min_km + c * cell,
+                                             frame.y_max_km - r * cell))
+    lat, lon = np.asarray(lat, dtype=float), np.asarray(lon, dtype=float)
+    fine_z = np.repeat(np.repeat(z, sub, axis=0), sub, axis=1)
+    fine_reached = (np.repeat(np.repeat(reached, sub, axis=0), sub, axis=1)
+                    & np.isfinite(lat) & np.isfinite(lon))
+    after = stroke_ground(params, fine_z, np.nan_to_num(lat), np.nan_to_num(lon), cell / sub,
+                          reached=fine_reached)
+    return z + (after - fine_z).reshape(nr, sub, nc, sub).mean(axis=(1, 3))
+
+
+def crop_means(change: np.ndarray, window, crop) -> np.ndarray:
+    """``change`` (a window's fine cells) averaged over each of ``crop``'s
+    cells, over the window's cells in it (crop-shaped; 0 where none)."""
+    row, col = crop.cell_of(window.lat, window.lon)
+    blocks = crop.shape[0] * crop.shape[1]
+    block = np.where(window.reached, row * crop.shape[1] + col, blocks).ravel()
+    counts = np.bincount(block, minlength=blocks + 1).astype(float)
+    total = np.bincount(block, weights=np.asarray(change, dtype=float).ravel(),
+                        minlength=blocks + 1)
+    return (total / np.maximum(counts, 1.0))[:blocks].reshape(crop.shape)
+
+
+def footprint_change(z: np.ndarray, window, edits: Sequence[Mapping[str, Any]],
+                     planet_radius_km: float) -> np.ndarray:
+    """What the edits that keep their footprint change ``z`` (a window's fine
+    cells) by, laid in turn as :func:`lay_on` lays them: what a finer map
+    takes out of the step above before it lays them whole."""
+    laid: Dict[str, Any] = {}
+    kept = [op for op in edits if keeps_footprint(op)]
+    if not kept:
+        return np.zeros(np.shape(z), dtype=np.float64)
+    lay_on(z, window, None, kept, planet_radius_km, laid=laid)
+    return laid.get("change", np.zeros(np.shape(z), dtype=np.float64))
+
+
 def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
            planet_radius_km: float, set_down: Optional[np.ndarray] = None,
-           sea_level: float = 0.0) -> np.ndarray:
+           sea_level: float = 0.0, laid: Optional[Dict[str, Any]] = None) -> np.ndarray:
     """A tile's fine ground with the continent edits ``edits`` laid on it.
 
     Each stroke is applied in turn on the ground as the ones before it left
-    it; the change they make together, less its mean over every world cell
-    (the world's cells already hold that mean), is added to ``z``. Cells
-    past the antipode's circle are not touched. ``set_down``, when given, is
-    marked where a moved island set its land down, and where a raise stroke
-    left land above ``sea_level`` over the coarser map's sea (``crop``'s):
-    new islets the coarser map is too coarse to hold."""
+    it. Those that keep their footprint (:func:`keeps_footprint`) are added
+    to ``z`` whole: it was built from the coarser map with their mean taken
+    out (:func:`held_folds`). The change the others make together, less its
+    mean over every world cell (the world's cells already hold that mean),
+    is added too. On a map coarser than the one a stroke was painted on,
+    the stroke is its mean over each cell measured at the detail it was
+    painted at. Cells past the antipode's circle are not touched.
+    ``set_down``, when given, is marked where a moved island set its land
+    down, and where a raise stroke left land above ``sea_level`` over the
+    coarser map's sea (``crop``'s): new islets the coarser map is too coarse
+    to hold. ``laid``, when given, takes the whole change of the strokes
+    that keep their footprint (``"change"``), what the coarser cells' means
+    are then kept to."""
     if not edits:
         return z
     base = np.asarray(z, dtype=np.float64)
@@ -679,6 +891,8 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     lat, lon = window.lat, window.lon
     moved = None
     raised = None
+    whole = None
+    shared = False
     for op in edits:
         params = edit_params(op, planet_radius_km)
         pad = 0
@@ -689,22 +903,45 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
                      window.col1, pad_cells=pad)
         if box is None:
             continue
-        laid, land = lay_record(params, current[box], lat[box], lon[box], window.cell_km,
-                                reached=reached[box])
+        cells = (box[0].stop - box[0].start) * (box[1].stop - box[1].start)
+        sub = _subsamples(op, window.cell_km, cells)
+        if sub > 1:
+            laid_z, land = _measured_finer(params, current[box], window, box, reached[box],
+                                           sub), None
+        else:
+            laid_z, land = lay_record(params, current[box], lat[box], lon[box],
+                                      window.cell_km, reached=reached[box])
         if set_down is not None and params["tool"] in LAND_MAKING_TOOLS:
-            grew = reached[box] & (laid > current[box])
+            grew = reached[box] & (laid_z > current[box])
             if grew.any():
                 if raised is None:
                     raised = np.zeros(base.shape, dtype=bool)
                 raised[box] |= grew
-        current[box] = np.where(reached[box], laid, current[box])
+        if keeps_footprint(op):
+            if whole is None:
+                whole = np.zeros(base.shape, dtype=np.float64)
+            whole[box] += np.where(reached[box], laid_z - current[box], 0.0)
+        else:
+            shared = True
+        current[box] = np.where(reached[box], laid_z, current[box])
         if set_down is not None and land is not None:
             if moved is None:
                 moved = np.zeros(base.shape, dtype=bool)
             moved[box] |= land & reached[box]
+    if whole is not None and laid is not None:
+        laid["change"] = whole
+    if not shared:
+        if whole is None or not np.any(whole):
+            return z
+        out = base + whole
+        if raised is not None:
+            _set_down_raised(set_down, raised, out, crop, window, sea_level)
+        return out
     change = current - base
+    if whole is not None:
+        change = change - whole
     if not np.any(change):
-        return z
+        return z if whole is None else base + whole
     row, col = crop.cell_of(lat, lon)
     blocks = crop.shape[0] * crop.shape[1]
     block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
@@ -737,14 +974,22 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
         mean[blocks] = 0.0
         taken = _spread_means(crop, lat, lon, mean[:blocks].reshape(crop.shape), block, counts)
     out = base + np.where(reached, change - taken.reshape(change.shape), 0.0)
+    if whole is not None:
+        out = out + whole
     if raised is not None:
-        # A raise, mountains, land or cliff stroke painted out at sea stands
-        # as a moved island does:
-        # the land it leaves over the coarser map's sea is set down. Its
-        # mean is taken back evenly, as any stroke's, so it keeps its shape.
-        coarse_sea = ~np.asarray(crop.fields["land"], dtype=bool)[row, col]
-        set_down |= raised & (out > sea_level) & coarse_sea & reached
+        _set_down_raised(set_down, raised, out, crop, window, sea_level)
     return out
+
+
+def _set_down_raised(set_down: np.ndarray, raised: np.ndarray, out: np.ndarray, crop, window,
+                     sea_level: float) -> None:
+    # A raise, mountains, land or cliff stroke painted out at sea stands as
+    # a moved island does: the land it leaves over the coarser map's sea is
+    # set down. It keeps its shape (its mean taken back smoothly, or none
+    # of it where it keeps its footprint).
+    row, col = crop.cell_of(window.lat, window.lon)
+    coarse_sea = ~np.asarray(crop.fields["land"], dtype=bool)[row, col]
+    set_down |= raised & (out > sea_level) & coarse_sea & window.reached
 
 
 def maps_updated(world_dir: str, changed: Sequence[Mapping[str, Any]],

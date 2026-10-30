@@ -491,3 +491,38 @@ def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
     z_fresh, known_fresh = _ground(fresh, rid, finest)
     assert (known == known_fresh).all()
     assert np.abs(z - z_fresh)[known].max() < rg.HEIGHT_TOLERANCE_M
+
+
+def test_a_stroke_is_laid_where_it_was_painted_and_the_ground_away_from_it_stays(
+        tmp_path, small_levels):  # noqa: F811
+    """A stroke's fold lifts its world cell by the stroke's mean; the region
+    reads the world without it and lays the stroke whole where it was
+    painted, so the first step's ground away from the stroke is as it was
+    and under it holds the stroke's mean over each cell
+    (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    first = steps[0]
+    before, known = _ground(world, rid, first)
+    record = rsc.fold(str(world), rid, "standard", _stroke(radius_km=1.5))["record"]
+    _apply_to_world(world, [record])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    after, known_after = _ground(world, rid, first)
+    assert (known == known_after).all()
+    change = np.where(known, after - before, 0.0)
+    # Away from the stroke (past its reach on the first step's cells) the
+    # first step's ground is as it was.
+    lat, lon = np.nan_to_num(first.frame.lat_deg), np.nan_to_num(first.frame.lon_deg)
+    a, b = np.radians(lat), np.radians(lon)
+    c0, c1 = np.radians(2.04), np.radians(178.985)
+    cosine = np.sin(a) * np.sin(c0) + np.cos(a) * np.cos(c0) * np.cos(b - c1)
+    km = RADIUS * np.arccos(np.clip(cosine, -1.0, 1.0))
+    far = known & (km > 4.0 * 1.5 + 2.0 * first.frame.cell_km + 4.0)
+    assert far.any() and np.abs(change[far]).max() < rg.HEIGHT_TOLERANCE_M
+    # Near it, the first step holds the stroke's mean, its whole share of
+    # the fold: the cells it reaches rose by far more than the fold.
+    assert change.max() > 5.0 * max(record["fold"]["delta_m"])
+    total = sum(d * c for d, c in zip(record["fold"]["delta_m"], [
+        rsc.world_counts(str(world), rid, "standard", first, Grid(144, 72, RADIUS))[cell]
+        for cell in record["fold"]["cells"]]))
+    assert change[known].sum() == pytest.approx(total, rel=0.25)

@@ -752,6 +752,27 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     delta = np.asarray(influence.delta, dtype=np.float64)
     if delta.shape != old_elev.shape:
         raise LocalUnavailable("the edit was measured on a different grid")
+    # The strokes painted on continent and region maps are not worn by the
+    # world: its erosion passes run on the ground without them, and they are
+    # put back on the eroded ground, as a full rebuild puts them back
+    # (world/continent_sculpt.py world_layer). ``worn_delta`` is the part of
+    # the edit the erosion passes read.
+    from .continent_sculpt import world_layer
+    stored_edits = getattr(saved, "stored_overrides", None) or {}
+    kept = None if ctx.terrain_protection is None else ctx.terrain_protection.mask
+    sea_level = float(getattr(cfg, "sea_level_m", 0.0))
+    layer_old = world_layer(grid, list(stored_edits.get("elevation_nudges", []))
+                            + terrain_operations(stored_edits.get("region_briefs", [])),
+                            old_elev, sea_level, protected=kept)
+    layer_new = world_layer(grid, nudges, old_elev + delta, sea_level, protected=kept)
+    layer_old = np.zeros(old_elev.shape) if layer_old is None else layer_old
+    layer_new = np.zeros(old_elev.shape) if layer_new is None else layer_new
+    moved_layer = layer_new != layer_old
+    worn_delta = delta
+    if moved_layer.any():
+        # The saved ground's own rounding left in the measured edit is none.
+        rest = delta - (layer_new - layer_old)
+        worn_delta = np.where(moved_layer & (np.abs(rest) <= 1e-6), 0.0, rest)
 
     # 1. The edited ground, repaired as the last full rebuild repaired it.
     hyd_saved = saved.hyd
@@ -839,7 +860,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
-    if np.any((unworn + delta > 0.0) & (delta != 0) & ~read_land):
+    if np.any((unworn + worn_delta > 0.0) & (worn_delta != 0) & ~read_land):
         # A delta or a barrier stands on the sea floor it was built on.
         # Raised out of the sea, that floor is new coast under it, and the
         # coast is what the ocean's currents and the air are solved against:
@@ -849,10 +870,13 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                "the sea, and a new coast changes the ocean currents and the "
                                "air, which only a whole rebuild solves")
     before, record_wear, line_cut = wear(
-        grid, cfg, unworn, delta, saved_before, read_land, masks["water"],
+        grid, cfg, unworn, worn_delta, saved_before, read_land, masks["water"],
         sealed=sealed, protection=wear_protection,
         removals=(stored.get("feature_removals", []), feature_removals),
         saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
+    if moved_layer.any():
+        # The strokes painted on finer maps, on the worn ground.
+        before = before + (layer_new - layer_old)
     if record_wear is not None and record_wear["cells_worn"]:
         step(f"  erosion: the edited ground worn on {record_wear['cells_worn']} cells "
              f"(down by up to {record_wear['lowered_m']:,.0f} m)")
@@ -1264,7 +1288,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         hyd.first_climate = hyd_saved.first_climate
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
-        hyd.erosion_before_m = (unworn + delta).astype(np.float32)
+        hyd.erosion_before_m = (unworn + worn_delta).astype(np.float32)
     if line_cut is not None:
         # The river lines' valleys, with the one a line the edit adds cut.
         hyd.line_valley_cut_m = line_cut

@@ -7214,6 +7214,7 @@
     "Stretched rectangle": "Retângulo esticado",
     "Stroke": "Traço",
     "Strokes are kept as paths, so every export size redraws them sharply.": "Os traços são guardados como caminhos, por isso cada tamanho de exportação os redesenha com nitidez.",
+    "Strokes painted on continent and region maps keep their full height on the world map; its erosion leaves them.": "Os traços pintados nos mapas de continente e de região mantêm toda a sua altura no mapa do mundo; a sua erosão não os toca.",
     "Strong": "Forte",
     "Strong description": "Descrição sólida",
     "Strong wind: archers": "Vento forte: arqueiros",

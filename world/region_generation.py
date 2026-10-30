@@ -34,9 +34,12 @@ frames them) and keeps each step's tiles under
   (kept beside it, ``step-<k>/inputs/``). A world rebuilt after an edit far
   away moves every cell a little and keeps every tile. A step framed or
   made by other rules is built again from scratch.
-* **Sculpted strokes** (world/region_sculpt.py): every fold in the world's
-  edit list is laid on each step's tiles it reaches before the erosion,
-  less its mean over each cell of the step above.
+* **Sculpted strokes** (world/region_sculpt.py): every step reads the world
+  or the step above with the strokes' folds taken out, and lays each stroke
+  whole on the tiles it reaches, where it was painted (after the erosion, as
+  its mean, on a step coarser than the one it was painted on); each cell
+  above is kept to its own height, the stroke's mean included. A moved
+  island is laid less its mean over each cell of the step above.
 * **Deleting** a region moves its folder to the regions' own Trash
   (``regions/.trash``), kept a week.
 
@@ -82,7 +85,11 @@ from .windows_safe import rename_path
 #: task is unchanged.
 #: region-tiles-9: a stroke's mean is taken back smoothly over each cell
 #: above, so sculpted raises and moved islands leave no cell-sized blocks.
-TILE_ALGORITHM = "region-tiles-9"
+#: region-tiles-10: a stroke keeps its footprint: every step's ground is built
+#: from the world or the step above with the stroke's mean taken out, and
+#: the stroke is laid whole where it was painted (a step coarser than the
+#: one it was painted on holds its mean where it lies, after the erosion).
+TILE_ALGORITHM = "region-tiles-10"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
@@ -433,7 +440,8 @@ def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> No
 # ground of its own step's tiles must not move at all.
 
 #: Heights a tile reads are unchanged while every cell moves less than this
-#: (or two of the height steps a procedural tile keeps, when coarser).
+#: (or two of the height steps the procedural tile above keeps them to, when
+#: coarser: built again, it may keep them to other steps of a new range).
 HEIGHT_TOLERANCE_M = 0.02
 HEIGHT_FIELDS = frozenset({"elevation", "hydrology_routing_elevation_m", "_lake_level_m",
                            "_ridge_broad_m"})
@@ -523,6 +531,8 @@ def _above_window(task: Mapping[str, Any]):
             off_c + b[2] // f - ring, off_c + b[3] // f + ring]
     names = tuple(dict.fromkeys(["elevation", "land", *parent["names"],
                                  *(parent.get("water_names") or ())]))
+    if parent.get("kind") == "procedural":
+        names += (rs.HEIGHT_STEP_FIELD,)
     return rs.read_window(parent["tiles"], need, names)
 
 
@@ -619,10 +629,14 @@ def reads_hold(path: str, reads: Mapping[str, Any], same_key: bool = True) -> bo
         now = reads["statistics"][name]
         if abs(now - then) > STATISTICS_TOLERANCE * max(abs(now), abs(then)):
             return False
+    step = f"above/{rs.HEIGHT_STEP_FIELD}"
     for name, now in reads["arrays"].items():
         then = held[name]
         if then.shape != np.shape(now) or then.dtype != np.asarray(now).dtype:
             return False
+        if name == step:
+            # How finely the heights above are kept, not what they are.
+            continue
         if then.dtype.kind not in "fc":
             if np.count_nonzero(then != now) > CLASS_SHARE * then.size:
                 return False
@@ -632,7 +646,11 @@ def reads_hold(path: str, reads: Mapping[str, Any], same_key: bool = True) -> bo
         if not np.array_equal(np.isfinite(now), np.isfinite(then64)):
             return False
         moved = np.abs(np.where(np.isfinite(now), now - then64, 0.0))
-        if (moved > _tolerance(name, then)).any():
+        tolerance = _tolerance(name, then)
+        if name == "above/elevation" and step in held:
+            tolerance = np.maximum(tolerance, 2.0 * np.maximum(
+                held[step], np.asarray(reads["arrays"][step])))
+        if (moved > tolerance).any():
             return False
     return True
 
@@ -702,7 +720,9 @@ def generate(world_dir: str, rid: str, level: str, *,
     again. A stroke on a small region reaches every tile of its simulated
     steps, which are then built again whole; the finer tiles whose ground
     above moved by less than the tolerance are kept
-    (docs/scientific-evidence/region-local-2026-10-30)."""
+    (docs/scientific-evidence/region-local-2026-10-30): the stroke is laid
+    where it was painted, so away from it the ground above is built from
+    what it was (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
     from . import region_surface as rsf
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
@@ -789,6 +809,9 @@ def generate(world_dir: str, rid: str, level: str, *,
             progress(before + 0.01 * share, "Reading the world for the region map…")
             inputs = _read_world(world_dir, plan["grid"], steps[0])
             inputs["seed"] = step_seed(seed, 0)
+            # The strokes' folds are taken out of the world's heights the
+            # tiles read, and laid whole where they were painted.
+            edits = cg.hold_folds(inputs, edits)
             record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
         seed_k = step_seed(seed, sf.step)
         peak = rm.PEAK_BYTES_PER_WORKER[rm.cost_kind(sf)]

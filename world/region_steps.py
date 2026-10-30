@@ -77,6 +77,10 @@ CARRIED_FIELDS = {"is_river": np.bool_, "lake": np.bool_, "lake_id": np.int32,
 WATER_MARGIN_BLOCKS = 2
 #: Heights are kept as this many steps of each tile's own range.
 HEIGHT_STEPS = 65534
+#: What ``read_window`` names, when asked for it, the height step of the
+#: procedural tile storing each cell (one of its :data:`HEIGHT_STEPS`).
+HEIGHT_STEP_FIELD = "_height_step_m"
+
 #: The finest height step kept, metres.
 HEIGHT_STEP_MIN_M = 0.001
 
@@ -264,6 +268,12 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
                              "elevation_step", *names)
                             if name in data.files and name not in raw})
         arrays = decode(raw)
+        if HEIGHT_STEP_FIELD in names and "elevation_step" in raw:
+            # The height step a procedural tile stores its heights to, at
+            # each of its cells (region_generation.reads_hold reads it).
+            arrays[HEIGHT_STEP_FIELD] = np.full(
+                np.shape(arrays["owned"]), float(np.asarray(raw["elevation_step"]).ravel()[0]),
+                dtype=np.float32)
         wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
         src = (slice(ar0 - wr0, ar1 - wr0), slice(ac0 - wc0, ac1 - wc0))
         dst = (slice(ar0 - r0, ar1 - r0), slice(ac0 - c0, ac1 - c0))
@@ -335,6 +345,37 @@ def _parent_window(task: Mapping[str, Any], window: TileWindow,
     if not known.any():
         raise RuntimeError(f"no tile of the step above lies under tile {task['tile']['id']}")
     return {name: nearest_fill(value, known) for name, value in fields.items()}
+
+
+def footprint_above(window: TileWindow, fields: Mapping[str, np.ndarray],
+                    edits: Sequence[Mapping[str, Any]], sea_level: float = 0.0) -> tuple:
+    """The step above under a window (``fields``, its parent blocks) with
+    the mean of the strokes that keep their footprint taken out of its
+    heights, the edits to lay, and that mean over each parent block (None
+    when there is none).
+
+    The step above holds each stroke's mean over its cells; the window lays
+    the stroke whole, so its ground is built from what it would be without
+    it, and each parent block is then kept to its height. Measured on the
+    step above's ground spread over the window. Where taking it out would
+    carry a block across the sea's level (an islet the step above holds),
+    the window's strokes are laid as before, less their mean."""
+    from .continent_sculpt import footprint_change, keeps_footprint
+    from . import downscale as ds
+    if not any(keeps_footprint(op) for op in edits):
+        return fields, list(edits), None
+    above = np.asarray(fields["elevation"], dtype=np.float64)
+    f = window.factor
+    change = footprint_change(ds._bilinear(above, f), window, edits,
+                              float(window.frame.radius_km))
+    held = ds._block_mean(change, f)
+    if not np.any(held):
+        return fields, list(edits), None
+    if np.any((above > sea_level) != (above - held > sea_level)):
+        return fields, [{k: v for k, v in op.items() if k != "lay"} for op in edits], None
+    out = dict(fields)
+    out["elevation"] = above - held
+    return out, list(edits), held
 
 
 def _world_crop(task: Mapping[str, Any]) -> WorldCrop:
@@ -739,10 +780,14 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     if fjords_drawn_above(window):
         fields.pop("fjord_density", None)
     _seasonal_names(fields)
+    cfg, _report = load_saved_config(task["config"])
+    # The strokes that keep their footprint are laid whole on ground built
+    # from the step above with their mean over its cells taken out.
+    fields, edits, held = footprint_above(window, fields, task.get("edits") or [],
+                                          float(getattr(cfg, "sea_level_m", 0.0)))
     crop = LevelCrop(window, fields)
     sq = window.core_slices()
     owned = _owned(window)
-    cfg, _report = load_saved_config(task["config"])
     shape = window.shape
     # The step above's water: its rivers as corridors, its exits and inflows.
     above_water = water_crop(task, window)
@@ -750,7 +795,7 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                             owned=owned, boundary=boundary, edits=task.get("edits"))
+                             owned=owned, boundary=boundary, edits=edits)
         counts, _edges = np.histogram(power, bins=SURVEY_BINS)
         # The tile's relief, the erosion's yardstick at this step: the spread
         # of the land heights above under its core.
@@ -765,12 +810,13 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
                 "below": int((power < SURVEY_BINS[0]).sum()), "relief_m": relief,
                 "seconds": round(time.perf_counter() - started, 3)}
     # The strokes painted on the region reaching the tile are laid on its
-    # ground before the erosion, less their mean over each cell of the step
-    # above, which already holds it (world/continent_sculpt.py lay_on).
+    # ground before the erosion: whole where they keep their footprint, each
+    # cell of the step above kept to its mean (``held`` put back); the others
+    # less their mean over each cell of the step above, which already holds
+    # it (world/continent_sculpt.py lay_on).
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                          timings=timings, boundary=boundary, fjords_in_band=True,
-                         drawing=task.get("drawing"),
-                         edits=task.get("edits"))
+                         drawing=task.get("drawing"), edits=edits, held_means=held)
     arrays: Dict[str, np.ndarray] = {
         "owned": owned,
         "window": np.array([window.row0, window.row1, window.col0, window.col1,

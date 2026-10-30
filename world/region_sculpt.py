@@ -9,22 +9,27 @@ view is zoomed in to it (:func:`paint_step`).
 
 **Region to world.** The stroke is applied to that step's stored ground; its
 change, averaged over each world cell's cells of the step, is the record's
-``fold``, the world's edit, exactly as a continent stroke's is. The record is
+``fold``, the world's edit, exactly as a continent stroke's is. A world
+cell the step holds only part of (a small region lies in one or two) takes
+the stroke's volume over all of its area (``world_counts``). The record is
 an ``elevation_nudges`` stroke with ``mode: "fold"`` and ``made_on`` naming
 the region, its detail level and the step it was painted at.
 
 **World to region.** The world is rebuilt with the fold in its place in the
 list; the region's steps are then brought up to date
-(world/region_generation.py). Every step, from the first (refined from the
-world) to the finest, lays every fold reaching a tile on its ground before
-the erosion, less its mean over each cell of the step above (for the first
-step, each world cell): the step above already holds that mean. So each
-step's mean over every cell above it is still that cell's own (rule 1 at
-every level), and the stroke's full shape stands on the finest ground. Only
+(world/region_generation.py). The world holds the fold where it was painted,
+unworn (world/continent_sculpt.py ``world_layer``). Every step, from the
+first (refined from the world) to the finest, is built from the world or the
+step above with the stroke's mean taken out of it, and lays the stroke whole
+where it was painted, before the erosion; each cell above is then kept to
+its own height, the stroke's mean included (rule 1 at every level). A step
+coarser than the one it was painted on holds the stroke's mean where it
+lies, measured at the detail it was painted at, after its erosion. So the
+ground away from the stroke is built from what it was built from, and only
 the tiles the stroke reaches, or whose world or ground above moved by more
 than it is read to (world/region_generation.py ``task_reads``), are built
-again, and the region's peoples are then settled again where the ground
-changed (world/region_peoples.py).
+again; the region's peoples are then settled again where the ground changed
+(world/region_peoples.py).
 
 Nothing here writes a file.
 """
@@ -84,13 +89,15 @@ def stored_ground(world_dir: str, rid: str, level: str, sf: rm.StepFrame,
 
 
 def world_counts(world_dir: str, rid: str, level: str, sf: rm.StepFrame, grid) -> np.ndarray:
-    """How many of a step's stored cells each world cell holds."""
+    """How many of a step's cells each world cell's mean is taken over: its
+    stored cells where the step holds the whole world cell, else as many as
+    its area holds (``continent_sculpt.held_counts``)."""
     frame = sf.frame
     _z, known = stored_ground(world_dir, rid, level, sf, (0, frame.h, 0, frame.w))
     lat, lon = np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg)
     known = known & np.isfinite(frame.lat_deg) & np.isfinite(frame.lon_deg)
     every = cs.world_cells(grid, lat, lon)
-    return np.bincount(every[known], minlength=grid.w * grid.h)
+    return cs.held_counts(grid, frame, np.bincount(every[known], minlength=grid.w * grid.h))
 
 
 def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],

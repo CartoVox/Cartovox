@@ -796,7 +796,9 @@ This note grows as the work lands.
 
 ## Known limits
 
-- An edit inside a small region, or within a world cell of it, still builds
-  the whole region again (about 10 seconds for a 50-mile region): the world
-  spreads the edit over each of its cells of about 100 km, and a small
-  region lies in one or two of them.
+- A stroke painted inside a small region keeps the finest detail away from
+  it, but the region's coarser layers are still built again whole, so the
+  update takes about as long as before (about 16 seconds for a 50-mile
+  region). An edit made on the world map within about 100 km of a small
+  region still builds the whole region again: the world spreads it over
+  its cells of about 100 km, and a small region lies in one or two of them.

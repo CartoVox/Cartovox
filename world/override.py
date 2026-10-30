@@ -1391,6 +1391,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
              "regions...", phase="sculpt")
 
     nudges = list(overrides_data.get("elevation_nudges", [])) + region_terrain
+    sculpt_layer = None
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         before_sculpt = elev
@@ -1398,6 +1399,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         if not np.array_equal(elev, before_sculpt):
             from .sea_basins import land_mask
             land = land_mask(grid, elev)
+        # A stroke painted on a continent or region map is worn by that map,
+        # which holds its shape: the world's ice and erosion passes run on its
+        # ground without it, and its mean is put back where it was painted
+        # on the eroded ground (world/continent_sculpt.py world_layer).
+        from .continent_sculpt import world_layer
+        sculpt_layer = world_layer(
+            grid, nudges, elev, float(getattr(cfg, "sea_level_m", 0.0)),
+            protected=None if terrain_protection is None else terrain_protection.mask)
+        if sculpt_layer is not None:
+            elev = elev - sculpt_layer
 
     # Ground the author asked for as supplied: what the import gave, with
     # their own sculpting on top, is held against glacial and river wear the
@@ -1553,6 +1564,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             lake_depth_m=float(cfg.lake_min_depth_m) + 5.0,
             levels={row["key"]: row["level_m"] for row in author_ground.report["lakes"]})
         hyd.elev = np.asarray(held, dtype=np.asarray(hyd.elev).dtype)
+    if sculpt_layer is not None:
+        # The strokes painted on continent and region maps, back on the
+        # eroded ground: the drainage repair, the outlets, deltas and coasts
+        # and the final climate and water read them.
+        hyd.elev = np.asarray(hyd.elev, dtype=np.float64) + sculpt_layer
     eroded = hyd.elev
     erosion_flow_model_version = getattr(hyd, 'erosion_flow_model_version', None)
     line_valley_cut = getattr(hyd, 'line_valley_cut_m', None)
