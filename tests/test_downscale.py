@@ -574,3 +574,50 @@ def test_a_windows_lakes_are_the_worlds_with_their_own_shores_and_no_rivers_in_t
     # A river stops at the shore.
     result = {"is_river": np.ones(bowl.shape, dtype=bool), "lake": lake}
     assert not ds.drawn_rivers(result)[lake].any()
+
+
+def _basin_window():
+    """A plain round a wide shallow basin, re-simulated at 8x: the fill
+    floods the basin's floor into one level hollow."""
+    elevation = np.full((60, 120), -2000.0)
+    elevation[20:45, 20:100] = 160.0
+    elevation[26:38, 40:70] = 60.0
+    return ds.downscale_window(fields_for(elevation), bounds=(30.0, -30.0, -40.0, 40.0),
+                               scale=8, seed=23)
+
+
+def _longest_hollow_run(result):
+    rivers = np.asarray(result["is_river"], dtype=bool) & ~np.asarray(result["lake"], dtype=bool)
+    hollow = (np.asarray(result["filled_elevation"]) - np.asarray(result["elevation"])) > 0.0
+    receiver = np.asarray(result["receiver"]).ravel()
+    longest = 0
+    for start in np.flatnonzero((rivers & hollow).ravel()):
+        cell, run, last = int(start), 0, None
+        while receiver[cell] >= 0 and hollow.ravel()[cell]:
+            step = int(receiver[cell]) - cell
+            run = run + 1 if step == last else 1
+            longest = max(longest, run)
+            last, cell = step, int(receiver[cell])
+    return longest, int((rivers & hollow).sum())
+
+
+def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(monkeypatch):
+    from world import channel_wander
+    wandering = _basin_window()
+    longest, cells = _longest_hollow_run(wandering)
+    assert cells > 100
+    # The ruled lines across the filled floor ran for dozens of cells.
+    monkeypatch.setattr(channel_wander, "flat_courses",
+                        lambda down, *args, **kwargs: np.asarray(down).copy())
+    ruled = _basin_window()
+    ruled_longest, _cells = _longest_hollow_run(ruled)
+    assert ruled_longest >= 40
+    assert longest <= 0.4 * ruled_longest
+    # Only the routing moved: the ground, and every drop of water off the
+    # hollows, are the same.
+    for name in ("elevation", "filled_elevation", "land", "lake", "precip_mm"):
+        assert np.array_equal(wandering[name], ruled[name])
+    hollow = (wandering["filled_elevation"] - wandering["elevation"]) > 0.0
+    off = wandering["land"] & ~hollow
+    assert np.allclose(wandering["flow_accumulation_km2"][off],
+                       ruled["flow_accumulation_km2"][off], rtol=1e-9)

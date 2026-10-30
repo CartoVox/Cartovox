@@ -88,7 +88,10 @@ import numpy as np
 #: 13 (30 October 2026): the swing reads a channel's heading as the grid's
 #: own neighbours lie, not on the ground, so courses at high latitudes stop
 #: running along the rows.
-SCHEMA_VERSION = 13
+#: 14 (30 October 2026): the courses across a filled hollow run down its own
+#: floor, wandering and gathering (channel_wander.flat_courses), not in ruled
+#: parallel lines from every cell to its way out.
+SCHEMA_VERSION = 14
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -387,14 +390,17 @@ def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
 
 
 def accumulate_flow(filled: np.ndarray, land: np.ndarray,
-                    weight: np.ndarray, turn=None) -> Dict[str, np.ndarray]:
+                    weight: np.ndarray, turn=None, ground=None) -> Dict[str, np.ndarray]:
     """Route water downhill and accumulate catchment through every cell.
 
     Cells are processed in order of descending filled elevation, so each one
     is only visited after everything that drains into it — a single pass,
     with no iteration to convergence. ``turn``, given the receivers (flat
     indices), may send cells to other neighbours lower on ``filled``
-    (``_wandering``); every edge still descends, so the order holds.
+    (``_wandering``); every edge still descends, so the order holds. Given
+    the ``ground`` under the fill, the turn also draws the courses across
+    filled flats down it, along edges that need not descend on ``filled``,
+    and the order is taken from the receivers instead.
     """
     filled = np.asarray(filled, dtype=float)
     land = np.asarray(land, dtype=bool)
@@ -417,10 +423,15 @@ def accumulate_flow(filled: np.ndarray, land: np.ndarray,
     # A cell with nowhere lower to go keeps its water.
     receiver = np.where(best < filled, receiver, -1)
     if turn is not None:
-        receiver = np.asarray(turn(filled, receiver.reshape(-1)),
-                              dtype=np.int64).reshape(filled.shape)
+        turned = (turn(filled, receiver.reshape(-1)) if ground is None
+                  else turn(filled, receiver.reshape(-1), ground))
+        receiver = np.asarray(turned, dtype=np.int64).reshape(filled.shape)
 
-    order = np.argsort(filled.reshape(-1))[::-1]
+    if turn is not None and ground is not None:
+        from .channel_wander import upstream_first
+        order = upstream_first(receiver)
+    else:
+        order = np.argsort(filled.reshape(-1))[::-1]
     flat_accumulation = accumulation.reshape(-1)
     flat_receiver = receiver.reshape(-1)
     for index in order:
@@ -554,8 +565,11 @@ class _WindowGrid:
     reflecting rather than wrapping."""
 
     def __init__(self, lat_deg: np.ndarray, lon_deg: np.ndarray, radius_km: float,
-                 dlat_km: float, dlon_km: np.ndarray):
+                 dlat_km: float, dlon_km: np.ndarray, origin=(0, 0)):
         self.h, self.w = lat_deg.size, lon_deg.size
+        # The first cell's row and column on the world's grid at this
+        # refinement, so a cell draws the same dither in every window.
+        self.row0, self.col0 = (int(value) for value in origin)
         self.radius_km = float(radius_km)
         self.dlat_km = float(dlat_km)
         self.dlon_km = np.maximum(np.asarray(dlon_km, dtype=float), 1e-6)[:, None]
@@ -581,8 +595,17 @@ def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
     channels swing across even ground and flats, and a channel on the shore
     enters the sea there (world/settled_water._shore_mouths). Without it the
     fine routing ran in ruled parallel lines down every even slope and
-    across every filled flat."""
-    from .channel_wander import swing_channels
+    across every filled flat.
+
+    Given the ``ground`` under the fill, the turn also draws the courses
+    across each filled hollow down its own floor
+    (channel_wander.flat_courses): the swing alone turned every cell of a
+    flat the same way, and the courses ran ruled and side by side between
+    the lakes. Only the final routing asks for it: erosion cuts next to
+    nothing on a flat (the same window's hollows to a cell, either way),
+    and every cell's water leaves its hollow where it did."""
+    from .channel_wander import (cell_dither, flat_courses, flat_grain, swing_channels,
+                                 wander_field)
     from .settled_water import _shore_mouths
 
     height, width = grid.h, grid.w
@@ -599,9 +622,16 @@ def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
     flat_land = np.asarray(land, dtype=bool).ravel()
     fixed = np.zeros(flat_land.size, dtype=bool)
 
-    def turn(filled, receiver):
+    def turn(filled, receiver, ground=None):
         down = swing_channels(grid, filled, flat_land, adjacent, int(seed), receiver, fixed)
-        return _shore_mouths(down, flat_land, filled, adjacent, distance, fixed)
+        down = _shore_mouths(down, flat_land, filled, adjacent, distance, fixed)
+        if ground is None:
+            return down
+        grain = flat_grain(grid.xyz.reshape(-1, 3) * grid.radius_km, grid.dlat_km, int(seed))
+        dither = cell_dither(rows + grid.row0, columns + grid.col0, int(seed)).ravel()
+        depth = np.asarray(filled, dtype=float).ravel() - np.asarray(ground, dtype=float).ravel()
+        return flat_courses(down, flat_land & (depth > 0.0), depth, grain, dither,
+                            adjacent, distance, swing=wander_field(grid, int(seed), 0))
 
     return turn
 
@@ -832,7 +862,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     fine_lon = -180.0 + (col0 + (np.arange(fine_elevation.shape[1]) + 0.5) / scale) * lon_step
     window_grid = _WindowGrid(
         fine_lat, fine_lon, planet_radius_km, km_per_cell,
-        km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9))))
+        km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9))),
+        origin=(row0 * scale, (col0 % width) * scale))
     # Water crossing a filled flat took the shortest way out, and the fill's
     # even rise made that a ruled line, several side by side. The rise is
     # varied by a smooth grain a few cells across, so a course across a flat
@@ -916,7 +947,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # culverts, unseen.
     flow = accumulate_flow(filled, fine_land,
                            np.where(fine_land & ~fine_built, cell_area * runoff, 0.0),
-                           turn=_wandering(window_grid, fine_land, seed))
+                           turn=_wandering(window_grid, fine_land, seed), ground=fine_elevation)
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
                          * RIVER_MIN_CATCHMENT_CELLS)

@@ -273,3 +273,192 @@ def wandering_path(start, cost_to_go, adjacent, steps, field, step_cost=None,
                                                      -way[2]))
         path.append(cell)
     return path
+
+
+#: A filled flat's grain (``flat_grain``): the shortest wave of each of its
+#: octaves, in cells of the grid it is drawn on (each spans 3.6 times that),
+#: and the weight of each.
+FLAT_GRAIN_OCTAVES = ((4.0, 0.5), (16.0, 1.0))
+#: How far the grain turns the cost of crossing a cell of a filled flat
+#: (``flat_courses``): a factor of exp(+/-FLAT_GRAIN_COST).
+FLAT_GRAIN_COST = 1.2
+#: How much cheaper the deepest ground under a flat's fill is to cross than
+#: its shallowest: a factor of exp(FLAT_DEPTH_COST).
+FLAT_DEPTH_COST = 2.0
+#: How strongly a flat cell prefers its steepest way on over the others
+#: nearer the way out: the chance of each goes as its fall a metre to this
+#: power (``flat_courses``).
+FLAT_CHOICE_POWER = 2.0
+#: How strongly a flat cell is drawn to the heading its fall points along,
+#: turned by the wander field as a channel on even ground is
+#: (``SWING_SECTORS``): a neighbour on that heading is exp(2
+#: FLAT_SWING_PULL) times likelier than one behind it (``flat_courses``).
+FLAT_SWING_PULL = 1.5
+
+
+def flat_grain(points: np.ndarray, cell_km: float, seed: int) -> np.ndarray:
+    """A grain in (-1, 1) at ``points`` ((n, 3), km from the centre) on a
+    grid of ``cell_km`` cells: :func:`wander_at`'s waves drawn shorter, in
+    the octaves ``FLAT_GRAIN_OCTAVES`` sets. Read off the sphere, so two
+    fine maps of one world (an HD window, a continent's tiles) agree where
+    they meet."""
+    points = np.asarray(points, dtype=float).reshape(-1, 3)
+    total = np.zeros(points.shape[0])
+    weights = 0.0
+    for octave, (cells, weight) in enumerate(FLAT_GRAIN_OCTAVES):
+        shrink = WAVELENGTH_KM[0] / (cells * float(cell_km))
+        field = wander_at(points * shrink, float(cell_km) * shrink, seed, 2 + octave)
+        if field is not None:
+            total += weight * field
+            weights += weight
+    return total / weights if weights else total
+
+
+def cell_dither(rows, cols, seed: int) -> np.ndarray:
+    """An even spread in [0, 1) per cell, from its row and column on the
+    finest grid a map has and the world's seed: two maps of the same cells
+    draw the same numbers."""
+    rows = np.asarray(rows, dtype=np.int64).astype(np.uint64)
+    cols = np.asarray(cols, dtype=np.int64).astype(np.uint64)
+    with np.errstate(over="ignore"):
+        x = (rows * np.uint64(0x9E3779B97F4A7C15) ^ cols * np.uint64(0xC2B2AE3D27D4EB4F)
+             ^ np.uint64(int(seed) & 0xFFFFFFFFFFFFFFFF) * np.uint64(0x165667B19E3779F9))
+        x ^= x >> np.uint64(31)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(29)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(32)
+    return (x >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+
+
+def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
+                 swing=None) -> np.ndarray:
+    """``down`` (one receiver per cell, -1 for none) with the courses across
+    filled flats drawn down their own ground.
+
+    A filled hollow (``hollow``: cells the fill raised, ``depth`` metres
+    above the ground) is level, or rises by a fixed step a cell toward its
+    way out, and steepest descent or the flood's own order crosses it in
+    ruled lines: dozens side by side, diagonal or square to the grid, from
+    every cell straight for the outlet. Water standing on such ground finds
+    its way through the hollow's lowest ground instead, where the courses
+    gather. Here each hollow cell is given what is left to cross from it to
+    where its water leaves the hollow now, by the least-cost path, a cell
+    costing its step length times exp(``FLAT_GRAIN_COST`` grain -
+    ``FLAT_DEPTH_COST`` depth share), the depth as a share of the deepest
+    the hollow holds: the courses follow the floor and gather, and the
+    grain (:func:`flat_grain`) swings them where the floor is even.
+
+    A least-cost path on the grid is itself a ruled line: of the two
+    directions bracketing its heading it takes all of one and then all of
+    the other. So each cell drains to one of its neighbours with less left
+    to cross, chosen by ``dither`` (:func:`cell_dither`) with a chance that
+    goes as its fall a metre to ``FLAT_CHOICE_POWER``: the two directions
+    interleave as the heading asks, the random eight-direction routing of
+    Fairfield and Leymarie (1991, Water Resources Research 27, 709-717).
+    Given the ``swing`` field (:func:`wander_field`), the heading the falls
+    point along is turned by it, as a channel on even ground is
+    (:func:`swing_channels`), and the neighbours nearer that heading are
+    likelier (``FLAT_SWING_PULL``): the courses bend at valley scale.
+
+    Every cell's water leaves its hollow where it did (the first cell off
+    the hollow down ``down``), so catchments and outlets are kept; edges
+    within a hollow need not descend on the routing surface, and a caller
+    accumulating flow must take the order from the receivers. ``adjacent``
+    is the (8, n) neighbour table (a cell itself where there is none) in
+    compass order, clockwise from north, ``distance`` the step lengths.
+    """
+    import heapq
+
+    down = np.asarray(down, dtype=np.int64).ravel().copy()
+    hollow = np.asarray(hollow, dtype=bool).ravel()
+    if not hollow.any():
+        return down
+    n = down.size
+    cells = np.arange(n)
+    # Where each hollow cell's water leaves it: the first cell off the
+    # hollow down its receivers, or a hollow cell with none.
+    jump = np.where(hollow & (down >= 0), down, cells)
+    for _ in range(64):
+        following = jump[jump]
+        if np.array_equal(following, jump):
+            break
+        jump = following
+    exit_of = jump
+    members = np.flatnonzero(hollow)
+    depth = np.asarray(depth, dtype=float).ravel()
+    deepest = np.zeros(n)
+    np.maximum.at(deepest, exit_of[members], depth[members])
+    share = np.clip(depth / np.maximum(deepest[exit_of], 1e-9), 0.0, 1.0)
+    weight = np.exp(FLAT_GRAIN_COST * np.asarray(grain, dtype=float).ravel()
+                    - FLAT_DEPTH_COST * share)
+    # A step is open between two cells of one hollow that leave it at the
+    # same place, and costs the mean of their weights over its length.
+    near = adjacent[:8, members]
+    open_step = (hollow[near] & (exit_of[near] == exit_of[members][None, :])
+                 & (near != members[None, :]))
+    cost = 0.5 * (weight[members][None, :] + weight[near]) * distance[:8, members]
+    local = np.full(n, -1, dtype=np.int64)
+    local[members] = np.arange(members.size)
+    near_local = np.where(open_step, local[near], -1)
+    neighbours = near_local.T.tolist()
+    cost_rows = cost.T.tolist()
+    # The cells whose water leaves the hollow from them start the search,
+    # and keep their way out.
+    start = (down[members] < 0) | ~hollow[np.maximum(down[members], 0)]
+    left = [math.inf] * members.size
+    heap = []
+    for index in np.flatnonzero(start).tolist():
+        left[index] = 0.0
+        heap.append((0.0, index))
+    heapq.heapify(heap)
+    pop, push = heapq.heappop, heapq.heappush
+    while heap:
+        reached, index = pop(heap)
+        if reached > left[index]:
+            continue
+        for other, step in zip(neighbours[index], cost_rows[index]):
+            if other < 0:
+                continue
+            value = reached + step
+            if value < left[other]:
+                left[other] = value
+                push(heap, (value, other))
+    left = np.asarray(left)
+    # A cell the search did not reach (none should be: each reaches its way
+    # out down its old course) keeps its receiver.
+    reached_all = np.isfinite(left)
+    # One of the neighbours with less left to cross, by the dither.
+    ahead = np.where(near_local >= 0, left[np.maximum(near_local, 0)], math.inf)
+    lower = reached_all[None, :] & (ahead < left[None, :])
+    fall = np.where(lower, (np.where(reached_all, left, 0.0)[None, :]
+                            - np.where(lower, ahead, 0.0)) / distance[:8, members], 0.0)
+    chance = fall ** FLAT_CHOICE_POWER
+    if swing is not None:
+        # The heading the falls point along, turned by the field.
+        bearing = np.arange(8)[:, None] * (np.pi / 4.0)
+        turn = SWING_SECTORS * (np.pi / 4.0) * np.asarray(swing, dtype=float).ravel()[members]
+        heading = (np.arctan2((fall * np.sin(bearing)).sum(axis=0),
+                              (fall * np.cos(bearing)).sum(axis=0)) + turn)
+        chance = chance * np.exp(FLAT_SWING_PULL * np.cos(bearing - heading[None, :]))
+    total = chance.sum(axis=0)
+    movable = ~start & reached_all & (total > 0.0)
+    pick = np.asarray(dither, dtype=float).ravel()[members] * total
+    column = np.minimum((np.cumsum(chance, axis=0) <= pick[None, :]).sum(axis=0), 7)
+    target = near_local[column, np.arange(members.size)]
+    movable &= target >= 0
+    down[members[movable]] = members[target[movable]]
+    return down
+
+
+def upstream_first(down) -> np.ndarray:
+    """The cells of a receiver forest (``down``, -1 for a root) with every
+    cell before its receiver: farthest from its root first."""
+    down = np.asarray(down, dtype=np.int64).ravel()
+    steps = (down >= 0).astype(np.int64)
+    ahead = down.copy()
+    while (ahead >= 0).any():
+        going = ahead >= 0
+        steps = steps + np.where(going, steps[np.maximum(ahead, 0)], 0)
+        ahead = np.where(going, ahead[np.maximum(ahead, 0)], -1)
+    return np.argsort(-steps, kind="stable")

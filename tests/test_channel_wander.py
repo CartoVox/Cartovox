@@ -239,3 +239,185 @@ def test_near_the_poles_channels_do_not_run_along_the_rows():
     # The split flow sends 1% of these cells along a row; the swing turned
     # 11% that way when it read the heading on the ground, 3% now.
     assert along_rows < 0.06
+
+
+# -- courses across filled flats on a fine grid (flat_courses) --------------
+
+_COMPASS = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))
+
+
+def _plane_tables(height, width, cell_km=3.0):
+    """A bounded grid's compass neighbour table and step lengths."""
+    index = np.arange(height * width).reshape(height, width)
+    rows, cols = np.indices((height, width))
+    adjacent = np.empty((8, height * width), dtype=np.int64)
+    distance = np.empty((8, height * width))
+    for k, (dy, dx) in enumerate(_COMPASS):
+        r, c = rows + dy, cols + dx
+        inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+        adjacent[k] = np.where(inside, index[np.clip(r, 0, height - 1), np.clip(c, 0, width - 1)],
+                               index).ravel()
+        distance[k] = math.hypot(dy, dx) * cell_km
+    return adjacent, distance
+
+
+def _flooded(height, width, exits):
+    """A filled hollow's routing as a flood leaves it: every cell sent to the
+    neighbour one step nearer the nearest exit, first found (ruled rays)."""
+    from collections import deque
+    down = np.full(height * width, -1, dtype=np.int64)
+    seen = np.zeros(height * width, dtype=bool)
+    queue = deque()
+    for cell in exits:
+        seen[cell] = True
+        queue.append(cell)
+    while queue:
+        cell = queue.popleft()
+        r, c = divmod(cell, width)
+        for dy, dx in _COMPASS:
+            rr, cc = r + dy, c + dx
+            if 0 <= rr < height and 0 <= cc < width and not seen[rr * width + cc]:
+                seen[rr * width + cc] = True
+                down[rr * width + cc] = cell
+                queue.append(rr * width + cc)
+    return down
+
+
+def _exit_of(down, cell, hollow):
+    seen = 0
+    while hollow[cell] and down[cell] >= 0:
+        cell = int(down[cell])
+        seen += 1
+        assert seen <= down.size, "a cycle"
+    return cell
+
+
+def _longest_run(down, width, cells):
+    longest = 0
+    for start in cells:
+        cell, run, last = int(start), 0, None
+        while down[cell] >= 0:
+            step = int(down[cell]) - cell
+            run = run + 1 if step == last else 1
+            longest = max(longest, run)
+            last, cell = step, int(down[cell])
+    return longest
+
+
+def _hollow_case(height=60, width=60, exits=None):
+    from world.channel_wander import cell_dither
+    exits = exits or [0 * width + width // 2]
+    hollow = np.ones(height * width, dtype=bool)
+    hollow[exits] = False
+    yy, xx = np.mgrid[:height, :width]
+    # A bowl's floor, deepest along a curving trough, under a level fill.
+    depth = (20.0 + 15.0 * np.exp(-((xx - width / 2 - 8 * np.sin(yy / 9.0)) / 6.0) ** 2)).ravel()
+    grain = np.sin(xx / 3.1 + yy / 4.3).ravel() * 0.8
+    dither = cell_dither(yy, xx, 23).ravel()
+    adjacent, distance = _plane_tables(height, width)
+    return exits, hollow, depth, grain, dither, adjacent, distance
+
+
+def test_courses_across_a_filled_hollow_leave_where_they_did_and_stop_running_ruled():
+    from world.channel_wander import flat_courses
+    height = width = 60
+    exits, hollow, depth, grain, dither, adjacent, distance = _hollow_case(height, width)
+    flooded = _flooded(height, width, exits)
+    swing = np.full(height * width, 0.3)
+    down = flat_courses(flooded, hollow, depth, grain, dither, adjacent, distance, swing=swing)
+    cells = np.flatnonzero(hollow)
+    # Every cell's water still reaches the hollow's way out, without a cycle,
+    # and the way out keeps its own receiver.
+    assert all(_exit_of(down, int(cell), hollow) == exits[0] for cell in cells)
+    assert down[exits[0]] == flooded[exits[0]]
+    # Every step is to a neighbour.
+    moved = cells[down[cells] >= 0]
+    dr = np.abs(down[moved] // width - moved // width)
+    dc = np.abs(down[moved] % width - moved % width)
+    assert dr.max() <= 1 and dc.max() <= 1
+    # The flood's rays ran straight for dozens of cells; the courses down
+    # the floor turn within a few.
+    far = cells[(cells // width) > height - 4]
+    assert _longest_run(flooded, width, far) >= 30
+    assert _longest_run(down, width, far) <= 12
+
+
+def _filled_cone(height, width, exit_cell):
+    """A hollow filled by a fixed rise a step toward its way out, as the
+    HD window's fill leaves it, routed to each cell's lowest neighbour: the
+    diagonals run side by side until they meet the exit's row or column."""
+    yy, xx = np.mgrid[:height, :width]
+    er, ec = divmod(exit_cell, width)
+    filled = (np.abs(yy - er) + np.abs(xx - ec)).astype(float).ravel()
+    adjacent, _distance = _plane_tables(height, width)
+    lowest = np.argmin(filled[adjacent], axis=0)
+    down = adjacent[lowest, np.arange(filled.size)]
+    return np.where(filled[down] < filled, down, -1)
+
+
+def test_courses_across_a_hollow_gather_into_its_trough():
+    from world.channel_wander import flat_courses, upstream_first
+    height = width = 60
+    exits, hollow, depth, grain, dither, adjacent, distance = _hollow_case(height, width)
+    cone = _filled_cone(height, width, exits[0])
+    down = flat_courses(cone, hollow, depth, grain, dither, adjacent, distance)
+
+    def crossing(receiver):
+        flow = np.ones(receiver.size)
+        for cell in upstream_first(receiver):
+            if receiver[cell] >= 0:
+                flow[receiver[cell]] += flow[cell]
+        flow = flow.reshape(height, width)
+        return [int((flow[row] >= 10).sum()) for row in (20, 30, 40, 50)]
+
+    # The same water crosses the hollow in fewer, larger channels than the
+    # diagonals side by side (42 to a row).
+    for gathered, ruled in zip(crossing(down), crossing(cone)):
+        assert gathered < 0.6 * ruled
+
+
+def test_two_ways_out_of_one_hollow_keep_their_own_catchments():
+    from world.channel_wander import flat_courses
+    height = width = 40
+    exits = [0 * width + 5, (height - 1) * width + 34]
+    _exits, hollow, depth, grain, dither, adjacent, distance = _hollow_case(height, width, exits)
+    flooded = _flooded(height, width, exits)
+    down = flat_courses(flooded, hollow, depth, grain, dither, adjacent, distance)
+    for cell in np.flatnonzero(hollow):
+        assert _exit_of(down, int(cell), hollow) == _exit_of(flooded, int(cell), hollow)
+
+
+def test_ground_off_the_hollows_keeps_its_receivers():
+    from world.channel_wander import flat_courses
+    height = width = 30
+    exits, hollow, depth, grain, dither, adjacent, distance = _hollow_case(height, width)
+    hollow = hollow.reshape(height, width)
+    hollow[:, :10] = False
+    hollow = hollow.ravel()
+    flooded = _flooded(height, width, exits)
+    down = flat_courses(flooded, hollow, depth, grain, dither, adjacent, distance)
+    assert np.array_equal(down[~hollow], flooded[~hollow])
+
+
+def test_upstream_first_puts_every_cell_before_its_receiver():
+    from world.channel_wander import upstream_first
+    rng = np.random.default_rng(4)
+    down = np.full(500, -1, dtype=np.int64)
+    for cell in range(1, 500):
+        down[cell] = int(rng.integers(0, cell))
+    position = np.empty(500, dtype=np.int64)
+    position[upstream_first(down)] = np.arange(500)
+    has = down >= 0
+    assert np.all(position[has] < position[down[has]])
+
+
+def test_the_dither_is_even_and_the_same_for_the_same_cells():
+    from world.channel_wander import cell_dither
+    rows, cols = np.mgrid[:200, :200]
+    first = cell_dither(rows, cols, 23)
+    assert np.array_equal(first, cell_dither(rows, cols, 23))
+    assert not np.array_equal(first, cell_dither(rows, cols, 24))
+    assert np.array_equal(first[50:, 50:], cell_dither(rows[50:, 50:], cols[50:, 50:], 23))
+    assert 0.0 <= first.min() and first.max() < 1.0
+    counts = np.histogram(first, bins=10, range=(0.0, 1.0))[0]
+    assert counts.min() > 0.9 * counts.mean()
