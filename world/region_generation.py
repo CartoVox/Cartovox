@@ -345,7 +345,7 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
             "mode": mode, "kind": sf.kind, "tile": dict(tile), "frame": _frame_task(sf),
             "factor": f, "reach_km": sf.reach_km,
             "parent": {"offset": offset, "names": names, "tiles": under, "kind": above.kind,
-                       "water_names": rs.parent_water_names(above.kind)},
+                       "water_names": rs.parent_water_names(above.kind, sf.kind)},
             "crop": _crop_for_bounds(sf.frame, b, inputs["grid"], world),
             "config": inputs["config"], "seed": int(seed), "scales": dict(scales or {}),
             "season_weights": inputs["season_weights"],

@@ -95,11 +95,25 @@ def parent_names(kind_above: str, kind: str) -> tuple:
     return tuple(dict.fromkeys(names))
 
 
-def parent_water_names(kind_above: str) -> tuple:
-    """The step above's water a step reads: all a simulated step routed, or
-    what a procedural step carried."""
+#: Of a simulated step's water, what a procedural step under it reads: its
+#: rivers, lakes and closed basins and their flows. Its groundwater, basin
+#: numbers, floodplains, deltas, wetlands and regimes are the simulated
+#: step's own and are not carried down.
+PROCEDURAL_WATER_READS = frozenset({
+    "elevation", "flow_direction", "drainage_km2", "discharge_mean_m3s",
+    "discharge_midwinter_m3s", "discharge_spring_m3s", "discharge_midsummer_m3s",
+    "discharge_autumn_m3s", "discharge_peak_m3s", "discharge_min_m3s", "is_river",
+    "endorheic", "lake", "lake_id", "lake_depth_m"})
+
+
+def parent_water_names(kind_above: str, kind: str = "simulated") -> tuple:
+    """The step above's water a step reads: all a simulated step routed (a
+    procedural step, :data:`PROCEDURAL_WATER_READS` of it), or what a
+    procedural step carried."""
     if kind_above == "simulated":
         from .continent_hydrology import TILE_FIELDS
+        if kind == "procedural":
+            return tuple(name for name in TILE_FIELDS if name in PROCEDURAL_WATER_READS)
         return tuple(TILE_FIELDS)
     return tuple(CARRIED_FIELDS)
 
