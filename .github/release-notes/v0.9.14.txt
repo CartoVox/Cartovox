@@ -248,6 +248,23 @@ This note grows as the work lands.
   Seismic hazard and Tsunami exposure, and the Satellite look now works on
   continents. Clicking a place reads its biome, soil and farming there, and
   a feature's card gives the continent's own biome mix.
+- A continent map can now be exported whole as a very large map: Export ›
+  Large map… in the continent viewer makes a 4K, 8K or 16K picture, or any
+  size up to 16,384 pixels on its long side, in any view the continent can
+  draw. It comes as a PNG, or as a PDF or SVG whose coasts, rivers, borders,
+  names and map symbols stay sharp vectors over the picture.
+- Before a large map starts, the panel shows its size in pixels and how long
+  it will take and how much disk it needs; a map that will not fit in this
+  computer's disk space or memory is refused before it begins. It runs in
+  the build dock with progress and Stop, and the finished file downloads
+  with the right extension.
+- Large maps are lettered for their size: names are placed so they never
+  overlap at the final size, the map symbols are chosen for that size, and
+  you can make the lettering 1.5, 2 or 3 times its on-screen size for print.
+  Each map carries a title cartouche with scale bars in kilometres and miles
+  and a north arrow. A latitude and longitude grid is optional.
+- A 16K large map of a Standard continent takes about a minute and a half on
+  a recent Mac, drawn a strip at a time so memory stays low.
 
 ## The living world
 
