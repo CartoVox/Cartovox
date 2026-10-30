@@ -144,7 +144,7 @@ def test_final_climate_and_water_use_finished_ground_without_a_second_erosion(tm
         assert body['annual_recharge_km3'] == round(float(expected), 3)
     # The final rainfall solve does no further erosion, but keeps the actual
     # historical erosion basis rather than dropping it with the old object.
-    assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (1 if changed else None)
+    assert getattr(terrain.hyd, 'erosion_flow_model_version', None) == (2 if changed else None)
     assert ('erosion_flow_model_version' in terrain.hyd.export_fields()) == changed
     # An independent solve on the final terrain (less the second outlet
     # pass's channels, :func:`climate_ground`) gives the published

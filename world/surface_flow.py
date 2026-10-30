@@ -72,7 +72,7 @@ class SplitDrainage:
 
 
 def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
-                   redirect=None, bifurcations=None):
+                   redirect=None, bifurcations=None, turn=None):
     """Build immutable actual-ground routing; native may reuse this grid's forest.
 
     ``redirect`` is ``(cells, receivers)``: cells on a line the author says
@@ -85,6 +85,10 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     world/delta_building.py): those cells send their water down the stated
     branches in the stated shares, which sum to one. They are checked below
     like every other edge.
+
+    ``turn`` turns each cell's heading by that many eighths of a circle
+    before the two neighbours bracketing it are taken (the erosion passes,
+    world/erosion_flow.py). Only descending brackets survive, as without it.
     """
     heads = surface_heads(grid, elevation, land, ocean_level_m)
     native = native if native is not None else native_drainage(
@@ -97,6 +101,8 @@ def split_drainage(grid, elevation, land, *, ocean_level_m=0., native=None,
     de, dn = grid.gradient(heads)
     angle = np.mod(np.arctan2(-de, -dn), 2*np.pi)
     sector = angle.ravel()/(np.pi/4)
+    if turn is not None:
+        sector = sector + np.asarray(turn, dtype=float).ravel()
     first = np.floor(sector).astype(int) % 8
     second = (first+1) % 8
     cells = np.arange(count)

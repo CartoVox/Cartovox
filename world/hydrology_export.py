@@ -235,11 +235,11 @@ def build_hydrology_graph(hydrology: Any) -> dict:
         "reach_discharge_basis": REACH_DISCHARGE_BASIS,
         **({'erosion': {
             'catchment_model_version': int(hydrology.erosion_flow_model_version),
-            'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals; ocean surface at terrain datum zero',
+            'catchment_basis': 'Actual-ground split flow with native flat routes and true pit terminals, its headings turned by the channel wander fields; ocean surface at terrain datum zero',
             'scope': 'Geometric contributing area for heuristic incision/deposition; not lake spill discharge, a sediment budget or time integration',
-            'incision': 'E = K A^0.45 S per pass (A in km2, S in m/m), solved implicitly down the steepest descent toward the sea datum or a pit, so no cell is cut below the cell it drains to',
+            'incision': 'E = K A^0.45 S per pass (A in km2, S in m/m), solved implicitly down the branch carrying the larger stream (the steepest descent where the wander fields are absent) toward the sea datum or a pit, so no cell is cut below the cell it drains to',
             'incision_coefficient': STREAM_POWER_K,
-        }} if getattr(hydrology, 'erosion_flow_model_version', None) == 1 else {}),
+        }} if getattr(hydrology, 'erosion_flow_model_version', None) is not None else {}),
         **({"lake_routing": dict(hydrology.lake_routing)}
            if getattr(hydrology, "lake_routing", None) else {}),
         **({"built_ground": _built_ground_record(hydrology.built_ground_drains)}

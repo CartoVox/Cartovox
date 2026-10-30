@@ -83,7 +83,9 @@ import numpy as np
 #: at the drawn coast.
 #: 11 (29 October 2026): the world's lakes are drawn (``lake``, standing
 #: water the window's fill holds within them) and rivers stop at their shores.
-SCHEMA_VERSION = 11
+#: 12 (29 October 2026): the world's channel swing turns further on shorter
+#: waves (world/channel_wander.py), so a window's courses do too.
+SCHEMA_VERSION = 12
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.

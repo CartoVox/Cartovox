@@ -31,7 +31,7 @@ FIELD_CONTRACTS = {
     'groundwater_flux_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'groundwater_recharge_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
     'groundwater_baseflow_mm_yr': {'units': 'mm/year', 'minimum': 0.0},
-    'erosion_flow_model_version': {'units': 'version', 'minimum': 1, 'maximum': 1},
+    'erosion_flow_model_version': {'units': 'version', 'minimum': 1, 'maximum': 2},
     'terrain_slope_schema': {'units': 'version', 'minimum': 1, 'maximum': 1},
     'terrain_slope_m_m': {'units': 'm/m', 'minimum': 0.0},
     'hydrology_conditioning_schema': {'units': 'version', 'minimum': 1, 'maximum': 2},

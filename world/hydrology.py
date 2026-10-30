@@ -358,11 +358,13 @@ def strahler_orders(reaches, lake_links=None):
                     for lake, value in lake_order.items() if value}
 
 
-def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K):
+def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K, receiver=None):
     """The ground after one pass of ``E = K A^m S``, solved implicitly.
 
     Each land cell with a descent is cut toward its steepest neighbour (the
-    one ``max_slope`` measures), solved from the sea and the pits upstream:
+    one ``max_slope`` measures), or toward ``receiver`` where that neighbour
+    is given and lower (the channel the erosion routing's larger stream takes,
+    world/erosion_flow.erosion_routing), solved from the sea and the pits upstream:
     ``z' = (z + F z'_receiver) / (1 + F)`` with ``F = K A^m / L`` (Braun &
     Willett 2013). However large ``K`` is, no cell is cut below the cell it
     drains to, so the law opens no hollow and a canyon cannot run away; the
@@ -376,9 +378,12 @@ def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K):
     count = flat.size
     cells = np.arange(count)
     index = grid.neighbors8(cells.reshape(z.shape)).reshape(8, -1)
-    receiver = cells.copy()
+    down = cells.copy()
     length = np.ones(count)
     steepest = np.zeros(count)
+    given = None if receiver is None else np.asarray(receiver, dtype=np.int64).ravel()
+    chosen = np.zeros(count, dtype=bool)
+    given_length = np.ones(count)
     for k in range(8):
         dx = (0, 1, 1, 1, 0, -1, -1, -1)[k]
         dy = (-1, -1, 0, 1, 1, 1, 0, -1)[k]
@@ -388,8 +393,15 @@ def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K):
         slope = (flat - flat[index[k]]) / step
         better = slope > steepest
         steepest = np.where(better, slope, steepest)
-        receiver = np.where(better, index[k], receiver)
+        down = np.where(better, index[k], down)
         length = np.where(better, step, length)
+        if given is not None:
+            # The given channel where it descends, at its own step.
+            taken = (given == index[k]) & (slope > 0.0)
+            chosen |= taken
+            given_length = np.where(taken, step, given_length)
+    receiver = down if given is None else np.where(chosen, given, down)
+    length = length if given is None else np.where(chosen, given_length, length)
     active = (land_flat & (receiver != cells)
               & (np.asarray(max_slope, dtype=float).ravel() > 0.0) & (K > 0.0))
     receiver = np.where(active, receiver, cells)
@@ -418,11 +430,12 @@ def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K):
 
 
 def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
-                      strength=1.0, area_scale=1.0):
+                      strength=1.0, area_scale=1.0, receiver=None):
     """One erosion pass, and what each of its three terms moved.
 
     E = K * A^m * S for the channel (solved implicitly down the steepest
-    descent, :func:`stream_power_surface`), Laplacian smoothing for the slope, and
+    descent, or down ``receiver`` where it is given,
+    :func:`stream_power_surface`), Laplacian smoothing for the slope, and
     a flat build-up where a big river has lost its gradient. Returned as parts
     rather than only as a new surface, because the Erosion Lab's whole job is
     to show which of the three did what — and because the parts are what make
@@ -434,7 +447,7 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
 
     K = (STREAM_POWER_K * strength * cfg.erosion_strength
          * getattr(cfg, "fluvial_erosion_scale", 1.0))
-    incision = z - stream_power_surface(grid, z, land, A, S, K)
+    incision = z - stream_power_surface(grid, z, land, A, S, K, receiver)
 
     # Hillslope diffusion moves material off steep faces into the valleys.
     diff = (grid.smooth(z, passes=1, weight=1.0) - z)
@@ -1950,12 +1963,14 @@ class Hydrology:
         preview exactly what a run would do rather than an approximation of
         it. A lab that models the model is worse than no lab.
         """
-        from .erosion_flow import contributing_area, MODEL_VERSION
+        from .erosion_flow import erosion_routing, MODEL_VERSION
         sources = self.land if self.sealed is None else self.land & ~self.sealed
-        drainage = contributing_area(self.g, self.elev, self.land, source_mask=sources)
+        # Valleys are cut where the rivers will wander (world/erosion_flow.py).
+        drainage, receiver = erosion_routing(self.g, self.elev, self.land, source_mask=sources,
+                                             seed=int(getattr(self.cfg, "seed", 0)))
         self.elev = erosion_increment(
             self.g, self.elev, self.land, drainage, self.max_slope,
-            self.cfg, strength=strength)["elevation"]
+            self.cfg, strength=strength, receiver=receiver)["elevation"]
         lines = getattr(self, "channel_inclusion_mask", None)
         if lines is not None and np.any(lines):
             # A river the author holds to a line cuts its valley along it
@@ -2014,8 +2029,9 @@ class Hydrology:
                 'terrain_slope_schema': np.asarray(1,dtype=np.int16),
                 'terrain_slope_m_m': np.asarray(self.terrain_slope_m_m,dtype=np.float32),
             })
-        if getattr(self, 'erosion_flow_model_version', None) == 1:
-            fields.update({'erosion_flow_model_version': np.asarray(1, dtype=np.int16)})
+        if getattr(self, 'erosion_flow_model_version', None) is not None:
+            fields.update({'erosion_flow_model_version': np.asarray(
+                self.erosion_flow_model_version, dtype=np.int16)})
         if getattr(self, 'groundwater_flux_schema', None) == 1:
             fields.update({
                 'groundwater_flux_schema': np.asarray(1, dtype=np.int16),

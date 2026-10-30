@@ -198,10 +198,17 @@ def _max_slope(grid, elevation: np.ndarray) -> np.ndarray:
     return maximum_descent(grid, elevation)
 
 
+def _routing(bench: _Bench, elevation: np.ndarray):
+    """Catchment area through every cell, in square kilometres, and the
+    channel each cell is cut toward, as the simulation routes its passes."""
+    from .erosion_flow import erosion_routing
+    return erosion_routing(bench.grid, elevation, bench.land,
+                           seed=int(getattr(bench.cfg, "seed", 0)))
+
+
 def _drainage(bench: _Bench, elevation: np.ndarray) -> np.ndarray:
     """Catchment area through every cell, in square kilometres."""
-    from .erosion_flow import contributing_area
-    return contributing_area(bench.grid, elevation, bench.land)
+    return _routing(bench, elevation)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -229,10 +236,11 @@ def run_passes(bench: _Bench, settings: Mapping[str, Any]
     totals = {key: np.zeros_like(elevation)
               for key in ("incision", "diffusion", "deposition")}
     for _round in range(int(cleaned["passes"])):
-        drainage = _drainage(bench, elevation)
+        drainage, receiver = _routing(bench, elevation)
         slope = _max_slope(bench.grid, elevation)
         step = erosion_increment(bench.grid, elevation, bench.land, drainage,
-                                 slope, cfg, area_scale=bench.area_scale)
+                                 slope, cfg, area_scale=bench.area_scale,
+                                 receiver=receiver)
         for key in totals:
             totals[key] += step[key]
         elevation = step["elevation"]

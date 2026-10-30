@@ -34,13 +34,15 @@ import math
 import numpy as np
 
 #: Wavelengths of the fields' waves on the ground, km. A swing spans about
-#: half a wavelength: valley bends of 60 to 240 km.
-WAVELENGTH_KM = (120.0, 480.0)
+#: half a wavelength: valley bends of 55 to 200 km. From 120-480 km the
+#: longest waves held a channel's heading over 200 km stretches, and those
+#: ran ruled (docs/scientific-evidence/valley-courses-2026-10-29/).
+WAVELENGTH_KM = (110.0, 400.0)
 #: Plane waves summed; enough that the sum is close to normal everywhere.
 WAVES = 24
 #: The largest turn of a channel's heading from the slope's direction, in
-#: eighths of a circle (1.3: about 58 degrees).
-SWING_SECTORS = 1.3
+#: eighths of a circle (1.5: about 68 degrees).
+SWING_SECTORS = 1.5
 #: How far a swung receiver may stand above the even slope through the
 #: cell, as a share of the cell's fall to the receiver the water chose.
 SWING_RISE = 0.5
