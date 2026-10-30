@@ -350,6 +350,20 @@ This note grows as the work lands.
 - Building a continent or region map checks its water, climate, soils and
   settlements when it finishes, and lists anything that looks out of place
   in the build's log.
+- On continent and region maps, rivers now run in valleys cut into the
+  ground, and every reach flows downhill. Before, about a quarter of a
+  continent's river cells and nearly half of a region's climbed the drawn
+  ground, by up to 200 m. The relief, Satellite view, cell inspector and
+  large maps all show the new valleys. Each part of the map keeps the
+  world's average height: the earth taken out of a river's valley goes onto
+  the ground beside it.
+- A lake on a continent or region map now fills all the low ground beside it
+  up to its surface, so no dry shore sits below the water. Low ground that
+  the lake doesn't reach stays dry, as does the valley below its outlet.
+- Child maps no longer run off more water than falls on them. Before, some
+  wet coastal ground carried up to twice its rainfall.
+- Continent and region maps built with Delta V12 show as out of date. Child
+  maps need refining again.
 
 ## Writing, lore and history
 
