@@ -80,7 +80,9 @@ from .windows_safe import rename_path
 #: on every step's tiles they reach, the yardsticks are taken to steps
 #: (continent_generation.yardstick), and each tile is kept while its own
 #: task is unchanged.
-TILE_ALGORITHM = "region-tiles-8"
+#: region-tiles-9: a stroke's mean is taken back smoothly over each cell
+#: above, so sculpted raises and moved islands leave no cell-sized blocks.
+TILE_ALGORITHM = "region-tiles-9"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
