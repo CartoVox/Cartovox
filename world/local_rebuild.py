@@ -33,7 +33,10 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    channel can run out of those basins: the footprint takes in the old and
    new course of every channel that turned, with the lakes and river reaches
    along them (:func:`world.edit_influence.captured_courses`), and the
-   rebuild runs in full if that carries it past the local threshold.
+   rebuild runs in full if that carries it past the local threshold. So does
+   every cell beside the moved ground, whose slope (and with it the rock's
+   permeability and its runoff) is read across it, with the course its
+   water runs down.
 4. **Ground.** Ridges, biomes, soils, resources, dunes, wild life, crops,
    natural regions and aquifers are read off again over the whole world by the
    same code as a full rebuild (``override._finish_ground``); they are cheap,
@@ -491,7 +494,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .override import _finish_ground
     from .region_briefs import delta_requests, terrain_operations
     from .climate_coupling import report as coupling_report
-    from .edit_influence import LOCAL_LAND_SHARE, captured_courses
+    from .edit_influence import LOCAL_LAND_SHARE, captured_courses, courses_from
     from .stage_checkpoint import round_ground
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
@@ -903,16 +906,34 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # did not reach: its old and new courses join it, so the ground's held
     # readings and the peoples beside them are read again.
     saved_receiver, saved_lakes = _saved_routing(ctx.out_dir, land.shape)
+    reaches = (getattr(hyd_saved, "river_reaches", None), hyd.river_reaches)
     widened = influence.widen(ctx.out_dir, grid, land, captured_courses(
-        saved_receiver, hyd.channel_downstream, (saved_lakes, hyd.lake_id),
-        (getattr(hyd_saved, "river_reaches", None), hyd.river_reaches)))
-    if widened.any():
+        saved_receiver, hyd.channel_downstream, (saved_lakes, hyd.lake_id), reaches))
+    # A cell's slope is read across its neighbours, and with it the rock's
+    # permeability and the runoff off the cell: beside ground the edit moved,
+    # a cell outside the basins reads a new slope, and its runoff runs on
+    # down its channel. Those courses join the footprint too.
+    beside = _dilate(elev != old_elev, 1) & ~influence.masks["ground"]
+    sloped = np.zeros(land.shape, dtype=bool)
+    if beside.any():
+        sloped = influence.widen(
+            ctx.out_dir, grid, land,
+            courses_from(beside, saved_receiver, hyd.channel_downstream,
+                         (saved_lakes, hyd.lake_id), reaches),
+            reason="the cells beside the moved ground, whose slope reads it, and their courses")
+    if widened.any() or sloped.any():
         share = influence.report["share_of_land"]
-        step(f"  a river the edit turns runs through {int(widened.sum())} more cells; the "
-             f"area solved again is now {share:.1%} of the land")
+        if widened.any():
+            step(f"  a river the edit turns runs through {int(widened.sum())} more cells; the "
+                 f"area solved again is now {share:.1%} of the land")
+        if sloped.any():
+            step(f"  {int(sloped.sum())} more cells read their slope off the moved ground or "
+                 f"carry their runoff; the area solved again is now {share:.1%} of the land")
         if share >= LOCAL_LAND_SHARE:
             raise LocalUnavailable(
-                f"a river the edit turns takes its reach to {share:.0%} of the land")
+                f"a river the edit turns takes its reach to {share:.0%} of the land"
+                if widened.any() else
+                f"the ground beside the edit takes its reach to {share:.0%} of the land")
     published = saved.published or {}
     coupling = coupling_report(
         grid, (published.get("climate_coupling") or {}).get("terrain_change") or {},

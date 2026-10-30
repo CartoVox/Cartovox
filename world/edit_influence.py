@@ -192,8 +192,19 @@ def captured_courses(saved_receiver: np.ndarray, receiver: np.ndarray,
     """
     saved_receiver = np.asarray(saved_receiver, dtype=np.int64)
     receiver = np.asarray(receiver, dtype=np.int64).reshape(saved_receiver.shape)
-    turned = saved_receiver != receiver
-    courses = _downstream(saved_receiver, turned) | _downstream(receiver, turned)
+    return courses_from(saved_receiver != receiver, saved_receiver, receiver, lake_ids, reaches)
+
+
+def courses_from(start: np.ndarray, saved_receiver: np.ndarray, receiver: np.ndarray,
+                 lake_ids: Iterable[np.ndarray] = (),
+                 reaches: Iterable[Iterable[Mapping[str, Any]]] = ()) -> np.ndarray:
+    """``start`` and the courses its water runs along, saved and rebuilt,
+    with each lake they cross and each river reach on them, as
+    :func:`captured_courses` takes them."""
+    saved_receiver = np.asarray(saved_receiver, dtype=np.int64)
+    receiver = np.asarray(receiver, dtype=np.int64).reshape(saved_receiver.shape)
+    start = np.asarray(start, dtype=bool).reshape(saved_receiver.shape)
+    courses = _downstream(saved_receiver, start) | _downstream(receiver, start)
     if not courses.any():
         return courses
     for ids in lake_ids:
