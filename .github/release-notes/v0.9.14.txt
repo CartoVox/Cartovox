@@ -465,7 +465,3 @@ This note grows as the work lands.
 
 ## Known limits
 
-- On some fjord coasts a region's big river can enter the map in a fjord its
-  first fine level draws up the river's lower valley; the river then begins
-  at the fjord's head.
-
