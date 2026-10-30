@@ -221,7 +221,7 @@ This note grows as the work lands.
   moves on the continent's own ground. While you drag it, the island is
   drawn with the map's own pictures, so it looks as sharp as the map. Undo
   in the continent's Sculpt panel takes the move back.
-- Raise, Mountains, Land and Cliff strokes painted out at sea on a continent
+- Raise and Mountains strokes painted out at sea on a continent
   or region map now stand as new islets and shoals. Before, they were erased
   wherever the coarser map showed open sea.
 - After an edit far from a region, its towns, villages, castles, roads and
@@ -845,6 +845,11 @@ This note grows as the work lands.
   well as its cores: an 8 GB laptop builds a few pieces at a time instead of
   swapping, and Create shows the memory and time for that machine, saying
   when memory makes the build slower and by how much.
+- Relief maps in every look (Natural, Illustrated, Satellite and the rest)
+  are drawn in much less memory, and look exactly as they did in Delta V12:
+  on a Standard world the map at its own size peaks at about 450 MB instead
+  of 740 MB, and the map at twice the detail at about 1.2 GB instead of 2.3
+  GB, which matters most on a machine with 8 GB of memory.
 
 ## Saving, updating and the Library
 
@@ -905,6 +910,13 @@ This note grows as the work lands.
   give the menu a soft tick as you move and a chime when you choose.
 - In the light theme, "Add terrain detail" in the View menu is now readable
   against the dark map dock.
+- The five-minute manual (Help & guides) has a new section on continent and
+  region maps, region worlds, the Satellite look on them and Move island.
+  The reference pages gain a guide to continent maps and region worlds (what
+  is simulated and what is drawn, Travel and Campaign on a region, backups
+  and "Region rebuild needed", the Satellite look and Move island), and the
+  manual now explains local rebuilds and Keep in the rebuild review's own
+  words, and the title screen.
 
 ## Known limits
 
