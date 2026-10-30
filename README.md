@@ -58,6 +58,13 @@ inside the same vault as the lore. Scene places, dates and travel connect to
 the saved world, and Continuity Check flags supported inconsistencies for you
 to review.
 
+**Continents and regions at their own detail.** Any continent of a world can
+be built as its own map, several times finer, and a world can be one region
+at its true size, from a 50-mile county to a continent, with a map up to
+16,384 pixels across. Region worlds have their own towns, roads and
+divisions, and their own Travel and Campaign tables; see
+[continent maps and region worlds](docs/reference/continents-and-regions.md).
+
 ![The Write workspace: measured author questions the world raises](docs/screenshots/dashboard-write.jpg)
 
 [Read the full feature inventory](docs/reference/manual.md) — or keep reading for
@@ -315,6 +322,7 @@ offline.
 | [simulation](docs/reference/simulation.md) | Command line, import, planet and climate control, tuning, provenance |
 | [outputs](docs/reference/outputs.md) | Files, names, lore editing, Obsidian, the manuscript, version control |
 | [atlas](docs/reference/atlas.md) | Illustrated styles, typography, recipes, drawing an atlas later |
+| [continents and regions](docs/reference/continents-and-regions.md) | Continent maps, region worlds, the Satellite look and Move island |
 | [settings](docs/reference/settings.md) | Appearance, accessibility, themes, storage |
 | [known limits](docs/reference/known-limits.md) | Everything that is approximated, and why |
 | [licensing](docs/reference/licensing.md) | Maintainer reference: proprietary scope, third-party components, open items |
