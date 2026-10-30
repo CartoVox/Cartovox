@@ -219,8 +219,10 @@ def _rain_reference(year: YearData) -> float:
 def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                    storms: StormField, radius_km: float, mode: str,
                    departure_day: float, travel_days: float,
-                   detail: bool) -> Dict[str, Any]:
-    """One departure: the day-by-day weather and its summary."""
+                   detail: bool, sea_at=None) -> Dict[str, Any]:
+    """One departure: the day-by-day weather and its summary. ``sea_at(lat,
+    lon)`` says whether a point is at sea on finer ground than the world's
+    (a region's), or None to ask the world's cell."""
     year_days = clock.year_days
     from .calendar import date_for_day
     elapsed = fraction = 0.0
@@ -239,7 +241,9 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         day = (departure_day + elapsed) % year_days
         phase = clock.phase_for_day(day)
         row, col = _cell(year, lat, lon)
-        at_sea = not bool(year.land[row, col])
+        at_sea = sea_at(lat, lon) if sea_at is not None else None
+        if at_sea is None:
+            at_sea = not bool(year.land[row, col])
         u = _blend_at(year, "wind_u", phase, row, col)
         v = _blend_at(year, "wind_v", phase, row, col)
         speed = math.hypot(u, v)
@@ -274,6 +278,7 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                 "day": k,
                 "day_of_year": round(day, 1),
                 "date": _label(day, date),
+                "northern_season": date.get("season"),
                 "lat": round(lat, 2), "lon": round(lon, 2),
                 "at_sea": at_sea,
                 "wind_ms": round(speed, 1),
@@ -392,8 +397,10 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                   seed: Any = None, steps: Any = DEFAULT_STEPS,
                   frequency: Any = None, intensity: Any = None,
                   variability: Any = None, sweep: Any = DEFAULT_SWEEP,
-                  start_name: str = "", end_name: str = "") -> Dict[str, Any]:
-    """Weather for one departure of a solved route, and the year's alternatives."""
+                  start_name: str = "", end_name: str = "",
+                  sea_at=None) -> Dict[str, Any]:
+    """Weather for one departure of a solved route, and the year's
+    alternatives; ``sea_at`` as :func:`walk_departure` takes it."""
     route = _clean_route(coordinates)
     try:
         days = float(travel_days)
@@ -459,7 +466,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     walk = RouteWalk(route, radius_km)
 
     chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
-                            departure, days, detail=True)
+                            departure, days, detail=True, sea_at=sea_at)
     # Open desert ashore: how hot the ground is at midday on each day of it,
     # which is what decides whether a party can walk through the middle of
     # the day (black sand cannot be crossed at noon; white gypsum can).
@@ -473,7 +480,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     for index in range(sweep_count):
         day = (index / sweep_count) * year_days
         row = walk_departure(year, clock, walk, storms, radius_km, mode,
-                             day, days, detail=False)["summary"]
+                             day, days, detail=False, sea_at=sea_at)["summary"]
         sweep_rows.append({
             "index": index,
             "departure_day": row["departure_day"],

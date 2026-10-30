@@ -1,7 +1,9 @@
 """The living world on a continent or region map (world/frame_weather.py):
 the weather year resampled into a map's frame keeps every world cell's own
-value as its mean, and the night's lights fall on the map's own places."""
+value as its mean, the night's lights fall on the map's own places, and a
+region journey's weather reads the region's own coast."""
 
+import dataclasses
 import io
 import json
 
@@ -172,3 +174,30 @@ def test_the_weather_frames_clouds_and_a_point_on_a_region(region_world):
     assert np.isfinite(reading["temperature_c"]) and reading["wind_ms"] > 0
     assert get(kind="nonsense").status == 400
 
+
+def test_a_region_journey_reads_the_regions_own_coast(region_world, monkeypatch):
+    from world import region_travel as rt
+    from world import weather_route
+    world, rid, record = region_world
+    rt._GROUNDS.clear()
+    towns = sorted(record["places"], key=lambda p: -(p.get("population") or 0))
+    a, b = towns[0], towns[1]
+    walk = rt.solve(str(world), a["id"], b["id"], mode="foot")
+    real = weather_route.load_year
+
+    def all_sea(world_dir, **options):
+        # A planet cell the region lies in that is sea whole (a coastal
+        # region of a coarse world): the region's own ground still says land.
+        year = real(world_dir, **options)
+        return dataclasses.replace(year, land=np.zeros_like(year.land))
+    monkeypatch.setattr(weather_route, "load_year", all_sea)
+    coords = walk["route"]["coordinates"]
+    planet = weather_route.route_weather(str(world), coords, walk["travel_days"], mode="foot",
+                                         sweep=4)
+    assert planet["available"] and all(row["at_sea"] for row in planet["chosen"]["timeline"])
+    region = rt.route_weather(str(world), coordinates=coords, travel_days=walk["travel_days"],
+                              mode="foot", sweep=4)
+    rows = region["chosen"]["timeline"]
+    assert region["available"] and rows and not any(row["at_sea"] for row in rows)
+    assert all(row["season"] == row["northern_season"] for row in rows)
+    assert all("region_offset_c" in row for row in rows)

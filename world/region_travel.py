@@ -852,19 +852,29 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
 # Weather along a region journey
 # ---------------------------------------------------------------------------
 
+#: The calendar's (northern) seasons as they fall south of the equator.
+SOUTHERN_SEASONS = {"spring": "autumn", "summer": "winter", "autumn": "spring",
+                    "winter": "summer"}
+
 def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
     """The planet's year along a region journey (world/weather_route.py),
-    each day's temperature read on the region's own ground: the region's
-    temperature there in that season, against the planet's at the same
-    place, moves the planet's day by the difference (a valley's warmth, a
-    fell's cold)."""
+    read on the region's own ground: whether a day is at sea is the
+    region's coast, not the world cell's (a planet cell a region's coast
+    lies in may be sea or land whole), and each day's temperature is the
+    region's: its warmth there against the planet's at the same place moves
+    the planet's day by the difference (a valley's warmth, a fell's cold)."""
     from .weather_route import route_weather as planet_weather
-    result = planet_weather(world_dir, **options)
-    if not result.get("available"):
-        return result
     rid, level = home_region(world_dir)
     held = ground(world_dir, rid, level)
     g = held["g"]
+
+    def sea_at(lat: float, lon: float) -> Optional[bool]:
+        cell = g.cell_of(lat, lon)
+        return None if cell is None else bool(g.sea[cell])
+
+    result = planet_weather(world_dir, sea_at=sea_at, **options)
+    if not result.get("available"):
+        return result
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         from .region_peoples import _sample_world
         world_annual = _sample_world(data, "temp_annual", g.lat, g.lon, False)
@@ -877,6 +887,14 @@ def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
         shift = float(offset[cell])
         row["temperature_c"] = round(float(row["temperature_c"]) + shift, 1)
         row["region_offset_c"] = round(shift, 1)
+        # The season as the region's people name it: south of the equator
+        # the northern calendar's summer is their winter.
+        northern = row.get("northern_season")
+        local = SOUTHERN_SEASONS.get(northern, northern) if float(row["lat"]) < 0 else northern
+        row["season"] = local
+        if northern and local != northern:
+            row["date"] = str(row.get("date", "")).replace("northern " + northern,
+                                                           "southern " + local)
     result["region"] = rid
     result["note"] = (result.get("note", "") + " Temperatures are read on the region's own "
                       "ground; the seasons and storms are the planet's.").strip()
