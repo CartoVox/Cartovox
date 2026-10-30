@@ -917,6 +917,29 @@ This note grows as the work lands.
   and "Region rebuild needed", the Satellite look and Move island), and the
   manual now explains local rebuilds and Keep in the rebuild review's own
   words, and the title screen.
+- The new region and continent screens now read fully in German, French,
+  Spanish, Portuguese and Polish. This covers region Travel and its journey
+  weather, the Weather panel, the map list's names, categories and
+  descriptions, the map looks, the map toolbar buttons, the World panel's
+  figures, the Campaign map choices and the background-build bar. A region
+  journey's dates, seasons, notes and verdicts are said in your language
+  too.
+- On a phone, the continent and region map bar now runs across the map under
+  the floating buttons. Each field gets its own row, so long view and
+  projection names show whole, and the Export menu opens above the map's
+  scale line instead of under it.
+- Create › A region scrolls on smaller windows, so its places and the Build
+  step are no longer cut off below the window.
+- The Export menu on continent and region maps says "Large map" and "Atlas
+  plates" without a trailing "…".
+- Longer words in other languages no longer run past their buttons. This
+  covers "Bibliothèque" and "Rechercher" in the side rail, the Library's
+  actions on a phone, the Weather panel's Pin, the map categories, the View
+  menu's choices, and long names in Settlement Studio and the projection
+  list.
+- Small controls on the continent and region maps are now easier to hit: the
+  overlay checkboxes, the Export menu items, the Large map layer choices,
+  the Sculpt strength slider and the close buttons.
 
 ## Known limits
 
