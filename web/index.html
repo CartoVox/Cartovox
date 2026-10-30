@@ -2113,6 +2113,47 @@
               <button type="button" id="btn-import-choices-close" class="icon-btn import-choices-close"
                       data-panel-close aria-label="Close Candidates" data-i18n-attrs="aria-label">×</button>
             </header>
+            <!-- A region at its true size (region-import.js,
+                 world/region_drawing.py): the map is the region's own; its
+                 planet is built quietly and each version is a place on it,
+                 with its own ground and rivers, keeping the map. -->
+            <section id="import-region-choices" class="import-region-choices" hidden
+                     aria-labelledby="import-choices-title">
+              <div class="import-region-plan">
+                <p id="import-region-summary" class="region-candidates-note"></p>
+                <fieldset class="region-field region-levels">
+                  <legend data-i18n="How much detail?">How much detail?</legend>
+                  <div class="region-level-options" id="import-region-levels">
+                    <label class="region-choice" data-level="standard"><input type="radio" name="import-region-level" value="standard" checked>
+                      <strong data-i18n="Standard">Standard</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                    <label class="region-choice" data-level="high"><input type="radio" name="import-region-level" value="high">
+                      <strong data-i18n="High">High</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                    <label class="region-choice" data-level="ultra"><input type="radio" name="import-region-level" value="ultra">
+                      <strong data-i18n="Ultra (16K)">Ultra (16K)</strong><span class="region-level-cell"></span><span class="region-level-estimate"></span></label>
+                  </div>
+                </fieldset>
+                <label class="region-field region-brief"><span class="region-label" data-i18n="Describe the region">Describe the region</span>
+                  <textarea id="import-region-brief" rows="3" maxlength="4000"
+                            placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
+                <div class="import-region-actions">
+                  <label class="region-field"><span class="region-label" data-i18n="Versions">Versions</span>
+                    <select id="import-region-count"><option value="6">6</option><option value="9" selected>9</option></select></label>
+                  <button type="button" class="btn btn-primary" id="btn-import-region-find" data-i18n="Find versions">Find versions</button>
+                </div>
+                <p class="region-status" id="import-region-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="region-progress" id="import-region-progress" hidden>
+                <div class="region-progress-bar"><span id="import-region-bar"></span></div>
+                <p id="import-region-step" role="status" aria-live="polite"></p>
+              </div>
+              <p class="region-candidates-note" id="import-region-note"></p>
+              <ul class="region-candidates" id="import-region-cards" aria-label="Versions of your region" data-i18n-attrs="aria-label"></ul>
+              <div class="import-region-build" id="import-region-build" hidden>
+                <dl class="region-build-facts" id="import-region-facts"></dl>
+                <ul class="import-region-conflicts" id="import-region-conflicts"></ul>
+                <button type="button" class="btn btn-primary" id="btn-import-region-build" data-i18n="Build this region">Build this region</button>
+              </div>
+            </section>
             <div class="create-frame import-choices-board">
               <div class="create-frame-main import-choices-main create-frame-pane">
                 <div id="import-choices-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="import-choices-status-text"></span></div>
@@ -9315,6 +9356,7 @@
   <script src="import-interview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="import-workshop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="import-candidates.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="region-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="import-mosaic.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="generation-recipes.js" defer></script>
   <script src="world-recipe.js" defer></script>

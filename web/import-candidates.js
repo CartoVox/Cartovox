@@ -602,7 +602,11 @@
       function onShown() {
         const current = model();
         const signature = sync();
-        if (!confirmed()) { render(); return; }
+        // A region world's versions are region-import.js's own.
+        if (!confirmed() || state.terrainImportUpload?.interpretation?.region_world) {
+          render();
+          return;
+        }
         if (!current.plan || current.signature !== signature) {
           current.plan = null;
           readPlan();

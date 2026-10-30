@@ -67,6 +67,11 @@
         target_out_of_reach: null,
         coverage_ceiling: 0.90,
         extent_chosen: false,
+        // The map is a region world at its true size (region-import.js):
+        // `{size, width, height, unit, latitude_band}`, or null.
+        region_world: null,
+        // The sheet's width over its height, which the presets follow.
+        region_ratio: 1,
         request_id: 0,
       };
       const removeListeners = [];
@@ -116,6 +121,7 @@
         cleanup.target_out_of_reach = null;
         cleanup.coverage_ceiling = 0.90;
         cleanup.extent_chosen = false;
+        cleanup.region_world = null;
         cleanup.legend = {};
         cleanup.request_id += 1;
       }
@@ -304,6 +310,84 @@
             ${roomToTrim ? t('Trimming the ocean below raises that ceiling.') : ''}</p>` : ''}
           <small data-i18n="Land only, measured on the sphere.">Land only, measured on the sphere.</small>
         </label>`;
+      }
+
+      /* A region world's size and latitude (region-import.js builds it):
+         the miles of Create's own region presets across the map's longer
+         side, the other side following the map's own shape, or the
+         author's width and height. The coastline does not change with
+         them, so the map is not read again. */
+      const REGION_MILES = Object.freeze([50, 100, 300, 1000]);
+      const REGION_BANDS = Object.freeze([['auto', 'Let the description decide'],
+        ['tropical', 'Tropical (0–23°)'], ['subtropical', 'Subtropical (23–35°)'],
+        ['temperate', 'Temperate (35–55°)'], ['subpolar', 'Subpolar (55–66°)'],
+        ['polar', 'Polar (66–85°)']]);
+
+      function regionPreset(size, ratio) {
+        const miles = Number(String(size).replace('mi', '')) || 50;
+        const shape = Number(ratio) > 0 ? Number(ratio) : 1;
+        return shape >= 1
+          ? { size, width: miles, height: Math.max(1, Math.round(miles / shape)), unit: 'mi' }
+          : { size, width: Math.max(1, Math.round(miles * shape)), height: miles, unit: 'mi' };
+      }
+
+      function regionLabel(region) {
+        const number = value => Number(value).toLocaleString('en-US');
+        return `${number(region.width)} × ${number(region.height)} ${region.unit === 'km' ? 'km' : 'mi'}`;
+      }
+
+      function renderRegionWorld(ratio) {
+        cleanup.region_ratio = Number(ratio) > 0 ? Number(ratio) : 1;
+        const region = cleanup.region_world;
+        const size = region?.size || '50mi';
+        const custom = size === 'custom';
+        const presets = REGION_MILES.map(miles => regionPreset(`${miles}mi`, cleanup.region_ratio));
+        return `<div class="import-region-world ${region ? '' : 'hidden'}" data-import-region-field>
+          <fieldset class="import-region-sizes">
+            <legend data-i18n="This map shows">This map shows</legend>
+            ${presets.map(preset => `<label class="import-region-size">
+              <input type="radio" name="import-region-size" value="${preset.size}" data-import-region="size"
+                ${size === preset.size ? 'checked' : ''}><span>${escapeHtml(regionLabel(preset))}</span></label>`).join('')}
+            <label class="import-region-size">
+              <input type="radio" name="import-region-size" value="custom" data-import-region="size"
+                ${custom ? 'checked' : ''}><span data-i18n="Custom">Custom</span></label>
+          </fieldset>
+          <div class="import-region-custom ${custom ? '' : 'hidden'}" data-import-region-custom>
+            <label class="composer-field"><span data-i18n="Width">Width</span>
+              <input type="number" min="1" step="1" value="${Number(region?.width) || 50}" data-import-region="width"></label>
+            <label class="composer-field"><span data-i18n="Height">Height</span>
+              <input type="number" min="1" step="1" value="${Number(region?.height) || 50}" data-import-region="height"></label>
+            <label class="composer-field"><span data-i18n="Unit">Unit</span>
+              <select data-import-region="unit">
+                <option value="mi" ${region?.unit === 'km' ? '' : 'selected'} data-i18n="miles">miles</option>
+                <option value="km" ${region?.unit === 'km' ? 'selected' : ''} data-i18n="km">km</option>
+              </select></label>
+          </div>
+          <label class="composer-field"><span data-i18n="Latitude">Latitude</span>
+            <select data-import-region="latitude">
+              ${REGION_BANDS.map(([value, label]) => `<option value="${value}"
+                ${(region?.latitude_band || 'auto') === value ? 'selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}
+            </select></label>
+          <small data-i18n="Candidates then offer versions of it on different planets, each keeping your coastline, towns and rivers.">Candidates then offer versions of it on different planets, each keeping your coastline, towns and rivers.</small>
+        </div>`;
+      }
+
+      function readRegionWorld(panel) {
+        const field = panel.querySelector?.('[data-import-region-field]');
+        if (!field || !cleanup.region_world) return;
+        const value = name => field.querySelector(`[data-import-region="${name}"]`);
+        const size = field.querySelector('[data-import-region="size"]:checked')?.value || '50mi';
+        const region = size === 'custom'
+          ? { size, width: Number(value('width')?.value) || 50,
+            height: Number(value('height')?.value) || 50,
+            unit: value('unit')?.value === 'km' ? 'km' : 'mi' }
+          : regionPreset(size, cleanup.region_ratio);
+        region.latitude_band = value('latitude')?.value || 'auto';
+        cleanup.region_world = region;
+        field.querySelector('[data-import-region-custom]')?.classList
+          .toggle('hidden', size !== 'custom');
+        const interpretation = state.terrainImportUpload?.interpretation;
+        if (interpretation) interpretation.region_world = { ...region };
       }
 
       /* While a placement rail is being dragged: keep its readout, its filled
@@ -868,6 +952,7 @@
             coverage_fraction: cleanup.coverage_fraction,
             centre_latitude: cleanup.centre_latitude,
             ocean_margin: cleanup.ocean_margin,
+            region_world: cleanup.region_world ? { ...cleanup.region_world } : null,
             import_rivers: riverMode(),
             outcome: cleanup.outcome,
             preserve_world: cleanup.preserve_world,
@@ -1847,12 +1932,19 @@
               <span class="import-extent-copy"><strong data-i18n="A region of a larger planet">A region of a larger planet</strong>
                 <em>CartoVox places it on a globe and builds the rest of the world around it.</em></span>
             </label>
-            <label class="import-extent-choice ${cleanup.complete_world ? '' : 'is-selected'}">
+            <label class="import-extent-choice ${cleanup.complete_world || cleanup.region_world ? '' : 'is-selected'}">
               <input type="radio" name="import-extent" value="planet" data-import-extent
-                ${cleanup.complete_world ? '' : 'checked'}>
+                ${cleanup.complete_world || cleanup.region_world ? '' : 'checked'}>
               <span class="import-extent-copy"><strong data-i18n="The whole planet">The whole planet</strong>
                 <em>Left and right edges meet; top and bottom are the poles.</em></span>
             </label>
+            <label class="import-extent-choice ${cleanup.region_world ? 'is-selected' : ''}">
+              <input type="radio" name="import-extent" value="region-world" data-import-extent
+                ${cleanup.region_world ? 'checked' : ''}>
+              <span class="import-extent-copy"><strong data-i18n="A region at its true size">A region at its true size</strong>
+                <em data-i18n="Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.">Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.</em></span>
+            </label>
+            ${renderRegionWorld(data.world_extent?.aspect?.ratio)}
             ${data.world_extent?.reason
               ? `<p class="side-note import-extent-reason" data-keep-note>${escapeHtml(data.world_extent.reason)}</p>` : ''}
             <div class="import-extent-placement ${cleanup.complete_world ? '' : 'hidden'}"
@@ -3044,8 +3136,15 @@
             inspectImportSource();
             return;
           }
+          if (event.target.dataset.importRegion !== undefined) {
+            readRegionWorld(panel);
+            return;
+          }
           if (event.target.dataset.importExtent !== undefined) {
             cleanup.complete_world = event.target.value === 'region';
+            cleanup.region_world = event.target.value === 'region-world'
+              ? (cleanup.region_world || { ...regionPreset('50mi', cleanup.region_ratio),
+                latitude_band: 'auto' }) : null;
             cleanup.extent_chosen = true;
             if (state.terrainImportUpload?.interpretation) {
               state.terrainImportUpload.interpretation.complete_world =
@@ -3053,6 +3152,12 @@
             }
             panel.querySelector?.('[data-import-coverage-field]')?.classList
               .toggle('hidden', !cleanup.complete_world);
+            panel.querySelector?.('[data-import-region-field]')?.classList
+              .toggle('hidden', !cleanup.region_world);
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.region_world =
+                cleanup.region_world ? { ...cleanup.region_world } : null;
+            }
             panel.querySelectorAll?.('.import-extent-choice')?.forEach?.(choice => {
               choice.classList.toggle(
                 'is-selected', choice.querySelector('input')?.checked === true);

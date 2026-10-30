@@ -40,7 +40,7 @@ import math
 import os
 import time
 from types import SimpleNamespace
-from typing import Any, Dict, Mapping, Sequence
+from typing import Any, Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -321,9 +321,12 @@ def _intertidal(z, land, sea, tide_range, cell_km):
 
 def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndarray], cfg, *,
                  weights: Sequence[float],
-                 samples: Mapping[str, Mapping[str, float]]) -> Dict[str, np.ndarray]:
+                 samples: Mapping[str, Mapping[str, float]],
+                 painted: Optional[Mapping[str, Any]] = None) -> Dict[str, np.ndarray]:
     """The surface and life fields of one tile's window, on the ground and
-    water every tile stored (``continent_hydrology.assemble``)."""
+    water every tile stored (``continent_hydrology.assemble``). ``painted``
+    is a drawn region's biome guide on the window (world/region_drawing.py),
+    followed as the world import follows one."""
     from .biomes import BIOME_INDEX, classify
     from .soil_water import canopy_interception, solve
     fields = crop.fields
@@ -404,8 +407,13 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     hydro = SimpleNamespace(max_slope=slope, lake=lake & ~salt, salt_pan=salt, is_river=river,
                             tides=tides)
     wet = _wetland_sources(window, ground, land, lake, river, slope, weights)
-    biome, canopy, aridity = classify(grid, cfg, z, land, climate, hydro,
-                                      soil_water=soil_water, wetland_sources=wet)
+    woodland = None
+    if painted is not None:
+        from .biomes import painted_woodland
+        woodland = painted_woodland(painted["classes"], painted["class_ids"])
+    biome, canopy, aridity = classify(grid, cfg, z, land, climate, hydro, woodland=woodland,
+                                      painted=painted, soil_water=soil_water,
+                                      wetland_sources=wet)
     world_biome = nearest("biome_id", -1).astype(np.int16)
     authored = land & np.isin(world_biome, [BIOME_INDEX[key] for key in AUTHORED_BIOMES])
     biome = np.where(authored, world_biome, biome).astype(np.int16)
@@ -558,8 +566,10 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
                    if name in WATER_FIELDS or name == "elevation"})
     timings["assemble"] = round(time.perf_counter() - clock, 4)
     clock = time.perf_counter()
+    from .region_drawing import tile_painted
     result = tile_surface(window, crop, ground, cfg, weights=task["season_weights"],
-                          samples=task["season_samples"])
+                          samples=task["season_samples"],
+                          painted=tile_painted(task.get("drawing"), window))
     timings["surface"] = round(time.perf_counter() - clock, 4)
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,

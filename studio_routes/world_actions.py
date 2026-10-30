@@ -1163,6 +1163,32 @@ def post_region_maps(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 500)
 
 
+def _drawn_region_candidates(world_dir: str, body: Body, size: Mapping[str, Any],
+                             brief: Any, band: Any) -> JsonResponse:
+    """Versions of a region built from the author's own map (Import or
+    Draw, world/region_drawing.py): the confirmed map is read as the build
+    reads it, kept beside the host planet, and every version keeps it."""
+    import binascii
+    from studio_routes.jobs import _terrain_upload
+    from world import region_drawing as rd
+    from world.manager import worlds_dir
+    count = body.get("count", 9)
+    if isinstance(count, bool) or count not in (6, 9):
+        return JsonResponse({"error": "Choose 6 or 9 versions"}, 400)
+    upload = body.get("terrain_import")
+    if isinstance(upload, Mapping) and isinstance(upload.get("interpretation"), Mapping):
+        # The map is the region itself: never placed on a larger world.
+        upload = {**upload, "interpretation": {**upload["interpretation"],
+                                               "complete_world": False}}
+    try:
+        terrain = _terrain_upload(upload, str(worlds_dir()))
+        sheet = rd.from_terrain(terrain)
+    except (ValueError, TypeError, binascii.Error, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    rd.save(rd.base_path(world_dir, sheet["digest"]), sheet)
+    return JsonResponse(rd.search(world_dir, size, sheet, brief, band, count=count))
+
+
 def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
                                  _context: Context) -> JsonResponse:
     """The best places on a region world's host planet for a region of its
@@ -1180,6 +1206,8 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
         count = min(rw.MAX_CANDIDATES, max(rw.MIN_CANDIDATES, count))
         brief = body.get("brief", record.get("brief"))
         band = body.get("latitude_band", record.get("latitude_band"))
+        if body.get("terrain_import") is not None:
+            return _drawn_region_candidates(world_dir, body, size, brief, band)
         return JsonResponse(rw.search(world_dir, size, brief, band, count=count))
     except rw.RegionWorldError as exc:
         return JsonResponse({"error": str(exc)}, 400)

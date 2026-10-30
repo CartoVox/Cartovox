@@ -727,13 +727,16 @@ def plan_level(world_dir: str, spec: Mapping[str, Any], level: str, grid=None) -
             "grid": grid}
 
 
-def build_spec(world_dir: str, extent: Any, name: Optional[str] = None) -> Dict[str, Any]:
-    """A region's record as the author's extent frames it."""
+def build_spec(world_dir: str, extent: Any, name: Optional[str] = None,
+               drawing: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """A region's record as the author's extent frames it. A region built
+    from the author's own map (world/region_drawing.py) names its drawing:
+    the same extent with another drawing is another region."""
     from .continents import generation_digest
     extent = clean_extent(extent)
     grid = world_grid(world_dir)
     shape = shape_of(world_dir, extent, grid)
-    rid = region_id(extent)
+    rid = region_id(extent if drawing is None else {**extent, "drawing": drawing["digest"]})
     x0, x1, y0, y1 = shape.bounds_km
     step = max(1, len(shape.outline_km) // 256)
     frame = {"projection": "lambert_azimuthal_equal_area", "lat0": shape.lat0,
@@ -746,10 +749,19 @@ def build_spec(world_dir: str, extent: Any, name: Optional[str] = None) -> Dict[
         frame["outline_latlon"] = [[round(float(a), 5), round(float(b), 5)]
                                    for a, b in shape.outline_latlon[::step]]
     clean_name = str(name or "").strip()[:120] or None
-    return {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM, "id": rid,
+    spec = {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM, "id": rid,
             "name": clean_name, "extent": extent, "frame": frame,
             "world": {"generation_digest": generation_digest(world_dir),
                       "cell_km": round(world_cell_km(grid), 6)}}
+    if drawing is not None:
+        if extent["kind"] != "centre":
+            raise RegionError("A drawn region is placed by its centre and size")
+        from .region_drawing import META
+        spec["drawing"] = {k: drawing[k] for k in META
+                           if k in drawing and k not in ("rivers", "cities")}
+        spec["drawing"]["towns"] = len(drawing.get("cities") or [])
+        spec["drawing"]["rivers"] = len(drawing.get("rivers") or [])
+    return spec
 
 
 def read_spec(world_dir: str, rid: str) -> Dict[str, Any]:
@@ -773,19 +785,22 @@ def _levels(world_dir: str, spec: Mapping[str, Any], room) -> Dict[str, Any]:
 
 
 def create_region(world_dir: str, extent: Any, name: Optional[str] = None, *,
-                  dry_run: bool = False, room: Optional[Mapping[str, int]] = None
-                  ) -> Dict[str, Any]:
+                  dry_run: bool = False, room: Optional[Mapping[str, int]] = None,
+                  drawing: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Frame an extent as a region and keep it (unless ``dry_run``): its
     record with every level's steps and estimate. ``created`` says whether
-    it is new."""
+    it is new. ``drawing`` is the author's own map of it, kept beside it."""
     from .manifest import atomic_write_json, read_json
-    spec = build_spec(world_dir, extent, name)
+    spec = build_spec(world_dir, extent, name, drawing)
     path = spec_path(world_dir, spec["id"])
     stored = read_json(path, None)
     created = not isinstance(stored, Mapping)
     if isinstance(stored, Mapping):
         # The same extent again: a new name is kept, the rest is the same.
         spec = {**spec, "name": spec["name"] or stored.get("name")}
+    if not dry_run and drawing is not None:
+        from .region_drawing import region_path, save
+        save(region_path(world_dir, spec["id"]), drawing)
     if not dry_run and stored != spec:
         atomic_write_json(path, spec)
     room = machine_room(world_dir) if room is None else room

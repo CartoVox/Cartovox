@@ -374,6 +374,15 @@ def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs,
     return tasks
 
 
+def _with_drawing(tasks: List[Dict[str, Any]], drawing: Optional[Mapping[str, Any]]
+                  ) -> List[Dict[str, Any]]:
+    """Tasks of a region built from the author's own map carry where it is."""
+    if drawing:
+        for task in tasks:
+            task["drawing"] = dict(drawing)
+    return tasks
+
+
 def _scale_land(grid, sf: rm.StepFrame, land: np.ndarray) -> np.ndarray:
     """The world's land cells whose centres lie on the first step's frame,
     or within two world cells of it (a region smaller than a world cell
@@ -534,7 +543,11 @@ def generate(world_dir: str, rid: str, level: str, *,
     # What every step's tiles share whatever the world holds: the framing,
     # the rules, the seed and the extent. Each tile is then kept or built
     # again by its own task.
-    frame_key = _key(rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"])
+    from .region_drawing import ALGORITHM as DRAWING_ALGORITHM, task_drawing
+    # A region built from the author's own map holds it at every step.
+    drawing = task_drawing(world_dir, spec)
+    frame_key = _key(rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"],
+                     *([DRAWING_ALGORITHM, drawing["digest"]] if drawing else []))
     built_all: List[Dict[str, Any]] = []
     counts_by_step: List[Dict[str, int]] = []
     for k, sf in enumerate(steps):
@@ -579,10 +592,12 @@ def generate(world_dir: str, rid: str, level: str, *,
 
         def tasks_for(mode, tiles, scales_now):
             if sf.step == 0:
-                return _first_tasks(world_dir, rid, level, sf, {**inputs, "seed": seed_k},
-                                    scales_now, mode, tiles, edits)
-            return _nested_tasks(world_dir, rid, level, steps, k, inputs, scales_now, mode,
-                                 tiles, seed_k, edits)
+                out = _first_tasks(world_dir, rid, level, sf, {**inputs, "seed": seed_k},
+                                   scales_now, mode, tiles, edits)
+            else:
+                out = _nested_tasks(world_dir, rid, level, steps, k, inputs, scales_now, mode,
+                                    tiles, seed_k, edits)
+            return _with_drawing(out, drawing)
 
         def key_of(task, own=None):
             # The tiles of this step it reads (water, surface), by their
@@ -763,8 +778,9 @@ def generate(world_dir: str, rid: str, level: str, *,
             clock = time.perf_counter()
             reads = cg.neighbours(sf) if sf.step == 0 else None
             surface_tasks = {task["tile"]["id"]: task
-                             for task in rsf.tasks(world_dir, rid, level, steps, k, inputs,
-                                                   scales, sf.tiles, seed_k)}
+                             for task in _with_drawing(rsf.tasks(
+                                 world_dir, rid, level, steps, k, inputs, scales, sf.tiles,
+                                 seed_k), drawing)}
             surface_keys = {}
             for tile_id, task in surface_tasks.items():
                 around = reads[tile_id] if reads is not None else _own_reads(task)

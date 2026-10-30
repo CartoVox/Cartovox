@@ -618,6 +618,49 @@ def _plan_holds(held: Optional[Mapping[str, Any]], good: float) -> bool:
     return abs(good - kept) <= HOLD_MARGIN * max(kept, 1e-6)
 
 
+#: A drawn town is sited on the best dry ground within this many working
+#: cells of where it was drawn (a town drawn on its coast may fall a cell
+#: into the sea at the working step).
+DRAWN_SITE_CELLS = 3
+
+
+def _drawn_places(world_dir: str, ground: Ground, suit: np.ndarray
+                  ) -> Optional[List[Dict[str, Any]]]:
+    """The towns drawn on a region's own map as its major places, each on
+    dry ground beside where it was drawn, keeping the author's names (as a
+    world's own settlements keep theirs); or ``None`` for a region without
+    a drawing."""
+    from .region_drawing import load, plane_of, region_path
+    meta = ground.spec.get("drawing")
+    if not isinstance(meta, Mapping):
+        return None
+    sheet = load(region_path(world_dir, ground.spec["id"]), meta["digest"])
+    out = []
+    reach = DRAWN_SITE_CELLS
+    for index, city in enumerate(sheet.get("cities") or [], 1):
+        x, y = plane_of(city["u"], city["v"], sheet["width_km"], sheet["height_km"])
+        c = int(math.floor((float(x) - ground.x_min_km) / ground.cell_km))
+        r = int(math.floor((ground.y_max_km - float(y)) / ground.cell_km))
+        if not (0 <= r < ground.h and 0 <= c < ground.w):
+            continue
+        r0, r1 = max(0, r - reach), min(ground.h, r + reach + 1)
+        c0, c1 = max(0, c - reach), min(ground.w, c + reach + 1)
+        rows, cols = np.mgrid[r0:r1, c0:c1]
+        near = np.hypot(rows - r, cols - c)
+        score = np.where(ground.dry[r0:r1, c0:c1] & ground.inside[r0:r1, c0:c1],
+                         suit[r0:r1, c0:c1] * 0.05 - near, -np.inf)
+        if not np.isfinite(score).any():
+            continue
+        at = int(np.argmax(score))
+        rr, cc = int(rows.ravel()[at]), int(cols.ravel()[at])
+        out.append({"id": f"ra{index}",
+                    "class": "capital" if city.get("kind") == "capital" else "city",
+                    "world_name": str(city["name"]), "cell": (rr, cc), "port": False,
+                    "from_world": True, "drawn": True,
+                    "moved_km": round(math.hypot(rr - r, cc - c) * ground.cell_km, 2)})
+    return out
+
+
 def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
                       world_places: Sequence[Dict[str, Any]],
                       held: Sequence[Dict[str, Any]] = (),
@@ -778,6 +821,7 @@ def hold_places(previous: Optional[Mapping[str, Any]], ground: Ground,
         if from_world:
             place["class"] = str(row["class"])
             place["world_name"] = str(row["name"])
+            place["drawn"] = bool(row.get("drawn"))
             place["moved_km"] = row.get("moved_km", 0.0)
         out.append(place)
     return out
@@ -1624,8 +1668,12 @@ def build(world_dir: str, rid: str, level: str, *,
     capitals = capitals or {f"C{i}" for i in range(1, len(summary.get("cradles") or []) + 1)}
     held = hold_places(previous, ground, suit)
     held_ids = {p["id"] for p in held}
-    world_places = [p for p in _world_places(ground, summary, suit["suitability"], capitals)
-                    if p["id"] not in held_ids]
+    # A region built from the author's own map has the author's towns for
+    # its major places, not the host planet's.
+    drawn = _drawn_places(world_dir, ground, suit["suitability"])
+    if drawn is None:
+        drawn = _world_places(ground, summary, suit["suitability"], capitals)
+    world_places = [p for p in drawn if p["id"] not in held_ids]
     settled = place_settlements(ground, suit, _hash32(seed, rid), world_places, held=held,
                                 plan=(previous or {}).get("settle") if held else None)
     places = settled["places"]
@@ -1677,7 +1725,8 @@ def build(world_dir: str, rid: str, level: str, *,
         p["realm_index"] = realm_index
         if p["from_world"]:
             p["name"] = p.pop("world_name")
-            p["naming"] = {"name": p["name"], "named_by": "world"}
+            p["naming"] = {"name": p["name"],
+                           "named_by": "author" if p.get("drawn") else "world"}
             continue
         if p.get("held"):
             continue
@@ -1738,7 +1787,8 @@ def build(world_dir: str, rid: str, level: str, *,
         p["lore"] = _lore_text(p)
         lat, lon = ground.latlon(r, c)
         out = {"id": p["id"], "name": p["name"], "class": p["class"], "rank": p["rank"],
-               "from_world": bool(p["from_world"]), "population": int(p["population"]),
+               "from_world": bool(p["from_world"]), "drawn": bool(p.get("drawn")),
+               "population": int(p["population"]),
                "port": bool(p.get("port")), "lat": lat, "lon": lon,
                "at": ground.fraction(r, c), "cell": ground.finest_cell(r, c), "work_cell": [r, c],
                "height_m": round(float(ground.elevation[r, c]), 0),

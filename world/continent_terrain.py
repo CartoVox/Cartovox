@@ -419,7 +419,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 survey: Optional[np.ndarray] = None,
                 boundary: Optional[Mapping[str, Any]] = None,
                 edits: Optional[Sequence[Mapping[str, Any]]] = None,
-                fjords_in_band: bool = False) -> Dict[str, Any]:
+                fjords_in_band: bool = False,
+                drawing: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -433,7 +434,10 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     detail before the rivers and the erosion, their mean already being the
     world's. Finer region steps also pass ``fjords_in_band``: their fjords
     reach inland only across the step above's coastal band (its land cells
-    with sea beside them)."""
+    with sea beside them). A region built from the author's own map passes
+    its ``drawing`` (world/region_drawing.py): last of all, the drawn land
+    and sea and the drawn heights are held on the tile, its fine detail
+    kept."""
     from . import built_islands
     timings = {} if timings is None else timings
     clock = time.perf_counter()
@@ -611,8 +615,17 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     z = keep_world_means(z, window, crop, crop.fields["elevation"], low, high, fixed=fixed)
     land = land_of(z)
     lap("world_means")
+    coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None
+                  else shaped.kind.astype(np.int8))
+    if drawing is not None:
+        # The author's map is the region's own: its coast and heights win
+        # over the world's cells, and a coast form left inland goes.
+        from .region_drawing import hold_tile
+        z, land, moved = hold_tile(z, land, window, drawing, sea_level=sea_level)
+        held = held & land
+        coast_kind = np.where(moved, 0, coast_kind).astype(np.int8)
+        lap("drawing")
     return {"elevation": z, "land": land, "held": held,
-            "coast_kind": (np.zeros(shape, dtype=np.int8) if shaped is None
-                           else shaped.kind.astype(np.int8)),
+            "coast_kind": coast_kind,
             "coast_forms": None if shaped is None else shaped.report,
             "coast_settled": settled}

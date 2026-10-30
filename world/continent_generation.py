@@ -383,7 +383,7 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         return {"id": task["tile"]["id"], "counts": counts.astype(np.int64), "below": below,
                 "seconds": round(time.perf_counter() - started, 3)}
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                         timings=timings, edits=task.get("edits"))
+                         timings=timings, edits=task.get("edits"), drawing=task.get("drawing"))
     clock = time.perf_counter()
     geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
                            landform_thresholds=task["landform_thresholds"])
@@ -434,6 +434,13 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
                         order_fit=water["order_fit"], deltas=water["deltas"],
                         weights=task["season_weights"], samples=task["season_samples"],
                         timings=timings)
+    if task.get("drawing"):
+        # A region's drawn rivers run where the author drew them.
+        from .region_drawing import tile_rivers
+        drawn = tile_rivers(task["drawing"], window)
+        if drawn is not None:
+            result["is_river"] = np.asarray(result["is_river"], dtype=bool) | (
+                drawn & np.asarray(ground["land"], dtype=bool))
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}
@@ -591,6 +598,9 @@ def task_key(task: Mapping[str, Any], ground: Optional[Mapping[str, Optional[str
     routed = task.get("mode") in ("water", "surface")
     skipped = frozenset() if routed else water_only_fields()
     plain = {k: v for k, v in task.items() if k not in ("path", "crop", "water", "surface")}
+    if isinstance(plain.get("drawing"), Mapping):
+        # A drawn region's sheet is named by its digest, wherever it lies.
+        plain["drawing"] = {k: v for k, v in plain["drawing"].items() if k != "path"}
     plain["crop"] = {k: crop[k] for k in ("height", "width", "radius_km", "row0", "row1",
                                           "col0", "ncols")}
     if routed:

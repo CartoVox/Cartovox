@@ -1292,3 +1292,10 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # lasts through the handover; derived atlas/PDF/artwork jobs keep drawing usable.
 # Terminal failure/cancellation, disposal or a world switch releases the holds.
 # Existing controls, public HTTP payloads and numerical inputs remain unchanged.
+
+# Regions from an imported or drawn map (V13): Import/Draw's placement page offers
+# "A region at its true size" with its size and latitude; the Candidates step
+# shows a region's versions (detail, count, Find versions, Build this region,
+# web/region-import.js) in place of whole-planet cards. The region-world
+# candidates and build routes take the confirmed map, a drawing digest and a
+# version; their other payloads are unchanged.

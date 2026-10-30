@@ -187,4 +187,43 @@ body.create-workspace-ready #app #tab-explorer[data-create-path="region"][data-c
 }
 #app .region-home-chip[hidden] { display: none; }
 #app .card-region { font-weight: 600; }
+
+/* Import or Draw › a region at its true size: its versions take the
+   Candidates step (region-import.js). */
+#app #create-stage-choices[data-region-import="true"] .import-choices-board,
+#app #create-stage-choices[data-region-import="true"] .import-choices-tools,
+#app #create-stage-choices[data-region-import="true"] #import-choices-summary,
+#app #create-stage-choices[data-region-import="true"] #btn-import-choices-skip,
+#app #create-stage-choices[data-region-import="true"] #btn-import-choices-build { display: none; }
+#app .import-region-choices {
+  flex: 1 1 auto; display: grid; gap: var(--space-3); align-content: start;
+  min-height: 0; overflow-y: auto;
+  padding: var(--space-3) var(--create-margin, var(--space-5)) var(--space-4);
+}
+#app .import-region-choices[hidden] { display: none; }
+#app .import-region-plan { display: grid; gap: var(--space-3); max-width: 60rem; }
+#app .import-region-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+#app .import-region-actions .region-field { width: auto; }
+#app #import-region-cards .region-candidate img { object-fit: contain; }
+#app .import-region-build { display: grid; gap: var(--space-3); justify-items: start; }
+#app .import-region-build[hidden] { display: none; }
+#app .import-region-build .region-build-facts { opacity: 1; pointer-events: auto; }
+#app .import-region-build dt { color: var(--ink-3); font: 500 var(--text-2xs)/1.4 var(--mono); }
+#app .import-region-build dd { margin: 0; font: 400 var(--text-sm)/1.4 var(--sans); overflow-wrap: anywhere; }
+#app .import-region-conflicts { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+#app .import-region-conflicts li { color: var(--warning); font: 400 var(--text-sm)/1.45 var(--sans); }
+#app .region-candidate-meets.import-region-fights li {
+  border-color: var(--warning); color: var(--ink);
+  font: 400 var(--text-2xs)/1.45 var(--sans); white-space: normal;
+}
+
+/* Import's "This map shows": a region's size and latitude. */
+#app .import-region-world { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+#app .import-region-world.hidden { display: none; }
+#app .import-region-sizes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; border: 0; }
+#app .import-region-sizes legend { margin-bottom: var(--space-1); color: var(--ink-2); font: 600 var(--text-xs)/1.4 var(--sans); }
+#app .import-region-size { display: inline-flex; align-items: center; gap: var(--space-1); font: 400 var(--text-sm)/1.4 var(--sans); }
+#app .import-region-custom { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+#app .import-region-custom.hidden { display: none; }
+#app .import-region-custom input { width: 6rem; }
 }

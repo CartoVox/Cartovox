@@ -483,14 +483,33 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
               "height": size["height"], "unit": size["unit"]}
     name = body.get("name") if isinstance(body.get("name"), str) and body["name"].strip() \
         else (load_manifest(world_dir) or {}).get("name")
+    # A region from the author's own map: the drawing its candidates were
+    # read from (world/region_drawing.py), and the version chosen.
+    drawing = drawn = None
+    if body.get("drawing") is not None:
+        from world import region_drawing as rd
+        number = body.get("variant", 0)
+        if isinstance(number, bool) or not isinstance(number, int) \
+                or not 0 <= number < len(rd.CHARACTERS):
+            return JsonResponse({"error": "Choose one of the versions"}, 400)
+        try:
+            sheet = rd.load(rd.base_path(world_dir, str(body["drawing"])))
+            peak = rd.peak_for(rd.place_peak(world_dir, size, lat, lon), number, sheet)
+            drawing = rd.variant(sheet, number, width_km=size["width_km"],
+                                 height_km=size["height_km"], peak_m=peak)
+        except (rd.DrawingError, FileNotFoundError, OSError, KeyError):
+            return JsonResponse({"error": "Read the map's versions again: its drawing is "
+                                          "no longer here"}, 409)
+        drawn = {"drawing": drawing["base"], "variant": number,
+                 "character": drawing["character"], "towns": len(drawing.get("cities") or [])}
     try:
-        made = create_region(world_dir, extent, name)
+        made = create_region(world_dir, extent, name, drawing=drawing)
     except ContinentsUnavailable as exc:
         return JsonResponse({"error": str(exc), "needs_update": True}, 409)
     except RegionError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     if made["levels"][level]["estimate"]["fits"]:
-        rw.record_choice(world_dir, made["id"], lat, lon, size, level)
+        rw.record_choice(world_dir, made["id"], lat, lon, size, level, drawn=drawn)
     return _launch_region_level(world_id, world_dir, made["id"], level, made, context)
 
 

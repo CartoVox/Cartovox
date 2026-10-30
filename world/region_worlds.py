@@ -476,6 +476,13 @@ def penalties(stats: Mapping[str, np.ndarray], lat: np.ndarray,
     return out
 
 
+def window_samples(fields: Mapping[str, np.ndarray], size: Mapping[str, Any]) -> int:
+    """Samples across a window: half a host cell apart, 7 to 15."""
+    cell_km = math.pi * EARTH_RADIUS_KM / fields["land"].shape[0]
+    side = max(float(size["width_km"]), float(size["height_km"]))
+    return int(np.clip(round(side / cell_km * 1.5), 7, 15))
+
+
 def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
                   aim_reading: Mapping[str, Any], *, count: int = DEFAULT_CANDIDATES
                   ) -> List[Dict[str, Any]]:
@@ -490,7 +497,7 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
     spacing = max(side / 3.0, cell_km / 2.0, math.sqrt(4.0 * math.pi * EARTH_RADIUS_KM ** 2
                                                        / MAX_CENTRES))
     lat, lon = _centres(spacing)
-    samples = int(np.clip(round(side / cell_km * 1.5), 7, 15))
+    samples = window_samples(fields, size)
     stats = window_stats(fields, lat, lon, width_km, height_km, samples)
     aim = aim_reading.get("aim") or {}
     asks = penalties(stats, lat, aim, bool(aim_reading.get("latitude_chosen")))
@@ -608,13 +615,16 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
 
 
 def record_choice(world_dir: str, rid: str, lat: float, lon: float,
-                  size: Mapping[str, Any], level: str) -> Dict[str, Any]:
-    """Keep the chosen region as the world's home map."""
+                  size: Mapping[str, Any], level: str,
+                  drawn: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Keep the chosen region as the world's home map; ``drawn`` names the
+    author's map it was built from (world/region_drawing.py)."""
     from .manifest import load_manifest, update_manifest
     current = dict((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {})
     record = {**current, "schema_version": SCHEMA_VERSION, "stage": "region", "region": rid,
               "level": level, "centre": [round(float(lat), 6), round(float(lon), 6)],
-              "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")}}
+              "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
+              "drawn": dict(drawn) if drawn else None}
     update_manifest(world_dir, {MANIFEST_KEY: record})
     return record
 
