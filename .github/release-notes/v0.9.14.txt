@@ -26,6 +26,17 @@ This note grows as the work lands.
   longer fail on some planets with "Annual rainfall is positive but seasonal
   samples supply no rainfall pattern"; deserts beside wet ground keep their
   seasons' rain.
+- Rivers in the far north and south no longer run along the map's rows in
+  long straight lines; they bend down the slope as rivers elsewhere do.
+- Sketch worlds' rivers now wander across even ground like those of Quick
+  and Full worlds, instead of running in straight lines.
+- The channel a drained lake leaves across its old floor, and the gorge it
+  cuts through the rim, now bend and swing rather than running dead
+  straight.
+- A lake's overflow that reaches the coast enters the sea there instead of
+  running along the shore.
+- Where rivers meet, the drawn course passes smoothly through the junction,
+  so Quick worlds' rivers lose the last of their cell-by-cell zigzag.
 
 ## Imported and drawn worlds
 
