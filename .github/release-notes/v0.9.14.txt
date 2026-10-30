@@ -293,6 +293,13 @@ This note grows as the work lands.
   follows the finer ground, and their rivers stop at the lake shore. Before,
   a lake vanished in real detail and rivers ran in straight lines across its
   dry bed.
+- Rivers on gentle slopes and plains wander more and run straight less
+  often. The valleys a world's rivers wear into its ground are now cut along
+  the winding courses the rivers take, not straight down the slope, and a
+  river turns further from the slope and bends over shorter distances, so
+  long ruled stretches across open country are rarer, most of all on Quick
+  worlds. Basins, mouths and the water rivers carry are as before; mountains
+  look the same.
 
 ## Saving, updating and the Library
 
