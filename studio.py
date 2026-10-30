@@ -1115,8 +1115,35 @@ def create_server(port=8080, host="127.0.0.1"):
     return httpd, int(httpd.server_address[1])
 
 
+def warm_map_stack():
+    """Import the map stack on a background thread; return the thread.
+
+    A world's first /maps imports world.map_catalog and, through
+    world.render, Matplotlib; /edits imports world.override, which needs the
+    same modules. With no Matplotlib font cache yet (a first launch, or a
+    fresh MPLCONFIGDIR) that import builds one, which on macOS runs
+    ``system_profiler SPFontsDataType``: 8 s on an idle machine, far longer
+    on a busy one. Inside a request both calls sat on the import lock and a
+    freshly opened or imported world's map never arrived. Started when the
+    server starts, the import runs while the title screen and Library show.
+    """
+    def warm():
+        try:
+            import world.map_catalog  # noqa: F401
+            import world.override  # noqa: F401
+        except Exception:
+            # A request that needs these modules imports them again and
+            # reports the failure where it can be seen.
+            traceback.print_exc()
+
+    thread = threading.Thread(target=warm, name="cartovox-map-stack-warmup", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
+    warm_map_stack()
 
     print("-" * 72)
     print(" CARTOVOX — Local Worldbuilding Workspace")

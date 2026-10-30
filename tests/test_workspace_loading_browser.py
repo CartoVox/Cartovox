@@ -26,11 +26,13 @@ def server_url(server_data_root):
     # far longer on a busy one. /edits imports world.override, which needs
     # the same modules, so it waited on that import lock too, and a freshly
     # imported world's map never opened within the journey's waits. The
-    # server shares the run's cache when it has one (the gates set it) and
-    # imports the map stack before it takes a request.
+    # server shares the run's cache when it has one (the gates set it). The
+    # app warms the map stack on a background thread when it starts; the
+    # journey waits for that warm-up so its timings never include it.
     matplotlib_dir = os.environ.get('MPLCONFIGDIR') or str(data / 'mpl')
     env = dict(os.environ, CARTOVOX_DATA_DIR=str(data), MPLCONFIGDIR=matplotlib_dir)
-    code = ("import studio, world.render; server, port=studio.create_server(port=0); "
+    code = ("import studio; server, port=studio.create_server(port=0); "
+            "studio.warm_map_stack().join(); "
             "print(f'http://127.0.0.1:{port}/',flush=True); server.serve_forever()")
     process = subprocess.Popen([sys.executable, '-u', '-c', code], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

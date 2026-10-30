@@ -311,3 +311,29 @@ while os.read(0, 4096):
         assert marker.exists(), "the worker blocked on a pipe nobody was reading"
     finally:
         session.stop()
+
+
+def test_default_server_factory_warms_the_map_stack_while_the_title_screen_shows(monkeypatch):
+    # A first launch has no Matplotlib font cache. Built inside a request it
+    # held the import lock that /maps and /edits wait on, and a freshly
+    # imported world's map never opened; the server starts that import itself.
+    import studio
+    from desktop import lifecycle
+
+    calls = []
+    monkeypatch.setattr(studio, "create_server", lambda port, host: (FakeServer(), port))
+    monkeypatch.setattr(studio, "warm_map_stack", lambda: calls.append("warm"))
+    server, port = lifecycle._default_server_factory(43125, "127.0.0.1")
+    assert isinstance(server, FakeServer) and port == 43125
+    assert calls == ["warm"]
+
+
+def test_map_stack_warmup_imports_what_maps_and_edits_need():
+    import sys
+    import studio
+
+    thread = studio.warm_map_stack()
+    assert thread.daemon
+    thread.join(timeout=120)
+    assert not thread.is_alive()
+    assert {"world.map_catalog", "world.override", "world.render", "matplotlib"} <= set(sys.modules)

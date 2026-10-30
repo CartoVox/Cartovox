@@ -180,9 +180,13 @@ def configure_logging(log_dir: Optional[Path] = None,
 
 def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     # Import lazily so headless lifecycle tests do not load the full simulator.
-    from studio import create_server
+    from studio import create_server, warm_map_stack
 
-    return create_server(port, host)
+    server, actual_port = create_server(port, host)
+    # A first launch has no Matplotlib font cache: build it while the title
+    # screen shows, not inside the first world's /maps and /edits.
+    warm_map_stack()
+    return server, actual_port
 
 
 class LoggerStream(io.TextIOBase):
