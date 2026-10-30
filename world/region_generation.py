@@ -56,9 +56,13 @@ from .continent_hydrology import WATER_ALGORITHM
 #: level built by other rules reads out of date. region-tiles-2: every step
 #: below the first is bounded by the step above's water, simulated steps
 #: route their own (continent phase C4's water pass) and procedural steps
-#: carry the step above's rivers and lakes down.
-TILE_ALGORITHM = "region-tiles-2"
+#: carry the step above's rivers and lakes down. region-tiles-3: the
+#: continent-tiles-3 ground (no flat squares at the shore), and a procedural
+#: step's rivers are joined across its tiles' seams once all are built.
+TILE_ALGORITHM = "region-tiles-3"
 BUILD_NAME = "build.json"
+#: The finest step's reach graph, in its step's folder.
+REACHES_NAME = "reaches.npz"
 TRASH_DIR = ".trash"
 TRASH_DAYS = 7
 
@@ -87,6 +91,11 @@ def step_dir(world_dir: str, rid: str, level: str, step: int) -> str:
 
 def tile_path(world_dir: str, rid: str, level: str, step: int, tile_id: str) -> str:
     return os.path.join(step_dir(world_dir, rid, level, step), f"{tile_id}{cg.TILE_SUFFIX}")
+
+
+def reaches_path(world_dir: str, rid: str, level: str, step: int) -> str:
+    """A step's reach graph (``region_steps.trace_reaches``), beside its tiles."""
+    return os.path.join(step_dir(world_dir, rid, level, step), REACHES_NAME)
 
 
 def water_path(world_dir: str, rid: str, level: str, step: int, tile_id: str) -> str:
@@ -419,10 +428,17 @@ def generate(world_dir: str, rid: str, level: str, *,
             # The next step's surface reads this one's.
             return _key(surface_key, [t.get("surface_digest") for t in entry["tiles"]])
 
+        finest = k == len(steps) - 1
+        old_seams = old.get("seams") if isinstance(old, Mapping) else None
+        old_reaches = old.get("reaches") if isinstance(old, Mapping) else None
         if (scales is not None and len(kept) == len(sf.tiles)
-                and (not routed or len(surfaced) == len(sf.tiles))):
+                and (not routed or len(surfaced) == len(sf.tiles))
+                and (sf.kind != "procedural" or old_seams is not None)
+                and (not finest or (isinstance(old_reaches, Mapping)
+                                    and cg.file_digest(reaches_path(world_dir, rid, level, k))
+                                    == old_reaches.get("digest")))):
             for name in ("survey_seconds", "build_seconds", "water_seconds", "surface_seconds",
-                         "workers"):
+                         "workers", "seams", "reaches"):
                 if isinstance(old, Mapping) and name in old:
                     entry[name] = old[name]
             chain_key = step_key()
@@ -559,6 +575,26 @@ def generate(world_dir: str, rid: str, level: str, *,
                 publish()
             built_all.extend(classified)
             surface_chain = surface_step_key()
+
+        # -- a procedural step's rivers joined across its tiles' seams ------
+        if sf.kind == "procedural":
+            clock = time.perf_counter()
+            seams = rs.close_river_seams(_step_tiles(world_dir, rid, level, sf),
+                                         (sf.frame.h, sf.frame.w))
+            for tile_id, new_digest in sorted(seams.pop("rewritten").items()):
+                tiles_by_id[tile_id]["digest"] = new_digest
+                tiles_by_id[tile_id]["bytes"] = os.path.getsize(
+                    tile_path(world_dir, rid, level, sf.step, tile_id))
+            entry["seams"] = {**seams, "seconds": round(time.perf_counter() - clock, 3)}
+            publish()
+        # -- the finest step's reach graph ----------------------------------
+        if finest:
+            clock = time.perf_counter()
+            arrays, summary = rs.trace_reaches(_step_tiles(world_dir, rid, level, sf), sf.frame)
+            entry["reaches"] = {**summary, "digest": cg.write_archive(
+                reaches_path(world_dir, rid, level, k), arrays),
+                "seconds": round(time.perf_counter() - clock, 3)}
+            publish()
         chain_key = step_key()
         log(f"[region] step {sf.step + 1} of {len(steps)} ({sf.kind}, "
             f"{sf.frame.cell_km * 1000:.0f} m): {len(built)} tiles in {entry['build_seconds']} s"
@@ -660,7 +696,8 @@ def _step_tiles(world_dir: str, rid: str, level: str, sf: rm.StepFrame) -> list:
              "water": water_path(world_dir, rid, level, sf.step, t["id"]) if simulated else None,
              "surface": (surface_path(world_dir, rid, level, sf.step, t["id"])
                          if simulated else None),
-             "bounds": rs.window_bounds(t, sf.factor)} for t in sf.tiles]
+             "bounds": rs.window_bounds(t, sf.factor), "core": list(t["core"])}
+            for t in sf.tiles]
 
 
 #: Fields read on demand at a procedural step by the lapse rate on its ground.

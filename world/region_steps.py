@@ -768,3 +768,372 @@ def survey_sample(tiles: Sequence[Mapping[str, Any]], count: int) -> list:
         return tiles
     picks = sorted({int(math.floor((k + 0.5) * len(tiles) / count)) for k in range(count)})
     return [tiles[k] for k in picks]
+
+
+# ---------------------------------------------------------------------------
+# A procedural step's rivers across its tiles' seams
+# ---------------------------------------------------------------------------
+
+#: A river ending on dry land this many cells or fewer from a seam between
+#: two tiles is carried on to water.
+SEAM_REACH_CELLS = 3
+#: How far, in cells, a river carried across a seam may look for water.
+SEAM_SEARCH_CELLS = 48
+#: The water a seam's rivers are read in (with the ground), and rewritten.
+SEAM_FIELDS = ("is_river", "flow_direction", "drainage_km2", "discharge_mean_m3s")
+
+
+def seam_lines(tiles: Sequence[Mapping[str, Any]]) -> tuple:
+    """The rows and the columns where one tile's core meets the next's."""
+    rows = sorted({int(t["core"][0]) for t in tiles if int(t["core"][0]) > 0})
+    cols = sorted({int(t["core"][2]) for t in tiles if int(t["core"][2]) > 0})
+    return rows, cols
+
+
+def _way_to_water(start: int, water: np.ndarray, passable: np.ndarray, z: np.ndarray,
+                  width: int, limit: int) -> list:
+    """The cells from ``start`` to the first ``water`` cell, the way water
+    spilling from ``start`` would take (lowest pass first, as a priority
+    flood fills), over ``passable`` cells within ``limit`` cells of it; the
+    water cell last. Empty when none is in reach."""
+    import heapq
+    from .continent_hydrology import OFFSETS
+    height = z.size // width
+    r0, c0 = divmod(start, width)
+    parent = {start: -1}
+    heap = [(float(z[start]), 0, start)]
+    count = 0
+    while heap:
+        level, _n, cell = heapq.heappop(heap)
+        if water[cell]:
+            path = [cell]
+            while parent[path[-1]] >= 0:
+                path.append(parent[path[-1]])
+            return path[::-1]
+        r, c = divmod(cell, width)
+        for dy, dx in OFFSETS:
+            rr, cc = r + dy, c + dx
+            if not (0 <= rr < height and 0 <= cc < width):
+                continue
+            if max(abs(rr - r0), abs(cc - c0)) > limit:
+                continue
+            nb = rr * width + cc
+            if nb in parent or not (passable[nb] or water[nb]):
+                continue
+            parent[nb] = cell
+            count += 1
+            heapq.heappush(heap, (max(level, float(z[nb])), count, nb))
+    return []
+
+
+def _upstream(cell: int, receiver: np.ndarray, river: np.ndarray) -> set:
+    """The river cells whose water reaches ``cell``, and it."""
+    feeders: Dict[int, list] = {}
+    for source in np.flatnonzero(river & (receiver >= 0)).tolist():
+        feeders.setdefault(int(receiver[source]), []).append(source)
+    seen = {cell}
+    todo = [cell]
+    while todo:
+        for source in feeders.get(todo.pop(), ()):
+            if source not in seen:
+                seen.add(source)
+                todo.append(source)
+    return seen
+
+
+def _close_strip(fields: Dict[str, np.ndarray], known: np.ndarray, near: np.ndarray) -> dict:
+    """Carry on every river of a strip across a seam that ends on dry land
+    by its cells ``near`` the seam: to the sea, a lake or another river (not
+    its own), the way water would spill. Changes ``fields`` in place and
+    marks the cells it made river in ``fields["_changed"]``."""
+    from .continent_hydrology import OFFSETS, _frame_receivers
+    shape = known.shape
+    width = shape[1]
+    river = (np.asarray(fields["is_river"], dtype=bool) & known).ravel()
+    land = (np.asarray(fields["land"], dtype=bool) & known).ravel()
+    lake = (np.asarray(fields["lake"], dtype=bool) & known).ravel()
+    sea = (known & ~np.asarray(fields["land"], dtype=bool)).ravel()
+    code = np.where(river.reshape(shape), fields["flow_direction"], -1)
+    receiver, _off = _frame_receivers(code)
+    z = np.asarray(fields["elevation"], dtype=float).ravel()
+    target = np.maximum(receiver, 0)
+    dry = river & (receiver >= 0) & land[target] & ~lake[target] & ~river[target]
+    ends = np.flatnonzero(dry & near.ravel())
+    offsets = {o: k for k, o in enumerate(OFFSETS)}
+    flat = {name: np.asarray(fields[name]).ravel().copy() for name in SEAM_FIELDS}
+    report = {"ends": int(ends.size), "closed": 0, "cells": 0}
+    changed = np.zeros(river.size, dtype=bool)
+    for end in ends.tolist():
+        start = int(receiver[end])
+        if river[start]:
+            continue                 # an earlier river was carried through it
+        own = np.zeros(river.size, dtype=bool)
+        own[list(_upstream(end, receiver, river))] = True
+        water = sea | lake | (river & ~own)
+        path = _way_to_water(start, water, land & ~lake & ~river, z, width, SEAM_SEARCH_CELLS)
+        if not path:
+            continue
+        area = float(flat["drainage_km2"][end])
+        flow = float(flat["discharge_mean_m3s"][end])
+        for here, there in zip(path[:-1], path[1:]):
+            r, c = divmod(here, width)
+            rr, cc = divmod(there, width)
+            flat["is_river"][here] = True
+            flat["flow_direction"][here] = offsets[(rr - r, cc - c)]
+            flat["drainage_km2"][here] = max(float(flat["drainage_km2"][here]), area)
+            flat["discharge_mean_m3s"][here] = max(float(flat["discharge_mean_m3s"][here]), flow)
+            river[here] = True
+            receiver[here] = there
+            changed[here] = True
+        report["closed"] += 1
+        report["cells"] += len(path) - 1
+    for name in SEAM_FIELDS:
+        fields[name] = flat[name].reshape(shape)
+    fields["_changed"] = changed.reshape(shape)
+    return report
+
+
+def _write_cells(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
+                 fields: Mapping[str, np.ndarray], changed: np.ndarray) -> Dict[str, str]:
+    """Write the ``changed`` cells of a strip (frame rows and columns
+    ``bounds``) back into the tiles storing them; returns their new
+    digests."""
+    from .continent_generation import read_tile, write_archive
+    r0, _r1, c0, _c1 = (int(v) for v in bounds)
+    rows, cols = np.nonzero(changed)
+    rows, cols = rows + r0, cols + c0
+    out = {}
+    for tile in tiles:
+        tr0, tr1, tc0, tc1 = (int(v) for v in tile["core"])
+        mine = (rows >= tr0) & (rows < tr1) & (cols >= tc0) & (cols < tc1)
+        if not mine.any():
+            continue
+        arrays = read_tile(tile["path"])
+        wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
+        local = (rows[mine] - wr0, cols[mine] - wc0)
+        strip = (rows[mine] - r0, cols[mine] - c0)
+        for name in SEAM_FIELDS:
+            arrays[name][local] = np.asarray(fields[name])[strip].astype(arrays[name].dtype)
+        out[tile["id"]] = write_archive(tile["path"], arrays)
+    return out
+
+
+def close_river_seams(tiles: Sequence[Mapping[str, Any]], frame_shape: Sequence[int]) -> dict:
+    """Join a procedural step's rivers across its tiles' seams, once every
+    tile is built.
+
+    Each procedural tile routes its rivers in its own window, so where a
+    river crosses from one tile's core into the next, the two may have
+    taken it across a cell apart, and the first tile's river then ends on
+    the next tile's dry land. A strip :data:`SEAM_SEARCH_CELLS` cells either
+    side of every seam is read from the stored tiles; each such end is
+    carried on the way water would spill from it, to the sea, a lake or
+    another river, and the tiles storing the new river cells are written
+    again. ``tiles`` are as ``read_window`` reads them, with each one's
+    ``core``. Returns what was done and the rewritten tiles' digests."""
+    height, width = (int(v) for v in frame_shape)
+    rows, cols = seam_lines(tiles)
+    names = ("elevation", "land", "lake", *SEAM_FIELDS)
+    span = SEAM_SEARCH_CELLS
+    report = {"ends": 0, "closed": 0, "cells": 0}
+    rewritten: Dict[str, str] = {}
+    strips = [((max(r - span, 0), min(r + span, height), 0, width), r - max(r - span, 0), 0)
+              for r in rows]
+    strips += [((0, height, max(c - span, 0), min(c + span, width)), c - max(c - span, 0), 1)
+               for c in cols]
+    for bounds, line, axis in strips:
+        fields, known = read_window(tiles, bounds, names)
+        if not known.any() or "is_river" not in fields:
+            continue
+        near = np.zeros(known.shape, dtype=bool)
+        band = slice(max(line - SEAM_REACH_CELLS - 1, 0), line + SEAM_REACH_CELLS)
+        if axis == 0:
+            near[band, :] = True
+        else:
+            near[:, band] = True
+        done = _close_strip(fields, known, near)
+        for key in report:
+            report[key] += done[key]
+        if fields["_changed"].any():
+            rewritten.update(_write_cells(tiles, bounds, fields, fields["_changed"]))
+    return {**report, "rewritten": rewritten}
+
+
+# ---------------------------------------------------------------------------
+# A step's reach graph
+# ---------------------------------------------------------------------------
+
+def _tile_arrays(tile: Mapping[str, Any], names: Sequence[str]) -> Dict[str, np.ndarray]:
+    """``names`` from a tile's archive and its water archive's (a simulated
+    step keeps its rivers there), with its ``window`` and ``owned``."""
+    from .continent_generation import read_tile
+    out: Dict[str, np.ndarray] = {}
+    for path in (tile["path"], tile.get("water")):
+        if path and os.path.isfile(path):
+            for name, value in read_tile(path, names).items():
+                out.setdefault(name, value)
+    return out
+
+
+def _receiver_kinds(tiles, rows, cols) -> np.ndarray:
+    """What each frame cell (``rows``, ``cols``) is, by the tile storing it:
+    0 dry land, 1 lake, 2 sea, -1 stored by none."""
+    kind = np.full(rows.size, -1)
+    for tile in tiles:
+        tr0, tr1, tc0, tc1 = (int(v) for v in tile["core"])
+        mine = (rows >= tr0) & (rows < tr1) & (cols >= tc0) & (cols < tc1)
+        if not mine.any():
+            continue
+        arrays = _tile_arrays(tile, ("land", "lake"))
+        if "land" not in arrays:
+            continue
+        wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
+        lr, lc = rows[mine] - wr0, cols[mine] - wc0
+        land = arrays["land"][lr, lc]
+        lake = arrays["lake"][lr, lc] if "lake" in arrays else np.zeros(lr.size, dtype=bool)
+        kind[np.flatnonzero(mine)] = np.where(~arrays["owned"][lr, lc], -1,
+                                              np.where(~land, 2, np.where(lake, 1, 0)))
+    return kind
+
+
+def _strahler(downstream: Sequence[int]) -> list:
+    """Each reach's Strahler order, from its heads down."""
+    feeding: Dict[int, list] = {}
+    for k, d in enumerate(downstream):
+        if d >= 0:
+            feeding.setdefault(d, []).append(k)
+    order = [0] * len(downstream)
+    waiting = [len(feeding.get(k, ())) for k in range(len(downstream))]
+    todo = [k for k, n in enumerate(waiting) if n == 0]
+    while todo:
+        k = todo.pop()
+        incoming = [order[j] for j in feeding.get(k, ())]
+        top = max(incoming, default=0)
+        order[k] = max(1, top + 1 if incoming.count(top) >= 2 else top)
+        d = downstream[k]
+        if d >= 0:
+            waiting[d] -= 1
+            if waiting[d] == 0:
+                todo.append(d)
+    return order
+
+
+def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
+    """A step's rivers as reaches, in the continent's reach graph's shape
+    (``continent_hydrology.reach_graph``), read tile by tile from the river
+    cells alone, since a region's finest step can be far too large to hold
+    whole: each reach a polyline of its cells' centres on the plane (km)
+    from a head or junction to the next junction, or to where its water
+    leaves the rivers (the sea, a lake, dry land, a sink or the frame's
+    edge), with its downstream reach, Strahler order, discharge and
+    catchment. ``tiles`` are as ``read_window`` reads them, with each one's
+    ``core``. Returns the arrays and a summary of counts, which says how
+    many rivers end on dry land at a seam between tiles."""
+    from .continent_hydrology import OFFSETS, REACH_ENDS
+    height, width = int(frame.h), int(frame.w)
+    dy = np.array([o[0] for o in OFFSETS] + [0])
+    dx = np.array([o[1] for o in OFFSETS] + [0])
+    cells, codes, areas, flows, owners = [], [], [], [], []
+    for k, tile in enumerate(tiles):
+        arrays = _tile_arrays(tile, ("is_river", "flow_direction", "drainage_km2",
+                                     "discharge_mean_m3s"))
+        if "is_river" not in arrays:
+            continue
+        wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
+        rows, cols = np.nonzero(arrays["owned"] & arrays["is_river"])
+        cells.append((rows + wr0).astype(np.int64) * width + cols + wc0)
+        codes.append(arrays["flow_direction"][rows, cols].astype(np.int64))
+        areas.append(arrays["drainage_km2"][rows, cols].astype(float))
+        flows.append(arrays["discharge_mean_m3s"][rows, cols].astype(float))
+        owners.append(np.full(rows.size, k))
+    flat = np.concatenate(cells) if cells else np.zeros(0, dtype=np.int64)
+    order = np.argsort(flat, kind="stable")
+    flat = flat[order]
+    code = (np.concatenate(codes) if cells else np.zeros(0, dtype=np.int64))[order]
+    area = (np.concatenate(areas) if cells else np.zeros(0))[order]
+    flow = (np.concatenate(flows) if cells else np.zeros(0))[order]
+    owner = (np.concatenate(owners) if cells else np.zeros(0, dtype=np.int64))[order]
+    count = flat.size
+    rows, cols = np.divmod(flat, width)
+    tr, tc = rows + dy[code], cols + dx[code]
+    on_frame = (code >= 0) & (tr >= 0) & (tr < height) & (tc >= 0) & (tc < width)
+    target = np.where(on_frame, tr * width + tc, -1)
+    at = np.minimum(np.searchsorted(flat, np.maximum(target, 0)), max(count - 1, 0))
+    to_river = on_frame & (flat[at] == target) if count else on_frame
+    down = np.where(to_river, at, -1)
+    kind = np.full(count, -1)
+    outside = np.flatnonzero(on_frame & ~to_river)
+    kind[outside] = _receiver_kinds(tiles, tr[outside], tc[outside])
+    landing = np.full(count, -1)
+    for k, tile in enumerate(tiles):
+        tr0, tr1, tc0, tc1 = (int(v) for v in tile["core"])
+        landing[outside[(tr[outside] >= tr0) & (tr[outside] < tr1)
+                        & (tc[outside] >= tc0) & (tc[outside] < tc1)]] = k
+    upstream = np.bincount(down[down >= 0], minlength=count)
+    starts = np.flatnonzero(upstream != 1)
+    x_km = frame.x_min_km + (cols + 0.5) * frame.cell_km
+    y_km = frame.y_max_km - (rows + 0.5) * frame.cell_km
+    tx_km = frame.x_min_km + (tc + 0.5) * frame.cell_km
+    ty_km = frame.y_max_km - (tr + 0.5) * frame.cell_km
+    points: list = []
+    reach_start, reach_count, reach_end, reach_q, reach_a = [], [], [], [], []
+    first, last = [], []
+    ends = {name: 0 for name in REACH_ENDS}
+    at_seam = 0
+    cycles = 0
+    visited = np.zeros(count, dtype=bool)
+    for start in starts.tolist():
+        path = [start]
+        cursor = start
+        while True:
+            visited[cursor] = True
+            nxt = int(down[cursor])
+            if nxt < 0:
+                if code[cursor] < 0:
+                    end = "sink"
+                elif not on_frame[cursor]:
+                    end = "edge"
+                else:
+                    end = ("edge", "land", "lake", "sea")[int(kind[cursor]) + 1]
+                if end == "land" and landing[cursor] != owner[cursor]:
+                    at_seam += 1
+                break
+            if upstream[nxt] != 1:
+                path.append(nxt)           # the junction closes this reach
+                end = "junction"
+                break
+            if visited[nxt]:
+                cycles += 1
+                end = "sink"
+                break
+            path.append(nxt)
+            cursor = nxt
+        ends[end] += 1
+        reach_start.append(len(points))
+        points.extend(zip(x_km[path].tolist(), y_km[path].tolist()))
+        if end in ("sea", "lake"):
+            points.append((float(tx_km[path[-1]]), float(ty_km[path[-1]])))
+        own = path[:-1] if end == "junction" and len(path) > 1 else path
+        reach_count.append(len(points) - reach_start[-1])
+        reach_end.append(REACH_ENDS[end])
+        reach_q.append(float(flow[own[-1]]))
+        reach_a.append(float(area[own[-1]]))
+        first.append(path[0])
+        last.append(path[-1])
+    by_first = {cell: k for k, cell in enumerate(first)}
+    downstream = [by_first.get(tail, -1) if end == REACH_ENDS["junction"] else -1
+                  for tail, end in zip(last, reach_end)]
+    arrays = {
+        "points_km": np.asarray(points, dtype=np.float32).reshape(-1, 2),
+        "reach_start": np.asarray(reach_start, dtype=np.int64),
+        "reach_count": np.asarray(reach_count, dtype=np.int32),
+        "reach_downstream": np.asarray(downstream, dtype=np.int32),
+        "reach_order": np.asarray(_strahler(downstream), dtype=np.int8),
+        "reach_discharge_m3s": np.asarray(reach_q, dtype=np.float32),
+        "reach_drainage_km2": np.asarray(reach_a, dtype=np.float32),
+        "reach_end": np.asarray(reach_end, dtype=np.int8),
+    }
+    summary = {"reaches": len(reach_start), "river_cells": int(count), "ends": ends,
+               "ends_on_land_at_tile_edge": int(at_seam),
+               "river_cells_off_the_graph": int((~visited).sum()), "cycles": int(cycles)}
+    return arrays, summary
