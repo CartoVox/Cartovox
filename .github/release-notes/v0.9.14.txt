@@ -322,6 +322,14 @@ This note grows as the work lands.
 - Focus works on a region map's baronies, shires and provinces: their
   climate, water, ground, life, people, seat, lord and places in one panel,
   framed on the map, as it already did for a continent's regions.
+- World maps now choose rivers the way printed atlases do: the whole-world
+  view shows the dozen or so great rivers, each drawn from far up its
+  course, without the crowd of short coastal rivers, and more rivers appear
+  as you zoom in. The world map's rivers follow the scale you see on screen,
+  so a whole-world view is no longer as busy as a map zoomed in twice.
+  Sheets, exports, vector maps and atlas plates follow the same rule. On a
+  Quick world's small whole-world picture only the very largest river may be
+  drawn.
 
 ## Writing, lore and history
 
