@@ -818,6 +818,11 @@ This note grows as the work lands.
   gigabytes and keeps them: an 8K map of a Quick world's largest continent
   peaks near 2.3 GB instead of 9 GB, and is ready in about 40 seconds
   instead of a minute.
+- Quick and Full worlds build about an eighth faster again, and the world
+  that comes out is the same to the last byte: on a test world a Full build
+  took about 40 seconds less and a Quick build about 10 seconds less. The
+  ground, the city plans and the saving at the end now share the work across
+  the machine's cores, and the rivers are drawn once instead of twice.
 
 ## Saving, updating and the Library
 
