@@ -607,14 +607,25 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     outflow = corridor & above_river & (drainage > 0.0) \
         & (gathered.reshape(shape) >= most[block].reshape(shape))
     rivers = _continue_downstream(corridor & ((drainage >= need) | outflow), receiver, corridor)
-    discharge = np.asarray(fields["discharge_mean_m3s"], dtype=float)[row, col]
-    catchment = np.asarray(fields["drainage_km2"], dtype=float)[row, col]
-    per_km2 = np.where(catchment > 0.0, discharge / np.maximum(catchment, 1e-9), 0.0)
+    per_km2 = river_flow_per_km2(fields, rivers_above)[row, col]
     return {"is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
             "lake_depth_m": np.where(lake, level - z, 0.0),
             "flow_direction": np.where(rivers, _direction_codes(receiver, shape), -1),
             "drainage_km2": np.where(rivers, drainage, 0.0),
             "discharge_mean_m3s": np.where(rivers, per_km2 * drainage, 0.0)}
+
+
+def river_flow_per_km2(fields: Mapping[str, np.ndarray], rivers: np.ndarray) -> np.ndarray:
+    """The step above's flow per km² of catchment on its own ``rivers``,
+    and off them the nearest river's: a fine river crossing a cell beside
+    the river above (a bend cut across a corner) carries that river's water,
+    not the cell's own (none on a procedural step, the local runoff of its
+    slope on a simulated one)."""
+    discharge = np.asarray(fields["discharge_mean_m3s"], dtype=float)
+    catchment = np.asarray(fields["drainage_km2"], dtype=float)
+    gauged = np.asarray(rivers, dtype=bool) & (catchment > 0.0)
+    per_km2 = np.where(gauged, discharge / np.maximum(catchment, 1e-9), 0.0)
+    return nearest_fill(per_km2, gauged)
 
 
 def fjords_drawn_above(window: TileWindow) -> bool:
