@@ -46,6 +46,8 @@ This note grows as the work lands.
   read as rivers rather than ruled lines. A town on a river now stands on
   its bank, so the town's mark, its city plan and the map show the same
   river through it.
+- A region described with fjords looks for a mountainous coast, and the
+  reading says "mountains", instead of offering lowland coasts.
 
 ## Imported and drawn worlds
 
@@ -238,6 +240,13 @@ This note grows as the work lands.
 - The review explains how to hold places through the rebuild: select a town,
   road, river or lake and choose Keep. It counts the places your edits
   already keep.
+- A raise, lower or other sculpt stroke on a region or continent map is a
+  smooth hill, not a grid of square blocks, and a moved island no longer
+  leaves a square shoal where it stood.
+- Sculpting says "1 world cell" and "Apply 1 region edit?" rather than "1
+  world cells" and "edit(s)", and a one-tile continent says "1 tile".
+- While a region map is built or brought up to date after an edit, the build
+  dock says "Building the region map" rather than "Simulating the world".
 
 ## Maps and exports
 
@@ -555,6 +564,16 @@ This note grows as the work lands.
   continent's bar: the bar stops short of the card and wraps onto more rows,
   so Places, Borders, Roads, Rivers and Export stay in reach on any window
   size.
+- A region map draws its own rivers, traced on its fine ground, instead of
+  the planet's far coarser ones, which a county-sized region often had none
+  of.
+- A region seen whole is named: its largest towns are labelled from the
+  first zoom, and a region no realm rules carries its own name across it.
+- On a region or continent map, the bar's Roads, Rivers and Export stay
+  clear of the Planet panel, and the World map's key hides while the map
+  shows a different view, so it never describes the wrong colours.
+- A settlement planned in Settlement Studio from a world's town is saved
+  under that town's name rather than "My settlement".
 
 ## Writing, lore and history
 
@@ -575,6 +594,11 @@ This note grows as the work lands.
   reconnected to a rebuilt copy of its world. If the rebuilt copy no longer
   has the article, the review says so, instead of the link quietly dropping
   it.
+- In a region world, Find places lists the region's own towns and shires
+  first, largest first, with their height, climate and people read on the
+  region's ground; Show on map opens the region with the town's card.
+- Typing [[ in a chapter of a region world offers the region's own towns,
+  villages and shires, towns first, before the host planet's places.
 
 ## Campaigns and the tabletop
 
@@ -618,6 +642,8 @@ This note grows as the work lands.
   region's own roads, and its "Show the route" opens Travel on the region.
 - A region journey's weather now says that its temperatures are read on the
   region's own ground, while its seasons and storms are the planet's.
+- A journey with one river crossing says "1 bridge" or "1 ford", and a
+  region town's endpoint no longer reads "Town · town".
 
 ## The living world
 
@@ -709,6 +735,10 @@ This note grows as the work lands.
   machine, before its map and edits appear.
 - A world built again from a new seed now reports the memory it is expected
   to need, as a new world does.
+- Exporting a continent's large map no longer draws the app to many
+  gigabytes and keeps them: an 8K map of a Quick world's largest continent
+  peaks near 2.3 GB instead of 9 GB, and is ready in about 40 seconds
+  instead of a minute.
 
 ## Saving, updating and the Library
 
