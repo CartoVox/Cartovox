@@ -65,6 +65,8 @@
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
   const UNAVAILABLE = 'Not on continent maps yet';
+  /* The World map's vector sheet: Export › Large map (SVG or PDF) here. */
+  const VECTOR_SHEET = 'vector_sheet';
   /* The world's landmarks drawn on a region map; its settlements are the
      region's own names (R4, world/region_gazetteer.py). */
   const PLACE_RANKS = Object.freeze({
@@ -1520,11 +1522,16 @@
       const library = el('generated-map-library');
       if (!library || !open) return;
       for (const control of library.querySelectorAll('[data-layer]')) {
-        const target = continentViewFor(control.dataset.layer, open.info);
-        // A seasonal catalogue view is current while a season is shown.
+        // The vector sheet is the large-map export as SVG or PDF here.
+        const exported = control.dataset.layer === VECTOR_SHEET;
+        const target = exported ? null : continentViewFor(control.dataset.layer, open.info);
+        // A seasonal catalogue view is current while a season is shown, a
+        // globe while the map is shown as one.
         const active = Boolean(target && target.view === open.view
-          && Boolean(target.season) === Boolean(open.season));
-        control.classList.toggle('continent-unavailable', !target);
+          && Boolean(target.season) === Boolean(open.season)
+          && (target.projection || 'laea') === open.projection);
+        control.classList.toggle('continent-unavailable', !target && !exported);
+        if (exported) continue;
         control.classList.toggle('continent-current', active);
         if (!target) {
           if (!control.dataset.continentTitle) control.dataset.continentTitle = control.getAttribute('title') || '';
@@ -1571,6 +1578,10 @@
       if (!control || control.closest('[data-map-key]')) return;
       event.preventDefault();
       event.stopPropagation();
+      if (control.dataset.layer === VECTOR_SHEET) {
+        openLargeMap();
+        return;
+      }
       const target = continentViewFor(control.dataset.layer, open.info);
       if (!target) {
         note(t(UNAVAILABLE));

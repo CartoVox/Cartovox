@@ -132,12 +132,12 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
         "() => AtlasContinentMaps.instance.current()?.season === 'midwinter'")
     _drawn(page, "temperature")
 
-    # The layer browser chooses too; what the continent cannot draw is greyed.
+    # The layer browser chooses too; every map type draws on the continent
+    # since C7 (test_continent_all_views_flow.py goes through them all).
     atlas_page.open_map_library()
-    unavailable = page.locator('#generated-map-library .layer-btn[data-layer="globes"]')
-    unavailable.wait_for(state="attached")
-    assert "continent-unavailable" in (unavailable.get_attribute("class") or "")
-    assert "Not on continent maps yet" in unavailable.inner_text()
+    globes = page.locator('#generated-map-library .layer-btn[data-layer="globes"]')
+    globes.wait_for(state="attached")
+    assert "continent-unavailable" not in (globes.get_attribute("class") or "")
     # The surface and life the tiles keep (C5) draw: natural colour, biomes.
     atlas_page.select_map_group("terrain")
     natural = page.locator('#generated-map-library .layer-btn[data-layer="natural_colour"]')
