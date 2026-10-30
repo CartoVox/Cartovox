@@ -491,6 +491,25 @@ This note grows as the work lands.
   globe centred on it.
 - Export › Large map now saves any of these views as PNG at the size you
   choose, or as an SVG or PDF sheet.
+- Water security, floodplain exposure, biodiversity, species ranges, UV
+  exposure, drylands and settlement distribution are now drawn at the
+  continent's or region's own detail, following its coasts, rivers and
+  terrain, instead of being stretched from the world map. Water security
+  counts the map's smaller rivers too, so it reads somewhat wetter than on
+  the world map.
+- On continent and region maps, the map key works as it does on the World
+  map: turn classes on and off, pick a property or palette, and switch
+  context layers such as ice cover or hidden deposits. Your choices are
+  shared with the World map, carry into projected sheets, and go into a
+  large map export of the same view.
+- Continent and region maps have Export › Atlas plates: a plate of the whole
+  continent, then one for each realm, framed so the whole realm shows and
+  outlined in red. A region map lists its own region atlas.
+- A large map export of a view drawn at world detail now says so in its
+  title block.
+- The Albers, equirectangular and globe sheets of a continent or region now
+  show its names and a caption naming the projection, and clicking a sheet
+  gives the reading for that spot.
 
 ## Writing, lore and history
 
