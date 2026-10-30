@@ -413,8 +413,18 @@ def _normalise_region_table(value: Any) -> Dict[str, Any] | None:
     scene = _text(value.get("scene"), 80)
     if not re.fullmatch(r"scene_[0-9a-f]{32}", scene or ""):
         return None
+    # Where each campaign token stood when the table last seated it, by its
+    # table token id (world/region_table.py _seat_tokens).
+    seated = {}
+    rows = value.get("seated") if isinstance(value.get("seated"), Mapping) else {}
+    for key, at in list(rows.items())[:MAX_TOKENS]:
+        if (isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key)
+                and isinstance(at, (list, tuple)) and len(at) == 2
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                        and math.isfinite(v) for v in at)):
+            seated[key] = [round(float(at[0]), 6), round(float(at[1]), 6)]
     return {"scene": scene, "region": _text(value.get("region"), 20),
-            "level": _text(value.get("level"), 20), **settings}
+            "level": _text(value.get("level"), 20), **settings, "seated": seated}
 
 
 def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:

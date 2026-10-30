@@ -68,6 +68,15 @@
 
   function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request}) {
     const node = id => doc.getElementById(id);
+    /* The overview's plate: a region world's region (web/campaign-region.js)
+       or the whole world. Every mark and pointer of the table goes through it. */
+    const regionPlate = () => globalThis.AtlasCampaignRegion?.plate?.(state) || null;
+    const project = (lon, lat) => (regionPlate()?.project || annotations.projectWorld)(lon, lat);
+    const marks = {
+      pathMarkup: (coordinates, style) => annotations.pathMarkup(coordinates, style, project),
+      pointMarkup: (lon, lat, style) => annotations.pointMarkup(lon, lat, style, project),
+    };
+    const toPlace = (x, y) => regionPlate()?.unproject(x, y) || unproject(x, y);
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
 
@@ -244,10 +253,10 @@
 
     function tokenMarkup(token, author) {
       const trail = author && token.trail?.length > 1
-        ? annotations.pathMarkup(token.trail.map(step => [step.lon, step.lat]), {
+        ? marks.pathMarkup(token.trail.map(step => [step.lon, step.lat]), {
           line: 'campaign-token-trail', colourVar: annotations.COLOUR_VARIABLES.track, colour: token.colour})
         : '';
-      const mark = annotations.pointMarkup(token.lon, token.lat, {
+      const mark = marks.pointMarkup(token.lon, token.lat, {
         className: `campaign-token is-${token.kind}${token.player_visible ? '' : ' is-secret'}`,
         colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour: token.colour, radius: 7, labelOffset: 11,
         label: shownName(token.name), title: author ? t('{name} — drag to move it today', {name: shownName(token.name)}) : shownName(token.name),
@@ -266,7 +275,7 @@
 
     function operationMarkup(operation) {
       return `<g class="campaign-operation is-${operation.kind}">`
-        + annotations.pathMarkup(operation.coordinates, {line: 'campaign-operation-line',
+        + marks.pathMarkup(operation.coordinates, {line: 'campaign-operation-line',
           colourVar: annotations.COLOUR_VARIABLES.track, colour: operation.colour, title: shownName(operation.title)})
           .replace(/<polyline class="campaign-operation-line"/g, `<polyline class="campaign-operation-line" marker-end="url(#${arrowId(operation.colour)})"`)
         + '</g>';
@@ -282,11 +291,11 @@
 
     function territoryMarkup(change) {
       const colour = realmOf(change.realm)?.colour || '#8a8478';
-      const fill = annotations.pathMarkup(change.points, {line: 'campaign-territory-area', closed: true,
+      const fill = marks.pathMarkup(change.points, {line: 'campaign-territory-area', closed: true,
         colourVar: annotations.COLOUR_VARIABLES.region, colour, title: `${shownName(change.title)} — ${realmOf(change.realm)?.name || t('no one')}`});
       const lon = change.points.reduce((sum, point) => sum + point[0], 0) / change.points.length;
       const lat = change.points.reduce((sum, point) => sum + point[1], 0) / change.points.length;
-      const label = annotations.pointMarkup(lon, lat, {className: 'campaign-territory-label', radius: 0, labelOffset: 0,
+      const label = marks.pointMarkup(lon, lat, {className: 'campaign-territory-label', radius: 0, labelOffset: 0,
         label: shownName(change.title)});
       return `<g class="campaign-territory${change.player_visible ? '' : ' is-secret'}">${fill}${label}</g>`;
     }
@@ -305,7 +314,11 @@
       const layer = node('campaign-fog-layer');
       if (!layer) return;
       const fog = globalThis.AtlasCampaignFog;
-      layer.innerHTML = current && fog ? fog.svg(current.fog, annotations.projectWorld, {
+      // A region is tens of kilometres across, not thousands: reveal a few
+      // kilometres round a token there unless another reach was chosen.
+      const reach = node('campaign-fog-radius');
+      if (regionPlate() && reach?.value === reach?.defaultValue && reach.defaultValue === '200') reach.value = '5';
+      layer.innerHTML = current && fog ? fog.svg(current.fog, regionPlate()?.projectAll || annotations.projectWorld, {
         radiusKm: state.loreMapData?.planet?.radius_km || 6371,
         className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';
     }
@@ -319,16 +332,16 @@
       if (!current) { layer.innerHTML = ''; return; }
       const shown = rows => (rows || []).filter(row => author || row.player_visible);
       const sketch = author && tool === 'operation' && draft.length
-        ? annotations.pathMarkup(draft, {line: 'campaign-operation-draft', colourVar: annotations.COLOUR_VARIABLES.track, colour: '#b3352b'})
-          + draft.map(point => annotations.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
+        ? marks.pathMarkup(draft, {line: 'campaign-operation-draft', colourVar: annotations.COLOUR_VARIABLES.track, colour: '#b3352b'})
+          + draft.map(point => marks.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
         : '';
       const operations = shown(current.operations);
       const box = author && fogDrag?.to ? fogBox(fogDrag.fromXY, fogDrag.toXY) : '';
       const borders = shown(current.territory).filter(row => inForce(current, row));
       const drafting = author && tool === 'territory' && draft.length
-        ? annotations.pathMarkup(draft.length >= 3 ? [...draft, draft[0]] : draft, {line: 'campaign-operation-draft',
+        ? marks.pathMarkup(draft.length >= 3 ? [...draft, draft[0]] : draft, {line: 'campaign-operation-draft',
           colourVar: annotations.COLOUR_VARIABLES.track, colour: realmOf(node('campaign-territory-realm')?.value)?.colour || '#8a8478'})
-          + draft.map(point => annotations.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
+          + draft.map(point => marks.pointMarkup(point[0], point[1], {className: 'campaign-operation-point', radius: 3.5})).join('')
         : '';
       layer.innerHTML = arrowDefs(operations) + borders.map(territoryMarkup).join('') + drafting
         + operations.map(operationMarkup).join('')
@@ -524,7 +537,7 @@
       const corners = [[left, top], [right, top], [right, bottom], [left, bottom]], ring = [];
       corners.forEach(([x1, y1], index) => {
         const [x2, y2] = corners[(index + 1) % 4];
-        for (let k = 0; k < 6; k++) ring.push(unproject(x1 + (x2 - x1) * k / 6, y1 + (y2 - y1) * k / 6));
+        for (let k = 0; k < 6; k++) ring.push(toPlace(x1 + (x2 - x1) * k / 6, y1 + (y2 - y1) * k / 6));
       });
       return ring;
     }
@@ -541,7 +554,7 @@
       const rect = layer.getBoundingClientRect();
       const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000));
       const y = Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500));
-      return unproject(x, y);
+      return toPlace(x, y);
     }
 
     const field = input => (input.type === 'checkbox' ? input.checked : input.value);

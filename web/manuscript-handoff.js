@@ -115,7 +115,9 @@
           details.chronicle_event_id = pending.event.id;
           details.chronicle_event_branch = pending.event.history_branch;
         }
-        if (pending.journey?.from && details.travel_mode) details.journey_from_id = `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
+        // A planet journey leaves a settlement; a region journey names its region place.
+        if (pending.journey?.from && details.travel_mode) details.journey_from_id = /^regionplaces:/.test(String(pending.journey.from))
+          ? String(pending.journey.from) : `cities:${String(pending.journey.from).replace(/^cities:/,'')}`;
         status('Saving both manuscript panes before the handoff…');
         if (!created) created = await manuscript.startLinkedScene({place_id:review.place.id,
           place_fingerprint:review.place_fingerprint,

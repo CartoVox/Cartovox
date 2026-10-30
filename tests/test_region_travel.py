@@ -51,6 +51,8 @@ def test_the_catalog_lists_the_regions_own_places(region_world):
         assert {"foot", "horse", "cart"} <= set(p["modes"])
         assert all(0.0 <= v <= 1.0 for v in p["at"])
     assert catalog["frame"]["width"] > 0
+    # The planet's four route options, read on the region's roads.
+    assert [p["id"] for p in catalog["profiles"]] == ["balanced", "fastest", "safer", "trade"]
 
 
 def test_a_walk_between_villages_is_plausible_against_the_straight_line(region_world):
@@ -187,6 +189,127 @@ def test_short_winter_days_shorten_the_travelling_day():
     assert rt.daylight_hours(0.0, "midwinter") == pytest.approx(12.0, abs=0.01)
 
 
+def _options_ground():
+    """Level ground without a river: a track straight across, and a main
+    road bowed to the south past a town; a wood on the open ground north."""
+    g = _Flat()
+    g.river[:] = False
+    g.river_width_m[:] = 0.0
+    record = {"roads": [{"id": "t1", "rank": "track", "work_path": [[10, 5], [10, 55]]},
+                        {"id": "m1", "rank": "main_road",
+                         "work_path": [[10, 5], [18, 5], [18, 55], [10, 55]]}],
+              "crossings": [],
+              "places": [{"id": "rt1", "class": "town", "work_cell": [18, 30]}]}
+    terrain = np.ones((g.h, g.w))
+    terrain[0:8, :] = 0.4
+    return {"g": g, "record": record, "roads": rt._rasterise_roads(record, (g.h, g.w)),
+            "river": g.river, "crossing": np.zeros((g.h, g.w), dtype=np.uint8), "terrain": terrain}
+
+
+def _main_road_share(held, path):
+    roads = held["roads"].ravel()
+    return sum(1 for cell in path if roads[cell] == 3) / len(path)
+
+
+def test_route_options_choose_their_ways_on_the_regions_roads():
+    held = _options_ground()
+    g = held["g"]
+    start, goal = (10, 5), (10, 55)
+    walk, walk_hours = rt.search(held, "foot", start, goal)
+    # Balanced takes the quickest way: the straight track.
+    assert _main_road_share(held, walk) < 0.2
+    for option in ("safer", "trade"):
+        path, hours = rt.search(held, "foot", start, goal, profile=option)
+        # Safer and Trade road keep to the main road past the town ...
+        assert _main_road_share(held, path) > 0.8, option
+        # ... and say the hours it really takes: longer than the track,
+        # at about a walker's main-road pace.
+        km = rt._path_km(g, path)
+        assert hours > walk_hours
+        assert km / 5.0 * 0.98 <= hours <= km / 4.3, (option, km, hours)
+    # Fastest presses a horse on: the main road's trot and canter beat the
+    # track, where Balanced rides the track.
+    ride, ride_hours = rt.search(held, "horse", start, goal)
+    pressed, pressed_hours = rt.search(held, "horse", start, goal, profile="fastest")
+    assert _main_road_share(held, ride) < 0.2 and _main_road_share(held, pressed) > 0.8
+    assert pressed_hours < ride_hours
+    # Balanced is the quickest way, whatever the option weighs.
+    _same, same_hours = rt.search(held, "foot", start, goal, profile="balanced")
+    assert same_hours == walk_hours
+
+
+def test_safer_weighs_wild_ground_fords_and_towns():
+    held = _options_ground()
+    weights = rt.route_weights(held, "safer")
+    assert rt.route_weights(held, "balanced") is None and rt.route_weights(held, "fastest") is None
+    # Open woodland counts more than open grass, grass more than a track,
+    # a track more than a main road; the town's streets count less.
+    assert weights[2, 30] > weights[25, 30] > weights[10, 30] > weights[18, 10] > weights[18, 30]
+    trade = rt.route_weights(held, "trade")
+    assert trade[25, 30] > weights[25, 30] / 2.0 and trade[10, 30] > weights[10, 30]
+    # A river waded off the road counts more than the grass beside it.
+    held["river"] = np.zeros((held["g"].h, held["g"].w), dtype=bool)
+    held["river"][25, 40] = True
+    assert rt.route_weights(held, "safer")[25, 40] > rt.route_weights(held, "safer")[25, 39]
+
+
+def test_safer_goes_round_a_steep_hill():
+    g = _Flat()
+    g.river[:] = False
+    g.river_width_m[:] = 0.0
+    rows, cols = np.mgrid[0:g.h, 0:g.w]
+    # A broad hill on the straight way, a little over 10% on its flanks.
+    g.elevation = 100.0 + 300.0 * np.exp(-((rows - 20) ** 2 + (cols - 30) ** 2) / (2 * 8.0 ** 2))
+    record = {"roads": [], "crossings": [], "places": []}
+    held = {"g": g, "record": record, "roads": np.zeros((g.h, g.w), dtype=np.uint8),
+            "river": g.river, "crossing": np.zeros((g.h, g.w), dtype=np.uint8),
+            "terrain": np.ones((g.h, g.w))}
+
+    def steepest(path):
+        z = g.elevation.ravel()
+        out = 0.0
+        for a, b in zip(path[:-1], path[1:]):
+            (ar, ac), (br, bc) = divmod(a, g.w), divmod(b, g.w)
+            run = g.cell_km * 1000.0 * (math.sqrt(2.0) if ar != br and ac != bc else 1.0)
+            out = max(out, abs(z[b] - z[a]) / run)
+        return out
+
+    walk, walk_hours = rt.search(held, "foot", (20, 5), (20, 55))
+    safer, safer_hours = rt.search(held, "foot", (20, 5), (20, 55), profile="safer")
+    # Safer keeps to gentler ground, at the cost of a longer way round.
+    assert steepest(walk) > 0.1 > steepest(safer)
+    assert safer_hours > walk_hours
+
+
+def test_a_route_option_is_answered_and_unknown_ones_refused(region_world):
+    world, rid = region_world
+    record = rp.read(str(world), rid, "standard")
+    a, b = _pair(record)
+    safer = rt.solve(str(world), a["id"], b["id"], mode="cart", profile="trade")
+    assert safer["profile"] == "trade" and safer["profile_label"] == "Trade road"
+    assert safer["travel_hours"] > 0
+    with pytest.raises(ValueError):
+        rt.solve(str(world), a["id"], b["id"], profile="scenic")
+    from studio_routes.world_actions import post_travel_route
+    answer = post_travel_route("world_r1", str(world), {"scope": "region", "start_id": a["id"],
+                                                        "end_id": b["id"], "profile": "fastest",
+                                                        "mode": "horse"}, {})
+    assert answer.status == 200 and answer.body["profile_label"] == "Fastest"
+
+
+def test_a_scene_journey_between_region_places_is_measured_on_the_region(region_world):
+    from world.manuscript.journeys import RouteReader
+    world, rid = region_world
+    record = rp.read(str(world), rid, "standard")
+    a, b = _pair(record)
+    reader = RouteReader(str(world), world=object())
+    entry = lambda p: {"id": f"regionplaces:{p['id']}", "kind": "regionplaces", "name": p["name"]}
+    measured = reader.read(entry(a), entry(b), "wagon")
+    assert measured["status"] == "available"
+    assert measured["result"]["mode"] == "cart" and measured["result"]["travel_days"] > 0
+    assert reader.read(entry(a), entry(b), "rail")["status"] == "unavailable"
+
+
 def test_unknown_places_and_modes_are_refused(region_world):
     world, rid = region_world
     record = rp.read(str(world), rid, "standard")
@@ -300,6 +423,29 @@ def test_the_region_table_opens_as_a_scene_with_its_tokens(region_world, monkeyp
     again = table.open_table(str(world), "world_r1", campaign["id"],
                              {"view": "relief", "grid": "hex", "cell_miles": 3, "unit": "mi"})
     assert again["scene"] == opened["scene"] and not again["created"]
+    # A move made only on the table is the table's own: opening the table
+    # from the campaign again leaves it where it was put.
+    view = tabletop.read(opened["scene"])
+    moved = {**next(t for t in view["state"]["tokens"] if t["id"] == token["id"]), "x": 12.5, "y": 20.0}
+    tabletop.save(opened["scene"], {"revision": view["revision"], "map_revision": view["map_revision"],
+                                    "document": view["document"], "floor": view["floor"],
+                                    "action": "token", "token": moved})
+    table.open_table(str(world), "world_r1", campaign["id"],
+                     {"view": "relief", "grid": "hex", "cell_miles": 3, "unit": "mi"})
+    kept = next(t for t in tabletop.read(opened["scene"])["state"]["tokens"] if t["id"] == token["id"])
+    assert (kept["x"], kept["y"]) == (12.5, 20.0)
+    # A move the campaign makes (stationed elsewhere) moves it on the table.
+    other = next(p for p in record["places"] if p["class"] == "village" and p["id"] != village["id"])
+    update_campaigns(str(world), {"action": "move_token", "campaign_id": campaign["id"],
+                                  "token_id": "army1", "lat": other["lat"], "lon": other["lon"]})
+    table.open_table(str(world), "world_r1", campaign["id"],
+                     {"view": "relief", "grid": "hex", "cell_miles": 3, "unit": "mi"})
+    seated = next(t for t in tabletop.read(opened["scene"])["state"]["tokens"] if t["id"] == token["id"])
+    assert seated["x"] == pytest.approx(other["at"][0] * share[0] * 100, abs=0.6)
+    assert seated["y"] != 20.0
+    # The campaign remembers where it seated each token.
+    saved = next(c for c in load_campaigns(str(world))["campaigns"] if c["id"] == campaign["id"])
+    assert saved["region_table"]["seated"][token["id"]] == [round(other["lat"], 6), round(other["lon"], 6)]
     saved = next(c for c in load_campaigns(str(world))["campaigns"] if c["id"] == campaign["id"])
     assert saved["region_table"]["scene"] == opened["scene"]
     # Only the campaign file changed in the world.

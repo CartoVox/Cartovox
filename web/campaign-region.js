@@ -33,6 +33,83 @@
     }).join('');
   }
 
+  /* --- the overview map ---------------------------------------------------
+     A region world's campaign shows its region on the overview, not the
+     planet: the region's sheet (GET region-world/sheet, its roads, places
+     and names drawn on it) on the overview's 2:1 plate of 1000 × 500, its
+     own shape centred so a cell is square, as Travel shows it. Every mark
+     the campaign draws there (pins, journeys, tokens, their trails,
+     operations, borders, fog) and every pointer goes through this plate,
+     so a token stationed at a region place stands on it. */
+  const PLATE_WIDTH = 1000;
+  const PLATE_HEIGHT = 500;
+  const VIEWS = Object.freeze([
+    ['natural_colour', 'Natural colour'],
+    ['relief', 'Physical relief'],
+    ['biomes', 'Biomes'],
+    ['vegetation_types', 'Vegetation types'],
+  ]);
+
+  function isRegionWorld(state) {
+    const record = state?.activeWorldData?.region_world;
+    return Boolean(record?.built && state.activeWorldData?.id === state.activeWorldId);
+  }
+
+  /* Where the region's frame sits on the plate, as fractions of it. */
+  function regionBox(frame) {
+    const aspect = (Number(frame.width) / Number(frame.height)) / 2;
+    return aspect <= 1 ? { left: (1 - aspect) / 2, top: 0, width: aspect, height: 1 }
+      : { left: 0, top: (1 - 1 / aspect) / 2, width: 1, height: 1 / aspect };
+  }
+
+  /* The plate for a region frame ({lat0, lon0, radius_km, cell_km, width,
+     height, x_min_km, y_max_km}): ``project`` a place to the plate (null
+     off the region), ``projectAll`` without that limit (fog is cut by the
+     plate itself), ``unproject`` a plate point back to [lon, lat]. */
+  function plateFor(frame, laea) {
+    const box = regionBox(frame);
+    const onPlate = (lon, lat, clip) => {
+      const at = laea.toFraction(frame, Number(lat), Number(lon));
+      if (!at || !Number.isFinite(at.fx) || !Number.isFinite(at.fy)) return null;
+      if (clip && (at.fx < -0.002 || at.fx > 1.002 || at.fy < -0.002 || at.fy > 1.002)) return null;
+      return { x: (box.left + at.fx * box.width) * PLATE_WIDTH, y: (box.top + at.fy * box.height) * PLATE_HEIGHT };
+    };
+    const clamp = value => Math.max(0, Math.min(1, value));
+    return Object.freeze({
+      box,
+      project: (lon, lat) => onPlate(lon, lat, true),
+      projectAll: (lon, lat) => onPlate(lon, lat, false),
+      unproject(x, y) {
+        const point = laea.fromFraction(frame, clamp((x / PLATE_WIDTH - box.left) / box.width),
+          clamp((y / PLATE_HEIGHT - box.top) / box.height));
+        return [Number(point.lon.toFixed(5)), Number(point.lat.toFixed(5))];
+      },
+    });
+  }
+
+  /* The region overview while a region world is open: its views, and its
+     plate once the region has been read (null until then), or the reason
+     it could not be. Null on a planet world. */
+  function overview(state) {
+    if (!isRegionWorld(state)) return null;
+    const shown = state.campaignRegionOverview?.world === state.activeWorldId ? state.campaignRegionOverview : null;
+    return {
+      views: VIEWS.map(([id, title]) => ({ id, title: t(title) })),
+      plate: shown?.plate || null,
+      error: shown?.error || '',
+    };
+  }
+
+  /* The plate the overview's marks are drawn on, or null for the planet's. */
+  function plate(state) {
+    return overview(state)?.plate || null;
+  }
+
+  function sheetUrl(worldId, view) {
+    const id = VIEWS.some(([key]) => key === view) ? view : VIEWS[0][0];
+    return `/api/worlds/${encodeURIComponent(worldId)}/region-world/sheet?view=${encodeURIComponent(id)}&size=2048`;
+  }
+
   function create({ document: doc, state, campaign, fetch: request, escapeHtml, openTabletop }) {
     const node = id => doc.getElementById(id);
     let info = null, places = null, loading = null, worldShown = null;
@@ -40,6 +117,17 @@
     function regionWorld() {
       const record = state.activeWorldData?.region_world;
       return record?.built && state.activeWorldData?.id === state.activeWorldId ? record : null;
+    }
+
+    /* The overview's plate from the region's frame, once per world; the
+       campaign is drawn again on it. */
+    function showOverview(world, frame, error = '') {
+      const laea = globalThis.AtlasLaea;
+      const prior = state.campaignRegionOverview;
+      if (prior?.world === world && (prior.plate || prior.error === error)) return;
+      state.campaignRegionOverview = frame && laea ? { world, plate: plateFor(frame, laea), error: '' }
+        : { world, plate: null, error: error || t('The region could not be read') };
+      campaign.render?.();
     }
 
     function status(text) {
@@ -63,6 +151,7 @@
         info = sheet.body;
         places = catalog.body.places || [];
         worldShown = world;
+        showOverview(world, catalog.body.frame);
       })();
       loading = { world, promise };
       try { await promise; } finally { if (loading?.promise === promise) loading = null; }
@@ -127,6 +216,7 @@
       if (!section) return;
       const current = campaign.active();
       if (!regionWorld() || !current) { section.hidden = true; return; }
+      const world = state.activeWorldId;
       try {
         await read();
         if (!regionWorld() || campaign.active()?.id !== current.id) return;
@@ -134,6 +224,7 @@
       } catch (error) {
         section.hidden = false;
         status(error.message);
+        if (state.activeWorldId === world) showOverview(world, null, error.message);
       }
     }
 
@@ -184,5 +275,5 @@
     return Object.freeze({ render, settings, openTable, station });
   }
 
-  return { create, cellOptions };
+  return { create, cellOptions, isRegionWorld, regionBox, plateFor, overview, plate, sheetUrl };
 }));

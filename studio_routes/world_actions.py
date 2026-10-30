@@ -374,7 +374,8 @@ def _region_solve(world_dir: str, body: Body) -> dict:
     from world.region_travel import solve
     return solve(world_dir, str(body.get("start_id") or ""), str(body.get("end_id") or ""),
                  mode=str(body.get("mode") or "foot"), season=str(body.get("season") or "annual"),
-                 party_size=body.get("party_size") or 4)
+                 party_size=body.get("party_size") or 4,
+                 profile=str(body.get("profile") or "balanced"))
 
 
 def _region_travel(read) -> JsonResponse:

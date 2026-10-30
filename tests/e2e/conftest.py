@@ -739,6 +739,11 @@ def atlas_page(
             # and overlay change (coast-lab.js refreshImage), which cancels
             # the picture still loading.
             return
+        if "/file/city_plans/" in request_.url and "ERR_ABORTED" in detail:
+            # The Atlas's plate list shows a city plan's thumbnail with
+            # loading="lazy" (atlas-browser.js); one still waiting when the
+            # list is hidden is cancelled before it is ever sent.
+            return
         if (request_.method == "GET" and request_.url.endswith("/geology")
                 and "ERR_ABORTED" in detail):
             # Each inspected cell disposes the last one's rock editor, which

@@ -3,10 +3,14 @@
 A 50 × 50 mile region world is made as Create makes it (the region world
 journey's steps). Travel opens on the region: From and To are its villages,
 a walk between two of them is timed in hours and travelling days and drawn on
-the region's sheet. The journey goes to a campaign, the campaign lays the
-region out as its table with a 3-mile hex grid, and the tabletop's ruler reads
-the region's true miles.
+the region's sheet, with the weather along it. Trade road keeps to the main
+roads, and a scene is written at the destination. The journey goes to a
+campaign, whose overview map is the region: the journey, a token placed and
+stationed at a village, and the fog round it all land on the region's sheet.
+The campaign lays the region out as its table with a 3-mile hex grid, and the
+tabletop's ruler reads the region's true miles.
 """
+import json
 import re
 import shutil
 
@@ -96,9 +100,13 @@ def _journey(atlas_page):
     result = answer.value.json()
     # The journey's weather: the planet's year on the region's own ground.
     reading = weather.value.json()
-    assert weather.value.ok
-    if reading.get("available"):
-        assert all("region_offset_c" in row for row in reading["chosen"]["timeline"])
+    assert weather.value.ok and reading["available"], reading.get("note")
+    assert all("region_offset_c" in row for row in reading["chosen"]["timeline"])
+    # Shown beside the journey: its verdict, the year's sweep, its days.
+    expect(page.locator("#travel-weather")).to_be_visible()
+    expect(page.locator("#travel-weather .travel-weather-verdict")).not_to_be_empty()
+    expect(page.locator("#travel-weather-timeline li").first).to_be_attached()
+    expect(page.locator("#travel-weather-note")).to_contain_text("region’s own ground")
     assert result["scope"] == "region" and result["travel_hours"] > 0
     # Plausible: longer than the crow flies, walked at a walker's pace.
     assert straight_km * 0.95 <= result["distance_km"] <= straight_km * 2.5 + 2
@@ -124,8 +132,36 @@ def _journey(atlas_page):
     page.wait_for_function("() => state.travelCatalog?.scope === 'region'", timeout=60_000)
     page.locator("#travel-start").select_option(start)
     page.locator("#travel-end").select_option(end)
-    with page.expect_response(lambda response: "/travel/route" in response.url):
+    # Trade road: the route options are the planet's, on the region's roads.
+    if not page.locator("#travel-profile").is_visible():
+        page.locator("#travel-assumptions summary").click()
+    expect(page.locator("#travel-profile option")).to_have_count(4)
+    page.locator("#travel-profile").select_option("trade")
+    with page.expect_response(lambda response: "/travel/route" in response.url) as answer:
         page.locator("#travel-solve").click()
+    traded = answer.value.json()
+    assert traded["profile"] == "trade" and traded["travel_hours"] > 0
+    expect(page.locator("#travel-subtitle")
+           ).to_contain_text("Trade road")
+    expect(page.locator("#travel-save-campaign")).to_be_enabled()
+
+    # A scene at the destination: the region's village, the journey from the other.
+    book = "Region journey"
+    page.locator("[data-travel-write-scene]").click()
+    expect(page.locator("#scene-start-confirm")).to_be_enabled()
+    expect(page.locator("#scene-start-place")).to_contain_text(f"regionplaces:{end}")
+    expect(page.locator("#scene-start-travel-mode")).to_have_value("foot")
+    expect(page.locator("#scene-start-travel-profile")).to_have_value("trade")
+    page.locator("#scene-start-book").select_option("")
+    page.locator("#scene-start-book-new").fill(book)
+    page.locator("#scene-start-chapter-new").fill("Arrival")
+    page.locator("#scene-start-confirm").click()
+    expect(page.locator("#scene-start-modal")).to_be_hidden()
+    manifest = json.loads((atlas_page.world_dir_now() / "codex" / "novels" / book / "manuscript.json").read_text())
+    card, = manifest["chapters"][0]["scenes"]
+    assert (card["location_id"], card["journey_from_id"]) == (f"regionplaces:{end}", f"regionplaces:{start}")
+    assert (card["travel_mode"], card["travel_profile"]) == ("foot", "trade")
+    atlas_page.open_workspace("world", "travel")
     expect(page.locator("#travel-save-campaign")).to_be_enabled()
 
     # The journey goes to a campaign, which then lays the region out as its table.
@@ -135,6 +171,7 @@ def _journey(atlas_page):
                               and "/campaigns" in response.url):
         page.locator("#text-input-submit").click()
     page.locator("#tab-campaign.active").wait_for(state="visible")
+    _overview(atlas_page, start, end)
     section = page.locator("#campaign-region-table")
     expect(section).to_be_visible(timeout=60_000)
     expect(page.locator("#campaign-region-size")).to_contain_text("miles")
@@ -173,3 +210,87 @@ def _journey(atlas_page):
     # Half the sheet's width: half its columns of three miles.
     expected = 0.5 * table["columns"] * table["cell_size"]
     assert abs(measured - expected) <= max(0.6, 0.02 * expected), (measured, expected)
+
+
+def _plate_point(box, at):
+    """A region place's frame fraction on the overview's 1000 x 500 plate."""
+    return ((box["left"] + at[0] * box["width"]) * 1000, (box["top"] + at[1] * box["height"]) * 500)
+
+
+def _translate(locator):
+    x, y = re.search(r"translate\(([-\d.]+) ([-\d.]+)\)", locator.get_attribute("transform")).groups()
+    return float(x), float(y)
+
+
+def _overview(atlas_page, start, end):
+    """The campaign's overview map on a region world is the region: the
+    region's sheet, the saved journey from village to village on it, a token
+    placed there and stationed at the other village, and fog round it at the
+    region's scale."""
+    page = atlas_page.page
+    page.wait_for_function("""() => {
+      const image = document.getElementById('campaign-map-image');
+      return (image.getAttribute('src') || '').includes('region-world/sheet')
+        && image.complete && image.naturalWidth > 0;
+    }""", timeout=60_000)
+    expect(page.locator("#campaign-player-map option")).to_have_count(4)
+    catalog = page.evaluate("() => state.travelCatalog")
+    assert catalog["scope"] == "region"
+    places = {row["id"]: row for row in catalog["places"]}
+    box = page.evaluate("() => AtlasCampaignRegion.plate(state).box")
+    # The sheet fills the region's box on the plate, not the whole plate.
+    image = page.locator("#campaign-map-image").bounding_box()
+    canvas = page.locator("#campaign-map-overlay").bounding_box()
+    assert abs(image["width"] - canvas["width"] * box["width"]) < 2
+    assert abs(image["height"] - canvas["height"] * box["height"]) < 2
+    # The journey starts at the first village where the region's sheet has it.
+    line = page.locator("#campaign-map-overlay polyline.campaign-track-line").first
+    first = [float(v) for v in line.get_attribute("points").split()[0].split(",")]
+    sx, sy = _plate_point(box, places[start]["at"])
+    assert abs(first[0] - sx) < 2 and abs(first[1] - sy) < 2, (first, sx, sy)
+
+    # A token placed on the first village stands there in the campaign.
+    page.get_by_role("button", name="Place a token", exact=True).click()
+    layer = page.locator("#campaign-table-layer")
+    layer.scroll_into_view_if_needed()
+    bounds = layer.bounding_box()
+    layer.click(position={"x": bounds["width"] * sx / 1000, "y": bounds["height"] * sy / 500})
+    page.locator("#campaign-table-status").filter(has_text="Token placed.").wait_for(state="visible")
+
+    def campaign():
+        data = json.loads((atlas_page.world_dir_now() / "campaigns.json").read_text())
+        return next(row for row in data["campaigns"] if row["id"] == data["active_id"])
+
+    token, = campaign()["tokens"]
+    km = catalog["frame"]["cell_km"] * catalog["frame"]["width"] / (box["width"] * 1000)
+    near = page.evaluate("""([lon, lat]) => AtlasCampaignRegion.plate(state).project(lon, lat)""",
+                         [token["lon"], token["lat"]])
+    assert abs(near["x"] - sx) * km < 1.0 and abs(near["y"] - sy) * km < 1.0
+
+    # Stationed at the other village from the region panel, its mark moves there.
+    page.locator("#campaign-region-token").evaluate(
+        "(select, id) => { select.value = id; select.dispatchEvent(new Event('change')); }", token["id"])
+    page.locator("#campaign-region-place").evaluate("(select, id) => { select.value = id; }", end)
+    page.locator("#campaign-region-station").click()
+    expect(page.locator("#campaign-region-status")).to_contain_text("is stationed at")
+    ex, ey = _plate_point(box, places[end]["at"])
+    mark = page.locator(f'#campaign-table-layer g[data-campaign-token="{token["id"]}"]')
+    page.wait_for_function(r"""([id, x, y]) => {
+      const mark = document.querySelector(`#campaign-table-layer g[data-campaign-token="${id}"]`);
+      const at = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(mark?.getAttribute('transform') || '');
+      return at && Math.abs(Number(at[1]) - x) < 1.5 && Math.abs(Number(at[2]) - y) < 1.5;
+    }""", arg=[token["id"], ex, ey])
+    assert abs(_translate(mark)[0] - ex) < 1.5
+
+    # Fog round it, a region's few kilometres, not a planet's hundreds.
+    page.locator("#campaign-table-panel summary", has_text="Fog on the players' map").click()
+    page.locator("#campaign-fog-enabled").check()
+    page.locator("#campaign-table-status").filter(has_text="Fog is on").wait_for(state="visible")
+    expect(page.locator("#campaign-fog-radius")).to_have_value("5")
+    page.locator("#campaign-fog-around").click()
+    page.locator("#campaign-table-status").filter(has_text="Revealed 5 km").wait_for(state="visible")
+    ring = page.locator("#campaign-fog-layer mask polygon").last
+    xs = [float(pair.split(",")[0]) for pair in ring.get_attribute("points").split()]
+    across_km = (max(xs) - min(xs)) * km
+    assert 8.5 <= across_km <= 10.5, across_km
+    assert abs((max(xs) + min(xs)) / 2 - ex) < 2

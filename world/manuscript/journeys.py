@@ -70,6 +70,8 @@ class RouteReader:
     def read(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', year=None, history_branch='canon'):
         if not mode:
             return {'status': 'needs_mode', 'reason': 'Choose a travel mode to measure this journey.'}
+        if a.get('kind') == 'regionplaces' and b.get('kind') == 'regionplaces':
+            return self.read_region(a, b, mode, day, profile=profile, party_size=party_size, season=season)
         params = route_between(a, b, mode)
         if params is None:
             return {'status': 'unavailable', 'reason': 'Travel currently routes between settlements; these places are not both route endpoints.'}
@@ -99,6 +101,38 @@ class RouteReader:
             except Exception as error:  # noqa: BLE001 - isolate a failed journey without losing other findings
                 self.cache[key] = {'status': 'failed', 'params': params, 'reason': error_message(error)}
         return self.cache[key]
+
+
+    def read_region(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season=''):
+        """A journey between two of a region world's places, on its own
+        ground and roads (world/region_travel.py), by the region's nearest
+        way to the scene's mode."""
+        from world.region_travel import SEASONS, solve as solve_region
+        travel = REGION_MODES.get(mode)
+        if travel is None:
+            return {'status': 'unavailable', 'reason': 'This way of travelling has no journey across a region.'}
+        settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
+                                     'travel_season': season}, strict=True)
+        params = {'from': str(a['id']).split(':', 1)[-1], 'to': str(b['id']).split(':', 1)[-1],
+                  'from_name': a.get('name'), 'to_name': b.get('name'), 'mode': travel, 'scope': 'region',
+                  **settings, 'season': settings['season'] or self.season(day)}
+        if params['season'] not in SEASONS:
+            params['season'] = 'annual'
+        key = ('region',) + tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size'))
+        if key not in self.cache:
+            try:
+                result = solve_region(self.world_dir, params['from'], params['to'], mode=travel,
+                                      season=params['season'], profile=params['profile'],
+                                      party_size=params['party_size'])
+                self.cache[key] = {'status': 'available', 'params': params, 'result': result}
+            except (OSError, ValueError, KeyError) as error:
+                self.cache[key] = {'status': 'unavailable', 'params': params, 'reason': error_message(error)}
+        return self.cache[key]
+
+
+#: A scene's way of travelling as a region journey goes (world/region_travel.py MODES).
+REGION_MODES = {'foot': 'foot', 'march': 'foot', 'horse': 'horse', 'courier': 'horse',
+                'wagon': 'cart', 'caravan': 'cart', 'ship': 'ship'}
 
 
 def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):

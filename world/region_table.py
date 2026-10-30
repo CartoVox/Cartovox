@@ -10,8 +10,12 @@ miles or kilometres at the region's true scale:
   north-west corner and the paper beyond it to the sheet's edge, so a cell
   is the size it says and the grid starts at the region's corner;
 * the campaign's party, regiments and fleets that stand inside the region
-  go on the table where they stand, moved there again each time the table
-  is opened from the campaign (the campaign is their record);
+  go on the table where they stand. A token moved on the table stays where
+  it was put: opening the table again moves it only when the campaign has
+  moved it since (stationed elsewhere, a journey). The campaign remembers
+  where each stood when it was last seated (``seated``) to tell. This is
+  how the planet's tabletop treats a campaign token too: the table holds
+  its own copy and nothing on the table is written back to the campaign;
 * the campaign remembers its table (``region_table``), and opens the same
   scene again while the table's settings are the same.
 
@@ -182,8 +186,16 @@ def token_positions(world_dir: str, campaign: Mapping[str, Any], table: Mapping[
             "y": round(100.0 * fy * region_h / sheet_h, 4),
             "size": 1, "visible": bool(token.get("player_visible", True)), "vision": 0,
             "source": f"campaign:{token['id']}"[:240],
+            # Where the campaign has it, to tell a campaign move from a
+            # table move (:func:`_seat_tokens`); not saved on the table.
+            "campaign_at": seated_at(token),
         })
     return out
+
+
+def seated_at(token: Mapping[str, Any]) -> List[float]:
+    """A campaign token's place as the table remembers seating it."""
+    return [round(float(token["lat"]), 6), round(float(token["lon"]), 6)]
 
 
 def _scene_exists(scene_id: Optional[str]) -> bool:
@@ -197,18 +209,29 @@ def _scene_exists(scene_id: Optional[str]) -> bool:
     return True
 
 
-def _seat_tokens(scene_id: str, tokens: List[Dict[str, Any]]) -> None:
-    """Put the campaign's tokens on the table where the campaign has them."""
+def _seat_tokens(scene_id: str, tokens: List[Dict[str, Any]],
+                 seated: Mapping[str, Any]) -> Dict[str, List[float]]:
+    """Put the campaign's tokens on the table where the campaign has them,
+    except those it has not moved since they were last seated (``seated``,
+    by table token id): a move made on the table, or a token taken off it,
+    is the table's own and is kept. Returns where each was seated."""
     from . import tabletop
+    kept: Dict[str, List[float]] = {}
     for row in tokens:
+        at = row.pop("campaign_at")
+        kept[row["id"]] = at
+        if seated.get(row["id"]) == at:
+            continue
         view = tabletop.read(scene_id)
-        if len(view["state"]["tokens"]) >= tabletop.MAX_TOKENS:
-            break
         existing = next((t for t in view["state"]["tokens"] if t["id"] == row["id"]), None)
-        token = {**(existing or {}), **row} if existing else row
+        if existing is None and len(view["state"]["tokens"]) >= tabletop.MAX_TOKENS:
+            kept.pop(row["id"])
+            continue
+        token = {**existing, **row} if existing else row
         tabletop.save(scene_id, {"revision": view["revision"], "map_revision": view["map_revision"],
                                  "document": view["document"], "floor": view["floor"],
                                  "action": "token", "token": token})
+    return kept
 
 
 def open_table(world_dir: str, world_id: str, campaign_id: str,
@@ -242,9 +265,11 @@ def open_table(world_dir: str, world_id: str, campaign_id: str,
                                               "color": "#3b3026"}})
         scene_id = item["id"]
         created = True
-    _seat_tokens(scene_id, token_positions(world_dir, campaign, table))
+    # A new table seats every token; the same table keeps its own moves.
+    before = {} if created else (held.get("seated") or {})
+    seated = _seat_tokens(scene_id, token_positions(world_dir, campaign, table), before)
     saved = {"scene": scene_id, "region": info["region"], "level": info["level"],
-             **{k: table[k] for k in keys}}
+             **{k: table[k] for k in keys}, "seated": seated}
     update_campaigns(world_dir, {"action": "update", "campaign_id": campaign["id"],
                                  "updates": {"region_table": saved}})
     return {"scene": scene_id, "created": created, "table": table, "region_table": saved}

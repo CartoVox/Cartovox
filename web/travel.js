@@ -266,7 +266,8 @@
         state.travelWeatherRoute = routeResult;
         if (el.departure) el.departure.max = String(Math.max(1, Math.ceil(data.year_days) - 1));
         if (el.weatherSeed && el.weatherSeed.value === '') el.weatherSeed.value = String(data.seed);
-        if (el.weatherNote) el.weatherNote.textContent = '';
+        // A region journey's temperatures are the region's own (world/region_travel.py).
+        if (el.weatherNote) el.weatherNote.textContent = data.region ? t('Temperatures are read on the region’s own ground; the seasons and storms are the planet’s.') : '';
         renderRouteWeather(data);
       } catch (error) {
         if (version === weatherVersion && el.weatherNote) el.weatherNote.textContent = error.message;
@@ -764,8 +765,6 @@
       const changed = Boolean(result && solvedInputs && solvedInputs !== routeInputKey());
       const ready = Boolean(result && !solving && !changed);
       [el.saveCampaign, el.writeScene].forEach(control => { if (control) control.disabled = !ready; });
-      // A region's places are not the world's settlements a scene is written at.
-      if (el.writeScene && result?.scope === 'region') el.writeScene.disabled = true;
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
       });
@@ -1136,7 +1135,19 @@
         if (![...initial.historyBranch.options].some(row => row.value === branch)) initial.historyBranch.add(new win.Option(branch, branch));
         initial.historyBranch.value = branch;
       }
-      await loadTravelLab();
+      // A scene's journey between a region's places opens Travel on the
+      // region; one between the planet's settlements on the planet.
+      const scope = route.scope === 'region' ? 'region' : 'planet';
+      if (regionWorld() && travelScope() !== scope) {
+        state.travelScopeChoice = { world: state.activeWorldId, scope };
+        clearTravelResult();
+        resetRouteWeather();
+        if (initial.overlay) initial.overlay.innerHTML = '';
+        syncScope();
+        await loadTravelLab({ force: true });
+      } else {
+        await loadTravelLab();
+      }
       const el = travelElements();
       const places = state.travelCatalog?.places || [];
       if (!el.start || !el.end || !places.some(place => place.id === from) || !places.some(place => place.id === to)) {
@@ -1218,6 +1229,18 @@
         </details>`;
     }
 
+    /* A scene at a region journey's destination: the region's place, the
+       journey from the place it left, by the manuscript's nearest way of
+       travelling (a cart is its wagon; a river boat has none, so the scene
+       keeps no mode). Region journeys have no dated history. */
+    const SCENE_MODES = Object.freeze({ foot: 'foot', horse: 'horse', cart: 'wagon', ship: 'ship' });
+    function writeRegionScene(result) {
+      if (!result?.end) return;
+      context.writeScene?.({ id: result.end.id, gazetteerId: `regionplaces:${result.end.id}`, name: result.end.name },
+        { from: `regionplaces:${result.start.id}`, mode: SCENE_MODES[result.mode] || '', profile: result.profile,
+          party_size: result.party_size, season: result.season, year: null, history_branch: 'canon' });
+    }
+
     /* Hours of travel as a reader says them: minutes under an hour. */
     function hoursText(hours) {
       const value = Number(hours) || 0;
@@ -1238,7 +1261,7 @@
       solvedInputs = routeInputKey();
       state.travelDisplayedAlternative = -1;
       el.title.textContent = `${result.start.name} → ${result.end.name}`;
-      el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${
+      el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${t(result.profile_label || 'Balanced')} · ${
         t('{hours}-hour travelling days', { hours: Number(result.hours_per_day).toLocaleString() })}`;
       renderTravelRouteGeometry(result.route);
       const counts = result.crossing_counts || {};
@@ -1278,7 +1301,6 @@
         </div>
         </section>`;
       syncResultState();
-      if (el.writeScene) el.writeScene.disabled = true;
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       loadRouteWeather();
     }
@@ -1481,6 +1503,7 @@
         if (event.target.closest('[data-travel-write-scene]')) {
           if (!syncResultState()) return;
           const result = state.travelResult;
+          if (result?.scope === 'region') { writeRegionScene(result); return; }
           if (result?.end) context.writeScene?.({id:result.end.id, gazetteerId:`cities:${result.end.id}`, name:result.end.name},
                                                {from:result.start.id, mode:result.mode, profile:result.profile,
                                                 party_size:result.party_size, season:result.season,

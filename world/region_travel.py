@@ -90,6 +90,37 @@ HARBOUR_CHOICES = 2
 #: Snow lies where the season's mean is below this (°C).
 SNOW_C = -2.0
 
+#: The route options, as on the planet (world/travel_settings.py PROFILES)
+#: read on a region's roads and ground. Balanced takes the quickest way.
+#: Fastest presses on: ``press`` is each mode's pace against its own on open
+#: ground, a track, a road and a main road (a horse ridden at a trot and
+#: canter; walkers and carts hurry only where a made road lets them), so
+#: the quickest way keeps to the roads. Safer and Trade road count an hour
+#: by where it is spent: ``weights`` by the same ranks, ``wild`` more on
+#: forest, stony and wet ground off the roads, ``steep`` a gradient past
+#: its threshold, ``open_ford`` a river waded off the road, ``towns`` less
+#: near places of those classes. The hours reported are always the hours
+#: the way takes.
+PROFILES: Dict[str, Dict[str, Any]] = {
+    "balanced": {"label": "Balanced",
+                 "description": "The quickest way the ground and the roads allow."},
+    "fastest": {"label": "Fastest",
+                "description": "Pressing on: horses ridden at a trot and canter, walkers and carts "
+                               "hurrying on the roads, so the way keeps to them.",
+                "press": {"foot": (1.0, 1.05, 1.1, 1.12), "horse": (1.1, 1.2, 1.3, 1.35),
+                          "cart": (1.0, 1.0, 1.1, 1.15)}},
+    "safer": {"label": "Safer",
+              "description": "Keeps off wild ground and steep slopes, to the main roads and "
+                             "through the towns.",
+              "weights": (2.0, 1.35, 1.1, 1.0), "wild": 1.0, "steep": (0.08, 6.0),
+              "open_ford": 2.5,
+              "towns": {"classes": ("capital", "city", "town", "castle"), "km": 1.5, "weight": 0.85}},
+    "trade": {"label": "Trade road",
+              "description": "Keeps to the main roads and calls at the market towns.",
+              "weights": (2.4, 1.7, 1.25, 1.0),
+              "towns": {"classes": ("capital", "city", "town"), "km": 1.5, "weight": 0.8}},
+}
+
 ROAD_RANKS = ("track", "road", "main_road")
 ROAD_LABELS = {"main_road": "Main road", "road": "Road", "track": "Track", "open": "Open country",
                "water": "On the water"}
@@ -261,8 +292,8 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
                   for key, row in MODES.items()],
         "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
-        "profiles": [{"id": "balanced", "label": "Balanced",
-                      "description": "The quickest way the ground and the roads allow."}],
+        "profiles": [{"id": key, "label": row["label"], "description": row["description"]}
+                     for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
         "history": None,
         "note": (f"Journeys across the region's own ground and roads, "
@@ -309,7 +340,14 @@ def _season_fields(held: Mapping[str, Any], season: str) -> Dict[str, np.ndarray
             "mud": season in ("spring", "autumn")}
 
 
-def land_speeds(held: Mapping[str, Any], mode: str, season: str) -> np.ndarray:
+def _press(mode: str, profile: str) -> Tuple[float, float, float, float]:
+    """A route option's pace against the mode's own, on open ground, a
+    track, a road and a main road."""
+    return PROFILES[profile].get("press", {}).get(mode, (1.0, 1.0, 1.0, 1.0))
+
+
+def land_speeds(held: Mapping[str, Any], mode: str, season: str,
+                profile: str = "balanced") -> np.ndarray:
     """Each working cell's pace for an overland mode (km/h, 0 impassable)
     before slope: by road rank, or the open ground's going; at a river by
     its crossing."""
@@ -319,6 +357,8 @@ def land_speeds(held: Mapping[str, Any], mode: str, season: str) -> np.ndarray:
     roads = held["roads"]
     season_at = _season_fields(held, season)
     by_rank = np.array([speeds["open"], speeds["track"], speeds["road"], speeds["main_road"]])
+    if profile != "balanced":
+        by_rank = by_rank * np.array(_press(mode, profile))
     pace = by_rank[roads]
     off = roads == 0
     pace = np.where(off, pace * held["terrain"], pace)
@@ -347,18 +387,58 @@ def _wait_on_entering(held: Mapping[str, Any]) -> np.ndarray:
     return np.where(river & (kinds == 0), OPEN_FORD_WAIT_H, wait)
 
 
+def _near_places(held: Mapping[str, Any], classes: Sequence[str], reach_km: float) -> np.ndarray:
+    """Working cells within ``reach_km`` of a place of these classes."""
+    import cv2
+    g = held["g"]
+    mask = np.zeros((g.h, g.w), dtype=np.uint8)
+    radius = max(1, int(round(reach_km / g.cell_km)))
+    for place in held["record"].get("places") or []:
+        if place.get("class") in classes:
+            r, c = _cell(place)
+            cv2.circle(mask, (c, r), radius, 1, thickness=-1)
+    return mask.astype(bool)
+
+
+def route_weights(held: Mapping[str, Any], profile: str) -> Optional[np.ndarray]:
+    """Each working cell's weight on an hour spent there for a route option
+    (:data:`PROFILES`), or None for the options that take the quickest way."""
+    spec = PROFILES[profile]
+    by_rank = spec.get("weights")
+    if not by_rank:
+        return None
+    roads = held["roads"]
+    weight = np.array(by_rank, dtype=np.float64)[roads]
+    off = roads == 0
+    if spec.get("wild"):
+        # Forest, stony and wet ground (``terrain`` down to 0.25) count
+        # up to ``1 + wild`` times open grass.
+        wildness = (1.0 - held["terrain"]) / 0.75
+        weight = np.where(off, weight * (1.0 + spec["wild"] * wildness), weight)
+    if spec.get("open_ford"):
+        weight = np.where(held["river"] & (held["crossing"] == 0), weight * spec["open_ford"], weight)
+    towns = spec.get("towns")
+    if towns:
+        weight = np.where(_near_places(held, towns["classes"], towns["km"]),
+                          weight * towns["weight"], weight)
+    return weight
+
+
 STEPS8 = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
 
 
 def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tuple[int, int],
-           *, season: str = "annual") -> Tuple[List[int], float]:
-    """The quickest path between two working cells for a mode, and its hours.
+           *, season: str = "annual", profile: str = "balanced") -> Tuple[List[int], float]:
+    """The path a route option takes between two working cells for a mode,
+    and its hours.
 
     Overland, an edge's time is its length at the mean pace of its two cells
     times Tobler's share for its gradient, plus the wait at a river's edge;
     no diagonal step passes a river or impassable ground at its corner. On
     a river the current decides the pace (downhill is downstream); at sea
-    the pace is the ship's.
+    the pace is the ship's. Balanced and Fastest take the quickest way;
+    Safer and Trade road the way whose hours, weighted by where they are
+    spent (:func:`route_weights`), are fewest.
     """
     g = held["g"]
     h, w = g.h, g.w
@@ -366,14 +446,22 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
     spec = MODES[mode]
     kind = spec["kind"]
     z = g.elevation.ravel().tolist()
+    weights = None
+    steep = None
+    least = 1.0
     if kind == "land":
-        pace = land_speeds(held, mode, season).ravel().tolist()
+        pace = land_speeds(held, mode, season, profile).ravel().tolist()
         wait = _wait_on_entering(held).ravel().tolist()
         river = held["river"].ravel().tolist()
         on_road = (held["roads"] > 0).ravel().tolist()
         k = float(spec["slope"])
         limit = float(spec["max_slope"])
-        fastest = max(spec["speeds"].values()) * tobler(-0.05, k)
+        fastest = max(spec["speeds"].values()) * max(_press(mode, profile)) * tobler(-0.05, k)
+        weighted = route_weights(held, profile)
+        if weighted is not None:
+            least = float(weighted.min())
+            weights = weighted.ravel().tolist()
+            steep = PROFILES[profile].get("steep")
     elif kind == "river":
         water = held["navigable"].ravel().tolist()
         fastest = float(spec["downstream"])
@@ -383,12 +471,16 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
     source = start[0] * w + start[1]
     target = goal[0] * w + goal[1]
     gr, gc = goal
-    per_km = 1.0 / fastest
+    # The estimate never counts an hour for less than the lightest weight.
+    per_km = least / fastest
 
     def estimate(r, c):
         return math.hypot(r - gr, c - gc) * km * per_km
 
+    # ``best`` is the weighted cost of reaching a cell, ``taken`` its hours
+    # (the same when the option takes the quickest way).
     best = {source: 0.0}
+    taken = {source: 0.0}
     parent = {source: -1}
     heap = [(estimate(*start), 0.0, source)]
     closed = set()
@@ -401,7 +493,7 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
             path = [cell]
             while parent[path[-1]] >= 0:
                 path.append(parent[path[-1]])
-            return path[::-1], spent
+            return path[::-1], taken[cell]
         closed.add(cell)
         r, c = divmod(cell, w)
         for dr, dc in STEPS8:
@@ -427,6 +519,11 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
                 hours = step * 0.5 * (1.0 / pace[cell] + 1.0 / pace[other]) / share
                 if river[other] and not river[cell]:
                     hours += wait[other]
+                if weights is not None:
+                    weight = 0.5 * (weights[cell] + weights[other])
+                    if steep is not None and abs(slope) > steep[0]:
+                        weight *= 1.0 + steep[1] * (abs(slope) - steep[0])
+                    cost = hours * weight
             else:
                 if not water[other]:
                     continue
@@ -437,9 +534,10 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
                 else:
                     speed = spec["speed"]
                 hours = step / speed
-            value = spent + hours
+            value = spent + (cost if weights is not None else hours)
             if value < best.get(other, math.inf):
                 best[other] = value
+                taken[other] = taken[cell] + hours
                 parent[other] = cell
                 heapq.heappush(heap, (value + estimate(rr, cc), value, other))
     raise RegionTravelError(_unreachable(mode))
@@ -571,7 +669,8 @@ def _shore(held, water_cell: Tuple[int, int], toward: Tuple[int, int]) -> Option
     return best[1] if best else None
 
 
-def _approach(held, place, water_mask: np.ndarray, reach_km: float, season: str):
+def _approach(held, place, water_mask: np.ndarray, reach_km: float, season: str,
+              profile: str = "balanced"):
     """A walk from a place to the water nearest it: the water cell, the walk's
     path and hours. None when no water is within reach."""
     g = held["g"]
@@ -583,20 +682,20 @@ def _approach(held, place, water_mask: np.ndarray, reach_km: float, season: str)
         return None
     if shore == _cell(place):
         return water, [shore[0] * g.w + shore[1]], 0.0
-    path, hours = search(held, APPROACH, _cell(place), shore, season=season)
+    path, hours = search(held, APPROACH, _cell(place), shore, season=season, profile=profile)
     # The step from the shore onto the water at the walker's pace.
     hours += g.cell_km / MODES[APPROACH]["speeds"]["open"]
     return water, path, hours
 
 
-def _by_water(held, mode: str, start, end, season: str):
+def _by_water(held, mode: str, start, end, season: str, profile: str = "balanced"):
     """A boat or ship journey door to door: walk to the water, the passage,
-    walk from the water. Returns the legs."""
+    walk from the water, the walks by the route option. Returns the legs."""
     g = held["g"]
     lat = float(start["lat"])
     if mode == "boat":
-        first = _approach(held, start, held["navigable"], LANDING_KM, season)
-        last = _approach(held, end, held["navigable"], LANDING_KM, season)
+        first = _approach(held, start, held["navigable"], LANDING_KM, season, profile)
+        last = _approach(held, end, held["navigable"], LANDING_KM, season, profile)
         if first is None or last is None:
             raise RegionTravelError("A river boat needs a navigable river or a lake beside both places")
         parts = held["water_parts"]
@@ -632,9 +731,11 @@ def _by_water(held, mode: str, start, end, season: str):
                 walk_a = walk_b = None
                 hours_a = hours_b = 0.0
                 if a["id"] != start["id"]:
-                    walk_a, hours_a = search(held, APPROACH, _cell(start), _cell(a), season=season)
+                    walk_a, hours_a = search(held, APPROACH, _cell(start), _cell(a), season=season,
+                                             profile=profile)
                 if b["id"] != end["id"]:
-                    walk_b, hours_b = search(held, APPROACH, _cell(b), _cell(end), season=season)
+                    walk_b, hours_b = search(held, APPROACH, _cell(b), _cell(end), season=season,
+                                             profile=profile)
                 quay_a = _nearest(g.sea, _cell(a), QUAY_KM / g.cell_km)
                 quay_b = _nearest(g.sea, _cell(b), QUAY_KM / g.cell_km)
                 if quay_a is None or quay_b is None or held["sea_parts"][quay_a] != held["sea_parts"][quay_b]:
@@ -664,12 +765,16 @@ def _by_water(held, mode: str, start, end, season: str):
 
 
 def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
-          season: str = "annual", party_size: int = 4, **_ignored) -> Dict[str, Any]:
-    """A journey between two of a region world's places."""
+          season: str = "annual", party_size: int = 4, profile: str = "balanced",
+          **_ignored) -> Dict[str, Any]:
+    """A journey between two of a region world's places by a route option
+    (:data:`PROFILES`)."""
     if mode not in MODES:
         raise RegionTravelError("Unknown travel mode for a region")
     if season not in SEASONS:
         raise RegionTravelError("Unknown travel season")
+    if profile not in PROFILES:
+        raise RegionTravelError("Unknown route option")
     if start_id == end_id:
         raise RegionTravelError("Choose two different places")
     rid, level = home_region(world_dir)
@@ -681,10 +786,10 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
     start, end = places[start_id], places[end_id]
     lat = float(start["lat"])
     if MODES[mode]["kind"] == "land":
-        path, hours = search(held, mode, _cell(start), _cell(end), season=season)
+        path, hours = search(held, mode, _cell(start), _cell(end), season=season, profile=profile)
         legs = [_leg(held, mode, path, hours, season, lat, start=start["name"], end=end["name"])]
     else:
-        legs = _by_water(held, mode, start, end, season)
+        legs = _by_water(held, mode, start, end, season, profile)
     full: List[int] = []
     for leg in legs:
         full.extend(leg["path"] if not full else leg["path"][1:] if leg["path"][0] == full[-1]
@@ -719,7 +824,8 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         "start": endpoint(start), "end": endpoint(end),
         "mode": mode, "mode_label": MODES[mode]["label"],
         "season": season, "season_label": SEASONS[season],
-        "profile": "balanced", "profile_label": "Balanced",
+        "profile": profile, "profile_label": PROFILES[profile]["label"],
+        "profile_description": PROFILES[profile]["description"],
         "party_size": max(1, min(50, int(party_size or 4))),
         "year": None, "history_branch": "canon",
         "distance_km": round(distance, 2), "straight_km": round(straight, 2),

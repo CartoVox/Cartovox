@@ -772,6 +772,9 @@ function renderCampaignMap(campaign = activeCampaign()) {
     el.empty?.classList.remove('hidden');
     return;
   }
+  const region = campaignRegion();
+  if (region) { renderRegionCampaignMap(campaign, region); return; }
+  placeSheet(el.image, null);
   const visibleViews = campaignMapViews().filter(view =>
     campaign.visible_map_views?.includes(view.id));
   const chosenId = visibleViews.some(view => view.id === el.playerMap?.value)
@@ -842,6 +845,76 @@ function renderCampaignMap(campaign = activeCampaign()) {
   // Endpoints commonly coincide with city pins. Keep author drag handles on
   // top so the pin cannot swallow pointerdown; route lines ignore pointers.
   el.overlay.innerHTML = featureMarkup + trackMarkup;
+}
+
+/* A region world's campaign plays its region (web/campaign-region.js): the
+   overview shows the region's sheet, and every mark goes through its plate.
+   Null on a planet world. */
+function campaignRegion() {
+  return (typeof globalThis !== 'undefined' ? globalThis : window).AtlasCampaignRegion?.overview?.(state) || null;
+}
+
+/* The sheet's place on the 2:1 overview: the region's box, or the whole
+   plate (``box`` null) for the planet's sheet. */
+function placeSheet(image, box) {
+  if (!image?.style) return;
+  if (!box) {
+    ['left', 'top', 'width', 'height'].forEach(key => image.style.removeProperty?.(key));
+    return;
+  }
+  Object.assign(image.style, {
+    left: `${box.left * 100}%`, top: `${box.top * 100}%`,
+    width: `${box.width * 100}%`, height: `${box.height * 100}%`,
+  });
+}
+
+/* The overview on a region world: the region's sheet in the chosen view,
+   the campaign's own story pins and its journeys on it. Its places and
+   their names are on the sheet itself; the table's tokens, operations and
+   fog are drawn over it by web/campaign-table.js through the same plate. */
+function renderRegionCampaignMap(campaign, region) {
+  const el = campaignElements();
+  if (!region.plate) {
+    if (el.image) el.image.removeAttribute('src');
+    if (el.overlay) el.overlay.innerHTML = '';
+    if (el.emptyTitle) el.emptyTitle.textContent = region.error || t('Laying out the region…');
+    if (el.emptyDetail) el.emptyDetail.textContent = '';
+    el.emptyAction?.classList.add('hidden');
+    el.empty?.classList.remove('hidden');
+    return;
+  }
+  const plate = region.plate;
+  const chosen = region.views.some(view => view.id === el.playerMap?.value) ? el.playerMap.value : region.views[0].id;
+  const url = globalThis.AtlasCampaignRegion.sheetUrl(state.activeWorldId, chosen);
+  placeSheet(el.image, plate.box);
+  if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  el.emptyAction?.classList.add('hidden');
+  el.empty?.classList.add('hidden');
+  const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
+  // The planet's places are not the region's: only the author's story pins
+  // that fall inside the region are drawn over the sheet.
+  const pins = (state.loreMapData?.features || []).filter(feature => feature.category === 'story_pins'
+    && (!state.campaignPlayerMode || campaignFeatureIsVisible(feature, campaign)));
+  const pinMarkup = pins.map(feature => annotations.pointMarkup(feature.lon, feature.lat, {
+    className: `campaign-pin ${campaignFeatureIsVisible(feature, campaign) ? 'is-revealed' : 'is-secret'}`,
+    colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour: categories.get(feature.category)?.colour || '#e4b85f',
+    radius: 4.8, labelOffset: 9, label: feature.name, title: feature.name,
+    attributes: { 'data-campaign-place': feature.id },
+  }, plate.project)).join('');
+  const tracks = (campaign.tracks || []).filter(track => !state.campaignPlayerMode || track.player_visible);
+  const trackMarkup = tracks.map(track => {
+    const paths = annotations.pathMarkup(track.coordinates, {
+      line: 'campaign-track-line', shadow: 'campaign-track-shadow',
+      colourVar: annotations.COLOUR_VARIABLES.track, colour: track.colour,
+    }, plate.project);
+    const handles = state.campaignPlayerMode ? '' : annotations.handleMarkup(track.coordinates, {
+      className: 'campaign-track-handle', target: 10,
+      attributes: { 'data-campaign-track': track.id }, indexAttribute: 'data-track-index',
+      title: t('Drag to adjust {name}', { name: track.title }),
+    }, plate.project);
+    return `<g><title>${escapeHtml(track.title)}</title>${paths}${handles}</g>`;
+  }).join('');
+  el.overlay.innerHTML = pinMarkup + trackMarkup;
 }
 
 /* The overview writes the names the table needs first and folds the rest
@@ -972,11 +1045,15 @@ function renderCampaignStudio() {
   }
   el.title.textContent = campaign.player_title || campaign.name;
   el.playerSummary.textContent = campaign.player_summary || '';
-  const visibleViews = campaignMapViews().filter(view => campaign.visible_map_views?.includes(view.id));
+  // A region world's players see the region's sheet in its own views.
+  const region = campaignRegion();
+  const visibleViews = region ? region.views
+    : campaignMapViews().filter(view => campaign.visible_map_views?.includes(view.id));
   const prior = el.playerMap.value;
   el.playerMap.innerHTML = visibleViews.map(view =>
     `<option value="${escapeHtml(view.id)}">${escapeHtml(view.title)}</option>`).join('');
-  el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior : campaign.base_map_view;
+  el.playerMap.value = visibleViews.some(view => view.id === prior) ? prior
+    : region ? visibleViews[0].id : campaign.base_map_view;
   el.present.disabled = !visibleViews.length;
   if (el.handout) el.handout.disabled = !visibleViews.length;
   if (el.vault) el.vault.disabled = false;
@@ -1450,6 +1527,8 @@ function campaignPointerCoordinate(event, svg) {
   const rect = svg.getBoundingClientRect();
   const x = Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000));
   const y = Math.max(0, Math.min(500, (event.clientY - rect.top) / rect.height * 500));
+  const region = campaignRegion()?.plate;
+  if (region) return region.unproject(x, y);
   return [x / 1000 * 360 - 180, 90 - y / 500 * 180];
 }
 
