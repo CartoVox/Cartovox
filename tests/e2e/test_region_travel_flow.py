@@ -62,7 +62,9 @@ def _region_world(atlas_page, brief=BRIEF):
     page.locator('[data-region-stage="build"]').wait_for(state="visible")
     page.locator("#btn-region-build").click()
     page.wait_for_function(
-        "() => AtlasContinentMaps.instance.current()?.home === true", timeout=400_000)
+        # The viewer loads with the World workspace, which a region build reaches
+        # only once the region opens (the host planet is never shown, ecaaefac8).
+        "() => window.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
 
 
 def _journey(atlas_page):
