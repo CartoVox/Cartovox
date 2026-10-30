@@ -415,18 +415,18 @@
       }
       if (record.mode === 'fold') {
         const summary = row.summary || {};
-        if (record.made_on?.map === 'region') {
-          return t('{tool}: {fine} m on the region, {world} m on {cells} world cells', {
-            tool: t(toolSpec(record.tool)?.label || record.tool),
-            fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
-            world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
-            cells: grouped(summary.world_cells || 0) });
-        }
-        return t('{tool}: {fine} m on the continent, {world} m on {cells} world cells', {
+        const values = {
           tool: t(toolSpec(record.tool)?.label || record.tool),
           fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
           world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
-          cells: grouped(summary.world_cells || 0) });
+          cells: grouped(summary.world_cells || 0) };
+        const one = summary.world_cells === 1;
+        if (record.made_on?.map === 'region') {
+          return one ? t('{tool}: {fine} m on the region, {world} m on 1 world cell', values)
+            : t('{tool}: {fine} m on the region, {world} m on {cells} world cells', values);
+        }
+        return one ? t('{tool}: {fine} m on the continent, {world} m on 1 world cell', values)
+          : t('{tool}: {fine} m on the continent, {world} m on {cells} world cells', values);
       }
       const spec = DRAW_TOOLS.find(item => item.id === (record.mode || record.feature_type));
       return t('{tool}, at the world’s detail', { tool: t(spec?.label || 'Edit') });
@@ -610,9 +610,12 @@
           fine: grouped(Math.max(body.summary.fine_raised_m, body.summary.fine_lowered_m)),
           world: grouped(Math.max(body.summary.world_raised_m, body.summary.world_lowered_m), 1),
           cells: grouped(body.summary.world_cells) };
+        const one = body.summary.world_cells === 1;
         say(open.region
-          ? t('{fine} m on the region; {world} m on {cells} world cells when applied', counts)
-          : t('{fine} m on the continent; {world} m on {cells} world cells when applied', counts));
+          ? (one ? t('{fine} m on the region; {world} m on 1 world cell when applied', counts)
+            : t('{fine} m on the region; {world} m on {cells} world cells when applied', counts))
+          : (one ? t('{fine} m on the continent; {world} m on 1 world cell when applied', counts)
+            : t('{fine} m on the continent; {world} m on {cells} world cells when applied', counts)));
       } catch (error) {
         say(String(error?.message || error));
       } finally {
@@ -1084,9 +1087,11 @@
       busy = true;
       sync();
       try {
-        const done = await rebuild(open, overridesOf(pending), 'append', open.region
-          ? t('Apply {count} region edit(s)?', { count: pending.length })
-          : t('Apply {count} continent edit(s)?', { count: pending.length }));
+        const many = { count: pending.length };
+        const question = open.region
+          ? (pending.length === 1 ? t('Apply 1 region edit?') : t('Apply {count} region edits?', many))
+          : (pending.length === 1 ? t('Apply 1 continent edit?') : t('Apply {count} continent edits?', many));
+        const done = await rebuild(open, overridesOf(pending), 'append', question);
         if (done) {
           pending = [];
           held = null;

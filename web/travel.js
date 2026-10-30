@@ -716,7 +716,9 @@
     function endpointLine(place) {
       if (!place) return '';
       // Its coast as the dossier and Find places say it (world/coast_reading.py).
-      const flags = [place.tier, place.kind, place.coast?.summary || (place.port ? 'port' : null)]
+      // A region's town is tier "Town" and kind "town": said once.
+      const kind = String(place.kind || '').toLowerCase() === String(place.tier || '').toLowerCase() ? null : place.kind;
+      const flags = [place.tier, kind, place.coast?.summary || (place.port ? 'port' : null)]
         .filter(Boolean).join(' · ');
       return flags ? `<span${place.coast?.basis ? ` title="${escapeHtml(place.coast.basis)}"` : ''}>${escapeHtml(flags)}</span>` : '';
     }
@@ -1265,10 +1267,11 @@
         t('{hours}-hour travelling days', { hours: Number(result.hours_per_day).toLocaleString() })}`;
       renderTravelRouteGeometry(result.route);
       const counts = result.crossing_counts || {};
+      const crossing = (count, one, many) => (!count ? '' : count === 1 ? t(one) : t(many, { count }));
       const crossingWords = [
-        counts.bridge ? t('{count} bridges', { count: counts.bridge }) : '',
-        counts.ford ? t('{count} fords', { count: counts.ford }) : '',
-        counts.ferry ? t('{count} ferries', { count: counts.ferry }) : '',
+        crossing(counts.bridge, '1 bridge', '{count} bridges'),
+        crossing(counts.ford, '1 ford', '{count} fords'),
+        crossing(counts.ferry, '1 ferry', '{count} ferries'),
       ].filter(Boolean).join(' · ') || t('No river to cross');
       const legs = (result.legs || []).length > 1 ? `<ol class="travel-door-legs" data-travel-region-legs>${
         result.legs.map(leg => `<li data-travel-leg="${escapeHtml(leg.kind)}"><strong>${escapeHtml(t(leg.mode_label))}</strong><span>${
