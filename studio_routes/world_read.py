@@ -22,6 +22,8 @@ from studio_routes.region_world_reads import (
     get_region_view,
     get_region_world,
     get_region_world_picture,
+    get_region_world_sheet,
+    get_region_world_sheet_info,
 )
 from studio_routes.continent_reads import (
     get_continent_cell, get_continent_map, get_continent_overlays, get_continent_tile,
@@ -299,6 +301,10 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
     _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
                  get_region_world_picture),
+    _world_route("/api/worlds/{world_id}/region-world/sheet", "region-world/sheet",
+                 get_region_world_sheet),
+    _world_route("/api/worlds/{world_id}/region-world/sheet-info", "region-world/sheet-info",
+                 get_region_world_sheet_info),
     _world_route("/api/worlds/{world_id}/region-view", "region-view", get_region_view),
     _world_route("/api/worlds/{world_id}/region-tile", "region-tile", get_region_tile),
     _world_route("/api/worlds/{world_id}/region-cell", "region-cell", get_region_cell),

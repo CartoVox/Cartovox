@@ -65,8 +65,13 @@ def geometry(geojson, image, *, name='Map', square=vtt.DEFAULT_GRID, extent=None
     sx, sy = width / (x1 - x0), height / (y1 - y0)
     if scene:
         units = {'ft': 'feet', 'm': 'meters', 'squares': 'units'}
+        unit, distance = units.get(scene['unit']), scene['cell_size']
+        if unit is None:
+            # A region table's miles and kilometres travel as metres.
+            from .scene_height import UNIT_METRES
+            unit, distance = 'meters', distance * UNIT_METRES[scene['unit']]
         calibration = grid(width / scene['columns'], enabled=scene['grid'] != 'none',
-                           unit=units[scene['unit']], distance=scene['cell_size'])
+                           unit=unit, distance=distance)
         # CartoVox's pointy-top hex layout uses a different origin convention.
         # Its image remains the guide until native hex calibration is qualified.
         if scene['grid'] == 'hex':

@@ -685,6 +685,15 @@ def get_names_by_meaning(_world_id: str, world_dir: str, query: Query,
 
 def get_travel_places(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
+    if query_value(query, "scope", "") == "region":
+        # A region world's own places (world/region_travel.py).
+        try:
+            from world.region_travel import catalog
+            return JsonResponse(catalog(world_dir))
+        except FileNotFoundError as exc:
+            return JsonResponse({"error": str(exc)}, 404)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 400)
     try:
         from world.travel_inputs import travel_places
         # ``include``: settlement ids to list even outside the busiest towns,

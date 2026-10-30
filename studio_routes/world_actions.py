@@ -348,6 +348,8 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
     from world.travel import solve_travel_route
 
+    if body.get("scope") == "region":
+        return _region_travel(lambda: _region_solve(world_dir, body))
     try:
         result = solve_travel_route(
             world_dir,
@@ -368,11 +370,39 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def _region_solve(world_dir: str, body: Body) -> dict:
+    from world.region_travel import solve
+    return solve(world_dir, str(body.get("start_id") or ""), str(body.get("end_id") or ""),
+                 mode=str(body.get("mode") or "foot"), season=str(body.get("season") or "annual"),
+                 party_size=body.get("party_size") or 4)
+
+
+def _region_travel(read) -> JsonResponse:
+    """A region world's Travel (world/region_travel.py): its answer, or the
+    error it gives in plain words."""
+    try:
+        return JsonResponse(read())
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 400)
+
+
 def post_weather_route(_world_id: str, world_dir: str, body: Body,
                        _context: Context) -> JsonResponse:
-    """Weather along a solved route for a chosen departure day."""
+    """Weather along a solved route for a chosen departure day; on a region
+    world's region (``scope: region``) with the region's own temperatures."""
     from world.weather_route import route_weather
 
+    if body.get("scope") == "region":
+        from world.region_travel import route_weather as region_weather
+        route = body.get("route") or {}
+        return _region_travel(lambda: region_weather(
+            world_dir, coordinates=route.get("coordinates") if isinstance(route, dict) else route,
+            travel_days=body.get("travel_days"), mode=str(body.get("mode") or "foot"),
+            departure_day=body.get("departure_day"), seed=body.get("seed"),
+            steps=body.get("steps") or 12, sweep=body.get("sweep") or 24,
+            start_name=str(body.get("start_name") or ""), end_name=str(body.get("end_name") or "")))
     try:
         route = body.get("route") or {}
         coordinates = route.get("coordinates") if isinstance(route, dict) else route
@@ -390,6 +420,18 @@ def post_weather_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+
+
+def post_campaign_region_table(world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    """A region world's region as the campaign's table on the tabletop
+    (world/region_table.py): the scene to open, made when needed."""
+    from world.region_table import open_table
+
+    def read():
+        settings = {key: body.get(key) for key in ("view", "grid", "cell_miles", "unit")}
+        return open_table(world_dir, world_id, str(body.get("campaign_id") or ""), settings)
+    return _region_travel(read)
 
 
 def post_campaign_battle(_world_id: str, world_dir: str, body: Body,
@@ -1099,6 +1141,8 @@ WORLD_ACTION_ROUTES = (
                  "weather-year/route", post_weather_route),
     _world_route("/api/worlds/{world_id}/campaign-battle",
                  "campaign-battle", post_campaign_battle),
+    _world_route("/api/worlds/{world_id}/campaigns/region-table",
+                 "campaigns/region-table", post_campaign_region_table),
     _world_route("/api/worlds/{world_id}/nation-brief/check",
                  "nation-brief/check", post_nation_brief_check),
     _world_route("/api/worlds/{world_id}/nation-brief", "nation-brief",

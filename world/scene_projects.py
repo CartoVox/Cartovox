@@ -125,7 +125,10 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
 @library_transaction
 @documents.synchronized
 def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
-           atlas_source=None, imported_appearance=None, grid=None):
+           atlas_source=None, imported_appearance=None, grid=None, table=None):
+    """A new scene. ``table`` is a region world's campaign table
+    (world/region_table.py): its picture as the reference filling the sheet,
+    and its grid as the scene's, in miles or kilometres."""
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
@@ -161,13 +164,19 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             if previous.get('settlement_fingerprint') != digest:
                 raise ValueError('This import request already saved different content')
             return previous
+    if table is not None:
+        from .map_reference import clean as clean_reference
+        if image is not None or settlement_source is not None or atlas_source is not None or parent_id:
+            raise ValueError('A campaign table is a scene of its own')
+        reference = clean_reference(table['reference'])
+        scale = {key: table['scene'][key] for key in ('grid', 'columns', 'cell_size', 'unit', 'opacity', 'color')}
     if grid is not None and not reference:
         # A blank scene sized in its own units: a 60 ft chamber on a 5 ft
         # grid is twelve columns of five feet (map_scene.clean checks them).
         if not isinstance(grid, dict) or set(grid) - {'columns', 'cell_size', 'unit'}:
             raise ValueError('Give a scene grid as columns, distance per cell and unit')
         scale = dict(grid)
-    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference else {}), **scale})
+    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference and table is None else {}), **scale})
     require_capacity()
     root().mkdir(parents=True, exist_ok=True)
     identifier = 'scene_' + (request_id if source else uuid4().hex)

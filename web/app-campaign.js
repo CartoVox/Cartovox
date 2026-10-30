@@ -54,6 +54,18 @@
         });
       }
 
+      // A region world's region as the campaign's table (campaign-region.js).
+      function composeCampaignRegionDomain() {
+        return window.AtlasCampaignRegion.create({
+          document,
+          state,
+          campaign: services.campaignDomain,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          openTabletop: options => window.CartoVoxTabletop.open(options),
+        });
+      }
+
       // The campaign board: its links open where the linked thing lives.
       function composeCampaignBoardDomain() {
         return window.AtlasCampaignBoard.create({
@@ -227,6 +239,7 @@
         composeCampaignDomain,
         composeCampaignTableDomain,
         composeCampaignBoardDomain,
+        composeCampaignRegionDomain,
         composeCampaignBattleDomain,
         composeRegionalProjectsDomain,
         travelElements,

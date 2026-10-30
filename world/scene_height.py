@@ -69,7 +69,7 @@ _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 #: One metre of scene, per unit an author can choose. A "square" is the
 #: tabletop's own five feet, the same constant the virtual-tabletop export
 #: measures in, so a scene and its exported map agree about how big a thing is.
-UNIT_METRES = {"m": 1.0, "ft": 0.3048, "squares": 1.524}
+UNIT_METRES = {"m": 1.0, "ft": 0.3048, "mi": 1609.344, "km": 1000.0, "squares": 1.524}
 
 #: Tallest thing an author may declare, in scene units. Five hundred feet is a
 #: cathedral spire seen from above; past that the number is a typo, and a typo

@@ -14,6 +14,12 @@ DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f66
 #: a forty-column sheet spans the largest town the settlement planner draws.
 MAX_CELL_SIZE = 1000
 MAX_COLUMNS = 100
+#: A region's campaign table (world/region_table.py) may be a few cells of
+#: twelve miles across; a drawn scene is offered from ten.
+MIN_COLUMNS = 2
+#: Feet and metres for scenes drawn here; miles and kilometres for a region
+#: world's campaign table; game squares for an abstract board.
+UNITS = ('ft', 'm', 'mi', 'km', 'squares')
 
 
 _RATIO = re.compile(r'([1-9][0-9]?):([1-9][0-9]?)')
@@ -61,9 +67,9 @@ def clean(value):
         if not isinstance(result[key],str) or not re.fullmatch(r'#[a-fA-F0-9]{6}',result[key]):
             raise ValueError('scene colors must be six-digit hex colors')
         result[key]=result[key].lower()
-    if result['grid'] not in ('none','square','hex') or result['unit'] not in ('ft','m','squares'):
+    if result['grid'] not in ('none','square','hex') or result['unit'] not in UNITS:
         raise ValueError('invalid scene grid or unit')
-    for key,lo,hi in (('columns',10,MAX_COLUMNS),('opacity',0,1),('cell_size',1,MAX_CELL_SIZE)):
+    for key,lo,hi in (('columns',MIN_COLUMNS,MAX_COLUMNS),('opacity',0,1),('cell_size',1,MAX_CELL_SIZE)):
         if isinstance(result[key],bool): raise ValueError('scene settings must be numbers')
         result[key]=_number(result[key],lo,hi,'scene '+key)
     if result['columns']!=int(result['columns']):raise ValueError('scene columns must be a whole number')

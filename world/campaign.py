@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import math
 import os
+import re
 import time
 from typing import Any, Dict, Mapping
 
@@ -123,6 +124,10 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         value.get("territory"), _normalise_territory, MAX_TERRITORY)
     campaign["board"] = campaign_board.clean(value.get("board"))
     campaign["battles"] = campaign_battles.clean(value.get("battles"))
+    # A region world's campaign table (world/region_table.py), once opened.
+    table = _normalise_region_table(value.get("region_table"))
+    if table:
+        campaign["region_table"] = table
     campaign["created_at"] = int(value.get("created_at") or campaign["created_at"])
     campaign["updated_at"] = int(value.get("updated_at") or campaign["updated_at"])
     return campaign
@@ -394,6 +399,22 @@ def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
         "start_day": start,
         "end_day": None if end is None else max(start, end),
     }
+
+
+def _normalise_region_table(value: Any) -> Dict[str, Any] | None:
+    """The scene a campaign opens as its region table, and its settings."""
+    if not isinstance(value, Mapping):
+        return None
+    from .region_table import clean_settings
+    try:
+        settings = clean_settings(value)
+    except ValueError:
+        return None
+    scene = _text(value.get("scene"), 80)
+    if not re.fullmatch(r"scene_[0-9a-f]{32}", scene or ""):
+        return None
+    return {"scene": scene, "region": _text(value.get("region"), 20),
+            "level": _text(value.get("level"), 20), **settings}
 
 
 def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:

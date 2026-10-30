@@ -9534,3 +9534,46 @@ Its towns	Ihre Städte	Ses villes	Sus pueblos	As suas vilas	Jego miasta
 Reading the region’s plates…	Die Tafeln der Region werden gelesen…	Lecture des planches de la région…	Leyendo las láminas de la región…	A ler as pranchas da região…	Wczytywanie plansz regionu…
 The region’s plates could not be read.	Die Tafeln der Region konnten nicht gelesen werden.	Les planches de la région n’ont pas pu être lues.	No se pudieron leer las láminas de la región.	Não foi possível ler as pranchas da região.	Nie udało się wczytać plansz regionu.
 Plates of this world’s region: the whole region, each of its divisions and each major town’s surroundings.	Tafeln der Region dieser Welt: die ganze Region, jedes ihrer Gebiete und die Umgebung jeder größeren Stadt.	Planches de la région de ce monde : la région entière, chacune de ses divisions et les environs de chaque ville importante.	Láminas de la región de este mundo: la región entera, cada una de sus divisiones y los alrededores de cada pueblo importante.	Pranchas da região deste mundo: a região inteira, cada uma das suas divisões e os arredores de cada vila importante.	Plansze regionu tego świata: cały region, każdy z jego podziałów i okolice każdego większego miasta.
+Solving across the region’s roads and ground…	Route über Straßen und Gelände der Region wird berechnet…	Calcul sur les routes et le terrain de la région…	Calculando por los caminos y el terreno de la región…	A calcular pelas estradas e pelo terreno da região…	Wyznaczanie trasy po drogach i terenie regionu…
+{minutes} minutes	{minutes} Minuten	{minutes} minutes	{minutes} minutos	{minutes} minutos	{minutes} min
+{hours} hours	{hours} Stunden	{hours} heures	{hours} horas	{hours} horas	{hours} godz.
+{hours}-hour travelling days	Reisetage zu {hours} Stunden	journées de marche de {hours} heures	jornadas de {hours} horas	jornadas de {hours} horas	dni podróży po {hours} godz.
+{count} bridges	{count} Brücken	{count} ponts	{count} puentes	{count} pontes	mosty: {count}
+{count} fords	{count} Furten	{count} gués	{count} vados	{count} vaus	brody: {count}
+{count} ferries	{count} Fähren	{count} bacs	{count} transbordadores	{count} barcas de passagem	promy: {count}
+No river to cross	Kein Fluss zu überqueren	Aucune rivière à franchir	Ningún río que cruzar	Nenhum rio a atravessar	Brak rzek do przekroczenia
+Travel time	Reisezeit	Durée du trajet	Tiempo de viaje	Tempo de viagem	Czas podróży
+{distance} as the crow flies	{distance} Luftlinie	{distance} à vol d’oiseau	{distance} en línea recta	{distance} em linha reta	{distance} w linii prostej
+{share}% on roads and tracks	{share} % auf Straßen und Wegen	{share} % sur routes et chemins	{share} % por caminos y sendas	{share} % em estradas e trilhos	{share}% po drogach i duktach
+The way	Der Weg	Le chemin	El camino	O caminho	Droga
+Bridge	Brücke	Pont	Puente	Ponte	Most
+Ferry	Fähre	Bac	Transbordador	Barca de passagem	Prom
+Ford	Furt	Gué	Vado	Vau	Bród
+a river {width} m wide	ein Fluss, {width} m breit	une rivière large de {width} m	un río de {width} m de ancho	um rio com {width} m de largura	rzeka szeroka na {width} m
+off the road	abseits der Straße	hors de la route	fuera del camino	fora da estrada	poza drogą
+Horseback	Zu Pferd	À cheval	A caballo	A cavalo	Konno
+Cart	Karren	Charrette	Carro	Carroça	Wóz
+River boat	Flussboot	Bateau fluvial	Barca fluvial	Barco fluvial	Łódź rzeczna
+Ship along the coast	Schiff entlang der Küste	Navire le long de la côte	Barco a lo largo de la costa	Navio ao longo da costa	Statek wzdłuż wybrzeża
+Main road	Hauptstraße	Grand-route	Camino real	Estrada principal	Gościniec
+Travel across	Reisen durch	Voyager à travers	Viajar por	Viajar por	Podróż przez
+The region as the table	Die Region als Spieltisch	La région comme table de jeu	La región como mesa de juego	A região como mesa de jogo	Region jako stół gry
+Hexes	Sechsecke	Hexagones	Hexágonos	Hexágonos	Heksy
+Squares	Quadrate	Carrés	Cuadrados	Quadrados	Kwadraty
+Cell size	Feldgröße	Taille des cases	Tamaño de casilla	Tamanho da célula	Rozmiar pola
+Measure in	Messen in	Mesurer en	Medir en	Medir em	Mierz w
+Regiment, fleet or party	Regiment, Flotte oder Gruppe	Régiment, flotte ou groupe	Regimiento, flota o grupo	Regimento, frota ou grupo	Pułk, flota lub drużyna
+Stationed at	Stationiert in	Stationné à	Destacado en	Estacionado em	Stacjonuje w
+Station it there	Dort stationieren	L’y stationner	Destacarlo allí	Estacioná-lo ali	Umieść tam
+Open the region on the tabletop	Region auf dem Spieltisch öffnen	Ouvrir la région sur la table de jeu	Abrir la región en la mesa de juego	Abrir a região na mesa de jogo	Otwórz region na stole gry
+{miles} miles a cell	{miles} Meilen je Feld	{miles} milles par case	{miles} millas por casilla	{miles} milhas por célula	{miles} mil na pole
+The region could not be read	Die Region konnte nicht gelesen werden	La région n’a pas pu être lue	No se pudo leer la región	Não foi possível ler a região	Nie udało się odczytać regionu
+harbour	Hafen	port	puerto	porto	port
+No harbour in this region	Kein Hafen in dieser Region	Aucun port dans cette région	No hay puerto en esta región	Nenhum porto nesta região	Brak portu w tym regionie
+No place in this region	Kein Ort in dieser Region	Aucun lieu dans cette région	No hay lugares en esta región	Nenhum lugar nesta região	Brak miejsc w tym regionie
+{name}, {width} × {height} miles ({kmWidth} × {kmHeight} km) on the ground	{name}, {width} × {height} Meilen ({kmWidth} × {kmHeight} km) im Gelände	{name}, {width} × {height} milles ({kmWidth} × {kmHeight} km) sur le terrain	{name}, {width} × {height} millas ({kmWidth} × {kmHeight} km) sobre el terreno	{name}, {width} × {height} milhas ({kmWidth} × {kmHeight} km) no terreno	{name}, {width} × {height} mil ({kmWidth} × {kmHeight} km) w terenie
+Place a token in the campaign first	Setze zuerst eine Spielfigur in die Kampagne	Placez d’abord un pion dans la campagne	Coloca primero una ficha en la campaña	Coloque primeiro uma ficha na campanha	Najpierw umieść żeton w kampanii
+{token} is stationed at {place}.	{token} ist in {place} stationiert.	{token} est stationné à {place}.	{token} está destacado en {place}.	{token} está estacionado em {place}.	{token} stacjonuje w {place}.
+Laying out the region as a table…	Die Region wird als Spieltisch ausgelegt…	Mise en place de la région comme table de jeu…	Preparando la región como mesa de juego…	A preparar a região como mesa de jogo…	Przygotowywanie regionu jako stołu gry…
+The region could not be laid out as a table	Die Region konnte nicht als Spieltisch ausgelegt werden	La région n’a pas pu être mise en table	No se pudo preparar la región como mesa	Não foi possível preparar a região como mesa	Nie udało się przygotować regionu jako stołu
+The table is ready: {columns} columns of {size} {unit}.	Der Spieltisch ist bereit: {columns} Spalten zu {size} {unit}.	La table est prête : {columns} colonnes de {size} {unit}.	La mesa está lista: {columns} columnas de {size} {unit}.	A mesa está pronta: {columns} colunas de {size} {unit}.	Stół jest gotowy: {columns} kolumn po {size} {unit}.

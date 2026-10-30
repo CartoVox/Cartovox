@@ -1,0 +1,777 @@
+"""Travel on a region world's region (docs/region-worlds.md, phase R5).
+
+The planet's Travel (world/travel.py) routes over the world's own cells,
+tens of kilometres across, between the world's towns. A region world's home
+map is a region settled with its own towns, villages, hamlets and castles
+and the roads between them (world/region_peoples.py). This module plans a
+journey there, on the region's working ground (the same cells its peoples
+were placed and its roads laid on, a few hundred metres across):
+
+* **Where.** From and To are the region's places. A journey runs from a
+  place's cell to the other's.
+* **How.** On foot, on horseback and by cart over the ground, faster on a
+  main road than a road, on a road than a track, and slowest off the roads;
+  forest, wet ground, snow and seasonal mud slow the open ground. Slope
+  slows the way by Tobler's hiking function (steeper for a horse, steeper
+  again for a cart, which cannot climb what a walker can). A river is
+  crossed where a road crosses it, by the bridge, ford or ferry the road
+  has there, or forded off the road where it is narrow enough; a broad
+  river cannot be crossed off the road. By river boat on the region's
+  navigable rivers and lakes, faster downstream than up, and by ship along
+  the coast between harbours, walking to the first and from the last.
+* **Times** are hours of travel and the days they make, a day being the
+  hours a mode travels in daylight (fewer in midwinter at high latitudes).
+* **Weather.** The planet's year of storms and seasons along the route, with
+  temperatures read on the region's own ground (:func:`route_weather`).
+
+A* over the working cells, eight-connected, never cutting a corner past
+water or impassable ground. Nothing is written.
+"""
+
+from __future__ import annotations
+
+import heapq
+import math
+import os
+import threading
+from collections import OrderedDict
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+#: The ways to travel a region. Speeds are km/h on level ground in good
+#: going: walkers about 5 km/h on a made road (Naismith, Tobler), a horse at
+#: a walk and trot about 8, a laden cart about 4. ``slope`` is the steepness
+#: of the mode's Tobler curve (3.5 is Tobler's own), ``max_slope`` the
+#: steepest gradient it climbs off a road (twice that on a road's hairpins),
+#: ``ford_m`` the widest stream it fords off a road.
+MODES: Dict[str, Dict[str, Any]] = {
+    "foot": {"label": "On foot", "kind": "land", "hours_per_day": 8.0,
+             "speeds": {"main_road": 5.0, "road": 4.8, "track": 4.3, "open": 3.4},
+             "slope": 3.5, "max_slope": 0.7, "ford_m": 30.0},
+    "horse": {"label": "Horseback", "kind": "land", "hours_per_day": 8.0,
+              "speeds": {"main_road": 8.0, "road": 7.5, "track": 6.5, "open": 5.0},
+              "slope": 4.5, "max_slope": 0.45, "ford_m": 30.0},
+    "cart": {"label": "Cart", "kind": "land", "hours_per_day": 8.0,
+             "speeds": {"main_road": 4.5, "road": 4.0, "track": 3.2, "open": 1.6},
+             "slope": 6.0, "max_slope": 0.18, "ford_m": 12.0},
+    # Rowed, poled or sailed: a river's current helps it down and holds it
+    # back going up; a lake is still water.
+    "boat": {"label": "River boat", "kind": "river", "hours_per_day": 10.0,
+             "downstream": 7.0, "upstream": 2.5, "still": 4.5},
+    # A coaster under sail averages about four knots, putting in at night.
+    "ship": {"label": "Ship along the coast", "kind": "sea", "hours_per_day": 12.0,
+             "speed": 7.5},
+}
+#: The mode a door-to-door journey walks to the water and from it.
+APPROACH = "foot"
+SEASONS = {"annual": "Typical year", "midwinter": "Midwinter", "spring": "Spring",
+           "midsummer": "Midsummer", "autumn": "Autumn"}
+#: The sun's declination on each season's day (northern solstices).
+DECLINATION = {"annual": 0.0, "midwinter": -23.44, "spring": 0.0, "midsummer": 23.44,
+               "autumn": 0.0}
+
+#: Crossing a river where a road does: a bridge at the road's pace, a ford
+#: at a wade, a ferry at a crossing's pace after a wait for it; fording off
+#: the road is a slower wade with a search for the place to cross.
+FORD_KMH = 2.0
+FERRY_KMH = 3.0
+FERRY_WAIT_H = 0.5
+ROAD_FORD_WAIT_H = 0.1
+OPEN_FORD_KMH = 1.5
+OPEN_FORD_WAIT_H = 0.25
+#: A river boat needs a river this wide (bankfull, m) or a lake; a place
+#: takes a boat or a ship from water within these reaches of it (km).
+NAVIGABLE_M = 8.0
+LANDING_KM = 2.5
+QUAY_KM = 3.0
+#: Harbours tried at each end of a ship journey, nearest first.
+HARBOUR_CHOICES = 2
+#: Snow lies where the season's mean is below this (°C).
+SNOW_C = -2.0
+
+ROAD_RANKS = ("track", "road", "main_road")
+ROAD_LABELS = {"main_road": "Main road", "road": "Road", "track": "Track", "open": "Open country",
+               "water": "On the water"}
+
+_LOCK = threading.Lock()
+_GROUNDS: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+_KEPT = 2
+
+
+class RegionTravelError(ValueError):
+    """A journey that cannot be planned, said plainly."""
+
+
+# ---------------------------------------------------------------------------
+# The region and its ground
+# ---------------------------------------------------------------------------
+
+def home_region(world_dir: str) -> Tuple[str, str]:
+    """The region a region world opens on, and its level."""
+    from .region_worlds import home
+    record = home(world_dir)
+    return str(record["region"]), str(record["level"])
+
+
+def is_region_world(world_dir: str) -> bool:
+    try:
+        home_region(world_dir)
+    except (FileNotFoundError, KeyError):
+        return False
+    return True
+
+
+def _rasterise_roads(record: Mapping[str, Any], shape: Tuple[int, int]) -> np.ndarray:
+    """Each working cell's best road rank (1 track, 2 road, 3 main road; 0
+    none), drawn four-connected so a road never steps diagonally past a
+    river."""
+    import cv2
+    out = np.zeros(shape, dtype=np.uint8)
+    for road in record.get("roads") or []:
+        rank = ROAD_RANKS.index(road["rank"]) + 1 if road.get("rank") in ROAD_RANKS else 1
+        layer = np.zeros(shape, dtype=np.uint8)
+        points = [(int(c), int(r)) for r, c in road.get("work_path") or []]
+        for a, b in zip(points[:-1], points[1:]):
+            cv2.line(layer, a, b, 1, thickness=1, lineType=4)
+        np.maximum(out, layer * rank, out=out)
+    return out
+
+
+def _crossing_kinds(record: Mapping[str, Any], river: np.ndarray, roads: np.ndarray) -> np.ndarray:
+    """Each river cell a road crosses: the kind of the crossing the region's
+    roads have there (0 none, 1 bridge, 2 ford, 3 ferry), the nearest within
+    a few cells; a bridge where the record names none."""
+    kinds = np.zeros(river.shape, dtype=np.uint8)
+    rows, cols = np.nonzero(river & (roads > 0))
+    if not len(rows):
+        return kinds
+    crossings = record.get("crossings") or []
+    code = {"bridge": 1, "ford": 2, "ferry": 3}
+    if not crossings:
+        kinds[rows, cols] = 1
+        return kinds
+    at = np.array([x["work_cell"] for x in crossings], dtype=np.float64)
+    kind = np.array([code.get(x["kind"], 1) for x in crossings], dtype=np.uint8)
+    for r, c in zip(rows.tolist(), cols.tolist()):
+        d = np.hypot(at[:, 0] - r, at[:, 1] - c)
+        k = int(np.argmin(d))
+        kinds[r, c] = kind[k] if d[k] <= 4.0 else 1
+    return kinds
+
+
+def ground(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
+    """The region's working ground as a journey needs it, with its peoples'
+    record; kept for the regions planned last."""
+    import cv2
+    from . import region_peoples as rp
+    record = rp.read(world_dir, rid, level)
+    key = (os.path.realpath(world_dir), rid, level, record.get("inputs"))
+    with _LOCK:
+        held = _GROUNDS.get(key)
+        if held is not None:
+            _GROUNDS.move_to_end(key)
+            return held
+    g = rp.Ground(world_dir, rid, level)
+    if (g.h, g.w) != (record["work"]["height"], record["work"]["width"]):
+        raise RegionTravelError("This region's peoples were settled on other ground; reopen the region")
+    roads = _rasterise_roads(record, (g.h, g.w))
+    river = g.river & g.inside
+    navigable = (g.river & (g.river_width_m >= NAVIGABLE_M)) | g.lake
+    water_parts = cv2.connectedComponents(navigable.astype(np.uint8), connectivity=8)[1]
+    sea_parts = cv2.connectedComponents(g.sea.astype(np.uint8), connectivity=8)[1]
+    canopy = np.clip(np.asarray(g.world.get("canopy", np.zeros(g.elevation.shape)),
+                                dtype=np.float64), 0.0, 1.0)
+    rock = np.clip(np.asarray(g.world.get("soil_rockiness", np.zeros(g.elevation.shape)),
+                              dtype=np.float64), 0.0, 1.0)
+    wet = np.asarray(g.fields.get("wetland_water", np.zeros(g.elevation.shape)), dtype=np.float64)
+    held = {
+        "g": g, "record": record, "roads": roads, "river": river,
+        "crossing": _crossing_kinds(record, river, roads),
+        "navigable": navigable, "water_parts": water_parts, "sea_parts": sea_parts,
+        # Off the roads: forest, stony ground and wet ground slow the way.
+        "terrain": np.clip((1.0 - 0.35 * canopy) * (1.0 - 0.2 * rock)
+                           * np.where(wet > 0, 0.55, 1.0), 0.25, 1.0),
+        "places": {p["id"]: p for p in record["places"]},
+    }
+    with _LOCK:
+        _GROUNDS[key] = held
+        while len(_GROUNDS) > _KEPT:
+            _GROUNDS.popitem(last=False)
+    return held
+
+
+# ---------------------------------------------------------------------------
+# The catalogue: From, To and the ways to go
+# ---------------------------------------------------------------------------
+
+def _nearest(mask: np.ndarray, cell: Sequence[int], reach_cells: float) -> Optional[Tuple[int, int]]:
+    """The cell of ``mask`` nearest ``cell`` within ``reach_cells``."""
+    r, c = int(cell[0]), int(cell[1])
+    k = int(math.ceil(reach_cells))
+    top, left = max(0, r - k), max(0, c - k)
+    window = mask[top:r + k + 1, left:c + k + 1]
+    rows, cols = np.nonzero(window)
+    if not len(rows):
+        return None
+    d = np.hypot(rows + top - r, cols + left - c)
+    i = int(np.argmin(d))
+    if d[i] > reach_cells:
+        return None
+    return int(rows[i] + top), int(cols[i] + left)
+
+
+def _place_modes(held: Mapping[str, Any], place: Mapping[str, Any], harbours: int) -> List[str]:
+    g = held["g"]
+    modes = ["foot", "horse", "cart"]
+    if _nearest(held["navigable"], place["work_cell"], LANDING_KM / g.cell_km) is not None:
+        modes.append("boat")
+    if harbours >= 2:
+        modes.append("ship")
+    return modes
+
+
+def catalog(world_dir: str) -> Dict[str, Any]:
+    """From and To for a region world's Travel: every place of its region,
+    with the ways each can be left by, the modes, the seasons, and the frame
+    the browser places them on."""
+    from .region_views import _frame_fields
+    rid, level = home_region(world_dir)
+    held = ground(world_dir, rid, level)
+    record = held["record"]
+    g = held["g"]
+    ports = [p for p in record["places"] if p.get("port")]
+    tier = {"capital": "Capital", "city": "City", "town": "Town", "village": "Village",
+            "hamlet": "Hamlet", "castle": "Castle"}
+    places = []
+    for p in record["places"]:
+        places.append({
+            "id": p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"].title()),
+            "class": p["class"], "kind": tier.get(p["class"], p["class"]).lower(),
+            "lat": p["lat"], "lon": p["lon"], "at": p["at"], "port": bool(p.get("port")),
+            "population": p.get("population"),
+            "division": p.get("division"), "modes": _place_modes(held, p, len(ports)),
+        })
+    from .region_maps import read_spec
+    return {
+        "scope": "region", "region": rid, "level": level,
+        "name": read_spec(world_dir, rid).get("name"),
+        "frame": _frame_fields(g.finest.frame),
+        "places": places,
+        "modes": [{"id": key, "label": row["label"], "hours_per_day": row["hours_per_day"]}
+                  for key, row in MODES.items()],
+        "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
+        "profiles": [{"id": "balanced", "label": "Balanced",
+                      "description": "The quickest way the ground and the roads allow."}],
+        "history_branches": [{"id": "canon", "title": "Canon"}],
+        "history": None,
+        "note": (f"Journeys across the region's own ground and roads, "
+                 f"{g.cell_km * 1000:.0f} m cells. Times are estimates in hours and days."),
+    }
+
+
+# ---------------------------------------------------------------------------
+# The search
+# ---------------------------------------------------------------------------
+
+def tobler(slope: float, k: float) -> float:
+    """Tobler's hiking function as a share of the level pace: 1 on the
+    level, a little more on a gentle descent, falling off up and down."""
+    return math.exp(-k * abs(slope + 0.05)) / math.exp(-k * 0.05)
+
+
+def daylight_hours(lat: float, season: str) -> float:
+    """Hours between sunrise and sunset on the season's day."""
+    phi = math.radians(max(-89.0, min(89.0, lat)))
+    delta = math.radians(DECLINATION.get(season, 0.0))
+    x = -math.tan(phi) * math.tan(delta)
+    if x <= -1.0:
+        return 24.0
+    if x >= 1.0:
+        return 0.0
+    return 24.0 / math.pi * math.acos(x)
+
+
+def hours_per_day(mode: str, lat: float, season: str) -> float:
+    """The hours of a travelling day: the mode's own, fewer when daylight is
+    short (two hours kept for making and breaking camp)."""
+    base = float(MODES[mode]["hours_per_day"])
+    if season == "annual":
+        return base
+    return round(max(3.0, min(base, daylight_hours(lat, season) - 2.0)), 2)
+
+
+def _season_fields(held: Mapping[str, Any], season: str) -> Dict[str, np.ndarray]:
+    g = held["g"]
+    name = "temp_annual" if season == "annual" else f"season_{season}_temperature"
+    temperature = np.asarray(g.fields.get(name, g.fields["temp_annual"]), dtype=np.float64)
+    return {"snow": temperature < SNOW_C,
+            "mud": season in ("spring", "autumn")}
+
+
+def land_speeds(held: Mapping[str, Any], mode: str, season: str) -> np.ndarray:
+    """Each working cell's pace for an overland mode (km/h, 0 impassable)
+    before slope: by road rank, or the open ground's going; at a river by
+    its crossing."""
+    g = held["g"]
+    spec = MODES[mode]
+    speeds = spec["speeds"]
+    roads = held["roads"]
+    season_at = _season_fields(held, season)
+    by_rank = np.array([speeds["open"], speeds["track"], speeds["road"], speeds["main_road"]])
+    pace = by_rank[roads]
+    off = roads == 0
+    pace = np.where(off, pace * held["terrain"], pace)
+    # Snow and mud: the open ground and the tracks suffer, made roads less.
+    snow = season_at["snow"]
+    soft = np.where(off | (roads == 1), 0.65, 0.88)
+    pace = np.where(snow, pace * soft, pace)
+    if season_at["mud"]:
+        pace = pace * np.where(off | (roads == 1), 0.6 if mode == "cart" else 0.82, 0.95)
+    passable = g.dry & g.inside
+    river = held["river"]
+    kinds = held["crossing"]
+    crossing = np.select([kinds == 1, kinds == 2, kinds == 3], [pace, FORD_KMH, FERRY_KMH], 0.0)
+    fordable = river & (kinds == 0) & (g.river_width_m <= spec["ford_m"])
+    pace = np.where(river, np.where(kinds > 0, crossing, np.where(fordable, OPEN_FORD_KMH, 0.0)),
+                    pace)
+    return np.where(passable, pace, 0.0)
+
+
+def _wait_on_entering(held: Mapping[str, Any]) -> np.ndarray:
+    """Hours spent at the water's edge before a river cell: a ferry's wait,
+    finding a ford."""
+    kinds = held["crossing"]
+    river = held["river"]
+    wait = np.select([kinds == 2, kinds == 3], [ROAD_FORD_WAIT_H, FERRY_WAIT_H], 0.0)
+    return np.where(river & (kinds == 0), OPEN_FORD_WAIT_H, wait)
+
+
+STEPS8 = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
+
+
+def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tuple[int, int],
+           *, season: str = "annual") -> Tuple[List[int], float]:
+    """The quickest path between two working cells for a mode, and its hours.
+
+    Overland, an edge's time is its length at the mean pace of its two cells
+    times Tobler's share for its gradient, plus the wait at a river's edge;
+    no diagonal step passes a river or impassable ground at its corner. On
+    a river the current decides the pace (downhill is downstream); at sea
+    the pace is the ship's.
+    """
+    g = held["g"]
+    h, w = g.h, g.w
+    km = g.cell_km
+    spec = MODES[mode]
+    kind = spec["kind"]
+    z = g.elevation.ravel().tolist()
+    if kind == "land":
+        pace = land_speeds(held, mode, season).ravel().tolist()
+        wait = _wait_on_entering(held).ravel().tolist()
+        river = held["river"].ravel().tolist()
+        on_road = (held["roads"] > 0).ravel().tolist()
+        k = float(spec["slope"])
+        limit = float(spec["max_slope"])
+        fastest = max(spec["speeds"].values()) * tobler(-0.05, k)
+    elif kind == "river":
+        water = held["navigable"].ravel().tolist()
+        fastest = float(spec["downstream"])
+    else:
+        water = held["g"].sea.ravel().tolist()
+        fastest = float(spec["speed"])
+    source = start[0] * w + start[1]
+    target = goal[0] * w + goal[1]
+    gr, gc = goal
+    per_km = 1.0 / fastest
+
+    def estimate(r, c):
+        return math.hypot(r - gr, c - gc) * km * per_km
+
+    best = {source: 0.0}
+    parent = {source: -1}
+    heap = [(estimate(*start), 0.0, source)]
+    closed = set()
+    diagonal = km * math.sqrt(2.0)
+    while heap:
+        _f, spent, cell = heapq.heappop(heap)
+        if cell in closed:
+            continue
+        if cell == target:
+            path = [cell]
+            while parent[path[-1]] >= 0:
+                path.append(parent[path[-1]])
+            return path[::-1], spent
+        closed.add(cell)
+        r, c = divmod(cell, w)
+        for dr, dc in STEPS8:
+            rr, cc = r + dr, c + dc
+            if rr < 0 or rr >= h or cc < 0 or cc >= w:
+                continue
+            other = rr * w + cc
+            if other in closed:
+                continue
+            step = diagonal if dr and dc else km
+            if kind == "land":
+                if pace[other] <= 0.0:
+                    continue
+                if dr and dc:
+                    a, b = r * w + cc, rr * w + c
+                    if pace[a] <= 0.0 or pace[b] <= 0.0 or river[a] or river[b]:
+                        continue
+                slope = (z[other] - z[cell]) / (step * 1000.0)
+                steepest = limit * (2.0 if on_road[cell] and on_road[other] else 1.0)
+                if abs(slope) > steepest and not (river[cell] or river[other]):
+                    continue
+                share = tobler(max(-steepest, min(steepest, slope)), k)
+                hours = step * 0.5 * (1.0 / pace[cell] + 1.0 / pace[other]) / share
+                if river[other] and not river[cell]:
+                    hours += wait[other]
+            else:
+                if not water[other]:
+                    continue
+                if kind == "river":
+                    drop = z[other] - z[cell]
+                    speed = (spec["downstream"] if drop < -0.5 else spec["upstream"] if drop > 0.5
+                             else spec["still"])
+                else:
+                    speed = spec["speed"]
+                hours = step / speed
+            value = spent + hours
+            if value < best.get(other, math.inf):
+                best[other] = value
+                parent[other] = cell
+                heapq.heappush(heap, (value + estimate(rr, cc), value, other))
+    raise RegionTravelError(_unreachable(mode))
+
+
+def _unreachable(mode: str) -> str:
+    return {"boat": "No river or lake joins these two places by boat",
+            "ship": "No sea lane joins these harbours",
+            "cart": "A cart cannot reach that place: the way is too steep or crosses a broad river "
+                    "with no road over it"}.get(
+        mode, "No way over the ground joins these places: a broad river or the sea lies between "
+              "them with no road across")
+
+
+# ---------------------------------------------------------------------------
+# A journey
+# ---------------------------------------------------------------------------
+
+def _path_km(g, path: Sequence[int]) -> float:
+    total = 0.0
+    for a, b in zip(path[:-1], path[1:]):
+        ar, ac = divmod(a, g.w)
+        br, bc = divmod(b, g.w)
+        total += g.cell_km * (math.sqrt(2.0) if ar != br and ac != bc else 1.0)
+    return total
+
+
+def _geometry(g, path: Sequence[int]) -> Dict[str, Any]:
+    from .region_peoples import _simplify
+    cells = _simplify([divmod(int(cell), g.w) for cell in path], tolerance=0.45)
+    coordinates = []
+    fractions = []
+    for r, c in cells:
+        lat, lon = g.latlon(r, c)
+        coordinates.append([lon, lat])
+        fractions.append(g.fraction(r, c))
+    return {"type": "LineString", "coordinates": coordinates, "fractions": fractions}
+
+
+def _leg(held, mode: str, path: Sequence[int], hours: float, season: str, lat: float,
+         *, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
+    g = held["g"]
+    day = hours_per_day(mode, lat, season)
+    return {"mode": mode, "mode_label": MODES[mode]["label"], "kind": MODES[mode]["kind"],
+            "from": start, "to": end,
+            "distance_km": round(_path_km(g, path), 2), "travel_hours": round(hours, 2),
+            "hours_per_day": day, "travel_days": round(hours / day, 2),
+            "path": list(path)}
+
+
+def _crossings(held, path: Sequence[int]) -> List[Dict[str, Any]]:
+    """Each river the path crosses on land, once per run of river cells, by
+    the crossing it takes there."""
+    g = held["g"]
+    river = held["river"].ravel()
+    kinds = held["crossing"].ravel()
+    width = g.river_width_m.ravel()
+    names = {0: "ford", 1: "bridge", 2: "ford", 3: "ferry"}
+    out, run = [], []
+    for cell in list(path) + [-1]:
+        if cell >= 0 and river[cell]:
+            run.append(cell)
+            continue
+        if run:
+            widest = max(run, key=lambda q: (width[q], q))
+            r, c = divmod(int(widest), g.w)
+            lat, lon = g.latlon(r, c)
+            out.append({"kind": names[int(kinds[widest])], "on_road": bool(kinds[widest]),
+                        "river_width_m": round(float(width[widest]), 1),
+                        "at": g.fraction(r, c), "lat": lat, "lon": lon})
+            run = []
+    return out
+
+
+def _road_shares(held, path: Sequence[int]) -> List[Dict[str, Any]]:
+    g = held["g"]
+    roads = held["roads"].ravel()
+    lengths: Dict[str, float] = {}
+    for a, b in zip(path[:-1], path[1:]):
+        ar, ac = divmod(a, g.w)
+        br, bc = divmod(b, g.w)
+        step = g.cell_km * (math.sqrt(2.0) if ar != br and ac != bc else 1.0)
+        rank = min(int(roads[a]), int(roads[b]))
+        key = ROAD_RANKS[rank - 1] if rank else "open"
+        lengths[key] = lengths.get(key, 0.0) + step
+    total = sum(lengths.values()) or 1.0
+    return [{"kind": key, "label": ROAD_LABELS[key], "share": round(value / total, 3),
+             "distance_km": round(value, 2)}
+            for key, value in sorted(lengths.items(), key=lambda kv: -kv[1])]
+
+
+def _profile(held, path: Sequence[int]) -> Dict[str, Any]:
+    g = held["g"]
+    z = g.elevation.ravel()
+    heights = [float(max(z[cell], 0.0)) for cell in path]
+    ascent = sum(max(0.0, b - a) for a, b in zip(heights[:-1], heights[1:]))
+    descent = sum(max(0.0, a - b) for a, b in zip(heights[:-1], heights[1:]))
+    every = max(1, len(path) // 80)
+    samples, along = [], 0.0
+    for i, cell in enumerate(path):
+        if i:
+            along += _path_km(g, path[i - 1:i + 1])
+        if i % every == 0 or i == len(path) - 1:
+            samples.append({"distance_km": round(along, 2), "elevation_m": round(heights[i], 0)})
+    return {"ascent_m": round(ascent), "descent_m": round(descent),
+            "highest_m": round(max(heights)), "lowest_m": round(min(heights)),
+            "samples": samples}
+
+
+def _cell(place: Mapping[str, Any]) -> Tuple[int, int]:
+    r, c = place["work_cell"]
+    return int(r), int(c)
+
+
+def _shore(held, water_cell: Tuple[int, int], toward: Tuple[int, int]) -> Optional[Tuple[int, int]]:
+    """The dry cell beside a water cell nearest a place: where a boat is
+    boarded."""
+    g = held["g"]
+    passable = g.dry & g.inside & ~held["river"]
+    r, c = water_cell
+    best = None
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < g.h and 0 <= cc < g.w and passable[rr, cc]:
+                d = math.hypot(rr - toward[0], cc - toward[1])
+                if best is None or d < best[0]:
+                    best = (d, (rr, cc))
+    return best[1] if best else None
+
+
+def _approach(held, place, water_mask: np.ndarray, reach_km: float, season: str):
+    """A walk from a place to the water nearest it: the water cell, the walk's
+    path and hours. None when no water is within reach."""
+    g = held["g"]
+    water = _nearest(water_mask, _cell(place), reach_km / g.cell_km)
+    if water is None:
+        return None
+    shore = _shore(held, water, _cell(place))
+    if shore is None:
+        return None
+    if shore == _cell(place):
+        return water, [shore[0] * g.w + shore[1]], 0.0
+    path, hours = search(held, APPROACH, _cell(place), shore, season=season)
+    # The step from the shore onto the water at the walker's pace.
+    hours += g.cell_km / MODES[APPROACH]["speeds"]["open"]
+    return water, path, hours
+
+
+def _by_water(held, mode: str, start, end, season: str):
+    """A boat or ship journey door to door: walk to the water, the passage,
+    walk from the water. Returns the legs."""
+    g = held["g"]
+    lat = float(start["lat"])
+    if mode == "boat":
+        first = _approach(held, start, held["navigable"], LANDING_KM, season)
+        last = _approach(held, end, held["navigable"], LANDING_KM, season)
+        if first is None or last is None:
+            raise RegionTravelError("A river boat needs a navigable river or a lake beside both places")
+        parts = held["water_parts"]
+        if parts[first[0]] != parts[last[0]]:
+            raise RegionTravelError(_unreachable("boat"))
+        pairs = [(first, last)]
+    else:
+        ports = [p for p in held["record"]["places"] if p.get("port")]
+
+        def harbours(place):
+            if place.get("port"):
+                return [place]
+            here = _cell(place)
+            ranked = sorted(ports, key=lambda p: (math.hypot(_cell(p)[0] - here[0],
+                                                             _cell(p)[1] - here[1]), p["id"]))
+            return ranked[:HARBOUR_CHOICES]
+
+        pairs = []
+        for a in harbours(start):
+            for b in harbours(end):
+                if a["id"] == b["id"]:
+                    continue
+                pairs.append((a, b))
+        if not pairs:
+            raise RegionTravelError("These places share their nearest harbour; go overland")
+    best = None
+    for a, b in pairs:
+        try:
+            if mode == "boat":
+                (wa, walk_a, hours_a), (wb, walk_b, hours_b) = a, b
+                walk_a_from, walk_b_to = start, end
+            else:
+                walk_a = walk_b = None
+                hours_a = hours_b = 0.0
+                if a["id"] != start["id"]:
+                    walk_a, hours_a = search(held, APPROACH, _cell(start), _cell(a), season=season)
+                if b["id"] != end["id"]:
+                    walk_b, hours_b = search(held, APPROACH, _cell(b), _cell(end), season=season)
+                quay_a = _nearest(g.sea, _cell(a), QUAY_KM / g.cell_km)
+                quay_b = _nearest(g.sea, _cell(b), QUAY_KM / g.cell_km)
+                if quay_a is None or quay_b is None or held["sea_parts"][quay_a] != held["sea_parts"][quay_b]:
+                    continue
+                wa, wb = quay_a, quay_b
+                walk_a_from, walk_b_to = a, b
+            passage, sail = search(held, mode, wa, wb, season=season)
+        except RegionTravelError:
+            continue
+        total = hours_a + sail + hours_b
+        if best is None or total < best[0]:
+            best = (total, (walk_a, hours_a), (passage, sail), (walk_b, hours_b), walk_a_from, walk_b_to)
+    if best is None:
+        raise RegionTravelError(_unreachable(mode))
+    _total, (walk_a, hours_a), (passage, sail), (walk_b, hours_b), via_a, via_b = best
+    legs = []
+    if walk_a and len(walk_a) > 1:
+        legs.append(_leg(held, APPROACH, walk_a, hours_a, season, lat, start=start["name"],
+                         end=None if mode == "boat" else via_a["name"]))
+    legs.append(_leg(held, mode, passage, sail, season, lat,
+                     start=None if mode == "boat" else via_a["name"],
+                     end=None if mode == "boat" else via_b["name"]))
+    if walk_b and len(walk_b) > 1:
+        legs.append(_leg(held, APPROACH, walk_b, hours_b, season, lat,
+                         start=None if mode == "boat" else via_b["name"], end=end["name"]))
+    return legs
+
+
+def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
+          season: str = "annual", party_size: int = 4, **_ignored) -> Dict[str, Any]:
+    """A journey between two of a region world's places."""
+    if mode not in MODES:
+        raise RegionTravelError("Unknown travel mode for a region")
+    if season not in SEASONS:
+        raise RegionTravelError("Unknown travel season")
+    if start_id == end_id:
+        raise RegionTravelError("Choose two different places")
+    rid, level = home_region(world_dir)
+    held = ground(world_dir, rid, level)
+    g = held["g"]
+    places = held["places"]
+    if start_id not in places or end_id not in places:
+        raise RegionTravelError("Unknown route endpoint")
+    start, end = places[start_id], places[end_id]
+    lat = float(start["lat"])
+    if MODES[mode]["kind"] == "land":
+        path, hours = search(held, mode, _cell(start), _cell(end), season=season)
+        legs = [_leg(held, mode, path, hours, season, lat, start=start["name"], end=end["name"])]
+    else:
+        legs = _by_water(held, mode, start, end, season)
+    full: List[int] = []
+    for leg in legs:
+        full.extend(leg["path"] if not full else leg["path"][1:] if leg["path"][0] == full[-1]
+                    else leg["path"])
+    land_cells = [cell for leg in legs if leg["kind"] == "land" for cell in leg["path"]]
+    hours = sum(leg["travel_hours"] for leg in legs)
+    days = sum(leg["travel_days"] for leg in legs)
+    distance = sum(leg["distance_km"] for leg in legs)
+    (sr, sc), (er, ec) = _cell(start), _cell(end)
+    straight = math.hypot(sr - er, sc - ec) * g.cell_km
+    crossings = []
+    for leg in legs:
+        if leg["kind"] == "land":
+            crossings.extend(_crossings(held, leg["path"]))
+    counts = {kind: sum(1 for x in crossings if x["kind"] == kind)
+              for kind in ("bridge", "ford", "ferry")}
+    shares = _road_shares(held, land_cells) if len(land_cells) > 1 else []
+    on_road = sum(row["share"] for row in shares if row["kind"] != "open")
+    for leg in legs:
+        leg["route"] = _geometry(g, leg.pop("path"))
+    tier = {"capital": "Capital", "city": "City", "town": "Town", "village": "Village",
+            "hamlet": "Hamlet", "castle": "Castle"}
+
+    def endpoint(p):
+        return {"id": p["id"], "name": p["name"], "tier": tier.get(p["class"], p["class"]),
+                "class": p["class"], "lat": p["lat"], "lon": p["lon"], "at": p["at"],
+                "port": bool(p.get("port"))}
+
+    water = MODES[mode]["kind"] != "land"
+    return {
+        "scope": "region", "region": rid, "level": level,
+        "start": endpoint(start), "end": endpoint(end),
+        "mode": mode, "mode_label": MODES[mode]["label"],
+        "season": season, "season_label": SEASONS[season],
+        "profile": "balanced", "profile_label": "Balanced",
+        "party_size": max(1, min(50, int(party_size or 4))),
+        "year": None, "history_branch": "canon",
+        "distance_km": round(distance, 2), "straight_km": round(straight, 2),
+        "travel_hours": round(hours, 2), "travel_days": round(days, 2),
+        "hours_per_day": hours_per_day(mode, lat, season),
+        "crossings": crossings, "crossing_counts": counts,
+        "river_crossings": len(crossings),
+        "road_share": round(on_road, 3) if shares else None,
+        "route_kinds": [row for row in shares if row["kind"] != "open"],
+        "ground_kinds": shares,
+        "elevation_profile": _profile(held, land_cells) if len(land_cells) > 1 else None,
+        "legs": legs,
+        "door_to_door": ({"legs": legs, "distance_km": round(distance, 2),
+                          "travel_hours": round(hours, 2), "travel_days": round(days, 2)}
+                         if water and len(legs) > 1 else None),
+        "route": _geometry(g, full),
+        "journal": [], "alternatives": [], "hazards": [],
+        "grid_note": (f"Solved on the region's own {g.w}×{g.h} ground of {g.cell_km * 1000:.0f} m "
+                      "cells, on its roads and tracks. Times are estimates."),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Weather along a region journey
+# ---------------------------------------------------------------------------
+
+def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
+    """The planet's year along a region journey (world/weather_route.py),
+    each day's temperature read on the region's own ground: the region's
+    temperature there in that season, against the planet's at the same
+    place, moves the planet's day by the difference (a valley's warmth, a
+    fell's cold)."""
+    from .weather_route import route_weather as planet_weather
+    result = planet_weather(world_dir, **options)
+    if not result.get("available"):
+        return result
+    rid, level = home_region(world_dir)
+    held = ground(world_dir, rid, level)
+    g = held["g"]
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        from .region_peoples import _sample_world
+        world_annual = _sample_world(data, "temp_annual", g.lat, g.lon, False)
+    offset = np.asarray(g.fields["temp_annual"], dtype=np.float64) - world_annual
+    rows = (result.get("chosen") or {}).get("timeline") or []
+    for row in rows:
+        cell = g.cell_of(float(row["lat"]), float(row["lon"]))
+        if cell is None:
+            continue
+        shift = float(offset[cell])
+        row["temperature_c"] = round(float(row["temperature_c"]) + shift, 1)
+        row["region_offset_c"] = round(shift, 1)
+    result["region"] = rid
+    result["note"] = (result.get("note", "") + " Temperatures are read on the region's own "
+                      "ground; the seasons and storms are the planet's.").strip()
+    return result

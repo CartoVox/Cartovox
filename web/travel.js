@@ -178,6 +178,9 @@
         weatherTides: doc.getElementById('travel-weather-tides'),
         weatherTimeline: doc.getElementById('travel-weather-timeline'),
         weatherNote: doc.getElementById('travel-weather-note'),
+        scope: doc.getElementById('travel-scope'),
+        scopeRegion: doc.getElementById('travel-scope-region'),
+        scopePlanet: doc.getElementById('travel-scope-planet'),
       };
     }
 
@@ -213,10 +216,14 @@
       const result = state.travelResult;
       if (!result?.route?.coordinates) return null;
       const seed = el.weatherSeed?.value ?? '';
+      // A region journey reads the planet's year with the region's own
+      // temperatures (world/region_travel.py route_weather).
+      const region = result.scope === 'region';
       return {
+        ...(region ? { scope: 'region' } : {}),
         route: { coordinates: result.route.coordinates },
         travel_days: result.travel_days,
-        mode: result.mode,
+        mode: region && result.mode !== 'ship' ? 'foot' : result.mode,
         departure_day: Number(el.departure?.value || 0),
         seed: seed === '' ? '' : String(Math.max(0, Math.floor(Number(seed) || 0))),
         start_name: result.start?.name || '',
@@ -381,6 +388,97 @@
       el.overlay.insertAdjacentHTML('beforeend', `<g class="travel-weather-marks">${marks}</g>`);
     }
 
+    /* --- a region world's region --------------------------------------------
+       A region world plans journeys on its region (world/region_travel.py):
+       its own places, roads and ground, timed in hours and days, drawn on the
+       region's sheet. "Planet" in the scope switch keeps the planet's Travel. */
+    function regionWorld() {
+      const record = state.activeWorldData?.region_world;
+      return record?.built && record.region && state.activeWorldData?.id === state.activeWorldId ? record : null;
+    }
+
+    function travelScope() {
+      if (!regionWorld()) return 'planet';
+      const choice = state.travelScopeChoice;
+      return choice?.world === state.activeWorldId ? choice.scope : 'region';
+    }
+
+    function regionCatalog() {
+      return state.travelCatalog?.scope === 'region' ? state.travelCatalog : null;
+    }
+
+    function syncScope() {
+      const el = travelElements();
+      const shown = Boolean(regionWorld());
+      if (el.scope) el.scope.hidden = !shown;
+      const scope = travelScope();
+      el.scopeRegion?.setAttribute('aria-pressed', String(scope === 'region'));
+      el.scopePlanet?.setAttribute('aria-pressed', String(scope === 'planet'));
+      // Dated journeys are the planet's: a region's places have no history yet.
+      const region = scope === 'region';
+      [el.year, el.historyBranch].forEach(control => {
+        if (control && region) control.disabled = true;
+      });
+    }
+
+    function chooseScope(scope) {
+      if (!regionWorld() || travelScope() === scope) return;
+      state.travelScopeChoice = { world: state.activeWorldId, scope };
+      clearTravelResult();
+      resetRouteWeather();
+      const el = travelElements();
+      if (el.overlay) el.overlay.innerHTML = '';
+      syncScope();
+      loadTravelLab({ force: true });
+    }
+
+    /* Where the region's sheet sits in the 2:1 journey map: its own shape,
+       centred, so a cell is square. */
+    function regionBox() {
+      const frame = regionCatalog()?.frame;
+      if (!frame) return { left: 0, top: 0, width: 1, height: 1 };
+      const aspect = (frame.width / frame.height) / 2;
+      return aspect <= 1 ? { left: (1 - aspect) / 2, top: 0, width: aspect, height: 1 }
+        : { left: 0, top: (1 - 1 / aspect) / 2, width: 1, height: 1 / aspect };
+    }
+
+    function regionFraction(place) {
+      const catalog = regionCatalog();
+      let at = Array.isArray(place.at) ? { fx: Number(place.at[0]), fy: Number(place.at[1]) } : null;
+      const laea = win?.AtlasLaea || globalThis.AtlasLaea;
+      if (!at && laea && catalog?.frame && Number.isFinite(Number(place.lat))) {
+        at = laea.toFraction(catalog.frame, Number(place.lat), Number(place.lon));
+      }
+      if (!at || !Number.isFinite(at.fx) || !Number.isFinite(at.fy)) return null;
+      const box = regionBox();
+      return { x: box.left + at.fx * box.width, y: box.top + at.fy * box.height };
+    }
+
+    const REGION_MAP_VIEWS = Object.freeze([
+      ['natural_colour', 'Natural colour'],
+      ['relief', 'Physical relief'],
+      ['biomes', 'Biomes'],
+      ['vegetation_types', 'Vegetation types'],
+    ]);
+    let regionMapView = 'natural_colour';
+
+    function applyRegionMapView(id) {
+      const el = travelElements();
+      if (!el.image || !state.activeWorldId) return;
+      regionMapView = REGION_MAP_VIEWS.some(([key]) => key === id) ? id : 'natural_colour';
+      const box = regionBox();
+      Object.assign(el.image.style, {
+        left: `${box.left * 100}%`, top: `${box.top * 100}%`,
+        width: `${box.width * 100}%`, height: `${box.height * 100}%`,
+      });
+      el.image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048`;
+    }
+
+    function clearRegionMapBox() {
+      const el = travelElements();
+      ['left', 'top', 'width', 'height'].forEach(key => el.image?.style?.removeProperty?.(key));
+    }
+
     /* --- the map beneath the route ----------------------------------------
        The journey is solved from the saved simulation whichever drawing is
        shown, so the choice is purely what the author wants to read the road
@@ -417,6 +515,8 @@
     function applyTravelMapView(id) {
       const el = travelElements();
       if (!el.image || !state.activeWorldId) return;
+      if (regionCatalog()) { applyRegionMapView(id); return; }
+      clearRegionMapBox();
       const chosen = TRAVEL_MAP_VIEWS.some(([key]) => key === id) ? id : '01_relief';
       travelMapFile = chosen;
       travelMapDetail = 1;
@@ -444,6 +544,7 @@
        height, in the projection the sheet was asked for (presentedQuery).
        Not the active lens: the World map may have changed it since. */
     function sheetFraction(place) {
+      if (regionCatalog()) return regionFraction(place);
       const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
       const lon = Number(place.lon);
       const lat = Number(place.lat);
@@ -459,7 +560,7 @@
        swap keeps the same frame, so the route does not move. */
     function syncTravelMapDetail() {
       const el = travelElements();
-      if (!el.image || !state.activeWorldId) return;
+      if (!el.image || !state.activeWorldId || regionCatalog()) return;
       const wanted = view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
       if (wanted === travelMapDetail) return;
       const row = TRAVEL_MAP_VIEWS.find(([key]) => key === travelMapFile);
@@ -480,6 +581,12 @@
     function fillTravelMapViews() {
       const el = travelElements();
       if (!el.mapView) return;
+      if (regionCatalog()) {
+        el.mapView.innerHTML = REGION_MAP_VIEWS.map(([id, label]) =>
+          `<option value="${id}"${id === regionMapView ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('');
+        el.mapView.disabled = false;
+        return;
+      }
       const current = readTravelMapView();
       el.mapView.innerHTML = TRAVEL_MAP_VIEWS.map(([id, label]) =>
         `<option value="${id}"${id === current ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
@@ -657,6 +764,8 @@
       const changed = Boolean(result && solvedInputs && solvedInputs !== routeInputKey());
       const ready = Boolean(result && !solving && !changed);
       [el.saveCampaign, el.writeScene].forEach(control => { if (control) control.disabled = !ready; });
+      // A region's places are not the world's settlements a scene is written at.
+      if (el.writeScene && result?.scope === 'region') el.writeScene.disabled = true;
       [el.downloadCsv, el.downloadGpx].forEach(control => {
         if (control) control.disabled = !ready || !result?.journal?.length;
       });
@@ -811,6 +920,8 @@
       }
       resetRouteWeather();
       if (el.weatherSeed) el.weatherSeed.value = '';
+      clearRegionMapBox();
+      syncScope();
     }
 
     /* The list names a place and its tier; its kind ("rain-fed agrarian
@@ -849,7 +960,7 @@
     function catalogKey() {
       const include = [...new Set((state.travelInclude || []).filter(Boolean).map(String))].sort();
       const el = travelElements();
-      return { include, key: `${state.activeWorldId}|${include.join(',')}|${el.year?.value || ''}|${el.historyBranch?.value || 'canon'}` };
+      return { include, key: `${state.activeWorldId}|${travelScope()}|${include.join(',')}|${el.year?.value || ''}|${el.historyBranch?.value || 'canon'}` };
     }
 
     async function loadTravelLab(options = {}) {
@@ -879,8 +990,10 @@
       if (el.note) el.note.textContent = 'Reading named places and route surfaces…';
       try {
         const fields = [];
-        if (include.length) fields.push(`include=${encodeURIComponent(include.join(','))}`);
-        if (el.year?.value) fields.push(`year=${encodeURIComponent(el.year.value)}`, `history_branch=${encodeURIComponent(branch)}`);
+        const region = travelScope() === 'region';
+        if (region) fields.push('scope=region');
+        else if (include.length) fields.push(`include=${encodeURIComponent(include.join(','))}`);
+        if (el.year?.value && !region) fields.push(`year=${encodeURIComponent(el.year.value)}`, `history_branch=${encodeURIComponent(branch)}`);
         const query = fields.length ? `?${fields.join('&')}` : '';
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/travel/places${query}`);
         const catalog = await response.json();
@@ -900,6 +1013,7 @@
         el.end.innerHTML = optionsHtml;
         if (catalog.places.length > 1) {
           const origin = catalog.places[0];
+          // A region's places stand close: the nearest is the next village.
           const nearby = catalog.places.slice(1).reduce((best, place) => {
             const dlon = Math.min(Math.abs(place.lon - origin.lon), 360 - Math.abs(place.lon - origin.lon));
             const score = (place.lat - origin.lat) ** 2 + (dlon * Math.cos(origin.lat * Math.PI / 180)) ** 2;
@@ -927,6 +1041,7 @@
         el.empty?.classList.add('hidden');
         el.overlay.innerHTML = '';
         if (el.note) el.note.textContent = catalog.note;
+        syncScope();
         refreshTravelModes();
       } catch (error) {
         resetTravelLab();
@@ -939,6 +1054,8 @@
        sheets, the equator between the two Gott disks, a butterfly's cuts.
        A route step is a few cells, so the margin is generous. */
     function travelStepTears(a, b) {
+      // A region's sheet is one plane: nothing tears.
+      if (regionCatalog()) return false;
       const rad = Math.PI / 180;
       const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
         + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;
@@ -1101,7 +1218,73 @@
         </details>`;
     }
 
+    /* Hours of travel as a reader says them: minutes under an hour. */
+    function hoursText(hours) {
+      const value = Number(hours) || 0;
+      if (value < 1) return t('{minutes} minutes', { minutes: Math.max(1, Math.round(value * 60)) });
+      return t('{hours} hours', { hours: (Math.round(value * 10) / 10).toLocaleString() });
+    }
+
+    function daysText(days) {
+      return t('{days} days', { days: (Math.round((Number(days) || 0) * 10) / 10).toLocaleString() });
+    }
+
+    /* A journey on a region world's region (world/region_travel.py): hours
+       and the travelling days they make, the roads it keeps to, the rivers
+       it crosses and how, and, by water, each leg door to door. */
+    function renderRegionRoute(result) {
+      const el = travelElements();
+      state.travelResult = result;
+      solvedInputs = routeInputKey();
+      state.travelDisplayedAlternative = -1;
+      el.title.textContent = `${result.start.name} → ${result.end.name}`;
+      el.subtitle.textContent = `${t(result.mode_label)} · ${t(result.season_label)} · ${
+        t('{hours}-hour travelling days', { hours: Number(result.hours_per_day).toLocaleString() })}`;
+      renderTravelRouteGeometry(result.route);
+      const counts = result.crossing_counts || {};
+      const crossingWords = [
+        counts.bridge ? t('{count} bridges', { count: counts.bridge }) : '',
+        counts.ford ? t('{count} fords', { count: counts.ford }) : '',
+        counts.ferry ? t('{count} ferries', { count: counts.ferry }) : '',
+      ].filter(Boolean).join(' · ') || t('No river to cross');
+      const legs = (result.legs || []).length > 1 ? `<ol class="travel-door-legs" data-travel-region-legs>${
+        result.legs.map(leg => `<li data-travel-leg="${escapeHtml(leg.kind)}"><strong>${escapeHtml(t(leg.mode_label))}</strong><span>${
+          escapeHtml([leg.from, leg.to].filter(Boolean).join(' → '))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 1))} · ${
+          escapeHtml(hoursText(leg.travel_hours))}</span></li>`).join('')}</ol>` : '';
+      if (el.summary) el.summary.innerHTML = `
+        <div class="travel-metrics travel-summary-metrics" data-travel-region-result>
+          <article><span data-i18n="Travel time">Travel time</span><strong data-travel-hours>${escapeHtml(hoursText(result.travel_hours))}</strong><small data-travel-days>${escapeHtml(daysText(result.travel_days))}</small></article>
+          <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 1))}</strong><small>${escapeHtml(t('{distance} as the crow flies', { distance: displayUnit('distance-km', result.straight_km, 1) }))}</small></article>
+        </div>
+        <p class="travel-key-facts">${result.road_share === null || result.road_share === undefined ? '' : `${escapeHtml(t('{share}% on roads and tracks', { share: Math.round(Number(result.road_share) * 100) }))} · `}${escapeHtml(crossingWords)}</p>
+        ${legs}
+        <p class="travel-estimate-note">${escapeHtml(result.grid_note || '')}</p>`;
+      if (el.overview) el.overview.hidden = false;
+      desk?.shown();
+      const kinds = (result.ground_kinds || []).map(row =>
+        `<li><strong>${escapeHtml(t(row.label))}</strong><span>${escapeHtml(displayUnit('distance-km', row.distance_km, 1))} · ${Math.round(row.share * 100)}%</span></li>`).join('');
+      const crossings = (result.crossings || []).map(row =>
+        `<li><strong>${escapeHtml(t(row.kind === 'bridge' ? 'Bridge' : row.kind === 'ferry' ? 'Ferry' : 'Ford'))}</strong><span>${escapeHtml(t('a river {width} m wide', { width: Math.round(row.river_width_m) }))}${row.on_road ? '' : ` · ${escapeHtml(t('off the road'))}`}</span></li>`).join('');
+      const elevation = result.elevation_profile;
+      if (el.report) el.report.innerHTML = `
+        <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
+        ${elevation ? `<div class="travel-elevation-panel">
+          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
+          ${travelElevationChart(elevation)}
+        </div>` : ''}
+        <div class="travel-analysis">
+          ${kinds ? `<article><span class="eyebrow" data-i18n="The way">The way</span><ul>${kinds}</ul></article>` : ''}
+          <article><span class="eyebrow" data-i18n="River crossings">River crossings</span><ul>${crossings || `<li><strong>${escapeHtml(t('No river to cross'))}</strong></li>`}</ul></article>
+        </div>
+        </section>`;
+      syncResultState();
+      if (el.writeScene) el.writeScene.disabled = true;
+      el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
+      loadRouteWeather();
+    }
+
     function renderTravelRoute(result) {
+      if (result?.scope === 'region') { renderRegionRoute(result); return; }
       const el = travelElements();
       state.travelResult = result;
       solvedInputs = routeInputKey();
@@ -1247,7 +1430,8 @@
       const version = ++solveVersion;
       solving = true;
       syncResultState();
-      if (el.note) el.note.textContent = 'Solving across the saved world grid…';
+      if (el.note) el.note.textContent = regionCatalog() ? t('Solving across the region’s roads and ground…')
+        : 'Solving across the saved world grid…';
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
         // while it works and a notice holds if a long sea route runs on.
@@ -1255,7 +1439,7 @@
           const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(inputs),
+            body: JSON.stringify(regionCatalog() ? { ...inputs, scope: 'region' } : inputs),
           });
           return { response: answer, result: await answer.json() };
         }, {
@@ -1322,6 +1506,8 @@
         el.end.value = start;
         refreshTravelModes();
       },
+      scopeRegion: () => chooseScope('region'),
+      scopePlanet: () => chooseScope('planet'),
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
       assumptions: () => { syncAssumptions(); syncResultState(); },
@@ -1474,6 +1660,8 @@
       el.weatherSeed?.addEventListener('change', handlers.weatherSeed);
       el.weatherRandomize?.addEventListener('click', handlers.weatherRandomize);
       el.weatherSweep?.addEventListener('click', handlers.weatherSweep);
+      el.scopeRegion?.addEventListener('click', handlers.scopeRegion);
+      el.scopePlanet?.addEventListener('click', handlers.scopePlanet);
       initialized = true;
       return controller;
     }
@@ -1511,6 +1699,8 @@
       el.weatherSeed?.removeEventListener('change', handlers.weatherSeed);
       el.weatherRandomize?.removeEventListener('click', handlers.weatherRandomize);
       el.weatherSweep?.removeEventListener('click', handlers.weatherSweep);
+      el.scopeRegion?.removeEventListener('click', handlers.scopeRegion);
+      el.scopePlanet?.removeEventListener('click', handlers.scopePlanet);
       desk?.dispose();
       desk = null;
       initialized = false;
@@ -1544,6 +1734,8 @@
       randomizeWeather: randomizeRouteWeather,
       sweepChart,
       weatherBody,
+      scope: travelScope,
+      chooseScope,
     });
     return controller;
   }

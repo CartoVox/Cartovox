@@ -4,6 +4,9 @@ world/region_views.py).
 * ``GET …/region-world``: the region a region world opens on, or 409 before
   it is chosen.
 * ``GET …/region-world/picture``: the Library card's picture of it.
+* ``GET …/region-world/sheet?view=V&size=S[&marks=0]``: the whole region as
+  one picture with its roads and places, and ``…/sheet-info`` its size on
+  the ground (world/region_sheet.py), for Travel and the tabletop.
 * ``GET …/region-view?region=R&level=L``: a built region map's frame, tile
   pyramid, steps and views.
 * ``GET …/region-tile?region=R&level=L&view=V&z=Z&x=X&y=Y[&season=S]``: one
@@ -76,6 +79,27 @@ def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> Ro
     body = render_tile(world_dir, str(record["region"]), str(record["level"]), "natural_colour",
                        0, 0, 0)
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_region_world_sheet(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The whole region as one picture (``view``, ``size``), with its roads,
+    places and names unless ``marks=0``: Travel's map and the tabletop's."""
+    from world.region_sheet import render
+    body = render(world_dir, str(query_value(query, "view", "natural_colour") or "natural_colour"),
+                  _integer_query(query, "size", "2048"),
+                  marks=query_value(query, "marks", "1") != "0")
+    return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_region_world_sheet_info(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The region's size on the ground, the views its sheet is drawn in
+    and the campaign table's grid sizes it allows."""
+    from world.region_sheet import describe
+    from world.region_table import offered
+    info = describe(world_dir)
+    return JsonResponse({**info, "grids": offered(info)})
 
 
 @_guarded

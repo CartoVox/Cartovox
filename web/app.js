@@ -138,6 +138,7 @@ Object.defineProperties(appServices, {
   campaignDomain: { get: () => campaignDomain },
   campaignTableDomain: { get: () => campaignTableDomain },
   campaignBoardDomain: { get: () => campaignBoardDomain },
+  campaignRegionDomain: { get: () => campaignRegionDomain },
   campaignBattleDomain: { get: () => campaignBattleDomain },
   chronicleDomain: { get: () => chronicleDomain },
   manuscriptDomain: { get: () => manuscriptDomain },
@@ -296,6 +297,9 @@ const campaignDomain = workspaceAssets.defer('world', () => appActions.composeCa
 
 // The campaign table: clock, sessions, tokens, quests and operation arrows.
 const campaignTableDomain = workspaceAssets.defer('world', () => appActions.composeCampaignTableDomain());
+
+// A region world's region as a campaign's table on the tabletop.
+const campaignRegionDomain = workspaceAssets.defer('world', () => appActions.composeCampaignRegionDomain());
 
 // The campaign board: lanes of cards for planning sessions and arcs.
 const campaignBoardDomain = workspaceAssets.defer('world', () => appActions.composeCampaignBoardDomain());
