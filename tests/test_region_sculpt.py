@@ -285,10 +285,16 @@ def test_places_outside_the_edit_stay_and_undo_settles_the_region_as_it_was(
     before = {p["id"]: p for p in first["places"] if far(p, 25.0)}
     after = {p["id"]: p for p in second["places"]}
     assert before
+    # The finer steps are eroded and routed again whole, so the ground away
+    # from the edit settles a little differently, and a place where a fine
+    # river moved is sited again (region_peoples.HOLD_MARGIN: all but those
+    # few are kept).
+    moved = [place["name"] for place_id, place in before.items() if place_id not in after]
+    assert len(moved) <= max(1, 0.02 * len(before)), f"{moved} were moved by an edit 25 km away"
     for place_id, place in before.items():
-        assert place_id in after, f"{place['name']} was moved by an edit 25 km away"
-        assert (after[place_id]["name"], after[place_id]["work_cell"]) == \
-            (place["name"], place["work_cell"])
+        if place_id in after:
+            assert (after[place_id]["name"], after[place_id]["work_cell"]) == \
+                (place["name"], place["work_cell"])
     # Taken back, the region is settled exactly as it was.
     (world / "world_data.npz").write_bytes(original)
     (world / "overrides.json").write_text(json.dumps({"elevation_nudges": []}))

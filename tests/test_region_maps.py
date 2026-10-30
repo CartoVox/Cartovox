@@ -170,6 +170,28 @@ def test_steps_are_at_most_sixteen_times_and_physics_stops_near_a_kilometre():
                                                                  * chain[0]["factor"])
 
 
+def test_a_step_a_little_over_one_tile_is_cut_into_even_tiles():
+    """An 80 km region's 160 m step is about 530 cells a side: two even
+    tiles a side, each whole cells of the step above, not one full tile and
+    a sliver."""
+    from world.continents import TILE_CELLS
+    _shape, _chain, steps = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 80,
+                                     "height": 80})
+    for sf in steps:
+        rows, cols = sf.tile_cells
+        assert rows <= TILE_CELLS and cols <= TILE_CELLS
+        assert rows % sf.factor == 0 and cols % sf.factor == 0
+        ny, nx = sf.grid_tiles
+        assert (ny, nx) == (-(-sf.frame.h // TILE_CELLS), -(-sf.frame.w // TILE_CELLS))
+        assert (ny - 1) * rows < sf.frame.h <= ny * rows
+        assert (nx - 1) * cols < sf.frame.w <= nx * cols
+        sizes = [(t["core"][1] - t["core"][0]) * (t["core"][3] - t["core"][2])
+                 for t in sf.tiles]
+        if len(sizes) > 1:
+            assert min(sizes) > 0.7 * max(sizes), (sf.step, sizes)
+    assert any(len(sf.tiles) == 4 and sf.frame.w > TILE_CELLS for sf in steps)
+
+
 def _room(disk_gb=500.0, memory_gb=32.0):
     return {"disk_free_bytes": int(disk_gb * 1024 ** 3), "disk_total_bytes": int(1024 ** 4),
             "memory_available_bytes": int(memory_gb * 1024 ** 3), "cpus": 12}

@@ -90,7 +90,9 @@ from .windows_safe import rename_path
 #: the stroke is laid whole where it was painted (a step coarser than the
 #: one it was painted on holds its mean where it lies, after the erosion).
 #: region-tiles-11: the continent-tiles-10 sea floor.
-TILE_ALGORITHM = "region-tiles-11"
+#: region-tiles-12: a step's tiles are near-equal (region_maps.tile_sides),
+#: so a frame a little over one tile wide is not one tile and slivers.
+TILE_ALGORITHM = "region-tiles-12"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
@@ -385,6 +387,8 @@ def _first_tasks(world_dir: str, rid: str, level: str, sf: rm.StepFrame, inputs,
     detail = step_detail(sf)
     for task in tasks:
         task["detail"] = detail
+        # A region's tiles are near-equal, not the continent's squares.
+        task["tile_cells"] = list(sf.tile_cells)
     return tasks
 
 

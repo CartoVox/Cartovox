@@ -527,7 +527,8 @@ class StepFrame:
     """
 
     def __init__(self, step: Mapping[str, Any], frame, tiles: List[Dict[str, Any]],
-                 grid_tiles: tuple, reach_km: float, x_units: int, y_units: int):
+                 grid_tiles: tuple, reach_km: float, x_units: int, y_units: int,
+                 tile_cells: tuple = ()):
         self.step = int(step["step"])
         self.kind = str(step["kind"])
         self.factor = int(step["factor"])
@@ -539,6 +540,8 @@ class StepFrame:
         self.x_units = int(x_units)
         self.y_units = int(y_units)
         self.level = f"step-{self.step}"
+        #: A tile's rows and columns (:func:`tile_sides`).
+        self.tile_cells = tuple(int(v) for v in tile_cells)
 
     @property
     def cells(self) -> int:
@@ -551,20 +554,38 @@ class StepFrame:
                 "cell_km": round(f.cell_km, 9), "width": f.w, "height": f.h,
                 "x_min_km": round(f.x_min_km, 6), "y_max_km": round(f.y_max_km, 6),
                 "x_units": self.x_units, "y_units": self.y_units, "units": self.units,
-                "tile_grid": list(self.grid_tiles), "tile_count": len(self.tiles),
+                "tile_grid": list(self.grid_tiles), "tile_cells": list(self.tile_cells),
+                "tile_count": len(self.tiles),
                 "cells": self.cells}
 
 
-def _listed_tiles(shape: RegionShape, frame, ring_km: float, tile_cells: int) -> tuple:
+def tile_sides(frame, tile_cells: int, factor: int) -> tuple:
+    """A step's tiles' rows and columns: as few tiles a side as hold
+    ``tile_cells`` each, near-equal, each a whole number of the step above's
+    cells (``factor``) where that fits. A frame a little over one tile wide
+    was one full tile and a sliver beside it, and an edit near its corner
+    built most of the step again."""
+    def side(cells):
+        count = -(-int(cells) // int(tile_cells))
+        size = -(-int(cells) // count)
+        whole = -(-size // int(factor)) * int(factor)
+        return whole if whole <= tile_cells else size
+    return side(frame.h), side(frame.w)
+
+
+def _listed_tiles(shape: RegionShape, frame, ring_km: float, sides: tuple) -> tuple:
     """The tiles of ``frame`` within ``ring_km`` of the region, read on a
     lattice over the frame (eight samples a tile side, or sixteen across the
     region if that is finer, never finer than a cell), and every tile the
-    region's outline passes through."""
+    region's outline passes through; ``sides``, a tile's rows and columns
+    (:func:`tile_sides`)."""
     import cv2
-    nx = -(-frame.w // tile_cells)
-    ny = -(-frame.h // tile_cells)
-    tile_km = tile_cells * frame.cell_km
-    spacing = max(frame.cell_km, min(tile_km / 8.0, shape.side_km / 16.0))
+    rows_a_tile, cols_a_tile = sides
+    nx = -(-frame.w // cols_a_tile)
+    ny = -(-frame.h // rows_a_tile)
+    tile_x_km = cols_a_tile * frame.cell_km
+    tile_y_km = rows_a_tile * frame.cell_km
+    spacing = max(frame.cell_km, min(min(tile_x_km, tile_y_km) / 8.0, shape.side_km / 16.0))
     width_km, height_km = frame.w * frame.cell_km, frame.h * frame.cell_km
     xs = frame.x_min_km + (np.arange(math.ceil(width_km / spacing)) + 0.5) * spacing
     ys = frame.y_max_km - (np.arange(math.ceil(height_km / spacing)) + 0.5) * spacing
@@ -581,15 +602,15 @@ def _listed_tiles(shape: RegionShape, frame, ring_km: float, tile_cells: int) ->
     wanted = np.zeros((ny, nx), dtype=bool)
     px = np.r_[x[near], shape.outline_km[:, 0]]
     py = np.r_[y[near], shape.outline_km[:, 1]]
-    tx = np.floor((px - frame.x_min_km) / tile_km).astype(np.int64)
-    ty = np.floor((frame.y_max_km - py) / tile_km).astype(np.int64)
+    tx = np.floor((px - frame.x_min_km) / tile_x_km).astype(np.int64)
+    ty = np.floor((frame.y_max_km - py) / tile_y_km).astype(np.int64)
     keep = (tx >= 0) & (tx < nx) & (ty >= 0) & (ty < ny)
     wanted[ty[keep], tx[keep]] = True
     from .continents import HALO_CELLS
     tiles = []
     for ty, tx in zip(*np.nonzero(wanted)):
-        r0, c0 = int(ty) * tile_cells, int(tx) * tile_cells
-        r1, c1 = min(r0 + tile_cells, frame.h), min(c0 + tile_cells, frame.w)
+        r0, c0 = int(ty) * rows_a_tile, int(tx) * cols_a_tile
+        r1, c1 = min(r0 + rows_a_tile, frame.h), min(c0 + cols_a_tile, frame.w)
         tiles.append({"id": f"{int(ty)}-{int(tx)}", "row": int(ty), "col": int(tx),
                       "core": [r0, r1, c0, c1],
                       "halo": [max(r0 - HALO_CELLS, 0), min(r1 + HALO_CELLS, frame.h),
@@ -633,8 +654,9 @@ def frame_steps(shape: RegionShape, chain: Sequence[Mapping[str, Any]]) -> List[
         if shape.reach_km is not None:
             reach = min(reach, float(shape.reach_km) + rings[k] * unit_km)
         reach = min(reach, 2.0 * shape.radius_km * 0.999)
-        tiles, grid_tiles = _listed_tiles(shape, frame, rings[k] * unit_km, TILE_CELLS)
-        out.append(StepFrame(step, frame, tiles, grid_tiles, reach, xu, yu))
+        sides = tile_sides(frame, TILE_CELLS, int(step["factor"]))
+        tiles, grid_tiles = _listed_tiles(shape, frame, rings[k] * unit_km, sides)
+        out.append(StepFrame(step, frame, tiles, grid_tiles, reach, xu, yu, sides))
     return out
 
 

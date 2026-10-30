@@ -334,9 +334,13 @@ class TileWindow:
                   tile_cells: int = TILE_CELLS) -> np.ndarray:
         """Which fine cells this tile stores (see the module's docstring);
         ``listed`` are the ids of the tiles that are built, ``tile_cells``
-        their size."""
+        their size (or their rows and columns, a region's,
+        ``region_maps.tile_sides``)."""
         listed = set(listed)
-        size = int(tile_cells)
+        if np.ndim(tile_cells):
+            size_r, size_c = (int(v) for v in tile_cells)
+        else:
+            size_r = size_c = int(tile_cells)
         frame = self.frame
         row, col = crop.cell_of(self.lat, self.lon)
         flat = row * crop.shape[1] + col
@@ -350,16 +354,18 @@ class TileWindow:
             fcol = np.floor((x - frame.x_min_km) / self.cell_km)
             reached = np.isfinite(frow) & np.isfinite(fcol) & (np.hypot(x, y) <= self.reach_km)
         anchor = np.full(cells.size, "", dtype=object)
-        trow = np.where(reached, np.floor_divide(np.nan_to_num(frow), size), -1).astype(np.int64)
-        tcol = np.where(reached, np.floor_divide(np.nan_to_num(fcol), size), -1).astype(np.int64)
+        trow = np.where(reached, np.floor_divide(np.nan_to_num(frow), size_r),
+                        -1).astype(np.int64)
+        tcol = np.where(reached, np.floor_divide(np.nan_to_num(fcol), size_c),
+                        -1).astype(np.int64)
         for k in range(cells.size):
             if reached[k]:
                 name = f"{trow[k]}-{tcol[k]}"
                 if name in listed:
                     anchor[k] = name
         own_anchor = anchor[inverse].reshape(self.shape)
-        own_square = (np.floor_divide(self.rows, size)[:, None] == int(self.tile["row"])) \
-            & (np.floor_divide(self.cols, size)[None, :] == int(self.tile["col"]))
+        own_square = (np.floor_divide(self.rows, size_r)[:, None] == int(self.tile["row"])) \
+            & (np.floor_divide(self.cols, size_c)[None, :] == int(self.tile["col"]))
         mine = np.where(own_anchor == "", own_square, own_anchor == self.tile["id"])
         return mine & self.inside
 
