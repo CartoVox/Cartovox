@@ -252,6 +252,12 @@ This note grows as the work lands.
   world cells" and "edit(s)", and a one-tile continent says "1 tile".
 - While a region map is built or brought up to date after an edit, the build
   dock says "Building the region map" rather than "Simulating the world".
+- A stroke you paint on a continent or region map now stays where you
+  painted it. The world map takes the stroke's full share of height on that
+  spot instead of wearing part of it away, and the region's ground away from
+  the stroke is left exactly as it was. After a small raise in a 50-mile
+  region, the finest detail is built again only near the stroke and along
+  the rivers below it, about half of it instead of all.
 
 ## Maps and exports
 
