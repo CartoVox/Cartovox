@@ -107,6 +107,21 @@ def test_look_and_saved_edit_invalidate_tiles_but_projection_does_not(world):
     assert response.status == 409
 
 
+def test_a_story_pin_keeps_the_tiles_and_a_terrain_edit_does_not(world):
+    """Tiles read only the terrain edits in overrides.json (their drawn
+    coasts); a story pin saved there left the open map asking for tiles at a
+    revision the server no longer had, and they came back 409."""
+    stamp = map_tiles.revision(str(world))
+    (world / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": "pin-1", "name": "The Lantern", "lat": 12.5, "lon": -40.0}]}))
+    assert map_tiles.revision(str(world)) == stamp
+    (world / "overrides.json").write_text(json.dumps({
+        "custom_pois": [{"id": "pin-1", "name": "The Lantern", "lat": 12.5, "lon": -40.0}],
+        "elevation_nudges": [{"id": "e1", "lat": 0.0, "lon": 0.0, "radius_km": 300.0,
+                              "delta_m": 500.0}]}))
+    assert map_tiles.revision(str(world)) != stamp
+
+
 def test_edit_during_draw_is_not_published(world, monkeypatch):
     draw = map_tiles._draw
     def changing(*args):

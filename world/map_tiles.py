@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import replace
+from functools import lru_cache
 import hashlib
 import io
 import json
@@ -61,7 +62,7 @@ SMOOTH_CLASSES_FROM = 4
 WARP_CELLS = 0.35
 WARP_WAVES = 4
 DEPENDENCIES = ("world_data.npz", "world_config.json", "world_summary.json",
-                "hydrology_graph.json", "overrides.json")
+                "hydrology_graph.json")
 #: The coast's sign field (_sign_field): how far a cell's sign is smoothed
 #: into its neighbours, in cells, and the least a cell centre keeps of its
 #: own side, so no lone cell or one-cell strait is smoothed away.
@@ -103,8 +104,38 @@ def revision(world_dir: str) -> str:
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
     return hashlib.sha256(json.dumps((VERSION, app_revision(), records,
+                                     _drawn_edits_stamp(world_dir),
                                      look["map_style"], look["shallows"],
                                      look["rivers"])).encode()).hexdigest()[:24]
+
+
+def _drawn_edits_stamp(world_dir: str) -> str:
+    """The part of overrides.json a tile reads: its terrain edits, whose
+    drawn coasts the tiles follow (``_drawn_shapes``).
+
+    The whole file used to be stamped, so saving a story pin, a region brief
+    or any other edit there moved every tile's revision while the open map
+    still asked for the old one, and its tiles came back 409.
+    """
+    from .freshness import stat_stamp
+    stamp = stat_stamp(os.path.join(world_dir, "overrides.json"))
+    return _drawn_edits_digest(os.path.realpath(world_dir), stamp)
+
+
+@lru_cache(maxsize=64)
+def _drawn_edits_digest(world_dir: str, stamp: tuple) -> str:
+    from .edit_schema import enabled_operations
+    from .freshness import digest
+    from .override import get_world_overrides
+    if stamp == ("unreadable",):
+        return "unreadable"
+    try:
+        # No file reads as no edits, as an empty one does.
+        operations = [] if stamp == ("missing",) else enabled_operations(
+            get_world_overrides(world_dir).get("elevation_nudges") or [])
+    except (OSError, ValueError):
+        return "unreadable"
+    return digest(operations, default=str)
 
 
 def capability(world_id: str, world_dir: str, view: str) -> dict | None:
