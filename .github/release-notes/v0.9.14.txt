@@ -281,6 +281,16 @@ This note grows as the work lands.
   region world's Library card shows the region in natural colour. Region
   maps built before this update read as out of date; Generate them again to
   add the surface (the ground and rivers already built are kept).
+- Low coasts, shallow seas and fjord shores on a region map are drawn with
+  the gentle relief and smooth sea floor they should have, instead of flat
+  squares, stray lines of land in the sea and deep trough lines; a region's
+  fjords are drawn once, at the detail fine enough to show them, and refined
+  from there.
+- A region map's rivers keep their whole catchment at every level of detail,
+  and no river stops short on dry land where two parts of the map were built
+  separately.
+- Continent maps share the new shore: no flat low plains or flat shallow
+  seas along their coasts, and no dry land held at sea depths beside them.
 
 ## The living world
 
@@ -382,4 +392,10 @@ This note grows as the work lands.
   your system's) shows it as a still picture.
 - Title screen sounds, off unless you turn them on in Workspace & layout,
   give the menu a soft tick as you move and a chime when you choose.
+
+## Known limits
+
+- On some fjord coasts a region's big river can enter the map in a fjord its
+  first fine level draws up the river's lower valley; the river then begins
+  at the fjord's head.
 
