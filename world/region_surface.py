@@ -1,0 +1,456 @@
+"""Surface and life on a region's nested steps (docs/region-worlds.md, phase R3).
+
+A region's steps (world/region_generation.py) keep their ground and water in
+tiles. This module classifies the surface on them, the continent tiles' own
+rules (world/continent_surface.py, phase C5) at every simulated step, and
+derives it at the procedural steps below them:
+
+* **The first step** runs the continent tiles' surface pass as a continent
+  does, the world as its "world": biomes, wetlands and canopy from the fine
+  climate and water, soils, resources, dunes, glacial legacy, karst, volcanic
+  ground, wild life's realms and farming. Its archives go in
+  ``step-0/surface/<tile>.npz``.
+* **A finer simulated step** runs the same pass with the step above as its
+  "world" (:class:`SurfaceCrop`): the step above's biomes (for the classes an
+  author made and the deserts the world folded), its sand seas, deposits,
+  karst, volcanic ground and realms of wild life, read at each of its cells.
+  What the classifiers were calibrated on stays the world's, read between
+  its cells: the slope their grades read, the catchment's cell, the coast's
+  tides, salt pans, ice, permeability, the glacial record and the soils'
+  distances to volcanic ground and old interiors; so does where farming
+  came from.
+* **A procedural step** keeps no surface: it is derived when read
+  (:func:`procedural_surface`), as its climate is. Each fine cell takes the
+  surface of the finest simulated cell above it, read through a smooth
+  wander of about half a cell so a class's edge is an irregular line, not
+  the cells' squares; then its own ground and water speak:
+  - above the tree line it is alpine, and ice where its warmest month (by
+    the lapse rate on its own height) is below freezing; an alpine cell
+    above whose own ground drops below the tree line takes the nearest host
+    class of the step above (the forest or grass round the peak);
+  - its own lakes are lake, and a lake above that the fine ground does not
+    hold takes the nearest host class;
+  - a wetland stays on low ground and beside the fine water, and a rise
+    standing clear of its cell's mean height dries to the nearest host class;
+  - its canopy is the simulated cell's, thinned or thickened by the tree
+    line's taper on its own height;
+  - fine sea is sea: the step above's sea class, or shelf and ocean by depth.
+
+Tiles are a pure function of the step above, the world and the stored ground
+and water, so they are the same bytes in any order on any number of workers.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import zlib
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+import numpy as np
+
+from .continent_surface import SURFACE_DIR, TILE_FIELDS
+from .region_steps import LevelCrop
+
+#: Names the rules a region's surface is classified and derived by; a change
+#: classifies every step's surface again on the ground and water already built.
+ALGORITHM = "region-surface-1"
+
+#: The step above's ground a finer step's surface reads at each of its cells
+#: (where no tile of the step stores a cell, and the folded deserts' aridity).
+ABOVE_GROUND = ("elevation", "land", "aridity", "temp_annual", "temp_warmest", "temp_coldest",
+                "precip_annual", "snowpack_mm", "bedrock_id",
+                *(f"season_{s}_{q}" for s in ("midwinter", "spring", "midsummer", "autumn")
+                  for q in ("temperature", "precip_mm")))
+#: The step above's surface it reads, under the names the world's are read by.
+ABOVE_SURFACE = {"biome_id": "biome_id", "dune_type_id": "dune_type_id",
+                 "dune_drift_deg": "dune_drift_deg", "dune_height_m": "dune_height_m",
+                 "dune_sand_thickness_m": "dune_sand_thickness_m",
+                 "glacial_intensity": "glacial_intensity", "bio_realm": "bio_realm",
+                 "sinkhole_potential": "_sinkhole_potential",
+                 "cave_potential": "_cave_potential", "volcanic_ground": "_volcanic_ground",
+                 **{name: name for name in TILE_FIELDS if name.startswith("resource_")
+                    and name not in ("resource_primary_id", "resource_prospectivity",
+                                     "resource_diversity", "resource_development_potential")}}
+#: The world's own fields a finer step's surface reads, at the step above's
+#: cells: the nearest world cell's, or smoothly between them. Where farming
+#: came from is the world's: the step above names it only where its own
+#: crops grow.
+WORLD_NEAREST = ("salt_pan", "substrate_permeability", "farming_origin")
+WORLD_SMOOTH = ("coastal_tidal_range_m", "ice_fraction", "glacial_erosion_m",
+                "glacial_deposition_m", "glacial_lake_potential", "_volcanic_km",
+                "_old_interior", "terrain_slope_m_m")
+
+#: Simulated cells searched round a procedural window for the nearest host
+#: class (a forest beside an alpine peak, the dry ground beside a marsh).
+SEARCH_CELLS = 6
+#: A wetland's fine cell standing more than this above its simulated cell's
+#: mean height, and not beside fine water, is a rise clear of the wet ground.
+WETLAND_RISE_M = 6.0
+#: A tidal wetland's fine cell above this height is clear of the tides (the
+#: classifier's own fallback height for a tidal coast, world/biomes.py).
+TIDAL_MAX_M = 12.0
+#: Surface fields that read this off the land (the rest read zero).
+OFF_LAND = {"bio_realm": -1, "farming_origin": -1}
+
+
+# ---------------------------------------------------------------------------
+# Paths and records
+# ---------------------------------------------------------------------------
+
+def surface_path(world_dir: str, rid: str, level: str, step: int, tile_id: str) -> str:
+    """A simulated step's tile's surface archive, beside its water's."""
+    from .continent_generation import TILE_SUFFIX
+    from .region_generation import step_dir
+    return os.path.join(step_dir(world_dir, rid, level, step), SURFACE_DIR,
+                        f"{tile_id}{TILE_SUFFIX}")
+
+
+def surface_detail(sf) -> Dict[str, Any]:
+    """What of a step's surface is classified and what derived, for the
+    build record: so maps can say which detail is which."""
+    names = sorted(TILE_FIELDS)
+    if sf.kind == "simulated":
+        above = "the world" if sf.step == 0 else f"step-{sf.step - 1}"
+        return {"classified": names, "from": above,
+                "rules": "the world's classifiers on this step's climate, ground and water"}
+    return {"derived": names, "from": "the finest simulated step",
+            "rules": "the simulated cell's surface, with this step's own tree line, snow "
+                     "line, lakes and wetland ground"}
+
+
+def kept_tiles(world_dir: str, rid: str, level: str, sf, stored: Optional[Mapping[str, Any]],
+               key: str, candidates) -> set:
+    """The tiles of ``candidates`` (ids whose ground and water are kept) whose
+    surface is kept too: classified on the same inputs by the same rules,
+    its archive unchanged."""
+    from .continent_generation import file_digest
+    if not isinstance(stored, Mapping) or stored.get("surface_inputs") != key:
+        return set()
+    tiles = {t["id"]: t for t in stored.get("tiles") or []}
+    out = set()
+    for tile_id in candidates:
+        digest = (tiles.get(tile_id) or {}).get("surface_digest")
+        if digest and file_digest(surface_path(world_dir, rid, level, sf.step, tile_id)) == digest:
+            out.add(tile_id)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Tasks
+# ---------------------------------------------------------------------------
+
+def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
+          inputs: Mapping[str, Any], scales, tiles: Sequence[Mapping[str, Any]],
+          seed: int) -> List[Dict[str, Any]]:
+    """One surface task per tile of step ``k``: the first step's as a
+    continent tile's (world/continent_generation.py ``_tasks``), a finer
+    step's reading the step above."""
+    from . import continent_generation as cg
+    from . import region_generation as rg
+    sf = steps[k]
+    if k == 0:
+        out = cg._tasks(world_dir, 0, sf, {**inputs, "seed": seed}, scales or {}, "surface",
+                        tiles,
+                        path_for=lambda tile_id: rg.tile_path(world_dir, rid, level, 0, tile_id),
+                        water_for=lambda tile_id: rg.water_path(world_dir, rid, level, 0, tile_id))
+        for task in out:
+            task["path"] = surface_path(world_dir, rid, level, 0, task["tile"]["id"])
+        return out
+    from . import region_steps as rs
+    above = steps[k - 1]
+    offset = [(above.y_units - sf.y_units) // above.units,
+              (sf.x_units - above.x_units) // above.units]
+    parents = rg._step_tiles(world_dir, rid, level, above)
+    own = rg._step_tiles(world_dir, rid, level, sf)
+    world = {name: value for name, value in inputs["fields"].items()
+             if name in (*WORLD_NEAREST, *WORLD_SMOOTH)}
+    names = (*ABOVE_GROUND, *ABOVE_SURFACE)
+    out = []
+    for tile in tiles:
+        b = rs.window_bounds(tile, sf.factor)
+        f = sf.factor
+        need = [offset[0] + b[0] // f, offset[0] + b[1] // f,
+                offset[1] + b[2] // f, offset[1] + b[3] // f]
+        under = [p for p in parents
+                 if p["bounds"][0] < need[1] and p["bounds"][1] > need[0]
+                 and p["bounds"][2] < need[3] and p["bounds"][3] > need[2]]
+        near = [t for t in own if t["bounds"][0] < b[1] and t["bounds"][1] > b[0]
+                and t["bounds"][2] < b[3] and t["bounds"][3] > b[2]]
+        out.append({
+            "mode": "surface", "kind": sf.kind, "tile": dict(tile), "frame": rg._frame_task(sf),
+            "factor": f, "reach_km": sf.reach_km,
+            "parent": {"offset": offset, "names": names, "tiles": under},
+            "crop": rg._crop_for_bounds(sf.frame, b, inputs["grid"], world),
+            "config": inputs["config"], "seed": int(seed),
+            "season_weights": inputs["season_weights"],
+            "season_samples": inputs["season_samples"],
+            "path": surface_path(world_dir, rid, level, sf.step, tile["id"]),
+            "surface": {"archives": [(t["id"], t["path"]) for t in near],
+                        "water_archives": [(t["id"], t["water"]) for t in near]}})
+    return out
+
+
+def runner(k: int):
+    """The worker function for step ``k``'s surface tasks."""
+    if k == 0:
+        from .continent_generation import run_tile
+        return run_tile
+    return run_nested_surface
+
+
+# ---------------------------------------------------------------------------
+# A finer simulated step's tile (run in a worker process)
+# ---------------------------------------------------------------------------
+
+class SurfaceCrop(LevelCrop):
+    """The step above under a tile's window, as the surface rules read the
+    world: its cells and fields, with each row's catchment counted in the
+    world's cells (``cell_area_km2``), as the soil rules were calibrated."""
+
+    def __init__(self, window, fields: Mapping[str, np.ndarray], world_cell_km2: np.ndarray):
+        super().__init__(window, fields)
+        self.world_cell_km2 = np.asarray(world_cell_km2, dtype=float)
+
+    def with_fields(self, fields: Mapping[str, np.ndarray]) -> "SurfaceCrop":
+        return SurfaceCrop(self.window, fields, self.world_cell_km2)
+
+    def cell_area_km2(self) -> np.ndarray:
+        return self.world_cell_km2
+
+
+def surface_crop(task: Mapping[str, Any], window) -> SurfaceCrop:
+    """The step above and the world at the step above's cells under a tile's
+    window, as the continent surface reads a world crop."""
+    from .region_steps import _parent_window, _world_crop
+    fields = _parent_window(task, window, task["parent"]["names"])
+    for name, alias in ABOVE_SURFACE.items():
+        if name in fields and alias != name:
+            fields[alias] = fields.pop(name)
+    fields["land"] = np.asarray(fields["land"], dtype=bool)
+    world = _world_crop(task)
+    lat, lon = window.coarse_lat, window.coarse_lon
+    row, col = world.cell_of(lat, lon)
+    fy, fx = world.local(lat, lon)
+    for name in WORLD_NEAREST:
+        if name in world.fields:
+            fields[name] = np.asarray(world.fields[name])[row, col]
+    for name in WORLD_SMOOTH:
+        if name in world.fields:
+            fields[name] = world.bilinear(np.asarray(world.fields[name], dtype=float), fy, fx)
+    area = world.cell_area_km2()[row].mean(axis=1)
+    return SurfaceCrop(window, fields, area)
+
+
+def run_nested_surface(task: Mapping[str, Any]) -> Dict[str, Any]:
+    """Classify one tile of a finer simulated step's surface on the ground
+    and water its step stored, with the step above as its world, and write
+    its surface archive."""
+    from .config import load_saved_config
+    from .continent_surface import run_surface
+    from .continent_tiles import TileWindow
+    from .frames import LAEAFrame
+    from .region_steps import _owned
+    started = time.perf_counter()
+    f = task["frame"]
+    frame = LAEAFrame(f["lat0"], f["lon0"], f["cell_km"], f["width"], f["height"],
+                      f["radius_km"], x_min_km=f["x_min_km"], y_max_km=f["y_max_km"])
+    window = TileWindow(frame, task["factor"], task["tile"], task["reach_km"])
+    crop = surface_crop(task, window)
+    cfg, _report = load_saved_config(task["config"])
+    timings = {"window": round(time.perf_counter() - started, 4)}
+    return run_surface(task, window, crop, _owned(window), cfg, started, timings)
+
+
+# ---------------------------------------------------------------------------
+# A procedural step's surface, derived when read
+# ---------------------------------------------------------------------------
+
+def _nearest_index(known: np.ndarray, reach: int) -> np.ndarray:
+    """Each cell's nearest ``known`` cell within ``reach`` cells, as a flat
+    index: its own where it is known or none is that near. Offsets are tried
+    nearest first and ties in a fixed order, so the answer is the cell's
+    own, whatever window it is read in."""
+    known = np.asarray(known, dtype=bool)
+    height, width = known.shape
+    flat = np.arange(known.size).reshape(known.shape)
+    out = np.where(known, flat, -1)
+    pending = ~known
+    offsets = sorted(((dy, dx) for dy in range(-reach, reach + 1)
+                      for dx in range(-reach, reach + 1) if dy or dx),
+                     key=lambda o: (o[0] * o[0] + o[1] * o[1], o[0], o[1]))
+    rows = np.arange(height)[:, None]
+    cols = np.arange(width)[None, :]
+    for dy, dx in offsets:
+        if not pending.any():
+            break
+        r, c = rows + dy, cols + dx
+        inside = (r >= 0) & (r < height) & (c >= 0) & (c < width)
+        there = np.clip(r, 0, height - 1) * width + np.clip(c, 0, width - 1)
+        hit = pending & inside & known.ravel()[there]
+        out = np.where(hit, there, out)
+        pending &= ~hit
+    return np.where(out < 0, flat, out)
+
+
+def _smoothstep(edge0: float, edge1: float, x) -> np.ndarray:
+    t = np.clip((np.asarray(x, dtype=float) - edge0) / (edge1 - edge0), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+#: How far a class's edge wanders from the simulated cells' squares, in
+#: simulated cells, at a wavelength of one cell and of a quarter of one.
+WANDER_CELLS = (0.4, 0.15)
+
+
+def _lattice_noise(rows: np.ndarray, cols: np.ndarray, spacing: float, seed: int) -> np.ndarray:
+    """Smooth noise in [-1, 1] over absolute fine rows and columns: hashed
+    values on a lattice ``spacing`` cells apart, eased between, so it is the
+    same at a cell whatever window it is read in."""
+    gy = np.asarray(rows, dtype=float) / spacing
+    gx = np.asarray(cols, dtype=float) / spacing
+    y0 = np.floor(gy).astype(np.int64)
+    x0 = np.floor(gx).astype(np.int64)
+    ty = _smoothstep(0.0, 1.0, gy - y0)[:, None]
+    tx = _smoothstep(0.0, 1.0, gx - x0)[None, :]
+
+    def corner(y, x):
+        h = (y.astype(np.uint64)[:, None] * np.uint64(0x9E3779B97F4A7C15)) \
+            ^ (x.astype(np.uint64)[None, :] * np.uint64(0xC2B2AE3D27D4EB4F)) \
+            ^ np.uint64(seed & 0xFFFFFFFF)
+        h ^= h >> np.uint64(29)
+        h *= np.uint64(0xBF58476D1CE4E5B9)
+        h ^= h >> np.uint64(32)
+        return (h >> np.uint64(11)).astype(np.float64) / float(1 << 53) * 2.0 - 1.0
+
+    top = corner(y0, x0) * (1.0 - tx) + corner(y0, x0 + 1) * tx
+    bottom = corner(y0 + 1, x0) * (1.0 - tx) + corner(y0 + 1, x0 + 1) * tx
+    return top * (1.0 - ty) + bottom * ty
+
+
+def _wander(rows: np.ndarray, cols: np.ndarray, ratio: int, seed: int) -> np.ndarray:
+    """A class edge's wander, in simulated cells (:data:`WANDER_CELLS`)."""
+    broad, fine = WANDER_CELLS
+    return (broad * _lattice_noise(rows, cols, ratio, seed)
+            + fine * _lattice_noise(rows, cols, max(ratio / 4.0, 1.0), seed + 7919))
+
+
+def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequence[int],
+                       names: Sequence[str], plan: Mapping[str, Any]) -> Dict[str, np.ndarray]:
+    """The surface fields ``names`` of procedural step ``sf`` over ``window``
+    (``[r0, r1, c0, c1]`` of its cells), derived from the finest simulated
+    step and the step's own ground and water (see the module's account)."""
+    from .biomes import BIOME_INDEX, WETLAND_CLASSES
+    from .config import load_saved_config
+    from .manifest import read_json
+    from .regional_refinement_geometry import _neighbourhood
+    from .region_generation import level_fields
+    steps = plan["steps"]
+    simulated = [s for s in steps[:sf.step + 1] if s.kind == "simulated"][-1]
+    # One fine cell more all round, so a cell's water beside it is seen in
+    # any window it is read in.
+    r0, r1, c0, c1 = (int(v) + grow for v, grow in zip(window, (-1, 1, -1, 1)))
+    ratio = simulated.units // sf.units
+    off_r = (simulated.y_units - sf.y_units) // sf.units
+    off_c = (sf.x_units - simulated.x_units) // sf.units
+    ring = SEARCH_CELLS
+    s0, s1 = (r0 + off_r) // ratio - ring, -(-(r1 + off_r) // ratio) + ring
+    t0, t1 = (c0 + off_c) // ratio - ring, -(-(c1 + off_c) // ratio) + ring
+    wanted = [*names, "biome_id", "canopy", "elevation", "land"]
+    coarse = level_fields(world_dir, rid, level, list(dict.fromkeys(wanted)),
+                          step=simulated.step, window=(s0, s1, t0, t1), plan=plan)
+    fine = level_fields(world_dir, rid, level,
+                        ["elevation", "land", "lake", "is_river", "temp_warmest"],
+                        step=sf.step, window=(r0, r1, c0, c1), plan=plan)
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cfg, _report = load_saved_config(config)
+    # Each fine cell's simulated cell, as a flat index into the coarse window:
+    # the one under it (``under``), and the one its surface is read from
+    # (``parent``), through a smooth wander of about half a cell, so a class's
+    # edge runs as an irregular line rather than the simulated cells' squares.
+    width = t1 - t0
+    rows = np.arange(r0, r1) + off_r
+    cols = np.arange(c0, c1) + off_c
+    under = ((rows // ratio) - s0)[:, None] * width + ((cols // ratio) - t0)[None, :]
+    seed = zlib.crc32(str(rid).encode("utf-8"))
+    pr = np.floor(rows[:, None] / ratio + _wander(rows, cols, ratio, seed)).astype(np.int64)
+    pc = np.floor(cols[None, :] / ratio + _wander(rows, cols, ratio, seed + 1)).astype(np.int64)
+    parent = (pr - s0) * width + (pc - t0)
+    biome_c = np.asarray(coarse["biome_id"], dtype=np.int64)
+    land_c = np.asarray(coarse["land"], dtype=bool)
+    z_c = np.asarray(coarse["elevation"], dtype=float)
+    idx = BIOME_INDEX
+    wet_ids = [idx[key] for key in (*WETLAND_CLASSES, "flooded_grassland")]
+    host = land_c & ~np.isin(biome_c, [idx[key] for key in (
+        "lake", "salt_pan", "alpine", "ice_cap", "built_ground")] + wet_ids)
+    near_land = _nearest_index(land_c, ring).ravel()
+    near_host = _nearest_index(host, ring).ravel()
+
+    z = np.asarray(fine["elevation"], dtype=float)
+    land = np.asarray(fine["land"], dtype=bool)
+    lake = np.asarray(fine["lake"], dtype=bool) & land
+    river = np.asarray(fine["is_river"], dtype=bool) & land
+    warmest = np.asarray(fine["temp_warmest"], dtype=float)
+    frame = sf.frame
+    x = frame.x_min_km + (np.arange(c0, c1) + 0.5) * frame.cell_km
+    y = frame.y_max_km - (np.arange(r0, r1) + 0.5) * frame.cell_km
+    lat, _lon = frame.inverse_km(*np.meshgrid(x, y))
+    treeline = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * np.abs(np.nan_to_num(lat))
+    grows = treeline > 300.0
+
+    # Where a fine land cell's surface comes from: its simulated cell, or the
+    # nearest land cell above where the fine coast reaches past that one's.
+    source = np.where(land_c.ravel()[parent], parent, near_land[parent])
+    biome = biome_c.ravel()[source]
+    origin = source.copy()
+    # A lake the fine ground does not hold.
+    origin = np.where((biome == idx["lake"]) & ~lake, near_host[source], origin)
+    # Alpine ground above whose own fine ground lies below the tree line.
+    above = land & grows & (z > treeline)
+    parent_above = z_c.ravel()[source] > treeline
+    alpine = np.isin(biome_c.ravel()[origin], [idx["alpine"], idx["ice_cap"]])
+    origin = np.where(alpine & parent_above & ~above & grows, near_host[origin], origin)
+    # A wetland's rise clear of the wet ground.
+    kind = biome_c.ravel()[origin]
+    wet = np.isin(kind, wet_ids)
+    tidal = np.isin(kind, [idx["salt_marsh"], idx["mangrove"]])
+    by_water = _neighbourhood(lake | river, np.max)
+    rise = z - z_c.ravel()[under] > WETLAND_RISE_M
+    dried = wet & ~by_water & np.where(tidal, z > TIDAL_MAX_M, rise)
+    origin = np.where(dried, near_host[origin], origin)
+    biome = biome_c.ravel()[origin]
+    # The fine ground's own tree line and snow line.
+    fixed = np.isin(biome, [idx[key] for key in ("lake", "salt_pan", "built_ground",
+                                                 "sand_dunes", "montane_grassland")])
+    polar_ice = (biome == idx["ice_cap"]) & ~parent_above
+    lift = above & ~fixed & ~polar_ice
+    biome = np.where(lift, idx["alpine"], biome)
+    biome = np.where(lift & (warmest < 0.0), idx["ice_cap"], biome)
+    biome = np.where(lake, idx["lake"], biome)
+    # Fine sea: the step above's sea class, or shelf and ocean by depth.
+    sea_parent = ~land_c.ravel()[parent]
+    by_depth = np.where(z > -float(cfg.shelf_sea_depth_m), idx["shelf"], idx["ocean"])
+    biome = np.where(land, biome, np.where(sea_parent, biome_c.ravel()[parent], by_depth))
+
+    out: Dict[str, np.ndarray] = {}
+    for name in names:
+        dtype = TILE_FIELDS[name]
+        if name == "biome_id":
+            value = biome
+        elif name == "canopy":
+            # The simulated cell's canopy, with the tree line's taper on the
+            # fine cell's height in place of its own.
+            taper_above = _smoothstep(0.0, 700.0, treeline - z_c.ravel()[origin])
+            potential = np.clip(np.asarray(coarse["canopy"], dtype=float).ravel()[origin]
+                                / np.maximum(taper_above, 0.05), 0.0, 1.0)
+            value = potential * _smoothstep(0.0, 700.0, treeline - z)
+            bare = ~land | lake | np.isin(biome, [idx["ice_cap"], idx["alpine"]])
+            value = np.where(bare, 0.0, np.where(grows, value,
+                                                 np.asarray(coarse["canopy"]).ravel()[origin]))
+        elif name == "volcanic_ground":
+            value = np.asarray(coarse[name]).ravel()[parent]
+        else:
+            value = np.where(land, np.asarray(coarse[name]).ravel()[source],
+                             OFF_LAND.get(name, 0))
+        out[name] = np.asarray(value)[1:-1, 1:-1].astype(dtype)
+    return out

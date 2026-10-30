@@ -66,11 +66,12 @@ def get_region_world(world_id: str, world_dir: str, query: Query) -> RouteRespon
 
 @_guarded
 def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
-    """The region's relief, whole, for the Library card."""
+    """The region in natural colour, whole, for the Library card."""
     from world.region_views import render_tile
     from world.region_worlds import home
     record = home(world_dir)
-    body = render_tile(world_dir, str(record["region"]), str(record["level"]), "relief", 0, 0, 0)
+    body = render_tile(world_dir, str(record["region"]), str(record["level"]), "natural_colour",
+                       0, 0, 0)
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 

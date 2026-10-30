@@ -909,6 +909,8 @@
       }
       if (cell.rock) rows.push([t('Rock'), cell.rock]);
       if (cell.bedrock) rows.push([t('Bedrock'), cell.bedrock]);
+      if (cell.biome) rows.push([t('Biome'), cell.biome]);
+      if (cell.soil) rows.push([t('Soil'), cell.soil]);
       const world = cell.world_cell || {};
       const worldRows = [
         [t('Height'), `${grouped(world.elevation_m)} m`],

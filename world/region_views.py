@@ -11,16 +11,20 @@ from the routes this module answers:
   larger than the tile's pixels, read only over the tile's window
   (``level_fields``), so a 16,384-cell Ultra region opens as fast as a
   Standard one and nothing reads the whole finest frame.
-* **Views.** The continent views (world/continent_views.py ``VIEWS``):
-  relief, temperature and rainfall (the year or a season), Köppen, bedrock,
-  rock types and plates, coloured by the continent views' own rules. A
-  procedural step's climate is read from the finest simulated step, as
-  ``level_fields`` reads it. Natural colour, Satellite and the rest need
-  inputs region tiles do not keep yet (C4, C5); the layer browser greys
-  them out.
-* **Readings.** One fine cell: its height, climate, rock and Köppen class,
-  whether that detail is simulated or procedural, and the world cell it lies
-  in.
+* **Views.** Every continent view (world/continent_views.py ``VIEWS``):
+  relief (in the Satellite look too), temperature and rainfall (the year or
+  a season), Köppen, bedrock, rock types and plates, and since phase R3 the
+  surface and life (world/region_surface.py): natural colour, biomes,
+  vegetation types, soils, fertility, aridity, glacial legacy, resources,
+  karst, volcanic ground, farming and the seismic and tsunami hazards,
+  coloured by the continent views' own rules. A procedural step's climate
+  and surface are read from the finest simulated step with its own ground,
+  as ``level_fields`` reads them. The hazards' belts are hundreds of km
+  wide: they are measured once on the first step's whole frame and read
+  from it at every zoom.
+* **Readings.** One fine cell: its height, climate, rock, Köppen class,
+  biome, soil and the rest of its surface, whether that detail is simulated
+  or procedural, and the world cell it lies in.
 * **Overlays.** The world's own rivers and realm borders near the region,
   in latitude and longitude, until region tiles carry their own (R3, R4).
 
@@ -44,7 +48,7 @@ from . import continent_views as cv
 from . import region_maps as rm
 
 #: Bumped when a region view's drawing changes.
-VERSION = 1
+VERSION = 2
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -104,8 +108,8 @@ def _plan(world_dir: str, rid: str, level: str) -> tuple:
 def revision(world_dir: str, rid: str, level: str) -> str:
     """Changes whenever a tile, the world or the drawing rules change."""
     _plan_, record = _plan(world_dir, rid, level)
-    tiles = [[t.get("id"), t.get("digest")] for s in record.get("steps") or []
-             for t in s.get("tiles") or []]
+    tiles = [[t.get("id"), t.get("digest"), t.get("water_digest"), t.get("surface_digest")]
+             for s in record.get("steps") or [] for t in s.get("tiles") or []]
     key = json.dumps([VERSION, cv.VERSION, (record.get("world") or {}).get("generation_digest"),
                       rid, level, tiles])
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
@@ -167,24 +171,72 @@ def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np
 
 
 def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float,
-             world_dir: str) -> None:
+             world_dir: str, radius_km: float) -> None:
     if "_signed" in names or "_shade" in names:
         fields["_signed"] = cv.signed_height(fields["elevation"], fields["land"])
     if "_shade" in names:
         fields["_shade"] = cv.hill_shade(fields["_signed"], cell_km)
     if "_koppen" in names:
         fields["_koppen"] = cv.koppen_classes(fields, cv._season_weights(world_dir))
+    if "_natural" in names:
+        fields["_natural"] = cv.natural_rgb(fields, radius_km)
+    if "_satellite" in names:
+        fields["_satellite"] = cv.satellite_albedo(fields)
+    if "_vegetation" in names:
+        from .vegetation_types import classify_arrays
+        fields["_vegetation"] = classify_arrays(
+            land=np.asarray(fields["land"], dtype=bool), elevation=fields["elevation"],
+            biome_id=fields["biome_id"], temp_coldest=fields["temp_coldest"],
+            temp_warmest=fields["temp_warmest"], precip_annual=fields["precip_annual"],
+            canopy=fields["canopy"],
+            seasonal_precip=np.stack([np.asarray(fields[f"season_{s}_precip_mm"], dtype=float)
+                                      for s in cv.SEASONS]))
 
 
-def _view_names(view: str, season: Optional[str]) -> list:
+#: What each drawn field is drawn from.
+_INPUTS = {"_natural": cv.NATURAL_FIELDS, "_satellite": cv.NATURAL_FIELDS,
+           "_vegetation": cv.VEGETATION_FIELDS}
+#: Measured on the first step's whole frame (``_hazards``).
+_HAZARDS = ("_seismic", "_tsunami")
+
+
+def _view_names(view: str, season: Optional[str], satellite: bool = False) -> list:
     names = list(cv._field_names(view, season))
+    if satellite:
+        names += ["_satellite", "lake", "temp_annual"]
+    for name in list(names):
+        names += list(_INPUTS.get(name, ()))
     if "elevation" not in names:
         names.append("elevation")
     if "land" not in names:
         names.append("land")
     if view == "koppen":
         names.append("_koppen")
-    return names + ["_signed", "_shade"]
+    return list(dict.fromkeys(names + ["_signed", "_shade"]))
+
+
+_HAZARD_CACHE: "OrderedDict[tuple, np.ndarray]" = OrderedDict()
+
+
+def _hazards(world_dir: str, rid: str, level: str, rev: str, name: str) -> np.ndarray:
+    """A hazard's classes on the first step's whole frame (world/hazard_maps.py
+    on the region's field source): a seismic belt or a tsunami's reach is
+    hundreds of km across, wider than a finer step's tile shows."""
+    key = (os.path.realpath(world_dir), rid, level, rev, name)
+    with _LOCK:
+        if key in _HAZARD_CACHE:
+            _HAZARD_CACHE.move_to_end(key)
+            return _HAZARD_CACHE[key]
+    from . import hazard_maps
+    from .field_source import RegionFieldSource, WorldFieldSource
+    source = RegionFieldSource(WorldFieldSource(world_dir), rid, level, step=0)
+    product = (hazard_maps.seismic_from if name == "_seismic" else hazard_maps.tsunami_from)(source)
+    classes = np.asarray(product["classes"], dtype=np.int16)
+    with _LOCK:
+        _HAZARD_CACHE[key] = classes
+        while len(_HAZARD_CACHE) > 2 * _PLAN_COUNT:
+            _HAZARD_CACHE.popitem(last=False)
+    return classes
 
 
 def _remember(key, body: bytes) -> bytes:
@@ -197,16 +249,17 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
                 season: Optional[str] = None, rev: Optional[str] = None) -> bytes:
     """One tile of a view as PNG bytes."""
     from PIL import Image
-    if view in cv.SURFACE_VIEWS:
-        raise ValueError(f"{view!r} is not on region maps yet")
+    from .presentation import load_presentation
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
-    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, z, x, y)
+    style = load_presentation(world_dir).get("map_style") or "natural"
+    satellite = view == "relief" and style == "satellite"
+    key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
-    names = _view_names(view, season)
+    names = _view_names(view, season, satellite)
     steps = plan["steps"]
     finest = steps[-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y)
@@ -214,17 +267,32 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     sf = step_for(steps, window["scale"])
     srows, scols = _on_step(finest, sf, rows, cols)
     fields, wr, wc = _read(world_dir, rid, level, plan, sf, srows, scols, names)
-    _derived(fields, names, sf.frame.cell_km, world_dir)
+    _derived(fields, names, sf.frame.cell_km, world_dir, sf.frame.radius_km)
     scale = window["scale"] * sf.units
     drawn = ["_koppen", "_signed", "_shade"] if view == "koppen" else names
-    sampled = {name: (cv.sample_classes(fields[name], wr, wc, scale)
-                      if name in cv._CLASS_FIELDS else cv.sample(fields[name], wr, wc))
-               for name in drawn if name in fields}
+
+    def sampled_field(name):
+        value = fields[name]
+        if value.ndim == 3:
+            return np.stack([cv.sample(value[..., k], wr, wc) for k in range(value.shape[2])],
+                            axis=-1)
+        if name in cv._CLASS_FIELDS:
+            return cv.sample_classes(value, wr, wc, scale)
+        return cv.sample(value, wr, wc)
+
+    sampled = {name: sampled_field(name) for name in drawn if name in fields}
+    for name in _HAZARDS:
+        if name in drawn:
+            first = steps[0]
+            hrows, hcols = _on_step(finest, first, rows, cols)
+            sampled[name] = cv.sample_classes(_hazards(world_dir, rid, level, rev, name),
+                                              hrows, hcols, window["scale"] * first.units)
     land = sampled["_signed"] > 0
     sampled["elevation"] = sampled.get("elevation", sampled["_signed"])
-    from .presentation import load_presentation
-    style = load_presentation(world_dir).get("map_style") or "natural"
-    rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
+    if satellite:
+        rgb = cv.satellite_colour(sampled, land)
+    else:
+        rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style)
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     alpha = np.where(outside, 0, 255).astype(np.uint8)
@@ -295,13 +363,11 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         **pyramid(finest.frame.w, finest.frame.h),
         "steps": [{"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 6)}
                   for sf in steps],
-        # A region's steps keep no surface yet (R3): its views are not offered.
         "views": [{"id": key, "title": row["title"], "seasonal": bool(row.get("seasonal"))}
-                  for key, row in cv.VIEWS.items() if key not in cv.SURFACE_VIEWS],
+                  for key, row in cv.VIEWS.items()],
         "seasons": list(cv.SEASONS),
         "catalog_views": {key: {"view": view, "season": season}
-                          for key, (view, season) in cv.CATALOG_VIEWS.items()
-                          if view not in cv.SURFACE_VIEWS},
+                          for key, (view, season) in cv.CATALOG_VIEWS.items()},
     }
 
 
@@ -319,7 +385,8 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
     frame = finest.frame
     row = min(frame.h - 1, int(fy * frame.h))
     col = min(frame.w - 1, int(fx * frame.w))
-    names = list(cv.VIEWS["koppen"]["fields"]) + ["bedrock_id", "lithology_id", "plate_id"]
+    names = list(cv.VIEWS["koppen"]["fields"]) + ["bedrock_id", "lithology_id", "plate_id",
+                                                  *cv.SURFACE_READINGS]
     fields = level_fields(world_dir, rid, level, names, step=finest.step,
                           window=(row, row + 1, col, col + 1), plan=plan)
     koppen = int(cv.koppen_classes(fields, cv._season_weights(world_dir))[0, 0])
@@ -345,6 +412,7 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
                     "plate": int(value["plate_id"])})
         if koppen >= 0:
             out["koppen"] = {"code": KOPPEN_CLASSES[koppen][0], "name": KOPPEN_CLASSES[koppen][1]}
+        out.update(cv._surface_reading(value))
     out["world_cell"] = cv.world_cell_reading(world_dir, frame.radius_km, lat, lon)
     return out
 

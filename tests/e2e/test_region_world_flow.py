@@ -96,7 +96,16 @@ def _journey(atlas_page):
     assert page.locator("#continent-scope-world").inner_text() == "Planet"
     _nothing_clipped(page, "#continent-bar")
 
-    # A click reads the fine cell, what of it is simulated, and its world cell.
+    # The region's surface and life (R3): natural colour from the bar.
+    page.locator("#continent-view-select").select_option("natural_colour")
+    page.wait_for_function("""() => {
+      const stage = document.getElementById('continent-stage');
+      return stage && stage.dataset.view === 'natural_colour'
+        && stage.getAttribute('aria-busy') === 'false';
+    }""", timeout=60_000)
+
+    # A click reads the fine cell, what of it is simulated, its biome and
+    # soil on land, and its world cell.
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.wait_for_function(
@@ -104,6 +113,8 @@ def _journey(atlas_page):
     reading = page.locator("#cell-inspector-body").inner_text()
     assert "region map" in reading and "Height" in reading and "Detail" in reading
     assert "world cell it lies in" in reading.lower()
+    if "Land" in reading.split("Height")[0]:
+        assert "Soil" in reading
 
     # Planet shows the host world; the chip goes back to the region.
     page.locator("#continent-scope-world").click()

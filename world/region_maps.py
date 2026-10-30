@@ -95,8 +95,14 @@ OUTLINE_SAMPLES = 1024
 #: to a procedural step the rivers and lakes it carries down, a fifth of the
 #: time and a tenth of a byte a cell (an 80 km High region on the test
 #: world: 14.2 s and 31.2 MB before, 17.6 s and 32.7 MB with the water).
-SECONDS_PER_CELL = {"first": 3.9e-5, "simulated": 1.8e-5, "procedural": 7.2e-6}
-DISK_BYTES_PER_CELL = {"first": 60.0, "simulated": 46.0, "procedural": 2.2}
+#: The surface and life (phase R3, world/region_surface.py) add to each
+#: simulated step about a third of its ground and water's time and 30 bytes
+#: a cell (a 300-mile High region on a Quick world: 1.5 s and 9.2 MB on its
+#: 966 m step, against 4.0 s and 16.1 MB; the first step as a continent's,
+#: docs/scientific-evidence/regions-r3-2026-10-29). A procedural step's
+#: surface is derived when read and adds nothing.
+SECONDS_PER_CELL = {"first": 5.1e-5, "simulated": 2.45e-5, "procedural": 7.2e-6}
+DISK_BYTES_PER_CELL = {"first": 78.0, "simulated": 76.0, "procedural": 2.2}
 PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2,
                          "procedural": 700 * 1024 ** 2}
 

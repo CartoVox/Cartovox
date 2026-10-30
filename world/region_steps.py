@@ -233,9 +233,9 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
         if ar0 >= ar1 or ac0 >= ac1 or not os.path.isfile(tile["path"]):
             continue
         raw: Dict[str, np.ndarray] = {}
-        # A simulated step's water archive holds the same window and cells
-        # as its ground's.
-        for path in (tile["path"], tile.get("water")):
+        # A simulated step's water and surface archives hold the same window
+        # and cells as its ground's.
+        for path in (tile["path"], tile.get("water"), tile.get("surface")):
             if not path or not os.path.isfile(path):
                 continue
             with np.load(path, allow_pickle=False) as data:

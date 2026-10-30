@@ -1,0 +1,164 @@
+"""Surface and life on a region's nested steps (docs/region-worlds.md, phase
+R3): classified at every simulated step, derived at the procedural ones."""
+
+import io
+import os
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import continent_generation as cg
+from world import continent_tiles as ct
+from world import continents as cn
+from world import region_generation as rg
+from world import region_maps as rm
+from world import region_surface as rsf
+from world import region_views as rv
+from world.biomes import BIOME_INDEX, BIOME_NAMES
+
+EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 120}
+
+
+@pytest.fixture
+def small_levels(monkeypatch):
+    monkeypatch.setattr(rm, "DETAIL_LEVELS", {"standard": 200, "high": 400, "ultra": 800})
+    monkeypatch.setattr(cn, "TILE_CELLS", 48)
+    monkeypatch.setattr(ct, "TILE_CELLS", 48)
+    monkeypatch.setattr(rm, "PHYSICS_FLOOR_KM", 3.0)
+    cn._ANALYSES.clear()
+    yield
+    cn._ANALYSES.clear()
+
+
+def _room():
+    return {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1000 * 1024 ** 3,
+            "memory_available_bytes": 32 * 1024 ** 3, "cpus": 4}
+
+
+def _whole(world, rid, level, sf, names):
+    fields, known = rg.rs.read_window(rg._step_tiles(str(world), rid, level, sf),
+                                      (0, sf.frame.h, 0, sf.frame.w), names)
+    return fields, known
+
+
+def test_the_nearest_host_is_the_same_in_any_window():
+    rng = np.random.default_rng(3)
+    known = rng.random((40, 40)) < 0.08
+    whole = rsf._nearest_index(known, 6)
+    rows, cols = np.divmod(whole, 40)
+    part = rsf._nearest_index(known[10:30, 5:35], 6)
+    prow, pcol = np.divmod(part, 30)
+    inner = (slice(6, 14), slice(6, 24))
+    assert np.array_equal(prow[inner] + 10, rows[10:30, 5:35][inner])
+    assert np.array_equal(pcol[inner] + 5, cols[10:30, 5:35][inner])
+    # Every cell found a known one, or kept its own with none in reach.
+    found = whole != np.arange(known.size).reshape(known.shape)
+    assert known.ravel()[whole[found | known]].all()
+    assert found.sum() + known.sum() > 0.9 * known.size
+
+
+def test_every_step_of_a_region_has_its_surface(tmp_path, small_levels):
+    from tests.test_continent_surface import _surface_world
+    world = _surface_world(tmp_path)
+    rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+    record = rg.generate(str(world), rid, "high", workers=1, room=_room())
+    assert record["surface"] == rsf.ALGORITHM
+    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "high")
+    steps = plan["steps"]
+    assert [sf.kind for sf in steps] == ["simulated", "simulated", "procedural"]
+    for sf, entry in zip(steps, record["steps"]):
+        if sf.kind == "simulated":
+            for tile in entry["tiles"]:
+                path = rsf.surface_path(str(world), rid, "high", sf.step, tile["id"])
+                assert tile["surface_digest"] == cg.file_digest(path)
+            assert entry["surface_detail"]["classified"]
+        else:
+            assert entry["surface_detail"]["derived"]
+            assert not any(t.get("surface_digest") for t in entry["tiles"])
+    assert record["measured"]["disk_bytes"] == sum(
+        t["bytes"] + (t.get("water_bytes") or 0) + (t.get("surface_bytes") or 0)
+        for s in record["steps"] for t in s["tiles"])
+
+    # Each simulated step's biomes are its own classifier's, on the land a
+    # temperate forest's climate grows; the realms and the farming origin
+    # are the world's, carried down.
+    names = ["biome_id", "canopy", "bio_realm", "farming_origin", "resource_primary_id",
+             "soil_id", "land", "wild_crop_count"]
+    shares = []
+    for sf in steps[:2]:
+        fields, known = _whole(world, rid, "high", sf, names)
+        inland = known & fields["land"]
+        assert inland.sum() > 200
+        biome = fields["biome_id"][inland]
+        assert (biome >= BIOME_INDEX["ice_cap"]).all()
+        assert set(np.unique(fields["bio_realm"][inland]).tolist()) <= {0, 1}
+        assert (fields["soil_id"][inland] > 0).all()
+        assert (fields["soil_id"][known & ~fields["land"]] == 0).all()
+        crops = inland & (fields["wild_crop_count"] > 0)
+        assert (fields["farming_origin"][crops] == 2).all()
+        shares.append({b: float(np.mean(biome == b)) for b in np.unique(biome).tolist()})
+    for key in set(shares[0]) | set(shares[1]):
+        assert abs(shares[0].get(key, 0.0) - shares[1].get(key, 0.0)) < 0.1, BIOME_NAMES[key]
+
+    # The procedural step derives its surface when read: the simulated
+    # cell's, with its own lakes, and the same in any window.
+    finest = steps[-1]
+    whole = rg.level_fields(str(world), rid, "high", ["biome_id", "canopy", "land", "lake",
+                                                      "soil_id"], plan=plan)
+    land = whole["land"]
+    assert land.sum() > 1000
+    lake = whole["lake"] & land
+    assert (whole["biome_id"][lake] == BIOME_INDEX["lake"]).all()
+    assert (whole["biome_id"][~land] < BIOME_INDEX["lake"]).all()
+    assert (whole["soil_id"][~land] == 0).all()
+    fine = whole["biome_id"][land & ~lake]
+    above = shares[1]
+    for key in set(np.unique(fine).tolist()) | set(above):
+        assert abs(float(np.mean(fine == key)) - above.get(key, 0.0)) < 0.1, BIOME_NAMES[key]
+    r0, r1, c0, c1 = finest.frame.h // 3, finest.frame.h // 3 + 37, 11, 60
+    part = rg.level_fields(str(world), rid, "high", ["biome_id", "canopy"],
+                           window=(r0, r1, c0, c1), plan=plan)
+    assert np.array_equal(part["biome_id"], whole["biome_id"][r0:r1, c0:c1])
+    assert np.allclose(part["canopy"], whole["canopy"][r0:r1, c0:c1])
+
+    # The viewer offers the surface views, and they draw at every step.
+    info = rv.describe(str(world), rid, "high")
+    ids = {row["id"] for row in info["views"]}
+    assert {"natural_colour", "biomes", "soils", "farming", "seismic_hazard"} <= ids
+    assert info["catalog_views"]["natural_colour"]["view"] == "natural_colour"
+    deepest = info["max_level"]
+    for view in ("natural_colour", "biomes", "vegetation_types", "soils", "farming",
+                 "seismic_hazard", "tsunami_exposure"):
+        for z in (0, deepest):
+            image = Image.open(io.BytesIO(rv.render_tile(str(world), rid, "high", view, z, 0, 0)))
+            assert image.size == (rv.TILE_SIZE, rv.TILE_SIZE)
+    # The inspector reads the same biome the derived field holds.
+    rows, cols = np.nonzero(land & ~lake)
+    k = len(rows) // 2
+    row, col = int(rows[k]), int(cols[k])
+    cell = rv.read_cell(str(world), rid, "high", (col + 0.5) / finest.frame.w,
+                        (row + 0.5) / finest.frame.h)
+    assert cell["biome"] == BIOME_NAMES[int(whole["biome_id"][row, col])]
+    assert {"soil", "canopy", "farming_potential", "resource"} <= set(cell)
+
+    # A build without the surface reads out of date; building again
+    # classifies only the surface, keeping every ground and water archive.
+    stamps = {(sf.step, t["id"]): os.stat(rg.tile_path(str(world), rid, "high", sf.step,
+                                                       t["id"])).st_mtime_ns
+              for sf in steps for t in sf.tiles}
+    stored = dict(record)
+    stored.pop("surface")
+    from world.manifest import atomic_write_json
+    atomic_write_json(rg.build_path(str(world), rid, "high"), stored)
+    spec = rm.read_spec(str(world), rid)
+    assert rg.level_status(str(world), spec, "high")["status"] == "out_of_date"
+    lost = record["steps"][1]["tiles"][0]["id"]
+    os.remove(rsf.surface_path(str(world), rid, "high", 1, lost))
+    again = rg.generate(str(world), rid, "high", workers=1, room=_room())
+    assert rg.level_status(str(world), spec, "high")["status"] == "generated"
+    assert [[t.get("surface_digest") for t in s["tiles"]] for s in again["steps"]] == \
+        [[t.get("surface_digest") for t in s["tiles"]] for s in record["steps"]]
+    assert stamps == {(sf.step, t["id"]): os.stat(rg.tile_path(str(world), rid, "high", sf.step,
+                                                               t["id"])).st_mtime_ns
+                      for sf in steps for t in sf.tiles}

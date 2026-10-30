@@ -323,6 +323,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "region_maps": "zoom",
     "region_steps": "zoom",
     "region_generation": "zoom",
+    "region_surface": "zoom",
     # A saved sheet drawn again at 2-4x its size: the zoom's own promise.
     "sheet_density": "zoom",
     "regions": "zoom",
