@@ -395,7 +395,8 @@ def test_a_local_rebuild_holds_the_outlets_outside_the_edited_basins(worlds):
 
 
 def _outlet_site(world: Path):
-    """A cut lake outlet inland, clear of ice and of the ground the sea shaped."""
+    """A cut lake outlet inland, clear of ice, of the ground the ice age wore
+    and of the ground the sea shaped."""
     with np.load(world / "world_data.npz") as saved:
         land = saved["land"].astype(bool)
         ice = saved["ice_fraction"] > 0
@@ -418,7 +419,7 @@ def _outlet_site(world: Path):
             grown |= np.roll(reached, shift, axis=axis)
         far[~grown] = step
         reached = grown
-    score = np.where(cut & inland & ~ice, far, -1)
+    score = np.where(cut & inland & ~ice & ~_ice_age_ground(world), far, -1)
     row, col = np.unravel_index(int(np.argmax(score)), score.shape)
     assert score[row, col] > 0, "the test world cuts no lake outlet inland"
     h, w = land.shape
@@ -459,6 +460,145 @@ def test_an_edit_on_a_cut_lake_outlet_cuts_it_again_and_stays_local(worlds):
     assert local["land"][cut].all() and (local["elevation"][cut] > 0).all()
     record = json.loads((world / "climate_coupling.json").read_text())["terrain_repair"]
     assert record["outlet_incision_local"]["first"]["outcomes"].get("applied", 0) > 0
+
+
+def _ice_age_ground(world: Path):
+    """The ground the ice age's glaciers wore, and the cells beside it."""
+    from world.edit_influence import _dilate
+    return _dilate(_fields(world, "glacial_intensity")["glacial_intensity"] > 0, 2)
+
+
+def _hollow_site(world: Path):
+    """A cut lake outlet inland, standing high enough for a hollow, off the
+    ground the ice age wore."""
+    with np.load(world / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        elevation = saved["elevation"].astype(float)
+        ice = saved["ice_fraction"] > 0
+        cut = saved["outlet_incision_m"] != 0
+    inland = land.copy()
+    for _step in range(2):
+        shrunk = inland.copy()
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            shrunk &= np.roll(inland, shift, axis=axis)
+        inland = shrunk
+    score = np.where(cut & inland & ~ice & ~_ice_age_ground(world), elevation, -1.0)
+    row, col = np.unravel_index(int(np.argmax(score)), score.shape)
+    assert score[row, col] > 350.0, "the test world has no cut outlet for a hollow"
+    h, w = land.shape
+    return 90.0 - (row + 0.5) * 180.0 / h, -180.0 + (col + 0.5) * 360.0 / w
+
+
+def test_a_hollow_by_a_cut_outlet_rebuilds_locally_as_a_full_rebuild_does(worlds):
+    """A lowered patch, worn by the erosion passes and reopening the outlet
+    cut beside it, stands where a full rebuild leaves it, as a raised ridge
+    does; outside the edit's basins the world is the saved one to the byte.
+    (Settled on the final climate rather than the first, a Sketch world's
+    hollow came out 73 m above a full rebuild's: see the test below.)"""
+    lat, lon = _hollow_site(worlds.built)
+    edits = {"elevation_nudges": [{
+        "id": "edit_hollow", "lat": lat, "lon": lon, "radius_km": 200.0,
+        "mode": "delta", "delta_m": -250.0, "strength": 1.0, "aspect": 1.0,
+        "bearing_deg": 0.0}]}
+    stats = {}
+    local, log, captured = _rebuild(worlds.built, worlds.root / "hollow-local", edits, True,
+                                    stats=stats)
+    full, _log, _captured = _rebuild(worlds.built, worlds.root / "hollow-full", edits, False)
+    assert stats.get("rebuilt") == "local", log
+    summary = json.loads((local / "world_summary.json").read_text())
+    assert summary["local_rebuild"]["solves"][-1]["lake_outlets"]["reopened_cells"] > 0
+    footprint = _footprint(worlds.built, edits, captured)
+    land = _fields(worlds.built, "land")["land"].astype(bool)
+    hollow = footprint.masks["height"] & land
+    assert (np.asarray(footprint.delta)[hollow] < 0).all()
+    saved, here, there = (_fields(world, "elevation")["elevation"].astype(float)
+                          for world in (worlds.built, local, full))
+    sculpted = saved + np.asarray(footprint.delta, dtype=float)
+    # The erosion and the outlet cut moved it far off the sculpt alone.
+    assert np.abs(sculpted - there)[hollow].max() > 10.0
+    assert np.abs(here - there)[hollow].max() < 1.0
+    outside = ~footprint.masks["water"]
+    for name in ("elevation", "outlet_incision_m", "lake", "channel_receiver"):
+        before, after = _fields(worlds.built, name)[name], _fields(local, name)[name]
+        assert before[outside].tobytes() == after[outside].tobytes(), name
+    shutil.rmtree(local)
+    shutil.rmtree(full)
+
+
+def test_a_full_rebuild_keeps_the_climate_its_first_outlet_pass_read(worlds):
+    """The lakes the first outlet pass settled, settled again on the saved
+    ground before its outlets and the kept first climate, overflow as that
+    pass recorded them."""
+    from world.generation_policy import story_config
+    from world.hydrology import Hydrology
+    from world.local_rebuild import on_first_climate, saved_ground
+    from world.manifest import read_json
+    from world.override import _resolved_config_for_world, get_world_overrides
+    from world.sphere import Grid
+    from world.terrain_datum import generation_config
+    world = str(worlds.built)
+    cfg = generation_config(_resolved_config_for_world(world, 7, "balanced", {}),
+                            saved_world=True)
+    ctx = SimpleNamespace(out_dir=world, cfg=cfg, grid=Grid(cfg.width, cfg.height, cfg.radius_km),
+                          seed=7, preset="balanced", names_before=None, name_continuity=False,
+                          previous_summary=read_json(os.path.join(world, "world_summary.json"), {}))
+    ctx.story_cfg = story_config(cfg)
+    ctx.story_seed = int(ctx.story_cfg.seed)
+    ground = saved_ground(ctx, get_world_overrides(world))
+    hyd = ground.hyd
+    assert hyd.first_climate["seasons"], "the full rebuild kept no first climate"
+    repaired = (np.asarray(hyd.terrain_repair_before_m, dtype=np.float64)
+                + np.asarray(hyd.terrain_repair_delta_m, dtype=np.float64))
+    fans = np.zeros(ground.land.size, dtype=bool)
+    for fan in hyd.built_deltas or []:
+        fans[np.asarray(fan["cells"], dtype=np.int64)] = True
+    form = getattr(hyd, "coastal_form_m", None)
+    deposit = getattr(hyd, "coastal_deposit_m", None)
+    read_land = ground.land & ~fans.reshape(ground.land.shape)
+    if deposit is not None:
+        read_land &= ~(np.asarray(deposit) != 0)
+    if form is not None:
+        read_land |= np.asarray(form) != 0
+
+    def outflows(climate):
+        water = Hydrology(ctx.grid, cfg, repaired, read_land, climate.precip_annual,
+                          climate.temp_annual, climate=climate, glaciation=ground.glacial,
+                          tectonics=ground.tec).settle_lakes()
+        year = float(water.lake_routing.get("seconds_per_year") or 365.25 * 86400.0)
+        return {int(node.pit): float(node.outflow_m3yr) / year for node in water.lake_nodes}
+
+    recorded = json.loads((worlds.built / "climate_coupling.json").read_text())
+    lakes = [row for row in recorded["terrain_repair"]["outlet_incision"]["lakes"]
+             if row["status"] == "applied"]
+    assert lakes, "the test world's first outlet pass cut no outlet"
+    first = outflows(on_first_climate(ground.clim, hyd.first_climate))
+    for row in lakes:
+        assert first[row["pit"]] == pytest.approx(row["outflow_m3s"], rel=1e-3, abs=0.01), row
+    # Settled on the final climate, they overflow otherwise.
+    final = outflows(ground.clim)
+    assert any(abs(final.get(row["pit"], 0.0) - row["outflow_m3s"]) > 0.05 * row["outflow_m3s"]
+               for row in lakes)
+
+
+def test_a_hollow_on_ground_the_ice_age_wore_rebuilds_the_whole_world(worlds):
+    """The glaciers wear the ground by its relief and grow with the cold of
+    the climate the edit changes, which a full rebuild solves before it wears
+    the ground; a hollow sculpted under them came out of a local rebuild some
+    tens of metres off a full one, so the edit rebuilds the whole world."""
+    from world.edit_influence import analyse
+    glacial = _fields(worlds.built, "glacial_intensity", "land", "ice_fraction")
+    worn = (glacial["glacial_intensity"] > 0.2) & glacial["land"].astype(bool) & (
+        glacial["ice_fraction"] <= 0)
+    assert worn.any(), "the test world has no ground the ice age wore"
+    row, col = np.argwhere(worn)[0]
+    h, w = worn.shape
+    edits = {"elevation_nudges": [{
+        "id": "edit_glacial_hollow", "lat": 90.0 - (row + 0.5) * 180.0 / h,
+        "lon": -180.0 + (col + 0.5) * 360.0 / w, "radius_km": 150.0, "mode": "delta",
+        "delta_m": -100.0, "strength": 1.0, "aspect": 1.0, "bearing_deg": 0.0}]}
+    report = analyse(str(worlds.built), {}, edits, check_saved_ground=False).report
+    assert report["decision"] == "full"
+    assert "glacial_history" in {row["code"] for row in report["blockers"]}
 
 
 def test_a_local_rebuild_publishes_and_passes_every_check(worlds):

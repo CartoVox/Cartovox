@@ -205,6 +205,9 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         # A local rebuild wears an edit from the ground before erosion, and
         # adds a new river line's valley to the saved ones.
         "erosion_before_m", "line_valley_cut_m", "coastal_form_m", "outlet_incision_m",
+        # And settles the edited basins' lakes on the first climate, where
+        # it cuts their outlets again.
+        "first_climate",
         "coastal_deposit_m", "coastal_deposit_kind", "barrier_density", "spit_density",
         "reef_kind", "reef_density", "cay_density",
         "snowmelt_fraction", "snowpack_mm", "snowpack_initial_mm", "snow_accumulation_mm_yr",

@@ -38,6 +38,36 @@ FJORD_SILL_SHARE = 0.35
 FJORD_SILL_MIN_M = 30.0
 
 
+#: Alpine ice grows on ground above this height whose warmest season, in the
+#: cold phase, stays below ALPINE_WARMEST_C.
+ALPINE_FLOOR_M = 1200.0
+ALPINE_WARMEST_C = 7.0
+#: An ice sheet starts poleward of this latitude where the cold phase's mean
+#: temperature is below SHEET_SEED_C.
+SHEET_LATITUDE_DEG = 48.0
+SHEET_SEED_C = -7.0
+#: Ground the ice covered: its flow is traced and it wears the ground by it.
+ICE_COVER_INTENSITY = 0.05
+
+
+def ice_could_stand(grid, cfg, elevation, land, temp_annual, temp_warmest) -> np.ndarray:
+    """Where the ice age's glaciers could start on ``elevation`` under these
+    temperatures: alpine ice, or an ice sheet's seed (:meth:`Glaciation._extent`).
+    A mountain glacier's seed is higher and colder than alpine ice."""
+    land = np.asarray(land, dtype=bool)
+    if (not bool(getattr(cfg, "glaciation_enabled", True))
+            or float(getattr(cfg, "glacial_history_strength", 1.0)) <= 0.0):
+        return np.zeros(land.shape, dtype=bool)
+    strength = float(np.clip(cfg.glacial_history_strength, 0.0, 2.0))
+    cooling = float(cfg.glacial_max_cooling_c) * strength
+    polar_gain = 0.70 + 0.30 * np.abs(np.sin(grid.lat2d))
+    alpine = ((np.asarray(elevation) > ALPINE_FLOOR_M)
+              & (np.asarray(temp_warmest) - cooling < ALPINE_WARMEST_C))
+    sheet = ((np.abs(grid.lat2d_deg) >= SHEET_LATITUDE_DEG)
+             & (np.asarray(temp_annual) - cooling * polar_gain < SHEET_SEED_C))
+    return land & (alpine | sheet)
+
+
 _DY = np.array([-1, -1, 0, 1, 1, 1, 0, -1])
 _DX = np.array([0, 1, 1, 1, 0, -1, -1, -1])
 
@@ -95,13 +125,13 @@ class Glaciation:
 
         polar_gain = 0.70 + 0.30 * np.abs(np.sin(g.lat2d))
         cold_phase_temp = temp - cooling * polar_gain
-        high_latitude = np.abs(g.lat2d_deg) >= 48.0
+        high_latitude = np.abs(g.lat2d_deg) >= SHEET_LATITUDE_DEG
         mountain_seed = (
             L & (self.original_elevation > 1550.0)
             & (warmest - cooling < 4.0)
         )
         sheet_seed = L & high_latitude & (
-            (present_ice > 0.16) | (cold_phase_temp < -7.0)
+            (present_ice > 0.16) | (cold_phase_temp < SHEET_SEED_C)
         )
         seeds = sheet_seed | mountain_seed
         distance = jump_flood_distance(g, seeds)[0]
@@ -113,8 +143,8 @@ class Glaciation:
         sheet = expansion * thermal_permission * (0.45 + 0.55 * accumulation_supply)
 
         alpine = (
-            smoothstep(1200.0, 4300.0, self.original_elevation)
-            * smoothstep(7.0, -5.0, warmest - cooling)
+            smoothstep(ALPINE_FLOOR_M, 4300.0, self.original_elevation)
+            * smoothstep(ALPINE_WARMEST_C, -5.0, warmest - cooling)
             * (0.40 + 0.60 * accumulation_supply)
         )
         intensity = np.clip(np.maximum(sheet, alpine), 0.0, 1.0)
@@ -169,7 +199,7 @@ class Glaciation:
 
         equivalents = flux.reshape(h, w) / np.maximum(g.cell_area_km2, 1.0)
         logged = np.log1p(np.maximum(equivalents, 0.0))
-        covered = self.intensity > 0.05
+        covered = self.intensity > ICE_COVER_INTENSITY
         scale = float(np.percentile(logged[covered], 97.0)) if covered.any() else 1.0
         self.ice_flux = np.where(
             covered, np.clip(logged / max(scale, 1e-6), 0.0, 1.0), 0.0)

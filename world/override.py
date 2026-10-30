@@ -1696,9 +1696,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     coupling_change = terrain_change(grid, climate_ground, elev, land, cfg.lapse_rate_c_per_km)
     recalculate_climate = not np.array_equal(climate_ground, elev)
     climate_ground = None
+    first_climate = None
     if recalculate_climate:
         step("climate: reconciling winds and rainfall with the finished terrain",
              phase="climate_final")
+        # The first outlet pass settled its lakes on this climate, which the
+        # world does not keep: what that pass read of it is kept beside the
+        # final one, so a local rebuild cuts the edited basins' outlets on
+        # it again (world/local_rebuild.py).
+        from .local_rebuild import first_climate as keep_first_climate
+        first_climate = keep_first_climate(clim)
         # The first solve's air is where the second starts: the terrain moved
         # by tens of metres, so each season settles again in a few cycles
         # instead of filling a dry sky from nothing.
@@ -1774,6 +1781,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         hyd.line_valley_cut_m = line_valley_cut
     if erosion_before is not None:
         hyd.erosion_before_m = erosion_before
+    if first_climate is not None:
+        hyd.first_climate = first_climate
     hyd.terrain_repair_model_version = DRAINAGE_REPAIR_VERSION
     hyd.terrain_repair_delta_m = repair_delta
     hyd.terrain_repair_before_m = repair_before

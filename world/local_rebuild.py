@@ -13,13 +13,15 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    outside the footprint it is the saved ground to the byte. A river line the
    edit adds cuts its valley there. The drainage repair then runs again on
    the edited ground, and the lakes whose water or spill path the edited
-   ground reaches cut their outlets again, as a full rebuild cuts them
-   (world/basin_outlets.py, :func:`reopened_outlets`); every other outlet
-   stands as it was cut. The deltas whose rivers run through the edited
-   basins are built again, and new ones at the mouths in them, as a full
-   rebuild builds them (world/delta_building.py, :func:`build_again`); every
-   other delta stands as it was built. The valleys and estuaries the sea drowned within
-   reach of the edited ground are drowned again on it, as a full rebuild
+   ground reaches cut their outlets again, as a full rebuild cuts them, the
+   first pass on the climate a full rebuild's first pass read
+   (world/basin_outlets.py, :func:`reopened_outlets`, :func:`first_climate`);
+   every other outlet stands as it was cut. The deltas whose rivers run
+   through the edited basins are built again, and new ones at the mouths in
+   them, as a full rebuild builds them (world/delta_building.py,
+   :func:`build_again`); every other delta stands as it was built. The
+   valleys and estuaries the sea drowned within reach of the edited ground
+   are drowned again on it, as a full rebuild
    drowns them (world/coastal_forms.py, :func:`drown_again`); every other
    stands as the sea left it.
 2. **Climate.** A window around the climate's footprint is solved again with
@@ -87,6 +89,54 @@ def saved_ground(ctx: SimpleNamespace, stored: Mapping[str, Any]) -> SimpleNames
     # again with the saved river lines (:func:`wear`).
     terrain.stored_overrides = stored
     return terrain
+
+
+#: What lakes settled on a climate read of it, by season and for the year
+#: (world/hydrology.py, world/lake_forcing.py, world/soil_water.py).
+FIRST_CLIMATE_SEASON = ("precip_mm", "temperature", "wind_u", "wind_v")
+FIRST_CLIMATE_YEAR = ("precip_annual", "temp_annual")
+
+
+def first_climate(clim) -> Dict[str, Any]:
+    """What the first outlet pass of a full rebuild read of its first climate.
+
+    A full rebuild settles the lakes of its first outlet pass on the climate
+    solved before the ground was finished, then solves the climate again on
+    the finished ground (world/override.py); the world keeps the second. What
+    that pass read of the first is kept beside it at the archive's precision
+    (``Hydrology.first_climate``), so a local rebuild settles the edited
+    basins' lakes on the climate a full rebuild cut their outlets on
+    (:func:`on_first_climate`). On the final climate, some hundreds of
+    millimetres of rain apart, a lake whose outlet the full rebuild cut could
+    stay closed and keep its rim.
+    """
+    year = {name: np.asarray(getattr(clim, name), dtype=np.float32)
+            for name in FIRST_CLIMATE_YEAR if getattr(clim, name, None) is not None}
+    year["seasons"] = {name: {key: np.asarray(season[key], dtype=np.float32)
+                              for key in FIRST_CLIMATE_SEASON if key in season}
+                       for name, season in (getattr(clim, "seasons", None) or {}).items()}
+    return year
+
+
+def on_first_climate(clim, first: Optional[Mapping[str, Any]]):
+    """``clim`` with what ``first`` kept of the first climate
+    (:func:`first_climate`), or ``clim`` itself when the world kept none
+    (its climate was not solved again on the finished ground)."""
+    if not first:
+        return clim
+    out = copy.copy(clim)
+    for name in FIRST_CLIMATE_YEAR:
+        if name in first:
+            setattr(out, name, np.asarray(first[name], dtype=np.float64))
+    out.seasons = {}
+    for name, season in (getattr(clim, "seasons", None) or {}).items():
+        # A season read back from the saved ground refuses to be walked
+        # (world/stage_checkpoint._PartMapping); its copy keeps what it kept.
+        season = copy.copy(season)
+        for key, value in first["seasons"].get(name, {}).items():
+            season[key] = np.asarray(value, dtype=np.float64)
+        out.seasons[name] = season
+    return out
 
 
 def held_ground(world_dir: str, published: Mapping[str, Any],
@@ -668,10 +718,12 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     held, within, edited_lakes = incised, None, None
     outlets_record = None
     if changed.any():
-        # The first pass, on the first climate a full rebuild has: here, the
-        # saved one, read on the land the repair read.
+        # The first pass, on the first climate a full rebuild has
+        # (:func:`first_climate`), read on the land the repair read.
+        first_clim = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
+
         def settle_first(ground):
-            return hydrology(ground, read_land, saved.clim, []).settle_lakes()
+            return hydrology(ground, read_land, first_clim, []).settle_lakes()
 
         # A channel the sea drowned after it was cut stands as the sea left it.
         drowned_cut = incised & (fan_held | still_formed | deposited)
@@ -891,6 +943,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             if values is not None and np.asarray(values)[dried].any():
                 values = np.asarray(values)
                 setattr(hyd, name, np.where(dried, 0, values).astype(values.dtype))
+    if getattr(hyd_saved, "first_climate", None) is not None:
+        # The climate the next local rebuild's first outlet pass settles on.
+        hyd.first_climate = hyd_saved.first_climate
     if record_wear is not None:
         # The ground the next local rebuild wears its edit from.
         hyd.erosion_before_m = (unworn + delta).astype(np.float32)
