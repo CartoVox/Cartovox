@@ -287,6 +287,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # region, once built (world/region_worlds.py).
     from .region_worlds import library_summary
     entry["region_world"] = library_summary(world_id, world_dir, manifest)
+    # What its continent and region maps take on disk, and the world with
+    # them; None for a world with neither (world/storage.py).
+    from .storage import map_disk_use
+    entry["map_disk"] = map_disk_use(world_dir)
     return entry
 
 

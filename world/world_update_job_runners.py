@@ -607,6 +607,21 @@ def run_version_update(handle: JobHandle, spec: VersionUpdateSpec) -> None:
                 phases=(stats.get("build_timings") or {}).get("phases"))
         except Exception:
             pass
+        # A region world stays one: its region is built again on the updated
+        # world. A region that cannot be built now is built when it opens.
+        from .region_worlds import rebuild_home
+        try:
+            rebuilt = rebuild_home(
+                world_dir, log=handle.log,
+                progress=lambda fraction, label: handle.progress(0.95 + 0.045 * fraction, label))
+        except Exception as exc:  # noqa: BLE001 - the world itself is updated
+            rebuilt = None
+            handle.log(f"[region] the region map could not be rebuilt ({exc}); "
+                       "it is built again when the world opens")
+        if rebuilt:
+            record["region"] = rebuilt
+            update.write_record(world_dir, record)
+            rebuild_index()
         handle.complete(f"Updated to {running} in {seconds:.0f}s",
                         outputs={"version_update": record},
                         eta=None, clear_atlas_phase=False)

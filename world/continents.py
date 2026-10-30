@@ -750,6 +750,27 @@ def status_of(stored: Optional[Mapping[str, Any]], analysis) -> str:
     return str(stored["status"])
 
 
+def missing_files(world_dir: str, number: int, stored: Mapping[str, Any]) -> int:
+    """How many of the archives a generated continent's record lists are not
+    on disk: its tiles' ground, water and surface, and its reach graph."""
+    from .continent_generation import reaches_path, tile_path, water_path
+    from .continent_surface import surface_path
+    missing = 0
+    for level in stored.get("generated_levels") or ():
+        for tile in (stored.get("levels") or {}).get(level, {}).get("tiles") or []:
+            tile_id = str(tile.get("id"))
+            paths = [tile_path(world_dir, number, tile_id, level) if tile.get("digest") else None,
+                     water_path(world_dir, number, tile_id, level)
+                     if tile.get("water_digest") else None,
+                     surface_path(world_dir, number, tile_id, level)
+                     if tile.get("surface_digest") else None]
+            missing += sum(1 for path in paths if path and not os.path.isfile(path))
+        if ((stored.get("generation") or {}).get("reaches") or {}).get("digest") and not os.path.isfile(
+                reaches_path(world_dir, number, level)):
+            missing += 1
+    return missing
+
+
 def _find(analysis, number: int):
     for continent in analysis["continents"]:
         if continent["number"] == int(number):
@@ -769,6 +790,10 @@ def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
     if status != "not_generated":
         # Generated work is never written over here: generation updates it
         # (world/continent_generation.py), and Delete moves it to the Trash.
+        if status == "generated" and missing_files(world_dir, number, stored):
+            # Some of its tiles were removed (the cache limit, a cleanup):
+            # Generate builds those again and keeps the rest.
+            status = "partial"
         return {**stored, "status": status}
     record = build_record(world_dir, analysis, continent)
     if stored != record:

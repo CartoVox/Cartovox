@@ -242,6 +242,8 @@
     // A region world's own region: { worldId, region, level, name }.
     let homeRegion = null;
     let homeChip = null;
+    // Region worlds whose region is being built again as they open.
+    const rebuilding = new Set();
     // Export › Large map… (large-map-export.js), made when first asked for.
     let exporter = null;
     // Sculpting on the continent (continent-sculpt.js), made with the stage.
@@ -1655,6 +1657,7 @@
        region; any other world drops the last one's. */
     async function openHome(world) {
       const record = world?.region_world;
+      if (record?.region && record.status === 'rebuild_needed') return rebuildHome(world);
       if (!record?.built || !record.region) {
         homeRegion = null;
         if (homeChip) homeChip.hidden = true;
@@ -1663,6 +1666,44 @@
       homeRegion = { worldId: world.id, region: record.region, level: record.level, name: world.name };
       if (open) close();
       return openRegion(record.region, record.level, { home: true });
+    }
+
+    /* A region world whose region is not on disk as the world now is (a
+       backup brought in, an update, a restored revision, the cache limit):
+       its region is built again from its saved extent, the finished tiles
+       kept, followed in the build dock, and the world opens on it. Asked once
+       per opening, so a build that fails leaves the planet showing. */
+    async function rebuildHome(world) {
+      const record = world.region_world;
+      homeRegion = null;
+      if (homeChip) homeChip.hidden = true;
+      if (rebuilding.has(world.id)) return false;
+      rebuilding.add(world.id);
+      const title = t('Rebuilding the region map of {name}', { name: world.name || t('this world') });
+      const { ok, body } = await getJson(
+        `/api/worlds/${encodeURIComponent(world.id)}/region-maps/${encodeURIComponent(record.region)}/generate`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ level: record.level }) }).catch(() => ({ ok: false, body: {} }));
+      const reopen = async () => {
+        if (appState().activeWorldId !== world.id) { rebuilding.delete(world.id); return false; }
+        await bridge().reloadWorld?.(world.id);
+        const now = appState().activeWorldData;
+        rebuilding.delete(world.id);
+        return now?.id === world.id && now.region_world?.built ? openHome(now) : false;
+      };
+      if (!ok) {
+        rebuilding.delete(world.id);
+        bridge().notify?.('failed', t('The region map could not be rebuilt'),
+          body.error || t('The region map could not start.'), t('Open the world again to try once more.'));
+        return false;
+      }
+      if (body.status === 'ready') return reopen();
+      bridge().notify?.('loading', title, t('Its region is built again from the world as it is now; follow it in the build dock.'));
+      const ended = () => { rebuilding.delete(world.id); };
+      bridge().pollGenerationLogs?.(world.id, {
+        kind: 'region_map', onComplete: () => { reopen(); }, onFailure: ended, onCancel: ended,
+      });
+      return false;
     }
 
     function init() {

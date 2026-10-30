@@ -622,24 +622,75 @@ def record_choice(world_dir: str, rid: str, lat: float, lon: float,
 def library_summary(world_id: str, world_dir: str,
                     manifest: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     """What the Library card says of a region world: its size and, once the
-    region is built, its picture. ``None`` for a world that is not one."""
+    region is built, its picture. ``None`` for a world that is not one.
+
+    ``status`` is ``ready``, ``rebuild_needed`` (its region was chosen but
+    its tiles or peoples are missing or were built from the world as it was
+    before: a backup brought in, an update, a restored revision, the cache
+    limit) or ``choosing`` (no region yet). Opening a world whose region
+    needs building builds it again (web/continent-maps.js ``openHome``)."""
     record = (manifest or {}).get(MANIFEST_KEY)
     if not isinstance(record, Mapping) or not isinstance(record.get("size"), Mapping):
         return None
     out = {"size": size_label(record["size"]), "level": record.get("level"),
-           "region": record.get("region"), "built": False}
+           "region": record.get("region"), "built": False, "status": "choosing"}
     rid, level = record.get("region"), record.get("level")
     if rid and level in rm.DETAIL_LEVELS:
-        from .manifest import read_json
-        from .region_generation import build_path
-        try:
-            built = read_json(build_path(world_dir, str(rid), str(level)), None)
-        except (KeyError, rm.RegionError):
-            built = None
-        if isinstance(built, Mapping) and built.get("status") == "generated":
+        out["status"] = home_state(world_dir, str(rid), str(level))
+        if out["status"] == "ready":
             out["built"] = True
             out["picture"] = f"/api/worlds/{world_id}/region-world/picture"
     return out
+
+
+def home_state(world_dir: str, rid: str, level: str) -> str:
+    """``ready`` when the region's level is built from the world as it is,
+    with every tile on disk and its peoples settled on them; else
+    ``rebuild_needed``. Reads the build record, not the plan: cheap enough
+    for every Library card."""
+    from . import region_peoples as rp
+    from .manifest import read_json
+    from .region_generation import build_path, missing_files, record_current
+    try:
+        built = read_json(build_path(world_dir, rid, level), None)
+        if (not isinstance(built, Mapping) or built.get("status") != "generated"
+                or not record_current(world_dir, built) or missing_files(world_dir, built)
+                or rp.status(world_dir, rid, level) != "fresh"):
+            return "rebuild_needed"
+    except (KeyError, rm.RegionError):
+        return "rebuild_needed"
+    return "ready"
+
+
+def rebuild_home(world_dir: str, *, log=None, progress=None, stop=None) -> Optional[Dict[str, Any]]:
+    """Build a region world's region again on the world as it is now (after
+    Update to this version): framed again from its saved extent, its tiles
+    built (those still matching kept) and its peoples settled. Every edit of
+    the world reaches it through the world, which the rebuild replayed;
+    region maps keep no edits of their own. ``None`` for a world that is
+    not a region world; otherwise what was done, or why not (a level that
+    no longer fits this machine is left for the author to build)."""
+    from . import region_generation as rg
+    from . import region_peoples as rp
+    from .manifest import load_manifest
+    log = log or (lambda _line: None)
+    progress = progress or (lambda _fraction, _label: None)
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if not isinstance(record, Mapping) or not record.get("region"):
+        return None
+    rid, level = str(record["region"]), str(record.get("level") or "standard")
+    spec = rm.read_spec(world_dir, rid)
+    made = rm.create_region(world_dir, spec["extent"], spec.get("name"))
+    estimate = made["levels"][level]["estimate"]
+    if not estimate["fits"]:
+        log(f"[region] {rid} at {level} no longer fits this machine; build it from the World map")
+        return {"region": rid, "level": level, "status": "refused"}
+    built = rg.generate(world_dir, rid, level, log=log, stop=stop,
+                        progress=lambda f, label: progress(f * rg.TILES_SHARE, label))
+    rp.build(world_dir, rid, level, log=log, progress=lambda f, label:
+             progress(rg.TILES_SHARE + (1.0 - rg.TILES_SHARE) * f, label))
+    return {"region": rid, "level": level, "status": built["status"],
+            "measured": built.get("measured")}
 
 
 def home(world_dir: str) -> Dict[str, Any]:

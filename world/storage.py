@@ -226,6 +226,26 @@ def _directory_size(path: str) -> tuple[int, int]:
     return total, count
 
 
+#: The folders a world's continent and region maps keep their tiles in.
+MAP_DIRS = {"continents": "continents", "regions": REGIONS_DIR}
+
+
+def map_disk_use(world_dir: str) -> dict[str, int] | None:
+    """What a world's continent and region maps take on disk, and the whole
+    world with them (the Library card says both). None for a world with
+    neither, without walking the rest of it."""
+    present = {key: os.path.join(world_dir, name) for key, name in MAP_DIRS.items()
+               if os.path.isdir(os.path.join(world_dir, name))}
+    if not present:
+        return None
+    out = {key: (_directory_size(present[key])[0] if key in present else 0)
+           for key in MAP_DIRS}
+    if not any(out.values()):
+        return None
+    out["world"] = _directory_size(world_dir)[0]
+    return out
+
+
 def world_breakdown(world_dir: str, world_id: str | None = None,
                     *, entries: Iterable[StorageEntry] | None = None) -> dict[str, Any]:
     """Category totals for one world without listing its content."""

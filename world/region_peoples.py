@@ -1544,6 +1544,13 @@ def _inputs(world_dir: str, rid: str, level: str) -> Tuple[str, Dict[str, Any]]:
     # as they were.
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     files["world_summary.json"] = {name: summary.get(name) for name in SUMMARY_READ}
+    # The config names the world's own folder (out_dir, an imported map's
+    # path), which a kept previous version or a moved world rewrites; the
+    # peoples read none of it, so its paths are left out of the key.
+    config = read_json(os.path.join(world_dir, "world_config.json"), None)
+    if isinstance(config, Mapping):
+        files["world_config.json"] = _key({key: value for key, value in config.items()
+                                           if not (isinstance(value, str) and os.path.isabs(value))})
     key = _key(PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX,
                (built.get("world") or {}).get("generation_digest"), tiles, files)
     return key, built

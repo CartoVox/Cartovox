@@ -329,6 +329,18 @@
       resolution_upgrade: 'Upgraded in {time}',
     });
 
+    /* What a world's region and continent maps take on disk, each said when
+       it has any, with the whole world's size (those maps included). */
+    function mapDisk(world) {
+      const disk = world.map_disk;
+      if (!disk) return [];
+      const tip = escapeHtml(t('{size} on disk in all, these maps included', { size: formatBytes(disk.world) }));
+      return [
+        disk.regions > 0 ? `<span data-tip="${tip}">${escapeHtml(t('Region maps {size}', { size: formatBytes(disk.regions) }))}</span>` : '',
+        disk.continents > 0 ? `<span data-tip="${tip}">${escapeHtml(t('Continent maps {size}', { size: formatBytes(disk.continents) }))}</span>` : '',
+      ];
+    }
+
     /* The card's line for its newest build: how long, and at which tier. */
     function cardBuild(world) {
       const last = recordedBuilds(world)[0];
@@ -566,6 +578,10 @@
         // comes first, then when it was last touched, then these.
         const details = [
           w.region_world ? `<span class="card-region">${escapeHtml(t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
+          // Its region is built again as it opens (continent-maps.js openHome).
+          w.region_world?.status === 'rebuild_needed' && !pending
+            ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',
+          ...mapDisk(w),
           w.seed === null || w.seed === undefined ? ''
             : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
           stats.continent_count != null && Number.isFinite(continents)

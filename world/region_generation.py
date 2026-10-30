@@ -203,7 +203,6 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
                  plan: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """not_generated, partial, generated or out_of_date, and what the build
     measured."""
-    from .continents import generation_digest
     from .manifest import read_json
     stored = read_json(build_path(world_dir, spec["id"], level), None)
     if not isinstance(stored, Mapping) or stored.get("status") not in ("generated", "partial"):
@@ -213,20 +212,54 @@ def level_status(world_dir: str, spec: Mapping[str, Any], level: str,
     built = [_frame_part(s) for s in stored.get("steps") or []]
     # A stopped build holds the steps it reached; a finished one all of them.
     expected = described if stored.get("status") == "generated" else described[:len(built)]
+    if not record_current(world_dir, stored) or built != expected:
+        return {"status": "out_of_date", "measured": stored.get("measured")}
+    status = str(stored["status"])
+    if status == "generated" and missing_files(world_dir, stored):
+        # Some of its tiles were removed (the cache limit, a cleanup):
+        # Generate builds those again and keeps the rest.
+        status = "partial"
+    return {"status": status, "measured": stored.get("measured"),
+            "disk_bytes": _disk_bytes(stored.get("steps") or [])}
+
+
+def record_current(world_dir: str, stored: Mapping[str, Any]) -> bool:
+    """Whether a build record was made from the world as it is now, by the
+    rules this build runs (the frame aside, which only a new world grid
+    changes, and that changes the world's arrays too)."""
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
+    from .continents import generation_digest
     from .region_surface import ALGORITHM as SURFACE_ALGORITHM
-    if ((stored.get("world") or {}).get("generation_digest") != generation_digest(world_dir)
-            or (stored.get("status") == "generated"
-                and stored.get("edits") != edits_digest(fold_records(world_dir)))
-            or stored.get("algorithm") != TILE_ALGORITHM
-            or (stored.get("status") == "generated"
-                and stored.get("surface") != SURFACE_ALGORITHM)
-            or stored.get("framing") != rm.ALGORITHM
-            or built != expected):
-        return {"status": "out_of_date", "measured": stored.get("measured")}
-    return {"status": str(stored["status"]), "measured": stored.get("measured"),
-            "disk_bytes": _disk_bytes(stored.get("steps") or [])}
+    return ((stored.get("world") or {}).get("generation_digest") == generation_digest(world_dir)
+            and (stored.get("status") != "generated"
+                 or stored.get("edits") == edits_digest(fold_records(world_dir)))
+            and stored.get("algorithm") == TILE_ALGORITHM
+            and (stored.get("status") != "generated"
+                 or stored.get("surface") == SURFACE_ALGORITHM)
+            and stored.get("framing") == rm.ALGORITHM)
+
+
+def missing_files(world_dir: str, stored: Mapping[str, Any]) -> int:
+    """How many of the archives a build record lists are not on disk: its
+    tiles' ground, water and surface, and the finest step's reach graph."""
+    from .region_surface import surface_path
+    rid, level = str(stored.get("region") or ""), str(stored.get("level") or "")
+    missing = 0
+    for step in stored.get("steps") or []:
+        k = int(step.get("step") or 0)
+        for tile in step.get("tiles") or []:
+            tile_id = str(tile.get("id"))
+            paths = [tile_path(world_dir, rid, level, k, tile_id) if tile.get("digest") else None,
+                     water_path(world_dir, rid, level, k, tile_id)
+                     if tile.get("water_digest") else None,
+                     surface_path(world_dir, rid, level, k, tile_id)
+                     if tile.get("surface_digest") else None]
+            missing += sum(1 for path in paths if path and not os.path.isfile(path))
+        if (step.get("reaches") or {}).get("digest") and not os.path.isfile(
+                reaches_path(world_dir, rid, level, k)):
+            missing += 1
+    return missing
 
 
 def _disk_bytes(steps: Iterable[Mapping[str, Any]]) -> int:
