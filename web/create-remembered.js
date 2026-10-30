@@ -98,7 +98,7 @@
     function kindLabel(kind) {
       if (kind === 'nations') return t('Nation');
       if (kind === 'tongues') return t('Tongue');
-      if (kind === 'areas') return t('Area');
+      if (kind === 'areas') return t('Drawn area');
       return t('Tectonic plan');
     }
 

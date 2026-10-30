@@ -703,7 +703,7 @@
               ? t('Click the map to move the selected area, or type it under Exact position.')
               : t('Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'))}</p>` : ''}
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
-            <strong>${index + 1}. ${escapeHtml(region.name || region.text || t('Area'))}</strong>
+            <strong>${index + 1}. ${escapeHtml(region.name || region.text || t('Drawn area'))}</strong>
             <p class="side-note">${escapeHtml(applied ? t('Applied to generation. You can edit or remove this area.')
               : `${t('From “{evidence}”.', { evidence })} ${reading || ''}`.trim())}</p>
             ${placeFields(region, applied, { tuning: tuningOpen.has(region.id), effects: effectsOpen.has(region.id),
@@ -715,7 +715,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-place-later="${escapeHtml(region.id)}" ${index===(state.activeBrief?.region_briefs || []).length-1?'disabled':''} data-i18n="Move area later">Move area later</button>
               <button type="button" class="btn btn-ghost btn-sm" data-place-duplicate="${escapeHtml(region.id)}" ${rows.filter(row=>row.applied).length>=MAX_PLACES?'disabled':''} data-i18n="Duplicate area">Duplicate area</button>
               <button type="button" class="btn btn-ghost btn-sm" data-place-remove="${escapeHtml(region.id)}"
-                aria-label="${escapeHtml(t('Remove {name}', { name: region.name || region.text || t('Area') }))}" data-i18n="Remove">Remove</button>`
+                aria-label="${escapeHtml(t('Remove {name}', { name: region.name || region.text || t('Drawn area') }))}" data-i18n="Remove">Remove</button>`
               : `<button type="button" class="btn btn-sm" data-place-apply="${escapeHtml(region.id)}" ${(state.activeBrief?.region_briefs || []).length >= MAX_PLACES ? 'disabled' : ''} data-i18n="Apply area">Apply area</button>`}</div></div>`).join('')}
           ${leftovers.length ? `<details><summary data-i18n="Details left for you to place">Details left for you to place</summary><ul>${leftovers.map(row => `<li>${escapeHtml(row.text)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : ''}
           <p class="side-note" data-i18n="Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.">Ground changes run in area order. Later areas take priority where woodland or wetland requests overlap. Kept ground protects terrain from later changes.</p>
