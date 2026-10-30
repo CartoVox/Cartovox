@@ -1,7 +1,8 @@
 """A continent map's names, cards, Find and Focus (docs/continent-maps.md,
 C6 in the C10 viewer).
 
-On a Sketch world whose smallest continent is generated, the continent is
+On a Sketch world whose smallest continent with a road between two of its
+towns is generated, the continent is
 opened from World › Tools › Continents. Its names come in tile by tile and
 never touch at two zooms, and the names shown at the first zoom are still
 shown at the second. A click on a peak opens its card with its measured
@@ -22,8 +23,9 @@ LEAVING = {"continent", "realm", "sea"}
 
 
 def _build_world():
-    """A Sketch world with its smallest continent generated; the
-    generation job itself is test_continent_map_flow.py's."""
+    """A Sketch world with its smallest continent that holds a road between
+    two of its own towns generated; the generation job itself is
+    test_continent_map_flow.py's."""
     import dataclasses
     from generate import build_world
     from world.continent_generation import generate
@@ -44,11 +46,30 @@ def _build_world():
         record_revision(str(world_dir), kind="generate", label="Sketch",
                         resolved_config=read_json(str(world_dir / "world_config.json"), {}))
     rows = list_continents(str(world_dir))["continents"]
-    smallest = min(rows, key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    smallest = min((row for row in rows if _roads_on(world_dir, row["bounds"]["label"])),
+                   key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
     if smallest["status"] != "generated":
         generate(str(world_dir), smallest["number"])
     rebuild_index()
     return world_dir, smallest["number"]
+
+
+def _roads_on(world_dir, label):
+    """How many of the world's roads join two towns on landmass ``label``.
+    A Sketch world's smallest continent can hold a single town, with no
+    road and no town card worth reading (seed 11 since generator epoch 99)."""
+    import json
+    import numpy as np
+    with np.load(world_dir / "world_data.npz") as data:
+        landmass = data["landmass_id"]
+    network = json.loads((world_dir / "transport_source.json").read_text())["settlement"]
+    places = network["route_places"]
+
+    def on(place):
+        row, col = places.get(place) or (-1, -1)
+        return row >= 0 and int(landmass[row, col]) == label
+
+    return sum(1 for ends in network["road_ends"] if all(on(end) for end in ends))
 
 
 def _names_settled(page):
