@@ -229,6 +229,10 @@
     const stage = () => el('map-container');
     const image = () => el('active-map-img');
     const worldId = () => appState().activeWorldId || null;
+    // The cards' words in the interface language (web/interface-language.js);
+    // their tips are said when they show (ui-hints.js).
+    const t = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function make(tag, className, attrs = {}) {
       const node = doc.createElement(tag);
@@ -886,10 +890,7 @@
        with temperature, rainfall and drainage solved on the finer ground.
        The plate is laid over the map exactly where it belongs, so it pans
        and zooms with the world, and leaves without a trace. */
-    const HD_STYLES = [
-      ['relief', 'Relief'], ['temperature', 'Temperature'],
-      ['rainfall', 'Rainfall'], ['drainage', 'Drainage'],
-    ];
+    const HD_STYLES = ['relief', 'temperature', 'rainfall', 'drainage'];
     const HD_SCALES = [2, 4, 8];
     // world/downscale.py MAX_FINE_CELLS and MARGIN_CELLS: the fine cells one
     // window may hold. A window past it was served coarser, so choosing 8x
@@ -942,7 +943,7 @@
       const host = viewport();
       const st = stage();
       if (!host || !st) return null;
-      hd.img = make('img', 'map-hd-img', { alt: 'Re-simulated high-detail region', hidden: '' });
+      hd.img = make('img', 'map-hd-img', { alt: t('Re-simulated high-detail region'), hidden: '' });
       st.appendChild(hd.img);
       // The region's coast and rivers, as lines over its picture.
       hd.ink = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -961,28 +962,31 @@
       hd.select = make('div', 'map-hd-select', { hidden: '' });
       hd.box = make('div', 'map-hd-box', { hidden: '' });
       hd.select.append(hd.box, make('span', 'map-hd-prompt', {
-        text: 'Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels' }));
+        text: t('Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels') }));
       host.appendChild(hd.select);
 
-      hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': 'HD region' });
+      hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': t('HD region') });
       const head = make('div', 'map-hd-head');
-      hd.nodes.title = make('strong', null, { text: 'HD region' });
+      hd.nodes.title = make('strong', null, { text: t('HD region') });
       hd.nodes.caption = make('span', 'map-hd-caption', { text: '' });
       head.append(hd.nodes.title, hd.nodes.caption);
       const controls = make('div', 'map-hd-controls');
-      hd.nodes.style = make('select', 'map-hd-pick', { 'aria-label': 'What the HD region shows',
+      hd.nodes.style = make('select', 'map-hd-pick', { 'aria-label': t('What the HD region shows'),
         'data-tip': 'Relief is the re-simulated ground; the others are the temperature, rainfall and drainage solved on it.' });
-      HD_STYLES.forEach(([id, label]) => hd.nodes.style.appendChild(make('option', null, { value: id, text: label })));
-      hd.nodes.scale = make('select', 'map-hd-pick', { 'aria-label': 'HD region refinement',
+      const styleWords = {
+        relief: t('Relief'), temperature: t('Temperature'), rainfall: t('Rainfall'), drainage: t('Drainage'),
+      };
+      HD_STYLES.forEach(id => hd.nodes.style.appendChild(make('option', null, { value: id, text: styleWords[id] })));
+      hd.nodes.scale = make('select', 'map-hd-pick', { 'aria-label': t('HD region refinement'),
         'data-tip': 'How many times finer than the saved grid. Larger windows are served coarser to stay quick.' });
       HD_SCALES.forEach(s => hd.nodes.scale.appendChild(make('option', null, { value: String(s), text: `${s}×` })));
       hd.nodes.scale.value = String(hd.scale);
-      hd.nodes.save = make('a', 'map-hd-link', { text: 'Save PNG', download: 'hd-region.png', href: '#',
+      hd.nodes.save = make('a', 'map-hd-link', { text: t('Save PNG'), download: 'hd-region.png', href: '#',
         'data-tip': 'Download the HD plate at its full drawn size.' });
-      hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: 'New rectangle',
+      hd.nodes.redo = make('button', 'map-hd-again', { type: 'button', text: t('New rectangle'),
         'data-tip': 'Choose another rectangle.' });
-      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: 'Leave HD region' });
-      hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: 'Use Stretched & draw', hidden: '' });
+      hd.nodes.leave = make('button', 'map-hd-leave', { type: 'button', text: t('Leave HD region') });
+      hd.nodes.prepare = make('button', 'map-hd-again map-hd-prepare', { type: 'button', text: t('Use Stretched & draw'), hidden: '' });
       controls.append(hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo, hd.nodes.prepare, hd.nodes.leave);
       hd.nodes.note = make('p', 'map-hd-note', { text: '' });
       hd.card.append(head, controls, hd.nodes.note);
@@ -1048,7 +1052,7 @@
           const window_ = visibleBounds();
           if (window_) { buildHd(window_); return; }
           hd.select.querySelector('.map-hd-prompt').textContent =
-            'Drag a rectangle over the map, or zoom into a region first and click';
+            t('Drag a rectangle over the map, or zoom into a region first and click');
           hd.select.classList.add('is-nudged');
           return;
         }
@@ -1090,8 +1094,8 @@
       if (hd.edge) hd.edge.hidden = true;
       hd.card.hidden = false;
       viewport()?.classList.remove('has-hd');
-      hd.nodes.title.textContent = 'Draw an HD region on a flat map';
-      hd.nodes.caption.textContent = 'Use Stretched at the original meridian to keep the refined terrain aligned.';
+      hd.nodes.title.textContent = t('Draw an HD region on a flat map');
+      hd.nodes.caption.textContent = t('Use Stretched at the original meridian to keep the refined terrain aligned.');
       hd.nodes.note.textContent = '';
       [hd.nodes.style, hd.nodes.scale, hd.nodes.save, hd.nodes.redo].forEach(node => { node.hidden = true; });
       hd.nodes.prepare.hidden = false;
@@ -1110,7 +1114,7 @@
       hd.select.hidden = false;
       hd.select.classList.remove('is-nudged');
       hd.select.querySelector('.map-hd-prompt').textContent =
-        'Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels';
+        t('Drag a rectangle over the map to rebuild it in high detail · click uses the view you are zoomed into · Esc cancels');
       hdButton()?.setAttribute('aria-pressed', 'true');
       viewport()?.classList.add('is-hd-arming');
     }
@@ -1385,8 +1389,8 @@
       }
       hdButton()?.setAttribute('aria-pressed', 'true');
       viewport()?.classList.add('has-hd');
-      hd.nodes.title.textContent = `Re-simulating at ${hd.scale}×…`;
-      hd.nodes.caption.textContent = 'generated relief, solved climate and drainage';
+      hd.nodes.title.textContent = t('Re-simulating at {scale}×…', { scale: hd.scale });
+      hd.nodes.caption.textContent = t('generated relief, solved climate and drainage');
       hd.nodes.note.textContent = '';
       if (!keepView) zoomToBounds(bounds);
       const request = ++hd.request;
@@ -1394,21 +1398,23 @@
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/downscale?${hdQuery(bounds)}`);
         const data = await response.json();
         if (request !== hd.request || !hd.on) return;
-        if (!response.ok) throw new Error(data.error || 'The region could not be re-simulated');
+        if (!response.ok) throw new Error(data.error || t('The region could not be re-simulated'));
         hd.summary = data;
         const [north, south, west, east] = data.bounds || [bounds.north, bounds.south, bounds.west, bounds.east];
         hd.bounds = { north, south, west, east };
         const served = Number(data.scale) || hd.scale;
-        hd.nodes.title.textContent = `HD region · ${served}×`;
+        hd.nodes.title.textContent = t('HD region · {scale}×', { scale: served });
         const parts = [];
-        if (data.km_per_cell) parts.push(`${Number(data.km_per_cell).toFixed(1)} km per cell`);
-        if (data.shape) parts.push(`${data.shape[1]} × ${data.shape[0]} cells`);
-        if (data.river_cells) parts.push(`${data.river_cells.toLocaleString()} river cells`);
-        if (data.relief_gain_m) parts.push(`relief +${Math.round(data.relief_gain_m)} m`);
-        if (data.bifurcation_ratio) parts.push(`Horton ratio ${Number(data.bifurcation_ratio).toFixed(1)} (Earth 3–5)`);
+        if (data.km_per_cell) parts.push(t('{km} km per cell', { km: Number(data.km_per_cell).toFixed(1) }));
+        if (data.shape) parts.push(t('{columns} × {rows} cells', { columns: data.shape[1], rows: data.shape[0] }));
+        if (data.river_cells) parts.push(t('{count} river cells', { count: data.river_cells.toLocaleString() }));
+        if (data.relief_gain_m) parts.push(t('relief +{metres} m', { metres: Math.round(data.relief_gain_m) }));
+        if (data.bifurcation_ratio) {
+          parts.push(t('Horton ratio {ratio} (Earth 3–5)', { ratio: Number(data.bifurcation_ratio).toFixed(1) }));
+        }
         hd.nodes.caption.textContent = parts.join(' · ');
         hd.nodes.note.textContent = served < hd.scale
-          ? `Served at ${served}× because the rectangle is large; choose a smaller one for ${hd.scale}×. ${data.provenance?.note || ''}`
+          ? `${t('Served at {served}× because the rectangle is large; choose a smaller one for {scale}×.', { served, scale: hd.scale })} ${data.provenance?.note || ''}`
           : fitted.shrunk
             ? `${t('{scale}× covers the middle of the view, the most one HD region re-simulates at {scale}×. Zoom in to refine all of it.', { scale: served })} ${data.provenance?.note || ''}`
             : (data.provenance?.note || '');
@@ -1416,7 +1422,7 @@
         syncRealDetail();
       } catch (error) {
         if (request !== hd.request) return;
-        hd.nodes.title.textContent = 'HD region unavailable';
+        hd.nodes.title.textContent = t('HD region unavailable');
         hd.nodes.caption.textContent = '';
         hd.nodes.note.textContent = error?.message || String(error);
       }
@@ -1479,24 +1485,22 @@
     // world/downscale.py MAX_SPAN_DEG, the widest window re-simulated whole.
     const REAL_DETAIL_MAX_SPAN_DEG = 90;
     const real = { card: null, nodes: {}, dismissed: false, timer: null, text: '' };
-    const t = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
-      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function ensureRealDetail() {
       if (real.card) return real.card;
       const host = viewport();
       if (!host) return null;
-      real.card = make('div', 'map-real-detail', { hidden: '', role: 'group', 'aria-label': 'Real detail' });
+      real.card = make('div', 'map-real-detail', { hidden: '', role: 'group', 'aria-label': t('Real detail') });
       real.nodes.text = make('span', 'map-real-detail-text', { role: 'status' });
-      real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: 'Show real detail',
+      real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: t('Show real detail'),
         'data-tip': 'Re-simulate the ground on screen as an HD region. The saved world stays unchanged.' });
       const automatic = make('label', 'map-real-detail-auto', {
         'data-tip': 'Re-simulate the ground on screen whenever the map settles this far in.' });
       real.nodes.auto = make('input', null, { type: 'checkbox' });
       real.nodes.automatic = automatic;
-      automatic.append(real.nodes.auto, make('span', null, { text: 'Automatically' }));
+      automatic.append(real.nodes.auto, make('span', null, { text: t('Automatically') }));
       real.nodes.close = make('button', 'map-real-detail-close', { type: 'button', text: '×',
-        'aria-label': 'Close real detail', 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
+        'aria-label': t('Close real detail'), 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
       real.card.append(real.nodes.text, real.nodes.show, automatic, real.nodes.close);
       host.appendChild(real.card);
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
@@ -1610,7 +1614,7 @@
         const text = fits ? t('Magnified: one cell is {pixels} px', values)
           : t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values);
         if (real.text !== text) { real.text = text; real.nodes.text.textContent = text; }
-        const label = hdUsesFlatMap() ? 'Show real detail' : 'Stretch and show real detail';
+        const label = hdUsesFlatMap() ? t('Show real detail') : t('Stretch and show real detail');
         if (real.nodes.show.textContent !== label) real.nodes.show.textContent = label;
         real.nodes.show.hidden = !fits;
         real.nodes.automatic.hidden = !fits;
@@ -1678,13 +1682,13 @@
          the property made a plain expando and the grid never went away. */
       grid.svg.setAttribute('hidden', '');
       st.appendChild(grid.svg);
-      grid.card = make('div', 'map-grid-card', { hidden: '', role: 'group', 'aria-label': 'Map grid' });
-      grid.nodes.title = make('strong', null, { text: 'Grid' });
-      grid.nodes.size = make('select', 'map-grid-pick', { 'aria-label': 'Grid cell size',
+      grid.card = make('div', 'map-grid-card', { hidden: '', role: 'group', 'aria-label': t('Map grid') });
+      grid.nodes.title = make('strong', null, { text: t('Grid') });
+      grid.nodes.size = make('select', 'map-grid-pick', { 'aria-label': t('Grid cell size'),
         'data-tip': 'Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.' });
-      grid.nodes.mode = make('button', 'map-grid-mode', { type: 'button', text: 'Hex',
+      grid.nodes.mode = make('button', 'map-grid-mode', { type: 'button', text: t('Hex'),
         'data-tip': 'Switch between a square graticule and a hex grid.' });
-      grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: 'Off' });
+      grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: t('Off') });
       grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
       grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.off, grid.nodes.note);
       host.appendChild(grid.card);
@@ -1716,7 +1720,7 @@
       grid.card?.classList?.toggle('is-unavailable', !fits);
       if (grid.nodes.note) {
         grid.nodes.note.textContent = fits ? ''
-          : 'No grid on this sheet: it is not one map of the world. Choose a single map, such as Physical relief.';
+          : t('No grid on this sheet: it is not one map of the world. Choose a single map, such as Physical relief.');
       }
       if (!fits) { grid.svg.setAttribute('hidden', ''); grid.svg.innerHTML = ''; return; }
       const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
@@ -1739,8 +1743,8 @@
       grid.nodes.size.replaceChildren();
       GRID_SIZES[grid.mode].forEach(([value, label]) => grid.nodes.size.appendChild(make('option', null, { value, text: label })));
       grid.nodes.size.value = grid.size[grid.mode];
-      grid.nodes.title.textContent = grid.mode === 'hex' ? 'Hex grid' : 'Square grid';
-      grid.nodes.mode.textContent = grid.mode === 'hex' ? 'Squares' : 'Hexes';
+      grid.nodes.title.textContent = grid.mode === 'hex' ? t('Hex grid') : t('Square grid');
+      grid.nodes.mode.textContent = grid.mode === 'hex' ? t('Squares') : t('Hexes');
     }
 
     /* Until the picture has its size the grid waits unseen: drawn on a
