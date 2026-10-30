@@ -4,6 +4,25 @@ Delta V13 is the thirteenth Delta release. Everything below is new or fixed
 since Delta V12, which was shared with invited testers on 24 October 2026.
 This note grows as the work lands.
 
+## Create
+
+- A new way to begin, "A region of my own": a world that is one piece of
+  land rather than a whole planet. Choose its size (50 × 50, 100 × 100, 300
+  × 300 or 1,000 × 1,000 miles, a continent about 3,000 km across, or your
+  own width and height in miles or km), its detail (Standard, High, or Ultra
+  for a 16,384-pixel map), and a latitude band or let the description
+  decide. Each detail level shows its cell size and how long it will take,
+  how much disk and how much memory it needs on this computer, and a level
+  the computer cannot hold is refused before anything starts.
+- Describe the region in your own words, such as "a cold coastal kingdom of
+  fjords and pine forest", and Create says how it read them (cold, on a
+  coast, mountains, dry and so on). CartoVox then builds a planet from the
+  same description in the background and shows up to twelve places on it
+  that fit, each with a small picture of the land round it, its latitude,
+  temperature, rain and highest ground, and which of your wishes it meets.
+  Pick one and it is built at the detail you chose, with its progress shown
+  as it goes.
+
 ## Editing a built world
 
 - A sculpt near a lake's outlet now stays an area rebuild. The lakes your
@@ -179,6 +198,28 @@ This note grows as the work lands.
 - Satellite clouds draw with far less memory: a cloud picture now peaks
   under 100 MB instead of about 400 MB, and the storms are read from the
   weather year once per world rather than for every picture.
+- A region world opens on its region, not on the planet: from the Library,
+  from Continue and when the app starts. The region map has relief,
+  temperature and rainfall for the year or a season, Köppen climates,
+  bedrock, rock types and plates, zooms down to its finest cells, draws its
+  coast as lines, and a click reads the ground there, including whether that
+  detail was simulated or drawn to match the climate above it. "Planet" in
+  the map's bar shows the planet it lies on, and a button on the planet's
+  map goes back to the region. The world's own places, borders and rivers
+  are shown on the region until regions grow their own.
+- The Library card of a region world shows the region's own picture and says
+  "Region · 100 × 100 mi".
+- Any world can have region maps of its own: in World › Tools › Continents &
+  regions, drag a rectangle on the map or press "Region map here" for a 50,
+  100 or 300-mile square round the middle of the view. Each is built at
+  Standard, High or Ultra detail, which is 2,000, 4,000 or 16,000 cells
+  across its longer side: a 50-mile region comes out at 40 m, 20 m or 5 m,
+  and Ultra makes a 16,384-pixel map. Climate is worked out down to about 1
+  km; the finer relief, valleys and coasts are drawn from it. On the
+  reference Mac a 50-mile region takes about 20 seconds at High and under 3
+  minutes at Ultra. Before a build starts the app says how long it will take
+  and how much disk and memory it needs, and it refuses a level the computer
+  cannot hold. Built regions open in the same map view as continents.
 
 ## The living world
 
