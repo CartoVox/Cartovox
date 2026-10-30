@@ -57,6 +57,7 @@ function sculptDocks() {
 const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
 const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
 const GESTURE_METRES_PER_PX = 10;
+const ISLAND_HANDLE_PX = 14;   // a press this near the Move island handle turns it
 const SELECT_REACH_PX = 12;     // a Select click reaches a marker this far away
 // The pointer's readout sets its facts at most this many characters to a
 // line, the lines this far apart.
@@ -842,6 +843,11 @@ class MapEditor {
         this.handleBuiltIslandButton(built);
         return;
       }
+      const moved = event.target.closest('[data-island-move-action]');
+      if (moved) {
+        this.adjustIslandMove({ bucket: moved.dataset.islandMoveBucket, id: moved.dataset.islandMoveId });
+        return;
+      }
       const remove = event.target.closest('[data-sculpt-remove]');
       if (remove) {
         this.removePendingOperation(
@@ -936,6 +942,11 @@ class MapEditor {
           this.handleBuiltIslandButton(built);
           return;
         }
+        const moved = event.target.closest('[data-island-move-action]');
+        if (moved) {
+          this.adjustIslandMove({ bucket: moved.dataset.islandMoveBucket, id: moved.dataset.islandMoveId });
+          return;
+        }
         const button = event.target.closest('[data-applied-action]');
         if (!button) return;
         const id = String(button.dataset.appliedId || '');
@@ -996,7 +1007,7 @@ class MapEditor {
   isTerrainTool(tool = this.activeTool) {
     const kind = window.AtlasSculptPreview?.toolKind?.(tool);
     return kind === 'paint' || kind === 'shape' || kind === 'path'
-      || kind === 'region' || kind === 'world';
+      || kind === 'region' || kind === 'world' || kind === 'move';
   }
 
   /** One record that levels every piece of land to a plain
@@ -1025,6 +1036,10 @@ class MapEditor {
       button.setAttribute('aria-pressed', String(on));
     });
     this.activeTool = tool;
+    if (tool !== 'move-island' && this.islandMove) {
+      this.islandMove = null;
+      this.syncLive();
+    }
     if (tool !== 'realm' && this.realmAwaitingCapital) this.finishRealmCapital(null);
     // Whose realms the world has heads the Realm tool (realms-control.js).
     // Whose roads it has heads the Road tool.
@@ -1082,7 +1097,8 @@ class MapEditor {
   updateCursor() {
     const container = document.getElementById('map-container');
     if (!container) return;
-    let cursor = this.activeTool === 'view' ? 'grab' : 'crosshair';
+    let cursor = this.activeTool === 'view' ? 'grab'
+      : this.activeTool === 'move-island' ? 'move' : 'crosshair';
     if (this.spaceHeld && this.activeTool !== 'view') cursor = 'grab';
     else if (this.eyedropperArmed) cursor = 'copy';
     container.style.cursor = cursor;
@@ -2109,6 +2125,303 @@ class MapEditor {
     else this.resizeBuiltIsland(target, action === 'grow' ? 1.25 : 0.8);
   }
 
+  /* ----- moved islands (world/island_moves.py) -------------------------
+
+     Click a landmass to pick it up: its outline is traced from the saved
+     ground, one cell out from the coast. Drag it and the live terrain
+     shows it where the rebuild will set it down -- carried along a great
+     circle, so it keeps its shape and its true size -- and the round
+     handle turns it. Releasing adds one record, or replaces the one being
+     adjusted, so Undo and the rebuild review see one change. */
+
+  /** The island's outline where the record sets it down. */
+  movedOutline(record) {
+    const engine = window.AtlasSculptEngine;
+    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    return (record.polygon || []).map(point => engine.movePoint(matrix, point.lat, point.lon));
+  }
+
+  /** The turning handle: out beyond the island's farthest corner, north of
+      where it now stands (south near the north pole), turned with it. */
+  islandTurnHandle(record) {
+    const engine = window.AtlasSculptEngine;
+    const geometry = window.AtlasMapGeometry;
+    let reach = 0;
+    for (const corner of record.polygon || []) {
+      reach = Math.max(reach, geometry.greatCircleDistanceKm(record.source, corner, 180 / Math.PI) || 0);
+    }
+    const out = Math.min(60, reach * 1.2 + 1);
+    const { lat, lon } = record.target;
+    const ahead = lat + out <= 89.5 ? lat + out : lat - out;
+    const turn = engine.moveRotation(record.target, record.target, record.rotation_deg || 0);
+    return engine.movePoint(turn, ahead, lon);
+  }
+
+  /** The pending move whose island stands under a point, if any. */
+  pendingIslandMoveAt(point) {
+    const engine = window.AtlasSculptEngine;
+    return (this.pendingEdits.elevation_nudges || []).find(operation => {
+      if (operation.mode !== 'island_move' || operation.enabled === false) return false;
+      const matrix = engine.moveRotation(operation.source, operation.target, operation.rotation_deg || 0);
+      const home = engine.movePoint(matrix, point.lat, point.lon, true);
+      return engine.insideOutline(operation.polygon, home.lat, home.lon);
+    }) || null;
+  }
+
+  /** Pick up the landmass under a point from the saved ground. */
+  pickIslandAt(point) {
+    if (!this.liveReadyForBrush()) return false;
+    const engine = window.AtlasSculptEngine;
+    const trace = engine.traceLandmass(this.live.grid, this.live.saved, point.lat, point.lon);
+    if (trace.error === 'sea') {
+      this.flashFeedback(editorText('Click on land to pick up an island'));
+      return false;
+    }
+    if (trace.error === 'wraps') {
+      this.flashProblem(editorText('This landmass reaches all the way round the world, so it cannot be moved as one piece'));
+      return false;
+    }
+    const record = window.AtlasSculptPreview.islandMoveRecord(trace);
+    if (!record) return false;
+    this.islandMove = { record, target: null };
+    this.flashFeedback(editorText('Picked up an island of {area} · drag it to move it', {
+      area: editorDisplayUnit('area-km2', record.area_km2, 0) }));
+    return true;
+  }
+
+  /** Hold one existing move to drag it again: a pending or an applied one. */
+  adjustIslandMove(target) {
+    const operation = this.builtIslandAt(target);
+    if (!operation || operation.mode !== 'island_move') return;
+    if (this.activeTool !== 'move-island') this.selectTool('move-island');
+    this.islandMove = { record: structuredClone(operation), target };
+    this.flashFeedback(target.bucket === 'applied'
+      ? editorText('Drag the island to move it again, or its handle to turn it · the ground follows after the rebuild')
+      : editorText('Drag the island to move it again, or its handle to turn it'));
+    this.refreshImmediatePreview();
+  }
+
+  releaseIslandMove(message = '') {
+    if (!this.islandMove) return;
+    this.islandMove = null;
+    this.syncLive();
+    this.refreshImmediatePreview();
+    if (message) this.flashFeedback(message);
+  }
+
+  beginIslandMove(event, point) {
+    const move = this.islandMove;
+    let phase = 'island-move';
+    const handle = move ? this.islandTurnHandle(move.record) : null;
+    if (handle && this.pointerNearCoordinate(event, handle, ISLAND_HANDLE_PX)) {
+      phase = 'island-turn';
+    } else if (!move || !this.insideMovedIsland(move.record, point)) {
+      const pending = this.pendingIslandMoveAt(point);
+      if (pending) {
+        this.islandMove = { record: structuredClone(pending), target: { bucket: 'pending', id: pending.id } };
+      } else if (!this.pickIslandAt(point)) {
+        this.releaseIslandMove();
+        return;
+      }
+    }
+    const record = this.islandMove.record;
+    this.capturePointer(event);
+    this.gesture = { tool: 'move-island', phase, anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      startTarget: { ...record.target }, startTurn: Number(record.rotation_deg || 0), moved: false };
+    this.refreshImmediatePreview();
+  }
+
+  insideMovedIsland(record, point) {
+    const engine = window.AtlasSculptEngine;
+    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    const home = engine.movePoint(matrix, point.lat, point.lon, true);
+    return engine.insideOutline(record.polygon, home.lat, home.lon);
+  }
+
+  dragIslandMove(event) {
+    const gesture = this.gesture;
+    const record = this.islandMove?.record;
+    const point = this.mapCoordinate(event, true);
+    if (!record || !point) return;
+    this.pointerCoordinate = point;
+    if (Math.hypot(event.clientX - gesture.anchorClient.x,
+      event.clientY - gesture.anchorClient.y) > GESTURE_MOVE_PX) gesture.moved = true;
+    if (!gesture.moved) return;
+    const engine = window.AtlasSculptEngine;
+    const round = value => Math.round(value * 10000) / 10000;
+    if (gesture.phase === 'island-turn') {
+      const geometry = window.AtlasMapGeometry;
+      const from = geometry.initialBearingDegrees(record.target, gesture.anchor);
+      const to = geometry.initialBearingDegrees(record.target, point);
+      if (from === null || to === null) return;
+      let turn = gesture.startTurn + (to - from);
+      if (event.shiftKey) turn = Math.round(turn / 15) * 15;
+      turn = ((turn + 180) % 360 + 360) % 360 - 180;
+      record.rotation_deg = Math.round(turn * 10) / 10;
+    } else {
+      // The grip carries the island: the rotation that takes the point
+      // pressed to the point under the pointer now takes its middle too.
+      const drag = engine.moveRotation(gesture.anchor, point, 0);
+      const next = engine.movePoint(drag, gesture.startTarget.lat, gesture.startTarget.lon);
+      record.target = { lat: round(next.lat), lon: round(next.lon) };
+      record.lat = record.target.lat;
+      record.lon = record.target.lon;
+    }
+    this.scheduleIslandPreview();
+  }
+
+  scheduleIslandPreview() {
+    if (this._islandFrame) return;
+    this._islandFrame = requestAnimationFrame(() => {
+      this._islandFrame = 0;
+      if (this.live?.ready) this.live.setOperations(this.islandMoveLiveOperations());
+      this.refreshImmediatePreview();
+    });
+  }
+
+  /** The pending edits with the island being dragged in place of its record
+      (or after them, for a new move). An applied move is in the saved
+      ground already, so it is drawn as an outline only. */
+  islandMoveLiveOperations() {
+    const move = this.islandMove;
+    const operations = this.liveOperations();
+    if (!move || move.target?.bucket === 'applied') return operations;
+    this._islandDraft = (this._islandDraft || 0) + 1;
+    const draft = { ...move.record, id: `edit_islanddraft${this._islandDraft}` };
+    const index = move.target ? operations.findIndex(row => row.id === move.target.id) : -1;
+    if (index >= 0) operations[index] = draft;
+    else operations.push(draft);
+    return operations;
+  }
+
+  finishIslandMove(cancelled = false) {
+    const gesture = this.gesture;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    if (this._islandFrame) {
+      cancelAnimationFrame(this._islandFrame);
+      this._islandFrame = 0;
+    }
+    const move = this.islandMove;
+    if (!move) return;
+    if (cancelled || !gesture?.moved) {
+      if (gesture) {
+        move.record.target = { ...gesture.startTarget };
+        move.record.lat = gesture.startTarget.lat;
+        move.record.lon = gesture.startTarget.lon;
+        move.record.rotation_deg = gesture.startTurn;
+      }
+      this.syncLive();
+      this.refreshImmediatePreview();
+      return;
+    }
+    // A held move whose row was undone or removed meanwhile is a new one.
+    if (move.target && !this.builtIslandAt(move.target)) {
+      move.target = null;
+      delete move.record.id;
+    }
+    const record = structuredClone(move.record);
+    const message = [this.islandMoveSummary(record), ...this.islandMoveWarnings(move)].join(' · ');
+    if (!move.target) {
+      const prepared = this.recordOperation('elevation_nudges', record);
+      move.target = { bucket: 'pending', id: prepared.id };
+      move.record = structuredClone(prepared);
+      this.syncLive();
+      this.flashFeedback(message);
+    } else {
+      this.replaceBuiltIsland(move.target, record, message);
+    }
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** "Moved 1,240 km, turned 30°". */
+  islandMoveSummary(record) {
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    const km = window.AtlasMapGeometry.greatCircleDistanceKm(record.source, record.target, planet) || 0;
+    const turn = Number(record.rotation_deg || 0);
+    const distance = editorDisplayUnit('distance-km', km, 0);
+    return turn ? editorText('Moved {distance}, turned {turn}°', { distance, turn: Math.round(turn) })
+      : editorText('Moved {distance}', { distance });
+  }
+
+  /** What the author should know about where it now stands. */
+  islandMoveWarnings(move) {
+    const engine = window.AtlasSculptEngine;
+    const record = move.record;
+    const notes = [];
+    const outline = this.movedOutline(record);
+    const matrix = engine.moveRotation(record.source, record.target, record.rotation_deg || 0);
+    const live = this.live;
+    if (live?.ready && move.target?.bucket !== 'applied') {
+      const { grid, saved } = live;
+      const home = engine.polygonCells(grid, record.polygon, engine.MOVE_MAX_CORNERS)
+        .filter(i => saved[i] > 0);
+      const own = new Set(home);
+      const step = Math.max(1, Math.ceil(home.length / 4000));
+      let hits = 0;
+      for (let k = 0; k < home.length; k += step) {
+        const i = home[k];
+        const row = Math.floor(i / grid.w);
+        const there = engine.movePoint(matrix, grid.latDeg[row], grid.lonDeg[i - row * grid.w]);
+        const j = engine.cellIndexAt(grid, there.lat, there.lon);
+        if (saved[j] > 0 && !own.has(j)) hits += 1;
+      }
+      if (hits) notes.push(editorText('It overlaps other land there; the two will merge'));
+    }
+    if (outline.some((point, k) => Math.abs(point.lon - outline[(k + 1) % outline.length].lon) > 180)) {
+      notes.push(editorText('It now crosses the date line'));
+    }
+    if ([90, -90].some(pole => {
+      const back = engine.movePoint(matrix, pole, 0, true);
+      return engine.insideOutline(record.polygon, back.lat, back.lon);
+    })) notes.push(editorText('It now covers a pole'));
+    return notes;
+  }
+
+  /** Adjust for one moved-island row, pending or applied. */
+  islandMoveButtons(target) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sculpt-pending-action';
+    button.dataset.islandMoveAction = 'adjust';
+    button.dataset.islandMoveBucket = target.bucket;
+    button.dataset.islandMoveId = String(target.id);
+    button.textContent = editorText('Adjust');
+    button.title = editorText('Drag this island again or turn it');
+    return [button];
+  }
+
+  /** A moved island's outline and turning handle while it is held, or a
+      pending move's outline where it now stands. */
+  islandMoveMarkup(operation, plate, options = {}) {
+    const geometry = window.AtlasMapGeometry;
+    const ring = points => geometry.splitAtAntimeridian([...points, points[0]])
+      .filter(segment => segment.length > 1);
+    const moved = this.movedOutline(operation);
+    if (!moved.length) return '';
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const centre = geometry.latLonToPoint(local, operation.target.lat, operation.target.lon);
+    if (!options.held) {
+      return `<g class="sculpt-operation is-move${operation.enabled === false ? ' is-disabled' : ''}">`
+        + this.pathMarkup(ring(moved), plate, 'sculpt-footprint is-nominal')
+        + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" cy="${centre.y.toFixed(2)}" r="7"></circle>`
+        + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" y="${centre.y.toFixed(2)}">M</text></g>`;
+    }
+    const still = operation.target.lat === operation.source.lat
+      && operation.target.lon === operation.source.lon && !Number(operation.rotation_deg);
+    const home = still ? '' : this.pathMarkup(ring(operation.polygon), plate, 'sculpt-island-home');
+    const handle = this.islandTurnHandle(operation);
+    const knob = geometry.latLonToPoint(local, handle.lat, handle.lon);
+    return '<g class="sculpt-operation is-move is-selected">'
+      + home + this.pathMarkup(ring(moved), plate, 'sculpt-island-outline')
+      + `<line class="sculpt-turn-arm" x1="${centre.x.toFixed(2)}" y1="${centre.y.toFixed(2)}" `
+      + `x2="${knob.x.toFixed(2)}" y2="${knob.y.toFixed(2)}"></line>`
+      + `<circle class="sculpt-turn-handle" cx="${knob.x.toFixed(2)}" cy="${knob.y.toFixed(2)}" r="8"></circle>`
+      + '</g>';
+  }
+
   addPaintNodeForce(gesture, event, point) {
     this.gesture = gesture;
     this.addPaintNode(event, point, true);
@@ -2434,6 +2747,14 @@ class MapEditor {
       if (point) this.sampleTargetAt(point);
       return;
     }
+    if (this.activeTool === 'move-island') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.beginIslandMove(event, point);
+      return;
+    }
     if (this.isBrushTool()) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -2641,6 +2962,10 @@ class MapEditor {
     const gesture = this.gesture;
     if (!gesture) return;
     this._pointerClient = { x: event.clientX, y: event.clientY };
+    if (gesture.tool === 'move-island') {
+      this.dragIslandMove(event);
+      return;
+    }
     if (gesture.phase === 'paint') {
       // Every sample the pointer reported since the last frame, so a quick
       // flick is a curve and not a straight line between two frames.
@@ -2788,6 +3113,10 @@ class MapEditor {
     }
     const gesture = this.gesture;
     if (!gesture || (event && event.button !== 0 && event.type !== 'pointercancel')) return;
+    if (gesture.tool === 'move-island') {
+      this.finishIslandMove(event?.type === 'pointercancel');
+      return;
+    }
     if (gesture.phase === 'paint') {
       if (event?.type === 'pointercancel') this.cancelPaintStroke();
       else this.finishPaintStroke();
@@ -2890,6 +3219,12 @@ class MapEditor {
   }
 
   handleGestureKey(event) {
+    if (this.islandMove && event.key === 'Escape') {
+      event.preventDefault();
+      if (this.gesture?.tool === 'move-island') this.finishIslandMove(true);
+      else this.releaseIslandMove(editorText('Let go of the island'));
+      return;
+    }
     if (this.movingBuiltIsland && event.key === 'Escape') {
       event.preventDefault();
       this.movingBuiltIsland = null;
@@ -5594,6 +5929,8 @@ class MapEditor {
             : operation.mode === 'island' ? 'Island'
               : operation.mode === 'built_island'
                 ? [editorText('Built island'), operation.name].filter(Boolean).join(' · ')
+              : operation.mode === 'island_move'
+                ? `${editorText('Moved island')} · ${this.islandMoveSummary(operation)}`
                 : operation.mode === 'level' ? 'Level all land' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -5622,6 +5959,9 @@ class MapEditor {
       if (operation.mode === 'built_island') {
         item.classList.add('is-built-island');
         actions.append(...this.builtIslandButtons({ bucket: 'applied', id: operation.id }));
+      }
+      if (operation.mode === 'island_move') {
+        actions.append(...this.islandMoveButtons({ bucket: 'applied', id: operation.id }));
       }
       actions.append(toggle, remove);
       title.textContent = label;
@@ -6049,6 +6389,11 @@ class MapEditor {
           + ` · ${editorText('{height} above the sea', {
             height: editorDisplayUnit('length-m', Number(operation.height_m ?? 4), 0) })}`;
         button.title = editorText('Show the built island');
+      } else if (operation.mode === 'island_move') {
+        button.textContent = `${index + 1} · ${editorText('Moved island')}`
+          + ` · ${editorDisplayUnit('area-km2', Number(operation.area_km2 || 0), 0)}`
+          + ` · ${this.islandMoveSummary(operation)}`;
+        button.title = editorText('Show where the island goes');
       } else if (operation.mode === 'level') {
         button.textContent = `${index + 1} · `
           + editorText('Level all land · plain rising to {height}',
@@ -6131,6 +6476,9 @@ class MapEditor {
       if (operation.mode === 'built_island') {
         item.classList.add('is-built-island');
         item.append(...this.builtIslandButtons({ bucket: 'pending', id: operation.id }));
+      }
+      if (operation.mode === 'island_move') {
+        item.append(...this.islandMoveButtons({ bucket: 'pending', id: operation.id }));
       }
       actions(item, index, 'elevation_nudges', enabled);
       list.appendChild(item);
@@ -6361,6 +6709,11 @@ class MapEditor {
     }
     // Levelling has no place on the map: it is all of the land.
     if (operation.mode === 'level') return '';
+    if (operation.mode === 'island_move') {
+      // The one being held is drawn with its handle instead.
+      const held = this.islandMove?.target && String(this.islandMove.target.id) === String(operation.id);
+      return held ? '' : this.islandMoveMarkup(operation, plate);
+    }
     if (preview.isRange(operation)) {
       return this.rangeMarkup(operation, index, plate, options);
     }
@@ -6560,9 +6913,13 @@ class MapEditor {
     // the projection, since the rebuild is what lays them on the map.
     const roads = this.previewVisible || this.gesture?.phase === 'road'
       ? this.roadsMarkup(plate) : '';
-    svg.innerHTML = placed + regions + roads + prospective + dragging + applied + selectedFeature;
-    svg.classList.toggle('hidden',
-      !(placed || regions || roads || prospective || dragging || applied || selectedFeature));
+    // The island the Move island tool holds, with its turning handle.
+    const held = this.islandMove && this.activeTool === 'move-island'
+      ? this.islandMoveMarkup(this.islandMove.record, plate, { held: true }) : '';
+    svg.innerHTML = placed + regions + roads + prospective + dragging + applied + held
+      + selectedFeature;
+    svg.classList.toggle('hidden', !(placed || regions || roads || prospective || dragging
+      || applied || held || selectedFeature));
     this.fitGestureReadout(svg);
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.

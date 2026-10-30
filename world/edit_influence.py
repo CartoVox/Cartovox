@@ -391,6 +391,10 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                            "the whole world's river mouths")
         if reading.get("vegetation") or reading.get("wetland"):
             ground_cover |= mask
+    if any(str(op.get("mode") or "") == "island_move" for op in pending_nudges):
+        block("island_move", "a moved island takes its coast, its rain and its rivers to "
+                             "another part of the world, which the whole planet's air and "
+                             "sea answer")
     for op in pending_nudges:
         if str(op.get("mode") or "") == "built_island":
             # Paved and sealed: the water and the ground cover change under it.

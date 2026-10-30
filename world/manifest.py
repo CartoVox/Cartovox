@@ -53,6 +53,9 @@ AUTHORITATIVE_FILES = (
     "world_lore.json",
     "lore_overrides.json",
     "overrides.json", "rock_overrides.json",
+    # Which island moves the saved places were last carried through
+    # (world/island_moves.py).
+    "island_moves.json",
     "world_brief.json",
     "name_choices.json",
     "lexicon.json",

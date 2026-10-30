@@ -186,6 +186,7 @@
     "data:button:data-tool=mesa": "button",
     "data:button:data-tool=mountain": "button",
     "data:button:data-tool=mountains": "button",
+    "data:button:data-tool=move-island": "button",
     "data:button:data-tool=paint-land": "button",
     "data:button:data-tool=paint-sea": "button",
     "data:button:data-tool=pin": "button",

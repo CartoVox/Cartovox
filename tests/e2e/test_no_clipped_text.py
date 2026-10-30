@@ -374,7 +374,21 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator('#sculpt-pending-list [data-built-action="move"]').first.wait_for(state="attached")
         sweep.scan("sculptor-built-island-edits")
         page.evaluate("() => window.mapEditor.undo()")
+        # Move island: a staged move with its Adjust button in Edits.
+        page.evaluate("""() => {
+          window.mapEditor.recordOperation('elevation_nudges', {
+            mode: 'island_move', source: {lat: 11, lon: 12}, target: {lat: -20, lon: 60},
+            rotation_deg: 30, area_km2: 120000, lat: -20, lon: 60,
+            polygon: [{lat: 10, lon: 10}, {lat: 10, lon: 14}, {lat: 13, lon: 14}, {lat: 13, lon: 10}]});
+          window.mapEditor.updateEditsBadge();
+        }""")
+        page.locator('#sculpt-pending-list [data-island-move-action="adjust"]').first.wait_for(
+            state="attached")
+        sweep.scan("sculptor-move-island-edits")
+        page.evaluate("() => window.mapEditor.undo()")
         page.locator("#sculpt-open-settings").click()
+        page.locator("#sculpt-tool-select").select_option("move-island")
+        sweep.scan("sculptor-move-island")
         # The Wall tool: its name, its kinds and what it does not change.
         page.locator("#sculpt-tool-select").select_option("wall")
         page.locator("#editor-wall-control").wait_for(state="visible")

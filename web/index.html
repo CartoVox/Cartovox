@@ -388,6 +388,7 @@
     <symbol id="i-sc-plateau" viewBox="0 0 24 24"><path d="M3 19l4-9h10l4 9"/></symbol>
     <symbol id="i-sc-basin" viewBox="0 0 24 24"><path d="M3 8l4 9h10l4-9"/></symbol>
     <symbol id="i-sc-island" viewBox="0 0 24 24"><path d="M5 14c1-4 3-6 7-6s6 3 7 6"/><path d="M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
+    <symbol id="i-sc-move-island" viewBox="0 0 24 24"><path d="M3 17c1.5-2.5 4-3 6-1.5s4 1.5 5.5-.5"/><path d="M13 4h7v7M20 4l-8 8"/></symbol>
     <symbol id="i-sc-built-island" viewBox="0 0 24 24"><path d="M5 15V8h14v7"/><path d="M5 11h14M9 8v3M15 8v3M12 11v4"/><path d="M3 19c3-2 5 2 8 0s5 2 8 0"/></symbol>
     <symbol id="i-sc-range" viewBox="0 0 24 24"><path d="M2 18l4-7 3 4 4-9 4 6 5 6"/><circle cx="6" cy="11" r="1.4"/><circle cx="13" cy="6" r="1.4"/></symbol>
     <symbol id="i-sc-valley" viewBox="0 0 24 24"><path d="M4 4c2 4 6 5 7 9s-1 5 1 7"/><path d="M9 4c1 3 5 4 6 8" opacity=".45"/></symbol>
@@ -2827,6 +2828,7 @@
                         <button class="editor-tool-btn" data-tool="basin" title="A structural depression" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Basin">Basin</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island">Island</span></button>
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
+                        <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
                         <button class="editor-tool-btn" data-tool="level" title="Level every piece of land to a low plain to sculpt on" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-flatten"/></svg><span data-i18n="Level land">Level land</span></button>
                       </div>
                     </div>
@@ -3102,6 +3104,10 @@
                           <span class="sculpt-target-unit">m</span>
                         </span>
                         <p class="side-note" id="editor-built-note" data-i18n="Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.">Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.</p>
+                      </div>
+                      <div class="road-authoring-control move-island-authoring-control"
+                           data-sculpt-control="move-island" hidden>
+                        <p class="side-note" id="editor-move-island-note" data-i18n="Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.">Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.</p>
                       </div>
                       <div class="settlement-authoring-control"
                            data-sculpt-control="settlement" hidden>

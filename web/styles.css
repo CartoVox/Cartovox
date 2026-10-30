@@ -3613,6 +3613,22 @@ input[type=range]::-moz-range-thumb {
 .sculpt-operation.is-applied .sculpt-footprint { stroke-dasharray: 10 3; }
 .sculpt-operation.is-disabled { opacity: .38; }
 .sculpt-operation.is-disabled .sculpt-footprint { stroke-dasharray: 2 5; }
+/* Move island (world/island_moves.py): the held island's outline where it
+   goes, a faint one where it stood, and the arm and knob that turn it. */
+.sculpt-operation.is-move { color: var(--accent-hi); }
+.sculpt-map-overlay .sculpt-island-outline,
+.sculpt-map-overlay .sculpt-island-home,
+.sculpt-map-overlay .sculpt-turn-arm {
+  fill: none; stroke: currentColor; vector-effect: non-scaling-stroke;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.sculpt-map-overlay .sculpt-island-outline { stroke-width: 2.6; }
+.sculpt-map-overlay .sculpt-island-home { stroke-width: 1.25; opacity: .58; stroke-dasharray: 2 5; }
+.sculpt-map-overlay .sculpt-turn-arm { stroke-width: 1.15; opacity: .8; stroke-dasharray: 3 3; }
+.sculpt-map-overlay .sculpt-turn-handle {
+  fill: var(--bg-sunken); stroke: currentColor; stroke-width: 2.4;
+  vector-effect: non-scaling-stroke;
+}
 /* Live sculpting (2026-09-23). The terrain is drawn in the browser as the
    brush moves: a canvas registered over the plate like every other overlay,
    a ring that is the brush's true footprint on the sphere, and outlines for

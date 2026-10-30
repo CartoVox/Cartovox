@@ -1106,8 +1106,8 @@
   /* A drawn kept area: its corners as [lat, lon], longitudes unwrapped from
      the first, or null when it is not a shape (mirrors protection_polygon
      in world/terrain_protection.py). */
-  function polygonCorners(points) {
-    if (!Array.isArray(points) || points.length < 3 || points.length > 200) return null;
+  function polygonCorners(points, limit = 200) {
+    if (!Array.isArray(points) || points.length < 3 || points.length > limit) return null;
     const corners = [];
     for (const point of points) {
       const lat = Number(point && point.lat);
@@ -1142,8 +1142,8 @@
 
   /* Cells whose centres are inside the shape, by the even-odd rule, row by
      row; the same arithmetic as polygon_mask, so both keep the same cells. */
-  function polygonCells(grid, points) {
-    const corners = polygonCorners(points);
+  function polygonCells(grid, points, limit = 200) {
+    const corners = polygonCorners(points, limit);
     const cells = [];
     if (!corners) return cells;
     const count = corners.length;
@@ -1307,6 +1307,454 @@
   }
 
   /* ---------------------------------------------------------------------
+     world/island_moves.py: a landmass picked up and set down elsewhere on
+     the sphere by one rotation, so it keeps its shape and its true size.
+     The old site sinks to the floor round it; the new one reads the old
+     site's ground through the inverse rotation. Same arithmetic, step for
+     step, as the rebuild (tests/test_sculpt_engine_parity.py). */
+  const MOVE_MAX_CORNERS = 400;
+  const MOVE_SHELF_KM = 120.0;
+  const MOVE_MIN_SHELF = 2;
+  const MOVE_MAX_SHELF = 12;
+  const MOVE_FRINGE = 2;
+  const MOVE_RING = 128;
+  const MOVE_FILL_CEILING_M = -10.0;
+  const MOVE_EMPTY_FLOOR_M = -200.0;
+
+  function isIslandMove(op) {
+    return Boolean(op) && op.mode === 'island_move';
+  }
+
+  function cross(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+
+  function rodrigues(axis, cosT, sinT) {
+    const [x, y, z] = axis;
+    const one = 1.0 - cosT;
+    return [
+      [cosT + x * x * one, x * y * one - z * sinT, x * z * one + y * sinT],
+      [y * x * one + z * sinT, cosT + y * y * one, y * z * one - x * sinT],
+      [z * x * one - y * sinT, z * y * one + x * sinT, cosT + z * z * one],
+    ];
+  }
+
+  function matMul(a, b) {
+    const out = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let i = 0; i < 3; i += 1) {
+      for (let j = 0; j < 3; j += 1) {
+        out[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+      }
+    }
+    return out;
+  }
+
+  /** The rotation carrying `source` to `target` along their great circle,
+      then turning `turnDeg` clockwise on the map about `target`. */
+  function moveRotation(source, target, turnDeg = 0) {
+    const s = unit(source.lat, source.lon);
+    const t = unit(target.lat, target.lon);
+    const axis = cross(s, t);
+    const sinT = Math.sqrt(dot(axis, axis));
+    const cosT = clip(dot(s, t), -1.0, 1.0);
+    let carry;
+    if (sinT > 1e-12) {
+      carry = rodrigues(axis.map(v => v / sinT), cosT, sinT);
+    } else if (cosT > 0.0) {
+      carry = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    } else {
+      // Antipodal: any great circle through both will do; this one is fixed.
+      let other = cross(s, [0.0, 0.0, 1.0]);
+      if (dot(other, other) < 1e-18) other = cross(s, [1.0, 0.0, 0.0]);
+      const length = Math.sqrt(dot(other, other));
+      carry = rodrigues(other.map(v => v / length), -1.0, 0.0);
+    }
+    const angle = -(Number(turnDeg) || 0) * DEG;
+    return matMul(rodrigues(t, Math.cos(angle), Math.sin(angle)), carry);
+  }
+
+  /** A point carried by the rotation (or taken back, with `inverse`). */
+  function movePoint(matrix, lat, lon, inverse = false) {
+    const v = unit(lat, lon);
+    const p = [0, 0, 0];
+    for (let j = 0; j < 3; j += 1) {
+      p[j] = inverse
+        ? v[0] * matrix[0][j] + v[1] * matrix[1][j] + v[2] * matrix[2][j]
+        : matrix[j][0] * v[0] + matrix[j][1] * v[1] + matrix[j][2] * v[2];
+    }
+    return { lat: Math.asin(clip(p[2], -1, 1)) * (180 / Math.PI),
+      lon: Math.atan2(p[1], p[0]) * (180 / Math.PI) };
+  }
+
+  function islandMoveParams(op) {
+    if (!isIslandMove(op)) return null;
+    const point = raw => {
+      const lat = Number(raw && raw.lat);
+      const lon = Number(raw && raw.lon);
+      return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90
+        && Math.abs(lon) <= 180 ? { lat, lon } : null;
+    };
+    const source = point(op.source);
+    const target = point(op.target);
+    const turn = Number(op.rotation_deg || 0);
+    if (!source || !target || !Number.isFinite(turn)
+        || !polygonCorners(op.polygon, MOVE_MAX_CORNERS)) return null;
+    return { source, target, turn };
+  }
+
+  function shelfCells(grid) {
+    const cells = Math.floor(MOVE_SHELF_KM / grid.dlatKm + 0.5);
+    return Math.min(MOVE_MAX_SHELF, Math.max(MOVE_MIN_SHELF, cells));
+  }
+
+  /* The eight neighbours of each cell in `cells` that `accept` takes and
+     `mark` does not hold yet; they are marked. Longitude wraps, the poles
+     do not. */
+  function growCells(grid, cells, accept, mark) {
+    const { w, h } = grid;
+    const added = [];
+    for (const i of cells) {
+      const row = (i / w) | 0;
+      const col = i - row * w;
+      for (let dr = -1; dr <= 1; dr += 1) {
+        const r = row + dr;
+        if (r < 0 || r >= h) continue;
+        for (let dc = -1; dc <= 1; dc += 1) {
+          const j = r * w + ((col + dc + w) % w);
+          if (mark[j] || !accept(j)) continue;
+          mark[j] = 1;
+          added.push(j);
+        }
+      }
+    }
+    return added;
+  }
+
+  /** island_moves.footprint: the island's weight (1 on it, fading over its
+      shelf), whether each cell has any of it, and those cells ascending. */
+  function islandFootprint(grid, field, polygon) {
+    const region = new Uint8Array(grid.size);
+    let frontier = polygonCells(grid, polygon, MOVE_MAX_CORNERS);
+    for (const i of frontier) region[i] = 1;
+    for (let step = 0; step < MOVE_FRINGE; step += 1) {
+      const added = growCells(grid, frontier, j => field[j] > 0.0, region);
+      if (!added.length) break;
+      frontier = added;
+    }
+    const steps = shelfCells(grid);
+    const reached = Uint8Array.from(region);
+    const level = new Int32Array(grid.size);
+    frontier = [];
+    for (let i = 0; i < grid.size; i += 1) if (region[i]) frontier.push(i);
+    for (let k = 1; k <= steps; k += 1) {
+      const added = growCells(grid, frontier, j => !(field[j] > 0.0), reached);
+      if (!added.length) break;
+      for (const j of added) level[j] = k;
+      frontier = added;
+    }
+    const weight = new Float64Array(grid.size);
+    const cells = [];
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!reached[i]) continue;
+      cells.push(i);
+      if (region[i]) {
+        weight[i] = 1.0;
+      } else {
+        const s = 1.0 - level[i] / (steps + 1);
+        weight[i] = s * s * (3.0 - 2.0 * s);
+      }
+    }
+    return { weight, reached, cells };
+  }
+
+  function cellXyz(grid, i) {
+    const row = (i / grid.w) | 0;
+    const col = i - row * grid.w;
+    return [grid.cosLat[row] * grid.cosLon[col], grid.cosLat[row] * grid.sinLon[col],
+      grid.sinLat[row]];
+  }
+
+  /** island_moves.apply, in place; returns the touched row span or null. */
+  function applyIslandMove(grid, out, op) {
+    const params = islandMoveParams(op);
+    if (!params) return null;
+    const before = Float64Array.from(out);
+    const { weight, reached, cells } = islandFootprint(grid, before, op.polygon);
+    if (!cells.length) return null;
+    // The old site: the floor round it, interpolated from the sea outside.
+    const ring = growCells(grid, cells, j => before[j] <= 0.0, Uint8Array.from(reached))
+      .sort((a, b) => a - b);
+    const count = ring.length;
+    const samples = Math.min(count, MOVE_RING);
+    const ringXyz = [];
+    const ringZ = [];
+    for (let k = 0; k < samples; k += 1) {
+      const i = ring[Math.floor((k * count) / samples)];
+      ringXyz.push(cellXyz(grid, i));
+      ringZ.push(before[i]);
+    }
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    for (const i of cells) {
+      let floor = MOVE_EMPTY_FLOOR_M;
+      if (samples) {
+        const here = cellXyz(grid, i);
+        let top = 0;
+        let bottom = 0;
+        for (let k = 0; k < samples; k += 1) {
+          const a = here[0] - ringXyz[k][0];
+          const b = here[1] - ringXyz[k][1];
+          const c = here[2] - ringXyz[k][2];
+          const share = 1.0 / (a ** 2 + b ** 2 + c ** 2 + 1e-12);
+          top += share * ringZ[k];
+          bottom += share;
+        }
+        floor = Math.min(top / bottom, MOVE_FILL_CEILING_M);
+      }
+      out[i] = before[i] + weight[i] * (floor - before[i]);
+      const row = (i / grid.w) | 0;
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    }
+    // The new site, through the inverse rotation: the island's land stands
+    // whole, its shelf fades into the floor already there.
+    const matrix = moveRotation(params.source, params.target, params.turn);
+    const s = unit(params.source.lat, params.source.lon);
+    const t = unit(params.target.lat, params.target.lon);
+    let lowest = Infinity;
+    for (const i of cells) lowest = Math.min(lowest, dot(cellXyz(grid, i), s));
+    const reach = Math.acos(clip(lowest, -1.0, 1.0)) + 2.0 * Math.PI / grid.h;
+    const cap = Math.cos(Math.min(Math.PI, reach));
+    const targetLat = params.target.lat * DEG;
+    const { w, h } = grid;
+    const corners = [0, 0, 0, 0];
+    const ks = [0, 0, 0, 0];
+    for (let row = 0; row < h; row += 1) {
+      if (Math.abs(grid.lat[row] - targetLat) > reach + 1e-9) continue;
+      for (let col = 0; col < w; col += 1) {
+        const x = grid.cosLat[row] * grid.cosLon[col];
+        const y = grid.cosLat[row] * grid.sinLon[col];
+        const z = grid.sinLat[row];
+        if (x * t[0] + y * t[1] + z * t[2] < cap) continue;
+        const px = x * matrix[0][0] + y * matrix[1][0] + z * matrix[2][0];
+        const py = x * matrix[0][1] + y * matrix[1][1] + z * matrix[2][1];
+        const pz = x * matrix[0][2] + y * matrix[1][2] + z * matrix[2][2];
+        const lat = Math.asin(clip(pz, -1.0, 1.0)) * (180.0 / Math.PI);
+        const lon = Math.atan2(py, px) * (180.0 / Math.PI);
+        const fr = (90.0 - lat) / 180.0 * h - 0.5;
+        const fc = (lon + 180.0) / 360.0 * w - 0.5;
+        const rf = Math.floor(fr);
+        const tr = fr - rf;
+        const cf = Math.floor(fc);
+        const tc = fc - cf;
+        const ra = clip(rf, 0, h - 1);
+        const rb = clip(rf + 1, 0, h - 1);
+        const ca = ((cf % w) + w) % w;
+        const cb = (((cf + 1) % w) + w) % w;
+        corners[0] = ra * w + ca;
+        corners[1] = ra * w + cb;
+        corners[2] = rb * w + ca;
+        corners[3] = rb * w + cb;
+        ks[0] = (1.0 - tr) * (1.0 - tc);
+        ks[1] = (1.0 - tr) * tc;
+        ks[2] = tr * (1.0 - tc);
+        ks[3] = tr * tc;
+        let share = 0;
+        let landWeight = 0;
+        let landSum = 0;
+        let restSum = 0;
+        for (let k = 0; k < 4; k += 1) {
+          const j = corners[k];
+          share += ks[k] * weight[j];
+          if (reached[j] && before[j] > 0.0) {
+            landWeight += ks[k];
+            landSum += ks[k] * before[j];
+          } else {
+            restSum += ks[k] * before[j];
+          }
+        }
+        if (!(share > 0.0)) continue;
+        const onLand = landWeight >= 0.5;
+        const ground = onLand ? landSum / landWeight : restSum / (1.0 - landWeight);
+        const rise = onLand ? 1.0 : share;
+        const i = row * w + col;
+        out[i] += rise * Math.max(0.0, ground - out[i]);
+        if (row < r0) r0 = row;
+        if (row > r1) r1 = row;
+      }
+    }
+    return [r0, r1];
+  }
+
+  /* The Move island tool's pick: the landmass under a point and an outline
+     one cell out from its coast, in latitude and longitude, so the record
+     holds through a rebuild and a change of resolution. */
+  const MOVE_OUTLINE_CORNERS = 360;
+
+  function cellIndexAt(grid, lat, lon) {
+    const row = clip(Math.floor((90 - lat) / 180 * grid.h), 0, grid.h - 1);
+    const column = ((Math.floor((lon + 180) / 360 * grid.w) % grid.w) + grid.w) % grid.w;
+    return row * grid.w + column;
+  }
+
+  /** Whether a point lies inside an outline (island_moves.inside). */
+  function insideOutline(polygon, lat, lon) {
+    const corners = polygonCorners(polygon, MOVE_MAX_CORNERS);
+    if (!corners) return false;
+    for (const turn of [-360, 0, 360]) {
+      const x = lon + turn;
+      let hit = false;
+      for (let i = 0, j = corners.length - 1; i < corners.length; j = i, i += 1) {
+        const [yi, xi] = corners[i];
+        const [yj, xj] = corners[j];
+        if ((yi > lat) !== (yj > lat) && x < (xj - xi) * (lat - yi) / (yj - yi) + xi) hit = !hit;
+      }
+      if (hit) return true;
+    }
+    return false;
+  }
+
+  /* Douglas-Peucker on an open run of [x, y] points, ends kept. */
+  function simplifyRun(points, tolerance) {
+    if (points.length < 3) return points.slice();
+    const [ax, ay] = points[0];
+    const [bx, by] = points[points.length - 1];
+    const length = Math.hypot(bx - ax, by - ay) || 1e-12;
+    let worst = -1;
+    let index = 0;
+    for (let k = 1; k < points.length - 1; k += 1) {
+      const [px, py] = points[k];
+      const away = Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / length;
+      if (away > worst) { worst = away; index = k; }
+    }
+    if (worst <= tolerance) return [points[0], points[points.length - 1]];
+    const left = simplifyRun(points.slice(0, index + 1), tolerance);
+    const right = simplifyRun(points.slice(index), tolerance);
+    return left.slice(0, -1).concat(right);
+  }
+
+  function simplifyLoop(points, limit) {
+    let far = 0;
+    let best = -1;
+    for (let k = 1; k < points.length; k += 1) {
+      const away = Math.hypot(points[k][0] - points[0][0], points[k][1] - points[0][1]);
+      if (away > best) { best = away; far = k; }
+    }
+    let tolerance = 0.5;
+    let loop = points;
+    while (loop.length > limit && tolerance < 1e6) {
+      const one = simplifyRun(points.slice(0, far + 1), tolerance);
+      const two = simplifyRun(points.slice(far).concat([points[0]]), tolerance);
+      loop = one.slice(0, -1).concat(two.slice(0, -1));
+      tolerance *= 1.5;
+    }
+    return loop;
+  }
+
+  /** The landmass under (lat, lon): its cells (four-connected land, as
+      world/analysis.label_components joins them), its area, its centre on
+      the sphere and its outline; or { error: 'sea' | 'wraps' }. */
+  function traceLandmass(grid, field, lat, lon) {
+    const { w, h } = grid;
+    const start = cellIndexAt(grid, lat, lon);
+    if (!(field[start] > 0)) return { error: 'sea' };
+    const inside = new Uint8Array(grid.size);
+    const cells = [start];
+    inside[start] = 1;
+    for (let k = 0; k < cells.length; k += 1) {
+      const i = cells[k];
+      const row = (i / w) | 0;
+      const col = i - row * w;
+      const around = [row > 0 ? i - w : -1, row < h - 1 ? i + w : -1,
+        row * w + ((col + 1) % w), row * w + ((col - 1 + w) % w)];
+      for (const j of around) {
+        if (j >= 0 && !inside[j] && field[j] > 0) { inside[j] = 1; cells.push(j); }
+      }
+    }
+    let area = 0;
+    const sum = [0, 0, 0];
+    for (const i of cells) {
+      const a = grid.cellAreaKm2[(i / w) | 0];
+      const v = cellXyz(grid, i);
+      area += a;
+      sum[0] += a * v[0];
+      sum[1] += a * v[1];
+      sum[2] += a * v[2];
+    }
+    const norm = Math.sqrt(dot(sum, sum)) || 1;
+    const centre = { lat: Math.asin(clip(sum[2] / norm, -1, 1)) * (180 / Math.PI),
+      lon: Math.atan2(sum[1], sum[0]) * (180 / Math.PI) };
+    // One cell out, so every coast cell is well inside the outline.
+    const grown = Uint8Array.from(inside);
+    growCells(grid, cells, () => true, grown);
+    const used = new Uint8Array(w);
+    for (let i = 0; i < grid.size; i += 1) if (grown[i]) used[i % w] = 1;
+    const empty = used.indexOf(0);
+    if (empty < 0) return { error: 'wraps', cells, areaKm2: area, centre };
+    // Columns counted from the one after an empty column: nothing crosses
+    // the edge of that strip, so the outline is one plain loop.
+    const shift = empty + 1;
+    const at = (row, x) => row >= 0 && row < h && x >= 0 && x < w
+      && grown[row * w + ((x + shift) % w)] === 1;
+    const stride = w + 1;
+    const next = new Map();
+    const add = (r0, x0, r1, x1) => {
+      const key = r0 * stride + x0;
+      if (!next.has(key)) next.set(key, []);
+      next.get(key).push(r1 * stride + x1);
+    };
+    for (let row = 0; row < h; row += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (!at(row, x)) continue;
+        if (!at(row - 1, x)) add(row, x, row, x + 1);
+        if (!at(row, x + 1)) add(row, x + 1, row + 1, x + 1);
+        if (!at(row + 1, x)) add(row + 1, x + 1, row + 1, x);
+        if (!at(row, x - 1)) add(row + 1, x, row, x);
+      }
+    }
+    // Chain the cell edges into loops; the outer coast is the largest one
+    // going round the right way (a lake inside goes round the other way).
+    let outer = null;
+    let outerArea = 0;
+    for (const first of [...next.keys()]) {
+      while (next.get(first)?.length) {
+        const loop = [first];
+        let vertex = next.get(first).pop();
+        while (vertex !== first) {
+          loop.push(vertex);
+          const out = next.get(vertex);
+          if (!out || !out.length) break;
+          vertex = out.pop();
+        }
+        let twice = 0;
+        for (let k = 0; k < loop.length; k += 1) {
+          const a = loop[k];
+          const b = loop[(k + 1) % loop.length];
+          twice += (a % stride) * Math.floor(b / stride) - (b % stride) * Math.floor(a / stride);
+        }
+        if (twice > outerArea) { outerArea = twice; outer = loop; }
+      }
+    }
+    if (!outer) return { error: 'sea' };
+    // Corners only, then fewer of them on a long coast.
+    let points = outer.map(key => [key % stride, Math.floor(key / stride)]);
+    points = points.filter((point, k) => {
+      const before = points[(k - 1 + points.length) % points.length];
+      const after = points[(k + 1) % points.length];
+      return (point[0] - before[0]) * (after[1] - point[1])
+        !== (point[1] - before[1]) * (after[0] - point[0]);
+    });
+    if (points.length > MOVE_OUTLINE_CORNERS) points = simplifyLoop(points, MOVE_OUTLINE_CORNERS);
+    const round = value => Math.round(value * 10000) / 10000;
+    const outline = points.map(([x, row]) => {
+      const lonDeg = -180 + ((x + shift) * 360) / w;
+      return { lat: round(clip(90 - (row * 180) / h, -90, 90)),
+        lon: round(lonDeg - 360 * Math.floor((lonDeg + 180) / 360)) };
+    });
+    return { cells, areaKm2: area, centre, outline };
+  }
+
+  /* ---------------------------------------------------------------------
      A sequence of operations, as apply_elevation_nudges runs it. */
   function createSequence(grid, elevation, operations) {
     // Preserved terrain is captured from the elevation the sequence starts
@@ -1371,6 +1819,8 @@
       span = applyStroke(grid, out, op);
     } else if (mode === 'built_island') {
       span = applyStroke(grid, out, builtIslandStroke(op));
+    } else if (mode === 'island_move') {
+      span = applyIslandMove(grid, out, op);
     } else if (mode === 'range') {
       const result = rangeChange(grid, op);
       if (result && result.cells.length) {
@@ -1546,6 +1996,15 @@
     builtIslandStroke,
     polygonCorners,
     polygonCells,
+    isIslandMove,
+    moveRotation,
+    movePoint,
+    islandFootprint,
+    applyIslandMove,
+    traceLandmass,
+    insideOutline,
+    cellIndexAt,
+    MOVE_MAX_CORNERS,
     hasSoftEdge,
     softenKeptEdges,
     smoothKm,

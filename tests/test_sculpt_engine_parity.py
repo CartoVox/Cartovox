@@ -602,3 +602,32 @@ def test_appending_a_built_island_reaches_back_in_the_live_layer():
     assert float(np.abs(expected - live).max()) < TOLERANCE_M
     from world.built_islands import island_mask
     assert np.allclose(expected[island_mask(grid, island)], 4.0)
+
+
+# ---------------------------------------------------------------------------
+# Moved islands (world/island_moves.py): one rotation of the sphere, the old
+# site sunk to the floor round it and the ground read through the inverse.
+
+MOVE = {"mode": "island_move", "id": "edit_moveparity01",
+        "polygon": [{"lat": 22, "lon": 30}, {"lat": 24, "lon": 52}, {"lat": 8, "lon": 60},
+                    {"lat": -4, "lon": 48}, {"lat": 2, "lon": 34}],
+        "source": {"lat": 10, "lon": 45}}
+
+
+@pytest.mark.parametrize("target, turn", [
+    ({"lat": 12, "lon": 172}, 0.0),      # over the date line
+    ({"lat": 74, "lon": -120}, 40.0),    # near a pole
+    ({"lat": 90, "lon": 0}, -15.0),      # on the pole
+    ({"lat": -10, "lon": -135}, 180.0),  # antipodal, turned round
+])
+def test_a_moved_island_is_the_same_ground_in_both_engines(target, turn):
+    _assert_same([dict(MOVE, target=target, rotation_deg=turn)])
+
+
+def test_a_moved_island_among_brushes_agrees_on_a_finer_grid():
+    _assert_same([
+        {"mode": "delta", "lat": 10, "lon": 45, "radius_km": 600, "delta_m": 1200},
+        dict(MOVE, target={"lat": -30, "lon": -20}, rotation_deg=25.0),
+        dict(STROKE, tool="raise", delta_m=700),
+        dict(MOVE, id="edit_moveparity02", target={"lat": 40, "lon": 120}),
+    ], width=360, height=180)

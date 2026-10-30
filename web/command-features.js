@@ -63,6 +63,7 @@
     'tool:btn-weather-year': ['weather', 'storms', 'seasons'],
     'tool:btn-place-finder': ['place finder', 'find a place', 'search places'],
     'sculpt:built-island': ['artificial island', 'reclaimed land', 'man-made island'],
+    'sculpt:move-island': ['relocate island', 'move continent', 'drag island'],
     'sculpt:wall': ['city wall', 'sea wall', 'rampart'],
     'sculpt:pin': ['landmark', 'point of interest'],
     'sculpt:settlement': ['place a town', 'move a town'],

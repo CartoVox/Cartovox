@@ -519,9 +519,14 @@ def keep_places(before: Optional[Mapping[str, Any]], civ: Any, grid: Any,
     :func:`carry`) and how many kept their number.
     """
     old = ((before or {}).get("sites") or {}).get("cities") or {}
-    pairs = pair_settlements(old, _settlement_points(grid, civ),
-                             settlement_reach_km(grid, radius_km, before), radius_km,
+    now = _settlement_points(grid, civ)
+    pairs = pair_settlements(old, now, settlement_reach_km(grid, radius_km, before), radius_km,
                              capitals_apart=grid_changed(before, grid))
+    # A moved island's towns keep their names on it wherever its new climate
+    # places them (world/island_moves.py).
+    if (before or {}).get("island_groups"):
+        from .island_moves import pair_on_islands
+        pairs.update(pair_on_islands(before["island_groups"], old, now, pairs, radius_km, _match))
     renumbered: Dict[str, str] = {}
     for prefix, attribute in SETTLEMENT_LISTS:
         rows = list(getattr(civ, attribute, None) or [])

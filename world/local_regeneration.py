@@ -163,6 +163,13 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         from .built_islands import island_mask
         return (island_mask(grid, operation), "built island", True)
 
+    if str(operation.get("mode") or "") == "island_move":
+        # A moved island reaches its old site and its new one.
+        from .island_moves import masks as island_masks
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+            old, new = island_masks(grid, operation, saved["elevation"])
+        return (old | new, "moved island", True)
+
     if str(operation.get("mode") or "") == "stroke":
         # A painted stroke touches exactly the capsule its path swept.
         from .sculpt_stroke import stroke_mask

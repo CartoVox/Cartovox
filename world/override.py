@@ -425,6 +425,18 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 terrain_protection.restore(out)
             continue
 
+        if mode == "island_move":
+            # A landmass picked up and set down elsewhere on the sphere
+            # (world/island_moves): its old site sinks to the sea floor round
+            # it and its ground stands at the new one, before the climate.
+            from .island_moves import apply as move_island
+            move_island(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
         if mode == "range":
             # A drawn crest: peaks where the author clicked, saddles between
             # them, one record rather than a string of overlapping brushes.
@@ -949,6 +961,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # ground the edits were drawn on (world/build_stamp.py).
     from .build_stamp import log_line as _generator_line, world_generator_notice
     generator_line = _generator_line(world_generator_notice(out_dir))
+    # A moved island takes its places with it (world/island_moves): the
+    # names, towns, story pins and built islands the last build saved on it
+    # are carried to where it now stands, before anything reads them.
+    from .island_moves import follow as _follow_moved_islands
+    moved_islands = _follow_moved_islands(out_dir, overrides_data, names_before)
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     # A drawn region that says "keep this coastline" preserves the saved
     # ground under it exactly as a Preserve brush does, so it joins the same
@@ -976,6 +993,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             if os.path.isfile(snapshot):
                 os.unlink(snapshot)
         save_world_overrides(out_dir, overrides_data)
+        from .island_moves import write_applied as _write_moved_islands
+        _write_moved_islands(out_dir, moved_islands)
         if datum_migration is not None:
             atomic_write_json(os.path.join(out_dir, 'terrain_datum_migration.json'),
                               datum_migration.record)

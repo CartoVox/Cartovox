@@ -290,6 +290,14 @@
       instruction: 'Draw its outline: drag a polygon out from its centre (many sides make a circle; untick Equilateral for a rectangle), click its corners, or draw round it freehand.',
       defaults: {},
     },
+    // A landmass picked up and set down elsewhere (world/island_moves.py):
+    // one rotation of the sphere, so it keeps its shape and true size.
+    'move-island': {
+      name: 'Move island', kind: 'move', controls: ['move-island'],
+      description: 'Picks up any island, or a whole continent, and sets it down somewhere else on the globe, turned if you like. It keeps its shape and its true size at any latitude. Its old place becomes sea, and the rebuild gives it the climate, rivers, plants and towns of its new place; its names, towns and story pins go with it.',
+      instruction: 'Click an island to pick it up, drag it where it should go, and drag the round handle to turn it. Release to add the move; Apply rebuilds the world.',
+      defaults: {},
+    },
     level: {
       name: 'Level all land', kind: 'world', controls: ['target', 'level'],
       description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
@@ -446,6 +454,9 @@
   const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
 
   function gestureHint(tool) {
+    if (toolProfile(tool).kind === 'move') {
+      return t('Click an island to pick it up · drag it to move it · drag the round handle to turn it · Esc lets it go');
+    }
     const gesture = toolGesture(tool);
     if (gesture.paint) {
       const profile = toolProfile(tool);
@@ -546,6 +557,7 @@
     const mode = String(operation?.mode || 'delta');
     // A platform levelled to one height: drawn as a flatten is.
     if (mode === 'built_island') return 'flatten';
+    if (mode === 'island_move') return 'move';
     if (mode === 'footprint_target') return operation?.action === 'remove'
       ? 'lower' : 'flatten';
     if (mode === 'footprint_delta') return Number(operation?.delta_m || 0) >= 0
@@ -564,6 +576,7 @@
 
   function operationGlyph(operation) {
     if (operation?.mode === 'built_island') return 'B';
+    if (operation?.mode === 'island_move') return 'M';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
   }
@@ -631,6 +644,17 @@
     const name = String(options.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (name) record.name = name;
     return record;
+  }
+
+  /** A moved-island record from the landmass the author picked
+      (AtlasSculptEngine.traceLandmass), set down where it stands for now. */
+  function islandMoveRecord(trace) {
+    if (!trace?.outline?.length || !trace.centre) return null;
+    const round = value => Math.round(value * 10000) / 10000;
+    const source = { lat: round(trace.centre.lat), lon: round(trace.centre.lon) };
+    return { mode: 'island_move', label: 'move island', polygon: trace.outline,
+      source, target: { ...source }, rotation_deg: 0,
+      lat: source.lat, lon: source.lon, area_km2: Math.round(trace.areaKm2 || 0) };
   }
 
   function withPolygon(operation, polygon) {
@@ -992,6 +1016,7 @@
     BUILT_ISLAND_MAX_M,
     builtIslandHeight,
     builtIslandRecord,
+    islandMoveRecord,
     moveBuiltIsland,
     scaleBuiltIsland,
     shapeCentre,
