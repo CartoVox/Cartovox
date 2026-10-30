@@ -218,6 +218,16 @@ This note grows as the work lands.
   rebuilds the whole world, and the rebuild says why. The glaciers' answer
   to the edit depends on the climate the edit changes, so a local rebuild
   could leave such ground tens of metres off.
+- Sculpting near barrier islands, lagoons, spits or reefs no longer rebuilds
+  the whole world. The sea's sand is laid out again only along the coast
+  your edit reaches, and every other barrier, spit and reef stays exactly as
+  it was.
+- An edit whose rebuilt ground spills a cell or two past its own river
+  basins now stays a quick local rebuild instead of falling back to
+  rebuilding the whole world.
+- An edit that would lift the sea floor under a delta or a barrier above the
+  sea still rebuilds the whole world, and the rebuild now tells you why in
+  plain words: a new coast changes the ocean currents and the air.
 
 ## Maps and exports
 
