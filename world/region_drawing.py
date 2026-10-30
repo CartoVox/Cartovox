@@ -44,6 +44,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .windows_safe import replace_file
+
 SCHEMA_VERSION = 1
 #: Names the rules below; a change rebuilds every drawn region.
 ALGORITHM = "region-drawing-1"
@@ -239,7 +241,7 @@ def save(path: str, sheet: Mapping[str, Any]) -> None:
     arrays = {name: np.asarray(sheet[name]) for name in ARRAYS if sheet.get(name) is not None}
     temporary = path + ".part.npz"
     np.savez_compressed(temporary, **arrays)
-    os.replace(temporary, path)
+    replace_file(temporary, path)
     atomic_write_json(path[:-4] + ".json", {k: sheet.get(k) for k in META if k in sheet})
 
 
