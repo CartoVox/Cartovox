@@ -82,6 +82,12 @@ This note grows as the work lands.
   places that fit) and Draw it, which opens the blank canvas already set to
   "A region at its true size" at the size and latitude you chose, with your
   description carried to its versions.
+- While Create › A region builds the planet your region is searched on, a
+  Cancel button on the sheet stops it; the unfinished planet is deleted and
+  you are back on Describe with your brief as you left it.
+- A region's planet that no region was chosen on, because its build was
+  cancelled, the app was closed or it crashed mid-build, is deleted and
+  never turns up in the Trash as a world of its own.
 
 ## Imported and drawn worlds
 
