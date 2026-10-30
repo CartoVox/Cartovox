@@ -315,6 +315,26 @@ This note grows as the work lands.
   and divisions, and "Write a scene here" works on a region's towns and
   villages, from their card on the region map or their gazetteer entry.
 
+## Campaigns and the tabletop
+
+- On a region world, Travel plans journeys between the region's own towns,
+  villages, hamlets and castles: on foot, on horseback, by cart, by river
+  boat or by ship along the coast. It follows the region's roads and tracks,
+  crosses rivers by their bridges, fords and ferries, and slows on slopes,
+  in forest, on wet ground, in snow and in seasonal mud. Times are given in
+  hours and in travelling days.
+- A region journey is drawn as a line on the region's own map, and its
+  weather reads the region's own ground: a valley is warmer than the fell
+  above it. Ship journeys walk to the nearest harbour and from the last one.
+  The planet's Travel is still there under "Planet".
+- A campaign on a region world can lay the region out as its table. You
+  choose the map (natural colour, relief, biomes or vegetation), a hex or
+  square grid of 1, 3, 6 or 12 miles, and whether to measure in miles or
+  kilometres. The tabletop opens with the region's roads, places and
+  divisions, its fog and its ruler, at the region's true scale.
+- Regiments, fleets and the party can be stationed at any of the region's
+  places (fleets only at harbours). They stand there on the region's table.
+
 ## The living world
 
 - Rivers on plains and even slopes no longer run dead straight, side by
