@@ -210,6 +210,14 @@ This note grows as the work lands.
   50-mile region world is up to date in about a second and a half instead of
   about four. An edit in or near the region still settles it again, keeping
   every place the edit did not reach where it was.
+- Lowering ground near a lake now rebuilds just the area around the edit and
+  comes out the same as rebuilding the whole world. In Delta V12 a sculpted
+  hollow could end up a couple of hundred metres off, because the lake
+  beside it cut its outlet differently.
+- Raising or lowering ground that the last ice age's glaciers wore now
+  rebuilds the whole world, and the rebuild says why. The glaciers' answer
+  to the edit depends on the climate the edit changes, so a local rebuild
+  could leave such ground tens of metres off.
 
 ## Maps and exports
 
