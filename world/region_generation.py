@@ -89,7 +89,8 @@ from .windows_safe import rename_path
 #: from the world or the step above with the stroke's mean taken out, and
 #: the stroke is laid whole where it was painted (a step coarser than the
 #: one it was painted on holds its mean where it lies, after the erosion).
-TILE_ALGORITHM = "region-tiles-10"
+#: region-tiles-11: the continent-tiles-10 sea floor.
+TILE_ALGORITHM = "region-tiles-11"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"

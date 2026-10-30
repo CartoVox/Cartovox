@@ -76,7 +76,9 @@ from .windows_safe import rename_path, replace_file
 #: world cell (no cell-sized blocks).
 #: continent-tiles-9: a stroke keeps its footprint: the tiles read the world
 #: with its fold taken out and lay it whole where it was painted.
-TERRAIN_ALGORITHM = "continent-tiles-9"
+#: continent-tiles-10: the sea floor keeps each world cell's mean smoothly
+#: (no world-cell staircases along the shelves).
+TERRAIN_ALGORITHM = "continent-tiles-10"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

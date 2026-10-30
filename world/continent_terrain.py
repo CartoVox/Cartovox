@@ -90,6 +90,14 @@ SHORE_MARGIN_M = 0.5
 #: already found, and each routing of a tile costs about a second.
 EROSION_ROUTINGS = 1
 
+#: Smooth passes that put each world cell's mean back before the last of it
+#: is taken out per cell. Six left up to a hundred metres to that exact step
+#: where the world's sea floor drops a few kilometres between two cells, and
+#: it showed as world-cell blocks along the shelves; each pass removes about
+#: a quarter of what the cell-sized pattern leaves, so 24 leave under a
+#: metre (docs/scientific-evidence/view-quality-2026-10-30).
+MEAN_PASSES = 24
+
 
 def continent_scales(fields: Mapping[str, np.ndarray], land: np.ndarray) -> Dict[str, float]:
     """The continent's relief, the erosion's first yardstick: the spread of
@@ -379,7 +387,8 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     The correction is spread smoothly (read bilinearly between world cell
     centres, so no world cell's outline shows), each cell moved in
     proportion to its room above or below its bound, and the last of it is
-    taken out per world cell exactly. ``fixed`` cells keep their heights
+    taken out per world cell exactly (``iterations`` smooth passes first:
+    :data:`MEAN_PASSES` on a tile). ``fixed`` cells keep their heights
     unless all of their world cell is fixed. No cell is clipped to its
     bound: a world cell kept at its bound would be flat, and every finer
     step under it flat too.
@@ -667,7 +676,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     elif whole is not None:
         from .continent_sculpt import crop_means
         target = np.asarray(target, dtype=float) + crop_means(whole, window, crop)
-    z = keep_world_means(z, window, crop, target, low, high, fixed=fixed)
+    z = keep_world_means(z, window, crop, target, low, high, fixed=fixed,
+                         iterations=MEAN_PASSES)
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None
