@@ -424,6 +424,12 @@ This note grows as the work lands.
   hides its own lines. The large-map export of a continent draws the same
   borders, with counties and states finer than realms, and the same roads,
   railways and sea lanes.
+- A region world's atlas plates now follow the language chosen in Settings.
+  In German, French, Spanish, Portuguese or Polish each plate's caption
+  ("The whole region", "A barony of …, held from …", "The town and its
+  surroundings"), its projection note and its scale bars are lettered in
+  that language, and the plate list says them too. Your own names stay as
+  you wrote them, and switching back to English shows the English plates.
 
 ## Writing, lore and history
 
@@ -435,6 +441,11 @@ This note grows as the work lands.
 - The Manuscript's World panel and [[links]] find a region world's places
   and divisions, and "Write a scene here" works on a region's towns and
   villages, from their card on the region map or their gazetteer entry.
+- The history maps (migration, the Stone, Bronze and Iron Age maps and
+  spheres of influence) now say beside their start picker which settlements
+  or realms they left out and why: each lies on an island or a strip of
+  coast too small to trace a journey across. A long list names the first
+  five and counts the rest, and the note follows your interface language.
 
 ## Campaigns and the tabletop
 
@@ -563,6 +574,10 @@ This note grows as the work lands.
 - The Satellite map takes less memory to draw, with exactly the same
   picture: a world's first clouds need well under half what they did, and
   the map itself is lighter, most at the higher detail settings.
+- The first time CartoVox runs on a computer, it now gets its map drawing
+  ready while the title screen and Library are showing. The first world you
+  open or import no longer sits for several seconds, or longer on a busy
+  machine, before its map and edits appear.
 
 ## Saving, updating and the Library
 
