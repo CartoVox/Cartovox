@@ -64,7 +64,9 @@ from . import continents as cn
 #: continent-tiles-6: the rivers' channels are cut into the stored heights
 #: (kept with the water), each world cell keeping its mean, and the world's
 #: lakes flood the fine ground below their level joined to them.
-TERRAIN_ALGORITHM = "continent-tiles-6"
+#: continent-tiles-7: each world lake stands behind a sill at its level
+#: where the fine ground below its outlet lay lower.
+TERRAIN_ALGORITHM = "continent-tiles-7"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

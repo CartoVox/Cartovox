@@ -545,7 +545,8 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
-                                      _receivers, accumulate_many, carve_channels, world_lakes)
+                                      _receivers, accumulate_many, carve_channels, outlet_sills,
+                                      world_lakes)
     from .regional_refinement_hydrology import _downstream_order, priority_flood
     shape = window.shape
     cell_km = window.cell_km
@@ -619,7 +620,9 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     # above keeping its mean (its depth by the mean flow: no peak is kept).
     water_level = np.where(land, np.where(lake, level, np.nan), sea_level)
     depth = np.where(rivers, np.clip(0.42 * np.maximum(discharge, 0.01) ** 0.30, 0.18, 45.0), 0.0)
-    carved = carve_channels(z, rivers, receiver, depth, water_level, window, crop, land & ~lake)
+    sill = outlet_sills(window, crop, z, land, lake, level, lake_id)
+    carved = carve_channels(z, rivers, receiver, depth, water_level, window, crop, land & ~lake,
+                            sill=sill)
     return {"elevation": carved,
             "is_river": rivers, "lake": lake, "lake_id": np.where(lake, lake_id, -1),
             "lake_depth_m": np.where(lake, level - z, 0.0),

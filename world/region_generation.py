@@ -66,7 +66,8 @@ from .continent_hydrology import WATER_ALGORITHM
 #: region-tiles-6: every step's rivers are cut into its heights, each cell
 #: above keeping its mean, and the lakes of the step above flood the fine
 #: ground below their level joined to them.
-TILE_ALGORITHM = "region-tiles-6"
+#: region-tiles-7: the continent-tiles-7 outlet sills, on every step.
+TILE_ALGORITHM = "region-tiles-7"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"

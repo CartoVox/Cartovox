@@ -1,13 +1,15 @@
 """Continent and region tiles draw their rivers in valleys that run downhill,
 with each parent cell's mean height kept, and the world's lakes take the
 fine ground below their level that is joined to them, short of the valley
-below their outlet (docs/scientific-evidence/tile-channels-2026-10-29/)."""
+below their outlet, behind a sill at their level
+(docs/scientific-evidence/tile-channels-2026-10-29/)."""
 
 import types
 
 import numpy as np
 
-from world.continent_hydrology import RIVER_FLOOR_M, carve_channels, world_lakes
+from world.continent_hydrology import (RIVER_FLOOR_M, carve_channels, outlet_sills,
+                                       world_lakes)
 from world.region_steps import LevelCrop
 
 FACTOR = 4
@@ -112,3 +114,41 @@ def test_a_lake_floods_the_ground_joined_to_it_below_its_level_and_no_other():
     assert lake.sum() == 15 + 6
     assert np.all(lake_level[lake] == 10.0) and np.all(lake_id[lake] == 3)
     assert np.all(lake_id[~lake] == -1)
+
+
+def test_a_lake_stands_behind_a_sill_at_its_level_and_its_river_leaves_over_it():
+    window = _window()
+    h, w = window.shape
+    level = np.full(BLOCKS, np.nan)
+    level[1, 1] = 10.0
+    ids = np.full(BLOCKS, -1)
+    ids[1, 1] = 3
+    # The lake lets its water out south, down a valley.
+    receiver = np.full(BLOCKS, -1)
+    receiver[1, 1] = 2 * BLOCKS[1] + 1
+    receiver[2, 1] = 3 * BLOCKS[1] + 1
+    crop = LevelCrop(window, {"_lake_level_m": level, "lake_id": ids,
+                              "channel_receiver": receiver})
+    z = np.full((h, w), 20.0)
+    z[4:8, 4:8] = 0.0
+    z[8:, 6] = np.linspace(5.0, 1.5, h - 8)     # the outlet's valley, below the level
+    land = np.ones((h, w), dtype=bool)
+    lake, lake_level, lake_id = world_lakes(window, crop, z, land)
+    sill = outlet_sills(window, crop, z, land, lake, lake_level, lake_id)
+    assert np.isfinite(sill).sum() == 1 and sill[8, 6] == 10.0
+    rivers = np.zeros((h, w), dtype=bool)
+    rivers[8:, 6] = True
+    receivers = np.full((h, w), -1, dtype=np.int64)
+    receivers[8:h - 1, 6] = np.arange(9, h) * w + 6
+    water = np.where(lake, lake_level, np.nan)
+    carved = carve_channels(z, rivers, receivers, np.where(rivers, 1.0, 0.0), water, window,
+                            crop, land & ~lake, sill=sill)
+    # The river leaves over the sill at the lake's level, then falls.
+    assert carved[8, 6] >= 10.0
+    assert np.all(np.diff(carved[8:, 6]) <= 1e-9)
+    # The parent cells keep their means; the shore stands above the lake.
+    assert np.allclose(_block_means(carved), _block_means(z), atol=1e-6)
+    rows, cols = np.indices((h, w))
+    shore = ~lake & (rows >= 3) & (rows <= 8) & (cols >= 3) & (cols <= 8)
+    assert np.all(carved[shore] >= 10.0 - 1.0)
+    assert np.array_equal(carved[lake], z[lake])

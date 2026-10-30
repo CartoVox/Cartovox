@@ -33,7 +33,9 @@ way a child map does (world/regional_refinement_hydrology.py):
 * **Channels cut into the ground.** The rivers' channels are cut into the
   stored heights, deeper for more water and running downhill from source to
   mouth, and what is cut is spread over the same world cell's dry ground,
-  so its mean is the world's (:func:`carve_channels`).
+  so its mean is the world's (:func:`carve_channels`). Each world lake
+  stands behind a sill at its level, raised where the fine ground at its
+  outlet lies lower (:func:`outlet_sills`); its river leaves over the sill.
 * **What follows.** Stream order by the world's own law of areas, basins and
   closed basins, river regimes, floodplain width and the ground a flood
   reaches, deltas at the fine mouths, the water that makes wetlands, and the
@@ -483,6 +485,42 @@ def _lake_basins(crop: WorldCrop, ids: np.ndarray) -> Optional[np.ndarray]:
     for _ in range(int(math.ceil(math.log2(max(end.size, 2)))) + 1):
         end = end[end]
     return label[end].reshape(np.shape(ids))
+
+
+def outlet_sills(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray,
+                 lake: np.ndarray, lake_level: np.ndarray, lake_id: np.ndarray) -> np.ndarray:
+    """The sill each world lake stands behind, at its level: the dry fine
+    cells beside the lake (``world_lakes``' ``lake``, ``lake_level`` and
+    ``lake_id``) below its level, on the ground below its outlet
+    (:func:`_lake_basins`). The world holds the lake at its level by its
+    outlet, but the fine ground there may stand lower. Each cell's lake's
+    level, NaN elsewhere (:func:`carve_channels` raises them to it). Dry
+    ground below the level across a divide, in another basin, is not a
+    sill and is left as it is."""
+    out = np.full(z.shape, np.nan)
+    fields = crop.fields
+    if not lake.any() or "_lake_level_m" not in fields:
+        return out
+    level = np.asarray(fields["_lake_level_m"], dtype=float)
+    ids = np.where(np.isfinite(level), np.asarray(fields["lake_id"], dtype=np.int64), -1)
+    basin = _lake_basins(crop, ids)
+    if basin is None:
+        return out
+    row, col = crop.cell_of(window.lat, window.lon)
+    below_of = basin[row, col]
+    dry = land & window.reached & ~lake
+    height, width = z.shape
+    padded_id = np.full((height + 2, width + 2), -1, dtype=np.int64)
+    padded_id[1:-1, 1:-1] = np.where(lake, lake_id, -1)
+    padded_level = np.full((height + 2, width + 2), np.nan)
+    padded_level[1:-1, 1:-1] = np.where(lake, lake_level, np.nan)
+    for dy, dx in OFFSETS:
+        near = (slice(1 + dy, 1 + dy + height), slice(1 + dx, 1 + dx + width))
+        k = padded_id[near]
+        surface = padded_level[near]
+        holds = dry & (k >= 0) & (below_of == -2 - k) & (z < surface)
+        out = np.where(holds, np.fmax(out, surface), out)
+    return out
 
 
 def open_water_mm(cfg, window: TileWindow, crop: WorldCrop, ground, cells: np.ndarray,
@@ -1066,8 +1104,9 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     # everything reads it.
     water_level = np.where(lake_w, lake_level, np.where(hollow, hollow_level, np.nan))
     water_level = np.where(land, water_level, sea_level)
+    sill = outlet_sills(window, crop, z, land, lake_w, lake_level, lake_ids)
     z = carve_channels(z, rivers, receiver, np.where(rivers, bank_depth, 0.0), water_level,
-                       window, crop, land & ~lake)
+                       window, crop, land & ~lake, sill=sill)
     flat_z = z.ravel()
     down = np.maximum(receiver.ravel(), 0)
     dr, dc = np.divmod(down, shape[1])
@@ -1417,7 +1456,7 @@ def _sources_first(rivers: np.ndarray, receiver: np.ndarray) -> List[int]:
 
 def carve_channels(z: np.ndarray, rivers: np.ndarray, receiver: np.ndarray, depth: np.ndarray,
                    water_level: np.ndarray, window: TileWindow, crop: WorldCrop,
-                   spread: np.ndarray) -> np.ndarray:
+                   spread: np.ndarray, sill: Optional[np.ndarray] = None) -> np.ndarray:
     """The ground with its rivers' channels cut in, so every river runs
     downhill on the ground every view draws.
 
@@ -1434,12 +1473,22 @@ def carve_channels(z: np.ndarray, rivers: np.ndarray, receiver: np.ndarray, dept
     world's, or the step above's on a region's finer step): a slight rise
     over its ``spread`` cells (its dry ground off the rivers), smooth across
     the parent cells' edges, so each parent cell's mean height is what it
-    was. A parent cell with no such ground takes it back on its rivers."""
+    was. A parent cell with no such ground takes it back on its rivers.
+
+    ``sill`` (NaN off it) is the level of the lake each outlet cell holds in
+    (:func:`outlet_sills`): those cells are raised to it first, so the lake
+    stands behind a sill at its level, its river leaves over the sill and is
+    cut down from there. Where a parent cell raises more than it cuts, its
+    dry ground falls to keep its mean, never below the water beside it."""
     shape = z.shape
     flat_z = np.asarray(z, dtype=float).ravel()
     river = rivers.ravel()
-    if not river.any():
+    sill_level = (np.full(flat_z.shape, np.nan) if sill is None
+                  else np.asarray(sill, dtype=float).ravel())
+    raised = np.isfinite(sill_level) & (flat_z < sill_level + RIVER_FLOOR_M)
+    if not river.any() and not raised.any():
         return np.asarray(z, dtype=float).copy()
+    ground = np.where(raised, sill_level + RIVER_FLOOR_M, flat_z)
     target = receiver.ravel()
     height, width = shape
     level = np.where(np.isfinite(water_level), water_level, -np.inf)
@@ -1457,8 +1506,8 @@ def carve_channels(z: np.ndarray, rivers: np.ndarray, receiver: np.ndarray, dept
         if nxt >= 0 and river[nxt] and floor_list[nxt] > floor_list[cell]:
             floor_list[cell] = floor_list[nxt]
     floor = np.asarray(floor_list)
-    bed = np.where(river, np.minimum(flat_z, np.maximum(flat_z - np.asarray(depth, dtype=float)
-                                                        .ravel(), floor)), flat_z)
+    bed = np.where(river, np.minimum(ground, np.maximum(ground - np.asarray(depth, dtype=float)
+                                                        .ravel(), floor)), ground)
     bed_list = bed.tolist()
     for cell in order:
         nxt = int(target[cell])
@@ -1468,26 +1517,30 @@ def carve_channels(z: np.ndarray, rivers: np.ndarray, receiver: np.ndarray, dept
                 bed_list[nxt] = cap
     bed = np.asarray(bed_list)
     # Each parent cell's mean over the window, put back on its dry ground off
-    # the rivers: spread smoothly across the parent cells' edges (a rise
-    # stepping at every edge would draw the parent grid in the relief), then
-    # exact per parent cell, and never lowering that ground (a shore would
-    # fall below the lake beside it).
+    # the rivers and sills: spread smoothly across the parent cells' edges (a
+    # rise stepping at every edge would draw the parent grid in the relief),
+    # then exact per parent cell. A parent cell that cut more than it raised
+    # never lowers that ground (a shore would fall below the lake beside it);
+    # one that raised more lowers it no further than the water beside it.
     from .continent_climate import keep_means
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
     reached = window.reached.ravel()
     block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
-    takers = spread.ravel() & ~river & reached
+    takers = spread.ravel() & ~river & ~raised & reached
     total = np.bincount(block, weights=flat_z, minlength=blocks + 1)
     fixed = np.bincount(block, weights=np.where(takers, 0.0, bed), minlength=blocks + 1)
     count = np.bincount(block, weights=takers.astype(float), minlength=blocks + 1)
     goal = np.where(count > 0, (total - fixed) / np.maximum(count, 1.0), np.nan)[:blocks]
+    # What each parent cell cut, less what it raised.
+    volume = np.bincount(block, weights=np.where(takers, 0.0, flat_z - bed),
+                         minlength=blocks + 1)
+    shore = np.where(np.isfinite(beside.ravel()), np.minimum(beside.ravel(), bed), -np.inf)
+    low = np.where(volume[block] < 0.0, np.maximum(bed - CARVE_RISE_ROOM_M, shore), bed)
     out = keep_means(bed.reshape(shape), window, crop, goal.reshape(crop.shape),
-                     where=takers.reshape(shape), low=bed.reshape(shape),
+                     where=takers.reshape(shape), low=low.reshape(shape),
                      high=bed.reshape(shape) + CARVE_RISE_ROOM_M).ravel()
     # A parent cell with no such ground takes back what was cut on its rivers.
-    cut = np.where(river, flat_z - bed, 0.0)
-    volume = np.bincount(block, weights=cut, minlength=blocks + 1)
     rivers_in = np.bincount(block, weights=(river & reached).astype(float), minlength=blocks + 1)
     bare = (count == 0) & (rivers_in > 0)
     bare[blocks] = False
