@@ -148,9 +148,13 @@ class ReefLimestoneTests(unittest.TestCase):
 
     def test_the_platform_is_derived_from_the_reef_layer_not_a_noise_gate(self):
         source = (REPO / "world" / "surface.py").read_text(encoding="utf-8")
-        block = source.split("warm_coast = (")[1].split("bedrock[warm_coast]")[0]
-        self.assertIn("reef_reach", block)
-        self.assertNotIn("age_noise", block)
+        # The rule is shared with the continent tiles (warm_coast_ground), and
+        # the planet's surface pass hands it the reef layer's reach.
+        rule = source.split("def warm_coast_ground(")[1].split("\ndef ")[0]
+        call = source.split("warm_coast = warm_coast_ground(")[1].split("bedrock[warm_coast]")[0]
+        for block in (rule, call):
+            self.assertIn("reef_reach", block)
+            self.assertNotIn("age_noise", block)
 
     def test_reef_water_exists_to_derive_it_from(self):
         self.assertIn(BIOME_INDEX["reef"], set(np.unique(self.biome_id)))
