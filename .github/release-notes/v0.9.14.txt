@@ -980,6 +980,18 @@ This note grows as the work lands.
   it protects.
 - A Library card's "Made with" tooltip now says in your language why that
   version's generator may move the world's continents.
+- In German, French, Spanish, Portuguese and Polish, a place's dossier now
+  reads in your language: its section titles, facts, notes, seasons, writing
+  prompts and connections, for towns, realms, rivers, ranges, seas, biomes,
+  volcanoes, characters and every other kind of entry.
+- The cell inspector, its "Why here?" evidence and its climate explanation
+  now read in your language too.
+- The "What this world means" card and the World facts tables now read in
+  your language, column headings and row words included.
+- In Create, the brief's notes and echoes, the build checklist and the
+  build-time estimate now read in your language.
+- Some specialist sentences, such as a market's notes on how its sea catch
+  is landed, are still in English.
 
 ## Known limits
 
