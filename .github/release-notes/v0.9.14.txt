@@ -364,6 +364,8 @@ This note grows as the work lands.
 - A lake on a continent or region map now fills all the low ground beside it
   up to its surface, so no dry shore sits below the water. Low ground that
   the lake doesn't reach stays dry, as does the valley below its outlet.
+  Each lake sits behind a natural sill at its water level, and its river
+  spills over the sill and runs downhill from there.
 - Child maps no longer run off more water than falls on them. Before, some
   wet coastal ground carried up to twice its rainfall.
 - Continent and region maps built with Delta V12 show as out of date. Child
