@@ -154,29 +154,37 @@ def _label_components(grid, mask, min_area_km2=0.0):
     """
     h, w = grid.h, grid.w
     area = grid.cell_area_km2
-    lab = np.full((h, w), -1, dtype=np.int32)
     comps = []
     cur = 0
 
+    # The fill visits every masked cell once in Python, so its state lives
+    # in flat lists (no NumPy scalar per read): the same cells in the same
+    # order, and each area added in the same order.
+    inside = np.asarray(mask, dtype=bool).ravel().tolist()
+    cell_area = np.broadcast_to(np.asarray(area, dtype=float), (h, w)).ravel().tolist()
+    lab = [-1] * (h * w)
     stack = []
-    for y0, x0 in np.argwhere(mask):
-        if lab[y0, x0] != -1:
+    for start in np.flatnonzero(inside).tolist():
+        if lab[start] != -1:
             continue
-        stack.append((int(y0), int(x0)))
-        lab[y0, x0] = cur
+        stack.append(start)
+        lab[start] = cur
         cells = []
         a = 0.0
         while stack:
-            y, x = stack.pop()
+            index = stack.pop()
+            y, x = divmod(index, w)
             cells.append((y, x))
-            a += area[y, x]
-            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                ny, nx = y + dy, (x + dx) % w
+            a += cell_area[index]
+            # South, north, east, west, as (dy, dx) = (1, 0), (-1, 0),
+            # (0, 1), (0, -1); longitude wraps, latitude does not.
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, (x + 1) % w), (y, (x - 1) % w)):
                 if ny < 0 or ny >= h:
                     continue
-                if mask[ny, nx] and lab[ny, nx] == -1:
-                    lab[ny, nx] = cur
-                    stack.append((ny, nx))
+                other = ny * w + nx
+                if inside[other] and lab[other] == -1:
+                    lab[other] = cur
+                    stack.append(other)
         cells = np.array(cells)
         comps.append(
             {
@@ -187,6 +195,7 @@ def _label_components(grid, mask, min_area_km2=0.0):
             }
         )
         cur += 1
+    lab = np.array(lab, dtype=np.int32).reshape(h, w)
 
     comps = [c for c in comps if c["area_km2"] >= min_area_km2]
     _describe_components(grid, comps, area)
