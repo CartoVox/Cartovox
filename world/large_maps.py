@@ -197,8 +197,9 @@ class Subject:
         """Fields ``names`` over cells ``[r0, r1, c0, c1]`` of the frame."""
         raise NotImplementedError
 
-    def rivers(self) -> List[Tuple[np.ndarray, float]]:
-        """Each river as plane km points and a weight."""
+    def rivers(self, km_per_px: float = 0.0) -> List[Tuple[np.ndarray, float]]:
+        """Each river a picture of ``km_per_px`` draws (world/river_display.py;
+        every river when 0), as plane km points and a weight."""
         return []
 
     def borders(self) -> List[np.ndarray]:
@@ -248,8 +249,9 @@ def _plane(frame, lat, lon) -> np.ndarray:
     return np.stack([np.asarray(x, dtype=float), np.asarray(y, dtype=float)], axis=-1)
 
 
-def _world_lines(world_dir: str, frame, kind: str) -> List[Any]:
-    """The world's own rivers or realm borders near a frame, as plane km."""
+def _world_lines(world_dir: str, frame, kind: str, km_per_px: float = 0.0) -> List[Any]:
+    """The world's own rivers or realm borders near a frame, as plane km:
+    the rivers a picture of ``km_per_px`` draws (world/river_display.py)."""
     from .sphere import Grid
 
     def near(lat, lon):
@@ -268,11 +270,12 @@ def _world_lines(world_dir: str, frame, kind: str) -> List[Any]:
             points = np.asarray(line, dtype=float)
             out.append(_plane(frame, points[:, 0], points[:, 1]))
         return out
-    from .render import _visible_river_reaches
+    from .river_display import reaches_at
     from .upsample import saved_river_reaches
     reaches = saved_river_reaches(world_dir, Grid(width, height, frame.radius_km))
-    for reach in _visible_river_reaches(reaches, width):
-        points = np.asarray(reach.get("geometry_xy") or [], dtype=float)
+    for reach in reaches_at(reaches, km_per_px):
+        geometry = reach.get("geometry_xy")
+        points = np.asarray([] if geometry is None else geometry, dtype=float)
         if points.ndim != 2 or len(points) < 2:
             continue
         lon = points[:, 0] / width * 360.0 - 180.0
@@ -290,15 +293,20 @@ def _river_weight(order: float, discharge: float) -> float:
     return float(np.clip(0.48 + 0.18 * order + 0.16 * np.log10(max(discharge, 0.0) + 1), 0.62, 2.8))
 
 
-def _reach_lines(frame, fields: Mapping[str, np.ndarray]) -> List[Tuple[np.ndarray, float]]:
-    """A frame's own rivers (world/continent_hydrology.py ``reach_graph``)."""
+def _reach_lines(frame, fields: Mapping[str, np.ndarray],
+                 km_per_px: float = 0.0) -> List[Tuple[np.ndarray, float]]:
+    """A frame's own rivers (world/continent_hydrology.py ``reach_graph``),
+    those a picture of ``km_per_px`` draws (world/river_display.drawn_lines)."""
     from .continent_hydrology import reach_graph
+    from .river_display import drawn_lines
     arrays, _summary = reach_graph(frame, fields)
     points = arrays["points_km"].astype(float)
+    drawn = drawn_lines(arrays, km_per_px)
     out = []
-    for start, count, order, q in zip(arrays["reach_start"], arrays["reach_count"],
-                                      arrays["reach_order"], arrays["reach_discharge_m3s"]):
-        if count < 2:
+    for start, count, order, q, shown in zip(arrays["reach_start"], arrays["reach_count"],
+                                             arrays["reach_order"], arrays["reach_discharge_m3s"],
+                                             drawn):
+        if count < 2 or not shown:
             continue
         out.append((points[start:start + count], _river_weight(float(order), float(q))))
     return out
@@ -332,13 +340,13 @@ class ContinentSubject(Subject):
         fields = cv.arrays(self.world_dir, self.number, names, self.rev)
         return {name: value[r0:r1, c0:c1] for name, value in fields.items()}
 
-    def rivers(self):
+    def rivers(self, km_per_px=0.0):
         from .continent_features import hydrology_stored
         if hydrology_stored():
             fields = cv.arrays(self.world_dir, self.number, RIVER_FIELDS, self.rev)
             if all(name in fields for name in RIVER_FIELDS):
-                return _reach_lines(self.frame, fields)
-        return _world_lines(self.world_dir, self.frame, "rivers")
+                return _reach_lines(self.frame, fields, km_per_px)
+        return _world_lines(self.world_dir, self.frame, "rivers", km_per_px)
 
     def borders(self):
         return _world_lines(self.world_dir, self.frame, "borders")
@@ -421,7 +429,7 @@ class RegionSubject(Subject):
         fit = [s for s in self.steps if max(s.frame.w, s.frame.h) <= self.VECTOR_CELLS]
         return fit[-1] if fit else self.steps[0]
 
-    def rivers(self):
+    def rivers(self, km_per_px=0.0):
         """The region's own rivers from its finest simulated step that fits,
         once its tiles carry water (phase R3); the world's until then."""
         from .region_generation import available_fields
@@ -429,10 +437,10 @@ class RegionSubject(Subject):
                  and max(s.frame.w, s.frame.h) <= self.VECTOR_CELLS]
         if steps and all(name in available_fields(steps[-1].kind) for name in RIVER_FIELDS):
             fields = self._read(RIVER_FIELDS, None, step=steps[-1].step)
-            lines = _reach_lines(steps[-1].frame, fields)
+            lines = _reach_lines(steps[-1].frame, fields, km_per_px)
             if lines:
                 return lines
-        return _world_lines(self.world_dir, self.frame, "rivers")
+        return _world_lines(self.world_dir, self.frame, "rivers", km_per_px)
 
     def peoples(self) -> Optional[Dict[str, Any]]:
         """The region's peoples record (world/region_peoples.py), settled
@@ -1144,7 +1152,8 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         progress(0.01, "Drawing the rivers…")
         ink = rgba(RIVER_INK)
         rivers = []
-        for points, weight in subject.rivers():
+        # The rivers this picture's scale calls for (world/river_display.py).
+        for points, weight in subject.rivers(layout.frame.cell_km / layout.scale):
             for part in _split_finite(layout.px(points)):
                 rivers.append(Line(_chaikin(part), ink, weight * k * 1.1))
         scene.add("rivers", rivers)

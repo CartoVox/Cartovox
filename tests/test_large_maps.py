@@ -347,3 +347,32 @@ def test_pdf_streams_are_deflated_rows_the_pdf_can_read():
     rgb = np.random.default_rng(1).integers(0, 255, size=(9, 13, 3), dtype=np.uint8)
     rows = zlib.decompress(zlib.compress(writers.paeth_rows(rgb, None)))
     assert len(rows) == 9 * (13 * 3 + 1) and rows[0] == 4
+
+
+def test_world_rivers_near_a_frame_follow_its_scale_and_take_cut_courses(tmp_path, monkeypatch):
+    # A course the scale cuts carries its geometry as an array, whose truth
+    # value raises: the export and the continent viewer both read one.
+    from tests.test_dynamic_maps import _saved_world as _small_world
+    from world import river_display, upsample
+    from world.frames import LAEAFrame
+    _small_world(tmp_path)
+    rows = np.arange(1, 11)
+    great = {"id": 0, "path": rows * 24 + 11,
+             "geometry_xy": [[11.5, float(row) + 0.5] for row in rows],
+             "path_drainage_km2": np.linspace(1e3, 4e6, rows.size), "basin_km2": 4e6,
+             "upstream_reaches": [], "downstream_reach": -1, "stream_order": 4,
+             "mean_discharge_m3s": 900.0}
+    small = dict(great, id=1, path_drainage_km2=np.linspace(1e2, 2e4, rows.size),
+                 basin_km2=2e4)
+    monkeypatch.setattr(upsample, "saved_river_reaches", lambda *a, **k: [great, small])
+    # Two systems: the six-system minimum would admit both at any scale.
+    monkeypatch.setattr(river_display, "LEAST_SYSTEMS", 1)
+    frame = LAEAFrame(0.0, -7.5, 100.0, 60, 60, 6371.0)
+    # A picture of 20 km a pixel: the great river only, from part way up.
+    lines = lm._world_lines(str(tmp_path), frame, "rivers", 20.0)
+    assert len(lines) == 1 and len(lines[0][0]) < rows.size
+    # Every river when the scale is not known.
+    assert len(lm._world_lines(str(tmp_path), frame, "rivers")) == 2
+    # The viewer sees the frame whole, 6,000 km over 1,400 pixels.
+    overlays = cv.overlays_near(str(tmp_path), frame)
+    assert len(overlays["rivers"]) == 1 and len(overlays["rivers"][0]["points"]) < rows.size

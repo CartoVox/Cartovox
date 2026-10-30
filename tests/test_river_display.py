@@ -130,7 +130,9 @@ def test_the_rivers_drawn_follow_the_scale_and_start_where_they_have_the_water()
     assert np.allclose(dipped[0]["geometry_xy"][0], [0.5, 0.5])
 
 
-def test_only_systems_with_a_great_basin_are_drawn_on_a_world_map():
+def test_only_systems_with_a_great_basin_are_drawn_on_a_world_map(monkeypatch):
+    # Two systems: the six-system minimum is its own test.
+    monkeypatch.setattr(rd, "LEAST_SYSTEMS", 1)
     # 1x of a Full world: the whole basin must reach about 1.1 million km2,
     # Natural Earth's 1:110m set of great rivers; 2x a quarter of that.
     basin = rd.basin_threshold_km2(26.6)
@@ -164,8 +166,40 @@ def test_a_reach_reads_its_whole_basin_off_the_saved_basins():
     assert rd.reach_basin({"basin_km2": 12.0, "path": np.array([0])}, field) == 12.0
 
 
-def test_a_tile_reveals_more_rivers_at_each_zoom_level():
+def test_a_whole_world_picture_draws_at_least_the_six_largest_systems():
+    # A Quick world's 1x sheet (53 km a pixel) asks for a 4.5 million km2
+    # basin, which no system of an Earth-sized world has.
+    basin = rd.basin_threshold_km2(53.0)
+    sizes = [3.4e6, 2.3e6, 2.2e6, 1.8e6, 1.6e6, 1.5e6, 9.0e5, 4.0e5]
+    systems = [dict(_reach([size / 4, size / 2, size]), basin_km2=size) for size in sizes]
+    shown = rd.drawn_reaches(systems, rd.drawn_threshold_km2(53.0), basin_km2=basin)
+    assert sorted(reach["basin_km2"] for reach in shown) == sorted(sizes[:6])
+    # A floor, not a ceiling: a larger picture keeps its own threshold.
+    assert rd.basin_floor(sizes, 1.0e6) == 1.0e6
+    assert rd.basin_floor(sizes, 9.9e6) == 1.5e6
+    assert rd.basin_floor(sizes[:2], 9.9e6) == 2.3e6
+
+
+def test_a_frames_own_reaches_are_drawn_by_both_thresholds():
+    # Three reaches into a mouth draining 2 million km2, and a coastal river
+    # of 40,000 km2 apart (world/continent_hydrology.reach_graph's arrays).
+    arrays = {"reach_drainage_km2": np.array([3_000.0, 600_000.0, 2.0e6, 40_000.0]),
+              "reach_downstream": np.array([2, 2, -1, -1])}
+    # 0.5 km a pixel: a basin of 400 km2 and channels of 25 km2: every reach.
+    assert rd.drawn_lines(arrays, 0.5).tolist() == [True, True, True, True]
+    # 10 km a pixel (160,000 km2 basins, 10,000 km2 channels), with the
+    # minimum lowered so the coastal river does not ride in on it.
+    import unittest.mock
+    with unittest.mock.patch.object(rd, "LEAST_SYSTEMS", 1):
+        assert rd.drawn_lines(arrays, 10.0).tolist() == [False, True, True, False]
+    # Unknown scale: every reach.
+    assert rd.drawn_lines(arrays, 0.0).all()
+
+
+def test_a_tile_reveals_more_rivers_at_each_zoom_level(monkeypatch):
     from world import map_tiles
+    # Four systems: the six-system minimum would admit them all.
+    monkeypatch.setattr(rd, "LEAST_SYSTEMS", 1)
     courses = []
     for k, top in enumerate((5e3, 3e4, 2e5, 1e6)):
         reach = _reach(np.linspace(top / 10, top, 6), x0=0.5 + 8 * k)

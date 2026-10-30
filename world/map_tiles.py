@@ -42,7 +42,8 @@ BLEED = 2
 #: 7: rivers drawn by zoom level, ended at the drawn coast.
 #: 8: rivers chosen by their system's whole basin as well, at the screen's
 #: scale (``TILE_PX_PER_SCREEN_PX``).
-VERSION = 8
+#: 9: never fewer than the six largest river systems.
+VERSION = 9
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -513,10 +514,10 @@ def _runs_at(source, sheet_width: int):
         if runs is not None:
             return runs
     from .render import _split_wrapped_geometry
-    from .river_display import basin_threshold_km2, drawn_threshold_km2, km_per_px
+    from .river_display import basin_floor, basin_threshold_km2, drawn_threshold_km2, km_per_px
     screen = km_per_px(source.radius_km, sheet_width / TILE_PX_PER_SCREEN_PX)
     threshold = drawn_threshold_km2(screen)
-    basin_km2 = basin_threshold_km2(screen)
+    basin_km2 = basin_floor((course[3] for course in courses), basin_threshold_km2(screen))
     runs = []
     for points, drainage, weight, basin in courses:
         if basin is not None and basin < basin_km2:

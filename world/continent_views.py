@@ -832,9 +832,15 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     return {"number": int(number), **overlays_near(world_dir, continent["frames"]["standard"].frame)}
 
 
+#: The screen pixels a continent or region map is seen whole across, on a
+#: laptop: its world rivers are the ones that scale draws.
+OVERLAY_VIEW_PX = 1400
+
+
 def overlays_near(world_dir: str, frame) -> Dict[str, Any]:
     """The world's rivers and realm borders near a frame (a continent's or a
-    region map's), in latitude and longitude."""
+    region map's), in latitude and longitude. The rivers are those the frame
+    seen whole (``OVERLAY_VIEW_PX`` across) calls for (world/river_display.py)."""
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         height, width = data["elevation"].shape
         land = np.asarray(data["land"], dtype=bool)
@@ -844,14 +850,18 @@ def overlays_near(world_dir: str, frame) -> Dict[str, Any]:
         fx, fy = frame.fractions(np.asarray(lat), np.asarray(lon))
         return np.isfinite(fx) & (fx > -0.02) & (fx < 1.02) & (fy > -0.02) & (fy < 1.02)
 
-    from .render import _visible_river_reaches
+    from .river_display import reaches_at
     from .sphere import Grid
     from .upsample import saved_river_reaches
     rivers: List[Dict[str, Any]] = []
     # The courses the World map draws (map_tiles), in sheet cell units.
     reaches = saved_river_reaches(world_dir, Grid(width, height, frame.radius_km))
-    for reach in _visible_river_reaches(reaches, width):
-        points = np.asarray(reach.get("geometry_xy") or [], dtype=float)
+    # A global frame has no cell size and is not a continent: every river.
+    cell_km = getattr(frame, "cell_km", None)
+    km_per_px = max(frame.w, frame.h) * float(cell_km) / OVERLAY_VIEW_PX if cell_km else 0.0
+    for reach in reaches_at(reaches, km_per_px):
+        geometry = reach.get("geometry_xy")
+        points = np.asarray([] if geometry is None else geometry, dtype=float)
         if points.ndim != 2 or len(points) < 2:
             continue
         lon = points[:, 0] / width * 360.0 - 180.0

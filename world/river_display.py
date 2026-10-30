@@ -46,6 +46,11 @@ SPACING_PX = 10.0
 #: must cover before any of it is drawn: 1.1 million km2 at 1x, the dozen
 #: or so great rivers Natural Earth's 1:110m set draws; 280,000 at 2x.
 BASIN_PX = 40.0
+#: The fewest river systems a drawing shows: however small it is, the basin
+#: threshold is lowered to admit the largest six, as Natural Earth's 1:10m
+#: set shows on a world map 1,024 pixels across. A Quick world's 1x sheet
+#: and the World map's smallest level would otherwise show none or one.
+LEAST_SYSTEMS = 6
 
 #: How far up a river the mouth may be redrawn, and how far past the end of
 #: the course the coast is looked for, in simulation cells.
@@ -107,6 +112,17 @@ def reach_basin(reach: Dict[str, Any], basins: Optional[np.ndarray]) -> Optional
     return float(known.max()) if known.size else None
 
 
+def basin_floor(basins: Iterable[Optional[float]], basin_km2: float) -> float:
+    """``basin_km2``, lowered if need be to the ``LEAST_SYSTEMS``-th largest
+    of the systems' ``basins`` (one each, or repeated per reach: a basin is
+    told apart by its size), so that many are drawn."""
+    known = sorted({float(value) for value in basins
+                    if value is not None and math.isfinite(float(value))}, reverse=True)
+    if not known:
+        return float(basin_km2)
+    return min(float(basin_km2), known[min(LEAST_SYSTEMS, len(known)) - 1])
+
+
 def km_per_px(radius_km: float, drawing_width_px: float) -> float:
     """Kilometres per pixel along the equator of a whole-world drawing."""
     return 2.0 * math.pi * float(radius_km) / max(float(drawing_width_px), 1.0)
@@ -157,15 +173,20 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
 
     Given ``basin_km2``, a reach is drawn only if its system's whole basin
     (``reach_basin``, from ``basins`` where the reach does not say) reaches
-    it. A reach whose drainage or basin is unknown is not held back by it.
+    it, or is among the ``LEAST_SYSTEMS`` largest (``basin_floor``). A
+    reach whose drainage or basin is unknown is not held back by it.
     Returned reaches are shallow copies; a cut one carries its shortened
     ``geometry_xy``.
     """
     shown = []
+    reaches = list(reaches)
     threshold = float(threshold_km2)
-    for reach in reaches:
-        if basin_km2 > 0.0:
-            basin = reach_basin(reach, basins)
+    systems = [reach_basin(reach, basins) for reach in reaches] if basin_km2 > 0.0 else []
+    if systems:
+        basin_km2 = basin_floor(systems, basin_km2)
+    for index, reach in enumerate(reaches):
+        if systems:
+            basin = systems[index]
             if basin is not None and basin < basin_km2:
                 continue
         area = path_drainage(reach, drainage)
@@ -199,6 +220,43 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
         cut["upstream_reaches"] = []
         shown.append(cut)
     return shown
+
+
+def reaches_at(reaches: Iterable[Dict[str, Any]], km_per_px: float, *,
+               drainage: Optional[np.ndarray] = None,
+               basins: Optional[np.ndarray] = None) -> List[Dict[str, Any]]:
+    """The reaches a drawing of ``km_per_px`` draws: both thresholds at its
+    scale (``drawn_reaches``). Every reach when the scale is not known."""
+    return drawn_reaches(reaches, drawn_threshold_km2(km_per_px), drainage=drainage,
+                         basin_km2=basin_threshold_km2(km_per_px), basins=basins)
+
+
+def drawn_lines(arrays: Dict[str, np.ndarray], km_per_px: float) -> np.ndarray:
+    """Which reaches of a frame's own reach graph (world/continent_hydrology
+    ``reach_graph``) a drawing of ``km_per_px`` draws, by both thresholds.
+
+    The graph keeps each reach's drainage at its last cell and the reach it
+    runs on into, so a reach is drawn whole once it has gathered enough
+    water, and a system's basin is the most its reaches gather down to where
+    it leaves the rivers (the sea, a lake, a sink or the frame's edge).
+    """
+    drainage = np.asarray(arrays["reach_drainage_km2"], dtype=float)
+    downstream = np.asarray(arrays["reach_downstream"], dtype=np.int64)
+    count = drainage.size
+    basin = np.full(count, -1.0)
+    for start in range(count):
+        walk = []
+        cursor = start
+        while 0 <= cursor < count and basin[cursor] < 0 and cursor not in walk:
+            walk.append(cursor)
+            cursor = int(downstream[cursor])
+        largest = basin[cursor] if 0 <= cursor < count and basin[cursor] >= 0 else 0.0
+        for step in reversed(walk):
+            largest = max(largest, float(drainage[step]))
+        for step in walk:
+            basin[step] = largest
+    least = basin_floor(basin, basin_threshold_km2(km_per_px))
+    return (drainage >= drawn_threshold_km2(km_per_px)) & (basin >= least)
 
 
 def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,

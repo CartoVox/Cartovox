@@ -51,7 +51,8 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 31: the rivers drawn follow the sheet's scale, end at its coast square on
 #: and bend through their diagonal steps (world/river_display.py).
 #: 32: a river system is drawn only if its whole basin suits the scale.
-SCALED_RENDER_VERSION = 32
+#: 33: never fewer than the six largest river systems.
+SCALED_RENDER_VERSION = 33
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
