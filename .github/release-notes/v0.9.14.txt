@@ -940,6 +940,23 @@ This note grows as the work lands.
 - Small controls on the continent and region maps are now easier to hit: the
   overlay checkboxes, the Export menu items, the Large map layer choices,
   the Sculpt strength slider and the close buttons.
+- Screen readers now hear the World map's Maps list as a toolbar of maps.
+  The map on show is announced as pressed, and the Key and lettering buttons
+  beside each map are no longer mixed into a list of tabs. The arrow keys
+  still move between maps and show each one, Up and Down now work too in the
+  library's column, Home and End jump to the first and last map, and Enter
+  or Space shows the map you're on.
+- A planet journey's Travel result is now in your interface language
+  throughout: the line under its title, travel time, distances, road and
+  river figures, hazards, provisioning, ports and sea room, currents and
+  winds, the dry-leg warning, tolls and the notes. The day-by-day travel
+  journal is still in English.
+- The HD region card and the map grid card are now in your interface
+  language: their titles, buttons, menus, prompts, figures and messages, and
+  the real-detail offer beside them.
+- Library dates are written the way your interface language writes them, for
+  example "30 oct. 2026" in French or "30.10.2026" in German, even when the
+  computer itself is set to English.
 
 ## Known limits
 
