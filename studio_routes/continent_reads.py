@@ -25,12 +25,15 @@ before continent maps (with ``needs_update``).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any, Tuple
+from typing import TYPE_CHECKING, Any, Tuple
 import zipfile
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query, _finite_query, _integer_query
 from world.ui_text import language as interface_language
+
+if TYPE_CHECKING:
+    from world.frame_weather import FrameMap
 
 
 def _number(query: Query) -> int:
@@ -148,7 +151,7 @@ def get_continent_overlays(world_dir: str, query: Query) -> RouteResponse:
     return JsonResponse(overlays(world_dir, _number(query)))
 
 
-def weather_read(world_dir: str, fm, query: Query) -> RouteResponse:
+def weather_read(world_dir: str, fm: FrameMap, query: Query) -> RouteResponse:
     """The living world over a continent's or region's frame
     (world/frame_weather.py), by ``kind``:
 
