@@ -77,7 +77,7 @@
       estimate: refused ? (estimate.refusal?.message || t('Too large for this machine'))
         : t('{time} · {disk} on disk · {memory} memory', {
           time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
-          memory: bytesText(estimate.peak_bytes_per_worker) }),
+          memory: bytesText(estimate.peak_bytes) }),
       refused,
     };
   }

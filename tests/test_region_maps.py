@@ -183,7 +183,12 @@ def test_the_estimate_is_honest_and_a_level_that_does_not_fit_is_refused():
     assert est["cells"] == steps[-1].frame.w * steps[-1].frame.h >= 16000 ** 2
     assert est["seconds"] > rm.SECONDS_TO_READ_WORLD and est["seconds_one_worker"] > est["seconds"]
     assert est["disk_bytes"] > 0.5 * 1024 ** 3
-    assert est["peak_bytes_per_worker"] == max(rm.PEAK_BYTES_PER_WORKER.values())
+    # A worker's peak follows its tile's cells: the 80 km region's coarse
+    # simulated steps are a few small tiles, its procedural steps full ones.
+    by_step = {row["step"]: row["peak_bytes_per_worker"] for row in est["steps"]}
+    assert by_step[0] < rm.PEAK_BYTES_PER_WORKER["first"]
+    assert by_step[len(steps) - 1] == rm.PEAK_BYTES_PER_WORKER["procedural"]
+    assert est["peak_bytes_per_worker"] == max(by_step.values())
     assert sum(row["disk_bytes"] for row in est["steps"]) == est["disk_bytes"]
     tight = rm.estimate(steps, _room(disk_gb=1.0))
     assert not tight["fits"] and tight["refusal"]["reason"] == "disk"
@@ -196,6 +201,24 @@ def test_the_estimate_is_honest_and_a_level_that_does_not_fit_is_refused():
     standard = rm.estimate(_frames({"kind": "centre", "lat": 30, "lon": 10, "width": 80,
                                     "height": 80})[2], _room())
     assert standard["disk_bytes"] < est["disk_bytes"] / 20
+
+
+def test_each_level_estimates_its_own_memory():
+    """Standard, High and Ultra once all read 900 MB: the whole build's
+    memory now follows each level's cells (its tile workers and its finest
+    step's rivers), so a finer level never reads less, and Ultra more."""
+    extent = {"kind": "centre", "lat": 30, "lon": 10, "width": 80, "height": 80}
+    peaks = {level: rm.estimate(_frames(extent, level)[2], _room())["peak_bytes"]
+             for level in rm.LEVEL_ORDER}
+    assert peaks["standard"] <= peaks["high"] < peaks["ultra"]
+    assert peaks["ultra"] - peaks["standard"] >= 0.5 * 1024 ** 3
+    # A small machine runs fewer workers at once, so the build holds less.
+    few = rm.estimate(_frames(extent, "ultra")[2], _room(memory_gb=4.5))["peak_bytes"]
+    assert few < peaks["ultra"]
+    # A coarse region of a few small tiles holds far less than a full tile's peak.
+    small = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 20, "height": 20},
+                    "standard")[2]
+    assert rm.worker_peak(small[0]) < rm.PEAK_BYTES_PER_WORKER["first"]
 
 
 # ---------------------------------------------------------------------------
