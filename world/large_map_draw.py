@@ -396,9 +396,10 @@ def draw_band(scene: Scene, band: np.ndarray, y0: int) -> None:
         band[part] = mixed
 
 
-def _gc(renderer, colour: Optional[Colour], width: float, *, dash=None):
+def _gc(renderer, colour: Optional[Colour], width: float, *, dash=None, snap=None):
     gc = renderer.new_gc()
     gc.set_antialiased(True)
+    gc.set_snap(snap)
     gc.set_linewidth(width)
     gc.set_joinstyle("round")
     gc.set_capstyle("round")
@@ -425,12 +426,16 @@ def _draw_item(renderer, item, flip, scene, paths, Path) -> None:
             renderer.draw_path(gc, path, flip, None)
     elif isinstance(item, Lettering):
         shapes = [(Path(v, c), t + flip) for v, c, t in _glyph_transforms(item)]
+        # Glyphs are never snapped to the pixel grid. Agg snaps a path made
+        # only of upright and level edges, and the stems of an l, an i or a 1
+        # are just that: at a small size both edges of a stem narrower than
+        # a pixel snapped to one column and the letter vanished.
         if item.halo is not None and item.halo_width > 0:
-            gc = _gc(renderer, item.halo, item.halo_width)
+            gc = _gc(renderer, item.halo, item.halo_width, snap=False)
             for path, transform in shapes:
                 renderer.draw_path(gc, path, transform, None)
-        fill = _gc(renderer, item.ink, 0.0)
-        bold = _gc(renderer, item.ink, item.size * BOLD_EM) if item.bold else None
+        fill = _gc(renderer, item.ink, 0.0, snap=False)
+        bold = _gc(renderer, item.ink, item.size * BOLD_EM, snap=False) if item.bold else None
         for path, transform in shapes:
             renderer.draw_path(fill, path, transform, item.ink[:3])
             if bold is not None:

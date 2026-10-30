@@ -5,6 +5,7 @@ export as a job whose file downloads with its extension."""
 
 import io
 import itertools
+import math
 import json
 import os
 import time
@@ -376,3 +377,40 @@ def test_world_rivers_near_a_frame_follow_its_scale_and_take_cut_courses(tmp_pat
     # The viewer sees the frame whole, 6,000 km over 1,400 pixels.
     overlays = cv.overlays_near(str(tmp_path), frame)
     assert len(overlays["rivers"]) == 1 and len(overlays["rivers"][0]["points"]) < rows.size
+
+
+def _column_ink(lettering: "draw.Lettering", width: int, rows: int) -> np.ndarray:
+    """Ink per column of one line drawn on white, in pixels of full ink."""
+    scene = draw.Scene(width, rows)
+    scene.add("names", [lettering])
+    band = np.full((rows, width, 3), 255, np.uint8)
+    draw.draw_band(scene, band, 0)
+    return (255.0 - band[..., 0]).sum(axis=0) / 255.0
+
+
+@pytest.mark.parametrize("face", ["sans", "caps", "italic"])
+def test_narrow_letters_keep_their_ink_at_the_smallest_plate_size(face):
+    """An l, an i or a 1 is a stem narrower than a pixel at the plates'
+    smallest text (the cartouche's projection line on a region plate). Every
+    glyph keeps its ink wherever it falls between pixels, near what a 4x
+    drawing of the same line puts in those columns."""
+    from world import region_atlas as ra
+    text = "Oldbridge illicit 1111"
+    size = 3.0 * ra.PLATE_PX / 1000.0
+    ink = draw.rgba("rgb(0, 0, 0)")
+    for step in range(16):
+        x, y = 6.0 + step / 16.0, 12.3
+        line = lm._text_line(text, face, size, x, y, ink)
+        width = int(x + draw.text_width(face, text, size)) + 8
+        small = _column_ink(line, width, 24)
+        big = _column_ink(lm._text_line(text, face, size * 4, x * 4, y * 4, ink), width * 4, 96)
+        reference = big.reshape(width, 4).sum(axis=1) / 16.0
+        for ch, gx, _gy, _angle, _slot in line.glyphs:
+            if not ch.strip():
+                continue
+            vertices, _codes, advance = draw.glyph(face, ch)
+            left = gx - advance * size / 2 + vertices[:, 0].min() * size
+            right = gx - advance * size / 2 + vertices[:, 0].max() * size
+            columns = slice(int(math.floor(left)), int(math.ceil(right)))
+            drawn, wanted = small[columns].sum(), reference[columns].sum()
+            assert drawn >= 0.9 * wanted, (face, ch, step, drawn, wanted)
