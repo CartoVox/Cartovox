@@ -727,6 +727,29 @@ This note grows as the work lands.
 - Plan this settlement on a region town opens Settlement Studio on the
   region's own ground. The town is planned at its true size, with the rivers
   and roads round it.
+- Continent maps and region maps play the weather year: with the Weather
+  panel open, its rain, temperature, wind and other layers play over the map
+  you are looking at, the world's weather laid smoothly across your map's
+  own coast and rivers, with the year's storms drawn where they travel. The
+  panel's slider and Play drive it just as they drive the World map, and
+  each frame stays on screen until the next arrives.
+- In the Satellite look, continent and region maps now show the season's
+  clouds (drifting with the wind if you ask) and the night side. On a region
+  map the night is set by the region's own local time, and its own towns,
+  villages and roads light up.
+- On a region world, clicking the ground or opening a place's card now shows
+  the weather on the weather year's current day there: the date, the season
+  as the people there call it (so southern regions get their own seasons),
+  the temperature on that ground, rain, wind and any storm nearby.
+- Journey weather on a region world now reads the region's own coastline, so
+  a walk along a coastal region is no longer treated as a sea voyage when
+  the planet's coarse map puts that spot at sea, and each day is labelled
+  with the season as it falls at the region's latitude.
+- Switching map look while a continent or region map is open now redraws its
+  ground in the new look straight away.
+- On a region world, Travel's travelling day follows the world's own axial
+  tilt and day length. It used to assume Earth's 23.4° tilt and 24-hour day,
+  so winter days on a steeply tilted world ran too long.
 
 ## Speed and memory
 
