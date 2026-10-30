@@ -957,6 +957,23 @@ This note grows as the work lands.
 - Library dates are written the way your interface language writes them, for
   example "30 oct. 2026" in French or "30.10.2026" in German, even when the
   computer itself is set to English.
+- The Travel journal now reads in your interface language: every day's entry
+  (the ground underfoot, climbs and descents, rivers to ford, roads and
+  railways, scarce water, borders crossed, settlements passed and journey's
+  end), its day headings and the note on how the route was solved. Exported
+  journeys stay in English as before.
+- The map's own controls are named in your language from the start: the map
+  view group, the toolbar switch, the map toolbar and its move handle, the
+  View and Tools menus, and the open map's name, description and picture,
+  which also follow you when you change language with a world open.
+- The Map gallery speaks your language: the "Drawn" date beside each sheet,
+  the kinds and lettering, the sheet counts, the empty and error messages,
+  and the edit a sheet predates.
+- The rebuild review's technical details explain in your language why Apply
+  rebuilds the whole world, how it carries the edit, what it keeps and what
+  it protects.
+- A Library card's "Made with" tooltip now says in your language why that
+  version's generator may move the world's continents.
 
 ## Known limits
 
