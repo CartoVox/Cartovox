@@ -109,6 +109,27 @@
       if (context.activeTab() === 'studio') leave();
     }
 
+    /* New world begins: Create on its path's first step -- the brief for
+       Generate -- never the candidates an earlier search left on screen.
+       Once Create is showing: its workspace may still be loading. */
+    function startCreate() {
+      const tab = doc.getElementById('tab-explorer');
+      if (!tab) return;
+      const begin = () => context.startCreate?.();
+      if (tab.classList.contains('active')) {
+        begin();
+        return;
+      }
+      const observer = new win.MutationObserver(() => {
+        if (!tab.classList.contains('active')) return;
+        observer.disconnect();
+        begin();
+      });
+      observer.observe(tab, { attributes: true, attributeFilter: ['class'] });
+      // Another way out taken before Create showed: not this one.
+      win.setTimeout(() => observer.disconnect(), 10000);
+    }
+
     function activate(item, event) {
       emit('activate', item);
       const kind = action(item);
@@ -122,6 +143,7 @@
       } else if (['new', 'write', 'make'].includes(kind)) {
         // Their data-open-workspace opens the workspace (dashboard-shell.js).
         leave();
+        if (kind === 'new') win.setTimeout(startCreate, 0);
       }
       // Settings and Help open their own dialogs over the menu and give it
       // back when they close.

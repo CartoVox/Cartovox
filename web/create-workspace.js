@@ -764,6 +764,36 @@
         return true;
       }
 
+      /* A fresh way in (the title screen's New world): the first step of
+         the route's own path, never the step an earlier session left on --
+         the brief for Generate, opened at its first section, a region's
+         own Describe, the two doors for Import/Draw. An earlier search's candidates stay
+         one click on, on the step bar. */
+      function startAtFirstStep() {
+        restoring = null;
+        wanted = null;
+        detour = false;
+        views.search = STEPS.search[0];
+        views.own = STEPS.own[0];
+        if (doorsSummoned) {
+          doorsSummoned = null;
+          syncSegments();
+        }
+        renderSteps();
+        const family = readModel().family;
+        if (family === 'search') showBriefSection(BRIEF_SECTIONS[0]);
+        // A region's sheet stands in the Describe stage with steps of its
+        // own (region-create.js): its Describe, its heading focused.
+        const region = tab()?.dataset.createPath === 'region' ? win.AtlasRegionCreate?.instance : null;
+        if (region) {
+          region.show('describe');
+          node('create-region-title')?.focus?.({ preventScroll: true });
+          return true;
+        }
+        focusStage(STAGE_OF[views[family]]);
+        return true;
+      }
+
       /* Ask for a step the work is about to reach: a search opens its
          stage, Build can also open directly for a known seed. */
       function want(step, family = 'search', focus = null) {
@@ -1543,6 +1573,7 @@
         claimCapabilityTask,
         coastlineConfirmed,
         go,
+        startAtFirstStep,
         revealStageOf,
         setStepStatus,
         showBriefSection,
