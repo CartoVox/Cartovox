@@ -418,7 +418,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 timings: Optional[Dict[str, float]] = None,
                 survey: Optional[np.ndarray] = None,
                 boundary: Optional[Mapping[str, Any]] = None,
-                edits: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+                edits: Optional[Sequence[Mapping[str, Any]]] = None,
+                fjords_in_band: bool = False) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -430,7 +431,9 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     strokes painted on the continent that reach the tile
     (world/continent_sculpt.py): their fine shape is laid on the generated
     detail before the rivers and the erosion, their mean already being the
-    world's."""
+    world's. Finer region steps also pass ``fjords_in_band``: their fjords
+    reach inland only across the step above's coastal band (its land cells
+    with sea beside them)."""
     from . import built_islands
     timings = {} if timings is None else timings
     clock = time.perf_counter()
@@ -566,10 +569,14 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             if coarse_mask is not None and np.any(coarse_mask):
                 protected |= ds._bilinear(np.asarray(coarse_mask, dtype=float), factor) > threshold
         rng = np.random.default_rng((int(seed) ^ coasts.DEPOSIT_SEED_SALT) % (2 ** 63))
+        # A fjord cut further in than the step above's coastal band runs up
+        # a valley the step above holds as land, where its river runs, and
+        # takes the river's catchment with it to the frame's edge.
         shaped = coasts.carve(z, land, coast, coarse_z, coarse_land, cwindow, cfg,
                               sea_level=sea_level, receiver=coast_receiver,
                               drainage=coast_drainage, dy_km=cell_km, dx_km=dx_km,
-                              keep_sea=keep_sea, protected=protected, rng=rng)
+                              keep_sea=keep_sea, protected=protected, rng=rng,
+                              fjord_reach=~keep_land if fjords_in_band else None)
         if shaped is not None:
             z = shaped.elevation
     lap("coast")

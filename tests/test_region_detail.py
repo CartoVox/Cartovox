@@ -335,3 +335,50 @@ def test_fjords_are_carved_once_by_the_first_step_fine_enough_to_draw_them():
     assert rs.fjords_drawn_above(Window(0.04, 4))
 
 
+def _fjord_valley(factor=8, cell_km=1.3):
+    """A valley five parent cells long running west to a sea one parent cell
+    wide, its water routed down the slopes to the valley floor and then
+    west, under a world that would cut a fjord up all of it."""
+    rows, cols = 4 * factor, 6 * factor
+    r = np.arange(rows)[:, None]
+    c = np.arange(cols)[None, :]
+    valley = rows // 2
+    z = np.where(c < factor, -40.0, 6.0 * (c - factor + 0.5) + 4.0 * np.abs(r - valley))
+    land = z > 0
+    receiver = np.where(r == valley, r * cols + c - 1, (r + np.sign(valley - r)) * cols + c)
+    receiver = np.where(land, receiver, -1)
+    drainage = np.full(rows * cols, cell_km * cell_km)
+    for cell in np.argsort(-z.ravel()):
+        if receiver.flat[cell] >= 0:
+            drainage[receiver.flat[cell]] += drainage[cell]
+    coarse_z = ds._block_mean(z, factor)
+    return z, land, receiver, drainage.reshape(rows, cols), coarse_z, coarse_z > 0
+
+
+def test_a_finer_steps_fjord_stops_at_the_step_aboves_coastal_band():
+    from world import regional_coasts as coasts
+    from world.regional_refinement_geometry import _neighbourhood
+    f = 8
+    z, land, receiver, drainage, coarse_z, coarse_land = _fjord_valley(f)
+    keep_land = ds._expand(_neighbourhood(coarse_land, np.min), f).astype(bool)
+    keep_sea = ds._expand(~_neighbourhood(coarse_land, np.max), f).astype(bool)
+
+    def fjord(reach):
+        shaped = coasts.carve(z, land, {"fjord_density": np.where(coarse_land, 1.0, 0.0)},
+                              coarse_z, coarse_land, {"factor": f}, None, sea_level=SEA,
+                              receiver=receiver, drainage=drainage, dy_km=1.3,
+                              dx_km=np.full(z.shape[0], 1.3), keep_sea=keep_sea,
+                              protected=np.zeros(z.shape, dtype=bool), fjord_reach=reach)
+        return shaped.kind == coasts.KINDS["fjord"]
+
+    # Free, the fjord runs up the whole valley, through land the step above
+    # holds with its river in it.
+    free = fjord(None)
+    assert free[:, 4 * f:].any()
+    # Held to the step above's coastal band (its land cells with sea beside
+    # them), it is cut there, its head and breadth too, and nowhere further in.
+    held = fjord(~keep_land)
+    assert held.any() and not held[keep_land].any()
+    assert held[:, f:2 * f].any()
+
+

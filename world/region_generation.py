@@ -59,7 +59,9 @@ from .continent_hydrology import WATER_ALGORITHM
 #: carry the step above's rivers and lakes down. region-tiles-3: the
 #: continent-tiles-3 ground (no flat squares at the shore), and a procedural
 #: step's rivers are joined across its tiles' seams once all are built.
-TILE_ALGORITHM = "region-tiles-3"
+#: region-tiles-4: a finer step's fjords reach inland only across the step
+#: above's coastal band.
+TILE_ALGORITHM = "region-tiles-4"
 BUILD_NAME = "build.json"
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"

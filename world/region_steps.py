@@ -724,7 +724,7 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
                 "below": int((power < SURVEY_BINS[0]).sum()), "relief_m": relief,
                 "seconds": round(time.perf_counter() - started, 3)}
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                         timings=timings, boundary=boundary)
+                         timings=timings, boundary=boundary, fjords_in_band=True)
     arrays: Dict[str, np.ndarray] = {
         "owned": owned,
         "window": np.array([window.row0, window.row1, window.col0, window.col1,

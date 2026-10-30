@@ -411,12 +411,15 @@ def worn_detail(coast, coarse_land, keep_land, keep_sea, detail, relief, rng, fa
 
 
 def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, receiver,
-          drainage, dy_km, dx_km, keep_sea, protected, rng=None) -> Optional[CoastShape]:
+          drainage, dy_km, dx_km, keep_sea, protected, rng=None,
+          fjord_reach=None) -> Optional[CoastShape]:
     """Drown the child's fjords and valleys and steepen its worn shores.
 
     ``z`` and ``land`` are the eroded fine ground, ``receiver`` and
     ``drainage`` its routing; ``protected`` is ground no water may reach
-    (dry hollows, lakes, salt pans). Returns None when nothing changes.
+    (dry hollows, lakes, salt pans). ``fjord_reach``, when given, is the
+    fine ground a fjord may be cut into; a fjord stops where it ends.
+    Returns None when nothing changes.
     """
     factor = window["factor"]
     shape = z.shape
@@ -440,6 +443,8 @@ def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, rec
         fjord_zone = fine_d >= FJORD_MIN_DENSITY
         need = FJORD_CATCHMENT_KM2 / np.maximum(fine_d, FJORD_MIN_DENSITY)
         candidate = fjord_zone & land & ~protected & (drainage >= need)
+        if fjord_reach is not None:
+            candidate &= fjord_reach
         for mouth in walk.mouths(candidate):
             for cell, along in walk.upstream(mouth, candidate, FJORD_REACH_KM):
                 size = float(np.clip(math.sqrt(drainage.flat[cell] / FJORD_FULL_KM2),
@@ -456,6 +461,11 @@ def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, rec
                 for spot in painter.with_bridge(cell, walk.down(cell)):
                     painter.trough(spot, breadth, depth, KINDS["fjord"], power=4, sill=sill)
                 painter.line(KINDS["fjord"], mouth, cell, breadth, walk.step_km(cell))
+        if fjord_reach is not None:
+            # Nor does a trough's breadth spill past it at the fjord's head.
+            beyond = ~fjord_reach & (painter.kind == KINDS["fjord"])
+            painter.floor[beyond] = np.inf
+            painter.kind[beyond] = 0
 
     form = coarse.get("coastal_form_m")
     lowstand = lowstand_m(cfg)
