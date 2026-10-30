@@ -175,6 +175,9 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
         # grid is twelve columns of five feet (map_scene.clean checks them).
         if not isinstance(grid, dict) or set(grid) - {'columns', 'cell_size', 'unit'}:
             raise ValueError('Give a scene grid as columns, distance per cell and unit')
+        from .map_scene import DRAWN_MIN_COLUMNS
+        if isinstance(grid.get('columns'), (int, float)) and grid['columns'] < DRAWN_MIN_COLUMNS:
+            raise ValueError(f'A drawn scene has at least {DRAWN_MIN_COLUMNS} columns')
         scale = dict(grid)
     scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if reference and table is None else {}), **scale})
     require_capacity()

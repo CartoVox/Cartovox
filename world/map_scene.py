@@ -17,6 +17,7 @@ MAX_COLUMNS = 100
 #: A region's campaign table (world/region_table.py) may be a few cells of
 #: twelve miles across; a drawn scene is offered from ten.
 MIN_COLUMNS = 2
+DRAWN_MIN_COLUMNS = 10
 #: Feet and metres for scenes drawn here; miles and kilometres for a region
 #: world's campaign table; game squares for an abstract board.
 UNITS = ('ft', 'm', 'mi', 'km', 'squares')
