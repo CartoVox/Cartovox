@@ -11,6 +11,37 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // The panel's words in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    // A sentence the server wrote, from the message it sent beside its
+    // English (world/ui_text.py); that English without one.
+    const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
+      ?? String(english ?? '');
+
+    /* Fixed English values the server sends, said through literal messages
+       so tools/update_interface_languages.py can check each one; a value not
+       listed stays as it came. Continent and region maps say theirs with
+       these too (continent-weather.js). */
+    function known(words, value) {
+      return Object.hasOwn(words, value) ? words[value] : String(value ?? '');
+    }
+    const stormCategoryWord = value => known({
+      'tropical storm': t('tropical storm'), 'category 1': t('category 1'), 'category 2': t('category 2'),
+      'category 3': t('category 3'), 'category 4': t('category 4'), 'category 5': t('category 5'),
+      gale: t('gale'),
+    }, value);
+    const compassWord = value => known({
+      N: t('N'), NE: t('NE'), E: t('E'), SE: t('SE'), S: t('S'), SW: t('SW'), W: t('W'), NW: t('NW'),
+    }, value);
+    // The climate's solved seasons (world/climate.py), as the date line names them.
+    const solvedSeasonWord = value => known({
+      midwinter: t('midwinter'), spring: t('spring'), midsummer: t('midsummer'), autumn: t('autumn'),
+    }, value);
+    const southernSeasonWord = value => known({
+      spring: t('southern spring'), summer: t('southern summer'),
+      autumn: t('southern autumn'), winter: t('southern winter'),
+    }, value);
 
     const CANVAS_WIDTH = 720;
     const CANVAS_HEIGHT = 360;
@@ -34,14 +65,14 @@
     function moonPhaseName(phase) {
       if (phase === null || phase === undefined || Number.isNaN(Number(phase))) return '';
       const value = ((Number(phase) % 1) + 1) % 1;
-      if (value < 0.04 || value > 0.96) return 'new moon';
-      if (value < 0.21) return 'waxing crescent';
-      if (value < 0.29) return 'first quarter';
-      if (value < 0.46) return 'waxing gibbous';
-      if (value < 0.54) return 'full moon';
-      if (value < 0.71) return 'waning gibbous';
-      if (value < 0.79) return 'last quarter';
-      return 'waning crescent';
+      if (value < 0.04 || value > 0.96) return t('new moon');
+      if (value < 0.21) return t('waxing crescent');
+      if (value < 0.29) return t('first quarter');
+      if (value < 0.46) return t('waxing gibbous');
+      if (value < 0.54) return t('full moon');
+      if (value < 0.71) return t('waning gibbous');
+      if (value < 0.79) return t('last quarter');
+      return t('waning crescent');
     }
 
     /* Bilinear sample of a rows x cols field at fractional grid coordinates.
@@ -226,17 +257,17 @@
         }
         year.worldId = worldId;
         year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
-        dateHost.textContent = 'Reading the year…';
+        dateHost.textContent = t('Reading the year…');
         try {
           if (enteringWorld) await loadSheet(version, worldId);
           if (!currentWorld(version, worldId)) return;
           year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
           const response = await request(worldPath(`?steps=${year.steps}`));
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'could not read the year');
+          if (!response.ok) throw new Error(data.error || t('could not read the year'));
           if (!currentWorld(version, worldId)) return;
           if (!data.available) {
-            dateHost.textContent = data.note || 'This world has no year to play.';
+            dateHost.textContent = data.note ? say(data.i18n?.note, data.note) : t('This world has no year to play.');
             setControlsEnabled(false);
             return;
           }
@@ -251,7 +282,7 @@
             year.step = Number(slider.value || 0);
           }
           const note = node('weather-year-note');
-          if (note) note.textContent = data.note || '';
+          if (note) note.textContent = say(data.i18n?.note, data.note || '');
           renderLegend();
           renderDate();
           preloadFrames();
@@ -305,8 +336,8 @@
         if (message) { host.textContent = message; return; }
         const sheet = year.sheet;
         host.textContent = sheet?.saved
-          ? `Saved sheet: seed ${sheet.seed}${sheet.label ? ` · ${sheet.label}` : ''}`
-          : 'Not saved';
+          ? `${t('Saved sheet: seed {seed}', { seed: sheet.seed })}${sheet.label ? ` · ${sheet.label}` : ''}`
+          : t('Not saved');
         const forget = node('btn-weather-year-forget');
         if (forget) forget.disabled = !sheet?.saved;
       }
@@ -315,7 +346,7 @@
         try {
           const response = await request(worldPath('/sheet'));
           const sheet = await response.json();
-          if (!response.ok) throw new Error(sheet.error || 'could not read the weather sheet');
+          if (!response.ok) throw new Error(sheet.error || t('could not read the weather sheet'));
           if (!currentWorld(version, worldId)) return;
           applySheet(sheet);
         } catch (error) {
@@ -330,10 +361,10 @@
         if (!year.worldId) return;
         const worldId = year.worldId;
         const confirmed = await requestConfirmation({
-          eyebrow: 'Weather year',
-          title: 'Forget the saved weather sheet?',
-          description: 'The saved storm seed, frequency, intensity, variability and step count are removed from this world. The controls return to the world\'s own weather, and nothing else about the world changes.',
-          confirmLabel: 'Forget the sheet',
+          eyebrow: t('Weather year'),
+          title: t('Forget the saved weather sheet?'),
+          description: t('The saved storm seed, frequency, intensity, variability and step count are removed from this world. The controls return to the world\'s own weather, and nothing else about the world changes.'),
+          confirmLabel: t('Forget the sheet'),
         });
         if (!confirmed || year.worldId !== worldId) return;
         await saveSheet(true);
@@ -349,7 +380,7 @@
           intensity: options.intensity, variability: options.variability,
           steps: String(year.steps),
         };
-        renderSheetStatus(clear ? 'Forgetting the sheet…' : 'Saving the sheet beside the world…');
+        renderSheetStatus(clear ? t('Forgetting the sheet…') : t('Saving the sheet beside the world…'));
         try {
           const { response, sheet } = await trackWork(async () => {
             const answer = await request(worldPath('/sheet'), {
@@ -359,7 +390,7 @@
             return { response: answer, sheet: await answer.json() };
           }, { control: node(clear ? 'btn-weather-year-forget' : 'btn-weather-year-save'),
             notice: false });
-          if (!response.ok) throw new Error(sheet.error || 'could not save the weather sheet');
+          if (!response.ok) throw new Error(sheet.error || t('could not save the weather sheet'));
           if (!currentWorld(version, worldId)) return;
           applySheet(sheet, clear);
           if (clear) {
@@ -389,13 +420,13 @@
         const worldId = year.worldId;
         const version = ++eventsVersion;
         const options = eventOptions();
-        summary.textContent = 'Drawing this year\u2019s storms\u2026';
+        summary.textContent = t('Drawing this year’s storms…');
         try {
           const query = new URLSearchParams({ steps: String(year.steps), ...options });
           if (year.index.source_revision) query.set('revision', year.index.source_revision);
           const response = await request(worldPath(`/events?${query.toString()}`));
           const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'could not draw the storms');
+          if (!response.ok) throw new Error(data.error || t('could not draw the storms'));
           if (!initialized || version !== eventsVersion || state.activeWorldId !== worldId) return;
           year.events = data.available ? data : null;
           const seedInput = node('weather-year-seed');
@@ -403,7 +434,7 @@
             seedInput.value = String(data.seed);
           }
           const note = node('weather-year-note');
-          if (note && data.note) note.textContent = data.note;
+          if (note && data.note) note.textContent = say(data.i18n?.note, data.note);
         } catch (error) {
           if (initialized && version === eventsVersion) {
             year.events = null;
@@ -558,18 +589,22 @@
         const total = data.summary || {};
         const character = data.character || {};
         const parts = [
-          `<strong>Seed ${escapeHtml(data.seed)}</strong>`,
-          `${escapeHtml(total.cyclones)} cyclones`,
-          `${escapeHtml(total.frontal)} fronts`,
-          `${escapeHtml(total.landfalls)} landfalls`,
+          `<strong>${escapeHtml(t('Seed {seed}', { seed: data.seed }))}</strong>`,
+          escapeHtml(t('{count} cyclones', { count: total.cyclones })),
+          escapeHtml(t('{count} fronts', { count: total.frontal })),
+          escapeHtml(t('{count} landfalls', { count: total.landfalls })),
         ];
         if (total.strongest) {
-          parts.push(`strongest ${escapeHtml(total.strongest.name)} `
-            + `(${escapeHtml(total.strongest.category)}, ${escapeHtml(total.strongest.peak_wind)} m/s)`);
+          parts.push(escapeHtml(t('strongest {name} ({category}, {wind} m/s)', {
+            name: total.strongest.name, category: stormCategoryWord(total.strongest.category),
+            wind: total.strongest.peak_wind,
+          })));
         }
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
-          parts.push(`sea ${offset > 0 ? '+' : ''}${escapeHtml(offset.toFixed(1))} °C against the climatology`);
+          parts.push(escapeHtml(t('sea {offset} °C against the climatology', {
+            offset: `${offset > 0 ? '+' : ''}${offset.toFixed(1)}`,
+          })));
         }
         host.innerHTML = parts.join(' · ');
       }
@@ -583,21 +618,24 @@
         const fronts = active.filter(event => event.kind === 'frontal');
         const rows = cyclones.slice(0, 24).map(event => {
           const landfalls = (event.landfalls || []).length;
+          const tide = landfalls && event.landfalls[0].tide_range_m
+            ? ` ${t('on a {range} m tide', { range: event.landfalls[0].tide_range_m })}` : '';
           const where = landfalls
-            ? `, ${landfalls} landfall${landfalls === 1 ? '' : 's'}`
-            + (event.landfalls[0].tide_range_m ? ` on a ${escapeHtml(event.landfalls[0].tide_range_m)} m tide` : '')
-            : ', stays at sea';
+            ? (landfalls === 1 ? t('1 landfall') : t('{count} landfalls', { count: landfalls })) + tide
+            : t('stays at sea');
+          const line = [stormCategoryWord(event.category), say(event.i18n?.date, event.date),
+            `${t('{days} days, peak {wind} m/s', { days: event.days, wind: event.peak_wind })}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
-            + `<span class="side-note">${escapeHtml(event.category)} · ${escapeHtml(event.date)} · `
-            + `${escapeHtml(event.days)} days, peak ${escapeHtml(event.peak_wind)} m/s${where}</span></li>`;
+            + `<span class="side-note">${escapeHtml(line)}</span></li>`;
         });
         if (fronts.length) {
+          const crossing = fronts.length === 1 ? t('1 winter front crossing the mid-latitude seas')
+            : t('{count} winter fronts crossing the mid-latitude seas', { count: fronts.length });
           rows.push(`<li><span class="weather-year-swatch" style="background:${escapeHtml(STORM_COLOURS.gale)}"></span>`
-            + `<span class="side-note">${escapeHtml(fronts.length)} winter front${fronts.length === 1 ? '' : 's'} `
-            + `crossing the mid-latitude seas</span></li>`);
+            + `<span class="side-note">${escapeHtml(crossing)}</span></li>`);
         }
-        if (!rows.length) rows.push('<li><span class="side-note">A quiet stretch of the year.</span></li>');
+        if (!rows.length) rows.push(`<li><span class="side-note">${escapeHtml(t('A quiet stretch of the year.'))}</span></li>`);
         host.innerHTML = rows.join('');
       }
 
@@ -625,7 +663,7 @@
         if (!select) return;
         const previous = select.value || year.layer;
         select.innerHTML = layers.filter(row => row.available !== false).map(row =>
-          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(say(row.i18n?.label, row.label))}</option>`
         ).join('');
         const ids = layers.filter(row => row.available !== false).map(row => row.id);
         year.layer = ids.includes(previous) ? previous : (ids[0] || 'rain');
@@ -681,9 +719,9 @@
           eventsVersion += 1;
           clearYear();
           const date = node('weather-year-date');
-          if (date) date.textContent = 'Weather playback unavailable.';
+          if (date) date.textContent = t('Weather playback unavailable.');
           const note = node('weather-year-note');
-          if (note) note.textContent = 'Weather frame unavailable. Reopen Weather Year to refresh its saved inputs.';
+          if (note) note.textContent = t('Weather frame unavailable. Reopen Weather Year to refresh its saved inputs.');
         };
         image.src = frameUrl(layer, step);
         return entry;
@@ -901,14 +939,14 @@
         const host = node('weather-year-date');
         const date = year.index?.dates?.[year.step];
         if (!host || !date) return;
-        const parts = [`<strong>${escapeHtml(date.label)}</strong>`];
-        if (date.southern_season) parts.push(`southern ${escapeHtml(date.southern_season)}`);
+        const parts = [`<strong>${escapeHtml(say(date.i18n?.label, date.label))}</strong>`];
+        if (date.southern_season) parts.push(escapeHtml(southernSeasonWord(date.southern_season)));
         const moon = moonPhaseName(date.moon_phase);
         if (moon) parts.push(escapeHtml(moon));
-        parts.push(date.solved
-          ? `<em>solved season: ${escapeHtml(date.solved_seasons?.[0] || '')}</em>`
-          : `<em>between ${escapeHtml(date.solved_seasons?.[0] || '')} and `
-            + `${escapeHtml(date.solved_seasons?.[1] || '')}</em>`);
+        const [first, second] = (date.solved_seasons || []).map(solvedSeasonWord);
+        parts.push(`<em>${escapeHtml(date.solved
+          ? t('solved season: {season}', { season: first || '' })
+          : t('between {first} and {second}', { first: first || '', second: second || '' }))}</em>`);
         host.innerHTML = parts.join(' · ');
       }
 
@@ -920,7 +958,7 @@
         host.innerHTML = `<span>${escapeHtml(spec.min)}${escapeHtml(unit)}</span>`
           + `<span class="weather-year-ramp" style="background:${escapeHtml(legendGradient(spec.stops))}"></span>`
           + `<span>${escapeHtml(spec.max)}${escapeHtml(unit)}</span>`
-          + `<span class="side-note" style="grid-column: 1 / -1">${escapeHtml(spec.note || '')}</span>`;
+          + `<span class="side-note" style="grid-column: 1 / -1">${escapeHtml(say(spec.i18n?.note, spec.note || ''))}</span>`;
       }
 
       function renderReading(event) {
@@ -934,15 +972,16 @@
         if (fx < 0 || fx > 1 || fy < 0 || fy > 1) { host.classList.add('hidden'); return; }
         const lat = 90 - fy * 180;
         const lon = fx * 360 - 180;
-        const parts = [`${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} `
-          + `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`];
+        const parts = [`${Math.abs(lat).toFixed(1)}°${compassWord(lat >= 0 ? 'N' : 'S')} `
+          + `${Math.abs(lon).toFixed(1)}°${compassWord(lon >= 0 ? 'E' : 'W')}`];
         const wind = loadedVectors('wind', year.step);
         if (wind && node('weather-year-wind')?.checked) {
           const x = fx * wind.cols;
           const y = fy * wind.rows;
           const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
           const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
-          parts.push(`wind ${Math.hypot(u, v).toFixed(1)} m/s toward ${compassFrom(u, v)}`);
+          parts.push(t('wind {speed} m/s toward {compass}', {
+            speed: Math.hypot(u, v).toFixed(1), compass: compassWord(compassFrom(u, v)) }));
         }
         const current = loadedVectors('current', 0);
         if (current && node('weather-year-currents')?.checked) {
@@ -953,7 +992,8 @@
           if (!current.sea || current.sea[row][col]) {
             const u = sampleField(current.u, current.rows, current.cols, x, y);
             const v = sampleField(current.v, current.rows, current.cols, x, y);
-            parts.push(`current strength ${Math.hypot(u, v).toFixed(2)} relative toward ${compassFrom(u, v)}`);
+            parts.push(t('current strength {strength} relative toward {compass}', {
+              strength: Math.hypot(u, v).toFixed(2), compass: compassWord(compassFrom(u, v)) }));
           }
         }
         host.textContent = parts.join(' · ');
@@ -979,7 +1019,7 @@
         year.playing = true;
         node('btn-weather-year-play')?.setAttribute('aria-pressed', 'true');
         const button = node('btn-weather-year-play');
-        if (button) button.textContent = 'Pause';
+        if (button) button.textContent = t('Pause');
         schedulePlay();
       }
 
@@ -1004,7 +1044,7 @@
         }
         const button = node('btn-weather-year-play');
         button?.setAttribute('aria-pressed', 'false');
-        if (button) button.textContent = 'Play';
+        if (button) button.textContent = t('Play');
       }
 
       function togglePlay() {
@@ -1057,9 +1097,9 @@
         panel.classList.toggle('is-enlarged', enlarged);
         button?.setAttribute('aria-pressed', String(enlarged));
         if (button) {
-          button.textContent = enlarged ? 'Shrink' : 'Enlarge';
+          button.textContent = enlarged ? t('Shrink') : t('Enlarge');
           button.setAttribute('aria-label', enlarged
-            ? 'Return the weather map to the panel' : 'Enlarge the weather map');
+            ? t('Return the weather map to the panel') : t('Enlarge the weather map'));
         }
         const scale = enlarged ? 2 : 1;
         for (const id of ['weather-year-canvas', 'weather-year-particles',
@@ -1200,6 +1240,8 @@
       sampleField,
       moonPhaseName,
       compassFrom,
+      compassWord,
+      stormCategoryWord,
       nextStep,
       gridToLatLon,
       legendGradient,

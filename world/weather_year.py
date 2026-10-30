@@ -36,6 +36,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .ui_text import Joined, Text, messages
+
 WEATHER_YEAR_SCHEMA_VERSION = 1
 WEATHER_READING_VERSION = 4
 
@@ -66,35 +68,35 @@ SEASON_FIELDS = ("temperature", "pressure", "wind_u", "wind_v", "precip_raw")
 #: painted: everywhere, over sea only, or over the shelf seas where the tide
 #: model found a range.
 LAYERS: Dict[str, Dict[str, Any]] = {
-    "rain": {"label": "Rainfall", "unit": "rel", "covers": "all",
+    "rain": {"label": Text("Rainfall"), "unit": "rel", "covers": "all",
              "moves": True,
-             "note": "Season-relative rainfall, brightest where the most "
-                     "falls in that part of the year."},
-    "temperature": {"label": "Temperature", "unit": "C", "covers": "all",
+             "note": Text("Season-relative rainfall, brightest where the most "
+                          "falls in that part of the year.")},
+    "temperature": {"label": Text("Temperature"), "unit": "C", "covers": "all",
                     "moves": True,
-                    "note": "Surface air temperature for that step of the "
-                            "year."},
-    "pressure": {"label": "Pressure anomaly", "unit": "hPa", "covers": "all",
+                    "note": Text("Surface air temperature for that step of the "
+                                 "year.")},
+    "pressure": {"label": Text("Pressure anomaly"), "unit": "hPa", "covers": "all",
                  "moves": True,
-                 "note": "Modeled sea-level pressure departures in hPa. "
-                         "Negative values indicate lows, positive values highs; "
-                         "these are not absolute surface-pressure readings."},
-    "wind": {"label": "Wind speed", "unit": "m/s", "covers": "all",
+                 "note": Text("Modeled sea-level pressure departures in hPa. "
+                              "Negative values indicate lows, positive values highs; "
+                              "these are not absolute surface-pressure readings.")},
+    "wind": {"label": Text("Wind speed"), "unit": "m/s", "covers": "all",
              "moves": True,
-             "note": "Near-surface wind speed. Turn on the wind particles to "
-                     "see direction."},
-    "storm": {"label": "Storm-prone sea", "unit": "index", "covers": "sea",
+             "note": Text("Near-surface wind speed. Turn on the wind particles to "
+                          "see direction.")},
+    "storm": {"label": Text("Storm-prone sea"), "unit": "index", "covers": "sea",
               "moves": True,
-              "note": "Sea warm enough to feed a cyclone and far enough "
-                      "from the equator for one to spin. A climatology, "
-                      "not a storm."},
-    "tide": {"label": "Tidal range", "unit": "m", "covers": "shelf",
+              "note": Text("Sea warm enough to feed a cyclone and far enough "
+                           "from the equator for one to spin. A climatology, "
+                           "not a storm.")},
+    "tide": {"label": Text("Tidal range"), "unit": "m", "covers": "shelf",
              "moves": False,
-             "note": "Typical range between low and high tide along each "
-                     "coast. It does not change with the step."},
-    "itcz": {"label": "ITCZ (modelled belt)", "unit": "index", "covers": "all",
+             "note": Text("Typical range between low and high tide along each "
+                          "coast. It does not change with the step.")},
+    "itcz": {"label": Text("ITCZ (modelled belt)"), "unit": "index", "covers": "all",
              "moves": True,
-             "note": "The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks."},
+             "note": Text("The climate model's tropical convergence belt follows the sun and shifts farther over land. A seasonal model guide, not observed storm tracks.")},
 }
 
 OVERLAYS: Dict[str, Dict[str, Any]] = {
@@ -530,6 +532,34 @@ def step_phase(step: int, steps: int) -> float:
     return float(step) / float(steps)
 
 
+#: The season a date ends with, as each hemisphere's people name it.
+SEASON_WORDS = {
+    ("northern", "spring"): Text("northern spring"), ("northern", "summer"): Text("northern summer"),
+    ("northern", "autumn"): Text("northern autumn"), ("northern", "winter"): Text("northern winter"),
+    ("southern", "spring"): Text("southern spring"), ("southern", "summer"): Text("southern summer"),
+    ("southern", "autumn"): Text("southern autumn"), ("southern", "winter"): Text("southern winter"),
+}
+
+
+def season_words(hemisphere: str, season: str) -> Any:
+    """"northern spring" as a message; a season the calendar names some
+    other way stays as it is."""
+    return SEASON_WORDS.get((hemisphere, season)) or f"{hemisphere} {season}"
+
+
+def date_label(day: float, date: Dict[str, Any]) -> Joined:
+    """"Day 302 · month 11, day 9 · northern winter": a day of the year as
+    the weather year, its storms and a journey's weather write it, each
+    piece a message (world/ui_text.py) the reader's language says."""
+    parts: List[Any] = [Text("Day {day}", day=int(math.floor(day)) + 1)]
+    if "month_index" in date:
+        parts.append(Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
+                          day=int(math.floor(date["day_of_month"])) + 1))
+    if date.get("season"):
+        parts.append(season_words("northern", date["season"]))
+    return Joined(parts, " · ")
+
+
 def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
     """Where a step lands in the world's own calendar."""
     from .calendar import date_for_day, day_for_solar_longitude
@@ -546,12 +576,7 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
     southern = {"spring": "autumn", "summer": "winter",
                 "autumn": "spring", "winter": "summer"}.get(northern)
     month = year.calendar.get("month") or {}
-    label = f"Day {int(math.floor(day)) + 1}"
-    if "month_index" in date:
-        label += (f" · month {int(date['month_index']) + 1}, "
-                  f"day {int(math.floor(date['day_of_month'])) + 1}")
-    if northern:
-        label += f" · northern {northern}"
+    label = date_label(day, date)
     return {
         "index": step,
         "phase": round(phase, 4),
@@ -567,6 +592,7 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "solved_seasons": [year.seasons[low], year.seasons[high]],
         "blend": round(weight, 3),
         "solved": weight <= 1e-9,
+        "i18n": {"label": label.message()},
     }
 
 
@@ -860,8 +886,9 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         if key == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
             continue  # terrestrial zonal belts are inapplicable to fixed-star illumination
         if key == "itcz" and year.orbit.get("illumination_mode") == "fixed":
-            spec = {**spec, "label": "Stationary heating footprint", "moves": False,
-                    "note": "Projected stellar illumination proxy; stationary in longitude, not a simulated ITCZ or convergence diagnosis."}
+            spec = {**spec, "label": Text("Stationary heating footprint"), "moves": False,
+                    "note": Text("Projected stellar illumination proxy; stationary in longitude, "
+                                 "not a simulated ITCZ or convergence diagnosis.")}
         lo, hi = year.bounds[key]
         layers.append({
             "id": key,
@@ -876,6 +903,10 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "available": ((key != "tide" or year.coastal_tide_m is not None)
                 and (key not in DIAGNOSTICS or diagnostic_available(year, key))),
         })
+        # The label and note in the reader's language (world/ui_text.py).
+        said = messages(spec, ("label", "note"))
+        if said:
+            layers[-1]["i18n"] = said
     overlays = []
     for key, spec in OVERLAYS.items():
         overlays.append({
@@ -907,20 +938,22 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
             "month_days": (calendar.get("month") or {}).get("synodic_days"),
             "seasons": calendar.get("seasons"),
         },
-        "note": ("A year read from this world's solved climate. Steps "
+    }
+    note = [Text("A year read from this world's solved climate. Steps "
                  "between the solved seasons blend two real moments; "
                  "nothing here was simulated anew, and nothing here is "
-                 f"a forecast. Frames are {int(width)} × {int(height)} cells, "
-                 "finer display does not add climate detail. "
-                 + ("These legacy frames use a cropped extent. Re-simulate for full coverage."
-                    if year.legacy_cropped_extent else "The cell inspector reads the full grid.")),
-    }
+                 "a forecast. Frames are {width} × {height} cells, "
+                 "finer display does not add climate detail.", width=int(width), height=int(height)),
+            Text("These legacy frames use a cropped extent. Re-simulate for full coverage.")
+            if year.legacy_cropped_extent else Text("The cell inspector reads the full grid.")]
     if year.orbit.get("illumination_mode") == "fixed":
         # The steps are moments of the year, never hours of a day: under a
         # star that never moves there is no day and night to step through.
         payload["diurnal_cycle"] = False
-        payload["note"] += (" The star never moves over this world, so no step "
-                            "has a day or a night: the lit side, the twilight "
-                            "band and the dark side stay where they are all year.")
+        note.append(Text("The star never moves over this world, so no step "
+                         "has a day or a night: the lit side, the twilight "
+                         "band and the dark side stay where they are all year."))
+    payload["note"] = Joined(note, " ")
+    payload["i18n"] = {"note": payload["note"].message()}
     assert_year_current(year)
     return payload

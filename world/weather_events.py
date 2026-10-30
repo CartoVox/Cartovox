@@ -35,8 +35,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from .ui_text import Text
 from .weather_year import (
-    DEFAULT_STEPS, PHASE_ZERO_SOLAR_LONGITUDE_DEG, YearData, blended_field,
+    DEFAULT_STEPS, PHASE_ZERO_SOLAR_LONGITUDE_DEG, YearData, blended_field, date_label,
     load_year, normalise_steps, season_blend, step_date, storm_index,
 )
 
@@ -593,6 +594,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                             "lon": event["track"][0]["lon"]} if event["track"] else None
         event["steps"] = _active_steps(event, step_days, year_days)
         event["date"] = _date_label(year, clock, event["start_day"])
+        event["i18n"] = {"date": event["date"].message()}
 
     events.sort(key=lambda row: row["start_day"])
     cyclones = [e for e in events if e["kind"] == "cyclone"]
@@ -601,6 +603,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     strongest = max(cyclones, key=lambda e: e["peak_wind"], default=None)
 
     assert_year_current(year)
+    note = Text("A plausible year from weather seed {seed}; not a forecast.", seed=seed_value)
     return {
         "schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
         "available": True,
@@ -632,7 +635,8 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                           if strongest else None),
         },
         "events": events,
-        "note": f"A plausible year from weather seed {seed_value}; not a forecast.",
+        "note": note,
+        "i18n": {"note": note.message()},
     }
 
 
@@ -658,11 +662,4 @@ def _active_steps(event: Dict[str, Any], step_days: List[float],
 
 def _date_label(year: YearData, clock: DayClock, day: float) -> str:
     from .calendar import date_for_day
-    date = date_for_day(year.calendar, round(day, 3))
-    label = f"Day {int(math.floor(day)) + 1}"
-    if "month_index" in date:
-        label += (f" · month {int(date['month_index']) + 1}, "
-                  f"day {int(math.floor(date['day_of_month'])) + 1}")
-    if date.get("season"):
-        label += f" · northern {date['season']}"
-    return label
+    return date_label(day, date_for_day(year.calendar, round(day, 3)))

@@ -677,12 +677,12 @@ function renderCampaignEditor(campaign) {
 
   const views = campaignMapViews();
   el.baseMap.innerHTML = views.map(view =>
-    `<option value="${escapeHtml(view.id)}" ${view.id === campaign.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`
+    `<option value="${escapeHtml(view.id)}" ${view.id === campaign.base_map_view ? 'selected' : ''}>${escapeHtml(t(view.title))}</option>`
   ).join('');
   el.mapViews.innerHTML = views.map(view => `
     <label><input type="checkbox" data-campaign-map-view="${escapeHtml(view.id)}"
       ${campaign.visible_map_views?.includes(view.id) ? 'checked' : ''}>
-      <span>${escapeHtml(view.title)}</span><em>${escapeHtml(view.group_label || view.group || '')}</em></label>`
+      <span>${escapeHtml(t(view.title))}</span><em>${escapeHtml(t(view.group_label || view.group || ''))}</em></label>`
   ).join('') || `<p class="side-note">${escapeHtml(t('No whole-world map views are available.'))}</p>`;
 
   const categories = state.loreMapData?.categories || [];
@@ -1445,7 +1445,7 @@ async function createCampaignProfile() {
   const name = await requestTextInput({
     title: t('New campaign profile'),
     description: t('This creates a separate set of player-visible layers, discoveries and routes.'),
-    initial: 'New campaign', confirmLabel: t('Create campaign'),
+    initial: t('New campaign'), confirmLabel: t('Create campaign'),
   });
   if (!name) return;
   try {

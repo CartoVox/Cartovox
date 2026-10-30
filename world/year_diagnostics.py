@@ -7,24 +7,26 @@ from __future__ import annotations
 
 import numpy as np
 
+from .ui_text import Text
+
 # label, unit, domain, bounds, ramp, required saved context, interpretation
 SPECS = {
-    'circulation': ('Circulation & pressure belts', 'hPa', 'all', (-30., 30.), 'pressure', (),
-        'Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the stratospheric polar vortex is not simulated.'),
-    'exposure': ('Windward / leeward exposure', 'index', 'land', (-1., 1.), 'pressure', ('elevation',),
-        'Positive: wind climbing terrain. Negative: descending terrain or a higher upwind barrier within eight cells. Terrain/wind diagnostic, not a measured rainfall deficit.'),
-    'coastal_wind': ('Onshore / offshore winds', 'm/s', 'all', (-20., 20.), 'pressure', (),
-        'Positive flows toward land; negative toward sea. Projection onto a smoothed coastal normal, only near the coast. Seasonal winds, not a daily sea-breeze forecast.'),
-    'heat': ('Hot-season exposure', 'C', 'land', (25., 50.), 'temperature', (),
-        'Seasonal-mean temperatures above 25 °C. Potential heat exposure, not heatwave days, extremes, humidity or a health-risk forecast.'),
-    'strong_wind': ('Strong seasonal winds', 'm/s', 'all', (17., 40.), 'wind', (),
-        'Seasonal surface winds at or above 17 m/s. Individual gusts and storms can exceed the mean; this is not a return-period extreme-wind map.'),
-    'ice_albedo': ('Ice-albedo cooling contribution', 'C', 'all', (0., 10.), 'temperature', ('ice_fraction',),
-        'Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.'),
-    'bloom': ('Algal bloom environment', 'index', 'sea', (0., 1.), 'itcz', ('sst_anomaly',),
-        'Relative light, thermal and nutrient-environment proxy from season, cool-water anomalies (possible upwelling) and coastal runoff. No species, toxins, red tide or actual bloom occurrence is predicted.'),
-    'hydrography': ('Waterways — clean map', 'class', 'all', (0., 3.), 'rain', ('is_river', 'lake'),
-        'Light gray land with saved rivers, lakes and ocean in blue. No place names; narrow rivers are retained when reducing the grid.'),
+    'circulation': (Text('Circulation & pressure belts'), 'hPa', 'all', (-30., 30.), 'pressure', (),
+        Text('Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the stratospheric polar vortex is not simulated.')),
+    'exposure': (Text('Windward / leeward exposure'), 'index', 'land', (-1., 1.), 'pressure', ('elevation',),
+        Text('Positive: wind climbing terrain. Negative: descending terrain or a higher upwind barrier within eight cells. Terrain/wind diagnostic, not a measured rainfall deficit.')),
+    'coastal_wind': (Text('Onshore / offshore winds'), 'm/s', 'all', (-20., 20.), 'pressure', (),
+        Text('Positive flows toward land; negative toward sea. Projection onto a smoothed coastal normal, only near the coast. Seasonal winds, not a daily sea-breeze forecast.')),
+    'heat': (Text('Hot-season exposure'), 'C', 'land', (25., 50.), 'temperature', (),
+        Text('Seasonal-mean temperatures above 25 °C. Potential heat exposure, not heatwave days, extremes, humidity or a health-risk forecast.')),
+    'strong_wind': (Text('Strong seasonal winds'), 'm/s', 'all', (17., 40.), 'wind', (),
+        Text('Seasonal surface winds at or above 17 m/s. Individual gusts and storms can exceed the mean; this is not a return-period extreme-wind map.')),
+    'ice_albedo': (Text('Ice-albedo cooling contribution'), 'C', 'all', (0., 10.), 'temperature', ('ice_fraction',),
+        Text('Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.')),
+    'bloom': (Text('Algal bloom environment'), 'index', 'sea', (0., 1.), 'itcz', ('sst_anomaly',),
+        Text('Relative light, thermal and nutrient-environment proxy from season, cool-water anomalies (possible upwelling) and coastal runoff. No species, toxins, red tide or actual bloom occurrence is predicted.')),
+    'hydrography': (Text('Waterways — clean map'), 'class', 'all', (0., 3.), 'rain', ('is_river', 'lake'),
+        Text('Light gray land with saved rivers, lakes and ocean in blue. No place names; narrow rivers are retained when reducing the grid.')),
 }
 
 

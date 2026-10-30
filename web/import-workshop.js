@@ -1647,9 +1647,9 @@
 
       function renderPageHeads() {
         return PAGES.map(page => `<div class="import-page-head" data-import-page="${page}">
-            <h5 data-import-page-title="${page}" tabindex="-1">${escapeHtml(PAGE_HEADS[page].title)}</h5>
-            <p class="import-page-purpose">${escapeHtml(PAGE_HEADS[page].purpose)}</p>
-            <p class="import-page-flow">${escapeHtml(PAGE_HEADS[page].flow)}</p>
+            <h5 data-import-page-title="${page}" tabindex="-1">${escapeHtml(t(PAGE_HEADS[page].title))}</h5>
+            <p class="import-page-purpose">${escapeHtml(t(PAGE_HEADS[page].purpose))}</p>
+            <p class="import-page-flow">${escapeHtml(t(PAGE_HEADS[page].flow))}</p>
           </div>`).join('');
       }
 
@@ -1930,13 +1930,13 @@
               <input type="radio" name="import-extent" value="region" data-import-extent
                 ${cleanup.complete_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong data-i18n="A region of a larger planet">A region of a larger planet</strong>
-                <em>CartoVox places it on a globe and builds the rest of the world around it.</em></span>
+                <em data-i18n="CartoVox places it on a globe and builds the rest of the world around it.">CartoVox places it on a globe and builds the rest of the world around it.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.complete_world || cleanup.region_world ? '' : 'is-selected'}">
               <input type="radio" name="import-extent" value="planet" data-import-extent
                 ${cleanup.complete_world || cleanup.region_world ? '' : 'checked'}>
               <span class="import-extent-copy"><strong data-i18n="The whole planet">The whole planet</strong>
-                <em>Left and right edges meet; top and bottom are the poles.</em></span>
+                <em data-i18n="Left and right edges meet; top and bottom are the poles.">Left and right edges meet; top and bottom are the poles.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.region_world ? 'is-selected' : ''}">
               <input type="radio" name="import-extent" value="region-world" data-import-extent

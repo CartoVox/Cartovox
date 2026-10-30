@@ -65,6 +65,10 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-head > div:first-child { flex: 1 1 16rem; min-width: 0; }
 #app #campaign-player-controls { flex: 1 1 36rem; min-width: 0; margin: 0; justify-content: flex-start; }
 #app .campaign-profile-row .travel-field { min-width: 0; margin-bottom: 0; }
+/* The campaign's name keeps a width it can be read at ("Nouvelle campagne"
+   was cut beside New campaign in a narrow column); the button wraps under it. */
+#app .campaign-profile-row { display: flex; flex-wrap: wrap; }
+#app .campaign-profile-row .travel-field { flex: 1 1 12rem; }
 #app .campaign-editor input[type="checkbox"] { width: auto; height: auto; min-height: 0; padding: 0; margin: 0; }
 #app #campaign-map-views label { grid-template-columns: auto minmax(0, 1fr) auto; }
 #app .campaign-check-list label > span { min-width: 0; overflow-wrap: anywhere; }

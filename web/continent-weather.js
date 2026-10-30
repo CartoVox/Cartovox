@@ -37,6 +37,12 @@
   const DRIFT_STEP_MS = 2600;
   const CLOUD_OPACITY = 0.82;
   const SEASON_NAMES = Object.freeze({ spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' });
+  // A sentence the server wrote, from the message it sent beside its
+  // English (world/ui_text.py); that English without one.
+  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
+    ?? String(english ?? '');
+  // A compass point the server sends, as the Weather panel says it (weather-year.js).
+  const compassWord = value => globalThis.AtlasWeatherYear?.compassWord?.(value) ?? String(value ?? '');
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -323,7 +329,7 @@
     function status(open, settings) {
       const parts = [];
       if (radarActive(open) && weather.date?.label) {
-        parts.push(t('Weather year on this map: {date}', { date: weather.date.label }));
+        parts.push(t('Weather year on this map: {date}', { date: say(weather.date.i18n?.label, weather.date.label) }));
       }
       if (settings?.night && sky?.night?.available) {
         const clock = satellite()?.clockText?.(satellite().stepHour(settings.hourStep, dayHours())) || '';
@@ -346,14 +352,15 @@
       if (!reading?.available) return '';
       const season = SEASON_NAMES[reading.season] ? t(SEASON_NAMES[reading.season]) : (reading.season || '');
       const rows = [
-        [t('Date'), reading.date],
+        [t('Date'), say(reading.i18n?.date, reading.date)],
         [t('Season'), season],
         [t('Temperature'), `${Number(reading.temperature_c).toFixed(1)} °C`],
         [t('Rain'), reading.wet ? t('Wet') : t('Dry')],
-        [t('Wind'), t('{speed} m/s toward {compass}', { speed: Number(reading.wind_ms).toFixed(1), compass: reading.wind_toward })],
+        [t('Wind'), t('{speed} m/s toward {compass}', { speed: Number(reading.wind_ms).toFixed(1), compass: compassWord(reading.wind_toward) })],
       ];
       for (const storm of reading.storms || []) {
-        rows.push([t('Storm'), t('{name}, {km} km away', { name: storm.name || storm.kind, km: storm.distance_km })]);
+        const kind = storm.kind === 'frontal' ? t('winter front') : storm.kind === 'cyclone' ? t('cyclone') : storm.kind;
+        rows.push([t('Storm'), t('{name}, {km} km away', { name: storm.name || kind, km: storm.distance_km })]);
       }
       // A plain block: the cell inspector makes its own <section>s tabs.
       return `<div class="continent-weather-today" data-weather-today="${escapeHtml(reading.step)}">

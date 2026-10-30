@@ -61,7 +61,7 @@ def catalogs(source_bytes=None):
             validate_row(row)
             if row[0] in result['en']:raise ValueError('Duplicate locale message: '+repr(row[0]))
             for language,text in zip(LANGUAGES,row):result[language][row[0]]=text
-    if len(result['en'])>10000:raise ValueError('Interface language catalog is too large')
+    if len(result['en'])>20000:raise ValueError('Interface language catalog is too large')
     # Validate every locale before a normal build writes its first file.
     for language,messages in result.items():catalog_body(language,messages)
     return result

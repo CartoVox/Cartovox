@@ -502,11 +502,13 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
   padding: 0;
 }
+/* One column of choices 150px wide, wider only for a choice whose words
+   need it (Spanish "Plataforma clara" at a phone's 16px type). */
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control > select {
-  flex: 0 0 150px;
-  width: 150px;
+  flex: 0 1 auto;
+  width: auto;
   min-width: 150px;
-  max-width: 150px;
+  max-width: 70%;
 }
 /* Ten aids form two full rows. A cell shows no
    words; its name is its aria-label and the app's own tip, which leads with
@@ -1172,12 +1174,15 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   justify-content: space-between;
   gap: var(--space-1);
   min-width: 0;
-  height: 30px;
-  padding: 0 var(--space-2);
+  /* A longer name (German "Wasser und Atmosphäre") wraps in its cell
+     rather than spilling past it; the row keeps both cells one height. */
+  min-height: 30px;
+  padding: 2px var(--space-2);
   border: 0;
   background: var(--dock-bg-sunken);
   color: var(--dock-ink-2);
-  white-space: nowrap;
+  text-align: left;
+  white-space: normal;
 }
 :where(body.world-workspace-ready) #tab-studio #generated-map-library .map-category-btn:hover {
   background: var(--dock-bg-hover);
@@ -1973,7 +1978,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #weather-year-panel.is-enlarged .weather-year-stage { width: 100%; }
 #app #weather-year-panel.is-enlarged .weather-year-stage canvas { width: 100%; height: auto; }
 #app #weather-year-panel .explorer-panel-head { display: flex; align-items: center; gap: var(--space-2); }
-#app #weather-year-panel .explorer-panel-head > div { flex: 1 1 auto; min-width: 0; }
+/* The title takes the room; the pin's line (a div too) keeps its word whole. */
+#app #weather-year-panel .explorer-panel-head > div:not(.world-tool-ledge) { flex: 1 1 auto; min-width: 0; }
 
 /* Floating instruments share one body gutter and type scale. Body wrappers
    keep their sticky headers at the drawer edge without squeezing readings. */

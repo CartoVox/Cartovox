@@ -18,6 +18,70 @@
   // The result card's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A sentence the server wrote, from the message it sent beside its
+  // English (world/ui_text.py); that English without one.
+  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english)
+    ?? String(english ?? '');
+
+  /* Fixed English values the server sends (a verdict, a storm's category, a
+     compass point, a tide, the ground underfoot), said through literal
+     messages so tools/update_interface_languages.py can check each one. A
+     value not listed stays as it came. */
+  function known(words, value) {
+    return Object.hasOwn(words, value) ? words[value] : String(value ?? '');
+  }
+  // A place's tier (world/region_travel.py, world/travel_inputs.py).
+  const tierWord = value => (value ? known({
+    Capital: t('Capital'), City: t('City'), Town: t('Town'), Village: t('Village'), Hamlet: t('Hamlet'),
+    Castle: t('Castle'), 'Regional centre': t('Regional centre'),
+  }, value) : '');
+  const verdictWord = value => known({
+    fair: t('fair'), unsettled: t('unsettled'), dangerous: t('dangerous'),
+  }, value);
+  const categoryWord = value => known({
+    'tropical storm': t('tropical storm'), 'category 1': t('category 1'), 'category 2': t('category 2'),
+    'category 3': t('category 3'), 'category 4': t('category 4'), 'category 5': t('category 5'),
+    gale: t('gale'),
+  }, value);
+  const compassWord = value => known({
+    N: t('N'), NE: t('NE'), E: t('E'), SE: t('SE'), S: t('S'), SW: t('SW'), W: t('W'), NW: t('NW'),
+  }, value);
+  const tideWord = value => known({
+    'spring tide': t('spring tide'), 'neap tide': t('neap tide'),
+    'between springs and neaps': t('between springs and neaps'),
+    'no spring or neap tides': t('no spring or neap tides'),
+  }, value);
+  // world/desert_ground.py underfoot_words, at midday and under a fixed star.
+  const underfootWords = value => known({
+    'too hot to walk on at midday; burns bare skin in seconds': t('too hot to walk on at midday; burns bare skin in seconds'),
+    'punishing at midday; boots and rest in the shade': t('punishing at midday; boots and rest in the shade'),
+    'hot underfoot at midday': t('hot underfoot at midday'),
+    'walkable at midday, even barefoot': t('walkable at midday, even barefoot'),
+    'too hot to walk on at every hour; burns bare skin in seconds': t('too hot to walk on at every hour; burns bare skin in seconds'),
+    'punishing at every hour; boots and rest in the shade': t('punishing at every hour; boots and rest in the shade'),
+    'hot underfoot at every hour': t('hot underfoot at every hour'),
+    'walkable at every hour, even barefoot': t('walkable at every hour, even barefoot'),
+  }, value);
+  // world/desert_ground.py MATERIALS labels; English reads them in lower case.
+  function groundWord(value) {
+    const said = known({
+      'White gypsum sand': t('White gypsum sand'), 'Pale quartz sand': t('Pale quartz sand'),
+      'Golden sand': t('Golden sand'), 'Red iron-stained sand': t('Red iron-stained sand'),
+      'Black volcanic sand': t('Black volcanic sand'), 'Salt flat': t('Salt flat'),
+      'Stony desert': t('Stony desert'), 'Desert ground': t('Desert ground'),
+    }, value);
+    return said === String(value ?? '') ? said.toLowerCase() : said;
+  }
+  // world/ground_forcing.py GROUND_STATUS_NOTES, by reason.
+  function groundStatusNote(status) {
+    const notes = {
+      missing_climate: t('Ground temperature is unavailable because saved seasonal air temperatures are missing.'),
+      missing_biome: t('Ground temperature is unavailable because the saved surface classification is missing.'),
+      invalid_inputs: t('Ground temperature is unavailable because its saved inputs are invalid.'),
+      nonconverged: t('Ground temperature is unavailable because the daily heat cycle did not settle within the solver limit.'),
+    };
+    return Object.hasOwn(notes, status?.reason) ? notes[status.reason] : String(status?.note || '');
+  }
 
   /* One row per journal entry, in the order travelled: the days it covers,
      its ground, where the traveller is at its middle, the distance it covers
@@ -246,7 +310,7 @@
       el.weather.classList.remove('hidden');
       [el.departure, el.weatherSeed, el.weatherRandomize]
         .forEach(control => { if (control) control.disabled = false; });
-      if (el.weatherNote) el.weatherNote.textContent = 'Reading the weather along the way…';
+      if (el.weatherNote) el.weatherNote.textContent = t('Reading the weather along the way…');
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/weather-year/route`, {
           method: 'POST',
@@ -254,12 +318,12 @@
           body: JSON.stringify(body),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not read the weather for this journey');
+        if (!response.ok) throw new Error(data.error || t('Could not read the weather for this journey'));
         if (version !== weatherVersion || state.activeWorldId !== worldId || state.travelResult !== routeResult) return;
         if (!data.available) {
           state.travelWeather = null;
           state.travelWeatherRoute = null;
-          if (el.weatherNote) el.weatherNote.textContent = data.note || 'This world has no year to read.';
+          if (el.weatherNote) el.weatherNote.textContent = data.note ? say(data.i18n?.note, data.note) : t('This world has no year to read.');
           return;
         }
         state.travelWeather = data;
@@ -280,7 +344,7 @@
       state.travelWeatherRoute = null;
       const el = travelElements();
       if (el.departureDate && el.departure) {
-        el.departureDate.textContent = `Day ${Number(el.departure.value) + 1} · reading…`;
+        el.departureDate.textContent = t('Day {day} · reading…', { day: Number(el.departure.value) + 1 });
       }
       if (weatherTimer !== null) (win?.clearTimeout || clearTimeout)(weatherTimer);
       weatherTimer = (win?.setTimeout || setTimeout)(() => {
@@ -306,49 +370,87 @@
       return verdict === 'fair' ? 'is-fair' : verdict === 'dangerous' ? 'is-dangerous' : 'is-unsettled';
     }
 
+    /* "2 cyclones, 1 front within reach", each count in its own number. */
+    function stormsWithin(cyclones, fronts) {
+      if (!cyclones && !fronts) return t('no storm of this year within reach');
+      return t('{cyclones}, {fronts} within reach', {
+        cyclones: cyclones === 1 ? t('1 cyclone') : t('{count} cyclones', { count: cyclones }),
+        fronts: fronts === 1 ? t('1 front') : t('{count} fronts', { count: fronts }),
+      });
+    }
+
     function renderRouteWeather(data) {
       const el = travelElements();
       const summary = data.chosen?.summary || {};
       const isShip = data.mode === 'ship';
       if (el.departureDate) {
-        el.departureDate.textContent = `Leaves ${summary.departure_date} · arrives ${summary.arrival_date}`;
+        el.departureDate.textContent = t('Leaves {departure} · arrives {arrival}', {
+          departure: say(summary.i18n?.departure_date, summary.departure_date),
+          arrival: say(summary.i18n?.arrival_date, summary.arrival_date),
+        });
       }
-      const stormsLine = summary.cyclones || summary.fronts
-        ? `${summary.cyclones} cyclone${summary.cyclones === 1 ? '' : 's'}, ${summary.fronts} front${summary.fronts === 1 ? '' : 's'} within reach`
-        : 'no storm of this year within reach';
+      const stormsLine = stormsWithin(summary.cyclones, summary.fronts);
+      const percent = value => Math.round(Number(value || 0) * 100);
+      const seaAndSky = [
+        t('{share}% wet days', { share: percent(summary.wet_share) }),
+        t('storm-prone sea {share}%', { share: percent(summary.storm_index_mean) }),
+        isShip ? t('headwinds {share}%', { share: percent(summary.headwind_share) }) : '',
+      ].filter(Boolean).join(' · ');
+      const windEffect = isShip ? t('{change}% from the wind along the course', {
+        change: `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}`,
+      }) : '';
+      const scorching = summary.scorching_ground_days === 1 ? t('1 scorching day')
+        : t('{count} scorching days', { count: summary.scorching_ground_days });
+      const hottest = summary.ground_light === 'fixed'
+        ? t('hottest under the fixed star about {temperature} °C on {ground}', {
+          temperature: summary.hottest_ground_c, ground: groundWord(summary.hottest_ground) })
+        : t('hottest at midday about {temperature} °C on {ground}', {
+          temperature: summary.hottest_ground_c, ground: groundWord(summary.hottest_ground) });
       if (el.weatherSummary) {
         el.weatherSummary.innerHTML = `
         <div class="travel-metrics">
-          <article><span data-i18n="Verdict">Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(summary.verdict)}</strong><small>risk ${Math.round(Number(summary.risk || 0) * 100)} of 100</small></article>
-          <article><span>${isShip ? 'Passage' : 'Journey'}</span><strong>${Number(summary.adjusted_days || 0).toLocaleString()} days</strong><small>${isShip ? `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}% from the wind along the course` : ''}</small></article>
-          <article><span data-i18n="Storms">Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
-          <article><span data-i18n="Sea and sky">Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
-          ${summary.hottest_ground_c != null ? `<article data-travel-ground><span data-i18n="Ground underfoot">Ground underfoot</span><strong>${summary.scorching_ground_days} scorching day${summary.scorching_ground_days === 1 ? '' : 's'}</strong><small>hottest ${summary.ground_light === 'fixed' ? 'under the fixed star' : 'at midday'} about ${escapeHtml(summary.hottest_ground_c)} °C on ${escapeHtml(String(summary.hottest_ground || '').toLowerCase())} · ${escapeHtml(summary.underfoot)}</small></article>` : ''}
-          ${summary.ground_status?.status === 'unavailable' ? `<article data-travel-ground-unavailable><span data-i18n="Ground underfoot">Ground underfoot</span><strong data-i18n="Estimate unavailable">Estimate unavailable</strong><small>${escapeHtml(summary.ground_status.note)}</small></article>` : ''}
+          <article><span data-i18n="Verdict">Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(verdictWord(summary.verdict))}</strong><small>${escapeHtml(t('risk {risk} of 100', { risk: percent(summary.risk) }))}</small></article>
+          <article><span>${escapeHtml(isShip ? t('Passage') : t('Journey'))}</span><strong>${escapeHtml(t('{days} days', { days: Number(summary.adjusted_days || 0).toLocaleString() }))}</strong><small>${escapeHtml(windEffect)}</small></article>
+          <article><span data-i18n="Storms">Storms</span><strong>${summary.worst_category ? escapeHtml(categoryWord(summary.worst_category)) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
+          <article><span data-i18n="Sea and sky">Sea and sky</span><strong>${escapeHtml(t('{days} ice days', { days: summary.ice_days }))}</strong><small>${escapeHtml(seaAndSky)}</small></article>
+          ${summary.hottest_ground_c != null ? `<article data-travel-ground><span data-i18n="Ground underfoot">Ground underfoot</span><strong>${escapeHtml(scorching)}</strong><small>${escapeHtml(hottest)} · ${escapeHtml(underfootWords(summary.underfoot))}</small></article>` : ''}
+          ${summary.ground_status?.status === 'unavailable' ? `<article data-travel-ground-unavailable><span data-i18n="Ground underfoot">Ground underfoot</span><strong data-i18n="Estimate unavailable">Estimate unavailable</strong><small>${escapeHtml(groundStatusNote(summary.ground_status))}</small></article>` : ''}
         </div>`;
       }
       if (el.weatherSweep) el.weatherSweep.innerHTML = sweepChart(data);
       if (el.weatherTides) {
-        el.weatherTides.innerHTML = (data.tides || []).map(row => `
-          <article><span class="eyebrow">${escapeHtml(row.name)}</span>
-            <strong>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</strong>
-            <span>typical ${escapeHtml(row.typical_range_m)} m${row.days_to_next_spring_tide !== null && row.days_to_next_spring_tide !== undefined ? ` · next spring tide in ${escapeHtml(row.days_to_next_spring_tide)} days` : ''}</span>
-          </article>`).join('');
+        // A port with no name of its own is the server's "Departure port"
+        // or "Arrival port" (world/weather_route.py).
+        const portName = name => known({ 'Departure port': t('Departure port'), 'Arrival port': t('Arrival port') }, name);
+        el.weatherTides.innerHTML = (data.tides || []).map(row => {
+          const next = row.days_to_next_spring_tide !== null && row.days_to_next_spring_tide !== undefined
+            ? ` · ${t('next spring tide in {days} days', { days: row.days_to_next_spring_tide })}` : '';
+          return `
+          <article><span class="eyebrow">${escapeHtml(portName(row.name))}</span>
+            <strong>${escapeHtml(t('{state} · {range} m range', { state: tideWord(row.state), range: row.expected_range_m }))}</strong>
+            <span>${escapeHtml(t('typical {range} m', { range: row.typical_range_m }) + next)}</span>
+          </article>`;
+        }).join('');
       }
       if (el.weatherTimeline) {
         const rows = data.chosen?.timeline || [];
         el.weatherTimeline.innerHTML = rows.map(row => {
           const flags = [];
           if (row.storms?.length) {
-            row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || 'front')} · ${escapeHtml(storm.category)} · ${escapeHtml(storm.distance_km)} km</span>`));
+            row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || t('front'))} · ${escapeHtml(categoryWord(storm.category))} · ${escapeHtml(storm.distance_km)} km</span>`));
           }
           if (row.ice) flags.push('<span class="travel-weather-flag" data-i18n="sea ice">sea ice</span>');
           if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag" data-i18n="rain">rain</span>');
-          if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">ground ${escapeHtml(row.ground_midday_c)} °C at midday</span>`);
-          if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">ground ${escapeHtml(row.ground_c)} °C day and night</span>`);
+          if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C at midday', { temperature: row.ground_midday_c }))}</span>`);
+          if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C day and night', { temperature: row.ground_c }))}</span>`);
           if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag" data-i18n="headwind">headwind</span>');
           const classes = [row.storms?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
-          return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
+          const line = [
+            say(row.i18n?.date, row.date), row.at_sea ? t('at sea') : t('ashore'),
+            t('wind {speed} m/s toward {compass}', { speed: row.wind_ms, compass: compassWord(row.wind_toward) }),
+            `${row.temperature_c} °C`,
+          ].join(' · ');
+          return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(line)}${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
         }).join('');
       }
       renderWeatherMarks(data.chosen?.encounters || []);
@@ -366,10 +468,13 @@
         const barHeight = Math.max(3, Math.round(row.risk * (height - 14)));
         const next = ((row.departure_day + yearDays / rows.length) % yearDays);
         const chosen = chosenDay >= row.departure_day && (chosenDay < next || next < row.departure_day);
-        return `<rect class="travel-weather-bar ${verdictClass(row.verdict)}${chosen ? ' is-chosen' : ''}" data-travel-departure="${row.departure_day}" x="${(row.index * slot + 1).toFixed(1)}" y="${height - barHeight}" width="${(slot - 2).toFixed(1)}" height="${barHeight}"><title>${escapeHtml(row.departure_date)} · ${escapeHtml(row.verdict)} · ${row.adjusted_days} days · ${row.cyclones} cyclones, ${row.fronts} fronts</title></rect>`;
+        const title = [say(row.i18n?.departure_date, row.departure_date), verdictWord(row.verdict),
+          t('{days} days', { days: row.adjusted_days }),
+          t('{cyclones}, {fronts}', { cyclones: t('{count} cyclones', { count: row.cyclones }), fronts: t('{count} fronts', { count: row.fronts }) })].join(' · ');
+        return `<rect class="travel-weather-bar ${verdictClass(row.verdict)}${chosen ? ' is-chosen' : ''}" data-travel-departure="${row.departure_day}" x="${(row.index * slot + 1).toFixed(1)}" y="${height - barHeight}" width="${(slot - 2).toFixed(1)}" height="${barHeight}"><title>${escapeHtml(title)}</title></rect>`;
       }).join('');
       const best = (data.best_departures || []).map(row =>
-        `<button type="button" class="travel-chip" data-travel-departure="${row.departure_day}">${escapeHtml(row.departure_date)} · ${escapeHtml(row.verdict)}</button>`).join('');
+        `<button type="button" class="travel-chip" data-travel-departure="${row.departure_day}">${escapeHtml(say(row.i18n?.departure_date, row.departure_date))} · ${escapeHtml(verdictWord(row.verdict))}</button>`).join('');
       return `<span class="eyebrow" data-i18n="Across the year">Across the year</span>
         <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Risk of each departure day across the year" data-i18n-attrs="aria-label">${bars}</svg>
         <div class="travel-weather-best"><span data-i18n="Kindest departures:">Kindest departures:</span> <span class="travel-chips">${best}</span></div>`;
@@ -384,7 +489,10 @@
         const at = sheetFraction(row);
         if (!at) return '';
         const r = row.kind === 'cyclone' ? 5 : 3.5;
-        return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${r}"><title>day ${row.day}: ${escapeHtml(row.name || 'winter front')} · ${escapeHtml(row.category)} · ${row.distance_km} km</title></circle>`;
+        const title = t('day {day}: {name} · {category} · {distance} km', {
+          day: row.day, name: row.name || t('winter front'), category: categoryWord(row.category), distance: row.distance_km,
+        });
+        return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${r}"><title>${escapeHtml(title)}</title></circle>`;
       }).join('');
       el.overlay.insertAdjacentHTML('beforeend', `<g class="travel-weather-marks">${marks}</g>`);
     }
@@ -590,7 +698,7 @@
       }
       const current = readTravelMapView();
       el.mapView.innerHTML = TRAVEL_MAP_VIEWS.map(([id, label]) =>
-        `<option value="${id}"${id === current ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+        `<option value="${id}"${id === current ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('');
       el.mapView.disabled = false;
     }
 
@@ -718,7 +826,7 @@
       // Its coast as the dossier and Find places say it (world/coast_reading.py).
       // A region's town is tier "Town" and kind "town": said once.
       const kind = String(place.kind || '').toLowerCase() === String(place.tier || '').toLowerCase() ? null : place.kind;
-      const flags = [place.tier, kind, place.coast?.summary || (place.port ? 'port' : null)]
+      const flags = [tierWord(place.tier), kind, place.coast?.summary || (place.port ? t('port') : null)]
         .filter(Boolean).join(' · ');
       return flags ? `<span${place.coast?.basis ? ` title="${escapeHtml(place.coast.basis)}"` : ''}>${escapeHtml(flags)}</span>` : '';
     }
@@ -742,8 +850,9 @@
       const size = Math.max(1, Math.floor(Number(el.partySize?.value || 4)) || 4);
       el.assumptionsSummary.textContent = [
         optionLabel(el.season), optionLabel(el.profile),
-        `party of ${size}`,
-        el.year?.value ? `year ${el.year.value} · ${optionLabel(el.historyBranch)}` : 'Current world',
+        t('party of {size}', { size }),
+        el.year?.value ? t('year {year} · {branch}', { year: el.year.value, branch: optionLabel(el.historyBranch) })
+          : t('Current world'),
       ].filter(Boolean).join(' · ');
     }
 
@@ -772,8 +881,8 @@
       });
       if (el.journalLink) el.journalLink.disabled = !result?.journal?.length;
       if (el.resultState) {
-        el.resultState.textContent = solving ? 'Calculating the new journey. The previous result remains visible.'
-          : changed ? 'Inputs changed. Calculate journey again to update this result and use it.' : '';
+        el.resultState.textContent = solving ? t('Calculating the new journey. The previous result remains visible.')
+          : changed ? t('Inputs changed. Calculate journey again to update this result and use it.') : '';
         el.resultState.hidden = !result || (!solving && !changed);
       }
       return ready;
@@ -788,7 +897,7 @@
       if (el.overview) el.overview.hidden = true;
       if (el.summary) el.summary.innerHTML = '';
       if (el.report) el.report.innerHTML = '';
-      if (el.title) el.title.textContent = 'No journey selected';
+      if (el.title) el.title.textContent = t('No journey selected');
       if (el.subtitle) el.subtitle.textContent = '';
       syncResultState();
     }
@@ -810,13 +919,14 @@
       picking = which === 'start' || which === 'end' ? which : null;
       el.pickStart?.setAttribute('aria-pressed', String(picking === 'start'));
       el.pickEnd?.setAttribute('aria-pressed', String(picking === 'end'));
-      if (el.pickStart) el.pickStart.textContent = picking === 'start' ? 'Cancel' : 'Pick on map';
-      if (el.pickEnd) el.pickEnd.textContent = picking === 'end' ? 'Cancel' : 'Pick on map';
+      if (el.pickStart) el.pickStart.textContent = picking === 'start' ? t('Cancel') : t('Pick on map');
+      if (el.pickEnd) el.pickEnd.textContent = picking === 'end' ? t('Cancel') : t('Pick on map');
       el.map?.classList?.toggle('is-picking', Boolean(picking));
       doc.querySelector?.('#travel-route-overlay .travel-pick-layer')?.remove();
       if (picking && el.overlay) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
       if (picking && el.note) {
-        el.note.textContent = `Click a settlement on the map for the ${picking === 'start' ? 'start' : 'destination'}. Esc cancels.`;
+        el.note.textContent = picking === 'start' ? t('Click a settlement on the map for the start. Esc cancels.')
+          : t('Click a settlement on the map for the destination. Esc cancels.');
       }
     }
 
@@ -846,13 +956,14 @@
         if (!best || distance < best.distance) best = { place, distance };
       }
       if (!best || best.distance > 24) {
-        if (el.note) el.note.textContent = 'No settlement there. Click on or near one of the dots, or press Esc.';
+        if (el.note) el.note.textContent = t('No settlement there. Click on or near one of the dots, or press Esc.');
         return null;
       }
       chooseEndpoint(which, best.place.id);
       setPicking(null);
       if (el.note) {
-        el.note.textContent = `${which === 'start' ? 'Starting from' : 'Going to'} ${best.place.name}.`;
+        el.note.textContent = which === 'start' ? t('Starting from {place}.', { place: best.place.name })
+          : t('Going to {place}.', { place: best.place.name });
       }
       return best.place;
     }
@@ -869,7 +980,7 @@
       const el = travelElements();
       const place = placeById(id);
       if (!place || !el.start || !el.end) {
-        if (el.note) el.note.textContent = 'That place is not a travel endpoint in this world.';
+        if (el.note) el.note.textContent = t('That place is not a travel endpoint in this world.');
         return false;
       }
       const end = which === 'to' ? 'end' : 'start';
@@ -882,8 +993,8 @@
       }
       if (el.note) {
         el.note.textContent = end === 'start'
-          ? `From ${place.name}.`
-          : `To ${place.name}.`;
+          ? t('From {place}.', { place: place.name })
+          : t('To {place}.', { place: place.name });
       }
       return true;
     }
@@ -910,13 +1021,13 @@
       resetTravelView(false);
       if (el.solve) el.solve.disabled = true;
       if (el.saveCampaign) el.saveCampaign.disabled = true;
-      if (el.note) el.note.textContent = 'Commit or open a generated world to begin.';
-      if (el.title) el.title.textContent = 'Open a world to plan a journey';
+      if (el.note) el.note.textContent = t('Commit or open a generated world to begin.');
+      if (el.title) el.title.textContent = t('Open a world to plan a journey');
       if (el.subtitle) el.subtitle.textContent = '';
       if (el.image) el.image.removeAttribute('src');
       if (el.overlay) el.overlay.innerHTML = '';
       if (el.empty) {
-        el.empty.textContent = 'Open a world to plan a journey.';
+        el.empty.textContent = t('Open a world to plan a journey.');
         el.empty.classList.remove('hidden');
       }
       resetRouteWeather();
@@ -929,7 +1040,7 @@
        heartland") is in the line under the list, so the chosen entry fits
        the list rather than being cut off in it. */
     function placeOption(place) {
-      const flags = [place.tier, place.port ? 'port' : null].filter(Boolean).join(' · ');
+      const flags = [tierWord(place.tier), place.port ? t('port') : null].filter(Boolean).join(' · ');
       return `<option value="${escapeHtml(place.id)}">${escapeHtml(place.name)} — ${escapeHtml(flags)}</option>`;
     }
 
@@ -943,7 +1054,8 @@
       if (!el.mode) return;
       el.mode.innerHTML = (state.travelCatalog?.modes || []).map(mode => {
         const allowed = Boolean(start?.modes?.includes(mode.id) && end?.modes?.includes(mode.id));
-        return `<option value="${escapeHtml(mode.id)}" ${allowed ? '' : 'disabled'}>${escapeHtml(mode.label)}${allowed ? '' : ' — endpoints unavailable'}</option>`;
+        const label = allowed ? t(mode.label) : t('{mode} — endpoints unavailable', { mode: t(mode.label) });
+        return `<option value="${escapeHtml(mode.id)}" ${allowed ? '' : 'disabled'}>${escapeHtml(label)}</option>`;
       }).join('');
       const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
@@ -988,7 +1100,7 @@
       const selected = {start:el.start?.value, end:el.end?.value, mode:el.mode?.value, season:el.season?.value, profile:el.profile?.value};
       const worldId = state.activeWorldId;
       const branch = el.historyBranch?.value || 'canon';
-      if (el.note) el.note.textContent = 'Reading named places and route surfaces…';
+      if (el.note) el.note.textContent = t('Reading named places and route surfaces…');
       try {
         const fields = [];
         const region = travelScope() === 'region';
@@ -998,7 +1110,7 @@
         const query = fields.length ? `?${fields.join('&')}` : '';
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/travel/places${query}`);
         const catalog = await response.json();
-        if (!response.ok) throw new Error(catalog.error || 'Could not load travel places');
+        if (!response.ok) throw new Error(catalog.error || t('Could not load travel places'));
         // A newer load (another world, other places) has the last word.
         if (catalogKey().key !== key) return;
         catalog.worldId = state.activeWorldId;
@@ -1022,26 +1134,29 @@
           }, null);
           if (nearby) el.end.value = nearby.id;
         }
+        // Seasons and route options are the catalogue's own words (world/travel_settings.py,
+        // world/region_travel.py); t() says them in the reader's language.
         el.season.innerHTML = catalog.seasons.map(row =>
-          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`).join('');
         el.profile.innerHTML = (catalog.profiles || [{ id: 'balanced', label: 'Balanced' }]).map(row =>
-          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`).join('');
         if (el.historyBranch) {
           const branches = [...(catalog.history_branches || [{id:'canon',title:'Canon'}])];
-          if (!branches.some(row => row.id === branch)) branches.push({id:branch,title:'Unavailable history'});
-          el.historyBranch.innerHTML = branches.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
+          if (!branches.some(row => row.id === branch)) branches.push({id:branch,title:t('Unavailable history')});
+          // The canon is the app's word; another branch's title is the author's.
+          el.historyBranch.innerHTML = branches.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.id === 'canon' && row.title === 'Canon' ? t('Canon') : row.title)}</option>`).join('');
           el.historyBranch.value = branch;
         }
         for (const name of ['start','end','season','profile']) {
           if (selected[name] && [...(el[name]?.options || [])].some(row => row.value === selected[name])) el[name].value = selected[name];
         }
-        if (el.historyNote) el.historyNote.textContent = catalog.history?.note || 'Leave the year blank for the current world.';
+        if (el.historyNote) el.historyNote.textContent = catalog.history?.note || t('Leave the year blank for the current world.');
         fillTravelMapViews();
         applyTravelMapView(readTravelMapView());
         resetTravelView(false);
         el.empty?.classList.add('hidden');
         el.overlay.innerHTML = '';
-        if (el.note) el.note.textContent = catalog.note;
+        if (el.note) el.note.textContent = say(catalog.i18n?.note, catalog.note);
         syncScope();
         refreshTravelModes();
       } catch (error) {
@@ -1115,7 +1230,7 @@
         const y = 122 - (Number(row.elevation_m) - low) / span * 104;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(' ');
-      return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="Elevation profile from ${escapeHtml(displayUnit('length-m', low, 0))} to ${escapeHtml(displayUnit('length-m', high, 0))}">
+      return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(t('Elevation profile from {low} to {high}', { low: displayUnit('length-m', low, 0), high: displayUnit('length-m', high, 0) }))}">
         <line x1="0" y1="122" x2="700" y2="122"></line>
         <polygon points="0,122 ${points} 700,122"></polygon>
         <polyline points="${points}"></polyline>
@@ -1153,7 +1268,7 @@
       const el = travelElements();
       const places = state.travelCatalog?.places || [];
       if (!el.start || !el.end || !places.some(place => place.id === from) || !places.some(place => place.id === to)) {
-        if (el.note) el.note.textContent = 'These two places are not travel endpoints in this world.';
+        if (el.note) el.note.textContent = t('These two places are not travel endpoints in this world.');
         return false;
       }
       el.start.value = from;
@@ -1161,7 +1276,7 @@
       refreshTravelModes();
       const wanted = [...(el.mode?.options || [])].find(option => option.value === route.mode && !option.disabled);
       if (route.mode && !wanted) {
-        if (el.note) el.note.textContent = 'This journey’s travel mode is unavailable for these endpoints. Choose a mode to solve another journey.';
+        if (el.note) el.note.textContent = t('This journey’s travel mode is unavailable for these endpoints. Choose a mode to solve another journey.');
         return false;
       }
       if (wanted) el.mode.value = wanted.value;
@@ -1284,7 +1399,7 @@
         </div>
         <p class="travel-key-facts">${result.road_share === null || result.road_share === undefined ? '' : `${escapeHtml(t('{share}% on roads and tracks', { share: Math.round(Number(result.road_share) * 100) }))} · `}${escapeHtml(crossingWords)}</p>
         ${legs}
-        <p class="travel-estimate-note">${escapeHtml(result.grid_note || '')}</p>`;
+        <p class="travel-estimate-note">${escapeHtml(say(result.i18n?.grid_note, result.grid_note || ''))}</p>`;
       if (el.overview) el.overview.hidden = false;
       desk?.shown();
       const kinds = (result.ground_kinds || []).map(row =>
@@ -1295,7 +1410,7 @@
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
         ${elevation ? `<div class="travel-elevation-panel">
-          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
+          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(t('{ascent} up · {descent} down', { ascent: displayUnit('length-m', elevation.ascent_m || 0, 0), descent: displayUnit('length-m', elevation.descent_m || 0, 0) }))}</strong></div>
           ${travelElevationChart(elevation)}
         </div>` : ''}
         <div class="travel-analysis">
@@ -1377,7 +1492,7 @@
           <div><span class="eyebrow" data-i18n="Nautical exposure">Nautical exposure</span><strong>${Number(nautical.port_calls?.length || 0)} plausible port calls · ${Number(nautical.longest_port_interval_days || 0)} days longest interval</strong></div>
         </div>` : `
         <div class="travel-elevation-panel">
-          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(displayUnit('length-m', elevation.ascent_m || 0, 0))} up · ${escapeHtml(displayUnit('length-m', elevation.descent_m || 0, 0))} down</strong></div>
+          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(t('{ascent} up · {descent} down', { ascent: displayUnit('length-m', elevation.ascent_m || 0, 0), descent: displayUnit('length-m', elevation.descent_m || 0, 0) }))}</strong></div>
           ${travelElevationChart(elevation)}
         </div>`;
       const logisticsPanel = isShip ? `
@@ -1456,7 +1571,7 @@
       solving = true;
       syncResultState();
       if (el.note) el.note.textContent = regionCatalog() ? t('Solving across the region’s roads and ground…')
-        : 'Solving across the saved world grid…';
+        : t('Solving across the saved world grid…');
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
         // while it works and a notice holds if a long sea route runs on.
@@ -1468,16 +1583,16 @@
           });
           return { response: answer, result: await answer.json() };
         }, {
-          control: el.solve, working: 'Calculating…', region: [el.results, el.report],
-          notice: { title: 'Still calculating the journey',
-            detail: 'Long routes take a while to solve across the saved grid. The journey is still being worked out.' },
+          control: el.solve, working: t('Calculating…'), region: [el.results, el.report],
+          notice: { title: t('Still calculating the journey'),
+            detail: t('Long routes take a while to solve across the saved grid. The journey is still being worked out.') },
         });
         if (version !== solveVersion || catalogKey().key !== solvedCatalogKey) return;
         if (routeInputKey() !== inputKey) {
-          if (el.note) el.note.textContent = 'Inputs changed during calculation. Calculate journey again.';
+          if (el.note) el.note.textContent = t('Inputs changed during calculation. Calculate journey again.');
           return;
         }
-        if (!response.ok) throw new Error(result.error || 'Could not solve that journey');
+        if (!response.ok) throw new Error(result.error || t('Could not solve that journey'));
         renderTravelRoute(result);
         if (el.note) el.note.textContent = '';
       } catch (error) {
@@ -1556,7 +1671,7 @@
         const which = picking;
         setPicking(null);
         const el = travelElements();
-        if (el.note) el.note.textContent = 'Picking cancelled.';
+        if (el.note) el.note.textContent = t('Picking cancelled.');
         (which === 'start' ? el.pickStart : el.pickEnd)?.focus?.();
       },
     };

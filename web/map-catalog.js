@@ -8,6 +8,13 @@
   function mapCatalogModule() {
     'use strict';
 
+    // Interface words in the reader's language (web/interface-language.js).
+    // A map's title, description and kind come from the server in English;
+    // they are catalogue messages too, said where they are shown, so the
+    // catalogue itself (and every URL and test built from it) stays English.
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     /* The map HUD's resting line, saying where the world is centred when it
        has been turned away from its own meridian. It does not advertise a
        gesture: turning is a tool now, and a drag pans unless it is on. */
@@ -434,8 +441,8 @@
         const keyed = KeyView.enabled(state, view);
         return `<button type="button" class="map-key-toggle" data-map-key="${escapeHtml(view.id)}"
           aria-pressed="${keyed}" ${view.available && view.url ? '' : 'disabled'}
-          aria-label="${escapeHtml(view.title)} key view"
-          title="${keyed ? 'Return to the normal map' : 'Show the key inside the map'}" data-i18n="Key">Key</button>`;
+          aria-label="${escapeHtml(t('{map} key view', { map: t(view.title) }))}"
+          title="${escapeHtml(keyed ? t('Return to the normal map') : t('Show the key inside the map'))}" data-i18n="Key">Key</button>`;
       }
 
       function handleCategoryClick(event) {
@@ -772,13 +779,13 @@
       }
 
       function mapViewKindLabel(view) {
-        if (view.kind) return view.kind;
+        if (view.kind) return t(view.kind);
         const labels = {
-          'seasonal-panel': '4 seasons',
-          'legend-sheet': 'key',
-          'atlas-plate': 'plate',
-          projection: 'projection',
-          composite: 'sheet',
+          'seasonal-panel': t('4 seasons'),
+          'legend-sheet': t('key'),
+          'atlas-plate': t('plate'),
+          projection: t('projection'),
+          composite: t('sheet'),
         };
         return labels[view.layout] || '';
       }
@@ -853,7 +860,8 @@
       function renderMapLibraryEntry(entry) {
         if (!entry.variantGroup) {
           const view = entry.views[0];
-          const kind = view.render_state === 'deferred' ? 'Deferred · draws on open' : mapViewKindLabel(view);
+          const kind = view.render_state === 'deferred' ? t('Deferred · draws on open') : mapViewKindLabel(view);
+          const name = t(view.title);
           const canCreate = Boolean(
             !view.available && view.create_action?.endpoint);
           const unavailable = (view.available || canCreate) ? '' : 'disabled';
@@ -861,17 +869,17 @@
             && view.contract?.availability?.message)
             || view.description || (view.available
               ? view.title
-              : `${view.title} is not present in this saved world. Re-simulate it with the current version to create this view.`);
+              : t('{map} is not present in this saved world. Re-simulate it with the current version to create this view.', { map: name }));
           return `<div class="map-layer-entry"><div class="map-layer-name-row"><button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
                           data-layer="${escapeHtml(view.id)}" role="tab"
                           ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
                           aria-selected="${view.id === state.activeLayer}"
                           tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
                           aria-controls="map-viewport" ${unavailable}
-                          aria-label="${escapeHtml(view.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                          aria-label="${escapeHtml(name)}${kind ? ` (${escapeHtml(kind)})` : ''}"
                           title="${escapeHtml(title || view.title)}">
-                    ${escapeHtml(view.title)}${canCreate
-                      ? `<span class="view-kind">${escapeHtml(view.create_action.label || 'create')}</span>`
+                    ${escapeHtml(name)}${canCreate
+                      ? `<span class="view-kind">${escapeHtml(t(view.create_action.label || 'create'))}</span>`
                       : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
                   </button>${keyViewButton(view)}</div></div>`;
         }
@@ -897,7 +905,7 @@
           const canCreate = Boolean(
             !view.available && view.create_action?.endpoint);
           const disabled = (view.available || canCreate) ? '' : 'disabled';
-          const label = view.variant === 'unlabelled' ? 'No labels' : 'Labeled';
+          const label = view.variant === 'unlabelled' ? t('No labels') : t('Labeled');
           const variantTitle = (!view.available
             && view.contract?.availability?.message)
             || view.description || view.title;
@@ -918,13 +926,13 @@
                           aria-selected="${active}"
                           tabindex="${active ? '0' : '-1'}"
                           aria-controls="map-viewport" ${unavailable}
-                          aria-label="${escapeHtml(entry.title)}${kind ? ` (${escapeHtml(kind)})` : ''}"
+                          aria-label="${escapeHtml(t(entry.title))}${kind ? ` (${escapeHtml(kind)})` : ''}"
                           title="${escapeHtml(title)}">
-                    ${escapeHtml(entry.title)}${kind
+                    ${escapeHtml(t(entry.title))}${kind
                       ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
                   </button>${keyViewButton(primary)}</div>
                   <div class="map-atlas-variants" role="group"
-                       aria-label="${escapeHtml(entry.title)} lettering">
+                       aria-label="${escapeHtml(t('{map} lettering', { map: t(entry.title) }))}">
                     ${variants}
                   </div>
                 </div>`;
@@ -1033,14 +1041,15 @@
             const selected = group.id === state.activeMapGroup;
             // Keep every category's available/total count visible, including
             // complete groups. The tab also names it for assistive technology.
-            const label = `${group.title}, ${available} available of ${entries.length} maps`;
+            const label = t('{group}, {available} available of {total} maps', {
+              group: t(group.title), available, total: entries.length });
             const count = `<span class="map-category-count" aria-hidden="true">${available}/${entries.length}</span>`;
             return `<button type="button" class="map-category-btn ${selected ? 'active' : ''}"
                             data-map-group="${escapeHtml(group.id)}" role="tab" aria-label="${escapeHtml(label)}"
                             aria-selected="${selected}" tabindex="${selected ? '0' : '-1'}"
                             aria-controls="layer-bar"
                             title="${escapeHtml(group.description || group.title)}">
-                      ${escapeHtml(group.title)}
+                      ${escapeHtml(t(group.title))}
                       ${count}
                     </button>`;
           }).join('');
@@ -1235,21 +1244,21 @@
       function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {
         view = KeyView.display(state, view?.source_view || view);
         if (elements.activeMapViewTitle) {
-          elements.activeMapViewTitle.textContent = view.title;
+          elements.activeMapViewTitle.textContent = t(view.title);
         }
         const keyButton = node('map-key-toggle');
         if (keyButton) {
           keyButton.disabled = !view?.available;
           keyButton.setAttribute('aria-pressed', String(Boolean(view?.key_mode)));
-          keyButton.setAttribute('aria-label', `${view.title} key view`);
-          keyButton.title = view.key_mode ? 'Return to the normal map' : 'Show the key inside the map';
+          keyButton.setAttribute('aria-label', t('{map} key view', { map: t(view.title) }));
+          keyButton.title = view.key_mode ? t('Return to the normal map') : t('Show the key inside the map');
         }
         const viewName = node('map-view-name');
-        if (viewName) viewName.textContent = view.title || view.id;
-        node('map-viewport')?.setAttribute?.('aria-label', `${view.title} map`);
+        if (viewName) viewName.textContent = view.title ? t(view.title) : view.id;
+        node('map-viewport')?.setAttribute?.('aria-label', t('{map} map', { map: t(view.title) }));
         node('map-viewport')?.classList?.toggle('is-key-view', Boolean(view.key_mode));
         if (elements.activeMapViewDescription) {
-          elements.activeMapViewDescription.textContent = view.description || '';
+          elements.activeMapViewDescription.textContent = view.description ? t(view.description) : '';
         }
         renderActiveMapEvidence(view);
         // Every overlay and pointer reading follows the sheet's projection.
@@ -1264,9 +1273,11 @@
           original: true,
         });
         if (elements.activeMapImg) {
-          elements.activeMapImg.alt =
-            view.contract?.visual_encoding?.accessibility?.alt_text
-            || `${view.title} map for the active world`;
+          // The contract's alt text is the server's English; its usual form
+          // is said in the reader's language, anything else as it was sent.
+          const alt = view.contract?.visual_encoding?.accessibility?.alt_text;
+          elements.activeMapImg.alt = !alt || alt === `${view.title} map for the active world`
+            ? t('{map} map for the active world', { map: t(view.title) }) : alt;
         }
         if (elements.mapMouseCoords && !state.atlasRectangleArmed) {
           const points = visibleInteractionPoints(view);
@@ -1332,7 +1343,7 @@
           context.updateMapDrawingActions?.(view, held);
         }
         setMapFiltering(image, (Boolean(view.dynamic) || view.render_state === 'deferred') && !pictures.has(shownUrl));
-        if(view.render_state === 'deferred' && elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=`Drawing ${view.title} from saved world fields. The finished style is kept for later visits.`;
+        if(view.render_state === 'deferred' && elements.activeMapViewDescription)elements.activeMapViewDescription.textContent=t('Drawing {map} from saved world fields. The finished style is kept for later visits.',{map:t(view.title)});
         image.addEventListener('error', async () => {
           if (displayTicket !== displayVersion || state.activeWorldId !== worldId
               || state.activeLayer !== view.id
@@ -1478,7 +1489,7 @@
         revealIn = options.revealIn === 'shortlist' ? 'shortlist' : 'list';
         renderMapCatalog();
         const viewName = node('map-view-name');
-        if (viewName) viewName.textContent = view.title || view.id;
+        if (viewName) viewName.textContent = view.title ? t(view.title) : view.id;
         displayMapView(view, previous, camera);
         return true;
       }
@@ -1574,7 +1585,7 @@
         if (styleSelect) {
           styleSelect.disabled = disabled || !options.length;
           styleSelect.innerHTML = options.map(option =>
-            `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`).join('');
+            `<option value="${escapeHtml(option.id)}">${escapeHtml(t(option.label))}</option>`).join('');
           styleSelect.value = presentation?.map_style || 'natural';
         }
         const active = options.find(option => option.id === presentation?.map_style);
@@ -1593,8 +1604,8 @@
         const note = node('map-style-note');
         // State only: saving, or why the look cannot change. The look itself
         // is on the map; it needs no description (cut pass, 2026-10-02).
-        if (note) note.textContent = presentationSaving ? 'Saving map appearance…'
-          : presentation && !active ? 'This world has no map fields to recolour.'
+        if (note) note.textContent = presentationSaving ? t('Saving map appearance…')
+          : presentation && !active ? t('This world has no map fields to recolour.')
           : '';
       }
 
@@ -1610,14 +1621,14 @@
             const title = panel.querySelector?.('strong');
             const detail = panel.querySelector?.('small');
             if (title) title.textContent = updates.projection
-              ? 'Redrawing the map in the new projection'
+              ? t('Redrawing the map in the new projection')
               : 'rivers' in updates
-                ? (updates.rivers ? 'Drawing the rivers back in' : 'Redrawing the map without its rivers')
-                : 'Repainting the map in the new look';
+                ? (updates.rivers ? t('Drawing the rivers back in') : t('Redrawing the map without its rivers'))
+                : t('Repainting the map in the new look');
             // True since the pictures are kept (world/render_cache.py and
             // the viewer's held images): it used to promise this and redraw
             // every map on every visit.
-            if (detail) detail.textContent = 'Each map is drawn once per look and projection, then kept.';
+            if (detail) detail.textContent = t('Each map is drawn once per look and projection, then kept.');
           }
           panel.classList?.toggle('hidden', !busy);
         }
@@ -1691,7 +1702,7 @@
             presentationSaving = false;
             syncProjectionControl();
             const note = node('map-style-note');
-            if (note) note.textContent = `Could not update map appearance. ${error.message}`;
+            if (note) note.textContent = t('Could not update map appearance. {error}', { error: error.message });
           }
           return false;
         } finally {
@@ -1710,7 +1721,7 @@
           }
           syncRiversControl();
           const note = node('map-style-note');
-          if (note?.textContent === 'Saving map appearance…') syncProjectionControl();
+          if (note?.textContent === t('Saving map appearance…')) syncProjectionControl();
         }
       }
 

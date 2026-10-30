@@ -281,8 +281,12 @@
       if (existing) return existing;
       const tools = viewport()?.querySelector('.map-hud-tools');
       if (!tools) return null;
+      // Its words are catalogue messages, said in the interface language
+      // and again whenever it changes (web/interface-language.js); the tip
+      // is said when it shows (ui-hints.js).
       const button = make('button', 'hud-action', {
         id, type: 'button', 'aria-pressed': 'false', 'data-tip': tip, 'aria-label': label,
+        'data-i18n': label, 'data-i18n-attrs': 'aria-label',
       });
       button.textContent = label;
       const zoom = tools.querySelector('.zoom-controls');

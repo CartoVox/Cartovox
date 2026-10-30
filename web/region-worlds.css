@@ -14,8 +14,11 @@ body.create-workspace-ready #app #tab-explorer[data-create-path="region"][data-c
 
 @layer workspaces {
 
+/* Create's column clips what overflows it, so the sheet scrolls itself: on
+   a laptop the candidates and the build step run below the window. */
 #app .create-region {
-  display: grid; gap: var(--space-4);
+  display: grid; gap: var(--space-4); align-content: start;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
   padding: var(--space-4) var(--space-5) var(--space-5);
   color: var(--ink);
 }
@@ -220,9 +223,9 @@ body.create-workspace-ready #app #tab-explorer[data-create-path="region"][data-c
 /* Import's "This map shows": a region's size and latitude. */
 #app .import-region-world { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 #app .import-region-world.hidden { display: none; }
-#app .import-region-sizes { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; border: 0; }
+#app .import-region-sizes { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: 0; padding: 0; border: 0; }
 #app .import-region-sizes legend { margin-bottom: var(--space-1); color: var(--ink-2); font: 600 var(--text-xs)/1.4 var(--sans); }
-#app .import-region-size { display: inline-flex; align-items: center; gap: var(--space-1); font: 400 var(--text-sm)/1.4 var(--sans); }
+#app .import-region-size { display: inline-flex; align-items: center; min-height: 24px; gap: var(--space-1); font: 400 var(--text-sm)/1.4 var(--sans); }
 #app .import-region-custom { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #app .import-region-custom.hidden { display: none; }
 #app .import-region-custom input { width: 6rem; }

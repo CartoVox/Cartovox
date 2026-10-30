@@ -287,7 +287,7 @@
         elements.route?.classList.remove('hidden');
         setCreateRouteSurface('resolved', resolved);
         elements.title.textContent =
-          `${resolved.path.name} · ${resolved.purpose.name}`;
+          `${t(resolved.path.name)} · ${t(resolved.purpose.name)}`;
         elements.detail.textContent = resolved.explanation.join(' ');
         context.renderCreateContractInputs?.();
         elements.steps.innerHTML = (resolved.steps || []).map(step => `
@@ -316,7 +316,7 @@
         const elements = createRouteElements();
         elements.start?.classList.add('hidden');
         elements.route?.classList.remove('hidden');
-        if (elements.title) elements.title.textContent = 'Set up by hand';
+        if (elements.title) elements.title.textContent = t('Set up by hand');
         if (elements.detail) {
           elements.detail.textContent = 'Nothing has been set for you: check the gear and Advanced settings.';
         }

@@ -295,6 +295,8 @@
       panel.id = 'continent-sculpt';
       panel.hidden = true;
       panel.setAttribute('aria-labelledby', 'continent-sculpt-title');
+      // The bar's Sculpt button names the panel once there is one to name.
+      el('continent-sculpt-toggle')?.setAttribute('aria-controls', panel.id);
       panel.innerHTML = `
         <div class="continent-sculpt-head">
           <h3 id="continent-sculpt-title">${escapeHtml(t('Sculpt the continent'))}</h3>

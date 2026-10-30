@@ -39,6 +39,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .ui_text import Joined, Text
+
 #: The ways to travel a region. Speeds are km/h on level ground in good
 #: going: walkers about 5 km/h on a made road (Naismith, Tobler), a horse at
 #: a walk and trot about 8, a laden cart about 4. ``slope`` is the steepness
@@ -289,6 +291,8 @@ def catalog(world_dir: str) -> Dict[str, Any]:
             "division": p.get("division"), "modes": _place_modes(held, p, len(ports)),
         })
     from .region_maps import read_spec
+    note = Text("Journeys across the region's own ground and roads, {size} m cells. "
+                "Times are estimates in hours and days.", size=f"{g.cell_km * 1000:.0f}")
     return {
         "scope": "region", "region": rid, "level": level,
         "name": read_spec(world_dir, rid).get("name"),
@@ -301,8 +305,8 @@ def catalog(world_dir: str) -> Dict[str, Any]:
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
         "history": None,
-        "note": (f"Journeys across the region's own ground and roads, "
-                 f"{g.cell_km * 1000:.0f} m cells. Times are estimates in hours and days."),
+        "note": note,
+        "i18n": {"note": note.message()},
     }
 
 
@@ -839,6 +843,9 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                 "port": bool(p.get("port"))}
 
     water = MODES[mode]["kind"] != "land"
+    grid_note = Text("Solved on the region's own {width}×{height} ground of {size} m cells, "
+                     "on its roads and tracks. Times are estimates.",
+                     width=g.w, height=g.h, size=f"{g.cell_km * 1000:.0f}")
     return {
         "scope": "region", "region": rid, "level": level,
         "start": endpoint(start), "end": endpoint(end),
@@ -863,8 +870,8 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
                          if water and len(legs) > 1 else None),
         "route": _geometry(g, full),
         "journal": [], "alternatives": [], "hazards": [],
-        "grid_note": (f"Solved on the region's own {g.w}×{g.h} ground of {g.cell_km * 1000:.0f} m "
-                      "cells, on its roads and tracks. Times are estimates."),
+        "grid_note": grid_note,
+        "i18n": {"grid_note": grid_note.message()},
     }
 
 
@@ -884,7 +891,8 @@ def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
     region's: its warmth there against the planet's at the same place moves
     the planet's day by the difference (a valley's warmth, a fell's cold)."""
     import cv2
-    from .weather_route import route_weather as planet_weather
+    from .weather_route import route_weather as planet_weather, say_dates
+    from .weather_year import season_words
     rid, level = home_region(world_dir)
     held = ground(world_dir, rid, level)
     g = held["g"]
@@ -919,8 +927,14 @@ def route_weather(world_dir: str, **options: Any) -> Dict[str, Any]:
         local = SOUTHERN_SEASONS.get(northern, northern) if float(row["lat"]) < 0 else northern
         row["season"] = local
         if northern and local != northern:
-            row["date"] = str(row.get("date", "")).replace("northern " + northern,
-                                                           "southern " + local)
+            date = row.get("date", "")
+            if isinstance(date, Joined) and date.parts:
+                # The date's last piece is its season (weather_year.date_label).
+                row["date"] = Joined([*date.parts[:-1], season_words("southern", local)],
+                                     date.separator)
+            else:
+                row["date"] = str(date).replace("northern " + northern, "southern " + local)
+    say_dates(result)
     result["region"] = rid
     result["note"] = (result.get("note", "") + " Temperatures are read on the region's own "
                       "ground; the seasons and storms are the planet's.").strip()

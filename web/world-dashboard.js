@@ -234,13 +234,14 @@
            locate the highest peak and deepest depth". */
         elements.worldStatsStrip.innerHTML = chips.map(chip => chip.locate
           ? `<button type="button" class="stat-cell stat-cell-locate" data-world-extreme="${chip.locate}"
-                     title="Show the ${chip.locate} point on the map">
-               <span class="figure-label">${chip.label}</span>
+                     title="${escapeHtml(chip.locate === 'highest' ? t('Show the highest point on the map')
+                       : t('Show the deepest point on the map'))}">
+               <span class="figure-label">${escapeHtml(t(chip.label))}</span>
                <span class="figure-value">${chip.val}</span>
                <span class="figure-action" data-i18n="Show on map">Show on map</span>
              </button>`
           : `<div class="stat-cell">
-             <span class="figure-label">${chip.label}</span>
+             <span class="figure-label">${escapeHtml(t(chip.label))}</span>
              <span class="figure-value">${chip.val}</span>
            </div>`
         ).join('')

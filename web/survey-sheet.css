@@ -2531,6 +2531,8 @@ body.cmdk-open .ui-tip { display: none; }
 #app .import-extent-copy { display: grid; gap: 2px; }
 #app .import-extent-copy strong { color: var(--ink); font-size: var(--text-sm); }
 #app .import-extent-copy em { color: var(--ink-3); font-style: normal; font-size: var(--text-xs); line-height: 1.35; }
+/* On the chosen card's tint --ink-3 fell to 4.4:1. */
+#app .import-extent-choice.is-selected .import-extent-copy em { color: var(--ink-2); }
 #app .import-extent-reason { margin: 0; color: var(--ink-2); font-size: var(--text-xs); }
 
 /* Import: guide layers -- a heightmap and a biome map beside the main one. */
@@ -3280,7 +3282,9 @@ body {
   #app .header-actions .icon { width: 18px; height: 18px; stroke-width: 1.4; }
   /* A longer word in another language (German "Einstellungen") breaks
      inside the rail instead of running past it. */
-  #app .header-actions :is(button, a) > span {
+  #app .header-actions :is(button, a) > span,
+  #app .workspace-nav > :is(button, a) > span,
+  #app .rail-search .search-entry-label > span {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;

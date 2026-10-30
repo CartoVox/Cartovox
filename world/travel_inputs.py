@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, Mapping, Optional, Tuple
 
 from world.manifest import load_json
 from world.travel_settings import LAND_COSTS, MODES, PROFILES, SEASONS
+from world.ui_text import Text
 
 
 def _load_json(path: str, default):
@@ -129,6 +130,8 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
                 if railed:
                     row["modes"].append("rail")
                 row["realm"] = history.place_facts(row["id"]).get("realm")
+    note = Text("Routes use the saved physical simulation and are story-scale estimates, "
+                "not turn-by-turn navigation.")
     return {
         "places": places,
         "modes": [{"id": key, **value} for key, value in MODES.items()
@@ -137,7 +140,8 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "history_branches": choices(world_dir),
         "history": history.metadata if history else None,
-        "note": "Routes use the saved physical simulation and are story-scale estimates, not turn-by-turn navigation.",
+        "note": note,
+        "i18n": {"note": note.message()},
     }
 
 

@@ -440,7 +440,7 @@
           <span class="continent-detail" id="continent-detail" hidden
                 title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
           <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
-                  aria-pressed="false" aria-controls="continent-sculpt">${escapeHtml(t('Sculpt'))}</button>
+                  aria-pressed="false">${escapeHtml(t('Sculpt'))}</button>
           <fieldset class="continent-overlays">
             <legend class="sr-only">${escapeHtml(t('Overlays'))}</legend>
             <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> ${escapeHtml(t('Labels'))}</label>
@@ -453,8 +453,8 @@
             <button type="button" class="continent-export-button" id="continent-export-button"
                     aria-haspopup="menu" aria-expanded="false" aria-controls="continent-export-items">${escapeHtml(t('Export'))}</button>
             <div class="continent-export-items" id="continent-export-items" role="menu" hidden>
-              <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map…'))}</button>
-              <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates…'))}</button>
+              <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
+              <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
             </div>
           </div>
         </div>
@@ -1242,6 +1242,16 @@
       ctx.restore();
     }
 
+    /* The foot of the World/Maps pill with the tools it floats (Saved
+       views, Find places wrap to a row of their own under it on a phone). */
+    function railBottom(rail) {
+      let bottom = rail.getBoundingClientRect().bottom;
+      for (const child of rail.querySelectorAll('*')) {
+        if (child.offsetParent) bottom = Math.max(bottom, child.getBoundingClientRect().bottom);
+      }
+      return bottom;
+    }
+
     /* The bar sits beside the World/Maps pill that floats over the map, in
        the same row, so the drawers under the pill never cover it. */
     function placeBar() {
@@ -1267,11 +1277,24 @@
         const planetBox = planet?.offsetParent ? planet.getBoundingClientRect() : null;
         const room = planetBox && planetBox.width && planetBox.left > box.left
           && planetBox.top < box.top + box.height / 2 ? planetBox.left - box.left : box.width;
-        // Too narrow beside it: under it instead.
+        // Too narrow beside it: under it instead, across the map, and under
+        // everything that floats over the map's top -- the pill's second
+        // row of tools (Saved views, Find places) and the Planet -- so none
+        // of them covers the bar and its fields have the map's width.
         const beside = room - left > 320;
-        bar.style.left = `${beside ? left : 8}px`;
-        bar.style.top = `${Math.max(8, Math.round((beside ? pill.top : pill.bottom + 8) - box.top))}px`;
-        bar.style.maxWidth = `${Math.max(200, Math.round(room - (beside ? left : 8) - 8))}px`;
+        if (beside) {
+          bar.style.left = `${left}px`;
+          bar.style.top = `${Math.max(8, Math.round(pill.top - box.top))}px`;
+          bar.style.maxWidth = `${Math.max(200, Math.round(room - left - 8))}px`;
+        } else {
+          let under = railBottom(rail);
+          if (planetBox && planetBox.width && planetBox.top < box.top + box.height / 2) {
+            under = Math.max(under, planetBox.bottom);
+          }
+          bar.style.left = '8px';
+          bar.style.top = `${Math.max(8, Math.round(under - box.top + 8))}px`;
+          bar.style.maxWidth = `${Math.max(200, Math.round(box.width - 16))}px`;
+        }
       }
       // The map's own cards at the right (the Planet, the inspector) stand
       // over the stage: the bar stops short of them and wraps.
@@ -1294,8 +1317,11 @@
     function placePanels(box = stage.getBoundingClientRect()) {
       const bar = el('continent-bar');
       const rail = el('world-task-rail');
-      const under = Math.max(bar ? bar.getBoundingClientRect().bottom : box.top,
-        rail?.offsetParent ? rail.getBoundingClientRect().bottom : box.top);
+      // On a phone the bar runs down the map (placeBar): a panel there
+      // stands over the bar, under the pill's tools, with the map's height.
+      const narrow = box.width <= 760;
+      const under = Math.max(bar && !narrow ? bar.getBoundingClientRect().bottom : box.top,
+        rail?.offsetParent ? (narrow ? railBottom(rail) : rail.getBoundingClientRect().bottom) : box.top);
       const top = Math.max(8, Math.round(under - box.top + 8));
       // Above the scale and readout in the bottom-left corner.
       const readout = el('map-dock-readout');

@@ -29,7 +29,10 @@ from .weather_events import (
     DayClock, category_for, normalise_option, normalise_seed, storm_fuel,
     weather_events,
 )
-from .weather_year import DEFAULT_STEPS, YearData, load_year, normalise_steps, assert_year_current
+from .ui_text import Text, messages
+from .weather_year import (
+    DEFAULT_STEPS, YearData, assert_year_current, date_label, load_year, normalise_steps,
+)
 
 WEATHER_ROUTE_SCHEMA_VERSION = 1
 WEATHER_ROUTE_READING_VERSION = 2
@@ -343,13 +346,27 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
 
 
 def _label(day: float, date: Dict[str, Any]) -> str:
-    label = f"Day {int(math.floor(day)) + 1}"
-    if "month_index" in date:
-        label += (f" · month {int(date['month_index']) + 1}, "
-                  f"day {int(math.floor(date['day_of_month'])) + 1}")
-    if date.get("season"):
-        label += f" · northern {date['season']}"
-    return label
+    return date_label(day, date)
+
+
+def say_dates(result: Dict[str, Any]) -> Dict[str, Any]:
+    """Each date of a journey's weather with its message beside it
+    (world/ui_text.py), so Travel says the dates in the reader's language.
+    Called again by whoever rewrites a date afterwards (a region's
+    southern seasons, world/region_travel.py)."""
+    chosen = result.get("chosen") or {}
+    records = [(chosen.get("summary"), ("departure_date", "arrival_date"))]
+    records += [(row, ("date",)) for row in chosen.get("timeline") or []]
+    records += [(row, ("departure_date",)) for row in result.get("sweep") or []]
+    for record, fields in records:
+        if not record:
+            continue
+        said = messages(record, fields)
+        if said:
+            record["i18n"] = said
+        else:
+            record.pop("i18n", None)
+    return result
 
 
 def _tide_window(year: YearData, name: str, lat: float, lon: float,
@@ -409,13 +426,14 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     if not math.isfinite(days) or days <= 0:
         raise ValueError("travel_days must be greater than 0")
     if days > MAX_TRAVEL_DAYS:
+        note = Text("Weather planning is available for journeys up to "
+                    "{limit} days; this route takes {days} days.",
+                    limit=f"{MAX_TRAVEL_DAYS:g}", days=f"{days:g}")
         return {
             "schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
             "available": False,
-            "note": (
-                f"Weather planning is available for journeys up to "
-                f"{MAX_TRAVEL_DAYS:g} days; this route takes {days:g} days."
-            ),
+            "note": note,
+            "i18n": {"note": note.message()},
         }
     mode = str(mode or "ship")
     try:
@@ -512,7 +530,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     assert_year_current(year)
     if input_stamp(world_dir, ROUTE_INPUTS) != source_stamp:
         raise ValueError("Saved weather inputs changed while reading; refresh the journey weather")
-    return {
+    return say_dates({
         "schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
         "reading_version": WEATHER_ROUTE_READING_VERSION,
         "climate_revision": year.source_revision,
@@ -541,4 +559,4 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                  + "). The route is the one the planner drew; only the day it "
                  "leaves changes here. Nothing is a forecast, and nothing is "
                  "written to the world."),
-    }
+    })

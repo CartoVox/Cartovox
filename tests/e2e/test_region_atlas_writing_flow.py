@@ -5,7 +5,7 @@ Standard and settled) opens on its region. The Atlas leads with the
 region's own plates: the whole region, each division and each town's
 surroundings. The Compendium's gazetteer finds one of its villages with its
 people, lord and story; a chapter's [[link]] to it opens that dossier in
-the Manuscript's World panel. Export › Large map… in the region viewer makes
+the Manuscript's World panel. Export › Large map in the region viewer makes
 a 4K PNG of the region with its own names. Everything made is deleted.
 """
 import shutil
@@ -137,7 +137,7 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
         expect(page.locator("#manuscript-side-title")).to_have_text(village["name"])
         expect(page.locator("#manuscript-side-kind")).to_have_text("Village")
 
-        # Export › Large map… in the region viewer: a 4K PNG of the region.
+        # Export › Large map in the region viewer: a 4K PNG of the region.
         atlas_page.open_workspace("world", "studio")
         page.evaluate("""() => AtlasContinentMaps.instance.current()?.home
           || AtlasContinentMaps.instance.openHome(state.activeWorldData)""")
@@ -147,7 +147,7 @@ def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_p
             && stage.getAttribute('aria-busy') === 'false';
         }""", timeout=60_000)
         page.locator("#continent-export-button").click()
-        page.get_by_role("menuitem", name="Large map…").click()
+        page.get_by_role("menuitem", name="Large map", exact=True).click()
         panel = page.locator("#continent-export")
         panel.wait_for(state="visible")
         page.wait_for_function(
