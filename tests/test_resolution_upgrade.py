@@ -246,6 +246,10 @@ def test_route_queues_the_derivative_under_a_new_identity(tmp_path):
     assert "world_full_copy" in studio.JOBS
     assert "world_quick" not in studio.JOBS
     studio.JOBS.clear()
+    # The faked thread never runs the job, so nothing frees the process-wide
+    # memory gate it took; left held, every later high-memory launch in this
+    # process queues behind a copy that will never finish.
+    studio.REGISTRY.gate.release(studio.REGISTRY.name, "world_full_copy")
 
 
 def test_the_copied_records_say_which_grid_they_were_counted_on(tmp_path):
