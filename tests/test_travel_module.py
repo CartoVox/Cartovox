@@ -43,7 +43,9 @@ def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
     projection = (WEB / "map-projection.js").as_posix()
     result = _run_travel(f"""
         const lens = require({json.dumps(projection)});
+        const asked = [];
         const nodes = {{
+          'tab-travel': {{classList: {{contains: name => name === 'active'}}}},
           'travel-map-image': {{}},
           'travel-route-overlay': {{innerHTML: ''}},
           'travel-map': {{getBoundingClientRect: () => ({{width: 1000, height: 500}})}},
@@ -52,7 +54,8 @@ def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
         const state = {{activeWorldId: 'w', mapPresentation: {{projection: 'equal-earth'}}}};
         const controller = travel.create({{
           document: {{getElementById: id => nodes[id] || null}},
-          window: {{AtlasMapProjection: lens, Image: class {{}}}}, state, storage: null,
+          window: {{AtlasMapProjection: lens}}, state, storage: null,
+          fetch: url => {{ asked.push(url); return new Promise(() => {{}}); }},
         }});
         controller.setMapView('01_relief');
         const route = [[150, 55], [170, 58], [179, 60], [-179, 60], [-160, 62]];
@@ -68,7 +71,7 @@ def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
         controller.setMapView('01_relief');
         const disks = controller.svgGeometry([[90, 3], [90, 1], [90, -1], [90, -3]]);
         const dateline = controller.svgGeometry([[178, 40], [-178, 40], [-174, 40]]);
-        return {{oval, want, svg, fit, ground, src: nodes['travel-map-image'].src,
+        return {{oval, want, svg, fit, ground, src: asked[asked.length - 1],
                 disks: disks.map(s => s.map(p => p.lat)),
                 dateline: dateline.map(s => s.map(p => p.lon))}};
     """)
@@ -97,6 +100,71 @@ def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
     # On the Gott disks the equator is the tear and the dateline is not.
     assert result["disks"] == [[3, 1], [-1, -3]]
     assert result["dateline"] == [[178, -178, -174]]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_sheet_is_read_only_while_travel_is_shown_and_a_closed_world_cancels_it():
+    """A world opening with Travel hidden asks for no projected sheet; Travel
+    shown asks for it once; a world closing mid-read aborts it quietly."""
+    result = _run_travel("""
+        const reads = [];
+        let shown = false;
+        const image = {dataset: {}, removeAttribute(name) { delete this[name]; }};
+        const nodes = {
+          'tab-travel': {classList: {contains: name => name === 'active' && shown}},
+          'travel-map-image': image,
+        };
+        const state = {activeWorldId: 'w', mapPresentation: {projection: 'equal-earth'}};
+        const fetch = (url, options) => new Promise((resolve, reject) => {
+          const read = {url, signal: options.signal, resolve};
+          reads.push(read);
+          options.signal.addEventListener('abort', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            reject(error);
+          });
+        });
+        let made = 0;
+        const URL = {createObjectURL: () => `blob:sheet-${++made}`, revokeObjectURL() {}};
+        const controller = travel.create({
+          document: {getElementById: id => nodes[id] || null},
+          window: {URL}, state, storage: null, fetch,
+        });
+        const unhandled = [];
+        process.on('unhandledRejection', error => unhandled.push(String(error)));
+        const settle = () => new Promise(done => setTimeout(done, 0));
+
+        controller.setMapView('01_relief');
+        const hiddenReads = reads.length;
+        // Travel shown, its catalogue already read: the sheet is asked for once.
+        state.travelCatalog = {worldId: 'w', includeKey: 'w|planet|||canon'};
+        shown = true;
+        await controller.load();
+        await controller.load();
+        const shownReads = reads.length;
+        const asked = reads[0]?.url || '';
+        // The world closes mid-read: cancelled, nothing drawn, nothing thrown.
+        controller.reset();
+        await settle();
+        const aborted = reads[0].signal.aborted;
+        const afterClose = {src: image.src || '', sheet: image.dataset.sheet || ''};
+        // Another world, read to the end: its picture and its address.
+        state.activeWorldId = 'v';
+        controller.setMapView('02_biomes');
+        reads[1].resolve({ok: true, blob: async () => ({})});
+        await settle();
+        await settle();
+        return {hiddenReads, shownReads, asked, aborted, afterClose, unhandled,
+                src: image.src, sheet: image.dataset.sheet};
+    """)
+    assert result["hiddenReads"] == 0
+    assert result["shownReads"] == 1
+    assert "/api/worlds/w/file/01_relief.png?projection=equal-earth" in result["asked"]
+    assert result["aborted"] is True
+    assert result["afterClose"] == {"src": "", "sheet": ""}
+    assert result["unhandled"] == []
+    assert result["src"].startswith("blob:sheet-")
+    assert "/api/worlds/v/file/02_biomes.png" in result["sheet"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

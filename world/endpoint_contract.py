@@ -741,6 +741,12 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
                     rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
                 matches.extend((match, 'scene-json' if helper == 'json' else 'fetch')
                                for match in helper_re.finditer(source))
+        # Travel reads its sheet's picture through one cancellable fetch
+        # helper (travel.js requestSheet), given each address as a literal.
+        if path.name == 'travel.js':
+            sheet_re = re.compile(
+                r"\brequestSheet\(\s*(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
+            matches.extend((match, 'fetch') for match in sheet_re.finditer(source))
         for match, transport in matches:
             naming_call = transport == 'name-save'
             pattern = ('/api/worlds/{world_id}/' + match['url'] if naming_call else

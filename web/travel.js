@@ -563,6 +563,74 @@
       return { x: box.left + at.fx * box.width, y: box.top + at.fy * box.height };
     }
 
+    /* --- the sheet's picture ---------------------------------------------
+       Projecting the world's sheet is real work on the server, so it is
+       asked for only while Travel is on screen: a world that opens with
+       Travel hidden asks when Travel is next shown (loadTravelLab). A read
+       is cancelled through its AbortController when its world closes or
+       another takes its place; one the same world's next sheet overtakes
+       (a zoom, another view) finishes unseen. The picture on screen
+       changes only once the new one has arrived; data-sheet names it. */
+    let sheetWanted = '';
+    let sheetShown = '';
+    let sheetRead = null;
+    let sheetBlob = '';
+    const sheetReads = new Set();
+
+    const travelShown = () => Boolean(doc.getElementById?.('tab-travel')?.classList?.contains?.('active'));
+
+    /* Asked for again even when it is the one shown: a rebuilt world keeps
+       its addresses. */
+    function requestSheet(url) {
+      sheetWanted = url;
+      sheetShown = '';
+      syncSheet();
+    }
+
+    function syncSheet() {
+      const el = travelElements();
+      if (!el.image || !sheetWanted || sheetWanted === sheetShown || !travelShown()) return;
+      if (sheetRead?.url === sheetWanted) return;
+      const world = state.activeWorldId;
+      for (const earlier of sheetReads) {
+        if (earlier.world !== world) earlier.controller.abort();
+      }
+      const url = sheetWanted;
+      const controller = new AbortController();
+      const read = { url, world, controller };
+      sheetRead = read;
+      sheetReads.add(read);
+      request(url, { signal: controller.signal })
+        .then(response => (response.ok ? response.blob() : null))
+        .then(blob => {
+          if (sheetRead !== read || !blob) return;
+          const URLs = win?.URL || globalThis.URL;
+          if (sheetBlob) URLs.revokeObjectURL(sheetBlob);
+          sheetBlob = URLs.createObjectURL(blob);
+          sheetShown = url;
+          el.image.dataset.sheet = url;
+          el.image.src = sheetBlob;
+        })
+        .catch(() => { /* cancelled, or unreadable: the empty stage stays */ })
+        .finally(() => {
+          sheetReads.delete(read);
+          if (sheetRead === read) sheetRead = null;
+        });
+    }
+
+    function clearSheet() {
+      for (const read of sheetReads) read.controller.abort();
+      sheetReads.clear();
+      sheetRead = null;
+      sheetWanted = '';
+      sheetShown = '';
+      const el = travelElements();
+      el.image?.removeAttribute?.('src');
+      if (el.image?.dataset) delete el.image.dataset.sheet;
+      if (sheetBlob) (win?.URL || globalThis.URL).revokeObjectURL(sheetBlob);
+      sheetBlob = '';
+    }
+
     const REGION_MAP_VIEWS = Object.freeze([
       ['natural_colour', 'Natural colour'],
       ['relief', 'Physical relief'],
@@ -580,7 +648,7 @@
         left: `${box.left * 100}%`, top: `${box.top * 100}%`,
         width: `${box.width * 100}%`, height: `${box.height * 100}%`,
       });
-      el.image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048`;
+      requestSheet(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-world/sheet?view=${encodeURIComponent(regionMapView)}&size=2048`);
     }
 
     function clearRegionMapBox() {
@@ -628,10 +696,8 @@
       clearRegionMapBox();
       const chosen = TRAVEL_MAP_VIEWS.some(([key]) => key === id) ? id : '01_relief';
       travelMapFile = chosen;
-      travelMapDetail = 1;
-      const world = encodeURIComponent(state.activeWorldId);
-      const query = presentedQuery();
-      el.image.src = `/api/worlds/${world}/file/${chosen}.png${query}`;
+      // The detail the frame's zoom wants, asked for once (syncTravelMapDetail).
+      travelMapDetail = 0;
       try { storage?.setItem?.(TRAVEL_MAP_VIEW_KEY, chosen); } catch (_error) { /* private mode */ }
       syncTravelMapDetail();
     }
@@ -670,20 +736,18 @@
     function syncTravelMapDetail() {
       const el = travelElements();
       if (!el.image || !state.activeWorldId || regionCatalog()) return;
-      const wanted = view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
-      if (wanted === travelMapDetail) return;
       const row = TRAVEL_MAP_VIEWS.find(([key]) => key === travelMapFile);
-      if (wanted > 1 && !row?.[2]) return;
+      // A view the scaled-map endpoint cannot redraw stays the drawing.
+      const wanted = !row?.[2] ? 1 : view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
+      if (wanted === travelMapDetail) return;
       travelMapDetail = wanted;
       const world = encodeURIComponent(state.activeWorldId);
-      const probe = new win.Image();
-      probe.onload = () => { if (travelMapDetail === wanted) el.image.src = probe.src; };
       if (wanted > 1) {
         const query = presentedQuery('&');
-        probe.src = `/api/worlds/${world}/scaled-map?view=${encodeURIComponent(row[2])}&scale=${wanted}${query}`;
+        requestSheet(`/api/worlds/${world}/scaled-map?view=${encodeURIComponent(row[2])}&scale=${wanted}${query}`);
       } else {
         const query = presentedQuery();
-        probe.src = `/api/worlds/${world}/file/${travelMapFile}.png${query}`;
+        requestSheet(`/api/worlds/${world}/file/${travelMapFile}.png${query}`);
       }
     }
 
@@ -1024,7 +1088,7 @@
       if (el.note) el.note.textContent = t('Commit or open a generated world to begin.');
       if (el.title) el.title.textContent = t('Open a world to plan a journey');
       if (el.subtitle) el.subtitle.textContent = '';
-      if (el.image) el.image.removeAttribute('src');
+      clearSheet();
       if (el.overlay) el.overlay.innerHTML = '';
       if (el.empty) {
         el.empty.textContent = t('Open a world to plan a journey.');
@@ -1084,7 +1148,11 @@
       }
       const { include, key } = catalogKey();
       if (state.travelCatalog?.worldId === state.activeWorldId
-        && (state.travelCatalog.includeKey || `${state.activeWorldId}|`) === key && !options.force) return;
+        && (state.travelCatalog.includeKey || `${state.activeWorldId}|`) === key && !options.force) {
+        // Travel shown again: its sheet, if it was asked for while hidden.
+        syncSheet();
+        return;
+      }
       if (catalogLoad?.key === key) return catalogLoad.promise;
       const promise = readTravelCatalog(include, key);
       catalogLoad = { key, promise };

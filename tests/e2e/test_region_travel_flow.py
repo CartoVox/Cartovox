@@ -115,12 +115,13 @@ def _journey(atlas_page):
     hours = page.locator("[data-travel-hours]")
     expect(hours).to_contain_text(re.compile(r"hours|minutes"))
     expect(page.locator("[data-travel-days]")).to_contain_text("days")
-    # The route is a vector line on the region's own sheet.
-    assert "region-world/sheet" in (page.locator("#travel-map-image").get_attribute("src") or "")
+    # The route is a vector line on the region's own sheet (data-sheet names
+    # the picture once it has arrived).
     expect(page.locator("#travel-route-overlay polyline.travel-route-line").first).to_be_attached()
     page.wait_for_function("""() => {
       const image = document.getElementById('travel-map-image');
-      return image.complete && image.naturalWidth > 0;
+      return image.complete && image.naturalWidth > 0
+        && (image.dataset.sheet || '').includes('region-world/sheet');
     }""", timeout=60_000)
     # The planet's Travel is a click away, and back (the setup, folded away
     # where a result takes the column, opened again from the map's bar).
