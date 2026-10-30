@@ -96,6 +96,25 @@ This note grows as the work lands.
   Ridge, Roughen, Terrace, Coast, Cliff and the rest, instead of opening the
   map's Measure, Regional lens, Tectonics audit or Explain climate. Keys the
   Sculptor does not use still work the map.
+- You can sculpt on a continent map. Sculpt in the continent bar opens a
+  panel with Raise, Lower, Smooth, Flatten and Mountains, which paint on the
+  continent's own finer ground. Each stroke is measured on that ground, and
+  its average over each world cell becomes the world's edit. Apply rebuilds
+  the world and then the parts of the continent the stroke reaches, so the
+  world's ground rises or sinks by the stroke's average and the continent
+  keeps the stroke's full, finer shape. While a stroke waits to be applied
+  it is outlined on the continent at the continent's detail.
+- Ranges, islands, built islands, walls, rivers and story pins can be placed
+  from a continent map too. They are drawn at the world's detail, and the
+  continent follows the world.
+- The world and its continents share one list of edits. An edit appears once
+  in the World map's Sculptor whichever map it was made on, and the rebuild
+  review says where it was made and which maps it updates. Undo in the
+  continent's Sculpt panel takes back the last edit made on that continent,
+  and both maps come back as they were.
+- A continent map opened after the world was edited brings itself up to date
+  first. Only the tiles the change reaches are built again, and strokes
+  painted on the continent keep their shape through every rebuild.
 
 ## Maps and exports
 
