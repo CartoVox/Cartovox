@@ -228,10 +228,9 @@ def _element_for(name):
         # The map library and the layer bar draw every view as this button
         # (web/map-catalog.js), so the name follows from the view id.
         source = (WEB / "map-catalog.js").read_text(encoding="utf-8")
-        assert 'data-layer="${escapeHtml(view.id)}" role="tab"' in source
+        assert 'data-layer="${escapeHtml(view.id)}"\n' in source
         assert value in workflows.LATE_MAP_VIEWS + workflows.DECISION_MAP_VIEWS
-        return "BUTTON", {"data-layer": value, "role": "tab",
-                          "class": "layer-btn"}
+        return "BUTTON", {"data-layer": value, "class": "layer-btn"}
     raise AssertionError(f"{name!r} is not a usage name the strip understands")
 
 

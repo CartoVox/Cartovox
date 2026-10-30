@@ -2776,13 +2776,14 @@
                         aria-label="Show previous map views" title="Previous map views" disabled data-i18n-attrs="aria-label title">
                   <svg class="icon"><use href="#i-chevron"/></svg>
                 </button>
-                <!-- The tablist itself is not a tab stop: the selected tab
-                     carries tabindex="0" and the arrows move within the bar,
-                     which is the pattern role="tablist" announces. -->
-                <div class="layer-bar" id="layer-bar" role="tablist"
+                <!-- A toolbar, not a tablist: each map row also holds its
+                     Key and lettering buttons, which a tablist may not own.
+                     The bar itself is not a tab stop: the shown map carries
+                     tabindex="0" and the arrows move between the maps. -->
+                <div class="layer-bar" id="layer-bar" role="toolbar"
                      aria-label="Map views" data-i18n-attrs="aria-label">
                   <button class="layer-btn active" data-layer="relief"
-                          role="tab" aria-selected="true" tabindex="0"
+                          aria-pressed="true" tabindex="0"
                           aria-controls="map-viewport" data-i18n="Physical relief">Physical relief</button>
                 </div>
                 <button type="button" id="layer-scroll-next" class="layer-scroll-btn"
@@ -4373,7 +4374,7 @@
               </div>
             </div>
             <div class="map-viewport" id="map-viewport" data-map-surface
-                 role="tabpanel" aria-label="World map"
+                 role="region" aria-label="World map"
                  data-map-label="World map" data-i18n-attrs="aria-label">
               <div class="map-canvas-container" id="map-container">
                 <img id="active-map-img" src="" alt="Active world map">

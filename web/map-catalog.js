@@ -492,8 +492,10 @@
         scrollLayerViews(1);
       }
 
+      /* The Maps list is a toolbar of maps: it reads across as a bar and
+         down as the library's column, so both pairs of arrows move. */
       function handleLayerKey(event) {
-        handleTablistKey(event, '.layer-btn');
+        handleTablistKey(event, '.layer-btn', { vertical: true });
       }
 
       function handleCategoryKey(event) {
@@ -677,7 +679,7 @@
         renderActiveMapEvidence(null);
         context.renderMapInteractionPoints?.(null);
         if (elements.layerBar) {
-          elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief" data-i18n="Physical relief">Physical relief</button>';
+          elements.layerBar.innerHTML = '<button class="layer-btn active" data-layer="relief" aria-pressed="true" tabindex="0" aria-controls="map-viewport" data-i18n="Physical relief">Physical relief</button>';
           elements.layerBar.scrollLeft = 0;
         }
         requestFrame(updateLayerScrollControls);
@@ -812,8 +814,9 @@
         bar.scrollBy({ left: distance * direction, behavior: 'smooth' });
       }
 
-      function handleTablistKey(event, selector) {
+      function handleTablistKey(event, selector, { vertical = false } = {}) {
         const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+        if (vertical) keys.push('ArrowUp', 'ArrowDown');
         if (!keys.includes(event.key)) return;
         const current = event.target.closest?.(selector);
         const tabs = Array.from(
@@ -825,7 +828,9 @@
         if (event.key === 'Home') next = 0;
         else if (event.key === 'End') next = tabs.length - 1;
         else if (index < 0) return;
-        else if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+          next = (index + 1) % tabs.length;
+        }
         else next = (index - 1 + tabs.length) % tabs.length;
         event.preventDefault();
         tabs[next].focus();
@@ -871,9 +876,9 @@
               ? view.title
               : t('{map} is not present in this saved world. Re-simulate it with the current version to create this view.', { map: name }));
           return `<div class="map-layer-entry"><div class="map-layer-name-row"><button type="button" class="layer-btn ${view.id === state.activeLayer ? 'active' : ''} ${canCreate ? 'can-create' : ''}"
-                          data-layer="${escapeHtml(view.id)}" role="tab"
+                          data-layer="${escapeHtml(view.id)}"
                           ${canCreate ? `data-create-map-view="${escapeHtml(view.id)}"` : ''}
-                          aria-selected="${view.id === state.activeLayer}"
+                          aria-pressed="${view.id === state.activeLayer}"
                           tabindex="${view.id === state.activeLayer ? '0' : '-1'}"
                           aria-controls="map-viewport" ${unavailable}
                           aria-label="${escapeHtml(name)}${kind ? ` (${escapeHtml(kind)})` : ''}"
@@ -921,9 +926,9 @@
         return `<div class="map-layer-entry atlas-map-entry ${active ? 'active' : ''}"
                      data-map-entry="${escapeHtml(entry.id)}">
                   <div class="map-layer-name-row"><button type="button" class="layer-btn ${active ? 'active' : ''} ${canCreatePrimary ? 'can-create' : ''}"
-                          data-layer="${escapeHtml(primary.id)}" role="tab"
+                          data-layer="${escapeHtml(primary.id)}"
                           ${canCreatePrimary ? `data-create-map-view="${escapeHtml(primary.id)}"` : ''}
-                          aria-selected="${active}"
+                          aria-pressed="${active}"
                           tabindex="${active ? '0' : '-1'}"
                           aria-controls="map-viewport" ${unavailable}
                           aria-label="${escapeHtml(t(entry.title))}${kind ? ` (${escapeHtml(kind)})` : ''}"
@@ -1096,7 +1101,9 @@
         }
         if (focusedBar) {
           node(focusedBar)
-            ?.querySelector?.('[role="tab"][aria-selected="true"]')?.focus?.();
+            ?.querySelector?.(
+              '[role="tab"][aria-selected="true"], .layer-btn[aria-pressed="true"]')
+            ?.focus?.();
         }
         discovery?.render(groupEntries.length);
         if (reveal) requestFrame(revealActiveLayerButton);
