@@ -154,3 +154,33 @@ def test_a_generated_continent_keeps_its_borders_and_routes_and_leaves_the_world
     again = gen.generate(str(world), 1, workers=1)
     assert again["generation"]["places"]["digest"] == places["digest"]
     assert _hashes(world) == before
+
+
+def test_a_generated_continent_lays_the_road_between_its_towns(tmp_path, small_tiles,
+                                                               monkeypatch):
+    """The whole chain a built world takes: the world's towns in its summary,
+    its road in the lore overlay, the continent generated, and the road laid
+    on the fine ground from one town to the other."""
+    import world.lore_map as lore_map
+    world = _saved_world(tmp_path)
+    summary = json.loads((world / "world_summary.json").read_text())
+    # Two towns on the continent's western half (world cells of 2.5 degrees).
+    summary["towns"] = [{"row": 30, "col": 3, "name": "Aster", "suitability": 0.6},
+                        {"row": 39, "col": 10, "name": "Bryn", "suitability": 0.5}]
+    (world / "world_summary.json").write_text(json.dumps(summary))
+
+    def lonlat(row, col):
+        return [-180.0 + (col + 0.5) * 2.5, 90.0 - (row + 0.5) * 2.5]
+
+    road = {"id": "road_1", "category": "roads", "kind": "spur", "endpoints": ["t1", "t2"],
+            "segments": [[lonlat(30, 3), lonlat(34, 6), lonlat(39, 10)]]}
+    monkeypatch.setattr(lore_map, "build_lore_overlay",
+                        lambda *_args, **_kw: {"features": [], "routes": [road]})
+    record = gen.generate(str(world), 1, workers=1)
+    proof = record["generation"]["places"]["proof"]
+    assert proof["routes"] >= 1
+    assert proof["ends_on_frame"] == proof["ends_joined"] == 2
+    body = json.loads((world / "continents" / "1" / "standard" / cp.RECORD_NAME).read_text())
+    laid = [row for row in body["routes"] if row["id"] == "road_1"]
+    assert {(row["from"], row["to"]) for row in laid} == {("t1", "t2")}
+    assert all(len(row["path"]) >= 2 for row in laid)

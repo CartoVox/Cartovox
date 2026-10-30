@@ -1,12 +1,13 @@
 """A continent map, from World › Tools to its fine cells and back
 (docs/continent-maps.md, C10).
 
-On a Sketch world, Tools › Continents lists the continents; the smallest is
-generated as a job, opened in the World map's shell with "World · <name>" in
-its bar, switched between views from the bar and from the layer browser
-(natural colour and biomes among them since phase C5; a view the continent
-cannot draw yet is greyed out), read cell by cell into the inspector, and
-left with Esc for the world exactly as it was.
+On a Sketch world, Tools › Continents lists the continents; the smallest
+with a road between two of its towns is generated as a job, opened in the
+World map's shell with "World · <name>" in its bar, switched between views
+from the bar and from the layer browser (natural colour and biomes among
+them since phase C5; a view the continent cannot draw yet is greyed out),
+read cell by cell into the inspector, and left with Esc for the world
+exactly as it was.
 """
 from pathlib import Path
 
@@ -38,6 +39,24 @@ def _build_world():
                         resolved_config=read_json(str(world_dir / "world_config.json"), {}))
     rebuild_index()
     return world_dir
+
+
+def _roads_on(world_dir, label):
+    """How many of the world's roads join two towns on landmass ``label``.
+    A Sketch world's smallest continent can hold a single town, with no
+    road to lay (seed 11 since generator epoch 99)."""
+    import json
+    import numpy as np
+    with np.load(world_dir / "world_data.npz") as data:
+        landmass = data["landmass_id"]
+    network = json.loads((world_dir / "transport_source.json").read_text())["settlement"]
+    places = network["route_places"]
+
+    def on(place):
+        row, col = places.get(place) or (-1, -1)
+        return row >= 0 and int(landmass[row, col]) == label
+
+    return sum(1 for ends in network["road_ends"] if all(on(end) for end in ends))
 
 
 def _nothing_clipped(page, selector):
@@ -78,7 +97,9 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
         "async id => (await (await fetch(`/api/worlds/${id}/continents`)).json()).continents",
         WORLD_ID)
     assert cards.count() == len(listing) >= 2
-    smallest = min(listing, key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    # The smallest continent with a road between two of its towns.
+    smallest = min((row for row in listing if _roads_on(world_dir, row["bounds"]["label"])),
+                   key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
     number = smallest["number"]
     card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
     assert card.locator(".continent-card-status").get_attribute("data-status") == "not_generated"
