@@ -150,6 +150,30 @@
     return Math.max(0, Math.min(info.max_level, Number.isFinite(level) ? level : 0));
   }
 
+  /* Kilometres per screen pixel at the middle of the view, for the
+     distance scale (map-scale.js): `frame` the map's equal-area frame,
+     `camera` its centre in frame cells (cx, cy) and screen pixels per cell
+     (scale), `width` and `height` the canvas in pixels. Two points either
+     side of the middle are read back to degrees on the frame, so its own
+     scale there is in it: cell_km / scale at the frame's centre, a little
+     more or less away from it. Null when the probe leaves the frame's
+     reach. */
+  function frameScale(laea, geometry, frame, camera, width, height, probe = 40) {
+    if (!laea || !geometry || !frame || !camera || !(camera.scale > 0) || !(frame.radius_km > 0)) return null;
+    const at = (x, y) => laea.fromFraction(frame, (camera.cx + (x - width / 2) / camera.scale) / frame.width,
+      (camera.cy + (y - height / 2) / camera.scale) / frame.height);
+    const centre = at(width / 2, height / 2);
+    if (!centre) return null;
+    for (let reach = probe; reach >= 4; reach /= 2) {
+      const west = at(width / 2 - reach, height / 2);
+      const east = at(width / 2 + reach, height / 2);
+      if (!west || !east) continue;
+      const km = geometry.greatCircleDistanceKm(west, east, frame.radius_km);
+      if (km > 0) return { kmPerPixel: km / (2 * reach), lat: centre.lat };
+    }
+    return null;
+  }
+
   /* Tiles of a level covering a rectangle of frame cells. */
   function tilesFor(info, level, x0, y0, x1, y1) {
     const perCell = info.base_pixels_per_cell * 2 ** level;
@@ -172,6 +196,9 @@
     const appState = () => globalThis.AtlasHelpers?.appState?.() || win.state || {};
     const bridge = () => win.AtlasEditorBridge || {};
     const laea = () => win.AtlasLaea;
+    // The distance scale beside the readout (map-scale.js), measured on this
+    // map's own frame while it is open.
+    const distanceScale = () => win.AtlasMapScale?.instance;
     const panel = () => el('continents-panel');
     const button = () => el('btn-continents');
     let initialized = false;
@@ -533,6 +560,7 @@
       stage.setAttribute('data-revision', String(body.revision || ''));
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
+      distanceScale()?.useMeasurer(measureScale);
       syncBar();
       markLibrary();
       loadOverlays(open);
@@ -564,6 +592,15 @@
         : t('{name}: {cell} cells, simulated', { name: info.name || t('Region'), cell: cell(finest) });
     }
 
+    /* Kilometres per screen pixel at the middle of the view, on the frame:
+       its cell_km over the camera's scale, as the frame has it there. */
+    function measureScale() {
+      if (!open?.camera || open.camera.pending || !canvas) return null;
+      const { width, height } = size();
+      return frameScale(laea(), win.AtlasMapGeometry, open.info.frame, open.camera,
+        width, height, Math.min(40, width / 4));
+    }
+
     function close() {
       if (!open) return;
       const worldLayer = open.worldLayer;
@@ -585,6 +622,7 @@
       sculptor?.reset();
       const wasHome = open.home;
       open = null;
+      distanceScale()?.useMeasurer(null);
       if (wasHome) showHomeChip();
       if (worldLayer && appState().activeLayer !== worldLayer) win.selectMapView?.(worldLayer);
       if (stage) stage.hidden = true;
@@ -776,6 +814,7 @@
         rect: { left, top, right, bottom },
       }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
       placeBar();
+      distanceScale()?.schedule();
       if (stage) stage.setAttribute('aria-busy', waiting ? 'true' : 'false');
       stage?.setAttribute('data-level', String(level));
       stage?.setAttribute('data-view', open.view);
@@ -1575,7 +1614,7 @@
     });
   }
 
-  const api = { create, cardModel, continentViewFor, levelFor, tilesFor };
+  const api = { create, cardModel, continentViewFor, levelFor, tilesFor, frameScale };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

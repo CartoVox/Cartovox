@@ -7,7 +7,8 @@
    distance between them on this world's own radius gives kilometres per
    pixel. No flat map keeps one scale everywhere, so the figure is true along
    the parallel through the middle of the view, and the bar names that
-   parallel. Nothing here is clickable. */
+   parallel. Nothing here is clickable. An open continent or region map
+   measures its own frame instead (useMeasurer). Imperial reads mi or ft. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -22,30 +23,44 @@
   const PROBE_PIXELS = 40;
   const STEPS = [5, 2, 1];
 
-  /* The longest round distance whose bar fits in `maxPixels`. */
-  function niceLength(kmPerPixel, maxPixels = MAX_PIXELS) {
-    const perPixel = Number(kmPerPixel);
+  const UNIT_KM = { km: 1, mi: 1.609344, ft: 0.0003048 };
+
+  /* The longest round distance whose bar fits in `maxPixels`, a round
+     number of `unit`; `km` is its length in km. */
+  function niceLength(kmPerPixel, maxPixels = MAX_PIXELS, unit = 'km') {
+    const perPixel = Number(kmPerPixel) / UNIT_KM[unit];
     const room = Number(maxPixels);
     if (!(perPixel > 0) || !Number.isFinite(perPixel) || !(room > 0)) return null;
     const most = perPixel * room;
     let exponent = Math.floor(Math.log10(most));
     for (let tries = 0; tries < 4; tries += 1, exponent -= 1) {
       for (const step of STEPS) {
-        const km = step * 10 ** exponent;
-        if (km <= most + 1e-9) {
+        const length = Number((step * 10 ** exponent).toPrecision(12));
+        if (length <= most + 1e-9) {
           // One segment per unit of the leading digit, two for a 1, so the
           // alternating bar always reads as a ruler and never a single block.
           const segments = step === 1 ? 2 : step;
-          return { km, pixels: km / perPixel, segments };
+          return { km: length * UNIT_KM[unit], length, unit, pixels: length / perPixel, segments };
         }
       }
     }
     return null;
   }
 
-  function formatDistance(km) {
+  /* Miles in imperial, or feet once a mile no longer fits. */
+  function barFor(kmPerPixel, system) {
+    const miles = system === 'imperial' && niceLength(kmPerPixel, MAX_PIXELS, 'mi');
+    if (!miles) return niceLength(kmPerPixel);
+    return miles.length < 1 ? niceLength(kmPerPixel, MAX_PIXELS, 'ft') : miles;
+  }
+
+  function formatDistance(km, unit, length) {
     const value = Number(km);
     if (!(value > 0)) return '';
+    if (unit === 'mi' || unit === 'ft') {
+      const amount = Number(length ?? value / UNIT_KM[unit]);
+      return `${Number(amount.toPrecision(6)).toLocaleString('en-US')} ${unit}`;
+    }
     if (value < 1) return `${Math.round(value * 1000).toLocaleString('en-US')} m`;
     return `${Number(value.toPrecision(6)).toLocaleString('en-US')} km`;
   }
@@ -81,6 +96,7 @@
 
   function createApi(doc, win) {
     let active = false;
+    let measurer = null;
     let frame = 0;
     let observer = null;
     let resizer = null;
@@ -123,6 +139,12 @@
 
     /* The reading for what is on screen now, or null. Exported for tests. */
     function reading() {
+      const measured = measurer ? measurer() : worldReading();
+      const bar = measured && barFor(measured.kmPerPixel, win.AtlasUnits?.current?.());
+      return bar ? { ...bar, lat: measured.lat, kmPerPixel: measured.kmPerPixel } : null;
+    }
+
+    function worldReading() {
       const geometry = win.AtlasMapGeometry;
       const image = el('active-map-img');
       const viewport = el('map-viewport');
@@ -140,10 +162,13 @@
       const bottom = Math.min(box.bottom, rect.top + rect.height);
       if (right - left < 8 || bottom - top < 8) return null;
       const probe = Math.min(PROBE_PIXELS, (right - left) / 4);
-      const measured = measure(geometry, rect, (left + right) / 2, (top + bottom) / 2, radius, probe);
-      if (!measured) return null;
-      const bar = niceLength(measured.kmPerPixel);
-      return bar ? { ...bar, lat: measured.lat, kmPerPixel: measured.kmPerPixel } : null;
+      return measure(geometry, rect, (left + right) / 2, (top + bottom) / 2, radius, probe);
+    }
+
+    /* fn() gives { kmPerPixel, lat } or null; null gives the bar back. */
+    function useMeasurer(fn) {
+      measurer = fn || null;
+      schedule();
     }
 
     function render() {
@@ -158,7 +183,7 @@
       if (bar.childElementCount !== now.segments) {
         bar.replaceChildren(...Array.from({ length: now.segments }, () => doc.createElement('i')));
       }
-      const distance = formatDistance(now.km);
+      const distance = formatDistance(now.km, now.unit, now.length);
       const parallel = formatParallel(now.lat);
       // This runs on every frame the map moves. Rewriting an unchanged label
       // still mutates the page, which restyles it and wakes every observer
@@ -213,10 +238,10 @@
       win.removeEventListener('atlas:interface-language-changed', schedule);
     }
 
-    return Object.freeze({ init, dispose, reading, refresh: render, schedule });
+    return Object.freeze({ init, dispose, reading, refresh: render, schedule, useMeasurer });
   }
 
-  const api = { create: createApi, niceLength, formatDistance, formatParallel, measure };
+  const api = { create: createApi, niceLength, barFor, formatDistance, formatParallel, measure };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

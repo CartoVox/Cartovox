@@ -96,6 +96,20 @@ def _journey(atlas_page):
     assert page.locator("#continent-scope-world").inner_text() == "Planet"
     _nothing_clipped(page, "#continent-bar")
 
+    # The distance scale measures the region's own frame: a 50-mile region
+    # fitted to the screen reads a few km, not the planet's thousands.
+    page.wait_for_function("""() => {
+      const scale = document.getElementById('map-distance-scale');
+      return scale && !scale.hidden && Number(scale.dataset.km) > 0;
+    }""")
+    scale = page.locator("#map-distance-scale")
+    fitted = float(scale.get_attribute("data-km"))
+    assert 0.5 <= fitted <= 50, fitted
+    assert scale.locator(".map-distance-label").inner_text().endswith((" km", " m", " mi", " ft"))
+    page.evaluate("() => AtlasContinentMaps.instance.zoomBy(8)")
+    page.wait_for_function("""fitted => Number(document.getElementById('map-distance-scale')
+      .dataset.km) < fitted / 2""", arg=fitted)
+
     # The region's surface and life (R3): natural colour from the bar.
     page.locator("#continent-view-select").select_option("natural_colour")
     page.wait_for_function("""() => {
