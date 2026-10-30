@@ -67,9 +67,13 @@ MODES: Dict[str, Dict[str, Any]] = {
 APPROACH = "foot"
 SEASONS = {"annual": "Typical year", "midwinter": "Midwinter", "spring": "Spring",
            "midsummer": "Midsummer", "autumn": "Autumn"}
-#: The sun's declination on each season's day (northern solstices).
-DECLINATION = {"annual": 0.0, "midwinter": -23.44, "spring": 0.0, "midsummer": 23.44,
+#: The sun's declination on each season's day, as a share of the tilt the
+#: seasons see (northern solstices); the world's own tilt sets it.
+DECLINATION = {"annual": 0.0, "midwinter": -1.0, "spring": 0.0, "midsummer": 1.0,
                "autumn": 0.0}
+#: Earth's, for a world with no tilt or day saved.
+EARTH_TILT_DEG = 23.44
+EARTH_DAY_HOURS = 24.0
 
 #: Crossing a river where a road does: a bridge at the road's pace, a ford
 #: at a wade, a ferry at a crossing's pace after a wait for it; fording off
@@ -224,6 +228,7 @@ def ground(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         "terrain": np.clip((1.0 - 0.35 * canopy) * (1.0 - 0.2 * rock)
                            * np.where(wet > 0, 0.55, 1.0), 0.25, 1.0),
         "places": {p["id"]: p for p in record["places"]},
+        "sky": world_sky(world_dir),
     }
     with _LOCK:
         _GROUNDS[key] = held
@@ -311,25 +316,40 @@ def tobler(slope: float, k: float) -> float:
     return math.exp(-k * abs(slope + 0.05)) / math.exp(-k * 0.05)
 
 
-def daylight_hours(lat: float, season: str) -> float:
-    """Hours between sunrise and sunset on the season's day."""
+def daylight_hours(lat: float, season: str, tilt: float = EARTH_TILT_DEG,
+                   day_hours: float = EARTH_DAY_HOURS) -> float:
+    """Hours between sunrise and sunset on the season's day, on a world whose
+    seasons see ``tilt`` degrees and whose day is ``day_hours`` long."""
     phi = math.radians(max(-89.0, min(89.0, lat)))
-    delta = math.radians(DECLINATION.get(season, 0.0))
+    delta = math.radians(DECLINATION.get(season, 0.0) * tilt)
     x = -math.tan(phi) * math.tan(delta)
     if x <= -1.0:
-        return 24.0
+        return day_hours
     if x >= 1.0:
         return 0.0
-    return 24.0 / math.pi * math.acos(x)
+    return day_hours / math.pi * math.acos(x)
 
 
-def hours_per_day(mode: str, lat: float, season: str) -> float:
+def world_sky(world_dir: str) -> Tuple[float, float]:
+    """The tilt the world's seasons see and its day's length in hours."""
+    from .gazetteer import season_tilt
+    from .manifest import read_json
+    cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        day = float(cfg.get("day_length_hours") or EARTH_DAY_HOURS)
+    except (TypeError, ValueError):
+        day = EARTH_DAY_HOURS
+    return season_tilt({}, cfg, default=EARTH_TILT_DEG), day if day > 0 else EARTH_DAY_HOURS
+
+
+def hours_per_day(mode: str, lat: float, season: str,
+                  sky: Tuple[float, float] = (EARTH_TILT_DEG, EARTH_DAY_HOURS)) -> float:
     """The hours of a travelling day: the mode's own, fewer when daylight is
     short (two hours kept for making and breaking camp)."""
     base = float(MODES[mode]["hours_per_day"])
     if season == "annual":
         return base
-    return round(max(3.0, min(base, daylight_hours(lat, season) - 2.0)), 2)
+    return round(max(3.0, min(base, daylight_hours(lat, season, *sky) - 2.0)), 2)
 
 
 def _season_fields(held: Mapping[str, Any], season: str) -> Dict[str, np.ndarray]:
@@ -580,7 +600,7 @@ def _geometry(g, path: Sequence[int]) -> Dict[str, Any]:
 def _leg(held, mode: str, path: Sequence[int], hours: float, season: str, lat: float,
          *, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     g = held["g"]
-    day = hours_per_day(mode, lat, season)
+    day = hours_per_day(mode, lat, season, held["sky"])
     return {"mode": mode, "mode_label": MODES[mode]["label"], "kind": MODES[mode]["kind"],
             "from": start, "to": end,
             "distance_km": round(_path_km(g, path), 2), "travel_hours": round(hours, 2),
@@ -830,7 +850,7 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         "year": None, "history_branch": "canon",
         "distance_km": round(distance, 2), "straight_km": round(straight, 2),
         "travel_hours": round(hours, 2), "travel_days": round(days, 2),
-        "hours_per_day": hours_per_day(mode, lat, season),
+        "hours_per_day": hours_per_day(mode, lat, season, held["sky"]),
         "crossings": crossings, "crossing_counts": counts,
         "river_crossings": len(crossings),
         "road_share": round(on_road, 3) if shares else None,

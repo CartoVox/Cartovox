@@ -189,6 +189,21 @@ def test_short_winter_days_shorten_the_travelling_day():
     assert rt.daylight_hours(0.0, "midwinter") == pytest.approx(12.0, abs=0.01)
 
 
+def test_the_travelling_day_follows_the_worlds_own_tilt_and_day(tmp_path):
+    import json
+    # No tilt, no seasons of light: a 60-degree midwinter day is half the day.
+    assert rt.daylight_hours(60.0, "midwinter", 0.0, 24.0) == pytest.approx(12.0, abs=0.01)
+    # A steeper tilt makes the winter day shorter than Earth's.
+    assert rt.daylight_hours(50.0, "midwinter", 35.0) < rt.daylight_hours(50.0, "midwinter")
+    # A 30-hour day gives 15 daylight hours at the equinox.
+    assert rt.daylight_hours(0.0, "spring", 23.44, 30.0) == pytest.approx(15.0, abs=0.01)
+    assert rt.hours_per_day("foot", 60.0, "midwinter", (0.0, 24.0)) == 8.0
+    (tmp_path / "world_config.json").write_text(json.dumps({"axial_tilt_deg": 97.0,
+                                                            "day_length_hours": 26.0}))
+    tilt, day = rt.world_sky(str(tmp_path))
+    assert tilt == pytest.approx(83.0) and day == 26.0
+
+
 def _options_ground():
     """Level ground without a river: a track straight across, and a main
     road bowed to the south past a town; a wood on the open ground north."""
