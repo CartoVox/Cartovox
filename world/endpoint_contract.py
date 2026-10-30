@@ -234,6 +234,11 @@ SERVICE_OWNER_RULES = (
     ("/continents/{path}/focus", "world.continent_gazetteer"),
     ("/continents", "world.continents"),
     ("/continent-", "world.continent_views"),
+    # A region map's peoples: its places, roads, labels and cards.
+    ("/region-maps/{path}/places", "world.region_gazetteer"),
+    ("/region-maps/{path}/roads", "world.region_gazetteer"),
+    ("/region-maps/{path}/labels", "world.region_gazetteer"),
+    ("/region-maps/{path}/feature", "world.region_gazetteer"),
     ("/region-maps", "world.region_maps"),
     ("/region-world", "world.region_worlds"),
     ("/region-view", "world.region_views"),
@@ -466,6 +471,10 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/continent-")):
             # A continent's record is a derived cache, written when missing;
             # an open continent map reads it (world/continent_views.py).
+            return "local-cache-write"
+        if "/region-maps/{path}/" in pattern:
+            # A region map's peoples record is a derived cache under
+            # regions/, settled when missing (world/region_peoples.py).
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section")):

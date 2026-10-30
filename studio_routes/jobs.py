@@ -19,7 +19,7 @@ import io
 import math
 import os
 import re
-from typing import Any
+from typing import Any, Optional
 from uuid import uuid4
 
 import numpy as np
@@ -393,15 +393,23 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except RegionError as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return _launch_region_level(world_id, world_dir, rid, level, record, context)
+    # peoples: settle the region's towns, roads and divisions after its
+    # water (a region world's own region always is).
+    peoples = (body or {}).get("peoples")
+    return _launch_region_level(world_id, world_dir, rid, level, record, context,
+                                peoples=None if peoples is None else bool(peoples))
 
 
 def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
-                         record: Mapping[str, Any], context: Context) -> JsonResponse:
+                         record: Mapping[str, Any], context: Context,
+                         peoples: Optional[bool] = None) -> JsonResponse:
     """Start building a region map's level, refuse it with its estimate, or
     say it is ready."""
+    from world import region_peoples as rp
     chosen = record["levels"][level]
-    if chosen.get("status") == "generated":
+    settle = rp.wanted(world_dir, rid) if peoples is None else peoples
+    if chosen.get("status") == "generated" and (
+            not settle or rp.status(world_dir, rid, level) == "fresh"):
         return JsonResponse({"status": "ready", "world_id": world_id, "region": rid,
                              "level": level})
     estimate = chosen["estimate"]
@@ -415,7 +423,7 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] building region map {rid} of {world_id} at {level}",
         first_step="Reading the world for the region map…",
-        runner=lambda handle: run_job(handle, world_dir, rid, level),
+        runner=lambda handle: run_job(handle, world_dir, rid, level, peoples=settle),
         kind="region_map", cancellable=True,
         # No checkpoint in the world's folder: a region map writes only
         # under regions/, and its build record says how far it got.

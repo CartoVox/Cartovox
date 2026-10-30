@@ -578,12 +578,25 @@ def generate(world_dir: str, rid: str, level: str, *,
     return record
 
 
-def run_job(handle, world_dir: str, rid: str, level: str) -> None:
-    """The background job behind ``POST …/region-maps/{id}/generate``."""
+#: The share of a job's progress the tiles take when the peoples follow.
+TILES_SHARE = 0.85
+
+
+def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool] = None) -> None:
+    """The background job behind ``POST …/region-maps/{id}/generate``. A
+    region world's own region (or one asked for with ``peoples``) is then
+    settled: its towns, roads and divisions (world/region_peoples.py)."""
+    from . import region_peoples as rp
     from .jobs import GenerationCancelled
+    peoples = rp.wanted(world_dir, rid) if peoples is None else bool(peoples)
+    share = TILES_SHARE if peoples else 1.0
     try:
-        record = generate(world_dir, rid, level, progress=handle.progress, log=handle.log,
-                          stop=handle.stop_requested)
+        record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
+                          progress=lambda f, label: handle.progress(f * share, label))
+        settled = None
+        if peoples:
+            settled = rp.build(world_dir, rid, level, log=handle.log, progress=lambda f, label:
+                               handle.progress(share + (1.0 - share) * f, label))
     except (GenerationCancelled, cg.GenerationStopped) as exc:
         handle.cancelled(exc, "Stopped; the finished tiles are kept",
                          "[region] stopped; the finished tiles are kept")
@@ -591,9 +604,13 @@ def run_job(handle, world_dir: str, rid: str, level: str) -> None:
     except Exception as exc:
         handle.fail(exc, f"The region map failed: {exc}")
         return
-    handle.complete("The region map is ready", outputs={
-        "region": rid, "level": level, "status": record["status"],
-        "steps": len(record["steps"]), "measured": record.get("measured")})
+    outputs = {"region": rid, "level": level, "status": record["status"],
+               "steps": len(record["steps"]), "measured": record.get("measured")}
+    if settled is not None:
+        outputs["peoples"] = {"places": settled["measured"]["places_by_class"],
+                              "divisions": settled["measured"]["divisions"],
+                              "seconds": settled["timings"]["total_seconds"]}
+    handle.complete("The region map is ready", outputs=outputs)
 
 
 # ---------------------------------------------------------------------------

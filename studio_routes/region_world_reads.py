@@ -115,3 +115,90 @@ def get_region_overlays(_world_id: str, world_dir: str, query: Query) -> RouteRe
     """The world's rivers and realm borders near the region."""
     from world.region_views import overlays
     return JsonResponse(overlays(world_dir, *_region(query)))
+
+
+# ---------------------------------------------------------------------------
+# A region map's peoples (world/region_peoples.py, region_gazetteer.py)
+# ---------------------------------------------------------------------------
+
+def _peoples_read(read):
+    """``GET …/region-maps/{id}/<read>?level=L``: a read of the region's
+    peoples, settled first when they are not yet (or are out of date). A
+    region map not built at the level answers 409."""
+    def answer(world_id: str, world_dir: str, query: Query,
+               params: Mapping[str, str]) -> RouteResponse:
+        from world.continents import ContinentsUnavailable
+        from world.region_gazetteer import FeatureNotFound
+        from world.region_maps import RegionError
+        from world.region_peoples import PeoplesNotBuilt
+        rid = str(params.get("path") or "")
+        level = str(query_value(query, "level", "standard") or "standard")
+        if not (len(rid) == 11 and rid[0] == "r"):
+            return JsonResponse({"error": "A region map is named by its id"}, 404)
+        try:
+            return JsonResponse(read(world_dir, rid, level, query), body_etag=True,
+                                cache_control="private, no-cache, must-revalidate")
+        except ContinentsUnavailable as exc:
+            return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+        except PeoplesNotBuilt as exc:
+            return JsonResponse({"error": str(exc), "needs_generate": True}, 409)
+        except (KeyError, LookupError, FeatureNotFound) as exc:
+            return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+        except (RegionError, ValueError, TypeError, EOFError, zipfile.BadZipFile) as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+        except FileNotFoundError as exc:
+            return JsonResponse({"error": str(exc)}, 409)
+        except OSError as exc:
+            return JsonResponse({"error": str(exc)}, 503)
+    answer.__name__ = read.__name__
+    answer.__doc__ = read.__doc__
+    return answer
+
+
+@_peoples_read
+def get_region_places(world_dir: str, rid: str, level: str, query: Query):
+    """Every town, village, hamlet and castle of a region map, with its
+    people, lord, livelihood and lore, and its divisions (``class`` narrows)."""
+    from world.region_gazetteer import places
+    return places(world_dir, rid, level, kind=query_value(query, "class") or None)
+
+
+@_peoples_read
+def get_region_roads(world_dir: str, rid: str, level: str, query: Query):
+    """A region map's roads and tracks, their bridges, fords and ferries,
+    and its harbours."""
+    from world.region_gazetteer import roads
+    return roads(world_dir, rid, level)
+
+
+@_peoples_read
+def get_region_labels(world_dir: str, rid: str, level: str, query: Query):
+    """The names one tile of a region map shows at one zoom (``z``, and
+    ``x``/``y`` for the tile), for the viewer to draw as vectors."""
+    from world.region_gazetteer import labels
+    zoom = _integer_query(query, "z", "0")
+    x, y = query_value(query, "x"), query_value(query, "y")
+    if (x in (None, "")) != (y in (None, "")):
+        raise ValueError("A tile needs both x and y")
+    tile = ((None, None) if x in (None, "")
+            else (_integer_query(query, "x", "0"), _integer_query(query, "y", "0")))
+    return labels(world_dir, rid, zoom, *tile, level=level)
+
+
+@_peoples_read
+def get_region_features(world_dir: str, rid: str, level: str, query: Query):
+    """Every named place and division of a region map (``kind`` and ``q``
+    narrow it), for Find places."""
+    from world.region_gazetteer import feature_list
+    return feature_list(world_dir, rid, kind=query_value(query, "kind") or None,
+                        query=query_value(query, "q") or None, level=level)
+
+
+@_peoples_read
+def get_region_feature(world_dir: str, rid: str, level: str, query: Query):
+    """One place's or division's card on a region map (``id``)."""
+    from world.region_gazetteer import dossier
+    feature = query_value(query, "id") or ""
+    if not feature:
+        raise ValueError("Say which place: id")
+    return dossier(world_dir, rid, feature, level=level)

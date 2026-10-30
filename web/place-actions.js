@@ -27,6 +27,9 @@
 
   // The settlement ids the catalogue, the travel lab and the lore share.
   const SETTLEMENT_ID = /^[Cst][0-9]+$/;
+  // A region map's own towns, villages, hamlets and castles
+  // (world/region_peoples.py), planned from the region's fine ground.
+  const REGION_PLACE_ID = /^r[tvhk][0-9]+$/;
 
   const ACTIONS = Object.freeze([
     Object.freeze({ id: 'inspect', label: 'Inspect',
@@ -81,16 +84,20 @@
       if (action.id === 'inspect') return located;
       if (action.id === 'write') return row.settlement || can.write === true;
       if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers):[^:]+$/.test(row.gazetteerId);
+      // A region map's own places are planned on its ground.
+      if (action.id === 'plan' && options.region && REGION_PLACE_ID.test(row.id)) return true;
       // Journeys, plans and settlement lore are for settlements only.
       return row.settlement;
     }).map(action => action.id);
   }
 
-  function planHref(place, worldId) {
+  /* Settlement Studio's link; `region` (`<id>:<level>`) plans the place on
+     a region map's fine ground. */
+  function planHref(place, worldId, region = null) {
     const row = normalise(place);
-    return `/settlement-import.html?${new URLSearchParams({
-      world_id: String(worldId || ''), site: row.id, place: row.name,
-    }).toString()}`;
+    const query = { world_id: String(worldId || ''), site: row.id, place: row.name };
+    if (region) query.region = String(region);
+    return `/settlement-import.html?${new URLSearchParams(query).toString()}`;
   }
 
   /* The row's markup. Plan this settlement stays a link, as it always was:
@@ -109,7 +116,7 @@
     const controls = ids.map(id => {
       const action = ACTIONS.find(entry => entry.id === id);
       if (id === 'plan') {
-        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="${escapeHtml(planHref(place, options.worldId))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
+        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="${escapeHtml(planHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
       }
       return `<button type="button" class="btn btn-ghost btn-sm place-action" data-place-action="${id}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</button>`;
     }).join('');

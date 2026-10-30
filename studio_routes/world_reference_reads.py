@@ -885,8 +885,10 @@ def get_settlement_catalog(
         _params: Mapping[str, str]) -> JsonResponse:
     from world.settlement_context import catalog
     try:
-        return JsonResponse(catalog(world_dir, query=query_value(query, 'q', ''), tier=query_value(query, 'tier', ''), offset=_integer_query(query,'offset','0'),limit=_integer_query(query,'limit','50')))
-    except (ValueError, OSError) as error:
+        # region: a region map the studio was opened from; its own places.
+        return JsonResponse(catalog(world_dir, query=query_value(query, 'q', ''), tier=query_value(query, 'tier', ''), offset=_integer_query(query,'offset','0'),limit=_integer_query(query,'limit','50'),
+                                    region=query_value(query, 'region', '') or None))
+    except (ValueError, OSError, KeyError) as error:
         return JsonResponse({'error':str(error)},400)
 
 

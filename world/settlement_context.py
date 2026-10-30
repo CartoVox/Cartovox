@@ -117,10 +117,33 @@ def _places(folder):
     return summary, rows + forts
 
 
-def catalog(folder, *, query='', tier='', offset=0, limit=50):
+#: A region map's place classes (world/region_peoples.py) as settlement tiers.
+REGION_TIERS = {'capital': 'Capital', 'city': 'Regional centre', 'town': 'Town', 'village': 'Village',
+                'hamlet': 'Village', 'castle': 'Fort'}
+
+
+def _region_rows(folder, region):
+    """A region map's settlements and castles as catalogue rows, or None when
+    ``region`` names no region map (a child map's id, or nothing)."""
+    from .region_gazetteer import parse_region
+    from .region_peoples import read
+    chosen = parse_region(region) if region else None
+    if chosen is None:
+        return None
+    record = read(folder, *chosen)
+    return [{'id': p['id'], 'name': p['name'], 'tier': REGION_TIERS[p['class']], 'lat': p['lat'], 'lon': p['lon'],
+             'population': p['population'], 'port': p['port'], 'kind': f"{p['class']} on a region map",
+             'source_group': 'region'} for p in record['places']]
+
+
+def catalog(folder, *, query='', tier='', offset=0, limit=50, region=None):
     if offset < 0 or not 1 <= limit <= 100:
         raise ValueError('Use a nonnegative offset and page size from 1 to 100')
     summary, rows = _places(folder)
+    # Opened from a region map: its own towns, villages, hamlets and castles.
+    region_rows = _region_rows(folder, region)
+    if region_rows is not None:
+        rows = region_rows
     result = [row for row in rows if (not tier or row['tier'] == tier) and query.casefold() in (row['name']+' '+row['id']+' '+row['tier']).casefold()]
     return {'version': 1, 'world_name': summary.get('world_name'), 'total': len(result), 'all_settlements': len(rows), 'offset': offset, 'limit': limit, 'settlements': [{key: row.get(key) for key in ('id', 'name', 'tier', 'lat', 'lon', 'biome', 'population', 'port')} for row in result[offset:offset+limit]]}
 
@@ -489,6 +512,22 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     snapshot=_snapshot(folder)
     summary, rows = _places(folder)
     site = next((row for row in rows if row['id'] == settlement_id), None)
+    # Opened from a region map (world/region_peoples.py): the place stands on
+    # the region's fine ground, and a place of the region's own is planned
+    # from its record there.
+    from .region_gazetteer import parse_region, settlement_ground
+    region_map = parse_region(region) if region else None
+    region_ground = settlement_ground(folder, *region_map, settlement_id) if region_map else None
+    if region_map and region_ground is None:
+        raise ValueError('This settlement is not on that region map')
+    if region_ground is not None:
+        place = region_ground['site']
+        # The world's own town keeps its record, with the people its card on
+        # the region map gives it.
+        site = ({**site, 'population': place['population']} if site is not None else
+                {'id': place['id'], 'name': place['name'], 'tier': REGION_TIERS[place['class']],
+                 'lat': place['lat'], 'lon': place['lon'], 'population': place['population'],
+                 'port': place['port'], 'kind': f"{place['class']} on a region map", 'source_group': 'region'})
     if site is None:
         raise ValueError('This settlement no longer exists in the selected world')
     manifest = _json(folder, 'world.json', {})
@@ -637,7 +676,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                   'lake': (surroundings.shore(lakes, .5, east_m=east_km*1000, north_m=north_km*1000, centre=centre, water_below=False)
                            if all(v is not None for line in lakes for v in line) else None)}
         digest = data.key[1].hex()
-    refined = _refined_ground(folder, region, settlement_id) if region else None
+    refined = region_ground or (_refined_ground(folder, region, settlement_id) if region else None)
     if refined:
         # Opened from a refined child map (a county lens): the town stands on
         # its refined site, and its height, climate, biome, relief and river
@@ -664,6 +703,10 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                                       'factor': refined['factor'], 'fine_cell_km': refined['fine_cell_km'],
                                       'relief_reach_km': refined['relief_reach_km']}
     features=_json(folder,'world_features.geojson',{}).get('features',[])
+    if refined and refined.get('rivers') is not None:
+        # A region map's own rivers round the town replace the world's reaches.
+        features = [feature for feature in features
+                    if (feature.get('properties') or {}).get('type') != 'River Reach'] + refined['rivers']
     # A realm's capital is the lore's, wherever it is seated: most realms sit in
     # a regional centre or a town, and their capital was built as a town with
     # no citadel while its realm, its guard and its province called it capital.
@@ -760,6 +803,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # The world's roads at this town. A road's saved line ends where the route solver's
     # coarse grid left it, up to a cell and a half from the place it names; that end is
     # joined to the town's centre, and the town's roads leave the way the world's arrive.
+    if region_ground:
+        # A region map's roads are the region's own network: the world's
+        # coarse roads through it give way to them.
+        features = [feature for feature in features
+                    if not re.search(r'road|trail', str((feature.get('properties') or {}).get('type') or ''), re.I)]
     if refined and refined['transport']:
         transport = refined['transport']
         ids = {str(road['id']) for road in transport}
@@ -852,7 +900,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     aquifer = _aquifer_at(_json(folder, 'aquifers.json', {}), evidence.get('aquifer_id'))
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
-    context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
+    context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Region map ground ({refined['fine_cell_km']} km cells) for height, climate, relief, rivers and roads; other evidence from the world grid" if region_ground else f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':capital or site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # A seaport's harbour: a larger one for a capital or a regional centre.
     if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if capital or site['tier'] in ('Capital','Regional centre') else 'small'

@@ -29,13 +29,16 @@
     valley: 'Valley', gorge: 'Gorge', forest: 'Forest', desert: 'Desert', dune_sea: 'Dune sea',
     heath: 'Heath', moor: 'Moor', marsh: 'Marsh', sea: 'Sea', bay: 'Bay', cove: 'Cove',
     strait: 'Strait', sound: 'Sound', peninsula: 'Peninsula', cape: 'Cape', island: 'Island',
-    river: 'River', tributary: 'Tributary', lake: 'Lake',
+    river: 'River', tributary: 'Tributary', lake: 'Lake', division: 'Division',
   });
   const PLACE_LABELS = Object.freeze({
     capital: 'Capital', city: 'City', town: 'Town', power: 'Place of power', fort: 'Fort',
     ruin: 'Ruin', landmark: 'Landmark', pin: 'Story pin', built_island: 'Built island',
-    pass: 'Pass', label: 'Label', wall: 'Wall',
+    pass: 'Pass', label: 'Label', wall: 'Wall', village: 'Village', hamlet: 'Hamlet',
+    castle: 'Castle',
   });
+  /* A region map's divisions by their term (world/region_peoples.py). */
+  const DIVISION_TERMS = Object.freeze({ barony: 'Barony', shire: 'Shire', province: 'Province' });
   /* Kinds a focus frames: ground with an extent, and the world's towns
      (a city's surroundings). */
   const FOCUS_KINDS = new Set(['realm', 'region', 'subregion', 'range', 'spur', 'valley', 'gorge',
@@ -129,7 +132,8 @@
   /* One named thing as a control: flies to it and opens its card. */
   function thingButton(row, extra = '') {
     const at = Array.isArray(row.at) ? row.at : [];
-    const kind = row.kind ? kindLabel(row.kind) : kindLabel('place', row.class);
+    const kind = row.kind === 'division' && DIVISION_TERMS[row.term] ? t(DIVISION_TERMS[row.term])
+      : row.kind ? kindLabel(row.kind) : kindLabel('place', row.class);
     return `<button type="button" class="continent-thing" data-continent-feature="${escapeHtml(row.id)}"
         ${at.length === 2 ? `data-at="${at[0]},${at[1]}"` : ''}${row.area_km2 ? ` data-area="${row.area_km2}"` : ''}>
         <span class="continent-thing-name">${escapeHtml(row.name || row.id)}</span>
@@ -154,9 +158,10 @@
     return parts.length ? `<p class="continent-dossier-meaning">${escapeHtml(parts.join(' · '))}</p>` : '';
   }
 
-  /* Whether a dossier's subject can be focused on. */
+  /* Whether a dossier's subject can be focused on: a continent's things
+     (a region map's places and divisions have no focus yet). */
   function focusable(dossier) {
-    if (!dossier) return false;
+    if (!dossier || dossier.region) return false;
     if (dossier.type === 'place') return FOCUS_PLACES.has(dossier.place?.class);
     return FOCUS_KINDS.has(dossier.kind);
   }
@@ -166,24 +171,43 @@
   function cardHtml(dossier, options = {}) {
     const place = dossier.type === 'place' ? dossier.place || {} : null;
     const name = place ? place.name : dossier.name;
-    const kind = place ? kindLabel('place', place.class) : kindLabel(dossier.kind);
+    const kind = place ? kindLabel('place', place.class)
+      : dossier.kind === 'division' && DIVISION_TERMS[dossier.term] ? t(DIVISION_TERMS[dossier.term])
+        : kindLabel(dossier.kind);
     const id = place ? place.id : dossier.id;
     let rows = [];
     let lists = '';
     let actions = '';
+    let lore = '';
     if (place) {
+      // A region map's own places carry their people, livelihood and lord.
+      const lord = dossier.lord ? `${dossier.lord.title} ${dossier.lord.name}` : null;
       rows = [
+        [t('Population'), dossier.population ? grouped(dossier.population) : null],
         [t('Height'), measure('length-m', dossier.height_m, 0)],
         ...climateRows(dossier.climate),
+        [t('Lord'), lord],
         [t('Realm'), place.realm?.name || null],
       ];
+      lore = dossier.lore ? `<p class="continent-dossier-lore">${escapeHtml(dossier.lore)}</p>` : '';
       lists = things(t('Lies in'), (dossier.in || []).filter(row => row.kind !== 'continent').slice(0, 6))
         + things(t('Nearest places'), dossier.nearest_places, nearestExtra);
       const placeActions = globalThis.AtlasPlaceActions;
       if (placeActions && (place.actions || []).length) {
         actions = placeActions.rowHtml({ id: place.id, name: place.name, lat: place.lat, lon: place.lon },
-          { omit: ['inspect', 'journey-from', 'journey-to', 'write'], worldId: options.worldId });
+          { omit: ['inspect', 'journey-from', 'journey-to', 'write'], worldId: options.worldId,
+            region: options.region || null });
       }
+    } else if (dossier.kind === 'division') {
+      const data = dossier.data || {};
+      rows = [
+        [t('Area'), measure('area-km2', data.area_km2, 0)],
+        [t('Population'), data.population ? grouped(data.population) : null],
+        [t('Seat'), data.seat || null],
+        [t('Lord'), data.lord ? `${data.lord.title} ${data.lord.name}` : null],
+        [t('Realm'), data.realm?.name || null],
+      ];
+      lists = things(t('What it holds'), (dossier.holds || []).slice(0, 12));
     } else {
       const data = dossier.data || {};
       const climate = data.climate || {};
@@ -214,6 +238,7 @@
       <div class="continent-panel-body">
         ${naming(dossier.naming, dossier.tongue)}
         ${facts(rows)}
+        ${lore}
         ${lists}
         <div class="continent-panel-actions">${focus}${actions}</div>
       </div>`;

@@ -205,6 +205,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "resources": "resources",
     "domestication": "domestication",
     "civilization": "civilization",
+    # A region map's peoples, settled by the world's suitability weights.
+    "region_peoples": "civilization",
     # The author's settlement and realm edits, applied between hearth
     # selection and the realms: it reads realm_source to keep only theirs.
     "feature_edits": "civilization",

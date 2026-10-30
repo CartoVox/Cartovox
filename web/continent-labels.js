@@ -34,7 +34,7 @@
   const ADVANCE_EM = Object.freeze({ lower: 0.52, upper: 0.68, space: 0.28, narrow: 0.26 });
   const NARROW = new Set("iljtf.,'’-:;!|");
   /* world/continent_labels.py MARK_PX: a place's mark, px across. */
-  const MARK_PX = Object.freeze({ capital: 9, city: 7, town: 5 });
+  const MARK_PX = Object.freeze({ capital: 9, city: 7, town: 5, village: 4, hamlet: 3 });
   const DEFAULT_MARK_PX = 6;
   /* Kinds lettered on the water, in the water's ink. */
   const WATER_KINDS = new Set(['sea', 'bay', 'cove', 'strait', 'sound', 'river', 'tributary', 'lake']);
@@ -209,7 +209,7 @@
     const style = label.style || {};
     const kind = label.kind;
     const group = kind === 'place' ? 'place'
-      : kind === 'realm' ? 'peoples'
+      : kind === 'realm' || kind === 'division' ? 'peoples'
         : WATER_KINDS.has(kind) ? 'water'
           : RELIEF_KINDS.has(kind) ? 'relief'
             : LIFE_KINDS.has(kind) ? 'life' : 'land';
@@ -231,11 +231,23 @@
     let zooms = null;
     let last = [];
 
-    function reset(worldId, number) {
+    /* `subject`: a continent's number, or `{ region, level }` for a region
+       map's own names (world/region_gazetteer.py). */
+    function reset(worldId, subject) {
       tiles.clear();
       zooms = null;
       last = [];
-      source = worldId ? { worldId, number } : null;
+      source = worldId ? { worldId, subject } : null;
+    }
+
+    function labelsUrl(asked, zoom, x, y) {
+      const world = `/api/worlds/${encodeURIComponent(asked.worldId)}`;
+      const subject = asked.subject;
+      if (subject && typeof subject === 'object') {
+        return `${world}/region-maps/${encodeURIComponent(subject.region)}/labels`
+          + `?level=${encodeURIComponent(subject.level || 'standard')}&z=${zoom}&x=${x}&y=${y}`;
+      }
+      return `${world}/continents/${subject}/labels?z=${zoom}&x=${x}&y=${y}`;
     }
 
     function entry(zoom, x, y) {
@@ -245,8 +257,7 @@
       row = { labels: null };
       tiles.set(key, row);
       const asked = source;
-      const url = `/api/worlds/${encodeURIComponent(asked.worldId)}/continents/${asked.number}`
-        + `/labels?z=${zoom}&x=${x}&y=${y}`;
+      const url = labelsUrl(asked, zoom, x, y);
       fetchJson(url).then(({ ok, body }) => {
         if (source !== asked) return;
         if (ok && Array.isArray(body.zooms)) zooms = body.zooms;

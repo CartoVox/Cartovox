@@ -1,0 +1,370 @@
+"""A region map's peoples, served (docs/region-worlds.md, phase R4).
+
+The reads behind a region map's places, roads, labels and cards, from its
+peoples record (world/region_peoples.py), which each read builds first when
+it is missing or out of date:
+
+* ``places`` -- every settlement and castle, with its people, lord, what it
+  lives by and its lore, and the divisions with their outlines;
+* ``roads`` -- the roads and tracks, their crossings and the harbours;
+* ``labels`` -- the names one tile shows at one zoom, placed once for all
+  zooms like a continent map's (world/continent_labels.py);
+* ``features`` -- every named place and division, for Find places;
+* ``dossier`` -- one place's or division's card;
+* ``settlement_ground`` -- a town's fine ground for Settlement Studio
+  (world/settlement_context.py): its height, climate, relief, its rivers
+  and the region's roads round it, at the town's true size.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Mapping, Optional
+
+import numpy as np
+
+from . import region_peoples as rp
+
+#: The deepest zoom a viewer may ask labels for.
+MAX_ZOOM = 24
+#: How far round a town Settlement Studio reads the fine ground, km.
+SITE_REACH_KM = 3.0
+#: Rivers handed to Settlement Studio reach this far round a town (km); a
+#: road that does not end at it is handed over when it passes this near.
+SITE_RIVERS_KM = 6.0
+SITE_PASSING_KM = 1.5
+SETTLEMENT_CLASSES = ("capital", "city", "town", "village", "hamlet")
+
+
+class FeatureNotFound(KeyError):
+    """No place or division of that id on this region map."""
+
+
+def _frame(record: Mapping[str, Any]) -> Dict[str, Any]:
+    return dict(record["frame"])
+
+
+def _brief_place(place: Mapping[str, Any]) -> Dict[str, Any]:
+    return {key: place[key] for key in ("id", "name", "class", "rank", "at", "lat", "lon",
+                                        "population") if key in place}
+
+
+def _brief_division(record: Mapping[str, Any], division: Mapping[str, Any]) -> Dict[str, Any]:
+    return {"id": division["id"], "kind": "division", "group": "peoples",
+            "name": division["name"], "rank": division["index"] + 1,
+            "at": division["label_at"], "area_km2": division["area_km2"],
+            "term": division["term"]}
+
+
+def places(world_dir: str, rid: str, level: str = "standard",
+           kind: Optional[str] = None) -> Dict[str, Any]:
+    """Every place of the region (or of one class) and its divisions."""
+    record = rp.read(world_dir, rid, level)
+    rows = [p for p in record["places"] if not kind or p["class"] == kind]
+    return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM,
+            "frame": _frame(record), "term": record["term"], "realms": record["realms"],
+            "ruler": record["ruler"], "measured": record["measured"], "places": rows,
+            "divisions": [{k: v for k, v in d.items() if k not in ("index",)}
+                          for d in record["divisions"]]}
+
+
+def roads(world_dir: str, rid: str, level: str = "standard") -> Dict[str, Any]:
+    """The region's roads and tracks, crossings and harbours."""
+    record = rp.read(world_dir, rid, level)
+    return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM,
+            "frame": _frame(record),
+            "roads": [{k: v for k, v in road.items() if k != "work_path"}
+                      for road in record["roads"]],
+            "crossings": [{k: v for k, v in x.items() if k != "work_cell"}
+                          for x in record["crossings"]],
+            "harbours": record["harbours"],
+            "lengths_km": record["measured"]["roads_km"]}
+
+
+def labels(world_dir: str, rid: str, zoom: int, x: Optional[int] = None,
+           y: Optional[int] = None, level: str = "standard") -> Dict[str, Any]:
+    """The labels one tile shows at one zoom (every label at that zoom with
+    no tile), with the frame and the zoom range they are placed for."""
+    from .continent_labels import TILE_PX, tile_grid, tile_labels
+    record = rp.read(world_dir, rid, level)
+    shape = (record["frame"]["height"], record["frame"]["width"])
+    zoom = int(zoom)
+    if not 0 <= zoom <= MAX_ZOOM:
+        raise ValueError(f"A zoom runs from 0 to {MAX_ZOOM}")
+    columns, rows = tile_grid(shape, zoom)
+    return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM, "zoom": zoom,
+            "tile": None if x is None else {"x": int(x), "y": int(y), "size_px": TILE_PX},
+            "tiles": {"columns": columns, "rows": rows, "size_px": TILE_PX},
+            "zooms": record["labels"]["zooms"], "frame": _frame(record), "water": "region",
+            "labels": tile_labels(record["labels"], shape, zoom, x, y)}
+
+
+def feature_list(world_dir: str, rid: str, *, kind: Optional[str] = None,
+                 query: Optional[str] = None, level: str = "standard") -> Dict[str, Any]:
+    """Every named place and division of the region (or of one kind, or
+    whose name holds ``query``)."""
+    record = rp.read(world_dir, rid, level)
+    needle = (query or "").strip().casefold()
+    rows = []
+    for division in record["divisions"]:
+        if kind and kind != "division":
+            continue
+        if needle and needle not in division["name"].casefold():
+            continue
+        rows.append(_brief_division(record, division))
+    found = []
+    for place in record["places"]:
+        if kind and kind not in ("place", place["class"]):
+            continue
+        if needle and needle not in place["name"].casefold():
+            continue
+        found.append({key: place[key] for key in ("id", "name", "class", "rank", "at", "lat", "lon")})
+    counts: Dict[str, int] = {"division": len(record["divisions"])}
+    for place in record["places"]:
+        counts[place["class"]] = counts.get(place["class"], 0) + 1
+    return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM, "water": "region",
+            "found": counts, "features": rows, "places": found}
+
+
+def _radius_km(world_dir: str) -> float:
+    import os
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        return float(config.get("radius_km") or 6371.0)
+    except (TypeError, ValueError):
+        return 6371.0
+
+
+def _tongue(world_dir: str, realm_index: Optional[int]) -> Optional[Dict[str, Any]]:
+    import os
+    from .continent_gazetteer import _tongue as tongue
+    from .manifest import read_json
+    if realm_index is None or realm_index < 0:
+        return None
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    return tongue({"summary": summary}, int(realm_index))
+
+
+def _place_dossier(world_dir: str, record: Mapping[str, Any], place: Mapping[str, Any]
+                   ) -> Dict[str, Any]:
+    from .continent_places import nearest
+    radius = _radius_km(world_dir)
+    division = next((d for d in record["divisions"] if d["id"] == place.get("division")), None)
+    within = []
+    if division is not None:
+        within.append(_brief_division(record, division))
+    if place.get("realm"):
+        within.append({"id": f"realm-{place['realm']['id']}", "kind": "realm",
+                       "name": place["realm"].get("name"), "group": "peoples"})
+    neighbours = [n for n in nearest(record["places"], place["lat"], place["lon"], radius, count=4,
+                                     classes=SETTLEMENT_CLASSES + ("castle",))
+                  if n["id"] != place["id"]][:3]
+    joined = []
+    for road in record["roads"]:
+        if place["id"] in road["endpoints"]:
+            other = road["endpoints"][1] if road["endpoints"][0] == place["id"] else road["endpoints"][0]
+            target = rp.place_of(record, other)
+            joined.append({"id": road["id"], "rank": road["rank"], "length_km": road["length_km"],
+                           "toward": target["name"] if target else other})
+    joined.sort(key=lambda r: ({"main_road": 0, "road": 1, "track": 2}[r["rank"]], r["length_km"],
+                               r["id"]))
+    card = {key: place[key] for key in ("id", "name", "class", "rank", "at", "lat", "lon",
+                                        "realm", "port", "actions", "from_world") if key in place}
+    return {"region": record["region"], "type": "place", "place": card,
+            "height_m": place["height_m"],
+            "climate": {"temp_annual_c": place["temp_annual_c"], "precip_mm": place["precip_mm"]},
+            "population": place["population"], "lives_by": place["lives_by"],
+            "lord": place.get("lord"), "castellan": place.get("castellan"),
+            "features": place["features"], "lore": place["lore"], "naming": place["naming"],
+            "tongue": _tongue(world_dir, (place.get("realm") or {}).get("index")),
+            "in": within, "nearest_places": neighbours, "roads": joined[:8]}
+
+
+def _division_dossier(world_dir: str, record: Mapping[str, Any], division: Mapping[str, Any]
+                      ) -> Dict[str, Any]:
+    from .continent_places import nearest
+    held = [p for p in record["places"] if p.get("division") == division["id"]]
+    counts: Dict[str, int] = {}
+    for p in held:
+        counts[p["class"]] = counts.get(p["class"], 0) + 1
+    people = sum(p["population"] for p in held)
+    seat = rp.place_of(record, division["seat"])
+    lat, lon = (seat["lat"], seat["lon"]) if seat else (None, None)
+    nearest_rows = (nearest(record["places"], lat, lon, _radius_km(world_dir), count=3)
+                    if seat else [])
+    held.sort(key=lambda p: (rp.CLASSES.index(p["class"]), p["rank"]))
+    return {"region": record["region"], "type": "feature", **_brief_division(record, division),
+            "latlon": [lat, lon] if seat else None,
+            "naming": {"name": division["name"], "named_by": "region"},
+            "data": {"area_km2": division["area_km2"], "seat": division["seat_name"],
+                     "lord": division["lord"], "population": int(people),
+                     "places_by_class": counts, "realm": division.get("realm")},
+            "nearest_places": nearest_rows,
+            "holds": [_brief_place(p) for p in held[:24]],
+            "outline": division["outline"],
+            "tongue": _tongue(world_dir, (division.get("realm") or {}).get("index"))}
+
+
+def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") -> Dict[str, Any]:
+    """One place's or division's card."""
+    record = rp.read(world_dir, rid, level)
+    place = rp.place_of(record, feature_id)
+    if place is not None:
+        return _place_dossier(world_dir, record, place)
+    division = next((d for d in record["divisions"] if d["id"] == str(feature_id)), None)
+    if division is not None:
+        return _division_dossier(world_dir, record, division)
+    ruler = record.get("ruler")
+    if ruler and str(feature_id) == f"realm-{ruler['id']}":
+        return {"region": rid, "type": "feature", "id": feature_id, "kind": "realm",
+                "group": "peoples", "name": ruler.get("name"), "rank": 1,
+                "naming": {"name": ruler.get("name"), "named_by": "world"},
+                "data": {"share": ruler.get("share"), "divisions": len(record["divisions"])},
+                "holds": [_brief_division(record, d) for d in record["divisions"]],
+                "tongue": _tongue(world_dir, ruler.get("index")), "nearest_places": []}
+    raise FeatureNotFound(f"This region map has no place {feature_id}")
+
+
+# ---------------------------------------------------------------------------
+# Settlement Studio
+# ---------------------------------------------------------------------------
+
+def parse_region(value: Any) -> Optional[tuple]:
+    """``(region id, level)`` from a Settlement Studio link's ``region``
+    (``<id>`` or ``<id>:<level>``), or None for a child map's id."""
+    text = str(value or "")
+    rid, _sep, level = text.partition(":")
+    if not (len(rid) == 11 and rid[0] == "r" and all(ch in "0123456789abcdef" for ch in rid[1:])):
+        return None
+    from .region_maps import DETAIL_LEVELS
+    level = level or "standard"
+    if level not in DETAIL_LEVELS:
+        return None
+    return rid, level
+
+
+def _lonlat_path(frame, path) -> List[List[float]]:
+    xs = frame.x_min_km + np.array([p[0] for p in path]) * frame.cell_km * frame.w
+    ys = frame.y_max_km - np.array([p[1] for p in path]) * frame.cell_km * frame.h
+    lat, lon = frame.inverse_km(xs, ys)
+    return [[round(float(b), 6), round(float(a), 6)] for a, b in zip(lat, lon)]
+
+
+def _river_lines(ground_fields: Mapping[str, np.ndarray], window, frame, min_cells: int = 3):
+    """The rivers of a window of the finest step as reaches running to each
+    piece's lowest cell: a tree over the piece's cells grown from its
+    outlet, read back from every source (a cell nothing flows into) to the
+    outlet or to a reach already read, each with the largest flow on it."""
+    import cv2
+    from collections import deque
+    river = np.asarray(ground_fields["is_river"], dtype=bool)
+    elevation = np.asarray(ground_fields["elevation"], dtype=np.float64)
+    discharge = np.asarray(ground_fields.get("discharge_mean_m3s", np.zeros(river.shape)),
+                           dtype=np.float64)
+    r0, _r1, c0, _c1 = window
+    count, labels = cv2.connectedComponents(river.astype(np.uint8), connectivity=8)
+    out = []
+    for label in range(1, count):
+        rows, cols = np.nonzero(labels == label)
+        if len(rows) < min_cells:
+            continue
+        cells = set(zip(rows.tolist(), cols.tolist()))
+        outlet = min(cells, key=lambda rc: (elevation[rc], rc))
+        parent = {outlet: None}
+        depth = {outlet: 0}
+        queue = deque([outlet])
+        while queue:
+            r, c = queue.popleft()
+            for dr, dc in rp.STEPS8:
+                other = (r + dr, c + dc)
+                if other in cells and other not in parent:
+                    parent[other] = (r, c)
+                    depth[other] = depth[(r, c)] + 1
+                    queue.append(other)
+        fed = {p for p in parent.values() if p is not None}
+        sources = sorted((rc for rc in cells if rc not in fed), key=lambda rc: (-depth[rc], rc))
+        done: set = set()
+        for source in sources:
+            line = [source]
+            while parent[line[-1]] is not None and line[-1] not in done:
+                line.append(parent[line[-1]])
+            done.update(line)
+            if len(line) < min_cells:
+                continue
+            flow = max(float(discharge[rc]) for rc in line)
+            out.append({"points": [[(c0 + c + 0.5) / frame.w, (r0 + r + 0.5) / frame.h]
+                                   for r, c in line], "discharge_m3s": round(flow, 2)})
+    return out
+
+
+def settlement_ground(world_dir: str, rid: str, level: str, place_id: str
+                      ) -> Optional[Dict[str, Any]]:
+    """A region place's fine ground for Settlement Studio, or None when the
+    place is not on the region map: its site (a region place's own record),
+    height, climate, relief and slope from the finest step round it, the
+    region's rivers there as reaches and its roads near it."""
+    from .region_generation import level_fields
+    from .region_maps import plan_level, read_spec
+    record = rp.read(world_dir, rid, level)
+    place = rp.place_of(record, place_id)
+    if place is None:
+        return None
+    spec = read_spec(world_dir, rid)
+    plan = plan_level(world_dir, spec, level)
+    finest = plan["steps"][-1]
+    frame = finest.frame
+    row, col = place["cell"]
+    reach = max(2, int(math.ceil(SITE_REACH_KM / frame.cell_km)))
+    window = (max(0, row - reach), min(frame.h, row + reach + 1),
+              max(0, col - reach), min(frame.w, col + reach + 1))
+    names = ["elevation", "is_river", "temp_annual", "precip_annual"]
+    fields = level_fields(world_dir, rid, level, names, window=window, plan=plan)
+    r, c = row - window[0], col - window[2]
+    z = np.asarray(fields["elevation"], dtype=np.float64)
+    relief = float(z.max() - z.min()) if z.size else None
+    # The uphill direction as settlement_context measures it: atan2 of the
+    # rise southward (rows run south) and the rise eastward.
+    gy, gx = np.gradient(z, frame.cell_km * 1000.0)
+    east, south = float(gx[r, c]), float(gy[r, c])
+    uphill = math.atan2(south, east) if abs(east) + abs(south) > 1e-9 else None
+    river = np.asarray(fields["is_river"], dtype=bool)
+    near = river[max(0, r - 2):r + 3, max(0, c - 2):c + 3].any()
+    rivers = []
+    lines_reach = min(600, max(reach, int(math.ceil(SITE_RIVERS_KM / frame.cell_km))))
+    big = (max(0, row - lines_reach), min(frame.h, row + lines_reach + 1),
+           max(0, col - lines_reach), min(frame.w, col + lines_reach + 1))
+    wide = level_fields(world_dir, rid, level, ["is_river", "elevation", "discharge_mean_m3s"],
+                        window=big, plan=plan)
+    for k, line in enumerate(_river_lines(wide, big, frame)):
+        rivers.append({"type": "Feature",
+                       "geometry": {"type": "LineString",
+                                    "coordinates": _lonlat_path(frame, line["points"])},
+                       "properties": {"type": "River Reach", "id": f"{rid}_river_{k + 1}",
+                                      "mean_discharge_m3s": line["discharge_m3s"],
+                                      "source": "region"}})
+    transport = []
+    lat0, lon0 = place["lat"], place["lon"]
+    for road in record["roads"]:
+        if place["id"] not in road["endpoints"]:
+            # Only roads that pass through the town's own ground.
+            ax, ay = place["at"]
+            close = any(math.hypot((px - ax) * frame.w, (py - ay) * frame.h) * frame.cell_km
+                        <= SITE_PASSING_KM for px, py in road["path"])
+            if not close:
+                continue
+        names_of = [rp.place_of(record, e) for e in road["endpoints"]]
+        transport.append({"id": f"{rid}:{road['id']}", "kind": road["kind"],
+                          "name": None, "category": "roads",
+                          "coordinates": _lonlat_path(frame, road["path"]),
+                          "endpoints": [p["id"] for p in names_of if p]})
+    return {"site": place, "lat": lat0, "lon": lon0,
+            "elevation": float(z[r, c]) if z.size else None,
+            "temp_annual": float(fields["temp_annual"][r, c]),
+            "precip_annual": float(fields["precip_annual"][r, c]),
+            "biome_id": None, "relief_m": relief, "uphill_angle_rad": uphill,
+            "beside_river": bool(near), "fine_cell_km": round(frame.cell_km, 4),
+            "fine_cell_east_km": round(frame.cell_km, 4),
+            "child_map_id": rid, "child_map": spec.get("name") or "Region map",
+            "factor": None, "relief_reach_km": SITE_REACH_KM, "transport": transport,
+            "rivers": rivers, "level": level}

@@ -161,6 +161,7 @@
   overflow-y: auto; min-height: 0;
 }
 #app .continent-dossier-meaning { margin: 0; color: var(--dock-ink-2); font-style: italic; overflow-wrap: anywhere; }
+#app .continent-dossier-lore { margin: 0; color: var(--dock-ink-2); overflow-wrap: anywhere; }
 #app .continent-facts { display: grid; gap: var(--space-1); margin: 0; }
 #app .continent-facts div { display: grid; grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr); gap: var(--space-2); }
 #app .continent-facts dt { color: var(--dock-ink-3); }

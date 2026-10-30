@@ -82,6 +82,8 @@ STYLES = {
     "gorge":        ("line", 9, False, 0.05, False, False, 35, 3),
     "spur":         ("line", 9, False, 0.08, False, False, 31, 3),
     "cove":         ("water", 9, False, 0.0, False, True, 30, 3),
+    # A region map's baronies, shires or provinces (world/region_peoples.py).
+    "division":     ("area", 11, True, 0.24, False, False, 70, 1),
 }
 #: Places, by class: their type size, weight, italic, priority and the
 #: zoom a class's first place may show at.
@@ -98,9 +100,13 @@ PLACE_STYLES = {
     "built_island": (9, False, False, 33, 3),
     "pass":         (9, False, True, 36, 3),
     "wall":         (9, False, False, 32, 2),
+    # A region map's own settlements and castles (world/region_peoples.py).
+    "village":      (9, False, False, 44, 2),
+    "hamlet":       (8, False, True, 30, 3),
+    "castle":       (10, False, False, 47, 2),
 }
 #: A place's mark, kept clear like its name (px across).
-MARK_PX = {"capital": 9, "city": 7, "town": 5}
+MARK_PX = {"capital": 9, "city": 7, "town": 5, "village": 4, "hamlet": 3}
 DEFAULT_MARK_PX = 6
 #: An island this small (cells) is named beside it, not across it.
 POINT_ISLAND_CELLS = 30
@@ -324,7 +330,8 @@ def _fits_ground(candidate, geometry, zoom, shape, land: np.ndarray) -> bool:
         return wet >= 7
     if placement == "cape":
         return wet >= 6
-    if candidate["kind"] in ("continent", "realm", "region", "subregion", "island", "peninsula",
+    if candidate["kind"] in ("continent", "realm", "region", "subregion", "division", "island",
+                             "peninsula",
                              "forest", "desert", "dune_sea", "heath", "moor", "marsh", "plateau"):
         return wet <= 2
     return True
@@ -375,12 +382,13 @@ def _leaves(candidate, shape, zooms) -> int:
 # ---------------------------------------------------------------------------
 
 def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
-          land: np.ndarray) -> Dict[str, Any]:
+          land: np.ndarray, zooms: Optional[Tuple[int, int]] = None) -> Dict[str, Any]:
     """Place every candidate, highest priority first, at the shallowest zoom
     from which it is clear at every zoom it shows at. Returns the placed
     labels (each with ``min_zoom``, ``max_zoom`` and its variant) and the
-    ones left out."""
-    zooms = zoom_range(*shape)
+    ones left out. ``zooms`` bounds the zooms placed for (the frame's own
+    range by default)."""
+    zooms = tuple(zooms) if zooms is not None else zoom_range(*shape)
     indexes = {z: _Index() for z in range(zooms[0], zooms[1] + 1)}
     placed, dropped = [], []
     for candidate in candidates_list:

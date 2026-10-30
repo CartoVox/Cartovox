@@ -31,7 +31,11 @@
    A region map (world/region_views.py) opens in the same viewer from its
    own routes (…/region-view, region-tile, region-cell, region-overlays):
    the subject of `open` is a continent's number or a region's id and
-   detail level. A region world's region is its home map: opening the world
+   detail level. A region's own places, divisions and roads (phase R4) come
+   from …/region-maps/{id}/labels, places, roads, features and feature,
+   drawn and carded like a continent's names; Plan this settlement on a
+   region place opens Settlement Studio on the region's ground. A region
+   world's region is its home map: opening the world
    opens it (openHome), "Planet" in the scope switch shows the host planet,
    and a chip on the planet's map goes back to the region.
 
@@ -58,11 +62,17 @@
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
   const UNAVAILABLE = 'Not on continent maps yet';
-  /* The world's places drawn on a region map until regions are named (R4):
-     capitals first, then towns and ports, then landmarks once zoomed in. */
+  /* The world's landmarks drawn on a region map; its settlements are the
+     region's own names (R4, world/region_gazetteer.py). */
   const PLACE_RANKS = Object.freeze({
-    capitals: 0, settlements: 1, ports: 1, wonders: 2, passes: 2,
-    volcanoes: 3, active_volcanoes: 3, caves: 3, hot_springs: 3,
+    wonders: 2, passes: 2, volcanoes: 3, active_volcanoes: 3, caves: 3, hot_springs: 3,
+  });
+  /* A region's roads by rank: line width, dash and the zoom (times the
+     whole region's) they show from. */
+  const ROAD_STYLES = Object.freeze({
+    main_road: { width: 2.2, dash: [], zoom: 1 },
+    road: { width: 1.4, dash: [], zoom: 2 },
+    track: { width: 1, dash: [4, 3], zoom: 4 },
   });
 
   function escapeHtml(value) {
@@ -463,11 +473,9 @@
       stage.dataset.subject = open.region ? 'region' : 'continent';
       if (homeChip) homeChip.hidden = true;
       doc.body.classList.add('continent-map-open');
-      // C6's names, Find and Focus are a continent's; a region shows the
-      // world's own places until regions are named (R4).
-      layer().reset(open.region ? null : worldId, open.number);
-      stage.querySelector('.continent-find').hidden = Boolean(open.region);
-      el('continent-labels-toggle').closest('label').hidden = Boolean(open.region);
+      // C6's names and Find on a continent; a region's own places and
+      // divisions (R4) on a region map. Focus is a continent's.
+      layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
       syncBar();
@@ -593,10 +601,17 @@
 
     async function loadOverlays(current) {
       const worldId = encodeURIComponent(current.worldId);
-      const [places, lines] = await Promise.all([
+      const missing = Promise.resolve({ ok: false, body: {} });
+      // A region map's own roads and divisions (settled on first read).
+      const peoples = current.region
+        ? `/api/worlds/${worldId}/region-maps/${encodeURIComponent(current.region)}` : null;
+      const level = encodeURIComponent(current.level || 'standard');
+      const [places, lines, roads, divisions] = await Promise.all([
         current.region ? getJson(`/api/worlds/${worldId}/lore-map`).catch(() => ({ ok: false, body: {} }))
           : Promise.resolve(null),
         getJson(subjectRoute(current, 'overlays')).catch(() => ({ ok: false, body: {} })),
+        peoples ? getJson(`${peoples}/roads?level=${level}`).catch(() => missing) : missing,
+        peoples ? getJson(`${peoples}/places?level=${level}&class=division`).catch(() => missing) : missing,
       ]);
       if (open !== current) return;
       const frame = current.info.frame;
@@ -607,14 +622,18 @@
       };
       const line = points => points.map(([lat, lon]) => project(lat, lon));
       current.places = (places?.ok ? places.body.features || [] : []).map(row => {
-        const rank = row.category === 'realm_borders' ? -1 : PLACE_RANKS[row.category];
+        const rank = PLACE_RANKS[row.category];
         if (rank === undefined) return null;
         const at = project(Number(row.lat), Number(row.lon));
         return at ? { name: row.name, rank, x: at[0], y: at[1] } : null;
       }).filter(Boolean).sort((a, b) => a.rank - b.rank);
+      const onFrame = points => points.map(([fx, fy]) => [fx * frame.width, fy * frame.height]);
       current.lines = {
         rivers: (lines.ok ? lines.body.rivers || [] : []).map(row => ({ weight: row.weight, points: line(row.points) })),
         borders: (lines.ok ? lines.body.borders || [] : []).map(points => ({ points: line(points) })),
+        roads: (roads.ok ? roads.body.roads || [] : []).map(road => ({ rank: road.rank, points: onFrame(road.path) })),
+        divisions: (divisions.ok ? divisions.body.divisions || [] : []).flatMap(row => (row.outline || [])
+          .map(ring => onFrame([...ring, ring[0]]))),
       };
       draw();
     }
@@ -685,7 +704,7 @@
       paintLines(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
       if (open.region) paintPlaces(ctx, toScreen, width, height);
-      const names = open.region ? { zoom: null, complete: true } : layer().paint(ctx, {
+      const names = layer().paint(ctx, {
         frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
         rect: { left, top, right, bottom },
       }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
@@ -867,6 +886,22 @@
         ctx.lineWidth = 1.3;
         ctx.setLineDash([5, 3]);
         for (const border of lines.borders) polyline(ctx, border.points, toScreen);
+        // A region's own divisions, finer than the realms' borders.
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 3]);
+        for (const ring of lines.divisions || []) polyline(ctx, ring, toScreen);
+        ctx.setLineDash([]);
+      }
+      if (open.overlays.places && lines.roads?.length) {
+        // A region's roads: main roads first seen, tracks once zoomed in.
+        ctx.strokeStyle = 'rgba(120, 82, 44, 0.85)';
+        for (const road of lines.roads) {
+          const style = ROAD_STYLES[road.rank] || ROAD_STYLES.track;
+          if (zoom < style.zoom) continue;
+          ctx.lineWidth = style.width;
+          ctx.setLineDash(style.dash);
+          polyline(ctx, road.points, toScreen);
+        }
         ctx.setLineDash([]);
       }
     }
@@ -939,7 +974,11 @@
     const gazetteer = () => win.AtlasContinentGazetteer;
 
     function readUrl(read, query) {
-      return `/api/worlds/${encodeURIComponent(open.worldId)}/continents/${open.number}/${read}?${new URLSearchParams(query)}`;
+      const world = `/api/worlds/${encodeURIComponent(open.worldId)}`;
+      if (open.region) {
+        return `${world}/region-maps/${encodeURIComponent(open.region)}/${read}?${new URLSearchParams({ ...query, level: open.level || 'standard' })}`;
+      }
+      return `${world}/continents/${open.number}/${read}?${new URLSearchParams(query)}`;
     }
 
     /* A named feature's or place's card, beside the map. */
@@ -955,7 +994,8 @@
         note(body.error || t('That place could not be read.'));
         return;
       }
-      card.innerHTML = gazetteer().cardHtml(body, { worldId: open.worldId });
+      card.innerHTML = gazetteer().cardHtml(body, { worldId: open.worldId,
+        region: open.region ? `${open.region}:${open.level || 'standard'}` : null });
       card.dataset.feature = id;
       card.dataset.kind = body.type === 'place' ? `place:${body.place?.class || ''}` : body.kind;
       card.hidden = false;

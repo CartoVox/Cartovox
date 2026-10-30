@@ -9519,3 +9519,10 @@ Large map export failed	Export der großen Karte fehlgeschlagen	Échec de l’ex
 Large map export stopped	Export der großen Karte angehalten	Export de la grande carte arrêté	Exportación del mapa grande detenida	Exportação do mapa grande parada	Eksport dużej mapy zatrzymany
 {count} s	{count} s	{count} s	{count} s	{count} s	{count} s
 {count} min	{count} min	{count} min	{count} min	{count} min	{count} min
+Division	Gebiet	Circonscription	División	Divisão	Okręg
+Hamlet	Weiler	Hameau	Aldea	Lugarejo	Przysiółek
+Barony	Baronie	Baronnie	Baronía	Baronia	Baronia
+Shire	Grafschaft	Comté	Condado	Condado	Hrabstwo
+Province	Provinz	Province	Provincia	Província	Prowincja
+Lord	Herr	Seigneur	Señor	Senhor	Pan
+Seat	Sitz	Siège	Sede	Sede	Siedziba
