@@ -597,6 +597,20 @@ def test_duration_ranges_read_as_the_preflight_rounds_them():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_map_build_is_not_called_simulating_the_world():
+    """Updating a region's tiles after an edit said "Simulating the world"
+    while the world was not simulated again."""
+    module = (WEB / "job-presentation.js").as_posix()
+    source = f"""
+      const p=require({json.dumps(module)});
+      console.log(JSON.stringify([p.describe({{kind:'region_map',status:'running'}}).title,
+        p.describe({{kind:'region_map',status:'completed'}}).title]));
+    """
+    out = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    assert json.loads(out.stdout) == ["Building the region map", "Region map ready"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_failed_rebuild_that_put_its_world_back_says_nothing_was_lost():
     module = (WEB / "job-presentation.js").as_posix()
     source = f"""

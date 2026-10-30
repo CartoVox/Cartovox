@@ -22,6 +22,8 @@
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
     continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
+    // A region map's build or update after an edit: the world is not simulated again.
+    region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
   });
   const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];

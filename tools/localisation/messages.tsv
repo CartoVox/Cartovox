@@ -9726,3 +9726,7 @@ Why this edit rebuilds the whole world · {count}	Warum diese Änderung die ganz
 1 ford	1 Furt	1 gué	1 vado	1 vau	1 bród
 1 ferry	1 Fähre	1 bac	1 transbordador	1 barca de passagem	1 prom
 {cell} km cells · 1 tile	{cell}-km-Zellen · 1 Kachel	cellules de {cell} km · 1 tuile	celdas de {cell} km · 1 tesela	células de {cell} km · 1 mosaico	komórki {cell} km · 1 kafel
+Building the region map	Die Regionskarte wird erstellt	Construction de la carte de la région	Construyendo el mapa de la región	A construir o mapa da região	Tworzenie mapy regionu
+Region map ready	Regionskarte fertig	Carte de la région prête	Mapa de la región listo	Mapa da região pronto	Mapa regionu gotowa
+Region map failed	Regionskarte fehlgeschlagen	Échec de la carte de la région	Falló el mapa de la región	O mapa da região falhou	Mapa regionu nie powiodła się
+Region map stopped	Regionskarte gestoppt	Carte de la région arrêtée	Mapa de la región detenido	Mapa da região parado	Mapa regionu zatrzymana
