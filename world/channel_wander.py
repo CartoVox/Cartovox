@@ -30,6 +30,7 @@ See docs/scientific-evidence/river-courses-2026-10-25/.
 from __future__ import annotations
 
 import math
+import weakref
 
 import numpy as np
 
@@ -52,6 +53,9 @@ SWING_RISE = 0.5
 #: and channels route as they did without it.
 MIN_CELLS_PER_WAVE = 4.0
 
+#: The fields already drawn on each grid (``wander_field``), dropped with it.
+_KEPT: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
 
 def wander_field(grid, seed: int, stream: int = 0):
     """A field on ``grid`` for a world of this ``seed``, in (-1, 1), or None.
@@ -65,9 +69,25 @@ def wander_field(grid, seed: int, stream: int = 0):
     # A cell's north-south size: a window's grid (world/downscale.py) is a
     # few rows of a much finer sphere.
     cell_km = float(getattr(grid, "dlat_km", math.pi * float(grid.radius_km) / float(grid.h)))
+    # One build asks for the same fields of the same grid a score of times
+    # (every erosion pass, outlet cut and channel swing), about 0.13 s each
+    # on a Full grid. They are kept with the grid, read-only, keyed by
+    # everything they are drawn from.
+    key = (int(seed), int(stream), cell_km, float(grid.radius_km), int(grid.h), int(grid.w),
+           tuple(WAVELENGTH_KM), int(WAVES), float(MIN_CELLS_PER_WAVE))
+    try:
+        kept = _KEPT.setdefault(grid, {})
+    except TypeError:  # a grid that cannot be weakly referenced or hashed
+        kept = {}
+    if key in kept:
+        return kept[key]
     points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * float(grid.radius_km)
     field = wander_at(points, cell_km, seed, stream)
-    return None if field is None else field.reshape(grid.h, grid.w)
+    if field is not None:
+        field = field.reshape(grid.h, grid.w)
+        field.flags.writeable = False
+    kept[key] = field
+    return field
 
 
 def wander_at(points: np.ndarray, cell_km: float, seed: int, stream: int = 0):

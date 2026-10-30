@@ -179,3 +179,20 @@ def test_a_grid_too_coarse_for_the_field_routes_as_before():
     assert np.array_equal(after, before)
     # A Full world's 27 km cells carry every wave.
     assert wander_field(Grid(WIDTH, HEIGHT, RADIUS_KM), 23) is not None
+
+
+def test_a_grid_keeps_its_fields_read_only_and_as_drawn(monkeypatch):
+    """One build asks for the same fields many times: they are drawn once per
+    grid, cannot be edited, and a change to what they are drawn from draws
+    them again."""
+    from world import channel_wander
+    grid = Grid(WIDTH, HEIGHT, RADIUS_KM)
+    field = wander_field(grid, 23)
+    assert wander_field(grid, 23) is field
+    assert not field.flags.writeable
+    points = np.asarray(grid.xyz, dtype=float).reshape(-1, 3) * RADIUS_KM
+    drawn = channel_wander.wander_at(points, math.pi * RADIUS_KM / HEIGHT, 23)
+    assert np.array_equal(field, drawn.reshape(HEIGHT, WIDTH))
+    assert np.array_equal(wander_field(Grid(WIDTH, HEIGHT, RADIUS_KM), 23), field)
+    monkeypatch.setattr(channel_wander, "MIN_CELLS_PER_WAVE", float("inf"))
+    assert wander_field(grid, 23) is None
