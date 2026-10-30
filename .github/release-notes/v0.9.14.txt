@@ -444,6 +444,22 @@ This note grows as the work lands.
 - Small lettering on large maps and region plates no longer loses narrow
   letters: names such as "Oldbridge" and the projection line under the title
   keep every i, l, I, E, T and hyphen at any size.
+- Continent and region maps now show every World map view (all 94 map types,
+  from soils and watersheds to languages, storms and migrations) and all
+  eight map styles, drawn in each view's own colours and keys. Views the
+  continent can draw from its own finer ground are drawn at that detail; the
+  few that only the whole planet can answer, such as ocean currents, winds
+  and sea ice, are drawn at world detail and the map bar says so, with the
+  continent's own coast, rivers and names on top.
+- The View list on a continent or region map is grouped as on the World map,
+  and every map in the layer browser opens on it; Four globe views shows a
+  globe centred on the continent, and the vector sheet opens the large-map
+  export.
+- A new Projection list on continent and region maps shows any view in the
+  map's own equal-area projection, Albers conic, equirectangular, or on a
+  globe centred on it.
+- Export › Large map now saves any of these views as PNG at the size you
+  choose, or as an SVG or PDF sheet.
 
 ## Writing, lore and history
 
