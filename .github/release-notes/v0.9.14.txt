@@ -606,6 +606,18 @@ This note grows as the work lands.
   than the map's real detail. For example, 16K of a Standard region says
   which cell size it is drawn from and the size above which the picture is
   only enlarged, and it names the region detail level that would fill it.
+- Every view on a continent or region map now has a key: temperature,
+  rainfall, aridity, natural colour, the map styles and the rest say what
+  their colours mean, with the range they are drawn over.
+- Temperature on a continent or region map stretches its colours over that
+  map's own range, so a region a few degrees across no longer comes out one
+  flat colour.
+- A region map's Settlement distribution shows the region's own towns and
+  villages instead of dark land with a square or two.
+- Biomes and soils on a region map follow the lie of its own land, flats and
+  rises, instead of long smooth arcs drawn between the world's cells.
+- The sea floor on continent and region maps no longer shows sharp steps at
+  the edge of every world cell along the shelves.
 
 ## Writing, lore and history
 
