@@ -338,6 +338,11 @@ This note grows as the work lands.
   thousands, and it follows the view as you zoom.
 - With imperial units chosen, the distance scale on every map reads in
   miles, or in feet once a mile no longer fits.
+- Large continent and region exports and the continent and region viewers
+  now choose the world's rivers by the same scale rule as the world map: the
+  great rivers from far upstream, with fewer short coastal rivers on a wide
+  view and every channel close in. Even the smallest whole-world picture,
+  such as a Quick world's map, shows at least the six largest rivers.
 
 ## Writing, lore and history
 
