@@ -331,6 +331,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Region maps: any extent of a world framed like a continent and built
     # in nested steps from the world down to a chosen cell size (phase R1).
     "region_maps": "zoom",
+    "region_worlds": "zoom",
     "region_steps": "zoom",
     "region_generation": "zoom",
     "region_surface": "zoom",
