@@ -88,82 +88,15 @@ def _render(data_path: str, view_id: str, variant_key: str,
         frame = GlobalFrame(elevation.shape[1] // scale, elevation.shape[0] // scale, radius_km)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
-        if view_id in {"bathymetry", "ocean_crust_age"}:
-            # These are ocean-only sheets: no continental hypsometry or
-            # shading. Submerged continental crust is blank on the age map.
-            rgb[land] = (244, 241, 232)
-            if view_id == "ocean_crust_age":
-                rgb[~np.isfinite(render_data["ocean_age_myr"])] = (244, 241, 232)
-
-        if view_id=='tectonics':
-            from .tectonic_map import paint
-            rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100,frame)
-        elif spec.get("mode") in {"scalar", "variants"}:
-            rgb = _paint_scalar(
-                rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
-                value_scale=spec.get("value_scale"),palette=palette_key)
-        elif view_id == "resources":
-            rgb = _paint_resources(
-                rgb, shade, render_data, categories, selected, land)
-        elif view_id == "precipitation":
-            rgb = _paint_precipitation(
-                rgb, render_data, categories, selected, land)
-        elif view_id in {"rock_types", "rock_families"}:
-            from .lithology import paint
-            rgb = paint(shade, render_data, categories, selected,
-                        view_id == "rock_families", marine_sediments=marine_sediments,
-                        land_deposits=land_deposits, ice_cover=ice_cover, scale=scale,
-                        frame=frame)
-        elif view_id == "geological_survey":
-            from .geological_survey import paint
-            rgb = paint(shade, render_data, categories, selected, land, frame)
-        elif view_id == "languages":
-            rgb = _paint_languages(rgb, shade, render_data, categories,
-                                   selected, land)
-        elif view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
-            from .geosite_maps import paint_ground
-            rgb = paint_ground(
-                rgb, np.asarray(render_data[_VIEW_ARRAY[view_id]]),
-                categories, selected)
-        elif view_id == "domestication":
-            rgb = _paint_domestication(
-                rgb, shade, render_data, categories, selected, land,
-                spread=spread_enabled, wild_crops=wild_crops_enabled, frame=frame)
-        elif view_id == "groundwater":
-            values = np.asarray(
-                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
-            if values.shape != elevation.shape:
-                raise ValueError(
-                    "saved aquifer field does not match the world grid")
-            rgb = _paint_groundwater(
-                rgb, shade, render_data, categories, selected, land,
-                world_dir, arid_support=arid_support_enabled, frame=frame)
-        elif view_id in _HAZARD_CATEGORY_VIEWS:
-            from .hazard_maps import paint as paint_hazard
-            values = np.asarray(
-                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
-            rgb = paint_hazard(
-                rgb, shade, values, categories, selected, land, view_id)
-        elif view_id == "natural_regions":
-            values = np.asarray(
-                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
-            if values.shape != elevation.shape:
-                raise ValueError(
-                    "saved natural-regions field does not match the world grid")
-            rgb = _paint_natural_regions(
-                rgb, shade, values, categories, selected, land, world_dir, frame=frame)
-        else:
-            values = np.asarray(
-                render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
-            if values.shape != elevation.shape:
-                raise ValueError(f"saved {view_id} field does not match the world grid")
-            rgb = _paint_categories(
-                rgb, shade, values, categories, selected, land, view_id)
-            if view_id == "drainage_basins":
-                # The divides between the watersheds shown (world/catchments.py).
-                from .catchments import divide_cells
-                shown = [int(row["value"]) for row in categories if row["key"] in selected]
-                rgb[divide_cells(values, land, basins=shown, frame=frame)] *= 0.58
+        rgb = paint_view(
+            view_id, rgb, shade, render_data, spec, selected, land, frame=frame,
+            world_dir=world_dir, variant_key=variant_key, palette_key=palette_key,
+            land_fill_key=land_fill_key, marine_sediments=marine_sediments,
+            land_deposits=land_deposits, ice_cover=ice_cover, spread_enabled=spread_enabled,
+            wild_crops_enabled=wild_crops_enabled, arid_support_enabled=arid_support_enabled,
+            scale=scale)
+        if view_id in {"natural_regions", "groundwater"}:
+            values = np.asarray(render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
 
         rgb = _paint_lakes(rgb, render_data, lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
@@ -243,6 +176,97 @@ def _render(data_path: str, view_id: str, variant_key: str,
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)
     return output.getvalue()
+
+
+def paint_view(view_id: str, rgb: np.ndarray, shade: np.ndarray, render_data, spec: dict,
+               selected: set, land: np.ndarray, *, frame, world_dir: str | None,
+               variant_key: str = "", palette_key: str = "default", land_fill_key: str = "50",
+               marine_sediments: bool = False, land_deposits: bool = False,
+               ice_cover: bool = False, spread_enabled: bool = False,
+               wild_crops_enabled: bool = False, arid_support_enabled: bool = False,
+               scale: int = 1) -> np.ndarray:
+    """One view's colours over its neutral ground ``rgb`` (lit by ``shade``),
+    from fields on ``frame``: the world's own grid, a continent's or a
+    region map's (world/continent_catalog.py draws them tile by tile)."""
+    categories = spec["categories"]
+    if view_id in {"bathymetry", "ocean_crust_age"}:
+        # These are ocean-only sheets: no continental hypsometry or
+        # shading. Submerged continental crust is blank on the age map.
+        rgb[land] = (244, 241, 232)
+        if view_id == "ocean_crust_age":
+            rgb[~np.isfinite(render_data["ocean_age_myr"])] = (244, 241, 232)
+
+    if view_id=='tectonics':
+        from .tectonic_map import paint
+        rgb=paint(rgb,render_data,categories,selected,land,float(land_fill_key)/100,frame)
+    elif spec.get("mode") in {"scalar", "variants"}:
+        rgb = _paint_scalar(
+            rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
+            value_scale=spec.get("value_scale"),palette=palette_key)
+    elif view_id == "resources":
+        rgb = _paint_resources(
+            rgb, shade, render_data, categories, selected, land)
+    elif view_id == "precipitation":
+        rgb = _paint_precipitation(
+            rgb, render_data, categories, selected, land)
+    elif view_id in {"rock_types", "rock_families"}:
+        from .lithology import paint
+        rgb = paint(shade, render_data, categories, selected,
+                    view_id == "rock_families", marine_sediments=marine_sediments,
+                    land_deposits=land_deposits, ice_cover=ice_cover, scale=scale,
+                    frame=frame)
+    elif view_id == "geological_survey":
+        from .geological_survey import paint
+        rgb = paint(shade, render_data, categories, selected, land, frame)
+    elif view_id == "languages":
+        rgb = _paint_languages(rgb, shade, render_data, categories,
+                               selected, land)
+    elif view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
+        from .geosite_maps import paint_ground
+        rgb = paint_ground(
+            rgb, np.asarray(render_data[_VIEW_ARRAY[view_id]]),
+            categories, selected)
+    elif view_id == "domestication":
+        rgb = _paint_domestication(
+            rgb, shade, render_data, categories, selected, land,
+            spread=spread_enabled, wild_crops=wild_crops_enabled, frame=frame)
+    elif view_id == "groundwater":
+        values = np.asarray(
+            render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+        if values.shape != land.shape:
+            raise ValueError(
+                "saved aquifer field does not match the world grid")
+        rgb = _paint_groundwater(
+            rgb, shade, render_data, categories, selected, land,
+            world_dir, arid_support=arid_support_enabled, frame=frame)
+    elif view_id in _HAZARD_CATEGORY_VIEWS:
+        from .hazard_maps import paint as paint_hazard
+        values = np.asarray(
+            render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+        rgb = paint_hazard(
+            rgb, shade, values, categories, selected, land, view_id)
+    elif view_id == "natural_regions":
+        values = np.asarray(
+            render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+        if values.shape != land.shape:
+            raise ValueError(
+                "saved natural-regions field does not match the world grid")
+        rgb = _paint_natural_regions(
+            rgb, shade, values, categories, selected, land, world_dir, frame=frame)
+    else:
+        values = np.asarray(
+            render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
+        if values.shape != land.shape:
+            raise ValueError(f"saved {view_id} field does not match the world grid")
+        rgb = _paint_categories(
+            rgb, shade, values, categories, selected, land, view_id)
+        if view_id == "drainage_basins":
+            # The divides between the watersheds shown (world/catchments.py).
+            from .catchments import divide_cells
+            shown = [int(row["value"]) for row in categories if row["key"] in selected]
+            rgb[divide_cells(values, land, basins=shown, frame=frame)] *= 0.58
+
+    return rgb
 
 
 def render_dynamic_map(world_dir: str, view_id: str,

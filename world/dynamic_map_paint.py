@@ -83,9 +83,16 @@ def _world_placer(world_dir, size: tuple[int, int], world_px: tuple[float, float
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
                        land: np.ndarray, map_style="natural",
                        shallows="glow") -> tuple[np.ndarray, np.ndarray]:
+    shade = hillshade(grid, elevation, vert_exag=2.8)
+    return neutral_colours(elevation, land, shade, map_style, shallows), shade
+
+
+def neutral_colours(elevation: np.ndarray, land: np.ndarray, shade: np.ndarray,
+                    map_style="natural", shallows="glow") -> np.ndarray:
+    """The plain ground a dynamic view is painted over, lit by ``shade``:
+    grey land and the look's sea, on any frame."""
     from .map_appearance import ramp, ramp_stops, sea_colour_depth, sea_relief_shading
     sea_stops = ramp_stops(map_style)[1]
-    shade = hillshade(grid, elevation, vert_exag=2.8)
     land_color = np.array([151.0, 150.0, 139.0])
     relief = sea_relief_shading(shallows)
     sea_shade = relief * shade + (1.0 - relief) * 0.75
@@ -95,7 +102,7 @@ def _neutral_geography(grid: Grid, elevation: np.ndarray,
         ramp(sea_colour_depth(elevation, shallows), sea_stops)
         * (0.88 + 0.16 * sea_shade[..., None]),
     )
-    return rgb, shade
+    return rgb
 
 
 def _paint_categories(rgb: np.ndarray, shade: np.ndarray,
