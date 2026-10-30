@@ -321,3 +321,28 @@ def test_names_are_unique_within_realm_and_kind():
     names = [f["name"]["name"].casefold() for f in features]
     assert len(names) == len(set(names))
     assert not set(names) & namer.world_taken
+
+
+def test_lakes_are_found_each_in_its_own_box_and_hold_only_their_cells():
+    """Two lakes that touch stay two, a lake in two pieces is two, in the
+    order a frame-wide pass per lake gave; and every lake's cells are its
+    own array, not a view keeping the whole frame's sort alive (a
+    continent's catalogue held gigabytes of those)."""
+    lake = np.zeros((40, 50), dtype=bool)
+    ids = np.full((40, 50), -1, dtype=np.int64)
+    lake[5:15, 5:15] = True
+    ids[5:15, 5:10] = 7
+    ids[5:15, 10:15] = 3          # touches lake 7 along a column
+    lake[25:30, 30:45] = True
+    ids[25:30, 30:36] = 7         # lake 7 again, in two pieces either side of lake 9
+    ids[25:30, 36:39] = 9
+    ids[25:30, 39:45] = 7
+    found = cf._lakes({"lake": lake, "lake_id": ids}, {"lake": 4})
+    assert [(f["lake_id"], int(f["cells"][0])) for f in found] == [
+        (3, 5 * 50 + 10), (7, 5 * 50 + 5), (7, 25 * 50 + 30), (7, 25 * 50 + 39),
+        (9, 25 * 50 + 36)]
+    for feature in found:
+        rows, cols = np.divmod(feature["cells"], 50)
+        assert (ids[rows, cols] == feature["lake_id"]).all()
+        assert feature["cells"].base is None
+    assert sum(f["size_cells"] for f in found) == int(lake.sum())

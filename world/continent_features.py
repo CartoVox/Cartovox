@@ -179,12 +179,16 @@ def _components(mask: np.ndarray, connectivity: int = 8) -> Tuple[np.ndarray, in
 
 
 def _groups(labels: np.ndarray, count: int) -> List[np.ndarray]:
-    """The flat cell indices of each label 1..count, in row-major order."""
+    """The flat cell indices of each label 1..count, in row-major order.
+
+    Each group is its own array: a slice would keep the whole frame's sort
+    alive in every feature made from it, and a continent's catalogue held
+    gigabytes of them (one per lake)."""
     flat = labels.ravel()
     order = np.argsort(flat, kind="stable")
     sizes = np.bincount(flat, minlength=count + 1)
     ends = np.cumsum(sizes)
-    return [order[ends[k - 1]:ends[k]] for k in range(1, count + 1)]
+    return [order[ends[k - 1]:ends[k]].copy() for k in range(1, count + 1)]
 
 
 def _disc(radius: int) -> np.ndarray:
@@ -802,12 +806,34 @@ def _lakes(fields, level_cells) -> List[Dict[str, Any]]:
                 out.append(_feature("lake", cells, lake.shape, measure=len(cells)))
         return out
     ids = np.where(lake, np.asarray(ids, dtype=np.int64), -1)
-    for lake_id in np.unique(ids[ids >= 0]).tolist():
-        labels, count = _components(ids == lake_id, connectivity=4)
-        for cells in _groups(labels, count):
-            if len(cells) >= level_cells["lake"]:
-                out.append(_feature("lake", cells, lake.shape, measure=len(cells),
-                                    lake_id=int(lake_id)))
+    # Each body of water once, then each lake of it within its own box: the
+    # whole frame read once per lake took half a minute on a continent.
+    width = lake.shape[1]
+    found = []
+    labels, count = _components(ids >= 0, connectivity=4)
+    for body in _groups(labels, count):
+        held = ids.ravel()[body]
+        for lake_id in np.unique(held).tolist():
+            mine = body[held == lake_id]
+            if len(mine) == len(body):
+                parts = [mine]
+            else:
+                rows, cols = np.divmod(mine, width)
+                r0, c0 = int(rows.min()), int(cols.min())
+                box = np.zeros((int(rows.max()) - r0 + 1, int(cols.max()) - c0 + 1), dtype=bool)
+                box[rows - r0, cols - c0] = True
+                local, pieces = _components(box, connectivity=4)
+                parts = []
+                for cells in _groups(local, pieces):
+                    r, c = np.divmod(cells, box.shape[1])
+                    parts.append((r + r0) * width + (c + c0))
+            for cells in parts:
+                if len(cells) >= level_cells["lake"]:
+                    found.append((int(lake_id), int(cells[0]), cells))
+    # In the order a frame-wide pass per lake gave: by lake, then by where
+    # each piece first appears.
+    for lake_id, _first, cells in sorted(found, key=lambda row: row[:2]):
+        out.append(_feature("lake", cells, lake.shape, measure=len(cells), lake_id=lake_id))
     return out
 
 
