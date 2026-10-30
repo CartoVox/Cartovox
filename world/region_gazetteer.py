@@ -236,16 +236,28 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
 FOCUS_FIELDS = ("elevation", "land", "temp_annual", "temp_coldest", "temp_warmest",
                 "precip_annual", "season_midwinter_precip_mm", "season_spring_precip_mm",
                 "season_midsummer_precip_mm", "season_autumn_precip_mm", "snow_seasons",
-                "land_ice", "is_river", "lake", "discharge_mean_m3s", "landform", "bedrock_id", "terrain_slope_m_m", "biome_id", "canopy",
+                "land_ice", "is_river", "lake", "discharge_mean_m3s", "runoff_annual_mm",
+                "landform", "bedrock_id", "terrain_slope_m_m", "biome_id", "canopy",
                 "farming_potential")
 
 
-def _division_cells(division: Mapping[str, Any], width: int, height: int) -> np.ndarray:
-    """A division's cells on a ``width`` by ``height`` step, from its outline."""
+def _division_cells(division: Mapping[str, Any], finest, frame) -> np.ndarray:
+    """A division's cells on a step's ``frame``, from its outline. The
+    outline is in fractions of the ``finest`` step's frame, which covers
+    less ground than a coarser step's: it is placed through the plane."""
     import cv2
+    width, height = frame.w, frame.h
     mask = np.zeros((height, width), dtype=np.uint8)
-    rings = [np.round(np.asarray(ring, dtype=float) * [width, height] - 0.5).astype(np.int32)
-             for ring in division.get("outline") or [] if len(ring) >= 3]
+    rings = []
+    for ring in division.get("outline") or []:
+        if len(ring) < 3:
+            continue
+        points = np.asarray(ring, dtype=float)
+        x = finest.x_min_km + points[:, 0] * finest.w * finest.cell_km
+        y = finest.y_max_km - points[:, 1] * finest.h * finest.cell_km
+        cols = (x - frame.x_min_km) / frame.cell_km - 0.5
+        rows = (frame.y_max_km - y) / frame.cell_km - 0.5
+        rings.append(np.round(np.stack([cols, rows], axis=1)).astype(np.int32))
     if rings:
         cv2.fillPoly(mask, rings, 1)
     return mask.astype(bool)
@@ -272,7 +284,7 @@ def focus(world_dir: str, rid: str, feature_id: str, level: str = "standard") ->
     step = plan["steps"][int(record["work"]["step"])]
     names = [n for n in FOCUS_FIELDS if n in available_fields(step.kind)]
     fields = level_fields(world_dir, rid, level, names, step=step.step, plan=plan)
-    inside = _division_cells(division, step.frame.w, step.frame.h)
+    inside = _division_cells(division, plan["steps"][-1].frame, step.frame)
     land = np.asarray(fields.get("land", np.ones(inside.shape)), dtype=bool)
     ground = inside & land if (inside & land).any() else inside
     cell_km = float(step.frame.cell_km)
@@ -314,6 +326,8 @@ def focus(world_dir: str, rid: str, feature_id: str, level: str = "standard") ->
     flow = read("discharge_mean_m3s")
     if flow.size and float(flow.max()) > 0:
         water["largest_discharge_m3s"] = round(float(flow.max()), 1)
+    if mean("runoff_annual_mm", 0) is not None:
+        water["runoff_mm"] = mean("runoff_annual_mm", 0)
     height = read("elevation")
     slope = read("terrain_slope_m_m")
     ground_out = {
