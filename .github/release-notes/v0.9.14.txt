@@ -328,6 +328,26 @@ This note grows as the work lands.
   long ruled stretches across open country are rarer, most of all on Quick
   worlds. Basins, mouths and the water rivers carry are as before; mountains
   look the same.
+- Region maps are settled. A region world's map, and any region map you
+  open, now has its own towns, villages, hamlets and castles. They are
+  placed on the region's fine ground where the land is good to live on:
+  water, gentle slopes, good soil, harbours, river crossings and hilltops.
+  The world's own towns inside the region keep their places as its major
+  settlements.
+- Region maps have roads and tracks between their places, drawn on the map:
+  main roads between towns, roads to the villages and tracks to the rest.
+  Each one bridges or fords the rivers it crosses, or takes a ferry over a
+  broad one. Coastal towns with a sheltered shore are harbours.
+- A region is divided to suit its size: baronies in a county, shires in a
+  kingdom, provinces beyond that. Their borders follow ridges and rivers,
+  and each one has a lord. Where the region lies in one of the world's
+  realms, that realm rules it.
+- Every region place has a name in its realm's own tongue. Its card gives
+  its people, what it lives by, its lord and what it is known for. Find
+  places searches the region's places and divisions.
+- Plan this settlement on a region town opens Settlement Studio on the
+  region's own ground. The town is planned at its true size, with the rivers
+  and roads round it.
 
 ## Saving, updating and the Library
 
