@@ -1078,6 +1078,22 @@ def _paper_texture(tooth: np.ndarray) -> Image.Image:
 def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX,
                      seed: int = 0) -> Image.Image:
     """Draw one plan to a PNG sheet and return the image."""
+    return finish_city_plan(*draw_city_plan(plan, width_px=width_px, seed=seed), out_path)
+
+
+def finish_city_plan(sheet: Image.Image, size: tuple, out_path: str) -> Image.Image:
+    """The drawn sheet brought down to ``size`` and saved to ``out_path``.
+
+    Kept apart from the drawing: the resampling and the encoder let go of
+    the interpreter, so ``build_city_plans`` finishes one sheet while it
+    draws the next."""
+    out = sheet.resize(size, Image.LANCZOS)
+    save_sheet(out, out_path)
+    return out
+
+
+def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
+    """One plan drawn at twice its size, and the size it is saved at."""
     SS = 2
     W = int(width_px)
     H = int(W * 0.78)
@@ -1351,10 +1367,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     pad = max(4, int(Wp * 0.008))
     d.rectangle([0, 0, Wp - 1, Hp - 1], outline=(96, 78, 54), width=pad)
     d.rectangle([pad, pad, Wp - pad - 1, Hp - pad - 1], outline=INK, width=max(1, pad // 4))
-
-    out = sheet.resize((W, H), Image.LANCZOS)
-    save_sheet(out, out_path)
-    return out
+    return sheet, (W, H)
 
 
 def _fit_title(text: str, size: int, width: float, d: ImageDraw.ImageDraw):
@@ -1459,69 +1472,98 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     previous = {row.get("key"): row for row in (read_json(
         os.path.join(out_dir, "city_plans.json"), {}) or {}).get("plans") or []
         if isinstance(row, dict) and row.get("schema_version") == CITY_PLANS_SCHEMA_VERSION}
-    for index, site in enumerate(sites):
-        if stop is not None and stop():
-            stopped = True
-            break
-        if progress is not None:
-            progress(index / max(1, len(sites)),
-                     f"Drawing city plans — {index + 1} of {len(sites)}, {site['name']}")
-        # Planned from its figures as a reader would quote them, so a rebuild
-        # that moves a town's rain or rivers in the last digits keeps its plan.
-        site = _settled(site)
-        context = _settled(terrain_context(site, fields))
-        filename = sheet_name(f"{site['key']}-{_slug(site['name'], site['key'].lower())}")
-        path = os.path.join(out_dir, filename)
-        relative = f"{CITY_PLANS_DIR}/{filename}"
-        wanted_files.add(filename)
-        key = reuse.key({'site':site, 'context':context, 'seed':int(seed),
-                         'width':int(width_px), 'schema':CITY_PLANS_SCHEMA_VERSION})
-        keep = reuse.can_keep(site['key'], key, [relative])
-        kept = previous.get(site["key"]) if keep else None
-        if kept is not None and kept.get("file") == filename:
-            records.append(kept)
-            continue
-        plan = plan_city(site, context, seed)
-        if not keep:
-            import tempfile
-            descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix=SHEET_SUFFIX, dir=out_dir)
-            os.close(descriptor)
-            try:
-                render_city_plan(plan, temporary, width_px=width_px, seed=seed)
-                replace_file(temporary, path)
-            finally:
-                if os.path.exists(temporary): os.unlink(temporary)
-            reuse.record(site['key'], key, [relative])
-        records.append({
-            "schema_version": CITY_PLANS_SCHEMA_VERSION,
-            "key": site["key"],
-            "name": site["name"],
-            "role": site["role"],
-            "realm": site.get("realm"),
-            "government": site.get("government"),
-            "file": filename,
-            "path": f"{CITY_PLANS_DIR}/{filename}",
-            "lat": site["lat"],
-            "lon": site["lon"],
-            # The town's own port status, as every other output gives it;
-            # whether the harbour falls on this sheet is a separate fact.
-            "port": bool(plan.get("regional_port", plan["port"])),
-            "harbour_on_sheet": bool(plan["port"]),
-            "river": bool(plan.get("river")),
-            "shore": plan.get("shore_kind"),
-            "style": plan["style"],
-            "archetype": plan["archetype"],
-            "walled": bool(plan.get("walled", True)),
-            "buildings": len(plan.get("buildings") or []),
-            "radius_km": round(float(plan["radius_km"]), 2),
-            "shore_distance_km": plan.get("shore_distance_km"),
-            "world_cell_ns_km": context.get("cell_ns_km"),
-            "quarters": ([mark["label"] for mark in plan["landmarks"]]
-                         + [label for label in plan.get("wards", [])
-                            if label not in {mark["label"]
-                                             for mark in plan["landmarks"]}]),
-            "why": _why(site, plan),
-        })
+    # Each sheet is finished (resampled and encoded) on a writer while the
+    # next is drawn: both let go of the interpreter. The sheets are put in
+    # place, and recorded, in the order they were drawn.
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor, wait
+    writers = ThreadPoolExecutor(max_workers=SHEET_WRITERS, thread_name_prefix="city-plan")
+    pending: List[tuple] = []
+
+    def put_in_place(job):
+        finished, temporary, path, product, key, relative = job
+        try:
+            finished.result()
+            replace_file(temporary, path)
+        finally:
+            if os.path.exists(temporary): os.unlink(temporary)
+        reuse.record(product, key, [relative])
+
+    try:
+        for index, site in enumerate(sites):
+            if stop is not None and stop():
+                stopped = True
+                break
+            if progress is not None:
+                progress(index / max(1, len(sites)),
+                         f"Drawing city plans — {index + 1} of {len(sites)}, {site['name']}")
+            # Planned from its figures as a reader would quote them, so a rebuild
+            # that moves a town's rain or rivers in the last digits keeps its plan.
+            site = _settled(site)
+            context = _settled(terrain_context(site, fields))
+            filename = sheet_name(f"{site['key']}-{_slug(site['name'], site['key'].lower())}")
+            path = os.path.join(out_dir, filename)
+            relative = f"{CITY_PLANS_DIR}/{filename}"
+            wanted_files.add(filename)
+            key = reuse.key({'site':site, 'context':context, 'seed':int(seed),
+                             'width':int(width_px), 'schema':CITY_PLANS_SCHEMA_VERSION})
+            keep = reuse.can_keep(site['key'], key, [relative])
+            kept = previous.get(site["key"]) if keep else None
+            if kept is not None and kept.get("file") == filename:
+                records.append(kept)
+                continue
+            plan = plan_city(site, context, seed)
+            if not keep:
+                descriptor, temporary = tempfile.mkstemp(prefix='.plan-', suffix=SHEET_SUFFIX, dir=out_dir)
+                os.close(descriptor)
+                try:
+                    sheet, size = draw_city_plan(plan, width_px=width_px, seed=seed)
+                    finished = writers.submit(finish_city_plan, sheet, size, temporary)
+                except BaseException:
+                    os.unlink(temporary)
+                    raise
+                sheet = None
+                pending.append((finished, temporary, path, site['key'], key, relative))
+                while len(pending) > SHEET_WRITERS:
+                    put_in_place(pending.pop(0))
+            records.append({
+                "schema_version": CITY_PLANS_SCHEMA_VERSION,
+                "key": site["key"],
+                "name": site["name"],
+                "role": site["role"],
+                "realm": site.get("realm"),
+                "government": site.get("government"),
+                "file": filename,
+                "path": f"{CITY_PLANS_DIR}/{filename}",
+                "lat": site["lat"],
+                "lon": site["lon"],
+                # The town's own port status, as every other output gives it;
+                # whether the harbour falls on this sheet is a separate fact.
+                "port": bool(plan.get("regional_port", plan["port"])),
+                "harbour_on_sheet": bool(plan["port"]),
+                "river": bool(plan.get("river")),
+                "shore": plan.get("shore_kind"),
+                "style": plan["style"],
+                "archetype": plan["archetype"],
+                "walled": bool(plan.get("walled", True)),
+                "buildings": len(plan.get("buildings") or []),
+                "radius_km": round(float(plan["radius_km"]), 2),
+                "shore_distance_km": plan.get("shore_distance_km"),
+                "world_cell_ns_km": context.get("cell_ns_km"),
+                "quarters": ([mark["label"] for mark in plan["landmarks"]]
+                             + [label for label in plan.get("wards", [])
+                                if label not in {mark["label"]
+                                                 for mark in plan["landmarks"]}]),
+                "why": _why(site, plan),
+            })
+        while pending:
+            put_in_place(pending.pop(0))
+    finally:
+        # Only after a failure: let the writers finish, then clear up.
+        wait([job[0] for job in pending])
+        for job in pending:
+            if os.path.exists(job[1]): os.unlink(job[1])
+        writers.shutdown(wait=True)
     if not stopped:
         for stale in os.listdir(out_dir):
             if is_sheet(stale) and stale not in wanted_files:
@@ -1530,6 +1572,10 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     atomic_write_json(os.path.join(out_dir, "city_plans.json"), {
         "schema_version": CITY_PLANS_SCHEMA_VERSION, "plans": records})
     return records
+
+
+#: Sheets finished at once beside the drawing (``build_city_plans``).
+SHEET_WRITERS = 3
 
 
 #: Significant figures a plan reads each measured figure of its site to.
