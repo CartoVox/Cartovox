@@ -130,8 +130,9 @@ def test_local_boundary_evidence_survives_in_comparison_draft(atlas_page,tmp_pat
     assert 'full-world rebuild required' in boundary.locator(':scope > summary').inner_text()
     boundary.locator(':scope > summary').click()
     assert 'across the date line' in boundary.inner_text()
-    boundary.get_by_text('What still blocks a safe local solve',exact=False).click()
-    assert 'Climate crosses the selected boundary' in boundary.inner_text()
+    boundary.get_by_text('Why this edit rebuilds the whole world',exact=False).click()
+    assert boundary.locator('.local-regeneration-blockers li strong').count()>0
+    assert 'choose Keep' in boundary.inner_text()
     with page.expect_download() as saved:
         boundary.get_by_role('button',name='Download boundary evidence',exact=True).click()
     file=tmp_path/saved.value.suggested_filename;saved.value.save_as(file)

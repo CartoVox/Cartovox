@@ -29,12 +29,24 @@
   function localRegenerationReview(card, boundary, draftId) {
     if(!boundary)return;
     const details=document.createElement('details');details.className='local-regeneration-review';
-    const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?'Local rebuild boundary · solves the area around the edit':boundary.execution?.selective_available?'Local rebuild boundary · starts at the names':'Local rebuild boundary · full-world rebuild required';details.append(summary);
+    const summary=document.createElement('summary');summary.textContent=boundary.execution?.current_mode==='local_rebuild'?'Local rebuild boundary · solves the area around the edit':boundary.execution?.current_mode==='resume_at_peoples'?'Local rebuild boundary · starts at the peoples':boundary.execution?.selective_available?'Local rebuild boundary · starts at the names':'Local rebuild boundary · full-world rebuild required';details.append(summary);
     const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
     paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
     paragraph(details,boundary.dependency_boundary?.statement||'');
-    const blockerDetails=document.createElement('details'),blockerSummary=document.createElement('summary'),blockers=document.createElement('ul');blockers.className='local-regeneration-blockers';blockerSummary.textContent=`What still blocks a safe local solve · ${(boundary.execution?.blockers||[]).length}`;blockerDetails.append(blockerSummary);
-    for(const item of boundary.execution?.blockers||[]){const row=document.createElement('li'),title=document.createElement('strong'),description=document.createElement('span');title.textContent=item.title;description.textContent=item.detail;row.append(title,description);blockers.append(row);}blockerDetails.append(blockers);details.append(blockerDetails);
+    // How Apply carries the batch, from the local rebuild's own decision.
+    const execution=boundary.execution||{},reasons=execution.blockers||[];
+    paragraph(details,execution.statement||'');
+    if(reasons.length){
+      const blockerDetails=document.createElement('details'),blockerSummary=document.createElement('summary'),blockers=document.createElement('ul');
+      blockers.className='local-regeneration-blockers';
+      const count=reasons.length,heading='Why this edit rebuilds the whole world · {count}';
+      blockerSummary.textContent=globalThis.AtlasInterfaceLanguage?.t(heading,{count})??heading.replace('{count}',String(count));
+      blockerDetails.append(blockerSummary);
+      for(const item of reasons){const row=document.createElement('li'),title=document.createElement('strong'),description=document.createElement('span');title.textContent=item.title;description.textContent=item.detail;row.append(title,description);blockers.append(row);}
+      blockerDetails.append(blockers);details.append(blockerDetails);
+    }
+    if(execution.fallback)paragraph(details,execution.fallback);
+    if(boundary.keeps?.statement)paragraph(details,boundary.keeps.statement);
     const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
     paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
     paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${boundary.protections?.statement||''}`);

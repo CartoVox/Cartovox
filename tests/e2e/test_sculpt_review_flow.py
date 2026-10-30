@@ -67,11 +67,15 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
     boundary=page.locator('#editor-edit-plan .local-regeneration-review')
     boundary.locator(':scope > summary').click()
-    boundary.get_by_text('What still blocks a safe local solve',exact=False).click()
+    # The reasons are the local rebuild's own decision, not a design list.
+    reasons=boundary.get_by_text('Why this edit rebuilds the whole world',exact=False)
+    if reasons.count():
+        reasons.click()
+        assert boundary.locator('li strong').count()>0
     detail=boundary.inner_text()
-    assert 'What still blocks a safe local solve' in detail
-    assert 'Climate crosses the selected boundary' in detail
-    assert 'Drainage follows connected basins' in detail
+    assert 'What still blocks a safe local solve' not in detail
+    assert 'Protection currently covers elevation only' not in detail
+    assert 'choose Keep' in detail
     assert 'Affected systems' in detail
     assert 'Protected elevation overlaps' in detail
     with page.expect_download() as saved:

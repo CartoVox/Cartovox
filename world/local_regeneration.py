@@ -1,13 +1,11 @@
 """Versioned boundaries and provenance for selective world rebuilds.
 
-This module does not run a partial simulation (a rebuild that changes only the
-story starts at the names by itself: :mod:`world.stage_checkpoint`).  It records the geographic
-footprint the author actually changed, the pipeline dependencies which can
-escape that footprint, and the boundary conditions Atlas would have to carry
-before a partial solve could be trusted.  Keeping those three ideas separate
-prevents a small brush from being presented as proof that climate, drainage,
-routes, or political territory are also local.
-"""
+This module does not run a rebuild. It records the geographic footprint the
+author actually changed, the pipeline dependencies which can escape that
+footprint, and how Apply will carry the batch: from the names, from the
+peoples, as a local rebuild of the area the edit reaches, or as a whole-world
+rebuild with the reasons world/edit_influence.analyse gives (the decision
+world/local_rebuild.py acts on)."""
 
 from __future__ import annotations
 
@@ -15,18 +13,18 @@ import hashlib
 import json
 import math
 import os
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping
 
 import numpy as np
 
-from .edit_plan import stage_order
+from .edit_influence import LOCAL_LAND_SHARE
 from .feature_selection import selection_mask
 from .range_brush import range_mask
 from .terrain_footprint import decode_mask
 
 
-SCHEMA_VERSION = 1
-ALGORITHM = "atlas-local-regeneration-boundary-v1"
+SCHEMA_VERSION = 2
+ALGORITHM = "atlas-local-regeneration-boundary-v2"
 
 
 def _canonical(value: Any) -> str:
@@ -262,49 +260,87 @@ def _mask_summary(grid, mask: np.ndarray, request: np.ndarray
     return result
 
 
-def _blockers(earliest: str | None, operation_rows: Sequence[Mapping[str, Any]],
-              protected_cells: int) -> list[dict[str, Any]]:
-    order = stage_order()
-    stage = order.get(earliest or "", 10_000)
-    blockers: list[dict[str, Any]] = [{
-        "code": "partial_pipeline_runner",
-        "title": "This rebuild cannot start partway through",
-        "detail": "A rebuild starts at the names only when nothing the simulation reads has changed since the last one. This batch changes what the simulation reads, or the world has no saved simulation to start from yet: its first rebuild, or the one after a change the simulation reads back.",
-    }]
-    if stage <= order["climate"]:
-        blockers.append({
-            "code": "climate_boundary_conditions",
-            "title": "Climate crosses the selected boundary",
-            "detail": "Wind, pressure, ocean-current and moisture flux must enter and leave a local window consistently across every season.",
+#: A plain title for each reason world/edit_influence.analyse gives for
+#: rebuilding the whole world; its own reason text is the detail.
+FULL_REBUILD_TITLES = {
+    "imported": "An imported map is read again whole",
+    "replay": "An earlier edit changed",
+    "coast": "The coast moves",
+    "valley": "A river line moved or was taken away",
+    "geometry": "An edited feature could not be found",
+    "placed_climate": "A described region places a climate",
+    "described_sand": "A described region names a desert's sand",
+    "delta": "A described region asks for a delta",
+    "island_move": "An island moves",
+    "ice": "The edit reaches ice or lasting snow",
+    "glacial_history": "The ground was worn by the ice age",
+    "too_large": "The edit reaches too much of the land",
+    "saved_ground": "The saved ground cannot be read back",
+    "unmeasured": "The edit's reach could not be measured",
+}
+
+
+def _sentence(text: str) -> str:
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    return text[0].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
+def _full_rebuild_reasons(local_rebuild: Mapping[str, Any] | None,
+                          resume_reason: str) -> list[dict[str, Any]]:
+    """Why Apply rebuilds the whole world, from the decision the rebuild makes.
+
+    ``local_rebuild`` is the report of world/edit_influence.analyse, the same
+    decision world/local_rebuild.py acts on; nothing here runs a rebuild.
+    """
+    reasons = []
+    for row in (local_rebuild or {}).get("blockers") or []:
+        code = str(row.get("code") or "")
+        if code == "nothing":
+            # Nothing the simulation reads changes, yet the rebuild cannot
+            # start at the names: the saved simulation is missing or stale.
+            reasons.append({
+                "code": "no_saved_simulation",
+                "title": "No saved simulation to start from",
+                "detail": _sentence(resume_reason or "the world has no saved simulation this rebuild could start from"),
+            })
+            continue
+        reasons.append({
+            "code": code,
+            "title": FULL_REBUILD_TITLES.get(code, "The whole world is solved again"),
+            "detail": _sentence(row.get("reason")),
         })
-    if stage <= order["hydrology"]:
-        blockers.append({
-            "code": "drainage_boundary_conditions",
-            "title": "Drainage follows connected basins",
-            "detail": "A local solve must retain upstream inflow, lake spill levels, coast outlets and downstream discharge beyond the edited cells.",
+    if not reasons:
+        reasons.append({
+            "code": "whole_world_batch",
+            "title": "This batch is applied by the whole-world rebuild",
+            "detail": "Only terrain, river and built-ground edits can rebuild just the area they reach.",
         })
-    domains = {str((row.get("after") or row.get("before") or {}).get(
-        "domain") or "") for row in operation_rows}
-    if stage <= order["settlement"] or domains & {
-            "civilization", "settlement", "fantasy"}:
-        blockers.append({
-            "code": "connected_society_boundary",
-            "title": "Routes and realms form connected graphs",
-            "detail": "Settlement ranks, route corridors, sea lanes, realm continuity and magical links need stable identities at the window edge.",
-        })
-    if stage < order["names"]:
-        blockers.append({
-            "code": "boundary_blending",
-            "title": "Field blending has no acceptance seam",
-            "detail": "Changed physical and categorical fields need a tested transition band so a saved local patch does not leave visible or numerical seams.",
-        })
-    if protected_cells and stage < order["names"]:
-        blockers.append({
-            "code": "downstream_feature_locks",
-            "title": "Protection currently covers elevation only",
-            "detail": "Rivers, lakes, biomes, settlements, routes and realm borders inside protected terrain are still regenerated and cannot yet be locked independently.",
-        })
-    return blockers
+    return reasons
+
+
+def _keeps(effective_overrides: Mapping[str, Any]) -> dict[str, Any]:
+    """The places this batch keeps through the rebuild (world/feature_keeps.py)."""
+    counts = {"towns": 0, "roads": 0, "river_valleys": 0, "lake_basins": 0}
+    keys = {"settlement": "towns", "road": "roads", "river": "river_valleys",
+            "lake": "lake_basins"}
+    for bucket in ("feature_removals", "elevation_nudges"):
+        for row in effective_overrides.get(bucket) or []:
+            if (isinstance(row, Mapping) and row.get("action") == "keep"
+                    and row.get("enabled", True) is not False):
+                key = keys.get(str(row.get("feature_type") or ""))
+                if key:
+                    counts[key] += 1
+    kept = [f"{count} {label if count != 1 else label[:-1]}" for label, count in (
+        ("towns", counts["towns"]), ("roads", counts["roads"]),
+        ("river valleys", counts["river_valleys"]),
+        ("lake basins", counts["lake_basins"])) if count]
+    lead = f"This world keeps {', '.join(kept)}. " if kept else ""
+    return {
+        **counts,
+        "statement": lead + "To hold a place through this rebuild, select it on the map and choose Keep: a kept town stays on its cell, a kept road holds its line, and a kept river valley or lake basin keeps its saved heights, though the water in it still follows the rebuild.",
+    }
 
 
 def review_boundary(world_dir: str, world_id: str, grid,
@@ -316,7 +352,9 @@ def review_boundary(world_dir: str, world_id: str, grid,
                     measured_delta: np.ndarray | None,
                     terrain_protection: np.ndarray,
                     released_terrain: np.ndarray,
-                    sculpt_protection: np.ndarray) -> dict[str, Any]:
+                    sculpt_protection: np.ndarray,
+                    local_rebuild: Mapping[str, Any] | None = None,
+                    resume_reason: str = "") -> dict[str, Any]:
     """Describe the smallest evidenced request and its larger dependency edge."""
     records = [dict(row) for row in changed_records]
     request = np.zeros((grid.h, grid.w), dtype=bool)
@@ -362,16 +400,16 @@ def review_boundary(world_dir: str, world_id: str, grid,
         request |= exact_delta
 
     needs = dependency_plan.get("needs") or {}
-    resumes = dependency_plan.get("applied_via") == "resume"
     required = [dict(row) for row in (needs.get("rebuilds") or [])]
     earliest = needs.get("stage")
     unresolved = [row["id"] for row in operations if not row["cells"]]
-    blockers = _blockers(earliest, records, int(terrain_protection.sum()))
+    applied_via = dependency_plan.get("applied_via")
+    blockers = _full_rebuild_reasons(local_rebuild, resume_reason)
     if unresolved:
         blockers.insert(0, {
             "code": "unresolved_edit_geometry",
             "title": "Some edit geometry could not be recovered",
-            "detail": "Repair or recreate these edits before a local runner can prove its coverage: "
+            "detail": "Repair or recreate these edits so the review can measure them: "
                       + ", ".join(unresolved),
         })
     payload = {
@@ -411,23 +449,30 @@ def review_boundary(world_dir: str, world_id: str, grid,
             "released_terrain": _mask_summary(
                 grid, released_terrain, request),
             "sculpt_only": _mask_summary(grid, sculpt_protection, request),
-            "statement": "Terrain protection preserves saved elevation. It does not freeze downstream rivers, climate, biomes, settlements, routes, names or lore.",
+            "statement": "Protected terrain keeps its saved elevation, and kept towns, roads, river valleys and lake basins hold their place. Everything else the edit reaches is solved again: rivers, climate, biomes, settlements, routes, names and lore.",
         },
+        "keeps": _keeps(effective_overrides),
         "execution": ({
             "selective_available": True,
             "current_mode": "resume_after_simulation",
             "blockers": [],
             "statement": "Apply starts at the names. Terrain, climate, water, biomes, settlements, routes and borders are kept from the last rebuild, which read exactly what this one would; names, lore and maps are drawn again.",
-        } if resumes else {
+        } if applied_via == "resume" else {
+            "selective_available": True,
+            "current_mode": "resume_at_peoples",
+            "blockers": [],
+            "statement": "Apply starts at the peoples. Terrain, climate and water are kept from the last rebuild; settlements, roads, realms, names, lore and maps are made again.",
+        } if applied_via == "resume_peoples" else {
             "selective_available": True,
             "current_mode": "local_rebuild",
             "blockers": [],
-            "statement": "Apply rebuilds the area the edit reaches (world/edit_influence.py): its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild.",
-        } if dependency_plan.get("applied_via") == "local" else {
+            "statement": "Apply rebuilds the area the edit reaches: its climate is solved again in a window held to the saved world at its edge, water is routed again and the ground read again; the rest of the planet is kept from the last rebuild.",
+            "fallback": f"Apply still rebuilds the whole world, and says why, if the edited ground turns a river into another channel and that takes the area past {LOCAL_LAND_SHARE:.0%} of the land, or if the edit moves ground a delta or a drowned valley holds.",
+        } if applied_via == "local" else {
             "selective_available": False,
             "current_mode": "full_world",
             "blockers": blockers,
-            "statement": "Apply uses the full-world rebuild. The local boundary is review evidence, not a speed promise.",
+            "statement": "Apply rebuilds the whole world, for the reasons listed.",
         }),
         "provenance": {
             "algorithm": ALGORITHM,

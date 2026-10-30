@@ -1,5 +1,7 @@
 """Selective regeneration boundaries are explicit, conservative and read-only."""
 
+import pytest
+
 from world.override import save_world_overrides
 from world.sculpt_review import review_world
 from tests.test_sculpt_preview import _fingerprints, _world
@@ -35,9 +37,10 @@ def test_dateline_boundary_uses_small_wrapped_window_and_real_dependencies(tmp_p
     assert result["dependency_boundary"]["earliest_stage"] == "climate"
     assert result["dependency_boundary"]["systems"][0]["id"] == "climate"
     assert result["execution"]["selective_available"] is False
-    assert {row["code"] for row in result["execution"]["blockers"]} >= {
-        "partial_pipeline_runner", "climate_boundary_conditions",
-        "drainage_boundary_conditions", "boundary_blending"}
+    # The reasons are the local-rebuild decision's own, not a design list.
+    codes = {row["code"] for row in result["execution"]["blockers"]}
+    assert codes and not codes & {
+        "partial_pipeline_runner", "boundary_blending", "downstream_feature_locks"}
     assert result["provenance"]["read_only"] is True
     assert result["provenance"]["world_data_snapshot"]["relative_path"] == (
         "world_data.npz")
@@ -72,8 +75,8 @@ def test_protection_overlap_and_limit_are_reported(tmp_path):
     assert terrain["cells"] > 0
     assert terrain["overlap_cells"] == terrain["cells"]
     assert "elevation" in result["protections"]["statement"]
-    assert "downstream_feature_locks" in {
-        row["code"] for row in result["execution"]["blockers"]}
+    assert "kept towns, roads, river valleys and lake basins" in (
+        result["protections"]["statement"])
 
 
 def test_story_pin_has_targeted_output_boundary_but_no_fake_partial_apply(tmp_path):
@@ -88,8 +91,9 @@ def test_story_pin_has_targeted_output_boundary_but_no_fake_partial_apply(tmp_pa
     assert result["dependency_boundary"]["earliest_stage"] == "lore"
     assert [row["id"] for row in result["dependency_boundary"]["systems"]] == [
         "lore"]
-    assert [row["code"] for row in result["execution"]["blockers"]] == [
-        "partial_pipeline_runner"]
+    assert result["execution"]["current_mode"] == "full_world"
+    assert all(row["title"] and row["detail"]
+               for row in result["execution"]["blockers"])
 
 
 def test_missing_geometry_is_visible_and_blocks_local_coverage(tmp_path):
@@ -128,3 +132,63 @@ def test_a_pin_the_saved_simulation_answers_starts_at_the_names(tmp_path, monkey
     assert review["plan"]["applied_via"] == "resume"
     assert review["scope"].startswith("Apply starts at the names")
     assert _fingerprints(world) == before
+
+
+def _decided(monkeypatch, report):
+    """The local-rebuild decision, as world/edit_influence.analyse would give it."""
+    class Influence:
+        pass
+    influence = Influence()
+    influence.report = report
+    monkeypatch.setattr("world.edit_influence.analyse",
+                        lambda *_args, **_kwargs: influence)
+
+
+@pytest.mark.parametrize("code,title", [
+    ("too_large", "The edit reaches too much of the land"),
+    ("glacial_history", "The ground was worn by the ice age"),
+    ("ice", "The edit reaches ice or lasting snow"),
+])
+def test_a_whole_rebuild_gives_the_decisions_own_reason(tmp_path, monkeypatch, code, title):
+    _decided(monkeypatch, {"decision": "full", "blockers": [
+        {"code": code, "reason": "the edit reaches 31% of the land"}]})
+    world = _world(tmp_path)
+    result = _review(world, {"elevation_nudges": [_brush()]})
+    assert result["execution"]["current_mode"] == "full_world"
+    assert result["execution"]["blockers"] == [{
+        "code": code, "title": title,
+        "detail": "The edit reaches 31% of the land."}]
+
+
+def test_a_local_decision_says_when_it_still_rebuilds_whole(tmp_path, monkeypatch):
+    _decided(monkeypatch, {"decision": "local", "blockers": [],
+                           "share_of_world": 0.01})
+    world = _world(tmp_path)
+    result = _review(world, {"elevation_nudges": [_brush(radius_km=200)]})
+    execution = result["execution"]
+    assert execution["current_mode"] == "local_rebuild"
+    assert execution["blockers"] == []
+    assert "another channel" in execution["fallback"]
+    assert "15%" in execution["fallback"]
+
+
+def test_a_peoples_batch_is_not_called_a_whole_rebuild(tmp_path, monkeypatch):
+    monkeypatch.setattr("world.stage_checkpoint.would_resume_terrain",
+                        lambda *_args: (True, ""))
+    world = _world(tmp_path)
+    result = _review(world, {"elevation_nudges": [_brush()]})
+    assert result["execution"]["current_mode"] == "resume_at_peoples"
+    assert result["execution"]["blockers"] == []
+
+
+def test_keeps_in_the_batch_are_counted_and_explained(tmp_path):
+    world = _world(tmp_path)
+    keep_town = {"id": "edit_keep_town", "domain": "civilization",
+                 "action": "keep", "feature_type": "settlement",
+                 "feature_id": "civilization:settlement:C1", "lat": 3, "lon": 4}
+    result = _review(world, {"elevation_nudges": [_brush()],
+                             "feature_removals": [keep_town]})
+    keeps = result["keeps"]
+    assert keeps["towns"] == 1 and keeps["roads"] == 0
+    assert keeps["statement"].startswith("This world keeps 1 town.")
+    assert "choose Keep" in keeps["statement"]

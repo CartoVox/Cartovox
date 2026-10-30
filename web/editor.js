@@ -9222,6 +9222,7 @@ class MapEditor {
       const dependency = local.dependency_boundary || {};
       const execution = local.execution?.current_mode === 'local_rebuild'
         ? 'the rebuild solves the area around the edit again'
+        : local.execution?.current_mode === 'resume_at_peoples' ? 'the rebuild starts at the peoples'
         : local.execution?.selective_available ? 'the rebuild starts at the names' : 'full-world rebuild required';
       lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; ${execution}. Boundary evidence ${local.review_id}.`);
     }
@@ -9296,7 +9297,9 @@ class MapEditor {
     const summary = document.createElement('summary');
     summary.textContent = local.execution?.current_mode === 'local_rebuild'
       ? 'Local rebuild boundary · solves the area around the edit'
-      : local.execution?.selective_available
+      : local.execution?.current_mode === 'resume_at_peoples'
+        ? 'Local rebuild boundary · starts at the peoples'
+        : local.execution?.selective_available
         ? 'Local rebuild boundary · starts at the names'
         : 'Local rebuild boundary · full-world rebuild required';
     details.appendChild(summary);
@@ -9332,18 +9335,27 @@ class MapEditor {
     }
     dependencyDetails.appendChild(systems); details.appendChild(dependencyDetails);
 
-    const blockers = document.createElement('details');
-    const blockerTitle = document.createElement('summary');
-    blockerTitle.textContent = `What still blocks a safe local solve · ${(local.execution?.blockers || []).length}`;
-    blockers.appendChild(blockerTitle);
-    const blockerList = document.createElement('ul');
-    for (const blocker of local.execution?.blockers || []) {
-      const item = document.createElement('li');
-      const name = document.createElement('strong'); name.textContent = blocker.title;
-      const detail = document.createElement('span'); detail.textContent = blocker.detail;
-      item.append(name, detail); blockerList.appendChild(item);
+    // How Apply carries this batch, from the same decision the local
+    // rebuild makes (world/edit_influence.analyse), and how to hold places.
+    const execution = local.execution || {};
+    addText(details, 'local-regeneration-decision', execution.statement || '');
+    const reasons = execution.blockers || [];
+    if (reasons.length) {
+      const blockers = document.createElement('details');
+      const blockerTitle = document.createElement('summary');
+      blockerTitle.textContent = editorText('Why this edit rebuilds the whole world · {count}', { count: reasons.length });
+      blockers.appendChild(blockerTitle);
+      const blockerList = document.createElement('ul');
+      for (const blocker of reasons) {
+        const item = document.createElement('li');
+        const name = document.createElement('strong'); name.textContent = blocker.title;
+        const detail = document.createElement('span'); detail.textContent = blocker.detail;
+        item.append(name, detail); blockerList.appendChild(item);
+      }
+      blockers.appendChild(blockerList); details.appendChild(blockers);
     }
-    blockers.appendChild(blockerList); details.appendChild(blockers);
+    if (execution.fallback) addText(details, 'local-regeneration-note', execution.fallback);
+    if (local.keeps?.statement) addText(details, 'local-regeneration-keeps', local.keeps.statement);
 
     const protection = local.protections || {};
     addText(details, 'local-regeneration-protection',

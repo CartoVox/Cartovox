@@ -121,7 +121,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     # A batch that leaves everything the simulation reads as it was starts at
     # the names, and is priced and described that way.
     from .stage_checkpoint import would_resume, would_resume_terrain
-    resumes, _why = would_resume(world_dir, effective)
+    resumes, resume_reason = would_resume(world_dir, effective)
     # One that changes only the peoples starts at the civilisation phase.
     at_peoples = (not resumes) and would_resume_terrain(world_dir, effective)[0]
     # A terrain, river or built-ground batch that reaches a small part of the
@@ -133,7 +133,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
             local_rebuild = analyse(world_dir, stored, effective).report
         except (OSError, KeyError, TypeError, ValueError) as exc:
             local_rebuild = {"decision": "full", "blockers": [{
-                "code": "unmeasured", "reason": f"the edit's reach could not be measured ({exc})"}]}
+                "code": "unmeasured",
+                "reason": f"measuring it on the saved world failed ({exc}), so the whole world is the safe rebuild"}]}
     local_share = (local_rebuild["share_of_world"]
                    if local_rebuild and local_rebuild.get("decision") == "local" else None)
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
@@ -148,7 +149,8 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
         source_snapshot=source_snapshot,
         measured_delta=None if replay else delta,
         terrain_protection=kept, released_terrain=released,
-        sculpt_protection=sculpt)
+        sculpt_protection=sculpt, local_rebuild=local_rebuild,
+        resume_reason=resume_reason)
     # Which maps the batch updates: the world, and each continent map its
     # change reaches or an edit in it was made on (world/continent_sculpt.py).
     from .continent_sculpt import maps_updated
