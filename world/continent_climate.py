@@ -88,7 +88,13 @@ def world_aids(fields: Mapping[str, np.ndarray], weights: Sequence[float]) -> Di
     """Each season's temperature, rain rate (mm/year) and wind on the
     world's land grid, as the world's readers read its half-resolution
     frames. A world without seasonal frames has none (the tiles then read
-    its extremes)."""
+    its extremes).
+
+    The rain frames are sampled convexly (``grid_sampling.linear_grid``), as
+    Köppen and every other seasonal-rain reader samples them: a bicubic
+    resize overshoots below zero in every season on a desert cell beside a
+    wet one, which left positive annual rain with no seasons to carry it."""
+    from .grid_sampling import linear_grid
     from .koppen import _resize_continuous
     from .seasonal_rainfall import precip_rates
     from .seasonal_temperature import season_temperature_grids
@@ -97,8 +103,7 @@ def world_aids(fields: Mapping[str, np.ndarray], weights: Sequence[float]) -> Di
     temperatures = season_temperature_grids(fields)
     raw_names = [f"season_{s}_precip_raw" for s in SEASONS]
     if len(temperatures) == len(SEASONS) and all(name in fields for name in raw_names):
-        raw = np.stack([_resize_continuous(np.asarray(fields[name], dtype=float), shape)
-                        for name in raw_names])
+        raw = np.stack([linear_grid(fields[name], shape) for name in raw_names])
         rates = precip_rates(raw, np.asarray(fields["precip_annual"], dtype=float), weights)
         for k, season in enumerate(SEASONS):
             out[f"_season_{season}_temperature"] = temperatures[season].astype(np.float32)

@@ -119,6 +119,33 @@ def test_rainfall_sampling_cannot_invent_zero_seasons_between_positive_samples(m
     np.testing.assert_allclose(rates, 1000., rtol=1e-14)
 
 
+def test_continent_and_region_climate_carries_a_desert_cells_rain_beside_a_wet_one():
+    """Continent and region maps read the world's half-resolution rain frames
+    onto its land grid. A bicubic resize dips below zero in every season on
+    a desert beside a wet belt, leaving positive annual rain with no seasons
+    to carry it ("Build the region" failed on 4 of 21 Sketch hosts)."""
+    from world.continent_climate import SEASONS, world_aids
+    half = np.full((8, 16), 0.002)
+    half[:, 6:8] = 1.0
+    shape = (16, 32)
+    weights = np.array([2., 1., 1., 1.])
+    fields = {"temp_annual": np.full(shape, 15., dtype=np.float32),
+              "precip_annual": np.full(shape, 50., dtype=np.float32)}
+    for k, season in enumerate(SEASONS):
+        fields[f"season_{season}_temperature"] = np.full((8, 16), 5. + 5 * k, np.float16)
+        fields[f"season_{season}_precip_raw"] = (half * (1 + k)).astype(np.float16)
+    from world.koppen import _resize_continuous
+    bicubic = np.stack([_resize_continuous(fields[f"season_{s}_precip_raw"].astype(float), shape)
+                        for s in SEASONS])
+    assert (bicubic.max(axis=0) <= 0).any()
+
+    aids = world_aids(fields, weights)
+    rain = np.stack([aids[f"_season_{s}_precip"].astype(float) for s in SEASONS])
+    assert (rain > 0).all()
+    np.testing.assert_allclose(np.tensordot(weights / 5, rain, axes=(0, 0)),
+                               fields["precip_annual"], rtol=1e-6)
+
+
 def test_climate_lab_preserves_tiny_sample_annual_total(tmp_path):
     from tests.test_dynamic_maps import _saved_world
     from tests.test_seasonal_reader_guards import rewrite
