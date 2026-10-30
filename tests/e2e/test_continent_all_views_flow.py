@@ -147,7 +147,8 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     # World map's own.
     page.locator("#continent-projection-select").select_option("laea")
     _settled(page, "relief")
-    for view in ("drainage_basins", "biomes"):
+    # (stream order: a continent may hold none of the basins the world lists)
+    for view in ("stream_order", "biomes"):
         page.locator("#continent-view-select").select_option(view)
         _settled(page, view)
         legend = page.locator("#map-layer-legend")
