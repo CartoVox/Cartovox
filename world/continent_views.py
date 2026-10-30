@@ -4,11 +4,14 @@ A generated continent (world/continent_generation.py) keeps its fields in
 tiles on its own Lambert azimuthal equal-area frame. This module draws them
 for the World map's continent scope (web/continent-maps.js):
 
-* **Views.** Relief, temperature and rainfall (the year or a season),
-  Köppen, bedrock, rock types and plates, each drawn from the continent's
-  own fine fields through its ``ContinentFieldSource``. Views whose inputs
-  the tiles do not keep yet (biomes, natural colour and the rest) are not on
-  offer; the layer browser greys them out.
+* **Views.** Relief (in the Satellite look too), temperature and rainfall
+  (the year or a season), Köppen, bedrock, rock types and plates, and since
+  phase C5 natural colour, biomes, vegetation types, soils and their
+  fertility, aridity, glacial legacy, resources, karst, volcanic ground,
+  farming and the seismic and tsunami hazards, each drawn from the
+  continent's own fine fields through its ``ContinentFieldSource``. Views
+  whose inputs the tiles do not keep yet are not on offer; the layer browser
+  greys them out.
 * **Tiles.** A pyramid of 512-pixel tiles over the frame: level 0 holds the
   whole frame in one tile, each level doubles it, down to
   :data:`MAX_PIXELS_PER_CELL` pixels a fine cell. Every pixel is sampled from
@@ -38,7 +41,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 import numpy as np
 
 #: Bumped when a view's drawing changes, so browsers fetch tiles afresh.
-VERSION = 1
+VERSION = 2
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -59,7 +62,33 @@ VIEWS: Dict[str, Dict[str, Any]] = {
     "rock_types": {"title": "Rock types", "fields": ("lithology_id", "elevation", "land")},
     "plates": {"title": "Tectonic plates", "fields": (
         "plate_id", "plate_boundary_distance_km", "elevation", "land")},
+    # The surface and life the tiles keep since phase C5.
+    "natural_colour": {"title": "Natural colour", "fields": ("_natural", "elevation", "land")},
+    "biomes": {"title": "Biomes", "fields": ("biome_id", "elevation", "land")},
+    "vegetation_types": {"title": "Vegetation types", "fields": ("_vegetation", "elevation",
+                                                                 "land")},
+    "soils": {"title": "Soils", "fields": ("soil_id", "elevation", "land")},
+    "soil_fertility": {"title": "Soil fertility", "fields": ("soil_fertility", "elevation",
+                                                             "land")},
+    "aridity": {"title": "Aridity", "fields": ("aridity", "elevation", "land")},
+    "glacial": {"title": "Glacial legacy", "fields": ("glacial_intensity", "elevation", "land")},
+    "resources": {"title": "Resource prospectivity", "fields": ("resource_primary_id",
+                                                                "elevation", "land")},
+    "karst": {"title": "Karst & caves", "fields": ("cave_potential", "elevation", "land")},
+    "volcanoes": {"title": "Volcanic ground", "fields": ("volcanic_ground", "elevation", "land")},
+    "farming": {"title": "Farming potential", "fields": ("farming_potential", "elevation",
+                                                         "land")},
+    "seismic_hazard": {"title": "Seismic hazard", "fields": ("_seismic", "elevation", "land")},
+    "tsunami_exposure": {"title": "Tsunami exposure", "fields": ("_tsunami", "elevation",
+                                                                 "land")},
 }
+
+#: The views drawn from the surface a continent classifies once its water is
+#: routed (world/continent_surface.py, phase C5). A region map's steps keep
+#: no surface yet (R3), so its viewer leaves them out.
+SURFACE_VIEWS = frozenset((
+    "natural_colour", "biomes", "vegetation_types", "soils", "soil_fertility", "glacial",
+    "resources", "karst", "volcanoes", "farming", "seismic_hazard", "tsunami_exposure"))
 
 #: Which of the World map's catalogue views each continent view stands for.
 #: A catalogue view not named here is not on continent maps yet.
@@ -73,6 +102,19 @@ CATALOG_VIEWS: Dict[str, Tuple[str, Optional[str]]] = {
     "bedrock": ("bedrock", None),
     "rock_types": ("rock_types", None),
     "tectonics": ("plates", None),
+    "natural_colour": ("natural_colour", None),
+    "biomes": ("biomes", None),
+    "vegetation_types": ("vegetation_types", None),
+    "soils": ("soils", None),
+    "soil_properties": ("soil_fertility", None),
+    "aridity": ("aridity", None),
+    "glacial": ("glacial", None),
+    "resources": ("resources", None),
+    "karst": ("karst", None),
+    "volcanoes": ("volcanoes", None),
+    "domestication": ("farming", None),
+    "seismic_hazard": ("seismic_hazard", None),
+    "tsunami_exposure": ("tsunami_exposure", None),
 }
 
 #: Whole-frame arrays kept between tiles, by bytes.
@@ -100,7 +142,7 @@ def revision(world_dir: str, number: int, record: Optional[Mapping[str, Any]] = 
     """Changes whenever a tile, the world or the drawing rules change."""
     from .continent_generation import LEVEL
     record = record if record is not None else _record(world_dir, number)
-    tiles = [(t.get("id"), t.get("digest"))
+    tiles = [(t.get("id"), t.get("digest"), t.get("water_digest"), t.get("surface_digest"))
              for t in ((record.get("levels") or {}).get(LEVEL) or {}).get("tiles") or []]
     key = json.dumps([VERSION, (record.get("world") or {}).get("generation_digest"), tiles])
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
@@ -173,7 +215,64 @@ def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
     if name == "_koppen":
         return koppen_classes(arrays(world_dir, number, VIEWS["koppen"]["fields"], rev),
                               _season_weights(world_dir))
+    if name == "_natural":
+        return natural_rgb(arrays(world_dir, number, NATURAL_FIELDS, rev),
+                           _frame(world_dir, number).radius_km)
+    if name == "_satellite":
+        return satellite_albedo(arrays(world_dir, number, NATURAL_FIELDS, rev))
+    if name == "_vegetation":
+        from .vegetation_types import classify_arrays
+        fields = arrays(world_dir, number, VEGETATION_FIELDS, rev)
+        return classify_arrays(
+            land=fields["land"], elevation=fields["elevation"], biome_id=fields["biome_id"],
+            temp_coldest=fields["temp_coldest"], temp_warmest=fields["temp_warmest"],
+            precip_annual=fields["precip_annual"], canopy=fields["canopy"],
+            seasonal_precip=np.stack([np.asarray(fields[f"season_{s}_precip_mm"], dtype=float)
+                                      for s in SEASONS]))
+    if name in ("_seismic", "_tsunami"):
+        # The world's hazard rules on the continent's own fields
+        # (world/hazard_maps.py through its field source).
+        from . import hazard_maps
+        from .field_source import ContinentFieldSource, WorldFieldSource
+        source = ContinentFieldSource(WorldFieldSource(world_dir), number)
+        product = (hazard_maps.seismic_from if name == "_seismic"
+                   else hazard_maps.tsunami_from)(source)
+        return np.asarray(product["classes"], dtype=np.int16)
     raise KeyError(name)
+
+
+#: What the natural colour and the Satellite look read of the tiles.
+NATURAL_FIELDS = ("biome_id", "canopy", "elevation", "land", "lake", "is_river", "snowpack_mm",
+                  "temp_annual")
+VEGETATION_FIELDS = ("land", "elevation", "biome_id", "temp_coldest", "temp_warmest",
+                     "precip_annual", "canopy", *(f"season_{s}_precip_mm" for s in SEASONS))
+
+
+def natural_rgb(fields: Mapping[str, np.ndarray], radius_km: float) -> np.ndarray:
+    """The Natural colour view's ground and water colours on the frame, by
+    the world's own reading (world/natural_colour.py ``native_rgb``) of the
+    continent's biomes, canopy, snow, lakes and rivers; unshaded."""
+    from .natural_colour import native_rgb
+    data = {name: np.asarray(fields[name]) for name in NATURAL_FIELDS}
+    data["land"] = data["land"].astype(bool)
+    data["lake"] = data["lake"].astype(bool)
+    data["is_river"] = data["is_river"].astype(bool)
+    data["canopy"] = np.clip(np.asarray(data["canopy"], dtype=float), 0.0, 1.0)
+    data["snowpack_mm"] = np.maximum(np.asarray(data["snowpack_mm"], dtype=float), 0.0)
+    return native_rgb(data, radius_km=radius_km).astype(np.float32)
+
+
+def satellite_albedo(fields: Mapping[str, np.ndarray]) -> np.ndarray:
+    """The Satellite look's ground colour on the frame (world/satellite.py
+    ``land_albedo``, carried a few cells out to sea), from the continent's
+    biomes, canopy and snow."""
+    from .satellite import extend_into_sea, land_albedo
+    from .snow_reflection import reflection_fraction
+    land = np.asarray(fields["land"], dtype=bool)
+    albedo = land_albedo(fields["biome_id"], fields["canopy"], fields["elevation"], land,
+                         snow=reflection_fraction(np.maximum(
+                             np.asarray(fields["snowpack_mm"], dtype=float), 0.0)))
+    return extend_into_sea(albedo, land).astype(np.float32)
 
 
 def signed_height(elevation: np.ndarray, land: np.ndarray) -> np.ndarray:
@@ -412,12 +511,102 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
         rgb = np.where(edge[..., None], rgb * 0.45, rgb)
         sea = rgb * 0.55 + SEA_RGB * 0.45
         return np.where(land[..., None], rgb * lit, sea)
+    elif view == "natural_colour":
+        # The natural colour's own light (world/natural_colour.py ``paint``).
+        return values["_natural"] * np.where(land, 0.78 + 0.30 * shade, 1.0)[..., None]
+    elif view in ("seismic_hazard", "tsunami_exposure"):
+        # A hazard's classes reach over the sea too (a seam, a coast's band).
+        table = hazard_table(view)
+        classes = np.asarray(values[name], dtype=np.int64)
+        tinted = classes > 0
+        base = np.where(land[..., None], LAND_RGB * (0.78 + 0.3 * shade[..., None]), sea)
+        return np.where(tinted[..., None], _class_rgb(classes, table)
+                        * (0.82 + 0.22 * shade[..., None]), base)
+    elif view in CLASS_TABLES:
+        rgb = _class_rgb(values[name], CLASS_TABLES[view]())
+    elif view in SCALAR_RAMPS:
+        ramp, low, high = SCALAR_RAMPS[view]
+        rgb = _cmap(ramp, values[name], low, high)
     else:
         raise ValueError(f"{view!r} is not on continent maps yet")
     return np.where(land[..., None], rgb * (0.78 + 0.3 * shade[..., None]), sea)
 
 
-_CLASS_FIELDS = frozenset(("land", "bedrock_id", "lithology_id", "plate_id", "_koppen"))
+def satellite_colour(values: Mapping[str, np.ndarray], land: np.ndarray) -> np.ndarray:
+    """The Satellite look on the continent (world/satellite.py): the ground's
+    photographic tones, the sea coloured by its depth and warmth, lakes as
+    water with no outline, soft light from the north-west and the haze."""
+    from .satellite import HAZE, HAZE_COLOUR, LAKE, LAND_RELIEF, SEA_RELIEF, sea_colour
+    shade = np.asarray(values["_shade"], dtype=np.float32)
+    warmth = np.clip((np.asarray(values["temp_annual"], dtype=np.float32) - 12.0) / 14.0, 0.0, 1.0)
+    sea = sea_colour(np.minimum(values["elevation"], 0.0), warmth)
+    rgb = np.where(land[..., None], values["_satellite"], sea)
+    contrast = np.clip(shade - math.sin(math.radians(42.0)), -0.7, 0.4)
+    rgb = rgb * (1.0 + np.where(land, LAND_RELIEF, SEA_RELIEF) * contrast)[..., None]
+    lake = (np.asarray(values["lake"]) > 0) & land
+    rgb = np.where(lake[..., None], np.asarray(LAKE, dtype=np.float32)
+                   * (0.92 + 0.12 * shade)[..., None], rgb)
+    return rgb * (1.0 - HAZE) + np.asarray(HAZE_COLOUR, dtype=np.float32) * HAZE
+
+
+#: Land under a view that tints only some of it.
+LAND_RGB = np.array((226, 220, 204), dtype=np.float32)
+
+
+def biome_table() -> np.ndarray:
+    from .biomes import BIOME_COLORS
+    return np.asarray(BIOME_COLORS, dtype=np.float32)
+
+
+def soil_table() -> np.ndarray:
+    from .surface import SOIL_COLORS
+    return np.asarray(SOIL_COLORS, dtype=np.float32)
+
+
+def resource_table() -> np.ndarray:
+    from .resources import RESOURCE_COLORS
+    return np.asarray(RESOURCE_COLORS, dtype=np.float32)
+
+
+def vegetation_table() -> np.ndarray:
+    from .vegetation_types import VEGETATION_CLASSES
+    table = np.tile(LAND_RGB, (max(row[3] for row in VEGETATION_CLASSES) + 1, 1))
+    for row in VEGETATION_CLASSES:
+        table[row[3]] = row[2]
+    return table
+
+
+def volcanic_table() -> np.ndarray:
+    """The Volcanoes view's ground tints, by class value (1-based kinds)."""
+    from .geosite_specs import KIND_COLOURS, VOLCANO_VIEW_KINDS
+    table = np.tile(LAND_RGB, (len(VOLCANO_VIEW_KINDS) + 1, 1))
+    for value, kind in enumerate(VOLCANO_VIEW_KINDS, 1):
+        tint = np.array(_hex(KIND_COLOURS[kind]), dtype=np.float32)
+        table[value] = LAND_RGB * 0.62 + tint * 0.38
+    return table
+
+
+def hazard_table(view: str) -> np.ndarray:
+    from .hazard_maps import SEISMIC_CLASSES, TSUNAMI_CLASSES
+    rows = SEISMIC_CLASSES if view == "seismic_hazard" else TSUNAMI_CLASSES
+    table = np.tile(LAND_RGB, (max(row[3] for row in rows) + 1, 1))
+    for row in rows:
+        table[row[3]] = _hex(row[2])
+    return table
+
+
+#: Class views and their colour tables (the World map's own).
+CLASS_TABLES = {"biomes": biome_table, "soils": soil_table, "resources": resource_table,
+                "vegetation_types": vegetation_table, "volcanoes": volcanic_table}
+#: Measure views: a colour ramp and its range.
+SCALAR_RAMPS = {"soil_fertility": ("YlGn", 0.0, 1.0), "aridity": ("BrBG", 0.0, 2.0),
+                "glacial": ("Blues", 0.0, 1.0), "karst": ("Purples", 0.0, 1.0),
+                "farming": ("YlGn", 0.0, 1.0)}
+
+
+_CLASS_FIELDS = frozenset(("land", "bedrock_id", "lithology_id", "plate_id", "_koppen",
+                           "biome_id", "soil_id", "resource_primary_id", "volcanic_ground",
+                           "_vegetation", "_seismic", "_tsunami", "lake"))
 
 
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
@@ -433,20 +622,34 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
             return _TILES[key]
     frame = _frame(world_dir, number)
     window = tile_window(frame.w, frame.h, level, x, y)
+    from .presentation import load_presentation
+    style = load_presentation(world_dir).get("map_style") or "natural"
+    satellite = view == "relief" and style == "satellite"
     names = list(_field_names(view, season)) + ["_signed", "_shade"]
     if view == "koppen":
         names = ["_koppen", "_signed", "_shade"]
+    if satellite:
+        names += ["_satellite", "lake", "temp_annual"]
     fields = arrays(world_dir, number, names, rev)
     rows, cols = _pixel_cells(window)
-    sampled = {name: (sample_classes(fields[name], rows, cols, window["scale"])
-                      if name in _CLASS_FIELDS else sample(fields[name], rows, cols))
-               for name in names if name in fields}
+
+    def sampled_field(name):
+        value = fields[name]
+        if value.ndim == 3:
+            return np.stack([sample(value[..., k], rows, cols) for k in range(value.shape[2])],
+                            axis=-1)
+        if name in _CLASS_FIELDS:
+            return sample_classes(value, rows, cols, window["scale"])
+        return sample(value, rows, cols)
+
+    sampled = {name: sampled_field(name) for name in names if name in fields}
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
-    from .presentation import load_presentation
-    style = load_presentation(world_dir).get("map_style") or "natural"
-    rgb = colour(view, sampled, land, sampled["_shade"], season, style=style)
+    if satellite:
+        rgb = satellite_colour(sampled, land)
+    else:
+        rgb = colour(view, sampled, land, sampled["_shade"], season, style=style)
     # Pixels past the frame's edge are left clear.
     outside = ((rows < -0.5) | (rows > frame.h - 0.5))[:, None] | \
               ((cols < -0.5) | (cols > frame.w - 0.5))[None, :]
@@ -539,6 +742,9 @@ def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, An
     names = ("elevation", "land", "temp_annual", "temp_warmest", "temp_coldest",
              "precip_annual", "bedrock_id", "lithology_id", "plate_id", "_koppen",
              "snowpack_mm", "aridity")
+    from .continent_generation import stored_fields
+    surface = tuple(name for name in SURFACE_READINGS if name in stored_fields())
+    names = names + surface
     fields = arrays(world_dir, number, names, rev)
     value = {name: fields[name][row, col] for name in names if name in fields}
     lat = float(frame.lat_deg[row, col])
@@ -561,6 +767,7 @@ def read_cell(world_dir: str, number: int, fx: float, fy: float) -> Dict[str, An
                     "plate": int(value["plate_id"])})
         if koppen >= 0:
             out["koppen"] = {"code": KOPPEN_CLASSES[koppen][0], "name": KOPPEN_CLASSES[koppen][1]}
+        out.update(_surface_reading(value))
     out["world_cell"] = world_cell_reading(world_dir, frame.radius_km, lat, lon)
     return out
 
@@ -583,6 +790,37 @@ def world_cell_reading(world_dir: str, radius_km: float, lat: float, lon: float
             biome = int(data["biome_id"][wrow, wcol])
             world["biome"] = _names(BIOME_NAMES, biome)
     return world
+
+
+#: What a fine land cell's reading says of its surface and life (phase C5).
+SURFACE_READINGS = ("biome_id", "canopy", "soil_id", "soil_fertility", "resource_primary_id",
+                    "bio_realm", "farming_potential", "glacial_intensity")
+
+
+def _surface_reading(value: Mapping[str, Any]) -> Dict[str, Any]:
+    """A fine land cell's biome, canopy, soil, leading resource, realm of
+    wild life and farming potential, named as the World map names them."""
+    from .biomes import BIOME_NAMES
+    from .resources import RESOURCE_NAMES
+    from .surface import SOIL_NAMES
+    out: Dict[str, Any] = {}
+    if "biome_id" in value:
+        out["biome"] = _names(BIOME_NAMES, value["biome_id"])
+    if "canopy" in value:
+        out["canopy"] = round(float(value["canopy"]), 3)
+    if "soil_id" in value:
+        out["soil"] = _names(SOIL_NAMES, value["soil_id"])
+    if "soil_fertility" in value:
+        out["soil_fertility"] = round(float(value["soil_fertility"]), 3)
+    if "resource_primary_id" in value:
+        out["resource"] = _names(RESOURCE_NAMES, value["resource_primary_id"])
+    if "bio_realm" in value and int(value["bio_realm"]) >= 0:
+        out["wildlife_realm"] = int(value["bio_realm"])
+    if "farming_potential" in value:
+        out["farming_potential"] = round(float(value["farming_potential"]), 3)
+    if "glacial_intensity" in value:
+        out["glacial_intensity"] = round(float(value["glacial_intensity"]), 3)
+    return out
 
 
 def overlays(world_dir: str, number: int) -> Dict[str, Any]:

@@ -198,6 +198,33 @@ class _Geo:
             * np.cos(np.deg2rad(self.lat)), 1e-3)
 
 
+class _PlaneGeo(_Geo):
+    """Cell sizes of a frame of square cells that does not wrap (a
+    continent's equal-area frame, world/frames.py ``LAEAFrame``), sampled
+    ``height`` by ``width``: every cell the same size; ``lat`` each row's
+    mean latitude."""
+
+    def __init__(self, frame, height: int, width: int):
+        self.h, self.w = int(height), int(width)
+        self.radius_km = float(frame.radius_km)
+        self.dlat_km = float(frame.cell_km) * frame.h / self.h
+        self.dlon_km = np.full(self.h, float(frame.cell_km) * frame.w / self.w)
+        rows = np.clip(((np.arange(self.h) + 0.5) * frame.h / self.h).astype(int), 0,
+                       frame.h - 1)
+        self.lat = np.nanmean(np.asarray(frame.lat_deg, dtype=float)[rows], axis=1)
+
+
+def _geo_for(source, height: int, width: int, radius_km: float) -> _Geo:
+    """The cell sizes of ``source``'s frame at ``height`` by ``width``: the
+    world's equirectangular grid, or a continent's frame of square cells."""
+    from .field_source import FieldSource, WorldFieldSource
+    if isinstance(source, FieldSource) and not isinstance(source, WorldFieldSource):
+        frame = source.frame
+        if not frame.wraps and hasattr(frame, "cell_km"):
+            return _PlaneGeo(frame, height, width)
+    return _Geo(height, width, radius_km)
+
+
 #: How often a storm kind is, in words, from its 0..1 storm-climate score.
 #: The storm map's reading and every "Frequent storms" line use these.
 STORM_WORDS = ((0.6, "frequent"), (0.35, "common"), (0.15, "occasional"))
@@ -428,7 +455,7 @@ def seismic_from(source) -> Dict[str, Any]:
         kind, intensity = kind_full, intensity_full
         plate = np.asarray(fields["plate_id"])
         elevation = elevation_full
-    geo = _Geo(kind.shape[0], kind.shape[1], _radius_km(source))
+    geo = _geo_for(source, kind.shape[0], kind.shape[1], _radius_km(source))
     rate = 0.4 + 0.6 * np.clip(intensity, 0.0, 1.0)
 
     # Which side of a subduction or arc seam overrides: the side that stands
@@ -564,7 +591,7 @@ def tsunami_from(source) -> Dict[str, Any]:
     kind = np.asarray(fields["boundary_type"], dtype=np.int16)
     intensity = np.clip(np.asarray(fields["boundary_intensity"], dtype=float),
                         0.0, 1.0)
-    geo_full = _Geo(shape[0], shape[1], _radius_km(source))
+    geo_full = _geo_for(source, shape[0], shape[1], _radius_km(source))
     sea_share = _box((~land).astype(float), 90.0, geo_full, passes=1)
     seeds = ((kind == SUBDUCT) | (kind == ARC)) & (sea_share > 0.3)
 
@@ -574,7 +601,7 @@ def tsunami_from(source) -> Dict[str, Any]:
     sea = _block((~land).astype(float), factor) > 0.5
     strength = _block(np.where(seeds, 0.45 + 0.55 * intensity, 0.0),
                       factor, "max")
-    geo = _Geo(sea.shape[0], sea.shape[1], geo_full.radius_km)
+    geo = _geo_for(source, sea.shape[0], sea.shape[1], geo_full.radius_km)
     potential = np.where(sea | (strength > 0), strength, 0.0)
     passable = sea | (strength > 0)
     steps = []

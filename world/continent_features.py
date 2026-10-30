@@ -1201,6 +1201,18 @@ def hydrology_stored(record: Optional[Mapping[str, Any]] = None) -> bool:
                                for t in tiles)
 
 
+#: The surface and life a continent's tiles keep (phase C5) of the fields
+#: the sheet reads at world detail before it.
+SURFACE_FIELDS = ("biome_id", "canopy", "farming_potential")
+
+
+def surface_stored() -> bool:
+    """Whether continent tiles carry their own biomes (phase C5): the
+    biome, canopy and farming the sheet reads are then the continent's."""
+    from .continent_generation import stored_fields
+    return all(name in stored_fields() for name in SURFACE_FIELDS)
+
+
 def load_sheet(world_dir: str, number: int, level: str = "standard") -> Dict[str, Any]:
     """A generated continent's fields on its frame (``fields``), the frame
     and its level's description, which part of it the continent holds

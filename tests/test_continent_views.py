@@ -163,7 +163,11 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
     assert info["name"] == "Ostmark" and info["status"] == "generated"
     assert {view["id"] for view in info["views"]} == set(cv.VIEWS)
     assert info["catalog_views"]["tectonics"] == {"view": "plates", "season": None}
-    assert "natural_colour" not in info["catalog_views"]
+    # The surface and life the tiles keep since C5 are on offer; views
+    # whose inputs they do not keep are not.
+    assert info["catalog_views"]["natural_colour"] == {"view": "natural_colour", "season": None}
+    assert info["catalog_views"]["biomes"] == {"view": "biomes", "season": None}
+    assert "species_ranges" not in info["catalog_views"]
     frame = info["frame"]
     # Level 0 holds the whole frame in one tile; the deepest shows a fine
     # cell at no more than MAX_PIXELS_PER_CELL pixels.
@@ -183,7 +187,7 @@ def test_views_draw_tiles_coasts_readings_and_overlays_and_leave_the_world_alone
         cv.render_tile(str(world), 1, "temperature", 0, 0, 0, season="midwinter"))))
     assert not np.array_equal(winter, pictures["temperature"])
     with pytest.raises(ValueError):
-        cv.render_tile(str(world), 1, "biomes", 0, 0, 0)
+        cv.render_tile(str(world), 1, "species_ranges", 0, 0, 0)
     with pytest.raises(ValueError):
         cv.render_tile(str(world), 1, "relief", 0, 0, 0, season="midwinter")
     with pytest.raises(ValueError):

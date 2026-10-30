@@ -22,6 +22,10 @@
   (world/continent_hydrology.py) and writes ``standard/water/<tile>.npz``;
   the continent's reach graph is traced from them (``standard/reaches.npz``).
   A change to the water's rules routes the water again on the same ground.
+* **The surface and life, once the water is routed** (phase C5). A third
+  pass classifies each tile's biomes, wetlands, soils, resources, dunes, wild
+  life's realms and farming on the ground and water every tile stored
+  (world/continent_surface.py) and writes ``standard/surface/<tile>.npz``.
 * **Resumable.** The record is written as each tile is finished. A cancelled
   or interrupted generation keeps its finished tiles and builds only the
   rest when asked again, while the world and the rules are unchanged.
@@ -82,10 +86,12 @@ def ground_fields() -> Dict[str, Any]:
 
 
 def stored_fields() -> Dict[str, Any]:
-    """Every field a tile keeps, with its type: its ground's, and the water
-    routed once every tile's ground is built (its water archive)."""
+    """Every field a tile keeps, with its type: its ground's, the water
+    routed once every tile's ground is built (its water archive) and the
+    surface classified on both (its surface archive)."""
     from .continent_hydrology import TILE_FIELDS as WATER_FIELDS
-    return {**ground_fields(), **WATER_FIELDS}
+    from .continent_surface import TILE_FIELDS as SURFACE_FIELDS
+    return {**ground_fields(), **WATER_FIELDS, **SURFACE_FIELDS}
 
 
 #: Bins of the stream-power survey: log-spaced from 1e-7 to 1e4, so the
@@ -198,13 +204,16 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     from .continent_hydrology import FIELDS as WATER_FIELDS
     from .continent_hydrology import order_law, world_deltas
     from .continent_hydrology import world_aids as water_aids
+    from .continent_surface import FIELDS as SURFACE_FIELDS
+    from .continent_surface import world_aids as surface_aids
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
     from .continent_terrain import continent_scales
     from .manifest import read_json
     frames = tuple(f"season_{s}_{q}" for s in SEASONS
                    for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
     names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, *CLIMATE_FIELDS, *frames,
-                                 *WATER_FIELDS, "terrain_slope_m_m")))
+                                 *WATER_FIELDS, *SURFACE_FIELDS, "terrain_slope_m_m",
+                                 "aridity", "igneous_province_intensity")))
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
@@ -226,6 +235,8 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
              "deltas": world_deltas(read_json(os.path.join(world_dir, "world_summary.json"), {})
                                     or {})}
     fields.update(water_aids(world_dir, fields))
+    from .config import load_saved_config
+    fields.update(surface_aids(world_dir, grid, fields, load_saved_config(config)[0]))
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     return {"grid": grid, "fields": fields, "config": config, "water": water,
             "ridge": {"scales": ridge.get("scales") or {},
@@ -249,7 +260,9 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
     ``water_for(tile_id)`` its water (by default the continent's Standard
     tiles; a region's first step passes its own). A water task (``mode``
     "water") also names every tile's ground archive, which it reads round
-    its window."""
+    its window; a surface task (``mode`` "surface") its ground and water
+    archives."""
+    from .continent_surface import surface_path
     from .continent_tiles import TileWindow, world_crop_for
     grid = inputs["grid"]
     frame = cf.frame
@@ -277,11 +290,17 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
             "config": inputs["config"], "seed": int(inputs["seed"]), "scales": dict(scales),
             "ridge": inputs["ridge"], "landform_thresholds": inputs["landform_thresholds"],
             "season_weights": inputs["season_weights"], "season_samples": inputs["season_samples"],
-            "path": water_for(tile["id"]) if mode == "water" else path_for(tile["id"]),
+            "path": (water_for(tile["id"]) if mode == "water"
+                     else surface_path(world_dir, number, tile["id"]) if mode == "surface"
+                     else path_for(tile["id"])),
             "water": dict(inputs.get("water") or {},
                           world_seed=int(inputs["config"].get("seed") or 0),
                           archives=[(t["id"], path_for(t["id"]))
                                     for t in cf.tiles] if mode == "water" else []),
+            "surface": {"archives": [(t["id"], path_for(t["id"]))
+                                     for t in cf.tiles],
+                        "water_archives": [(t["id"], water_for(t["id"]))
+                                           for t in cf.tiles]} if mode == "surface" else {},
         })
     return out
 
@@ -323,6 +342,9 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     timings: Dict[str, float] = {"window": round(time.perf_counter() - started, 4)}
     if task["mode"] == "water":
         return _run_water(task, window, crop, owned, cfg, started, timings)
+    if task["mode"] == "surface":
+        from .continent_surface import run_surface
+        return run_surface(task, window, crop, owned, cfg, started, timings)
     if task["mode"] == "survey":
         power = survey_power(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                              owned=owned)
@@ -544,8 +566,15 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     reaches_kept = len(watered) == len(cf.tiles) and isinstance(stored, Mapping) and bool(
         (stored.get("generation") or {}).get("reaches", {}).get("digest")) and file_digest(
         reaches_path(world_dir, number)) == stored["generation"]["reaches"]["digest"]
+    from .continent_surface import SURFACE_ALGORITHM, surface_path
+    # A tile's surface is kept while its water is: it was classified on it.
+    surfaced = {tile_id for tile_id, tile in kept.items()
+                if tile_id in watered and reaches_kept
+                and tile.get("surface_algorithm") == SURFACE_ALGORITHM
+                and tile.get("surface_digest")
+                and file_digest(surface_path(world_dir, number, tile_id)) == tile["surface_digest"]}
     if (scales is not None and len(kept) == len(cf.tiles) and len(watered) == len(cf.tiles)
-            and reaches_kept and isinstance(stored, Mapping)):
+            and reaches_kept and len(surfaced) == len(cf.tiles) and isinstance(stored, Mapping)):
         # Every tile is built and unchanged: nothing to read or do.
         record = {**stored, "status": "generated", "generated_levels": [LEVEL]}
         if stored.get("status") != "generated":
@@ -613,7 +642,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         built.append(result)
         publish()
         done = len(kept) + len(built)
-        progress(0.1 + 0.5 * done / max(1, len(cf.tiles)),
+        progress(0.1 + 0.4 * done / max(1, len(cf.tiles)),
                  f"Building the continent map: tile {done} of {len(cf.tiles)}")
 
     try:
@@ -639,7 +668,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         water_results.append(result)
         publish()
         done = len(cf.tiles) - len(thirsty) + len(water_results)
-        progress(0.6 + 0.37 * done / max(1, len(cf.tiles)),
+        progress(0.5 + 0.25 * done / max(1, len(cf.tiles)),
                  f"Routing the continent's rivers and lakes: tile {done} of {len(cf.tiles)}")
 
     try:
@@ -650,25 +679,63 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
         publish()
         raise
     generation["timings"]["water_seconds"] = round(time.perf_counter() - water_started, 3)
-    progress(0.98, "Tracing the continent's rivers")
+    progress(0.76, "Tracing the continent's rivers")
     clock = time.perf_counter()
-    generation["reaches"] = write_reaches(world_dir, number, cf)
-    for tile_id, digest in generation["reaches"].pop("rewritten").items():
-        tiles_by_id[tile_id]["water_digest"] = digest
-        tiles_by_id[tile_id]["water_bytes"] = os.path.getsize(water_path(world_dir, number,
-                                                                         tile_id))
+    if reaches_kept and not thirsty:
+        generation["reaches"] = dict(stored["generation"]["reaches"])
+    else:
+        generation["reaches"] = write_reaches(world_dir, number, cf)
+        for tile_id, digest in generation["reaches"].pop("rewritten").items():
+            tiles_by_id[tile_id]["water_digest"] = digest
+            tiles_by_id[tile_id]["water_bytes"] = os.path.getsize(water_path(world_dir, number,
+                                                                             tile_id))
+            # Its rivers changed: its surface is classified again.
+            surfaced.discard(tile_id)
     generation["timings"]["reaches_seconds"] = round(time.perf_counter() - clock, 3)
+
+    # -- the surface and life, once the water is routed ----------------------
+    surface_started = time.perf_counter()
+    bare = [tile for tile in cf.tiles if tile["id"] not in surfaced]
+    for tile_id in [t["id"] for t in bare]:
+        tiles_by_id[tile_id].pop("surface_digest", None)
+    surface_results: List[Dict[str, Any]] = []
+
+    def surfaced_one(result):
+        tile = tiles_by_id[result["id"]]
+        tile.update({"surface_digest": result["digest"], "surface_bytes": result["bytes"],
+                     "surface_seconds": result["seconds"],
+                     "surface_algorithm": SURFACE_ALGORITHM})
+        surface_results.append(result)
+        publish()
+        done = len(cf.tiles) - len(bare) + len(surface_results)
+        progress(0.77 + 0.22 * done / max(1, len(cf.tiles)),
+                 f"Growing the continent's forests, soils and farmland: tile {done} of "
+                 f"{len(cf.tiles)}")
+
+    try:
+        _run_all(_tasks(world_dir, number, cf, inputs, scales, "surface", bare), count,
+                 surfaced_one, stop, log)
+    except GenerationStopped:
+        generation["timings"]["surface_seconds"] = round(
+            time.perf_counter() - surface_started, 3)
+        publish()
+        raise
+    generation["timings"]["surface_seconds"] = round(time.perf_counter() - surface_started, 3)
     generation["timings"]["total_seconds"] = round(time.perf_counter() - started, 3)
     peaks = [r["peak_rss_bytes"] for r in built if r.get("peak_rss_bytes")]
     peaks += [r["peak_rss_bytes"] for r in water_results if r.get("peak_rss_bytes")]
+    peaks += [r["peak_rss_bytes"] for r in surface_results if r.get("peak_rss_bytes")]
     generation["measured"] = {
         "tiles_built": len(built),
         "tile_seconds": [min((r["seconds"] for r in built), default=0.0),
                          max((r["seconds"] for r in built), default=0.0)],
         "water_tile_seconds": [min((r["seconds"] for r in water_results), default=0.0),
                                max((r["seconds"] for r in water_results), default=0.0)],
+        "surface_tile_seconds": [min((r["seconds"] for r in surface_results), default=0.0),
+                                 max((r["seconds"] for r in surface_results), default=0.0)],
         "worker_peak_rss_bytes": max(peaks) if peaks else None,
         "disk_bytes": int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes") or 0)
+                              + int(t.get("surface_bytes") or 0)
                               for t in tiles_by_id.values())),
     }
     record["status"] = "generated"
@@ -796,9 +863,11 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
             out[name] = crop.bilinear(world[name], fy, fx).astype(dtype)
         else:
             out[name] = world[name][row, col].astype(dtype)
+    from .continent_surface import surface_path
     for tile in cf.tiles:
         for path in (tile_path(world_dir, number, tile["id"]),
-                     water_path(world_dir, number, tile["id"])):
+                     water_path(world_dir, number, tile["id"]),
+                     surface_path(world_dir, number, tile["id"])):
             if not os.path.isfile(path):
                 continue
             with np.load(path, allow_pickle=False) as data:

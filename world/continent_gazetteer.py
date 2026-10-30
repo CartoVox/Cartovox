@@ -311,7 +311,8 @@ def dossier(world_dir: str, number: int, feature_id: str, level: str = "standard
             raise FeatureNotFound(f"This continent has no feature {feature_id}")
         return _place_dossier(cat, place)
     sheet = cat["sheet"]
-    fine = set(cf.SHEET_FIELDS) | ({*cf.HYDROLOGY_FIELDS} if sheet["hydrology"] else set())
+    fine = (set(cf.SHEET_FIELDS) | ({*cf.HYDROLOGY_FIELDS} if sheet["hydrology"] else set())
+            | (set(cf.SURFACE_FIELDS) if cf.surface_stored() else set()))
     data = cf.measure(feature, sheet["fields"], sheet["frame"].cell_km,
                       hydrology=sheet["hydrology"], realm_names=cat["realm_names"], fine=fine)
     lat, lon = _latlon(cat, *feature["anchor"])
@@ -420,7 +421,8 @@ def focus(world_dir: str, number: int, feature_id: str, level: str = "standard")
     ground_cells = on_land if len(on_land) else cells
     area = {"id": f"focus:{feature_id}", "kind": "focus", "cells": ground_cells,
             "anchor": (feature or {}).get("anchor") or place["cell"]}
-    fine = set(cf.SHEET_FIELDS) | ({*cf.HYDROLOGY_FIELDS} if sheet["hydrology"] else set())
+    fine = (set(cf.SHEET_FIELDS) | ({*cf.HYDROLOGY_FIELDS} if sheet["hydrology"] else set())
+            | (set(cf.SURFACE_FIELDS) if cf.surface_stored() else set()))
     data = cf.measure(area, fields, cell_km, hydrology=sheet["hydrology"],
                       realm_names=cat["realm_names"], fine=fine)
 

@@ -621,12 +621,18 @@ def _delta_plains(grid, land, elev, slope, deltas):
 
 
 def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
-                    moisture=None, cover=1.0):
+                    moisture=None, cover=1.0, sources=None):
     """Bogs, marshes, swamps and salt marshes over the dry-land classes.
 
     ``cover`` is `wetland_cover`: how readily water stands. It scales every
     grade a wetland tolerates and the floodplain share it needs, never the
     climate that decides the kind, so at 1 nothing moves.
+
+    ``sources`` is what keeps the ground wet where the water was routed
+    elsewhere (a continent map's tiles, world/continent_hydrology.py
+    ``WETLAND_SOURCES``: 1 flood, 2 lakeside, 3 delta), found there by these
+    same rules; given, the river-, lake- and delta-fed ground is read from
+    it rather than measured again here.
 
     Returns the class map with wetlands written in, and each driver as a mask
     (for the evidence packet and the tests): ``flood`` (a wide floodplain at
@@ -651,19 +657,25 @@ def wetland_classes(grid, out, land, *, elev, climate, hydro, aridity,
 
     # River-fed: the floodplain the hydrology already measured.
     river = np.asarray(getattr(hydro, "is_river", np.zeros(shape, bool)), dtype=bool)
-    floodplain = np.asarray(getattr(hydro, "floodplain_width_km",
-                                    np.zeros(shape)), dtype=float)
     cover = max(float(cover), 1e-6)
-    flood_grade = cover * np.where(aridity < 0.5, DESERT_FLOODPLAIN_SLOPE,
-                                   FLOODPLAIN_WETLAND_SLOPE)
-    flood = (floodplain_share(grid, river & L, floodplain, cell_km, L)
-             >= FLOODPLAIN_WETLAND_SHARE / cover) & (slope < flood_grade)
-    # A lake's shore, where the country is not a desert: a desert lake is
-    # ringed by salt and bare flats, not reeds.
-    lakeside = (np.any(grid.neighbors8(lake), axis=0) & ~lake
-                & (slope < cover * LAKE_FRINGE_MAX_SLOPE) & (aridity >= 0.5))
-    delta = _delta_plains(grid, ground, elev, slope / cover,
-                          getattr(hydro, "deltas", None))
+    if sources is not None:
+        sources = np.asarray(sources)
+        flood = sources == 1
+        lakeside = (sources == 2) & ~lake
+        delta = (sources == 3) & ground
+    else:
+        floodplain = np.asarray(getattr(hydro, "floodplain_width_km",
+                                        np.zeros(shape)), dtype=float)
+        flood_grade = cover * np.where(aridity < 0.5, DESERT_FLOODPLAIN_SLOPE,
+                                       FLOODPLAIN_WETLAND_SLOPE)
+        flood = (floodplain_share(grid, river & L, floodplain, cell_km, L)
+                 >= FLOODPLAIN_WETLAND_SHARE / cover) & (slope < flood_grade)
+        # A lake's shore, where the country is not a desert: a desert lake is
+        # ringed by salt and bare flats, not reeds.
+        lakeside = (np.any(grid.neighbors8(lake), axis=0) & ~lake
+                    & (slope < cover * LAKE_FRINGE_MAX_SLOPE) & (aridity >= 0.5))
+        delta = _delta_plains(grid, ground, elev, slope / cover,
+                              getattr(hydro, "deltas", None))
     fed = open_to_wet & (flood | lakeside | delta)
     # Standing water the settled lakes leave too shallow to draw. Bare rock
     # above the tree line holds a high marsh too; ice and polar desert hold
@@ -742,7 +754,7 @@ def follow_wetland_wish(out, mutable, wish, *, aridity, t_hot, moisture):
 
 
 def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
-             wetland_wish=None, soil_water=None):
+             wetland_wish=None, soil_water=None, wetland_sources=None):
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
@@ -763,6 +775,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     stays the desert and steppe test; the balance decides what the humid side
     grows: a Mediterranean summer drought, how closed the canopy is, and
     whether a wet year still has the summer water table peat needs.
+
+    ``wetland_sources`` is what keeps the ground wet, routed elsewhere (see
+    `wetland_classes`).
     """
     if soil_water is None:
         from .soil_water import solve as solve_soil_water
@@ -879,7 +894,8 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     out, _drivers = wetland_classes(grid, out, L, elev=elev, climate=climate,
                                     hydro=hydro, aridity=aridity,
                                     moisture=moisture,
-                                    cover=getattr(cfg, "wetland_cover", 1.0))
+                                    cover=getattr(cfg, "wetland_cover", 1.0),
+                                    sources=wetland_sources)
 
     # Mangrove: tropical, genuinely intertidal, and essentially at sea level.
     # Older worlds without a tide layer retain the elevation fallback.

@@ -3,9 +3,10 @@
 
 On a Sketch world, Tools › Continents lists the continents; the smallest is
 generated as a job, opened in the World map's shell with "World · <name>" in
-its bar, switched between views from the bar and from the layer browser (a
-view the continent cannot draw yet is greyed out), read cell by cell into the
-inspector, and left with Esc for the world exactly as it was.
+its bar, switched between views from the bar and from the layer browser
+(natural colour and biomes among them since phase C5; a view the continent
+cannot draw yet is greyed out), read cell by cell into the inspector, and
+left with Esc for the world exactly as it was.
 """
 from pathlib import Path
 
@@ -108,10 +109,21 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
 
     # The layer browser chooses too; what the continent cannot draw is greyed.
     atlas_page.open_map_library()
+    unavailable = page.locator('#generated-map-library .layer-btn[data-layer="globes"]')
+    unavailable.wait_for(state="attached")
+    assert "continent-unavailable" in (unavailable.get_attribute("class") or "")
+    assert "Not on continent maps yet" in unavailable.inner_text()
+    # The surface and life the tiles keep (C5) draw: natural colour, biomes.
+    atlas_page.select_map_group("terrain")
     natural = page.locator('#generated-map-library .layer-btn[data-layer="natural_colour"]')
-    natural.wait_for(state="attached")
-    assert "continent-unavailable" in (natural.get_attribute("class") or "")
-    assert "Not on continent maps yet" in natural.inner_text()
+    assert "continent-unavailable" not in (natural.get_attribute("class") or "")
+    natural.click()
+    _drawn(page, "natural_colour")
+    atlas_page.select_map_group("life_society")
+    biomes = page.locator('#generated-map-library .layer-btn[data-layer="biomes"]')
+    assert "continent-unavailable" not in (biomes.get_attribute("class") or "")
+    biomes.click()
+    _drawn(page, "biomes")
     atlas_page.select_map_group("climate")
     page.locator('#generated-map-library .layer-btn[data-layer="koppen"]').click()
     _drawn(page, "koppen")

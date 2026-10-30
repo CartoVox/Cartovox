@@ -197,6 +197,8 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
                 season: Optional[str] = None, rev: Optional[str] = None) -> bytes:
     """One tile of a view as PNG bytes."""
     from PIL import Image
+    if view in cv.SURFACE_VIEWS:
+        raise ValueError(f"{view!r} is not on region maps yet")
     plan, _record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, z, x, y)
@@ -293,11 +295,13 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         **pyramid(finest.frame.w, finest.frame.h),
         "steps": [{"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 6)}
                   for sf in steps],
+        # A region's steps keep no surface yet (R3): its views are not offered.
         "views": [{"id": key, "title": row["title"], "seasonal": bool(row.get("seasonal"))}
-                  for key, row in cv.VIEWS.items()],
+                  for key, row in cv.VIEWS.items() if key not in cv.SURFACE_VIEWS],
         "seasons": list(cv.SEASONS),
         "catalog_views": {key: {"view": view, "season": season}
-                          for key, (view, season) in cv.CATALOG_VIEWS.items()},
+                          for key, (view, season) in cv.CATALOG_VIEWS.items()
+                          if view not in cv.SURFACE_VIEWS},
     }
 
 
