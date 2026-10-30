@@ -889,10 +889,13 @@ def generate(world_dir: str, rid: str, level: str, *,
                     == tile.get("unjoined_digest")) if procedural else (
                 cg.file_digest(tile_path(world_dir, rid, level, sf.step, tile_id))
                 == tile.get("digest"))
-            # A tile whose archives were removed (the cache limit, a cleanup)
-            # is built again, whatever it reads.
-            if held and not missing_files(world_dir, {"region": rid, "level": level, "steps": [
-                    {"step": sf.step, "tiles": [tile]}]}) and holds("build", tile_id):
+            # A procedural tile whose joined archive was removed (the cache
+            # limit, a cleanup) is built again, whatever it reads; a simulated
+            # tile's water and surface are made again by their own passes.
+            if procedural and not os.path.isfile(tile_path(world_dir, rid, level, sf.step,
+                                                           tile_id)):
+                held = False
+            if held and holds("build", tile_id):
                 kept[tile_id] = tile
                 held_reads.pop(("build", tile_id))
         for tile_id, tile in kept.items():
