@@ -72,6 +72,25 @@ This note grows as the work lands.
   and "Before" shows the map without them. You can also hold B to look for a
   moment and let go to see the edits again.
 - When you apply your edits, the highlight fades away.
+- New Move island tool in the Sculptor. Click any island, or a whole
+  continent, to pick it up with its outline highlighted, drag it anywhere on
+  the globe and turn it with the round handle. It keeps its shape and its
+  true size wherever it lands, near a pole or across the date line, and the
+  live terrain shows it at the new place while you drag. The Sculptor tells
+  you when it overlaps other land (the two merge), crosses the date line or
+  covers a pole.
+- When you apply a move, its old place becomes sea at the depth of the floor
+  around it, and the island's own ground is set down at the new place before
+  the climate is worked out, so it gets the weather, rivers, plants and
+  towns of its new latitude. Its towns keep their names on it, and story
+  pins and built islands standing on it go with it.
+- Each move is one row in Edits with Adjust (drag it again or turn it) and
+  remove, like any other edit, and Undo takes it back. A moved island always
+  rebuilds the whole world, because it changes the planet's air and sea.
+- Known limit: a landmass that reaches all the way round the world cannot be
+  moved as one piece. A moved island's rocks, mineral deposits and walls are
+  those of its new place, and kept or protected areas drawn on it stay where
+  they were drawn.
 
 ## Maps and exports
 
