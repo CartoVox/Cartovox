@@ -397,6 +397,8 @@
       if (!open) return;
       el('continent-scope-here').textContent = open.info.name
         || (open.region ? t('Region') : t('Continent {number}', { number: open.number }));
+      el('continent-find-input')?.setAttribute('placeholder',
+        open.region ? t('A name in this region') : t('A name on this continent'));
       const back = el('continent-scope-world');
       back.textContent = open.home ? t('Planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
@@ -474,7 +476,7 @@
       if (homeChip) homeChip.hidden = true;
       doc.body.classList.add('continent-map-open');
       // C6's names and Find on a continent; a region's own places and
-      // divisions (R4) on a region map. Focus is a continent's.
+      // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
       fit();
@@ -1034,7 +1036,7 @@
       const current = open;
       const { ok, body } = await getJson(readUrl('features', { q: query }));
       if (open !== current || asked !== findRequest) return;
-      results.innerHTML = ok ? gazetteer().resultsHtml(body)
+      results.innerHTML = ok ? gazetteer().resultsHtml(body, 12, { region: Boolean(current.region) })
         : `<p class="continent-find-empty">${escapeHtml(body.error || t('The names could not be read.'))}</p>`;
       results.hidden = false;
       placeResults();
@@ -1200,9 +1202,12 @@
         });
       }
       closeCard();
+      // A region map exports with its own names, roads and divisions (R4).
       exporter.open({
-        worldId: open.worldId, subject: { kind: 'continent', number: open.number },
-        name: open.info.name || t('Continent {number}', { number: open.number }),
+        worldId: open.worldId,
+        subject: open.region ? { kind: 'region', id: open.region, level: open.level || 'standard' }
+          : { kind: 'continent', number: open.number },
+        name: open.info.name || (open.region ? t('Region') : t('Continent {number}', { number: open.number })),
         views: open.info.views.map(view => ({ ...view, title: t(view.title) })),
         seasons: open.info.seasons,
         seasonLabels: Object.fromEntries(open.info.seasons.map(season => [season, t(SEASON_LABELS[season] || season)])),

@@ -11,6 +11,8 @@ it is missing or out of date:
   zooms like a continent map's (world/continent_labels.py);
 * ``features`` -- every named place and division, for Find places;
 * ``dossier`` -- one place's or division's card;
+* ``focus`` -- a division's summary for working on it alone: its climate,
+  water, ground, life, peoples and places (phase R5);
 * ``settlement_ground`` -- a town's fine ground for Settlement Studio
   (world/settlement_context.py): its height, climate, relief, its rivers
   and the region's roads round it, at the town's true size.
@@ -224,6 +226,129 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
                 "holds": [_brief_division(record, d) for d in record["divisions"]],
                 "tongue": _tongue(world_dir, ruler.get("index")), "nearest_places": []}
     raise FeatureNotFound(f"This region map has no place {feature_id}")
+
+
+# ---------------------------------------------------------------------------
+# Focus on a division
+# ---------------------------------------------------------------------------
+
+#: The fields a division's focus reads on the region's working step.
+FOCUS_FIELDS = ("elevation", "land", "temp_annual", "temp_coldest", "temp_warmest",
+                "precip_annual", "season_midwinter_precip_mm", "season_spring_precip_mm",
+                "season_midsummer_precip_mm", "season_autumn_precip_mm", "snow_seasons",
+                "land_ice", "is_river", "lake", "discharge_mean_m3s", "landform", "bedrock_id", "terrain_slope_m_m", "biome_id", "canopy",
+                "farming_potential")
+
+
+def _division_cells(division: Mapping[str, Any], width: int, height: int) -> np.ndarray:
+    """A division's cells on a ``width`` by ``height`` step, from its outline."""
+    import cv2
+    mask = np.zeros((height, width), dtype=np.uint8)
+    rings = [np.round(np.asarray(ring, dtype=float) * [width, height] - 0.5).astype(np.int32)
+             for ring in division.get("outline") or [] if len(ring) >= 3]
+    if rings:
+        cv2.fillPoly(mask, rings, 1)
+    return mask.astype(bool)
+
+
+def focus(world_dir: str, rid: str, feature_id: str, level: str = "standard") -> Dict[str, Any]:
+    """A division's summary for working on it alone, as a continent's focus
+    gives one (world/continent_gazetteer.py ``focus``): its climate, water,
+    ground, life, peoples and places, measured on the region's working
+    step over the division's ground."""
+    from .biomes import BIOME_NAMES
+    from .continent_features import _shares
+    from .continent_gazetteer import MAP_TYPES
+    from .physiography import LANDFORMS
+    from .region_generation import available_fields, level_fields
+    from .region_maps import plan_level, read_spec
+    from .surface import BEDROCK_NAMES
+    record = rp.read(world_dir, rid, level)
+    division = next((d for d in record["divisions"] if d["id"] == str(feature_id)), None)
+    if division is None:
+        raise FeatureNotFound(f"This region map has no {record.get('term') or 'division'} "
+                              f"{feature_id}")
+    plan = plan_level(world_dir, read_spec(world_dir, rid), level)
+    step = plan["steps"][int(record["work"]["step"])]
+    names = [n for n in FOCUS_FIELDS if n in available_fields(step.kind)]
+    fields = level_fields(world_dir, rid, level, names, step=step.step, plan=plan)
+    inside = _division_cells(division, step.frame.w, step.frame.h)
+    land = np.asarray(fields.get("land", np.ones(inside.shape)), dtype=bool)
+    ground = inside & land if (inside & land).any() else inside
+    cell_km = float(step.frame.cell_km)
+
+    def read(name, where=ground):
+        return np.asarray(fields[name])[where] if name in fields else np.zeros(0)
+
+    def mean(name, digits=1):
+        values = read(name)
+        return round(float(np.mean(values)), digits) if values.size else None
+
+    climate: Dict[str, Any] = {}
+    for key, name in (("temp_annual_c", "temp_annual"), ("temp_coldest_c", "temp_coldest"),
+                      ("temp_warmest_c", "temp_warmest")):
+        if mean(name) is not None:
+            climate[key] = mean(name)
+    if mean("precip_annual", 0) is not None:
+        climate["precip_mm"] = mean("precip_annual", 0)
+    seasons = {s: mean(f"season_{s}_precip_mm", 0)
+               for s in ("midwinter", "spring", "midsummer", "autumn")}
+    seasons = {s: v for s, v in seasons.items() if v is not None}
+    if seasons:
+        climate["wettest_season"] = max(seasons, key=lambda s: (seasons[s], s))
+        climate["driest_season"] = min(seasons, key=lambda s: (seasons[s], s))
+    if mean("snow_seasons") is not None:
+        climate["snow_seasons"] = mean("snow_seasons")
+    if read("land_ice").size and float(np.mean(read("land_ice"))) > 0:
+        climate["ice_share"] = round(float(np.mean(read("land_ice"))), 3)
+    import cv2
+    sea = (~land).astype(np.uint8)
+    near_sea = cv2.dilate(sea, np.ones((3, 3), np.uint8)).astype(bool)
+    water: Dict[str, Any] = {"basis": "region",
+                             "coast_km": round(float((ground & land & near_sea).sum()) * cell_km, 0),
+                             "rivers": [], "coasts": []}
+    for key, name in (("river_share", "is_river"), ("lake_share", "lake")):
+        values = read(name, inside)
+        if values.size:
+            water[key] = round(float(np.mean(values.astype(bool))), 3)
+    flow = read("discharge_mean_m3s")
+    if flow.size and float(flow.max()) > 0:
+        water["largest_discharge_m3s"] = round(float(flow.max()), 1)
+    height = read("elevation")
+    slope = read("terrain_slope_m_m")
+    ground_out = {
+        "height_m": ({"min": round(float(height.min()), 0), "max": round(float(height.max()), 0),
+                      "mean": round(float(height.mean()), 0)} if height.size else None),
+        "landforms": _shares(read("landform"), dict(enumerate(LANDFORMS)), top=6),
+        "bedrock": _shares(read("bedrock_id"), dict(enumerate(BEDROCK_NAMES)), top=3),
+        "mean_slope_m_m": round(float(np.mean(slope)), 4) if slope.size else None,
+        "relief": []}
+    life: Dict[str, Any] = {"biomes": _shares(read("biome_id"), dict(enumerate(BIOME_NAMES))),
+                            "basis": "region", "cover": []}
+    for key, name in (("canopy", "canopy"), ("farming_potential", "farming_potential")):
+        if mean(name, 2) is not None:
+            life[key] = mean(name, 2)
+    held = [p for p in record["places"] if p.get("division") == division["id"]]
+    held.sort(key=lambda p: (rp.CLASSES.index(p["class"]), p["rank"]))
+    counts: Dict[str, int] = {}
+    for p in held:
+        counts[p["class"]] = counts.get(p["class"], 0) + 1
+    realm = division.get("realm")
+    peoples = {"realms": ([{**realm, "share": 1.0,
+                            "tongue": _tongue(world_dir, realm.get("index"))}]
+                          if realm and realm.get("name") else []),
+               "places_by_class": counts, "population": int(sum(p["population"] for p in held)),
+               "lord": division.get("lord"), "seat": division.get("seat_name")}
+    rings = division.get("outline") or []
+    points = np.asarray([p for ring in rings for p in ring], dtype=float)
+    bbox = ([round(float(v), 5) for v in (*points.min(axis=0), *points.max(axis=0))]
+            if len(points) else [0.0, 0.0, 1.0, 1.0])
+    return {"region": rid, "level": level, "subject": _brief_division(record, division),
+            "naming": {"name": division["name"], "named_by": "region"},
+            "area_km2": division["area_km2"], "frame": {"bbox": bbox, "outline": rings},
+            "climate": climate, "water": water, "ground": ground_out, "life": life,
+            "peoples": peoples, "places": [_brief_place(p) for p in held[:40]],
+            "named": [], "map_types": {k: list(v) for k, v in MAP_TYPES.items()}}
 
 
 # ---------------------------------------------------------------------------

@@ -158,10 +158,11 @@
     return parts.length ? `<p class="continent-dossier-meaning">${escapeHtml(parts.join(' · '))}</p>` : '';
   }
 
-  /* Whether a dossier's subject can be focused on: a continent's things
-     (a region map's places and divisions have no focus yet). */
+  /* Whether a dossier's subject can be focused on: a continent's things,
+     and a region map's divisions. */
   function focusable(dossier) {
-    if (!dossier || dossier.region) return false;
+    if (!dossier) return false;
+    if (dossier.region) return dossier.kind === 'division';
     if (dossier.type === 'place') return FOCUS_PLACES.has(dossier.place?.class);
     return FOCUS_KINDS.has(dossier.kind);
   }
@@ -194,7 +195,9 @@
         + things(t('Nearest places'), dossier.nearest_places, nearestExtra);
       const placeActions = globalThis.AtlasPlaceActions;
       if (placeActions && (place.actions || []).length) {
-        actions = placeActions.rowHtml({ id: place.id, name: place.name, lat: place.lat, lon: place.lon },
+        // A region place's scene is kept at its gazetteer entry.
+        actions = placeActions.rowHtml({ id: place.id, name: place.name, lat: place.lat, lon: place.lon,
+          ...(options.region ? { gazetteerId: `regionplaces:${place.id}` } : {}) },
           { omit: ['inspect', 'journey-from', 'journey-to', 'write'], worldId: options.worldId,
             region: options.region || null });
       }
@@ -244,10 +247,14 @@
       </div>`;
   }
 
-  /* A search's matches, features first, as the endpoint ranks them. */
-  function resultsHtml(body, limit = 12) {
+  /* A search's matches, features first, as the endpoint ranks them.
+     `options.region` for a region map's own words. */
+  function resultsHtml(body, limit = 12, options = {}) {
     const rows = [...(body?.features || []), ...(body?.places || [])];
-    if (!rows.length) return `<p class="continent-find-empty">${escapeHtml(t('Nothing by that name on this continent'))}</p>`;
+    if (!rows.length) {
+      const empty = options.region ? 'Nothing by that name in this region' : 'Nothing by that name on this continent';
+      return `<p class="continent-find-empty">${escapeHtml(t(empty))}</p>`;
+    }
     return `<ul class="continent-things" role="list">${rows.slice(0, limit).map(row => `<li>${thingButton(row)}</li>`).join('')}</ul>`;
   }
 
@@ -302,6 +309,10 @@
       peoples: facts([
         [t('Realms'), shareList(peoples.realms, row => (row.tongue?.label
           ? `${row.name} (${row.tongue.label})` : row.name))],
+        // A region division's own: its people, seat and lord.
+        [t('Population'), peoples.population ? grouped(peoples.population) : null],
+        [t('Seat'), peoples.seat || null],
+        [t('Lord'), peoples.lord?.name ? `${peoples.lord.title || ''} ${peoples.lord.name}`.trim() : null],
         [t('Places'), Object.entries(peoples.places_by_class || {}).map(([cls, count]) => `${count} × ${kindLabel('place', cls)}`).join(', ') || null],
       ]) + things(t('Its places'), (focus.places || []).slice(0, 12)),
     };

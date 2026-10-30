@@ -274,6 +274,7 @@
     "id:atlas-choose-rectangle": "button",
     "id:atlas-collection-desks": "button",
     "id:atlas-collection-plates": "button",
+    "id:atlas-collection-region": "button",
     "id:atlas-collection-styles": "button",
     "id:atlas-generate-continents": "input",
     "id:atlas-generate-lettering": "select",

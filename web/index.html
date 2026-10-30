@@ -5407,6 +5407,8 @@
               <h2 data-i18n="Atlas">Atlas</h2>
             </div>
             <div id="atlas-collections" class="atlas-collections" role="tablist" aria-label="Atlas collections" data-i18n-attrs="aria-label">
+              <!-- A region world's own plates lead its atlas (region_atlas.py). -->
+              <button type="button" id="atlas-collection-region" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-region" tabindex="-1" data-atlas-collection="region" hidden data-i18n="Region">Region</button>
               <button type="button" id="atlas-collection-plates" role="tab" aria-selected="true" aria-controls="atlas-collection-panel-plates" tabindex="0" data-atlas-collection="plates" data-i18n="Plates">Plates</button>
               <button type="button" id="atlas-collection-styles" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-styles" tabindex="-1" data-atlas-collection="styles" data-i18n="Map styles">Map styles</button>
               <button type="button" id="atlas-collection-desks" role="tab" aria-selected="false" aria-controls="atlas-collection-panel-desks" tabindex="-1" data-atlas-collection="desks" data-i18n="Reading desks">Reading desks</button>
@@ -5496,6 +5498,10 @@
                 <p data-i18n="Open a world with an illustrated atlas.">Open a world with an illustrated atlas.</p>
               </div>
             </div>
+            </div>
+            <div id="atlas-collection-panel-region" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-region" hidden>
+            <p class="side-note" data-i18n="Plates of this world’s region: the whole region, each of its divisions and each major town’s surroundings.">Plates of this world’s region: the whole region, each of its divisions and each major town’s surroundings.</p>
+            <div id="atlas-region-plate-list" class="thumb-list"></div>
             </div>
             <div id="atlas-collection-panel-styles" class="atlas-collection-panel" role="tabpanel" aria-labelledby="atlas-collection-styles" hidden>
             <p id="atlas-style-note" class="side-note"></p>

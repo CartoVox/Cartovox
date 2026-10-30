@@ -1,7 +1,7 @@
 """Very large maps: a continent map or a region map exported whole, up to
 16,384 pixels on its long side (docs/region-worlds.md, phase R6).
 
-Export › Large map… in the continent viewer asks for a size (4K, 8K, 16K or
+Export › Large map… in the continent or region viewer asks for a size (4K, 8K, 16K or
 any long side from 1,024 to 16,384 pixels), a view the map can draw, the
 layers, a format (PNG, PDF or SVG) and a size for its lettering. Then:
 
@@ -21,7 +21,8 @@ layers, a format (PNG, PDF or SVG) and a size for its lettering. Then:
   so they stay clear of each other) are one scene (world/large_map_draw.py):
   anti-aliased into each band of a PNG, vectors in a PDF or an SVG over
   their raster tiles. A scale bar, a north arrow and a title cartouche
-  stand on the map; names under them are left out.
+  stand on the map; names under them are left out. A settled region map
+  (world/region_peoples.py) draws its own names, roads and divisions.
 * **A background job.** :func:`run_job` runs it through the job registry,
   with progress and Stop; the file lands in the world's export cache and is
   downloaded under a name that ends in its format's extension
@@ -102,6 +103,9 @@ RIVER_INK = "rgba(54, 118, 178, 0.9)"
 BORDER_INK = "rgba(122, 32, 52, 0.85)"
 COAST_INK = "rgba(48, 62, 74, 0.75)"
 GRATICULE_INK = "rgba(40, 52, 64, 0.38)"
+#: A region's roads (web/continent-maps.js ROAD_STYLES): width and dash, px.
+ROAD_INK = "rgba(120, 82, 44, 0.85)"
+ROAD_STYLES = {"main_road": (2.2, None), "road": (1.4, None), "track": (1.0, (4.0, 3.0))}
 LAKE_RGB = np.array((122, 168, 196), dtype=np.float32)
 
 
@@ -201,13 +205,26 @@ class Subject:
         """Realm borders as plane km points."""
         return []
 
+    def roads(self) -> List[Tuple[np.ndarray, str]]:
+        """Roads and tracks as plane km points and their rank."""
+        return []
+
     def symbol_source(self):
         """The field source symbols are placed on (its frame may be coarser
         than the export's), or None."""
         return None
 
+    def symbol_fields(self):
+        """The symbols' fields (world/symbol_placement.py ``SymbolFields``)
+        read from :meth:`symbol_source`, or None."""
+        from .symbol_placement import SymbolFields
+        source = self.symbol_source()
+        return None if source is None else SymbolFields(source)
+
     def labels(self) -> Optional[Dict[str, Any]]:
-        """The placed labels and the frame shape they are placed on."""
+        """The placed labels and the frame shape they are placed on, and
+        (``origin``) the row and column of that frame the export's first
+        cell is, when it shows only part of it."""
         return None
 
     def describe(self) -> Dict[str, Any]:
@@ -388,8 +405,9 @@ class RegionSubject(Subject):
             # The shade's slopes are read two cells past the window, so a
             # window's edge is shaded as the cells beyond it say.
             grow = 2
-            big = (max(r0 - grow, 0), min(r1 + grow, self.frame.h),
-                   max(c0 - grow, 0), min(c1 + grow, self.frame.w))
+            whole = self.finest.frame
+            big = (max(r0 - grow, 0), min(r1 + grow, whole.h),
+                   max(c0 - grow, 0), min(c1 + grow, whole.w))
             base = self._read(("elevation", "land"), big)
             signed = cv.signed_height(base["elevation"], base["land"])
             cut = (slice(r0 - big[0], r1 - big[0]), slice(c0 - big[2], c1 - big[2]))
@@ -416,8 +434,51 @@ class RegionSubject(Subject):
                 return lines
         return _world_lines(self.world_dir, self.frame, "rivers")
 
+    def peoples(self) -> Optional[Dict[str, Any]]:
+        """The region's peoples record (world/region_peoples.py), settled
+        first when it is not yet; None when it cannot be."""
+        if not hasattr(self, "_peoples"):
+            from . import region_peoples as rp
+            try:
+                self._peoples = rp.read(self.world_dir, self.rid, self.level)
+            except (rp.PeoplesNotBuilt, OSError, ValueError, KeyError):
+                self._peoples = None
+        return self._peoples
+
+    def _plane_of(self, points) -> np.ndarray:
+        """Fractions of the finest frame (x across, y down) as plane km."""
+        f = self.finest.frame
+        p = np.asarray(points, dtype=float).reshape(-1, 2)
+        return np.stack([f.x_min_km + p[:, 0] * f.w * f.cell_km,
+                         f.y_max_km - p[:, 1] * f.h * f.cell_km], axis=1)
+
     def borders(self):
-        return _world_lines(self.world_dir, self.frame, "borders")
+        """The region's own divisions once it is settled (each stays inside
+        its world realm, so the realms' borders are among theirs); the
+        world's realm borders until then."""
+        record = self.peoples()
+        if record is None:
+            return _world_lines(self.world_dir, self.frame, "borders")
+        out = []
+        for division in record["divisions"]:
+            for ring in division.get("outline") or []:
+                if len(ring) >= 3:
+                    out.append(self._plane_of([*ring, ring[0]]))
+        return out
+
+    def roads(self):
+        record = self.peoples()
+        if record is None:
+            return []
+        return [(self._plane_of(road["path"]), road["rank"])
+                for road in record["roads"] if len(road["path"]) >= 2]
+
+    def labels(self):
+        record = self.peoples()
+        if record is None:
+            return None
+        return {"placed": record["labels"],
+                "shape": (record["frame"]["height"], record["frame"]["width"])}
 
     def symbol_source(self):
         from .field_source import RegionFieldSource, WorldFieldSource
@@ -468,13 +529,22 @@ class Layout:
     def km_per_px(self) -> float:
         return self.frame.cell_km / self.scale
 
-    def label_zoom(self, zooms: Sequence[int]) -> Tuple[int, float]:
+    def label_zoom(self, zooms: Sequence[int], long_px: Optional[float] = None
+                   ) -> Tuple[int, float]:
         """The label zoom whose names, magnified with the map, are nearest
-        the lettering size asked for, and how much they are magnified."""
+        the lettering size asked for, and how much they are magnified.
+        ``long_px`` is the long side, at this export's scale, of the frame
+        the labels are placed on when the export shows only part of it."""
+        long_px = float(self.long_px if long_px is None else long_px)
         first, last = int(zooms[0]), int(zooms[1])
-        wanted = math.log2(max(self.long_px / (TILE_PX * self.text_scale), 1e-9))
+        wanted = math.log2(max(long_px / (TILE_PX * self.text_scale), 1e-9))
         zoom = min(max(int(round(wanted)), first), last)
-        return zoom, self.long_px / (TILE_PX * 2.0 ** zoom)
+        return zoom, long_px / (TILE_PX * 2.0 ** zoom)
+
+    def labels_long_px(self, shape: Tuple[int, int], origin) -> Optional[float]:
+        """The long side of the labels' frame at this scale, for an export
+        of part of it (``origin`` set); None for the whole frame."""
+        return None if origin is None else self.scale * max(shape)
 
 
 # ---------------------------------------------------------------------------
@@ -672,10 +742,9 @@ def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
     browser chooses and sizes them (web/map-symbols.js)."""
     from . import map_symbols
     from . import symbol_placement as sp
-    source = subject.symbol_source()
-    if source is None:
+    fields = subject.symbol_fields()
+    if fields is None:
         return []
-    fields = sp.SymbolFields(source)
     sf = fields.frame
     base_x, _base_y = sp.base_tiles(sf)
     k = layout.text_scale
@@ -690,11 +759,26 @@ def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
     same = sf.same_grid(layout.frame)
     library = map_symbols.library(map_symbols.set_for_style(subject.map_style))
     lod_from = library["lod_from_px"]
+    # Only the symbol tiles over the export's own frame: an atlas plate of
+    # one town reads a few of its region's tiles, not all of them.
+    x0, x1, y0, y1 = 0, columns, 0, rows
+    lf = layout.frame
+    same_plane = (not sf.wraps and not lf.wraps
+                  and (getattr(sf, "lat0", None), getattr(sf, "lon0", None))
+                  == (getattr(lf, "lat0", None), getattr(lf, "lon0", None)))
+    if same_plane:
+        across, down = sf.w * sf.cell_km, sf.h * sf.cell_km
+        x0 = max(0, int(math.floor((lf.x_min_km - sf.x_min_km) / across * columns)) - 1)
+        x1 = min(columns, int(math.ceil((lf.x_min_km + lf.w * lf.cell_km - sf.x_min_km)
+                                        / across * columns)) + 1)
+        y0 = max(0, int(math.floor((sf.y_max_km - lf.y_max_km) / down * rows)) - 1)
+        y1 = min(rows, int(math.ceil((sf.y_max_km - lf.y_max_km + lf.h * lf.cell_km)
+                                     / down * rows)) + 1)
     placed = []
-    for y in range(rows):
+    for y in range(y0, y1):
         if stop():
             raise LargeMapStopped("Stopped")
-        for x in range(columns):
+        for x in range(x0, x1):
             placed.extend(sp.place_tile(fields, level, x, y))
     if not placed:
         return []
@@ -784,16 +868,21 @@ def _mark(kind: str, x: float, y: float, size: float, ink, halo, ratio: float) -
 
 def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Layout, *,
                   features: bool = True, places: bool = True, satellite: bool = False,
-                  keep_out: Sequence[Tuple[float, float, float, float]] = ()
+                  keep_out: Sequence[Tuple[float, float, float, float]] = (),
+                  origin: Optional[Tuple[float, float]] = None
                   ) -> Tuple[List[Dict[str, Any]], int]:
     """The names shown at the export's label zoom, magnified with the map:
     each with its boxes (export pixels), its glyphs, face and mark. Names
     that would cross the picture's edge or the map furniture are left out.
-    Returns the names and the zoom they were set at."""
+    ``origin`` (row, column of the labels' frame) is the export's first
+    cell when it shows only part of that frame. Returns the names and the
+    zoom they were set at."""
     from .continent_labels import cell_px, layout as label_layout
     from .labels import text_advances
-    zoom, ratio = layout.label_zoom(placed["zooms"])
+    zoom, ratio = layout.label_zoom(placed["zooms"], layout.labels_long_px(shape, origin))
     ppc = cell_px(shape[0], shape[1], zoom)
+    # The export's first pixel, in the labels' own pixels at this ratio.
+    oy, ox = (0.0, 0.0) if origin is None else (origin[0] * layout.scale, origin[1] * layout.scale)
     out = []
     for label in placed["labels"]:
         if not (label["min_zoom"] <= zoom <= label["max_zoom"]):
@@ -804,7 +893,8 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
         geometry = label_layout(label, label["variant"], zoom, shape)
         if geometry is None:
             continue
-        boxes = [tuple(v * ratio for v in box) for box in geometry["boxes"]]
+        boxes = [(box[0] * ratio - ox, box[1] * ratio - oy, box[2] * ratio - ox, box[3] * ratio - oy)
+                 for box in geometry["boxes"]]
         if any(b[0] < 0 or b[1] < 0 or b[2] > layout.width or b[3] > layout.height for b in boxes):
             continue
         if any(_overlaps(b, k) for b in boxes for k in keep_out):
@@ -814,9 +904,10 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
         glyphs = []
         if "glyphs" in geometry:
             for (gx, gy, angle), ch, advance in zip(geometry["glyphs"], label["text"], advances):
-                glyphs.append((ch, gx * ratio, gy * ratio, float(angle), advance))
+                glyphs.append((ch, gx * ratio - ox, gy * ratio - oy, float(angle), advance))
         else:
             x0, y0, _x1, y1 = (v * ratio for v in geometry["text_box"])
+            x0, y0, y1 = x0 - ox, y0 - oy, y1 - oy
             x = x0
             for ch, advance in zip(label["text"], advances):
                 glyphs.append((ch, x + advance / 2.0, (y0 + y1) / 2.0, 0.0, advance))
@@ -824,7 +915,7 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
         mark = None
         if label.get("mark") and "offset_px" in geometry:
             ar, ac = label["anchor"]
-            mark = ((ac + 0.5) * ppc * ratio, (ar + 0.5) * ppc * ratio,
+            mark = ((ac + 0.5) * ppc * ratio - ox, (ar + 0.5) * ppc * ratio - oy,
                     float(label.get("mark_px") or 6) * ratio)
         out.append({"id": label["id"], "kind": label["kind"], "class": label["class"],
                     "text": label["text"], "boxes": boxes, "glyphs": glyphs, "size": size,
@@ -1029,7 +1120,7 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
     if "furniture" in layers:
         view = next((row for row in subject.views() if row["id"] == request["view"]), {})
         title = request.get("title") or subject.name
-        subtitle = view.get("title") or request["view"]
+        subtitle = request.get("subtitle") or view.get("title") or request["view"]
         if request.get("season"):
             subtitle += f" · {request['season']}"
         shapes, texts, keep_out = furniture(layout, subject, title, subtitle,
@@ -1068,6 +1159,17 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
             for part in _split_finite(layout.px(points)):
                 borders.append(Line(_chaikin(part, 3), ink, 1.3 * k, dash=(5.0 * k, 3.0 * k)))
         scene.add("borders", borders)
+    if "places" in layers:
+        # A region's roads, under the names, as its viewer draws them.
+        ink = rgba(ROAD_INK)
+        roads = []
+        for points, rank in subject.roads():
+            width, dash = ROAD_STYLES.get(rank, ROAD_STYLES["track"])
+            for part in _split_finite(layout.px(points)):
+                roads.append(Line(part, ink, width * k,
+                                  dash=None if dash is None else (dash[0] * k, dash[1] * k)))
+        if roads:
+            scene.add("roads", roads)
     if "symbols" in layers:
         progress(0.04, "Placing the map symbols…")
         scene.add("symbols", _symbols(subject, layout, scene, stop))
@@ -1075,10 +1177,12 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         progress(0.08, "Placing the names…")
         placed = subject.labels()
         if placed is not None:
+            origin = placed.get("origin")
             names, zoom = export_labels(placed["placed"], placed["shape"], layout,
                                         features="labels" in layers, places="places" in layers,
-                                        satellite=satellite, keep_out=keep_out)
-            _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"])
+                                        satellite=satellite, keep_out=keep_out, origin=origin)
+            _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
+                                             layout.labels_long_px(placed["shape"], origin))
             marks, letters = _lettering_items(names, ratio, satellite)
             scene.add("place-marks", marks)
             scene.add("names", letters)
@@ -1186,16 +1290,22 @@ def download_title(world_dir: str, subject: Subject, request: Mapping[str, Any])
 
 def export(world_dir: str, request: Mapping[str, Any], target: str, *,
            progress: Callable[[float, str], None] = lambda *_a: None,
-           stop: Callable[[], bool] = lambda: False) -> Dict[str, Any]:
+           stop: Callable[[], bool] = lambda: False,
+           subject: Optional[Subject] = None,
+           decorate: Optional[Callable[[Scene, Layout], None]] = None) -> Dict[str, Any]:
     """Draw ``request`` (as :func:`clean_request` writes it) into ``target``:
-    band by band, tile by tile. Returns what was drawn and what it took."""
+    band by band, tile by tile. Returns what was drawn and what it took.
+    ``subject`` draws a subject made elsewhere (an atlas plate's part of a
+    region); ``decorate`` adds to the scene before it is drawn."""
     from .large_map_draw import draw_band, pdf_content, svg_content
     from .large_map_writers import BandedPNG, TiledPDF, TiledSVG
     started = time.time()
-    subject = subject_for(world_dir, request["subject"])
+    subject = subject or subject_for(world_dir, request["subject"])
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     names = view_fields(subject, request["view"], request["season"])
     scene, info = build_scene(subject, layout, request, stop=stop, progress=progress)
+    if decorate is not None:
+        decorate(scene, layout)
     scene_seconds = time.time() - started
     fmt = request["format"]
     title = request.get("title") or subject.name

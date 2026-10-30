@@ -501,6 +501,55 @@
       else syncLetteringControl();
     }
 
+    /* A region world's own atlas (world/region_atlas.py): the whole region,
+       each of its divisions and each major town's surroundings. It leads the
+       Atlas for a region world (`lead`), and is hidden for any other. */
+    const REGION_GROUPS = Object.freeze([
+      ['region', 'The region'], ['division', 'Its divisions'], ['town', 'Its towns'],
+    ]);
+    async function loadRegionPlates(worldId, version, lead) {
+      const tab = doc.getElementById('atlas-collection-region');
+      const list = doc.getElementById('atlas-region-plate-list');
+      if (!tab || !list) return;
+      const home = worldId && state.activeWorldData?.id === worldId ? state.activeWorldData.region_world : null;
+      if (!home?.built || !home.region) {
+        tab.hidden = true;
+        list.innerHTML = '';
+        if (tab.getAttribute('aria-selected') === 'true') selectCollection('plates');
+        return;
+      }
+      tab.hidden = false;
+      list.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the region’s plates…'))}</p>`;
+      let data = null;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/region-atlas`);
+        data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The region’s plates could not be read.');
+      } catch (error) {
+        if (version !== loadVersion || state.activeWorldId !== worldId) return;
+        list.innerHTML = `<div class="empty-state"><p>${escapeHtml(t(error.message || 'The region’s plates could not be read.'))}</p></div>`;
+        return;
+      }
+      if (version !== loadVersion || state.activeWorldId !== worldId) return;
+      const plates = data.plates || [];
+      list.innerHTML = REGION_GROUPS.filter(([kind]) => plates.some(plate => plate.kind === kind))
+        .map(([kind, heading]) => `<span class="thumb-group" data-atlas-group="region-${kind}">${escapeHtml(t(heading))}</span>
+          ${plates.filter(plate => plate.kind === kind).map(plate => `
+          <button type="button" class="atlas-thumb" data-region-plate="${escapeHtml(plate.id)}" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" title="${escapeHtml(plate.subtitle || '')}">
+            <img src="${escapeHtml(plate.thumb_url)}" alt="" loading="lazy">
+            <span>${escapeHtml(plate.title)}</span>
+          </button>`).join('')}`).join('');
+      listenForRender(list, 'click', event => {
+        const button = event.target?.closest?.('[data-region-plate]');
+        if (button) showAtlasPlate(button.dataset.url, button.dataset.title, 'region', button);
+      });
+      const first = list.querySelector('[data-region-plate]');
+      if (lead && first) {
+        selectCollection('region');
+        showAtlasPlate(first.dataset.url, first.dataset.title, 'region', first);
+      }
+    }
+
     async function loadAtlasPlates() {
       if (rectangleWorld && rectangleWorld !== state.activeWorldId) cancelRectangle();
       const version = ++loadVersion;
@@ -509,7 +558,10 @@
       const packs = doc.getElementById('atlas-pack-list');
       if (!list) return;
       const worldId = state.activeWorldId;
+      // A sheet asked for by URL wins over a region world's own plates.
+      const sheetAsked = Boolean(worldId && state.pendingAtlasPlate?.worldId === worldId);
       if (!worldId) {
+        loadRegionPlates(null, version, false);
         removeListeners(renderListeners);
         const generate = doc.getElementById('atlas-generate-submit');
         if (generate) generate.disabled = true;
@@ -694,6 +746,7 @@
         logError('Failed to load plates:', error);
         list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }
+      await loadRegionPlates(worldId, version, !sheetAsked);
       if (packs && version === loadVersion && state.activeWorldId === worldId) {
         try {
           const { response, data } = await trackWork(async () => {
@@ -1153,7 +1206,7 @@
       });
       listen(collections, 'keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        const tabs = Array.from(collections.querySelectorAll('[data-atlas-collection]'));
+        const tabs = Array.from(collections.querySelectorAll('[data-atlas-collection]')).filter(tab => !tab.hidden);
         const current = tabs.indexOf(event.target.closest('[data-atlas-collection]'));
         if (current < 0) return;
         event.preventDefault();

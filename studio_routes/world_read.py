@@ -8,9 +8,12 @@ import re
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
 from studio_routes.region_world_reads import (
+    get_region_atlas,
+    get_region_atlas_plate,
     get_region_cell,
     get_region_feature,
     get_region_features,
+    get_region_focus,
     get_region_labels,
     get_region_overlays,
     get_region_places,
@@ -287,6 +290,12 @@ WORLD_READ_ROUTES = (
                  r"region-maps/(?P<path>[^/]+)/features", get_region_features),
     _world_route("/api/worlds/{world_id}/region-maps/{path}/feature",
                  r"region-maps/(?P<path>[^/]+)/feature", get_region_feature),
+    _world_route("/api/worlds/{world_id}/region-maps/{path}/focus",
+                 r"region-maps/(?P<path>[^/]+)/focus", get_region_focus),
+    # A region's atlas plates (R5).
+    _world_route("/api/worlds/{world_id}/region-atlas", "region-atlas", get_region_atlas),
+    _world_route("/api/worlds/{world_id}/region-atlas/plate", "region-atlas/plate",
+                 get_region_atlas_plate),
     _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
     _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
                  get_region_world_picture),

@@ -91,6 +91,10 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("landmarks", "Peak, waterfall, oasis or depression", "lands"),
     # A wall the author drew with the Wall tool (world/walls.py).
     ("walls", "Wall", "places"),
+    # A region world's own towns, villages, hamlets and castles, and its
+    # baronies, shires or provinces (world/region_peoples.py).
+    ("regionplaces", "Town, village or castle", "places"),
+    ("regiondivisions", "Barony, shire or province", "lands"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -102,7 +106,7 @@ KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
-    "springs": 4, "vents": 4, "walls": 3,
+    "springs": 4, "vents": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -878,11 +882,12 @@ def _entry(kind: str, fid: str, name: str, subtitle: str = "",
 def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)
+    home = _region_home(root)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
                                "codex/characters", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
-                               "walls.json"))
+                               "walls.json", *([_region_peoples_file(*home)] if home else [])))
     cached = _INDEX_CACHE.get(root)
     if cached and cached[0] == stamp:
         return cached[1]
@@ -1086,6 +1091,9 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
         lat, lon = _wall_middle(row)
         entries.append(_entry("walls", str(row["edit_id"]), str(row["name"]), _wall_subtitle(row),
                               lat, lon, aliases=(str(row.get("kind_label") or ""), "wall")))
+
+    # A region world's own places and divisions (world/region_peoples.py).
+    entries.extend(_region_entries(root))
 
     # Author-made characters: their pages in codex/characters.
     try:
@@ -4459,6 +4467,223 @@ def _wall_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+# --------------------------------------------------------------------------
+# A region world's own places and divisions
+# --------------------------------------------------------------------------
+
+#: A region place's class as its entry names it.
+REGION_CLASS_LABELS = {"capital": "Capital", "city": "City", "town": "Town", "village": "Village",
+                       "hamlet": "Hamlet", "castle": "Castle"}
+REGION_ROAD_LABELS = {"main_road": "Main road", "road": "Road", "track": "Track"}
+
+
+def _region_home(world_dir: str) -> Optional[Tuple[str, str]]:
+    """A region world's own region and level, or None for any other world."""
+    from .manifest import load_manifest
+    record = (load_manifest(world_dir) or {}).get("region_world")
+    if not isinstance(record, Mapping) or not record.get("region"):
+        return None
+    return str(record["region"]), str(record.get("level") or "standard")
+
+
+def _region_peoples_file(rid: str, level: str) -> str:
+    return f"regions/{rid}/{level}/peoples.json"
+
+
+def _region_record(world_dir: str) -> Optional[Tuple[str, str, Dict[str, Any]]]:
+    """A region world's settled region (``rid, level, record``), or None
+    when it is not one or its region is not settled yet. Never settles it:
+    the region map's job does."""
+    home = _region_home(world_dir)
+    if home is None:
+        return None
+    from . import region_peoples as rp
+    try:
+        return home[0], home[1], rp.read(world_dir, *home, build_missing=False)
+    except (FileNotFoundError, KeyError, ValueError, OSError):
+        return None
+
+
+def _region_place_subtitle(place: Mapping[str, Any], divisions: Mapping[str, str]) -> str:
+    bits = [REGION_CLASS_LABELS.get(place["class"], str(place["class"]).title())]
+    if divisions.get(place.get("division")):
+        bits.append(divisions[place["division"]])
+    if place.get("population"):
+        bits.append(f"{_fmt(place['population'])} people")
+    return " · ".join(bits)
+
+
+def _region_entries(world_dir: str) -> List[Dict[str, Any]]:
+    """Index rows for a region world's places and divisions."""
+    found = _region_record(world_dir)
+    if found is None:
+        return []
+    _rid, _level, record = found
+    from . import region_peoples as rp
+    term = str(record.get("term") or "division")
+    names = {d["id"]: d["name"] for d in record["divisions"]}
+    out = []
+    for division in record["divisions"]:
+        seat = rp.place_of(record, division.get("seat"))
+        entry = _entry("regiondivisions", division["id"], division["name"],
+                       f"{term.title()} · {_km2(division.get('area_km2'))} · seat "
+                       f"{division.get('seat_name') or '—'}",
+                       (seat or {}).get("lat"), (seat or {}).get("lon"),
+                       aliases=[term, str(division.get("seat_name") or "")])
+        entry["rank"] = int(division.get("index") or 0)
+        entry["kind_label"] = term.title()
+        out.append(entry)
+    for place in record["places"]:
+        entry = _entry("regionplaces", place["id"], place["name"],
+                       _region_place_subtitle(place, names), place.get("lat"), place.get("lon"),
+                       aliases=[str(place["class"]), *(["harbour"] if place.get("port") else [])])
+        entry["rank"] = rp.CLASSES.index(place["class"]) if place["class"] in rp.CLASSES else 9
+        entry["kind_label"] = REGION_CLASS_LABELS.get(place["class"], entry["kind_label"])
+        out.append(entry)
+    return out
+
+
+def _region_person(person: Any) -> str:
+    """A lord or castellan as the region keeps them: a name, or a record
+    with a title and a name."""
+    if isinstance(person, Mapping):
+        return " ".join(str(part) for part in (person.get("title"), person.get("name")) if part)
+    return str(person or "")
+
+
+def _region_naming(dossier: Dict[str, Any], naming: Optional[Mapping[str, Any]]) -> None:
+    if naming and (naming.get("say") or naming.get("meaning")):
+        dossier["pronunciation"] = {"say": naming.get("say"), "gloss": naming.get("meaning"),
+                                    "language": naming.get("language")}
+
+
+def _region_caveat(record: Mapping[str, Any]) -> str:
+    return (f"Measured on the region map at {_fmt(record['frame']['cell_km'] * 1000)} m cells. "
+            "The places, their people, lords and stories were settled on the region by "
+            "CartoVox: suggestions, not canon until you write them.")
+
+
+def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A region world's town, village, hamlet or castle: its people, ground,
+    climate, lord and story, its neighbours and roads (world/region_gazetteer.py)."""
+    from .region_gazetteer import FeatureNotFound, dossier as region_dossier
+    found = _region_record(world.dir)
+    if found is None:
+        raise KeyError("This world has no settled region")
+    rid, level, record = found
+    try:
+        card = region_dossier(world.dir, rid, fid, level=level)
+    except FeatureNotFound as exc:
+        raise KeyError(str(exc)) from exc
+    if card.get("type") != "place":
+        raise KeyError(f"{fid} is not a place of this region")
+    place = card["place"]
+    names = {d["id"]: d["name"] for d in record["divisions"]}
+    full = next(p for p in record["places"] if p["id"] == place["id"])
+    dossier = _base("regionplaces", fid, place["name"], _region_place_subtitle(full, names),
+                    place.get("lat"), place.get("lon"))
+    dossier["region_map"] = f"{rid}:{level}"
+    dossier["region_at"] = place.get("at")
+    dossier["place_class"] = place["class"]
+    dossier["kind_label"] = REGION_CLASS_LABELS.get(place["class"], dossier["kind_label"])
+    _region_naming(dossier, card.get("naming"))
+    climate = card.get("climate") or {}
+    lord = card.get("lord") or {}
+    facts = [
+        _fact("Kind", REGION_CLASS_LABELS.get(place["class"], place["class"]), MEASURED),
+        _fact("People", f"about {_fmt(card.get('population'))}", SUGGESTION,
+              note="From the ground it farms and the market it holds"),
+        _fact("Height", _m(card.get("height_m")), MEASURED),
+        _fact("Mean temperature", _c(climate.get("temp_annual_c")), MEASURED),
+        _fact("Rain", _mm(climate.get("precip_mm")), MEASURED),
+    ]
+    if card.get("lives_by"):
+        facts.append(_fact("Lives by", ", ".join(card["lives_by"]), DERIVED))
+    for label, person in (("Lord", lord), ("Castellan", card.get("castellan"))):
+        if _region_person(person):
+            facts.append(_fact(label, _region_person(person), SUGGESTION))
+    if names.get(full.get("division")):
+        facts.append(_fact("Division", names[full["division"]], DERIVED))
+        dossier["related"].append({"id": f"regiondivisions:{full['division']}",
+                                   "name": names[full["division"]], "kind": "regiondivisions",
+                                   "relation": "lies in"})
+    realm = place.get("realm") or {}
+    if realm.get("name"):
+        facts.append(_fact("Realm", str(realm["name"]), DERIVED))
+        if realm.get("id"):
+            dossier["related"].append({"id": f"realms:{realm['id']}", "name": str(realm["name"]),
+                                       "kind": "realms", "relation": "held by"})
+    if place.get("port"):
+        facts.append(_fact("Harbour", "a sheltered shore", DERIVED))
+    dossier["sections"].append(_section("place", "The place", facts))
+    if card.get("lore"):
+        dossier["sections"].append(_section("story", "Its story", paragraphs=[card["lore"]],
+                                            status=SUGGESTION))
+    if card.get("features"):
+        dossier["sections"].append(_section("features", "What stands there",
+                                            items=[str(row) for row in card["features"]]))
+    roads = [f"{REGION_ROAD_LABELS.get(r['rank'], r['rank'])} to {r['toward']}, {_km(r['length_km'])}"
+             for r in card.get("roads") or []]
+    if roads:
+        dossier["sections"].append(_section("roads", "Roads", items=roads))
+    for row in card.get("nearest_places") or []:
+        dossier["neighbours"].append({
+            "id": f"regionplaces:{row['id']}", "name": row["name"],
+            "tier": REGION_CLASS_LABELS.get(row.get("class"), ""),
+            "distance_km": row.get("distance_km"), "bearing": row.get("direction") or ""})
+    dossier["caveats"].append(_region_caveat(record))
+    return _finish(world, dossier)
+
+
+def _region_division_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A region world's barony, shire or province: its seat, lord, people
+    and places (world/region_gazetteer.py)."""
+    from .region_gazetteer import FeatureNotFound, dossier as region_dossier
+    found = _region_record(world.dir)
+    if found is None:
+        raise KeyError("This world has no settled region")
+    rid, level, record = found
+    try:
+        card = region_dossier(world.dir, rid, fid, level=level)
+    except FeatureNotFound as exc:
+        raise KeyError(str(exc)) from exc
+    if card.get("kind") != "division":
+        raise KeyError(f"{fid} is not a division of this region")
+    data = card.get("data") or {}
+    term = str(card.get("term") or "division")
+    latlon = card.get("latlon") or [None, None]
+    dossier = _base("regiondivisions", fid, card["name"],
+                    f"{term.title()} · {_km2(data.get('area_km2'))}", latlon[0], latlon[1])
+    dossier["kind_label"] = term.title()
+    dossier["region_map"] = f"{rid}:{level}"
+    dossier["region_at"] = card.get("at")
+    lord = data.get("lord") or {}
+    counts = data.get("places_by_class") or {}
+    facts = [
+        _fact("Kind", term.title(), DERIVED),
+        _fact("Area", _km2(data.get("area_km2")), MEASURED),
+        _fact("Seat", data.get("seat") or "—", DERIVED),
+        _fact("People", f"about {_fmt(data.get('population'))}", SUGGESTION),
+        _fact("Places", ", ".join(f"{n} {REGION_CLASS_LABELS.get(k, k).lower()}{'' if n == 1 else 's'}"
+                                  for k, n in counts.items()) or "none", DERIVED),
+    ]
+    if _region_person(lord):
+        facts.append(_fact("Lord", _region_person(lord), SUGGESTION))
+    realm = data.get("realm") or {}
+    if realm.get("name"):
+        facts.append(_fact("Realm", str(realm["name"]), DERIVED))
+        if realm.get("id"):
+            dossier["related"].append({"id": f"realms:{realm['id']}", "name": str(realm["name"]),
+                                       "kind": "realms", "relation": "held by"})
+    dossier["sections"].append(_section("division", f"The {term}", facts))
+    for row in card.get("holds") or []:
+        dossier["related"].append({"id": f"regionplaces:{row['id']}", "name": row["name"],
+                                   "kind": "regionplaces",
+                                   "relation": REGION_CLASS_LABELS.get(row.get("class"), "").lower()})
+    dossier["caveats"].append(_region_caveat(record))
+    return _finish(world, dossier)
+
+
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,
                           world: Optional["_World"] = None) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it.
@@ -4515,6 +4740,10 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _character_dossier(world, fid)
     if kind == "walls":
         return _wall_dossier(world, fid)
+    if kind == "regionplaces":
+        return _region_place_dossier(world, fid)
+    if kind == "regiondivisions":
+        return _region_division_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")
 
 

@@ -79,7 +79,8 @@
   display: flex; overscroll-behavior: contain;
 }
 #app .atlas-collections {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px;
+  /* One column per shown tab: a region world's Region tab makes four. */
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
   margin-bottom: var(--space-3); padding: 2px; background: var(--well);
 }
 #app .atlas-collections > button {

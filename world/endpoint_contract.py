@@ -239,6 +239,8 @@ SERVICE_OWNER_RULES = (
     ("/region-maps/{path}/roads", "world.region_gazetteer"),
     ("/region-maps/{path}/labels", "world.region_gazetteer"),
     ("/region-maps/{path}/feature", "world.region_gazetteer"),
+    ("/region-maps/{path}/focus", "world.region_gazetteer"),
+    ("/region-atlas", "world.region_atlas"),
     ("/region-maps", "world.region_maps"),
     ("/region-world", "world.region_worlds"),
     ("/region-view", "world.region_views"),
@@ -366,7 +368,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif any(marker in pattern for marker in (
             "/dynamic-map", "/scaled-map", "/downscale/image",
-            "/region/image", "/region-world/picture", "/styles/", "/erosion-lab/overlay",
+            "/region/image", "/region-world/picture", "/region-atlas/plate", "/styles/",
+            "/erosion-lab/overlay",
             "/coast-lab/image")):
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/map-tile"):
@@ -472,9 +475,10 @@ def _side_effect(method: str, pattern: str) -> str:
             # A continent's record is a derived cache, written when missing;
             # an open continent map reads it (world/continent_views.py).
             return "local-cache-write"
-        if "/region-maps/{path}/" in pattern:
+        if "/region-maps/{path}/" in pattern or "/region-atlas" in pattern:
             # A region map's peoples record is a derived cache under
-            # regions/, settled when missing (world/region_peoples.py).
+            # regions/, settled when missing (world/region_peoples.py); so
+            # are its atlas plates, drawn when missing (world/region_atlas.py).
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section")):

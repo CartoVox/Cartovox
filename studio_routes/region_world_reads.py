@@ -11,6 +11,9 @@ world/region_views.py).
 * ``GET …/region-cell?region=R&level=L&fx=F&fy=F``: one fine cell's reading.
 * ``GET …/region-overlays?region=R&level=L``: the world's rivers and realm
   borders near the region, in latitude and longitude.
+* ``GET …/region-atlas[?region=R&level=L]``: the region's atlas plates
+  (a region world's own region by default), and ``…/region-atlas/plate``
+  one plate's picture.
 
 A region map not built at the level asked answers 409.
 """
@@ -202,3 +205,63 @@ def get_region_feature(world_dir: str, rid: str, level: str, query: Query):
     if not feature:
         raise ValueError("Say which place: id")
     return dossier(world_dir, rid, feature, level=level)
+
+
+@_peoples_read
+def get_region_focus(world_dir: str, rid: str, level: str, query: Query):
+    """A division's summary on a region map (``id``): its climate, water,
+    ground, life, peoples and places, and its outline to frame."""
+    from world.region_gazetteer import focus
+    feature = query_value(query, "id") or ""
+    if not feature:
+        raise ValueError("Say which division: id")
+    return focus(world_dir, rid, feature, level=level)
+
+
+# ---------------------------------------------------------------------------
+# A region's atlas (world/region_atlas.py)
+# ---------------------------------------------------------------------------
+
+def _atlas_region(world_dir: str, query: Query) -> tuple:
+    """The region and level asked for, or a region world's own."""
+    if query_value(query, "region"):
+        return _region(query)
+    from world.region_worlds import home
+    record = home(world_dir)
+    return str(record["region"]), str(record.get("level") or "standard")
+
+
+@_guarded
+def get_region_atlas(world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """A region's atlas plates in order (the whole region, its divisions,
+    its towns' surroundings), each with its picture's address; a region
+    world's own region unless ``region``/``level`` say another."""
+    from urllib.parse import urlencode
+    from world.region_atlas import plates
+    from world.region_peoples import PeoplesNotBuilt
+    rid, level = _atlas_region(world_dir, query)
+    try:
+        body = plates(world_dir, rid, level)
+    except PeoplesNotBuilt as exc:
+        return JsonResponse({"error": str(exc), "needs_generate": True}, 409)
+    base = f"/api/worlds/{world_id}/region-atlas/plate"
+    for row in body["plates"]:
+        query_text = urlencode({"region": rid, "level": level, "id": row["id"],
+                                "rev": row["revision"]})
+        row["url"] = f"{base}?{query_text}"
+        row["thumb_url"] = f"{base}?{query_text}&thumb=1"
+    return JsonResponse(body)
+
+
+@_guarded
+def get_region_atlas_plate(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """One plate of a region's atlas as PNG (``thumb=1``: its thumbnail),
+    drawn first when it is not kept."""
+    from world.region_atlas import plate_png
+    rid, level = _atlas_region(world_dir, query)
+    path = plate_png(world_dir, rid, level, str(query_value(query, "id", "") or ""),
+                     thumb=query_value(query, "thumb") in ("1", "true"))
+    with open(path, "rb") as handle:
+        body = handle.read()
+    cache = "private, max-age=31536000, immutable" if query_value(query, "rev") else "private, no-cache"
+    return BinaryResponse(body, "image/png", cache_control=cache)

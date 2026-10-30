@@ -18,7 +18,8 @@ from .scenes import (SCENE_FIELDS, check_scene_time, clean_scene_id, next_scene_
                      scene_marker, split_scenes, with_scene_details, world_calendar)
 from ..windows_safe import replace_file
 
-PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'rivers', 'ranges', 'powers'}
+PLACE_KINDS = {'cities', 'realms', 'continents', 'oceans', 'waters', 'lakes', 'rivers', 'ranges', 'powers',
+               'regionplaces'}
 
 
 def _place(world_dir, place_id, *, year=None, history_branch='canon'):

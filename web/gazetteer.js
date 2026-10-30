@@ -713,6 +713,13 @@
         lat: dossier.location?.lat, lon: dossier.location?.lon,
       };
       const actions = globalThis.AtlasPlaceActions;
+      if (actions && dossier.region_map) {
+        // A region world's own place: a scene kept at it, and its plan on
+        // the region's fine ground.
+        return actions.rowHtml({ ...place, id: String(dossier.id).replace(/^regionplaces:/, ''),
+          gazetteerId: dossier.id }, { worldId, region: dossier.region_map,
+          omit: ['write', 'inspect', 'journey-from', 'journey-to'] });
+      }
       if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
       return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene" data-i18n="Plan this settlement" data-i18n-attrs="title">Plan this settlement</a></div>`;
     }
@@ -762,7 +769,7 @@
               ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>
             </div>
-            ${view.worldId && dossier.kind === 'cities' ? placeRowHtml(dossier, view.worldId) : ''}
+            ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
           </header>
           <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
           <div id="gazetteer-page"></div>
@@ -806,7 +813,9 @@
       if (action && target?.contains?.(action)) {
         const kind = action.dataset.gazetteerAction;
         if (kind === 'copy') copyBrief();
-        else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
+        else if (kind === 'map' && view.dossier?.region_map && globalThis.AtlasContinentMaps?.instance) {
+          showOnRegion(view.dossier);
+        } else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
           // A marker on the spot: a writer looking for "the highest peak"
           // should not have to find the middle of the screen.
           focusMap(view.dossier.location.lat, view.dossier.location.lon, {
@@ -823,6 +832,21 @@
         return true;
       }
       return false;
+    }
+
+    /* A region world's place or division on its own region map: the
+       region opens (or stays open) and the place's card opens over it. */
+    async function showOnRegion(dossier) {
+      const maps = globalThis.AtlasContinentMaps.instance;
+      const [region, level] = String(dossier.region_map).split(':');
+      await globalThis.switchTab?.('studio');
+      const current = maps.current();
+      if (!current || current.region !== region || current.level !== level) {
+        if (!await maps.openRegion(region, level, { home: true })) return;
+      }
+      const at = dossier.region_at;
+      if (Array.isArray(at) && at.length === 2) maps.flyTo(at[0], at[1]);
+      maps.openCard(String(dossier.id).split(':').slice(1).join(':'));
     }
 
     /* A name from a tongue's dossier becomes a character page (the book's
