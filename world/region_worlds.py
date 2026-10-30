@@ -178,6 +178,13 @@ WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("far south", "hemisphere", "south"),
 )
 
+#: Words that ask for more than their own kind: a fjord is a glacial
+#: valley the sea has drowned, so a coast of fjords is a mountainous one (a
+#: tester's "kingdom of fjords" found lowland coasts 20 m high).
+IMPLIED_WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "fjords": (("relief", "rugged"),), "fjord": (("relief", "rugged"),),
+}
+
 #: What each aim says, for the reading Create shows.
 AIM_SAYS = {
     ("coast", "coast"): "on a coast", ("coast", "islands"): "islands and sea",
@@ -229,9 +236,10 @@ def read_aim(text: Any, latitude_band: Optional[str] = None) -> Dict[str, Any]:
             if any(a < span[1] and span[0] < b for a, b in taken):
                 continue
             taken.append(span)
-            if kind not in aim:
-                aim[kind] = value
-                read.append({"phrase": phrase, "kind": kind, "value": value})
+            for k, v in ((kind, value), *IMPLIED_WORDS.get(phrase, ())):
+                if k not in aim:
+                    aim[k] = v
+                    read.append({"phrase": phrase, "kind": k, "value": v})
             break
     if re.search(r"\bfar north\b", lowered):
         aim.setdefault("hemisphere", "north")

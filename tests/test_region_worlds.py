@@ -41,6 +41,8 @@ SIZE_100 = rw.clean_size({"size": "100mi"})
 def test_a_cold_coastal_brief_finds_a_cold_coast():
     reading = rw.read_aim("a cold coastal kingdom of fjords and pine forest")
     assert reading["aim"]["temperature"] == "cold" and reading["aim"]["coast"] == "coast"
+    # Fjords are drowned glacial valleys: the coast asked for is mountainous.
+    assert reading["aim"]["relief"] == "rugged" and "mountains" in reading["says"]
     found = rw.search_fields(_planet(), SIZE_100, reading, count=6)
     assert len(found) == 6
     best = found[0]
