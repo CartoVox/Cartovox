@@ -291,6 +291,29 @@ This note grows as the work lands.
   separately.
 - Continent maps share the new shore: no flat low plains or flat shallow
   seas along their coasts, and no dry land held at sea depths beside them.
+- A region map exports whole from its own viewer: Export › Large map… makes
+  a PNG, PDF or SVG up to 16,384 pixels with the region's own town, village
+  and division names, its roads and tracks, its baronies' (or shires' or
+  provinces') borders and its map symbols, under a title cartouche with
+  scale bars. An 8K picture of a 50-mile region takes about half a minute.
+- A region world's Atlas opens on plates of its own region: the whole
+  region, each of its baronies, shires or provinces outlined in red, and the
+  surroundings of each of its towns, each drawn with the region's names,
+  roads, symbols, scale bars and cartouche.
+- Focus works on a region map's baronies, shires and provinces: their
+  climate, water, ground, life, people, seat, lord and places in one panel,
+  framed on the map, as it already did for a continent's regions.
+
+## Writing, lore and history
+
+- A region world's towns, villages, hamlets, castles and baronies (or shires
+  or provinces) are in the Compendium's gazetteer, searchable by name, each
+  with its people, height, climate, what it lives by, its lord, its story,
+  its roads and its neighbours. Show on map opens the region with the
+  place's card.
+- The Manuscript's World panel and [[links]] find a region world's places
+  and divisions, and "Write a scene here" works on a region's towns and
+  villages, from their card on the region map or their gazetteer entry.
 
 ## The living world
 
