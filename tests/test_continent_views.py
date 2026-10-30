@@ -141,7 +141,9 @@ def test_continent_field_source_reads_the_tiles_and_resamples_the_world_between(
         rr0, cc0, rr1, cc1 = max(r0, 0), max(c0, 0), min(r1, cf.frame.h), min(c1, cf.frame.w)
         owned = arrays["owned"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
         here = elevation[rr0:rr1, cc0:cc1]
-        stored = arrays["elevation"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        # The heights the views read are the carved ones the water pass keeps.
+        carved = gen.read_tile(gen.water_path(str(world), 1, tile["id"]), ["elevation"])
+        stored = carved["elevation"][rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
         assert np.array_equal(here[owned], stored[owned])
         covered[rr0:rr1, cc0:cc1] |= owned
     # Elsewhere, the world's own value smoothly resampled: the open sea of
