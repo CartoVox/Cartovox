@@ -9303,6 +9303,7 @@
     "{card} moved up in {lane}.": "{card} subida en {lane}.",
     "{cause}: {effect} {unit}. {note}": "{cause}: {effect} {unit}. {note}",
     "{cells} fjord cells cut below the sea, the deepest {depth}.": "{cells} celdas de fiordo excavadas bajo el mar; la más profunda, {depth}.",
+    "{cell} km cells · 1 tile": "celdas de {cell} km · 1 tesela",
     "{cell} km cells · {tiles} tiles": "celdas de {cell} km · {tiles} teselas",
     "{changes} pending.": "Pendiente: {changes}.",
     "{change} points": "{change} puntos",

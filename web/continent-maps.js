@@ -137,8 +137,10 @@
     const estimate = standard.estimate || {};
     const facts = [
       { label: t('Area'), value: areaText(row?.area_km2) },
-      { label: t('Detail'), value: t('{cell} km cells · {tiles} tiles', {
-        cell: grouped(standard.cell_km || 0, 1), tiles: grouped(standard.tile_count || 0) }) },
+      { label: t('Detail'), value: standard.tile_count === 1
+        ? t('{cell} km cells · 1 tile', { cell: grouped(standard.cell_km || 0, 1) })
+        : t('{cell} km cells · {tiles} tiles', {
+          cell: grouped(standard.cell_km || 0, 1), tiles: grouped(standard.tile_count || 0) }) },
     ];
     if (measured && status !== 'not_generated') {
       facts.push({ label: t('On disk'), value: bytesText(measured.disk_bytes) });
