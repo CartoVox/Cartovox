@@ -308,6 +308,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_geology": "zoom",
     "continent_climate": "zoom",
     "continent_hydrology": "zoom",
+    "continent_surface": "zoom",
     "continent_generation": "zoom",
     # What a continent map's finer ground resolves, named in its realms'
     # tongues, the world's places on it, and where each name is lettered at

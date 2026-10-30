@@ -501,8 +501,10 @@ def _resources(cfg, land, smooth, rockiness) -> Dict[str, np.ndarray]:
     stack = np.stack([potentials[key] for key in WORLD_KEYS])
     prospectivity = stack.max(axis=0)
     primary = np.argmax(stack, axis=0).astype(np.int16) + 1
-    primary[(~land) | (prospectivity < float(cfg.resource_min_prospectivity))] = \
-        RESOURCE_INDEX["none"]
+    # The world's resource switch (world/resources.py): off, no deposits.
+    enabled = bool(getattr(cfg, "resource_model_enabled", True))
+    floor = float(cfg.resource_min_prospectivity) if enabled else np.inf
+    primary[(~land) | (prospectivity < floor)] = RESOURCE_INDEX["none"]
     out["resource_primary_id"] = primary
     out["resource_prospectivity"] = np.where(land, prospectivity, 0.0)
     out["resource_diversity"] = np.where(land, (stack >= 0.42).sum(axis=0), 0).astype(np.int16)
