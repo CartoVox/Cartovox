@@ -109,8 +109,8 @@
       if (context.activeTab() === 'studio') leave();
     }
 
-    /* New world begins: Create on its path's first step -- the brief for
-       Generate -- never the candidates an earlier search left on screen.
+    /* New world begins: Create on Generate's brief, whatever way in was
+       used last, never the candidates an earlier search left on screen.
        Once Create is showing: its workspace may still be loading. */
     function startCreate() {
       const tab = doc.getElementById('tab-explorer');

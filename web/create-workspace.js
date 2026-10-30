@@ -764,33 +764,37 @@
         return true;
       }
 
-      /* A fresh way in (the title screen's New world): the first step of
-         the route's own path, never the step an earlier session left on --
-         the brief for Generate, opened at its first section, a region's
-         own Describe, the two doors for Import/Draw. An earlier search's candidates stay
-         one click on, on the step bar. */
-      function startAtFirstStep() {
+      /* A fresh way in (the title screen's New world): Generate's brief,
+         whatever way in was used last -- the brief at its first section
+         with the keyboard in its thesis, never the route or the step an
+         earlier session left on. An earlier search's candidates stay one
+         click on, on the step bar. A remembered route still loading is
+         waited for, so it cannot answer over this one. */
+      async function startAtFirstStep() {
+        for (let tries = 0; tab()?.dataset.createRouteState === 'loading' && tries < 50; tries += 1) {
+          await new Promise(resolve => win.setTimeout(resolve, 100));
+        }
         restoring = null;
         wanted = null;
         detour = false;
         views.search = STEPS.search[0];
         views.own = STEPS.own[0];
-        if (doorsSummoned) {
-          doorsSummoned = null;
-          syncSegments();
+        doorsSummoned = null;
+        const state = tab()?.dataset.createRouteState;
+        if (tab()?.dataset.createPath !== 'generate' || state === 'asking') {
+          const answerRoute = win.AtlasEditorBridge?.answerCreateRoute;
+          if (typeof answerRoute === 'function') {
+            beginSwitch('generate');
+            syncSegments();
+            await answerRoute('generate', rememberedPurpose());
+          } else {
+            switchSegment('generate');
+          }
         }
+        syncSegments();
         renderSteps();
-        const family = readModel().family;
-        if (family === 'search') showBriefSection(BRIEF_SECTIONS[0]);
-        // A region's sheet stands in the Describe stage with steps of its
-        // own (region-create.js): its Describe, its heading focused.
-        const region = tab()?.dataset.createPath === 'region' ? win.AtlasRegionCreate?.instance : null;
-        if (region) {
-          region.show('describe');
-          node('create-region-title')?.focus?.({ preventScroll: true });
-          return true;
-        }
-        focusStage(STAGE_OF[views[family]]);
+        showBriefSection(BRIEF_SECTIONS[0]);
+        focusStage(STAGE_OF[views.search]);
         return true;
       }
 

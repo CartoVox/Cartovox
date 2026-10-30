@@ -107,15 +107,12 @@ def test_new_world_opens_create(atlas_page):
     wait_until_left(page)
 
 
-@pytest.mark.parametrize("path, step, stage", [
-    ("generate", "describe", "describe"),
-    ("region", "describe", "describe"),
-    ("draw", "map", "candidates"),
-])
-def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, step, stage):
-    """Never the step an earlier session left on: an earlier candidate search
-    and a map review are both remembered, and New world opens the path's
-    first step all the same -- the brief, with the keyboard in it."""
+@pytest.mark.parametrize("path", ["generate", "region", "draw"])
+def test_new_world_opens_the_first_step_of_its_path(atlas_page, path):
+    """Never the route or the step an earlier session left on: whichever way
+    in was used last, and with an earlier candidate search and a map review
+    both remembered, New world opens Generate's brief -- from its first
+    section, the keyboard in its thesis."""
     page = atlas_page.page
     page.evaluate("""(path) => {
       localStorage.setItem('cartovox.createRoute', JSON.stringify({path, purpose: 'campaign'}));
@@ -126,27 +123,21 @@ def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, step, stag
     page.locator('[data-title-action="new"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
     wait_until_left(page)
-    page.wait_for_function("""(path) => {
+    page.wait_for_function("""() => {
       const tab = document.getElementById('tab-explorer');
-      return tab.dataset.createPath === path && tab.dataset.createRouteState !== 'loading';
-    }""", arg=path)
-    page.wait_for_function("""([step, stage]) =>
-      AtlasCreateWorkspaceController.currentStep() === step
-      && !document.querySelector(`#create-foundry [data-create-stage="${stage}"]`).hidden""",
-                           arg=[step, stage])
-    if path == "generate":
-        # The brief from its first section, the keyboard in its thesis.
-        page.wait_for_function(
-            "document.activeElement?.id === 'brief-thesis'")
-        assert page.evaluate(
-            "document.getElementById('tab-explorer').dataset.briefSection") == "story"
-    elif path == "region":
-        # The region's own sheet, on its own Describe, its heading focused.
-        page.locator("#create-region").wait_for(state="visible")
-        page.wait_for_function(
-            "document.activeElement?.id === 'create-region-title'")
-        assert page.evaluate(
-            "document.getElementById('create-region').dataset.regionStep") == "describe"
+      return tab.dataset.createPath === 'generate' && tab.dataset.createRouteState === 'resolved';
+    }""")
+    page.wait_for_function("""() =>
+      AtlasCreateWorkspaceController.currentStep() === 'describe'
+      && !document.querySelector('#create-foundry [data-create-stage="describe"]').hidden""")
+    page.wait_for_function("document.activeElement?.id === 'brief-thesis'")
+    assert page.evaluate(
+        "document.getElementById('tab-explorer').dataset.briefSection") == "story"
+    # The purpose given before is kept; only the way in changed.
+    assert page.evaluate(
+        "JSON.parse(localStorage.getItem('cartovox.createRoute'))") == {
+            "path": "generate", "purpose": "campaign"}
+    assert not page.locator("#create-region").is_visible()
 
 
 def test_start_with_the_title_screen_is_a_setting(atlas_page):
