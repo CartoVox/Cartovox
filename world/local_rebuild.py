@@ -983,17 +983,23 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     routed = None
     references = []
 
+    def mouths_routing(height):
+        # Read for its mouths and channels only (override.py routes the
+        # same way): its rivers are not drawn.
+        water = hydrology(height, read_land, saved.clim, [])
+        water.draw_courses = False
+        return water.run(erosion_passes=0)
+
     def reference_routing():
         # The same mouths on the saved ground before its fans, on the same
         # climate: what the edit changed of them. Routed once, for the deltas
         # and the coastal deposits.
         if not references:
-            references.append(hydrology(saved_cut_ground.astype(np.float64), read_land,
-                                        saved.clim, []).run(erosion_passes=0))
+            references.append(mouths_routing(saved_cut_ground.astype(np.float64)))
         return references[0]
 
     if fans_taken or (mouths & _dilate(~read_land, 1)).any():
-        routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+        routed = mouths_routing(repaired)
         rebuilt = build_again(grid, routed, repaired, read_land, fans_held, mouths,
                               reference=reference_routing(), taken=fans_taken,
                               blocked=protected)
@@ -1044,7 +1050,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     coast = _dilate(~ground_land, reach + 1)
     if lowstand_m(cfg) > 0.0 and (taken.any() or (region & coast).any()):
         if routed is None:
-            routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+            routed = mouths_routing(repaired)
         again = drown_again(cfg, grid, routed, ground, ground_land, old_elev, saved_form,
                             region, taken, blocked=protected, built_deltas=built_deltas,
                             glacial_intensity=getattr(saved.glacial, "intensity", None))
@@ -1111,7 +1117,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             and (_dilate(masks["water"], 1) & ~land).any()):
         from .built_islands import built_mask
         if routed is None:
-            routed = hydrology(repaired, read_land, saved.clim, []).run(erosion_passes=0)
+            routed = mouths_routing(repaired)
         # The mouths whose load stays in the valley the sea drowned. The saved
         # report lists only the largest; the valleys in the edited reach are
         # drowned on the saved ground too, the same way as on the edited one

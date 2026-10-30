@@ -270,6 +270,32 @@ def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta(
     assert any(d["row"] * width + d["col"] == course["mouth"] for d in model.deltas)
 
 
+def test_a_routing_read_for_its_mouths_finds_them_without_drawing_its_rivers(monkeypatch):
+    # The routing the deltas and drowned coasts are read from is let go
+    # without its rivers drawn (world/override.py): it must find the same
+    # mouths, channels and reaches as one that draws them.
+    import world.hydrology as hydrology
+    wet = dict(rain_mm=4000.0, temperature_c=26.0)
+    drawn, _ = _coastal_lake_valley(**wet)
+    monkeypatch.setattr(hydrology.Hydrology, "draw_courses", False)
+    undrawn, _ = _coastal_lake_valley(**wet)
+    assert drawn.river_reaches and all(r["geometry_xy"] is not None for r in drawn.river_reaches)
+    assert all(r["geometry_xy"] is None for r in undrawn.river_reaches)
+    assert drawn.deltas == undrawn.deltas
+    assert [list(r["path"]) for r in drawn.rivers] == [list(r["path"]) for r in undrawn.rivers]
+    leave = {"geometry_xy", "geometry_terrain_fallback", "geometry_terrain_fallback_legs"}
+    for a, b in zip(drawn.river_reaches, undrawn.river_reaches):
+        assert a.keys() - leave == b.keys() - leave
+        for key in a.keys() - leave:
+            assert np.array_equal(np.asarray(a[key]), np.asarray(b[key])), key
+    for name in ("is_river", "drainage_km2", "channel_downstream", "stream_order",
+                 "channel_width_m", "lake_id"):
+        assert np.array_equal(getattr(drawn, name), getattr(undrawn, name)), name
+    built = db.build_deltas(drawn.g, drawn, drawn.elev, drawn.land)
+    again = db.build_deltas(undrawn.g, undrawn, undrawn.elev, undrawn.land)
+    assert np.array_equal(built["elevation"], again["elevation"])
+
+
 def test_a_lake_upstream_traps_its_catchments_load_and_shrinks_the_fan(monkeypatch):
     # Brune's (1953) curve: a lake holding a year of its inflow keeps ~97%.
     assert db.trap_efficiency(0.0) == 0.0

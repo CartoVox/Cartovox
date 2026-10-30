@@ -1642,8 +1642,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     coastal_deposits = None
     if terrain_import is None:
         from .delta_building import build_deltas
-        mouths = (hyd if not ground_moved
-                  else make_hydrology(elev, clim).run(erosion_passes=0))
+        if ground_moved:
+            # Read for its mouths and channels only, then let go: its rivers
+            # are not drawn.
+            mouths = make_hydrology(elev, clim)
+            mouths.draw_courses = False
+            mouths.run(erosion_passes=0)
+        else:
+            mouths = hyd
         request_outcomes = dict(getattr(mouths, "delta_request_outcomes", None) or {})
         if getattr(mouths, "deltas", None):
             delta_building = build_deltas(grid, mouths, elev, land,

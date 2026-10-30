@@ -526,6 +526,13 @@ class Hydrology:
         self.glaciation = glaciation
         self.tectonics = tectonics
 
+    #: Whether the rivers traced here get the courses the maps draw
+    #: (world/river_course.py). A routing read only for its mouths and
+    #: channels (the deltas, the drowned coasts) sets it False on itself:
+    #: nothing it hands on is drawn, and on a Full world the courses take
+    #: longer than the routing itself.
+    draw_courses = True
+
     # ------------------------------------------------------------------
 
     def fill_depressions(self):
@@ -1763,6 +1770,9 @@ class Hydrology:
             flat_floodplain[cells] = np.maximum(
                 flat_floodplain[cells], float(reach["floodplain_width_km"]))
 
+        if not self.draw_courses:
+            self.river_geometry_diagnostics = {"reach_count": len(reaches), "drawn": False}
+            return
         from .river_course import courses_for_reaches, GEOMETRY_MODEL_VERSION
         courses_for_reaches(
             reaches, self.g.w, self.g.h,
