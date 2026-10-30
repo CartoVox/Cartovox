@@ -631,6 +631,16 @@ RENAMED: dict[str, tuple[str, str]] = {
     "data:button:data-theme-picker-close=": (
         "data:button:data-panel-close=;data-theme-picker-close=",
         "Delta V5 panel contract: the colour picker's x is marked as its panel close."),
+    "name:input:import-region-level|occurrence:1": (
+        "id:import-region-level-standard",
+        "Delta V13: the region import's level radios (483a85f34) had no id, so "
+        "Create's contract could not hold them; each now carries one."),
+    "name:input:import-region-level|occurrence:2": (
+        "id:import-region-level-high",
+        "Delta V13: see name:input:import-region-level|occurrence:1."),
+    "name:input:import-region-level|occurrence:3": (
+        "id:import-region-level-ultra",
+        "Delta V13: see name:input:import-region-level|occurrence:1."),
 }
 
 #: identity -> why it was retired rather than replaced. Identities that were
