@@ -497,10 +497,12 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(len(hydro.river_reaches), 1)
         self.assertEqual(hydro.river_reaches[0]["stream_order"], 3)
         self.assertEqual(hydro.river_reaches[0]["mean_discharge_m3s"], 48.5)
+        # A sheet keeps each course as the array it was drawn as.
         course = hydro.river_reaches[0]["geometry_xy"]
         self.assertGreaterEqual(len(course), 2)
-        self.assertEqual(course[0], [61.5, 31.5])
-        self.assertEqual(course[-1], [73.5, 37.5])
+        self.assertFalse(course.flags.writeable)
+        self.assertEqual(course[0].tolist(), [61.5, 31.5])
+        self.assertEqual(course[-1].tolist(), [73.5, 37.5])
 
     def test_saved_cell_paths_keep_the_same_geography_at_every_drawing_scale(self):
         from world.upsample import load_scaled_world

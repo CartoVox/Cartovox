@@ -73,23 +73,49 @@ def hillshade(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
     return accelerated if accelerated is not None else cpu()
 
 
+#: Rows of a sheet worked at once wherever its pixels are their own: the
+#: whole sheet's slope arithmetic held seven of its planes, and each
+#: whole-sheet colour step the three colour planes again.
+BAND_ROWS = 256
+
+
 def _hillshade_cpu(grid, elev, vert_exag=5.0, azimuth_deg=315.0, altitude_deg=42.0):
     slopes = getattr(grid, "terrain_slopes", None)
+    elev = np.asarray(elev)
     if slopes is None:
-        dzdx = (np.roll(elev, -1, 1) - np.roll(elev, 1, 1)) / (2 * grid.dlon_km * 1000.0)
-        dzdy = (grid.roll_y(elev, -1) - grid.roll_y(elev, 1)) / (2 * grid.dlat_km * 1000.0)
+        # The north-south step reads the grid's own pole rule, so it is
+        # taken whole; everything after it is per pixel, a band at a time.
+        north_south = grid.roll_y(elev, -1)
+        if north_south.flags.writeable and not np.may_share_memory(north_south, elev):
+            north_south -= grid.roll_y(elev, 1)
+        else:
+            north_south = north_south - grid.roll_y(elev, 1)
+        dlon = np.broadcast_to(grid.dlon_km, np.shape(elev))
     else:
         # Presentation tiles sample east/north slopes from the native sphere;
         # the screen projection must not rotate the terrain's light source.
-        dzdx, dzdy = slopes
-    dzdx = dzdx * vert_exag
-    dzdy = dzdy * vert_exag
-    slope = np.arctan(np.hypot(dzdx, dzdy))
-    aspect = np.arctan2(dzdy, -dzdx)
+        east, north = slopes
     az = np.deg2rad(360.0 - azimuth_deg + 90.0)
     alt = np.deg2rad(altitude_deg)
-    sh = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
-    return np.clip(sh, 0.0, 1.0)
+    rows = np.shape(elev)[0] if slopes is None else np.shape(east)[0]
+    out = None
+    for top in range(0, max(rows, 1), BAND_ROWS):
+        band = slice(top, top + BAND_ROWS)
+        if slopes is None:
+            ground = elev[band]
+            dzdx = (np.roll(ground, -1, 1) - np.roll(ground, 1, 1)) / (2 * dlon[band] * 1000.0)
+            dzdy = north_south[band] / (2 * grid.dlat_km * 1000.0)
+        else:
+            dzdx, dzdy = east[band], north[band]
+        dzdx = dzdx * vert_exag
+        dzdy = dzdy * vert_exag
+        slope = np.arctan(np.hypot(dzdx, dzdy))
+        aspect = np.arctan2(dzdy, -dzdx)
+        sh = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
+        if out is None:
+            out = np.empty((rows,) + sh.shape[1:], dtype=sh.dtype)
+        np.clip(sh, 0.0, 1.0, out=out[band])
+    return out
 
 
 def _ramp(stops):
@@ -601,7 +627,8 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
     sand...) toward that sand. ``ground_surface`` is the saved material id
     per cell (see ``world.desert_ground``); None leaves the sheet untouched.
     The edge is feathered over one cell, as the graphical land cover is, so
-    a described desert does not end in a stamped disc."""
+    a described desert does not end in a stamped disc. ``rgb`` is tinted in
+    place, a colour plane at a time, and returned."""
     if ground_surface is None or np.shape(ground_surface) != np.shape(land):
         return rgb
     from .desert_ground import MATERIALS
@@ -611,15 +638,19 @@ def _sand_tint(rgb, grid, land, ground_surface, strength):
     if not described.any():
         return rgb
     palette = np.array([(0, 0, 0)] + [m.colour for m in MATERIALS], dtype=np.float64)
-    colour = palette[np.clip(ids, 0, len(MATERIALS))] * described[..., None]
+    material = np.clip(ids, 0, len(MATERIALS))
     around = _neighbour_sum(grid, described)
     weight = (described + .35 * around) / (1.0 + .35 * 8.0) * land
     weight = np.where(described > 0, 1.0, weight) * strength
-    total = described + .35 * around
-    mixed = np.stack([(colour[..., c] + .35 * _neighbour_sum(grid, colour[..., c]))
-                      / np.maximum(total, 1e-9) for c in range(3)], axis=-1)
-    weight = weight[..., None]
-    return rgb * (1.0 - weight) + mixed * weight
+    total = np.maximum(described + .35 * around, 1e-9)
+    keep = 1.0 - weight
+    for c in range(3):
+        colour = palette[material, c] * described
+        mixed = (colour + .35 * _neighbour_sum(grid, colour)) / total
+        mixed *= weight
+        rgb[..., c] *= keep
+        rgb[..., c] += mixed
+    return rgb
 
 
 def _built_ground_tint(rgb, land, biome_id, map_style):
@@ -628,7 +659,8 @@ def _built_ground_tint(rgb, land, biome_id, map_style):
     The relief sheets colour the ground by its height, so a platform four
     metres above the sea read as the greenest lowland. Built ground is one
     biome class, the class every biome-coloured map already paints; here it
-    is painted over the height tint as well. A world without it is untouched.
+    is painted over the height tint as well, in place. A world without it is
+    untouched.
     """
     if biome_id is None or np.shape(biome_id) != np.shape(land):
         return rgb
@@ -637,7 +669,8 @@ def _built_ground_tint(rgb, land, biome_id, map_style):
     if not built.any():
         return rgb
     colour = grade_colors(BIOME_COLORS, map_style)[BIOME_INDEX["built_ground"]]
-    return np.where(built[..., None], np.asarray(colour, dtype=float), rgb)
+    rgb[built] = np.asarray(colour, dtype=float)
+    return rgb
 
 
 def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
@@ -680,6 +713,199 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     return img
 
 
+def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallows,
+                  biome_id, canopy, ground_surface, ice_thickness, draw_geography,
+                  land_stops, sea_stops, water_level):
+    """The relief sheet's pixels, before rivers, grid and caption.
+
+    The colour planes are worked in place, the same sums in the same order
+    as the whole-sheet expressions they replace: each of those held the
+    sheet's three colour planes again (a hundred megabytes apiece at 2x),
+    and every one was still held while the rivers were drawn. The water and
+    the deltas are read first, from the masks alone, so their working
+    planes are gone before the colour planes are made.
+    """
+    # General-purpose relief uses a cartographic selection. The raw masks stay
+    # on ``hydro`` for river clipping, inspection and every scientific export.
+    from .lake_display import select_lakes_for_display
+    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
+        grid, hydro, names=names,
+        profile=getattr(cfg, "lake_display_profile", "balanced"))
+    lake = np.asarray(displayed.lake, dtype=bool)
+    salt_pan = np.asarray(displayed.salt_pan, dtype=bool)
+    # A delta reads as damp, reedy ground (laid on below), over the ground
+    # its distributaries spread across and the measured delta plain -- only
+    # where the simulation built a delta (world/deltas.py).
+    from .deltas import fan_coverage, plain_mask
+    ground = land & ~displayed.lake & ~displayed.salt_pan
+    fan = getattr(hydro, "displayed_delta_fan", None)
+    if fan is None:
+        fan = fan_coverage(grid, hydro, ground,
+                           plain=plain_mask(grid, hydro, land, bed) & ground,
+                           blocked=displayed.lake | displayed.salt_pan)
+    blurred = None
+    if fan.any():
+        # Soft-edged, so the delta reads as one stretch of wet ground rather
+        # than the cells it was measured on.
+        detail = max(1, int(getattr(hydro, "delta_detail_scale", 1)))
+        coverage = np.empty(fan.shape, dtype=np.uint8)
+        for top in range(0, fan.shape[0], BAND_ROWS):
+            rows = slice(top, top + BAND_ROWS)
+            coverage[rows] = (fan[rows] * 255).astype(np.uint8)
+        blurred = np.asarray(Image.fromarray(coverage).filter(
+            ImageFilter.GaussianBlur(0.5 * detail)))
+        del coverage
+    del fan, displayed
+
+    sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
+    # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
+    sea_relief = sea_relief_shading(shallows)
+    sea = ~land
+    rgb = np.empty(np.shape(elev) + (3,))
+    for top in range(0, rgb.shape[0], BAND_ROWS):
+        rows = slice(top, top + BAND_ROWS)
+        band, water = rgb[rows], sea[rows]
+        band[...] = land_ramp(elev[rows], land_stops)
+        band[water] = ramp(sea_colour_depth(elev[rows][water], shallows), sea_stops)
+    if map_style == "graphical":
+        rgb = _graphical_landcover(
+            rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
+    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
+    rgb = _built_ground_tint(rgb, land, biome_id, map_style)
+    from .ice_sheets import wash_ice_sheets
+    rgb = wash_ice_sheets(rgb, land, ice_thickness)
+    if map_style == "classic":
+        shade = np.where(land, 0.42 + 0.78 * sh,
+                         0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
+        rgb *= shade
+        del shade
+        if shallows == "glow":
+            shelf = (~land) & (elev > -260.0)
+            rgb[shelf] = rgb[shelf] * .85 + np.array([110, 168, 190]) * .15
+    else:
+        # A broad fill light keeps ridges readable whichever way they run.
+        fill = hillshade(grid, elev, cfg.hillshade_exaggeration * .7,
+                         cfg.hillshade_azimuth_deg + 85, altitude_deg=55)
+        contrast = .72 * sh
+        fill *= .28
+        contrast += fill
+        del fill
+        flat = .72 * np.sin(np.deg2rad(42)) + .28 * np.sin(np.deg2rad(55))
+        contrast -= flat
+        land_contrast = .94 if map_style == "graphical" else .72
+        sea_contrast = .32 if map_style == "graphical" else .22
+        shade = land_contrast * contrast
+        shade[sea] = sea_relief * sea_contrast * contrast[sea]
+        shade += 1
+        rgb *= shade[..., None]
+        del shade
+        # Cool recesses and warm ridge light add depth without invented noise.
+        shadow = np.clip(-contrast, 0, .6)
+        highlight = np.clip(contrast, 0, .4)
+        del contrast
+        shadow_ink = (np.array([-14, -1, 12]) if map_style == "graphical"
+                      else np.array([-9, 1, 13]))
+        highlight_ink = (np.array([19, 13, 2]) if map_style == "graphical"
+                         else np.array([14, 9, 1]))
+        weight = np.where(land, 1.0, sea_relief)
+        for channel in range(3):
+            ink = shadow * shadow_ink[channel]
+            ink += highlight * highlight_ink[channel]
+            ink *= weight
+            rgb[..., channel] += ink
+        del shadow, highlight, weight, ink
+        # Local elevation curvature supplies subtle rock texture from the
+        # actual terrain. Longitude wraps; the grid handles the polar edges.
+        texture = _curvature(grid, elev, 1)
+        texture /= 250
+        np.tanh(texture, out=texture)
+        texture *= .035
+        if map_style == "graphical":
+            broad = _curvature(grid, elev, 3)
+            broad /= 650.0
+            np.tanh(broad, out=broad)
+            broad *= .045
+            texture += broad
+            del broad
+        grain = texture * (1.65 if map_style == "graphical" else 1.0)
+        grain[sea] = sea_relief * texture[sea] * (.75 if map_style == "graphical" else .3)
+        grain += 1
+        rgb *= grain[..., None]
+        del texture, grain
+
+    if map_style == "classic":
+        rgb[lake] = np.array([64, 118, 176]) * (0.7 + 0.5 * sh[lake])[:, None]
+    else:
+        rgb[lake] = (ramp(np.array(water_level), sea_stops)
+                     * (0.88 + 0.16 * sh[lake])[:, None])
+    rgb[salt_pan] = np.array([226, 222, 208]) * (0.7 + 0.5 * sh[salt_pan])[:, None]
+
+    # The delta's wash: a cool green over the lowland colour, keeping its
+    # relief shading.
+    if blurred is not None:
+        wash = np.array([74, 120, 116] if map_style != "classic" else [84, 128, 122], float)
+        reed = ramp(np.array(-120.0), sea_stops) * 0.8
+        for top in range(0, blurred.shape[0], BAND_ROWS):
+            rows = slice(top, top + BAND_ROWS)
+            soft = np.asarray(blurred[rows], dtype=float) / 255.0
+            soft = np.where(ground[rows], soft, 0.0)
+            half = 0.5 * soft
+            keep = 1.0 - half
+            light = 0.66 + 0.45 * sh[rows]
+            for channel in range(3):
+                rgb[rows, :, channel] *= keep
+                tint = wash[channel] * light
+                tint *= half
+                rgb[rows, :, channel] += tint
+            # On a sheet drawn finer than the simulation there is room for
+            # the marsh sign: short water-coloured dashes across the delta.
+            if detail >= 2:
+                yy = np.arange(top, top + soft.shape[0])[:, None]
+                xx = np.arange(soft.shape[1])[None, :]
+                dash = (soft > 0.5) & (yy % 4 == 1) & ((xx + 3 * (yy // 4)) % 6 < 3)
+                band = rgb[rows]
+                band[dash] = band[dash] * 0.5 + reed * 0.5
+        del blurred
+    del sh, ground
+
+    # Graphical relief carries the reference's luminous shelf edge. It is
+    # derived from the saved land mask and bathymetry, not a painted coastline
+    # displaced from the simulation.
+    # The author's shallows choice can turn that edge off.
+    if map_style == "graphical":
+        if shallows == "glow":
+            water_edge = (~land) & _neighbour_any(grid, land)
+            water_halo = (~land) & _neighbour_any(grid, water_edge)
+            shallow = ramp(np.array(-60.0), sea_stops)
+            rgb[water_halo] = rgb[water_halo] * .87 + shallow * .13
+            rgb[water_edge] = rgb[water_edge] * .62 + shallow * .38
+        coast = land & ~_neighbour_all(grid, land)
+    else:
+        nb = grid.neighbors8(land.astype(np.int8))
+        coast = land & (nb.min(axis=0) == 0)
+        del nb
+
+    # Coastline
+    coast_ink = (.42 if map_style == "classic"
+                 else .58 if map_style == "graphical" else .76)
+    if draw_geography:
+        rgb[coast] *= coast_ink
+
+    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
+    return Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
+
+
+def _curvature(grid, elev, step):
+    """``elev`` less the mean of its four neighbours ``step`` cells away,
+    summed in the order the whole-sheet expression summed them."""
+    around = np.roll(elev, step, 1)
+    around += np.roll(elev, -step, 1)
+    around += grid.roll_y(elev, step)
+    around += grid.roll_y(elev, -step)
+    around *= .25
+    return np.subtract(elev, around, out=around)
+
+
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
@@ -714,128 +940,16 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                                    pnginfo=pnginfo, map_style=map_style,
                                    draw_geography=draw_geography,
                                    draw_rivers=draw_rivers, biome_id=biome_id)
-    sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     shallows = normalise_shallows(shallows)
-    # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
-    sea_relief = sea_relief_shading(shallows)
     land_stops, sea_stops = ramp_stops(map_style)
-    rgb = np.where(land[..., None], land_ramp(elev, land_stops),
-                   ramp(sea_colour_depth(elev, shallows), sea_stops))
-    if map_style == "graphical":
-        rgb = _graphical_landcover(
-            rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)
-    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
-    rgb = _built_ground_tint(rgb, land, biome_id, map_style)
-    from .ice_sheets import wash_ice_sheets
-    rgb = wash_ice_sheets(rgb, land, ice_thickness)
-    if map_style == "classic":
-        shade = np.where(land, 0.42 + 0.78 * sh,
-                         0.80 + 0.30 * (sea_relief * sh + (1 - sea_relief) * .7))[..., None]
-        rgb *= shade
-        if shallows == "glow":
-            shelf = (~land) & (elev > -260.0)
-            rgb = np.where(shelf[..., None], rgb * .85 + np.array([110, 168, 190]) * .15, rgb)
-    else:
-        # A broad fill light keeps ridges readable whichever way they run.
-        fill = hillshade(grid, elev, cfg.hillshade_exaggeration * .7,
-                         cfg.hillshade_azimuth_deg + 85, altitude_deg=55)
-        lighting = .72 * sh + .28 * fill
-        flat = .72 * np.sin(np.deg2rad(42)) + .28 * np.sin(np.deg2rad(55))
-        contrast = lighting - flat
-        land_contrast = .94 if map_style == "graphical" else .72
-        sea_contrast = .32 if map_style == "graphical" else .22
-        shade = np.where(
-            land, 1 + land_contrast * contrast,
-            1 + sea_relief * sea_contrast * contrast)
-        rgb *= shade[..., None]
-        # Cool recesses and warm ridge light add depth without invented noise.
-        shadow = np.clip(-contrast, 0, .6)[..., None]
-        highlight = np.clip(contrast, 0, .4)[..., None]
-        shadow_ink = (np.array([-14, -1, 12]) if map_style == "graphical"
-                      else np.array([-9, 1, 13]))
-        highlight_ink = (np.array([19, 13, 2]) if map_style == "graphical"
-                         else np.array([14, 9, 1]))
-        rgb += np.where(land, 1.0, sea_relief)[..., None] * (
-            shadow * shadow_ink + highlight * highlight_ink)
-        # Local elevation curvature supplies subtle rock texture from the
-        # actual terrain. Longitude wraps; the grid handles the polar edges.
-        local = (np.roll(elev, 1, 1) + np.roll(elev, -1, 1)
-                 + grid.roll_y(elev, 1) + grid.roll_y(elev, -1)) * .25
-        texture = np.tanh((elev - local) / 250) * .035
-        if map_style == "graphical":
-            broad = (np.roll(elev, 3, 1) + np.roll(elev, -3, 1)
-                     + grid.roll_y(elev, 3) + grid.roll_y(elev, -3)) * .25
-            texture += np.tanh((elev - broad) / 650.0) * .045
-        rgb *= (1 + np.where(
-            land, texture * (1.65 if map_style == "graphical" else 1.0),
-            sea_relief * texture * (.75 if map_style == "graphical" else .3)))[..., None]
-
-    # General-purpose relief uses a cartographic selection. The raw masks stay
-    # on ``hydro`` for river clipping, inspection and every scientific export.
-    from .lake_display import select_lakes_for_display
-    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
-        grid, hydro, names=names,
-        profile=getattr(cfg, "lake_display_profile", "balanced"))
     water_level = -600.0 if map_style == "graphical" else -200.0
-    lake_color = (np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None])
-                  if map_style == "classic" else
-                  ramp(np.array(water_level), sea_stops)
-                  * (0.88 + 0.16 * sh[..., None]))
-    rgb = np.where(displayed.lake[..., None], lake_color, rgb)
-    rgb = np.where(displayed.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
-
-    # A delta reads as damp, reedy ground: a cool green wash over the lowland
-    # colour, keeping its relief shading, over the ground its distributaries
-    # spread across and the measured delta plain -- only where the simulation
-    # built a delta (world/deltas.py).
-    from .deltas import fan_coverage, plain_mask
-    ground = land & ~displayed.lake & ~displayed.salt_pan
-    fan = getattr(hydro, "displayed_delta_fan", None)
-    if fan is None:
-        fan = fan_coverage(grid, hydro, ground,
-                           plain=plain_mask(grid, hydro, land, bed) & ground,
-                           blocked=displayed.lake | displayed.salt_pan)
-    if fan.any():
-        # Soft-edged, so the delta reads as one stretch of wet ground rather
-        # than the cells it was measured on.
-        detail = max(1, int(getattr(hydro, "delta_detail_scale", 1)))
-        soft = np.asarray(Image.fromarray((fan * 255).astype(np.uint8)).filter(
-            ImageFilter.GaussianBlur(0.5 * detail)), dtype=float) / 255.0
-        soft = np.where(ground, soft, 0.0)[..., None]
-        wash = np.array([74, 120, 116] if map_style != "classic" else [84, 128, 122], float)
-        rgb = rgb * (1.0 - 0.5 * soft) + wash * (0.66 + 0.45 * sh[..., None]) * (0.5 * soft)
-        # On a sheet drawn finer than the simulation there is room for the
-        # marsh sign: short water-coloured dashes across the delta.
-        if detail >= 2:
-            yy, xx = np.indices(fan.shape)
-            dash = (soft[..., 0] > 0.5) & (yy % 4 == 1) & ((xx + 3 * (yy // 4)) % 6 < 3)
-            reed = ramp(np.array(-120.0), sea_stops) * 0.8
-            rgb = np.where(dash[..., None], rgb * 0.5 + reed * 0.5, rgb)
-
-    # Graphical relief carries the reference's luminous shelf edge. It is
-    # derived from the saved land mask and bathymetry, not a painted coastline
-    # displaced from the simulation.
-    # The author's shallows choice can turn that edge off.
-    if map_style == "graphical":
-        if shallows == "glow":
-            water_edge = (~land) & _neighbour_any(grid, land)
-            water_halo = (~land) & _neighbour_any(grid, water_edge)
-            shallow = ramp(np.array(-60.0), sea_stops)
-            rgb = np.where(water_halo[..., None], rgb * .87 + shallow * .13, rgb)
-            rgb = np.where(water_edge[..., None], rgb * .62 + shallow * .38, rgb)
-        coast = land & ~_neighbour_all(grid, land)
-    else:
-        nb = grid.neighbors8(land.astype(np.int8))
-        coast = land & (nb.min(axis=0) == 0)
-
-    # Coastline
-    coast_ink = (.42 if map_style == "classic"
-                 else .58 if map_style == "graphical" else .76)
-    if draw_geography:
-        rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
-
-    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
-    img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    img = _relief_image(grid, cfg, elev, bed, np.asarray(land, dtype=bool), hydro, names,
+                        map_style=map_style, shallows=shallows, biome_id=biome_id,
+                        canopy=canopy, ground_surface=ground_surface,
+                        ice_thickness=ice_thickness, draw_geography=draw_geography,
+                        land_stops=land_stops, sea_stops=sea_stops,
+                        water_level=water_level)
+    del elev
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg,

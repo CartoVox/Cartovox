@@ -2177,7 +2177,7 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
             if biome_id is not None:
                 biome_id = walls.classes(biome_id, land, built, nearest)
 
-    grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)))
+    grid = Grid(width, height, float(saved.get("radius_km", cfg.radius_km)), drawing=True)
     # The original sheet is drawn from the live hydrology object. A scaled
     # sheet is rebuilt later from disk, so its equivalent river geometry must
     # be restored from the persisted graph instead of leaving `rivers=[]` and
@@ -2185,13 +2185,15 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     # Persisted cell ids and routing fields use the simulation's row stride.
     # Decode there, then scale the finished geometry into the drawing grid.
     # Decoding a 720-wide path at 1440 folds its rows into horizontal streaks.
-    simulation_grid = Grid(width // scale, height // scale, grid.radius_km)
-    hydro.river_reaches = saved_river_reaches(
-        world_dir, simulation_grid, scale=scale)
-    hydro.drawing_scale = scale
-    # The deltas the build recorded, drawn where the build drew them.
+    simulation_grid = Grid(width // scale, height // scale, grid.radius_km, drawing=True)
+    # The deltas the build recorded, drawn where the build drew them; read
+    # first, so the whole summary is let go before the rivers are rebuilt.
     from .deltas import attach_saved
     attach_saved(hydro, summary, scale, (simulation_grid.h, simulation_grid.w))
+    del summary
+    hydro.river_reaches = saved_river_reaches(
+        world_dir, simulation_grid, scale=scale, as_lists=False)
+    hydro.drawing_scale = scale
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 
@@ -2278,11 +2280,14 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     # The graphical style blends the land cover in, and any
                     # style paints a built island's ground in its own colour
                     # (world/built_islands.py), so the biomes are read for those.
+                    # The Satellite look takes its ground colour from its own
+                    # inputs (world/satellite.py scaled_inputs), so it reads
+                    # them only for a built island.
                     from .biomes import BIOME_INDEX
                     with np.load(os.path.join(world_dir, "world_data.npz"),
                                  allow_pickle=False) as data:
                         if "biome_id" in data.files:
-                            has_landcover = (map_style in ("graphical", "satellite") or bool(np.any(
+                            has_landcover = (map_style == "graphical" or bool(np.any(
                                 data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,
@@ -2384,7 +2389,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
     raise OSError("scaled map rendering did not produce an output")
 
 
-def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) -> list:
+def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
+                        as_lists: bool = True) -> list:
     """Rebuild drawable river reaches from the persisted hydrology graph.
 
     `hydrology_graph.json` keeps the directed network and, since the graph
@@ -2399,6 +2405,12 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
     town plan needs only the few about its town). A reach's course reads
     its neighbours' first and last legs, so a selection that keeps them
     rebuilds each course exactly as the whole graph does.
+
+    Each course (``geometry_xy``) is a list of ``[x, y]`` pairs, or with
+    ``as_lists=False`` the read-only (n, 2) array it was drawn as: the same
+    numbers, and a map sheet, which only reads them back as arrays, held a
+    world's courses as lists at several times the size (60 MB on a
+    Standard world).
     """
     from .manifest import read_json
     from .river_course import courses_for_reaches, walk_receivers
@@ -2406,12 +2418,14 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
 
     scale = validate_scale(scale)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    width, height = int(grid.w), int(grid.h)
+    # The fields first: their reading's working planes are gone before the
+    # graph is parsed.
+    fields = _saved_routing_fields(world_dir, width, height)
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") or []
     if select is not None:
         reaches = select(reaches)
-    width, height = int(grid.w), int(grid.h)
-    fields = _saved_routing_fields(world_dir, width, height)
     rebuilt = []
     for reach in reaches:
         start, end = reach.get("start"), reach.get("end")
@@ -2471,6 +2485,9 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
             "floodplain_width_km": float(
                 reach.get("floodplain_width_km", 0.0)),
         })
+    # The parsed graph is let go before the courses are drawn, and the
+    # routing fields once they are: both were held to the end.
+    del graph, reaches
     courses_for_reaches(
         rebuilt, width, height, land=fields.get("land"), water=fields.get("water"),
         elevation=fields.get("elevation"), lake=fields.get("lake"),
@@ -2478,8 +2495,13 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None) ->
         dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale),
         meander_scale=float(config.get("channel_meander_scale", 1.0)),
         seed=int(config.get("seed", 0) or 0))
+    del fields
     for reach in rebuilt:
-        reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
+        if as_lists:
+            reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
+        else:
+            reach["geometry_xy"] = np.asarray(reach["geometry_xy"], dtype=float)
+            reach["geometry_xy"].setflags(write=False)
     return rebuilt
 
 
@@ -2503,10 +2525,10 @@ def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
             if land is None and elevation is not None:
                 land = elevation > 0.0
             if land is not None:
-                out["land"] = land.astype(bool)
+                out["land"] = land.astype(bool, copy=False)
             lake = field("lake")
             if lake is not None:
-                out["lake"] = lake.astype(bool)
+                out["lake"] = lake.astype(bool, copy=False)
             salt = field("salt_pan")
             water = np.zeros((height, width), dtype=bool)
             if lake is not None:
@@ -2516,19 +2538,19 @@ def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
             out["water"] = water
             angle = field("flow_angle_rad")
             if angle is not None:
-                out["flow_angle"] = angle.astype(float)
+                out["flow_angle"] = angle.astype(float, copy=False)
             receiver = field("flow_receiver_a")
             if receiver is not None:
-                out["receiver"] = receiver.astype(np.int64)
+                out["receiver"] = receiver.astype(np.int64, copy=False)
             alternate = field("flow_receiver_b")
             if alternate is not None:
-                out["alternate"] = alternate.astype(np.int64)
+                out["alternate"] = alternate.astype(np.int64, copy=False)
             is_river = field("is_river")
             if is_river is not None:
-                out["is_river"] = is_river.astype(bool)
+                out["is_river"] = is_river.astype(bool, copy=False)
             drainage = field("drainage_km2")
             if drainage is not None:
-                out["drainage"] = drainage.astype(float)
+                out["drainage"] = drainage.astype(float, copy=False)
             basin_id = field("drainage_basin_id")
             if basin_id is not None and drainage is not None:
                 from .river_display import basin_field

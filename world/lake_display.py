@@ -13,7 +13,6 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from .analysis import cells_by_label
 
 
 REGIME_NAMES = {
@@ -238,18 +237,26 @@ def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
     regimes: dict[str, dict[str, int]] = {}
     all_ids = sorted(int(value) for value in np.unique(lake_id[water])
                      if int(value) >= 0)
-    # Each lake's cells, in raster order, from one grouping of the raster
-    # rather than a whole-map mask per lake.
-    values, grouped, bounds = cells_by_label(np.where(water, lake_id, -1))
+    # Each lake's cells, in raster order, from one grouping of the water's
+    # own cells: rather than a whole-map mask per lake, and rather than
+    # sorting the whole raster (a map's worth of keys and indices).
+    water_cells = np.flatnonzero(water)
+    flat_id = lake_id.ravel()
+    grouped = water_cells[np.argsort(flat_id[water_cells], kind="stable")]
+    values, bounds = np.unique(flat_id[grouped], return_index=True)
+    bounds = np.r_[bounds, grouped.size]
     footprint = {int(value): grouped[bounds[index]:bounds[index + 1]]
                  for index, value in enumerate(values.tolist())}
-    flat_area = np.broadcast_to(cell_area, water.shape).ravel()
+    # Read at each lake's cells: a drawing grid keeps its cell areas as a
+    # column (world/sphere.py), which flattened would be a whole map again.
+    area = np.broadcast_to(cell_area, water.shape)
+    width = water.shape[1]
     flat_depth = depth.ravel() if depth is not None else None
     flat_regime = regime_id.ravel() if regime_id is not None else None
     for identity in all_ids:
         cells = footprint[identity]
         node = nodes.get(identity)
-        area_km2 = float(_value(node, "area_km2", flat_area[cells].sum()))
+        area_km2 = float(_value(node, "area_km2", area[cells // width, cells % width].sum()))
         maximum_depth_m = float(_value(
             node, "maximum_depth_m",
             float(flat_depth[cells].max()) if flat_depth is not None and cells.size else 0.0))
@@ -279,7 +286,8 @@ def select_lakes_for_display(grid, hydrology: Any, names: Mapping | None = None,
         regime_counts["total"] += 1
         regime_counts["shown"] += int(keep)
 
-    visible = np.isin(lake_id, list(shown_ids)) & water
+    visible = np.zeros(water.shape, dtype=bool)
+    visible.ravel()[water_cells] = np.isin(flat_id[water_cells], list(shown_ids))
     provenance = {
         "schema_version": 1,
         "profile": profile,

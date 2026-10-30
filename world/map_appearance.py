@@ -290,8 +290,13 @@ def clean_custom_ramp(value):
 
 def ramp(values, stops):
     positions, colors = zip(*stops)
-    return np.stack([np.interp(values, positions, np.asarray(colors)[:, c])
-                     for c in range(3)], axis=-1)
+    colors = np.asarray(colors)
+    # Each channel is written into the one array: stacked, a sheet's three
+    # colour planes were held twice over.
+    out = np.empty(np.shape(values) + (3,))
+    for c in range(3):
+        out[..., c] = np.interp(values, positions, colors[:, c])
+    return out
 
 
 #: How much darker (OKLab lightness) land below the sea's level is drawn than
@@ -315,9 +320,9 @@ def land_ramp(values, stops):
     values = np.asarray(values, dtype=float)
     rgb = ramp(np.maximum(values, 0.0), stops)
     below = values < 0.0
-    if not np.any(below):
-        return rgb
-    return np.where(below[..., None], below_sea_land_colour(stops), rgb)
+    if np.any(below):
+        rgb[below] = below_sea_land_colour(stops)
+    return rgb
 
 
 def land_band_fill(values, stops):

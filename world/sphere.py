@@ -8,14 +8,24 @@ reflect at the poles.
 """
 
 import threading
+from functools import cached_property
 
 import numpy as np
 
 
 class Grid:
-    """Equirectangular sampling of a sphere."""
+    """Equirectangular sampling of a sphere.
 
-    def __init__(self, width: int, height: int, radius_km: float):
+    ``drawing=True`` makes a grid for a map sheet: its whole-grid planes
+    (coordinates, unit vectors, cell sizes) are made on first read rather
+    than all at once, and a cell size that is one value along each row is
+    kept as that column, broadcast across the row (read-only). A sheet
+    reads two of the ten planes, and at 2x the ten held a third of a
+    gigabyte. The values are the same either way.
+    """
+
+    def __init__(self, width: int, height: int, radius_km: float, *,
+                 drawing: bool = False):
         self.w = width
         self.h = height
         self.radius_km = radius_km
@@ -32,25 +42,70 @@ class Grid:
         self.lon_deg = lon_deg
         self.lat = np.deg2rad(lat_deg)
         self.lon = np.deg2rad(lon_deg)
+        # Metric: physical size of a cell
+        self.dlat_km = np.pi * radius_km / height
+        self._drawing = drawing
+        if not drawing:
+            for name in ("lat2d", "lon2d", "lat2d_deg", "lon2d_deg", "xyz",
+                         "dlon_km", "cell_area_km2", "total_area_km2"):
+                getattr(self, name)
 
-        self.lat2d = np.repeat(self.lat[:, None], width, axis=1)
-        self.lon2d = np.repeat(self.lon[None, :], height, axis=0)
-        self.lat2d_deg = np.rad2deg(self.lat2d)
-        self.lon2d_deg = np.rad2deg(self.lon2d)
+    @cached_property
+    def lat2d(self):
+        return np.repeat(self.lat[:, None], self.w, axis=1)
 
-        # Unit vectors, shape (h, w, 3)
+    @cached_property
+    def lon2d(self):
+        return np.repeat(self.lon[None, :], self.h, axis=0)
+
+    @cached_property
+    def lat2d_deg(self):
+        return np.rad2deg(self.lat2d)
+
+    @cached_property
+    def lon2d_deg(self):
+        return np.rad2deg(self.lon2d)
+
+    @cached_property
+    def xyz(self):
+        """Unit vectors, shape (h, w, 3)."""
         cl = np.cos(self.lat2d)
-        self.xyz = np.stack(
+        return np.stack(
             [cl * np.cos(self.lon2d), cl * np.sin(self.lon2d), np.sin(self.lat2d)],
             axis=-1,
         )
 
-        # Metric: physical size of a cell
-        self.dlat_km = np.pi * radius_km / height
-        self.dlon_km = 2.0 * np.pi * radius_km / width * np.cos(self.lat2d)
-        self.dlon_km = np.maximum(self.dlon_km, 1e-6)
-        self.cell_area_km2 = self.dlat_km * self.dlon_km
-        self.total_area_km2 = float(self.cell_area_km2.sum())
+    @cached_property
+    def dlon_km(self):
+        lat2d = self.__dict__.get("lat2d")
+        if lat2d is None:
+            # A drawing grid that has not read its latitudes keeps none, and
+            # the one made here is worked into the cell widths in place.
+            dlon_km = np.cos(np.repeat(self.lat[:, None], self.w, axis=1))
+            dlon_km *= 2.0 * np.pi * self.radius_km / self.w
+        else:
+            dlon_km = 2.0 * np.pi * self.radius_km / self.w * np.cos(lat2d)
+        np.maximum(dlon_km, 1e-6, out=dlon_km)
+        if not self._drawing:
+            return dlon_km
+        # Kept as a column only when every row is one value exactly, so
+        # what is read is what the whole plane held.
+        column = dlon_km[:, :1].copy()
+        if not (dlon_km == column).all():
+            return dlon_km
+        return np.broadcast_to(column, dlon_km.shape)
+
+    @cached_property
+    def cell_area_km2(self):
+        dlon_km = self.dlon_km
+        if dlon_km.ndim == 2 and dlon_km.strides[1] == 0:
+            return np.broadcast_to(self.dlat_km * dlon_km[:, :1], dlon_km.shape)
+        return self.dlat_km * dlon_km
+
+    @cached_property
+    def total_area_km2(self):
+        # Summed whole, in the order a plane in memory is summed.
+        return float(np.ascontiguousarray(self.cell_area_km2).sum())
 
     # -- neighbourhood helpers -------------------------------------------
 

@@ -89,19 +89,33 @@ def ice_surface(elevation, land, ice_thickness):
     lift = np.where(np.asarray(land, dtype=bool), np.asarray(ice_thickness, dtype=float), 0.0)
     if not lift.any():
         return elevation
-    return np.asarray(elevation, dtype=float) + lift
+    return np.add(np.asarray(elevation, dtype=float), lift, out=lift)
 
 
 #: The white an ice sheet is washed toward on a tinted sheet, and how far.
 ICE_SHEET_WHITE = (236.0, 241.0, 245.0)
 ICE_SHEET_WASH = 0.82
+#: Rows of a sheet washed at once (bounds the memory).
+WASH_BAND_ROWS = 256
 
 
 def wash_ice_sheets(rgb, land, ice_thickness):
     """Draw an ice sheet as ice, as atlases draw Greenland: the tint is washed
     toward white over the first 300 m of ice, so its height is left to the
-    shading rather than to the rock colours of a height tint."""
+    shading rather than to the rock colours of a height tint.
+
+    ``rgb`` (float) is washed in place, a band of rows at a time (the same
+    sums, without a sheet's colour planes again per step), and returned."""
     if ice_thickness is None:
         return rgb
-    cover = (ICE_SHEET_WASH * smoothstep(0.0, 300.0, np.where(land, ice_thickness, 0.0)))[..., None]
-    return rgb * (1.0 - cover) + np.array(ICE_SHEET_WHITE) * cover
+    land = np.asarray(land)
+    ice_thickness = np.asarray(ice_thickness)
+    for top in range(0, rgb.shape[0], WASH_BAND_ROWS):
+        rows = slice(top, top + WASH_BAND_ROWS)
+        cover = ICE_SHEET_WASH * smoothstep(
+            0.0, 300.0, np.where(land[rows], ice_thickness[rows], 0.0))
+        keep = 1.0 - cover
+        for channel, white in enumerate(ICE_SHEET_WHITE):
+            rgb[rows, :, channel] *= keep
+            rgb[rows, :, channel] += white * cover
+    return rgb

@@ -111,6 +111,9 @@ GRAIN_AMPLITUDE = 0.028
 GRAIN_COARSEST_CELLS = 1.0
 #: Rows of a scaled sheet whose grain is drawn at once (bounds the memory).
 GRAIN_BAND_ROWS = 256
+#: Rows of a sheet whose sea colour and light are worked out at once
+#: (bounds the memory).
+BAND_ROWS = 256
 #: The Gaussian width, in cells, of the sea floor the water colour reads.
 SEA_FLOOR_SMOOTHING = 1.0
 
@@ -359,6 +362,11 @@ def scaled_inputs(world_dir, scale, *, seed=0):
     """
     from .upsample import upsample_continuous
     native = native_inputs(world_dir)
+    if scale == 1:
+        # The grid's own inputs, as resampling at 1x and clipping to the
+        # ranges they already keep would copy them; a sheet at the grid's
+        # size draws no grain (``grain`` draws no octave under two pixels).
+        return {key: native[key] for key in ("albedo", "sea_ice", "warmth", "sea_floor")}
     height, width = native["sea_ice"].shape
     sx = (np.arange(width * scale) + 0.5) / scale - 0.5
     sy = (np.arange(height * scale) + 0.5) / scale - 0.5
@@ -422,6 +430,97 @@ def sea_colour(elevation, warmth):
     return deep
 
 
+def _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs, *,
+                     biome_id, ground_surface):
+    """The Satellite sheet's pixels, before rivers and caption.
+
+    Worked in place, the same sums in the same order as whole-sheet
+    expressions, and the sea and the light a band of rows at a time: each
+    whole-sheet step held a 2x sheet's colour planes again. The water, the
+    deltas and the light are worked out first, so their working planes are
+    gone before the colour planes are made.
+    """
+    from .render import hillshade, _sand_tint
+    from .lake_display import select_lakes_for_display
+    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
+        grid, hydro, names=names, profile=getattr(cfg, "lake_display_profile", "balanced"))
+    lake, salt_pan = np.asarray(displayed.lake, bool), np.asarray(displayed.salt_pan, bool)
+    # Delta plains read as dark wet ground, softly edged.
+    fan = getattr(hydro, "displayed_delta_fan", None)
+    if fan is None:
+        from .deltas import fan_coverage, plain_mask
+        ground = land & ~displayed.lake & ~displayed.salt_pan
+        fan = fan_coverage(grid, hydro, ground,
+                           plain=plain_mask(grid, hydro, land, bed) & ground,
+                           blocked=displayed.lake | displayed.salt_pan)
+    fan = np.asarray(fan, dtype=np.float64)
+    wet = None
+    if fan.any():
+        soft = np.clip(fan, 0.0, 1.0) * land * 0.45
+        wet = soft > 0
+        share = soft[wet][:, None]
+        del soft
+    del fan, displayed
+
+    # Soft light from the northwest with a broad fill, so slopes facing away
+    # darken without going black: a photograph's shadows, not a hillshade's.
+    # Worked out before the colour planes are made, and laid on below.
+    key = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8,
+                    LIGHT_AZIMUTH_DEG, LIGHT_ALTITUDE_DEG)
+    fill = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.5,
+                     LIGHT_AZIMUTH_DEG + 90.0, 60.0)
+    flat = 0.8 * np.sin(np.deg2rad(LIGHT_ALTITUDE_DEG)) + 0.2 * np.sin(np.deg2rad(60.0))
+    sea = ~land
+    relief = np.full(land.shape, LAND_RELIEF)
+    for top in range(0, land.shape[0], BAND_ROWS):
+        rows = slice(top, top + BAND_ROWS)
+        contrast = 0.8 * key[rows]
+        contrast += 0.2 * fill[rows]
+        contrast -= flat
+        np.clip(contrast, -0.7, 0.4, out=contrast)
+        # Ice and the sea's ice keep their relief faintly: they are bright.
+        band, water = relief[rows], sea[rows]
+        band[water] = SEA_RELIEF * (
+            1.0 - np.asarray(inputs["sea_ice"][rows], dtype=np.float64)[water] * 0.6)
+        band *= contrast
+        band += 1.0
+    del fill
+    lake_colour = LAKE * (0.92 + 0.12 * key[lake])[:, None]
+    salt_colour = SALT_PAN * (0.82 + 0.25 * key[salt_pan])[:, None]
+    del key
+
+    rgb = np.array(inputs["albedo"], dtype=np.float64, copy=True)
+    if inputs.get("grain") is not None:
+        for top in range(0, land.shape[0], BAND_ROWS):
+            rows = slice(top, top + BAND_ROWS)
+            rgb[rows] *= (1.0 + np.asarray(inputs["grain"][rows], dtype=np.float64)
+                          * land[rows])[..., None]
+    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
+    if biome_id is not None and np.shape(biome_id) == land.shape:
+        from .biomes import BIOME_INDEX
+        built = (np.asarray(biome_id) == BIOME_INDEX["built_ground"]) & land
+        rgb[built] = BIOME_TONES[BIOME_INDEX["built_ground"]]
+    floor = inputs.get("sea_floor", elev)
+    for top in range(0, land.shape[0], BAND_ROWS):
+        rows = slice(top, top + BAND_ROWS)
+        water = sea_colour(floor[rows], inputs["warmth"][rows])
+        ice = np.asarray(inputs["sea_ice"][rows], dtype=np.float64)[..., None]
+        water *= 1.0 - ice
+        water += SEA_ICE * ice
+        np.copyto(rgb[rows], water, where=sea[rows, :, None])
+    rgb *= relief[..., None]
+    del relief
+
+    rgb[lake] = lake_colour
+    rgb[salt_pan] = salt_colour
+    if wet is not None:
+        rgb[wet] = rgb[wet] * (1.0 - share) + WETLAND * share
+
+    rgb *= 1.0 - HAZE
+    rgb += HAZE_COLOUR * HAZE
+    return Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
+
+
 def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, names, *,
                             pnginfo=None, inputs=None, biome_id=None, canopy=None,
                             ground_surface=None, ice_thickness=None,
@@ -432,8 +531,7 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
     under them. ``inputs`` are this grid's ``native_inputs``; without them
     the ground colour is taken from the biomes and canopy given here.
     """
-    from .render import (hillshade, _sand_tint, _composite_rivers, _graticule,
-                         _caption, _save_captioned)
+    from .render import _composite_rivers, _graticule, _caption, _save_captioned
     land = np.asarray(land, dtype=bool)
     if inputs is None:
         if biome_id is None:
@@ -442,61 +540,8 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
         inputs = {"albedo": land_albedo(biome_id, canopy, elev, land, ice_thickness=ice_thickness),
                   "sea_ice": np.zeros(land.shape, np.float32),
                   "warmth": np.full(land.shape, 0.5, np.float32)}
-    rgb = np.array(inputs["albedo"], dtype=np.float64, copy=True)
-    if inputs.get("grain") is not None:
-        rgb *= (1.0 + np.asarray(inputs["grain"], dtype=np.float64) * land)[..., None]
-    rgb = _sand_tint(rgb, grid, land, ground_surface, 0.72)
-    if biome_id is not None and np.shape(biome_id) == land.shape:
-        from .biomes import BIOME_INDEX
-        built = (np.asarray(biome_id) == BIOME_INDEX["built_ground"]) & land
-        rgb[built] = BIOME_TONES[BIOME_INDEX["built_ground"]]
-    # The colour planes are mixed in place from here on, the same sums as
-    # whole-sheet expressions: each of those held a 2x sheet's planes again.
-    sea = sea_colour(inputs.get("sea_floor", elev), inputs["warmth"])
-    ice = np.asarray(inputs["sea_ice"], dtype=np.float64)[..., None]
-    sea *= 1.0 - ice
-    sea += SEA_ICE * ice
-    np.copyto(rgb, sea, where=~land[..., None])
-    del sea
-
-    # Soft light from the northwest with a broad fill, so slopes facing away
-    # darken without going black: a photograph's shadows, not a hillshade's.
-    key = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8,
-                    LIGHT_AZIMUTH_DEG, LIGHT_ALTITUDE_DEG)
-    fill = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.5,
-                     LIGHT_AZIMUTH_DEG + 90.0, 60.0)
-    lighting = 0.8 * key + 0.2 * fill
-    flat = 0.8 * np.sin(np.deg2rad(LIGHT_ALTITUDE_DEG)) + 0.2 * np.sin(np.deg2rad(60.0))
-    contrast = np.clip(lighting - flat, -0.7, 0.4)
-    # Ice and the sea's ice keep their relief faintly: they are bright.
-    relief = np.where(land, LAND_RELIEF, SEA_RELIEF * (1.0 - ice[..., 0] * 0.6))
-    rgb *= (1.0 + relief * contrast)[..., None]
-
-    from .lake_display import select_lakes_for_display
-    displayed = getattr(hydro, "displayed_lakes", None) or select_lakes_for_display(
-        grid, hydro, names=names, profile=getattr(cfg, "lake_display_profile", "balanced"))
-    lake, salt_pan = np.asarray(displayed.lake, bool), np.asarray(displayed.salt_pan, bool)
-    rgb[lake] = LAKE * (0.92 + 0.12 * key[lake])[:, None]
-    rgb[salt_pan] = SALT_PAN * (0.82 + 0.25 * key[salt_pan])[:, None]
-
-    # Delta plains read as dark wet ground, softly edged.
-    fan = getattr(hydro, "displayed_delta_fan", None)
-    if fan is None:
-        from .deltas import fan_coverage, plain_mask
-        ground = land & ~displayed.lake & ~displayed.salt_pan
-        fan = fan_coverage(grid, hydro, ground,
-                           plain=plain_mask(grid, hydro, land, bed) & ground,
-                           blocked=displayed.lake | displayed.salt_pan)
-    fan = np.asarray(fan, dtype=np.float64)
-    if fan.any():
-        soft = np.clip(fan, 0.0, 1.0) * land * 0.45
-        wet = soft > 0
-        share = soft[wet][:, None]
-        rgb[wet] = rgb[wet] * (1.0 - share) + WETLAND * share
-
-    rgb *= 1.0 - HAZE
-    rgb += HAZE_COLOUR * HAZE
-    img = Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
+    img = _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs,
+                           biome_id=biome_id, ground_surface=ground_surface)
     if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, color=RIVER, land=land, casing=False)
     if cfg.draw_graticule:
