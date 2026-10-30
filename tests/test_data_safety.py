@@ -412,7 +412,8 @@ def test_the_sculpt_pipeline_withdraws_cancellation_before_its_first_render():
 def test_the_three_destructive_actions_ask_before_acting():
     weather = (ROOT / "web" / "weather-year.js").read_text(encoding="utf-8")
     assert "async function forgetSheet()" in weather
-    assert "title: 'Forget the saved weather sheet?'" in weather
+    # Translated since 8a358385d.
+    assert "title: t('Forget the saved weather sheet?')" in weather
     assert "'click', () => { forgetSheet(); }" in weather
     assert "'click', () => saveSheet(true)" not in weather
 
