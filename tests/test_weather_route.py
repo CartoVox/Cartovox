@@ -168,7 +168,7 @@ class Hazards(Fixture):
                                   departure_day=0, seed=1, variability=0)
         self.assertTrue(any(row["ice"] for row in planet["chosen"]["timeline"]))
         ashore = wr.route_weather(self.world, route, 10, mode="foot", departure_day=0,
-                                  seed=1, variability=0, land_at=lambda lat, lon: True)
+                                  seed=1, variability=0, sea_at=lambda lat, lon: False)
         rows = ashore["chosen"]["timeline"]
         self.assertFalse(any(row["at_sea"] or row["ice"] for row in rows))
         self.assertEqual(ashore["chosen"]["summary"]["ice_days"], 0)
@@ -176,7 +176,7 @@ class Hazards(Fixture):
         self.assertTrue(all(row["ice_days"] == 0 for row in ashore["sweep"]))
         # Off the finer ground (None), the planet's cells decide as before.
         outside = wr.route_weather(self.world, route, 10, mode="foot", departure_day=0,
-                                   seed=1, variability=0, land_at=lambda lat, lon: None)
+                                   seed=1, variability=0, sea_at=lambda lat, lon: None)
         self.assertEqual(outside["chosen"]["summary"], planet["chosen"]["summary"])
 
 
