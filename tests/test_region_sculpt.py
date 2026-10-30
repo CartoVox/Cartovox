@@ -146,6 +146,52 @@ def test_a_region_stroke_folds_back_as_its_mean_and_every_step_keeps_its_shape(
     assert _digests(world, rid) == held
 
 
+def _seams(out, factor):
+    """The 95th percentile of the step between neighbouring cells across a
+    cell edge of the step above, and inside one, where the ground moved."""
+    dx, dy = np.abs(np.diff(out, axis=1)), np.abs(np.diff(out, axis=0))
+    edge_x = (np.arange(1, out.shape[1]) % factor == 0)[None, :]
+    edge_y = (np.arange(1, out.shape[0]) % factor == 0)[:, None]
+    moved_x = (np.abs(out[:, 1:]) > 1.0) | (np.abs(out[:, :-1]) > 1.0)
+    moved_y = (np.abs(out[1:]) > 1.0) | (np.abs(out[:-1]) > 1.0)
+    across = np.concatenate([dx[moved_x & edge_x], dy[moved_y & edge_y]])
+    inside = np.concatenate([dx[moved_x & ~edge_x], dy[moved_y & ~edge_y]])
+    return float(np.percentile(across, 95)), float(np.percentile(inside, 95))
+
+
+def test_a_stroke_leaves_no_seams_along_the_cells_of_the_step_above(
+        tmp_path, small_levels):  # noqa: F811
+    """A raise is a smooth hill on a finer step, not a quilt: what it takes
+    back over each cell of the step above (that cell's mean, which the step
+    above already holds) is spread smoothly across the cell, so the ground
+    does not jump where those cells meet. A tester's raise drew a grid of
+    1.3 km blocks. Each cell's mean is still exactly taken back."""
+    from world.continent_tiles import TileWindow
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    finest = steps[-1]
+    record = rsc.fold(str(world), rid, "standard", _stroke(radius_km=6.0))["record"]
+    x, y = finest.frame.forward_km(np.array([2.04]), np.array([178.98]))
+    row = int((finest.frame.y_max_km - y[0]) / finest.frame.cell_km)
+    col = int((x[0] - finest.frame.x_min_km) / finest.frame.cell_km)
+    tile = next(t for t in finest.tiles
+                if t["core"][0] <= row < t["core"][1] and t["core"][2] <= col < t["core"][3])
+    b = rs.window_bounds(tile, finest.factor)
+    reached = cs.reaching([record], finest.frame, b[0], b[1], b[2], b[3], RADIUS)
+    window = TileWindow(finest.frame, finest.factor, tile, finest.reach_km)
+    crop = rs.LevelCrop(window, {"elevation": np.zeros(window.coarse_shape),
+                                 "land": np.ones(window.coarse_shape, dtype=bool)})
+    out = cs.lay_on(np.zeros(window.shape), window, crop, reached, RADIUS)
+    f = window.factor
+    across, inside = _seams(out, f)
+    assert out.max() > 20.0
+    assert across <= 1.5 * inside + 0.5, (across, inside)
+    # Rule 1: over every cell of the step above, the change's mean is nil.
+    rows, cols = window.coarse_shape
+    blocks = out[:rows * f, :cols * f].reshape(rows, f, cols, f).mean(axis=(1, 3))
+    assert np.abs(blocks).max() < 1e-6
+
+
 def test_strokes_lay_on_in_the_order_they_were_made(tmp_path, small_levels):  # noqa: F811
     world, rid = _built(tmp_path)
     first = rsc.fold(str(world), rid, "standard", _stroke())["record"]

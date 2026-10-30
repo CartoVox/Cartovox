@@ -178,13 +178,16 @@ def test_edits_lay_on_in_the_order_they_were_made(tmp_path, small_tiles):
         params = cs.stroke_params({**op, "mode": "stroke"}, RADIUS)
         by_hand = cs.stroke_ground(params, by_hand, window.lat, window.lon, window.cell_km,
                                    reached=window.reached)
-    # What is laid on is that change less its mean over each world cell.
+    # What is laid on is that change less its mean over each world cell,
+    # spread smoothly across the cell rather than taken as one flat step.
     row, col = crop.cell_of(window.lat, window.lon)
     block = (row * 144 + col).ravel()
     count = np.bincount(block, minlength=144 * 72)
     mean = np.bincount(block, weights=(by_hand - z).ravel(), minlength=144 * 72) \
         / np.maximum(count, 1)
-    assert np.allclose(one - z, (by_hand - z) - mean[block].reshape(z.shape), atol=1e-6)
+    taken = np.bincount(block, weights=(by_hand - one).ravel(), minlength=144 * 72) \
+        / np.maximum(count, 1)
+    assert np.allclose(taken, mean, atol=1e-6)
     # Each world cell keeps its mean whatever is laid on it.
     row, col = crop.cell_of(window.lat, window.lon)
     block = (row * 144 + col).ravel()

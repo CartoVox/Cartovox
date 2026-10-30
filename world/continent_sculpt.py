@@ -625,6 +625,40 @@ def reaching(records: Sequence[Mapping[str, Any]], frame, row0: int, row1: int,
     return out
 
 
+#: Passes of the smooth spread of a stroke's mean over each coarser cell.
+SPREAD_PASSES = 4
+
+
+def _spread_means(crop, lat, lon, means: np.ndarray, block: np.ndarray,
+                  counts: np.ndarray) -> np.ndarray:
+    """A smooth field over the fine cells whose mean over each coarser cell
+    (``block``, flat; ``counts`` its fine cells, the last entry the cells
+    outside) is exactly ``means``: the cells' means drawn between their
+    centres, then the shortfall drawn again (Tobler's pycnophylactic
+    interpolation), and the last of it laid on evenly.
+
+    Taking a stroke's mean back as one flat step per coarser cell (as this
+    did) left the ground jumping where those cells meet: a raise was a grid
+    of blocks on the map. The coarser map's own cells are drawn between
+    their centres too, so this is the shape of the mean it already holds."""
+    blocks = means.size
+    if not hasattr(crop, "bilinear") or blocks < 2:
+        return np.append(means.ravel(), 0.0)[block]
+    fy, fx = crop.local(lat, lon)
+    want = means.ravel()
+    inside = counts[:blocks]
+
+    def shortfall(field):
+        got = np.bincount(block, weights=field, minlength=blocks + 1)[:blocks]
+        return want - got / np.maximum(inside, 1.0)
+
+    field = np.asarray(crop.bilinear(means, fy, fx), dtype=np.float64).ravel()
+    for _ in range(SPREAD_PASSES):
+        field = field + np.asarray(crop.bilinear(shortfall(field).reshape(means.shape), fy, fx),
+                                   dtype=np.float64).ravel()
+    return field + np.append(shortfall(field), 0.0)[block]
+
+
 def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
            planet_radius_km: float, set_down: Optional[np.ndarray] = None,
            sea_level: float = 0.0) -> np.ndarray:
@@ -687,14 +721,21 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
         others = np.bincount(block, weights=(~land).astype(float), minlength=blocks + 1)
         sea_share = np.clip(total / np.maximum(others, 1.0), -ISLAND_SEA_SHARE_M,
                             ISLAND_SEA_SHARE_M)
-        island_share = (total - sea_share * others) / np.maximum(counts - others, 1.0)
         sea_share[blocks] = 0.0
+        # The sea's share spread smoothly over each cell's sea, as any
+        # stroke's mean is: as flat steps, the island's old place showed as
+        # a square shoal.
+        sea_block = np.where(land, blocks, block)
+        sea = _spread_means(crop, lat, lon, sea_share[:blocks].reshape(crop.shape), sea_block,
+                            others)
+        sea_taken = np.bincount(sea_block, weights=sea, minlength=blocks + 1)
+        island_share = (total - sea_taken) / np.maximum(counts - others, 1.0)
         island_share[blocks] = 0.0
-        taken = np.where(land, island_share[block], sea_share[block])
+        taken = np.where(land, island_share[block], sea)
     else:
         mean = total / np.maximum(counts, 1.0)
         mean[blocks] = 0.0
-        taken = mean[block]
+        taken = _spread_means(crop, lat, lon, mean[:blocks].reshape(crop.shape), block, counts)
     out = base + np.where(reached, change - taken.reshape(change.shape), 0.0)
     if raised is not None:
         # A raise, mountains, land or cliff stroke painted out at sea stands
