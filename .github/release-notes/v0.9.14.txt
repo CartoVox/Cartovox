@@ -303,6 +303,24 @@ This note grows as the work lands.
   little sooner: an 80 km region at Standard detail builds in about 6
   seconds instead of 7, and a small raise painted near its edge updates in
   about 6 seconds instead of 8.
+- A new Crater tool in the Sculptor's Shape group places a caldera, an
+  impact crater or a maar. Click the centre or drag out to the rim. A
+  caldera moves onto the highest ground within its rim and sinks the summit
+  into a steep-walled bowl whose depth you set as a share of the summit's
+  height. An impact crater has a raised rim and, once it is large, a flat
+  floor and a central peak; it can sit on land or drowned at sea. A maar is
+  a small, shallow explosion crater with a low rim. Each crater is one edit
+  in your list, undone like any other.
+- Crater lakes come from the weather, not from paint: the bowl is closed, so
+  a crater in wet country fills with a lake on the rebuild and one in dry
+  country stays a dry bowl or a salt pan. "Keep a lake" (on by default)
+  holds the bowl and its rim as you placed them through the rebuild, the way
+  a kept lake basin is held, so rivers and time do not cut it open.
+- The Crater tool works on continent and region maps too, laid on their own
+  finer ground as their brushes are, so a crater a few kilometres across
+  keeps its rim and central peak there while the world takes its average.
+- Describe a region understands craters: "a crater lake", "a caldera", "an
+  impact crater" or "a maar" places one filling the shape you drew.
 
 ## Maps and exports
 
