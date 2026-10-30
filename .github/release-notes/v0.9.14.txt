@@ -37,6 +37,15 @@ This note grows as the work lands.
   running along the shore.
 - Where rivers meet, the drawn course passes smoothly through the junction,
   so Quick worlds' rivers lose the last of their cell-by-cell zigzag.
+- Rivers on the world map now wind the way real rivers do. Each river
+  meanders as much as its slope and size allow: big rivers on near-level
+  plains wind most, about one and a half to two times the length of their
+  valley, while mountain streams barely bend. Across open plains a river's
+  line also swings gently from side to side where the ground beside it
+  allows, so the long straight runs along the map's rows and columns now
+  read as rivers rather than ruled lines. A town on a river now stands on
+  its bank, so the town's mark, its city plan and the map show the same
+  river through it.
 
 ## Imported and drawn worlds
 
