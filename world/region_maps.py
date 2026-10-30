@@ -103,8 +103,7 @@ OUTLINE_SAMPLES = 1024
 #: surface is derived when read and adds nothing.
 SECONDS_PER_CELL = {"first": 5.1e-5, "simulated": 2.45e-5, "procedural": 7.2e-6}
 DISK_BYTES_PER_CELL = {"first": 78.0, "simulated": 76.0, "procedural": 2.2}
-PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2,
-                         "procedural": 700 * 1024 ** 2}
+PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2}
 
 
 #: A tile worker's memory is the world it reads, about what a continent's
@@ -113,12 +112,17 @@ PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2,
 #: tile reaches its kind's peak above, a step of a few small tiles (a small
 #: region's coarse steps) far less.
 WORKER_BASE_BYTES = 400 * 1024 ** 2
-#: The build's own process, while its workers run: its share of the world
-#: and the plan, and after the finest step's tiles its reach graph, traced
-#: from the river cells alone (about 2% of the cells, some twenty 8-byte
-#: values each: region_steps.trace_reaches).
-MAIN_BASE_BYTES = 300 * 1024 ** 2
-MAIN_BYTES_PER_FINEST_CELL = 3.2
+#: A procedural step's tile worker reads the step above, not the world: it
+#: holds about 330 MB on its first tile, and the allocator keeps a little
+#: more of each tile after, about 510 MB after sixty. Measured on the whole
+#: process tree, every worker running (docs/scientific-evidence/
+#: region-memory-2026-10-30).
+PROCEDURAL_WORKER_BYTES = 330 * 1024 ** 2
+PROCEDURAL_RETAINED_BYTES = 180 * 1024 ** 2
+#: The build's own process: the world it read and the plan, and the tiles
+#: of a step it builds itself when one worker is all the step needs. Its
+#: finest step's reach graph, traced after the tiles, stays below it.
+MAIN_BYTES = 800 * 1024 ** 2
 
 
 def worker_peak(sf) -> int:
@@ -138,6 +142,35 @@ def worker_peak(sf) -> int:
     return int(WORKER_BASE_BYTES + (top - WORKER_BASE_BYTES) * min(1.0, largest / full))
 
 
+def worker_bytes(sf, tiles_each: int = 1) -> int:
+    """A tile worker's memory on step ``sf`` once it has built
+    ``tiles_each`` of its tiles (a worker builds one tile after another)."""
+    if sf.kind == "procedural" and sf.step > 0:
+        return int(PROCEDURAL_WORKER_BYTES
+                   + PROCEDURAL_RETAINED_BYTES * (1.0 - 1.0 / max(1, int(tiles_each))))
+    return worker_peak(sf)
+
+
+def step_workers(sf, tiles: int, room: Mapping[str, int]) -> tuple:
+    """How many workers build ``tiles`` of step ``sf`` on this machine
+    (``room``, :func:`machine_room`), and each one's memory: as many as
+    the cores and the memory allow (continent_generation.tile_workers).
+    Fewer workers each build more tiles and hold a little more, so the
+    count is taken again until it holds."""
+    from .continent_generation import tile_workers
+    tiles = max(1, int(tiles))
+    available = int(room.get("memory_available_bytes") or 0)
+    total = int(room.get("memory_total_bytes") or 0)
+    cpus = int(room.get("cpus") or 2)
+    workers = tile_workers(tiles, worker_bytes(sf, 1), available, total, cpus)
+    while True:
+        each = worker_bytes(sf, -(-tiles // workers))
+        fewer = tile_workers(tiles, each, available, total, cpus)
+        if fewer >= workers:
+            return workers, each
+        workers = fewer
+
+
 def cost_kind(sf) -> str:
     """Which cost a step's tiles have: ``first`` (from the world), or its kind."""
     return "first" if sf.step == 0 else sf.kind
@@ -154,9 +187,9 @@ DISK_RESERVE_BYTES = 2 * 1024 ** 3
 DISK_RESERVE_SHARE = 0.05
 ESTIMATE_BASIS = ("Estimated from region tiles built on the reference Mac: time per solved "
                   "cell on one worker for each kind of step, shared over the tile workers "
-                  "this machine can run; disk per stored cell; memory for the whole build at its "
-                  "busiest step, each tile worker's by its tile's cells, with the build's own "
-                  "process and its finest step's rivers.")
+                  "this machine's cores and memory let it run; disk per stored cell; memory for "
+                  "the whole build at its busiest step: its own process and that step's tile "
+                  "workers, each by its tile's cells and how many tiles it builds.")
 
 
 class RegionError(ValueError):
@@ -633,32 +666,36 @@ def machine_room(world_dir: Optional[str] = None) -> Dict[str, int]:
     except OSError:
         # Unknown: nothing is refused for disk.
         free = total = 0
-    available, _total = machine_memory()
+    available, memory = machine_memory()
     return {"disk_free_bytes": free, "disk_total_bytes": total,
-            "memory_available_bytes": int(available), "cpus": int(os.cpu_count() or 2)}
-
-
-def _workers(tiles: int, peak: int, room: Mapping[str, int]) -> int:
-    from .generation_performance import RESERVE_BYTES
-    wanted = min(max(1, int(tiles)), max(1, int(room.get("cpus") or 2) - 1))
-    available = int(room.get("memory_available_bytes") or 0)
-    if available <= 0:
-        return 1
-    spare = max(0, available - max(RESERVE_BYTES, available // 5))
-    return max(1, min(wanted, spare // max(1, int(peak))))
+            "memory_available_bytes": int(available), "memory_total_bytes": int(memory),
+            "cpus": int(os.cpu_count() or 2)}
 
 
 def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, Any]:
-    """Time, disk and peak memory per worker of building a level's steps,
-    and whether it fits this machine (``fits``, else ``refusal``)."""
+    """Time, disk and memory of building a level's steps on this machine
+    (``room``), and whether it fits (``fits``, else ``refusal``). The
+    memory is the whole build at its busiest step: its own process and
+    the tile workers that step runs (:func:`step_workers`). When memory,
+    not the cores, sets how many workers run, ``memory_limited`` says so,
+    ``limited_workers`` is the fewest a step so held back runs and
+    ``seconds_unlimited`` is the time with a worker on every core."""
     from .generation_performance import RESERVE_BYTES
     rows = []
     seconds = SECONDS_TO_READ_WORLD
+    unlimited = SECONDS_TO_READ_WORLD
     one_worker = SECONDS_TO_READ_WORLD
     disk = 0
     peak = 0
-    together = 0
+    busiest = MAIN_BYTES
     workers_used = 1
+    limited = None
+    cores = max(1, int(room.get("cpus") or 2) - 1)
+
+    def took(tiles, workers, survey, work, surveyed):
+        return math.ceil(surveyed / workers) * survey / max(surveyed, 1) \
+            + math.ceil(tiles / workers) * work / tiles
+
     for sf in steps:
         solved = solved_cells(sf)
         tiles = max(1, len(sf.tiles))
@@ -666,21 +703,26 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
         surveyed = min(tiles, SURVEY_TILES)
         survey = solved / tiles * surveyed * per_cell * SURVEY_SHARE
         work = solved * per_cell
-        step_peak = worker_peak(sf)
-        workers = _workers(tiles, step_peak, room)
+        workers, each = step_workers(sf, tiles, room)
+        wanted = min(tiles, cores)
+        if workers < wanted:
+            limited = workers if limited is None else min(limited, workers)
         workers_used = max(workers_used, workers)
-        together = max(together, workers * step_peak)
-        took = math.ceil(surveyed / workers) * survey / max(surveyed, 1) \
-            + math.ceil(tiles / workers) * work / tiles
-        seconds += took
+        # One worker is the build's own process: the step's tiles are built
+        # in it, one after another.
+        busiest = max(busiest, max(MAIN_BYTES, each) if workers <= 1
+                      else MAIN_BYTES + workers * each)
+        step_seconds = took(tiles, workers, survey, work, surveyed)
+        seconds += step_seconds
+        unlimited += took(tiles, wanted, survey, work, surveyed)
         one_worker += work + survey
         stored = int(sf.cells * DISK_BYTES_PER_CELL[cost_kind(sf)])
         disk += stored
-        peak = max(peak, step_peak)
+        peak = max(peak, worker_bytes(sf, 1))
         rows.append({"step": sf.step, "kind": sf.kind, "cell_km": round(sf.frame.cell_km, 6),
                      "tiles": len(sf.tiles), "cells": sf.cells, "solved_cells": solved,
-                     "workers": workers, "seconds": round(took, 1), "disk_bytes": stored,
-                     "peak_bytes_per_worker": step_peak})
+                     "workers": workers, "seconds": round(step_seconds, 1), "disk_bytes": stored,
+                     "peak_bytes_per_worker": each})
     free = int(room.get("disk_free_bytes") or 0)
     reserve = max(DISK_RESERVE_BYTES, int(DISK_RESERVE_SHARE * int(room.get("disk_total_bytes")
                                                                       or 0)))
@@ -697,14 +739,13 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
                    "message": (f"One tile worker needs about {_gb(peak)} of memory and "
                                f"{_gb(available)} is free now. Close other apps and try again.")}
     finest = steps[-1]
-    # The whole build at its busiest: the step whose workers together hold
-    # the most, with the build's own process and its finest reach graph.
-    main = MAIN_BASE_BYTES + MAIN_BYTES_PER_FINEST_CELL * finest.cells
     return {"cells": finest.cells, "width": finest.frame.w, "height": finest.frame.h,
             "cell_km": round(finest.frame.cell_km, 6), "steps": rows,
             "workers": workers_used, "seconds": round(seconds, 1),
+            "seconds_unlimited": round(unlimited, 1), "memory_limited": limited is not None,
+            "limited_workers": limited,
             "seconds_one_worker": round(one_worker, 1), "disk_bytes": int(disk),
-            "peak_bytes_per_worker": int(peak), "peak_bytes": int(together + main),
+            "peak_bytes_per_worker": int(peak), "peak_bytes": int(busiest),
             "fits": refusal is None, "refusal": refusal, "estimated": True}
 
 

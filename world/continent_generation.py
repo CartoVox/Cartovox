@@ -491,22 +491,43 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
 # Workers
 # ---------------------------------------------------------------------------
 
+#: The tile workers together may hold at most this share of the memory
+#: installed. macOS counts inactive pages as available, and an app's
+#: inactive pages are given up only by compressing or swapping them: on an
+#: 8 GB laptop with a browser open, "available" can read 5 GB that a build
+#: cannot have without the machine swapping.
+WORKERS_TOTAL_SHARE = 0.5
+
+
+def tile_workers(tiles: int, worker_bytes: int, available: int, total: int = 0,
+                 cpus: Optional[int] = None) -> int:
+    """Tile workers to run at once: no more than the cores less one, the
+    tiles, and what this machine's memory holds at ``worker_bytes`` each:
+    the memory available now less a reserve (the larger of 2 GB and a
+    fifth), and at most :data:`WORKERS_TOTAL_SHARE` of the memory installed
+    (``total``; 0 when unknown). One when the memory cannot be read."""
+    from .generation_performance import RESERVE_BYTES
+    cores = int(cpus if cpus is not None else (os.cpu_count() or 2))
+    requested = min(max(1, int(tiles)), max(1, cores - 1))
+    if requested <= 1 or available <= 0:
+        return 1
+    spare = max(0, int(available) - max(RESERVE_BYTES, int(available) // 5))
+    if total > 0:
+        spare = min(spare, int(WORKERS_TOTAL_SHARE * int(total)))
+    return max(1, min(requested, spare // max(1, int(worker_bytes))))
+
+
 def worker_count(tiles: int, *, limit: Optional[int] = None,
                  worker_bytes: int = WORKER_BYTES) -> int:
-    """Tile workers to run at once: no more than the cores, the tiles, and
-    what the machine's spare memory holds at ``worker_bytes`` each."""
-    from .generation_performance import RESERVE_BYTES
+    """Tile workers to run at once on this machine now (:func:`tile_workers`),
+    and no more than ``limit``."""
     from .plate_memory import machine_memory
-    requested = min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1))
     if limit is not None:
-        requested = min(requested, max(1, int(limit)))
-    if requested <= 1:
+        tiles = min(max(1, int(tiles)), max(1, int(limit)))
+    if min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1)) <= 1:
         return 1
-    available, _total = machine_memory()
-    if available <= 0:
-        return 1
-    spare = max(0, available - max(RESERVE_BYTES, available // 5))
-    return max(1, min(requested, spare // max(1, int(worker_bytes))))
+    available, total = machine_memory()
+    return tile_workers(tiles, worker_bytes, available, total)
 
 
 def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,

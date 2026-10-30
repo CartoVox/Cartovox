@@ -68,16 +68,30 @@
     return `${grouped(Math.abs(lat), 1)}° ${lat >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(lon), 1)}° ${lon >= 0 ? 'E' : 'W'}`;
   }
 
-  /* What a level's card says, from the plan. */
+  /* Built slower than its cores allow, this much at least, a level's card
+     says why: this machine's memory runs fewer tiles at once. */
+  const SLOW_SHARE = 1.25;
+
+  /* What a level's card says, from the plan: its memory is the whole build
+     with as many tiles at once as this machine's memory allows. */
   function levelModel(level) {
     const estimate = level?.estimate || {};
     const refused = estimate.fits === false;
+    let text = refused ? (estimate.refusal?.message || t('Too large for this machine'))
+      : t('{time} · {disk} on disk · {memory} memory', {
+        time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
+        memory: bytesText(estimate.peak_bytes) });
+    const seconds = Number(estimate.seconds) || 0;
+    const fast = Number(estimate.seconds_unlimited) || seconds;
+    if (!refused && estimate.memory_limited && seconds >= SLOW_SHARE * fast) {
+      const others = (Number(level?.total_seconds) || seconds) - seconds;
+      text += `. ${t('Builds {count} tiles at a time to fit this machine\'s memory, so expect {time} rather than {fast}', {
+        count: grouped(estimate.limited_workers), time: timeText(others + seconds),
+        fast: timeText(others + fast) })}`;
+    }
     return {
       cell: `${cellText(level?.cell_m)} · ${grouped(level?.width)} × ${grouped(level?.height)}`,
-      estimate: refused ? (estimate.refusal?.message || t('Too large for this machine'))
-        : t('{time} · {disk} on disk · {memory} memory', {
-          time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
-          memory: bytesText(estimate.peak_bytes) }),
+      estimate: text,
       refused,
     };
   }

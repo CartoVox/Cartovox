@@ -185,10 +185,11 @@ def test_the_estimate_is_honest_and_a_level_that_does_not_fit_is_refused():
     assert est["disk_bytes"] > 0.5 * 1024 ** 3
     # A worker's peak follows its tile's cells: the 80 km region's coarse
     # simulated steps are a few small tiles, its procedural steps full ones.
-    by_step = {row["step"]: row["peak_bytes_per_worker"] for row in est["steps"]}
-    assert by_step[0] < rm.PEAK_BYTES_PER_WORKER["first"]
-    assert by_step[len(steps) - 1] == rm.PEAK_BYTES_PER_WORKER["procedural"]
-    assert est["peak_bytes_per_worker"] == max(by_step.values())
+    by_step = {row["step"]: row for row in est["steps"]}
+    assert by_step[0]["peak_bytes_per_worker"] < rm.PEAK_BYTES_PER_WORKER["first"]
+    finest = by_step[len(steps) - 1]
+    assert finest["peak_bytes_per_worker"] == rm.worker_bytes(
+        steps[-1], math.ceil(finest["tiles"] / finest["workers"]))
     assert sum(row["disk_bytes"] for row in est["steps"]) == est["disk_bytes"]
     tight = rm.estimate(steps, _room(disk_gb=1.0))
     assert not tight["fits"] and tight["refusal"]["reason"] == "disk"
@@ -219,6 +220,79 @@ def test_each_level_estimates_its_own_memory():
     small = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 20, "height": 20},
                     "standard")[2]
     assert rm.worker_peak(small[0]) < rm.PEAK_BYTES_PER_WORKER["first"]
+
+
+#: Region builds measured on the reference Mac (18 cores, 17 tile workers)
+#: on a Quick world: the whole process tree's peak resident memory, in GB
+#: (docs/scientific-evidence/region-memory-2026-10-30): (side km, level,
+#: workers given or None for every core, GB).
+MEASURED_PEAKS = (
+    (80, "standard", None, 5.96), (80, "high", None, 7.96), (80, "ultra", None, 9.47),
+    (300, "standard", None, 6.26), (300, "high", None, 8.29), (300, "ultra", None, 9.03),
+    (1000, "standard", None, 6.00), (80, "high", 11, 5.55), (80, "high", 4, 2.46),
+    (80, "ultra", 4, 2.71),
+)
+
+
+def _machine(cpus, available_gb, total_gb):
+    return {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1024 ** 4,
+            "memory_available_bytes": int(available_gb * 1024 ** 3),
+            "memory_total_bytes": int(total_gb * 1024 ** 3), "cpus": cpus}
+
+
+def test_the_whole_build_memory_matches_what_builds_measured():
+    """Create once read 7.8 to 8.6 GB for an 80 km region on 12 cores: every
+    tile worker at a full tile's worst peak. The estimate now follows what
+    the process tree held at its busiest, within a fifth."""
+    for side, level, workers, measured in MEASURED_PEAKS:
+        extent = {"kind": "centre", "lat": 30, "lon": 10, "width": side, "height": side}
+        # The workers given: as many cores as that, plenty of memory.
+        room = _machine(18 if workers is None else workers + 1, 120, 128)
+        peak = rm.estimate(_frames(extent, level)[2], room)["peak_bytes"] / 1024 ** 3
+        assert abs(peak - measured) <= 0.2 * measured, (side, level, workers, peak, measured)
+
+
+def test_a_small_machine_builds_with_fewer_workers_and_says_so():
+    """An 8 GB laptop runs as many tile workers as its memory holds, and the
+    estimate is the build it will really run; a 32 GB one runs a worker on
+    every core but one."""
+    from world import continent_generation as cg
+    extent = {"kind": "centre", "lat": 30, "lon": 10, "width": 80, "height": 80}
+    steps = _frames(extent, "ultra")[2]
+    small = rm.estimate(steps, _machine(12, 5, 8))
+    large = rm.estimate(steps, _machine(12, 28, 32))
+    assert large["workers"] == 11 and not large["memory_limited"]
+    assert large["seconds_unlimited"] == large["seconds"]
+    assert small["memory_limited"] and small["limited_workers"] < 11
+    assert small["seconds_unlimited"] == large["seconds"]
+    assert small["seconds"] > 1.25 * small["seconds_unlimited"]
+    # The build holds no more than the reserve leaves and half the memory.
+    assert small["peak_bytes"] <= 0.5 * 8 * 1024 ** 3 + rm.MAIN_BYTES
+    assert small["peak_bytes"] < large["peak_bytes"] < 7.5 * 1024 ** 3
+    # Each step's workers are those the build's pools start (step_workers).
+    for sf, row in zip(steps, small["steps"]):
+        assert (row["workers"], row["peak_bytes_per_worker"]) == rm.step_workers(
+            sf, len(sf.tiles), _machine(12, 5, 8))
+    # The pool sizing itself: the reserve, half the memory, the cores.
+    half_gb = 512 * 1024 ** 2
+    assert cg.tile_workers(64, half_gb, 5 * 1024 ** 3, 8 * 1024 ** 3, cpus=12) == 6
+    assert cg.tile_workers(64, half_gb, 3 * 1024 ** 3, 8 * 1024 ** 3, cpus=12) == 2
+    assert cg.tile_workers(64, half_gb, 28 * 1024 ** 3, 32 * 1024 ** 3, cpus=12) == 11
+    assert cg.tile_workers(3, half_gb, 28 * 1024 ** 3, 32 * 1024 ** 3, cpus=12) == 3
+    assert cg.tile_workers(64, half_gb, 0, 0, cpus=12) == 1
+
+
+def test_worker_count_reads_this_machines_memory(monkeypatch):
+    from world import continent_generation as cg
+    from world import plate_memory
+    monkeypatch.setattr(cg.os, "cpu_count", lambda: 12)
+    monkeypatch.setattr(plate_memory, "machine_memory", lambda: (5 * 1024 ** 3, 8 * 1024 ** 3))
+    assert cg.worker_count(64, worker_bytes=512 * 1024 ** 2) == 6
+    assert cg.worker_count(64, worker_bytes=512 * 1024 ** 2, limit=4) == 4
+    assert cg.worker_count(1) == 1
+    monkeypatch.setattr(plate_memory, "machine_memory",
+                        lambda: (28 * 1024 ** 3, 32 * 1024 ** 3))
+    assert cg.worker_count(64, worker_bytes=512 * 1024 ** 2) == 11
 
 
 # ---------------------------------------------------------------------------

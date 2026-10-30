@@ -736,6 +736,9 @@ def generate(world_dir: str, rid: str, level: str, *,
     spec = rm.read_spec(world_dir, rid)
     plan = rm.plan_level(world_dir, spec, level)
     steps: List[rm.StepFrame] = plan["steps"]
+    # Each pool of workers reads this machine's memory again as it starts,
+    # unless the caller said what room there is.
+    fresh_room = room is None
     room = rm.machine_room(world_dir) if room is None else room
     est = rm.estimate(steps, room)
     if not est["fits"]:
@@ -760,7 +763,8 @@ def generate(world_dir: str, rid: str, level: str, *,
         "framing": rm.ALGORITHM, "surface": rsf.ALGORITHM, "region": rid, "level": level,
         "world": {"generation_digest": digest}, "edits": stamp, "seed": seed,
         "status": "partial",
-        "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker")},
+        "estimate": {k: est[k] for k in ("seconds", "disk_bytes", "peak_bytes_per_worker",
+                                            "peak_bytes", "workers")},
         "steps": [], "timings": {}}
     weights = [rm.solved_cells(sf) * rm.SECONDS_PER_CELL[rm.cost_kind(sf)] for sf in steps]
     total_weight = max(sum(weights), 1e-9)
@@ -815,7 +819,16 @@ def generate(world_dir: str, rid: str, level: str, *,
             edits = cg.hold_folds(inputs, edits)
             record["timings"]["read_seconds"] = round(time.perf_counter() - started, 3)
         seed_k = step_seed(seed, sf.step)
-        peak = rm.PEAK_BYTES_PER_WORKER[rm.cost_kind(sf)]
+
+        def pool(tiles_now):
+            """Workers for ``tiles_now`` of this step's tiles: the count
+            asked for, else as many as the cores and the memory free now
+            allow (region_maps.step_workers, as the estimate counts them)."""
+            if workers is not None:
+                return workers
+            return rm.step_workers(sf, tiles_now,
+                                   rm.machine_room(world_dir) if fresh_room else room)[0]
+
         runner = cg.run_tile if sf.step == 0 else rs.run_nested_tile
 
         def tasks_for(mode, tiles, scales_now):
@@ -867,8 +880,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                 held_reads.pop(("survey", tile_id))
             else:
                 unsurveyed.append(task)
-        count = workers if workers is not None else cg.worker_count(
-            len(sf.tiles), worker_bytes=peak)
+        count = pool(len(sf.tiles))
         surveyed: List[str] = []
 
         def surveyed_one(result):
@@ -959,7 +971,7 @@ def generate(world_dir: str, rid: str, level: str, *,
                      f"Building step {sf.step + 1} of {len(steps)}: tile {done} of "
                      f"{len(sf.tiles)}")
 
-        count = workers if workers is not None else cg.worker_count(len(todo), worker_bytes=peak)
+        count = pool(len(todo))
         try:
             cg._run_all(todo, count, built_one, stop, log, runner=runner)
         finally:
@@ -1006,10 +1018,9 @@ def generate(world_dir: str, rid: str, level: str, *,
                          f"Routing the rivers of step {sf.step + 1} of {len(steps)}: tile "
                          f"{done} of {len(sf.tiles)}")
 
-            pool = workers if workers is not None else cg.worker_count(len(thirsty),
-                                                                       worker_bytes=peak)
             try:
-                cg._run_all([water_tasks[t["id"]] for t in thirsty], pool, watered_one, stop,
+                cg._run_all([water_tasks[t["id"]] for t in thirsty], pool(len(thirsty)),
+                            watered_one, stop,
                             log, runner=runner)
             finally:
                 entry["water_seconds"] = round(time.perf_counter() - clock, 3)
@@ -1056,10 +1067,9 @@ def generate(world_dir: str, rid: str, level: str, *,
 
             # As many workers as the tiles still bare need (all of them when
             # only the surface is missing).
-            pool = workers if workers is not None else cg.worker_count(len(bare),
-                                                                       worker_bytes=peak)
             try:
-                cg._run_all([surface_tasks[t["id"]] for t in bare], pool, surfaced_one, stop,
+                cg._run_all([surface_tasks[t["id"]] for t in bare], pool(len(bare)),
+                            surfaced_one, stop,
                             log, runner=rsf.runner(k))
             finally:
                 entry["surface_seconds"] = round(time.perf_counter() - clock, 3)
