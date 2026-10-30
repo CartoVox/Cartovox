@@ -41,7 +41,8 @@ def test_a_scene_without_a_size_keeps_the_battle_map_default(library):
 
 
 @pytest.mark.parametrize('grid', [
-    {'columns': 6, 'cell_size': 5, 'unit': 'ft'},
+    # Scenes start at two columns since a region's campaign table (R5).
+    {'columns': 1, 'cell_size': 5, 'unit': 'ft'},
     {'columns': 12, 'cell_size': 5, 'unit': 'yards'},
     {'columns': 12.5, 'cell_size': 5, 'unit': 'ft'},
     {'columns': 12, 'cell_size': 5, 'unit': 'ft', 'canvas': 'wide'},

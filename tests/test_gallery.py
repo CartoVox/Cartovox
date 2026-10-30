@@ -97,7 +97,10 @@ def test_the_gallery_lists_every_sheet_of_every_openable_world(tmp_path):
     _library(tmp_path)
     body = _gallery(tmp_path)
     assert body["schema_version"] == 1
-    assert [row["id"] for row in body["worlds"]] == ["world_aaa", "world_bbb"]
+    # The rows keep the library's order (last updated first), and both worlds
+    # here are written within a second or two of each other, so only which
+    # worlds are listed is pinned.
+    assert sorted(row["id"] for row in body["worlds"]) == ["world_aaa", "world_bbb"]
     assert body["counts"] == {
         "worlds": 2, "items": 7,
         "by_kind": {"world": 3, "continent": 1, "city": 1, "style": 2}}
