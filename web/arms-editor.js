@@ -37,6 +37,9 @@
   function create({document: doc, state, fetch: request, escapeHtml, save}) {
     const node = id => doc.getElementById(id);
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
+    // The world the arms in `data` were read from: the active world may
+    // change, or be none, while they are read.
+    let dataWorld = null;
     const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
     const viewBox = () => node('le-arms')?.querySelector('.le-arms-view');
 
@@ -159,7 +162,7 @@
         node('le-arms-keep').disabled = node('le-arms-world').disabled = true;
         return;
       }
-      image.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
+      image.src = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
       image.alt = `Arms of ${current.name}`;
       node('le-arms-realm').textContent = current.name;
       node('le-arms-blazon').textContent = current.blazon;
@@ -173,16 +176,17 @@
 
     async function load() {
       if (!mount() || !state.activeWorldId) return;
-      const version = ++epoch;
+      const version = ++epoch, worldId = state.activeWorldId;
       try {
         // The previous arms stay in view, dimmed, while the next are read.
         const { response, value } = await trackWork(async () => {
-          const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms`);
+          const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms`);
           return { response: answer, value: await answer.json() };
         }, { region: viewBox(), notice: false });
         if (!response.ok) throw Error(value.error || 'The arms could not be read');
-        if (version !== epoch) return;
+        if (version !== epoch || worldId !== state.activeWorldId) return;
         data = value;
+        dataWorld = worldId;
         show();
       } catch (error) { if (version === epoch) status(error.message); }
     }
