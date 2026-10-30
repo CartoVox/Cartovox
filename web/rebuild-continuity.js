@@ -27,9 +27,10 @@
       try{
         const proposal=await trackWork(()=>request(),{control:review,working:'Checking…',notice:{title:'Still checking the scene link',detail:'The saved scene and the rebuilt world are being compared.'}});
         if(proposal.already_reconnected){status.textContent='Already reconnected: '+proposal.current.message;review.hidden=true;return;}
-        const describe=link=>[link.world_name||link.world_id,link.region_name,link.feature_name].filter(Boolean).join(' → ');
+        const describe=link=>[link.world_name||link.world_id,link.region_name,link.feature_name,link.article_name].filter(Boolean).join(' → ');
         text(controls,'p','Saved context: '+describe(proposal.original));
         text(controls,'p','Proposed context: '+describe(proposal.destination));
+        if(proposal.article_released)text(controls,'p','The rebuilt copy no longer has this scene’s article, so the new link leaves it out.');
         let choice=null;
         if(proposal.region_review_required){const label=text(controls,'label','Regional map after reconnecting');choice=document.createElement('select');choice.setAttribute('aria-label','Regional map after reconnecting');label.append(choice);choice.append(new Option('Choose how to handle the saved region',''),new Option('Link without a regional map','clear'));if(proposal.region)choice.append(new Option('Retain '+proposal.region.name+' (review its unchanged bounds)','retain'));text(controls,'p','Copied regional bounds have not been recalculated around the rebuilt place.');}
         const save=text(controls,'button','Reconnect this scene');save.type='button';save.className='btn btn-primary';save.disabled=!!choice;

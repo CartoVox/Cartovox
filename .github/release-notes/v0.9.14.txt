@@ -507,6 +507,10 @@ This note grows as the work lands.
   or realms they left out and why: each lies on an island or a strip of
   coast too small to trace a journey across. A long list names the first
   five and counts the rest, and the note follows your interface language.
+- A scene linked to a Codex article keeps that article when it is
+  reconnected to a rebuilt copy of its world. If the rebuilt copy no longer
+  has the article, the review says so, instead of the link quietly dropping
+  it.
 
 ## Campaigns and the tabletop
 

@@ -64,11 +64,16 @@ def _preview(identifier, target_id):
         if len(matches) != 1:
             raise DocumentConflict('The rebuilt entity changed since identity review. Review its current context in Scene Studio.')
     choices = links.targets(target_id)
-    destination = links.choose(dict(world_id=target_id, feature_id=feature))
+    # The scene's Codex article travels when the rebuilt copy still holds it;
+    # one the rebuild let go is said so, never dropped unseen.
+    wanted = original.get('article_id') or ''
+    article = wanted if any(row['id'] == wanted for row in choices['articles']) else ''
+    destination = links.choose(dict(world_id=target_id, feature_id=feature, article_id=article))
     region = next((r for r in choices['regions'] if r['id'] == original['region_id']), None)
     result = dict(scene_id=identifier, scene_name=item['name'], revision=item.get('link_revision', 0),
                   original=original, destination=destination, region=region,
-                  region_review_required=bool(original['region_id']), draft_id=evidence['draft_id'])
+                  region_review_required=bool(original['region_id']), draft_id=evidence['draft_id'],
+                  article_released=bool(wanted and not article))
     regional_path = folder/'regional_projects.json'
     regional = _read(regional_path) if regional_path.exists() else None
     raw = json.dumps(dict(preview=result, evidence=evidence, manifest=manifest, regional=regional), sort_keys=True, ensure_ascii=False).encode()
@@ -99,6 +104,7 @@ def save(identifier, command):
         raise ValueError('Explicitly choose whether to retain the copied regional map or link without a region')
     destination = links.choose(dict(world_id=proposal['destination']['world_id'],
                                     feature_id=proposal['destination']['feature_id'],
+                                    article_id=proposal['destination'].get('article_id') or '',
                                     region_id=proposal['region']['id'] if region_choice == 'retain' else ''))
     folder = scenes.resolve(identifier)
     item = scenes.metadata(folder)

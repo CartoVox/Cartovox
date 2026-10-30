@@ -9,14 +9,15 @@ from world.map_documents import DocumentConflict
 from studio_routes.scenes import dispatch_scene_route
 
 
-def setup(source, monkeypatch, *, feature='C1', region=False, confirmed=True, remap=False):
+def setup(source, monkeypatch, *, feature='C1', region=False, confirmed=True, remap=False, article=''):
     folder,state=prepared(source,monkeypatch)
     scene=scenes.create('Keep interior')
     manifest=load_manifest(str(source)); path=scenes.resolve(scene['id'])/'scene.json'
     item=read_json(str(path)); item.update(link_revision=1,link=dict(world_id=source.name,
         world_created_at=manifest['created_at'],world_revision=manifest['active_revision'],
         world_name='Original',region_id='regional_keep' if region else '',region_name='Keep district' if region else '',
-        feature_id=feature,feature_name='Alpha' if feature else ''))
+        feature_id=feature,feature_name='Alpha' if feature else '',
+        **(dict(article_id=article,article_name='Oldbridge · Town') if article else {})))
     atomic_write_json(str(path),item)
     state=drafts._read(folder);state['report']['references']=refs.capture(source);drafts._write(folder,state)
     if remap:
@@ -137,3 +138,21 @@ def test_reassigned_entity_reconnects_to_confirmed_different_id(source,monkeypat
     proposal=reconnect.preview(scene['id'],target.name)
     assert proposal['original']['feature_id']=='C1' and proposal['destination']['feature_id']=='C3'
     assert reconnect.save(scene['id'],command(proposal))['link']['feature_id']=='C3'
+
+
+@pytest.mark.parametrize('kept', [True, False])
+def test_a_scene_keeps_its_article_when_the_rebuilt_copy_holds_it(source, monkeypatch, kept):
+    scene, path, target = setup(source, monkeypatch, article='settlement:7')
+    targets = links.targets
+
+    def with_article(world_id):
+        data = targets(world_id)
+        if kept:
+            data = dict(data, articles=[*data['articles'], {'id': 'settlement:7', 'name': 'Oldbridge · Town'}])
+        return data
+    monkeypatch.setattr(links, 'targets', with_article)
+    proposal = reconnect.preview(scene['id'], target.name)
+    assert proposal['destination'].get('article_id', '') == ('settlement:7' if kept else '')
+    assert proposal['article_released'] is (not kept)
+    result = reconnect.save(scene['id'], command(proposal))
+    assert result['link'].get('article_id', '') == ('settlement:7' if kept else '')
