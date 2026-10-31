@@ -4,6 +4,37 @@ Delta V14 is the fourteenth Delta release. Everything below is new or fixed
 since Delta V13, which was shared with invited testers on 30 October 2026.
 This note grows as the work lands.
 
+## Imported and drawn worlds
+
+- An imported plate map can now say which way its plates move. Under the
+  plate map's card, Plate motion shows your plates where the world will hold
+  them, each with a numbered dot: drag out of a dot to draw where that plate
+  drifts, and the arrow's length is its speed in centimetres a year. Slow,
+  Typical and Fast set Earth-like speeds of 2, 5 and 10 cm a year, Reverse
+  turns a plate round, and a plate without an arrow keeps a simulated
+  motion, so a map with no arrows builds exactly as before. The build turns
+  each arrowed plate as drawn and its outlines stay as you drew them: ranges
+  rise where plates now meet, rifts and ridges open where they part, and
+  transform faults run where they slide past.
+- The page says in words what your arrows do along each shared edge, and
+  warns plainly when two plates are pulled apart where your own map draws
+  mountains, since the plates will open a rift there rather than raise that
+  range.
+
+## Editing a built world
+
+- A new Plate motion tool in the Sculptor shows the arrow every tectonic
+  plate drifts along. Drag an arrow's head to change a plate's direction and
+  speed, or pick Slow, Typical, Fast or Reverse. Each change is one edit
+  that Undo, Disable and Remove treat like any other.
+- Applying a plate's new motion rebuilds the whole world from its plates,
+  and the review says why: every boundary of that plate is read again, so
+  mountains rise where plates now converge, rifts and ridges open where they
+  part, and the ranges the old motion raised wear away. The plates,
+  boundaries, bedrock, seismic hazard and volcanic maps follow. Your own
+  sculpting and drawn ranges are laid back on top, and kept areas, towns and
+  roads hold as in any rebuild.
+
 ## Saving, updating and the Library
 
 - A Library card's buttons wrap onto a second row when they don't fit,
