@@ -1,0 +1,5 @@
+CartoVox Delta V14 — in development
+
+Delta V14 is the fourteenth Delta release. Everything below is new or fixed
+since Delta V13, which was shared with invited testers on 30 October 2026.
+This note grows as the work lands.
