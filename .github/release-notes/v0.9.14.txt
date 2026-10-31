@@ -1,8 +1,16 @@
-CartoVox Delta V13 — in development
+CartoVox Delta V13 — 30 October 2026
 
 Delta V13 is the thirteenth Delta release. Everything below is new or fixed
 since Delta V12, which was shared with invited testers on 24 October 2026.
-This note grows as the work lands.
+A world can now be one piece of land rather than a whole planet: a county,
+a kingdom or a continent, simulated and drawn at the detail you choose, up
+to a 16,384-pixel map. Every continent of a world can be generated in finer
+detail with all of the World map's map types, and sculpted both ways. The
+Satellite look shows the land as from orbit, with clouds, weather and a
+night side. Sculpt can move whole islands and cut craters and calderas whose
+lakes fill with rain. Rivers meander as their slope and size set, worlds
+build faster, and a title screen greets you. Everything is in five
+languages besides English.
 
 ## Create
 
