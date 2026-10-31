@@ -198,6 +198,42 @@
     padding: 0 0 0 var(--space-4);
   }
 }
+/* The band is laid out by its own width, not the window's: a narrower
+   Library column (a docked panel, a smaller window, larger text) squeezed
+   the name, figures and record into a sliver beside a full-size map, and
+   the record's words ran down the page a letter at a time (owner report,
+   2026-10-31). Below the width that holds both, the map goes under the
+   words; below the width that holds the record beside the name, the record
+   goes under them too. */
+#app .library-continue { container: library-continue / inline-size; }
+@media (min-width: 900px) {
+  /* The words keep at least the width that holds the name beside its
+     record; the map gives way first, then goes under them. */
+  #app .library-continue { grid-template-columns: minmax(min(540px, 100%), 1fr) minmax(0, auto); }
+  #app .library-continue-media { min-width: 0; max-width: 100%; }
+}
+@container library-continue (max-width: 860px) {
+  #app .library-continue-body { grid-column: 1 / -1; }
+  #app .library-continue-media {
+    grid-column: 1 / -1; grid-row: 2;
+    width: 100%; height: auto; min-height: 0;
+    aspect-ratio: 2 / 1; max-height: clamp(150px, 26vh, 300px);
+  }
+}
+@container library-continue (max-width: 620px) {
+  #app .library-continue-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "lead" "figures" "actions" "details";
+    grid-template-rows: auto;
+  }
+  #app .library-continue-figures,
+  #app .library-continue-actions { align-self: start; }
+  #app .library-continue-details {
+    border-left: 0;
+    padding: var(--space-3) 0 0;
+    border-top: 1px solid var(--rule);
+  }
+}
 /* One row at every width. Narrow windows scroll within this bar; keyboard
    focus brings each complete, labelled action into view. */
 #app .library-actions {

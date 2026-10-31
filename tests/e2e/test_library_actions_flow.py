@@ -119,3 +119,29 @@ def test_a_cards_actions_stay_inside_the_card_however_narrow(atlas_page):
       return bad;
     }""")
     assert outside == []
+
+
+def test_the_continue_band_reads_whole_in_a_narrow_library_column(atlas_page):
+    """With a world open beside the Library, its column narrowed and the
+    Continue band squeezed the name and its record into a sliver beside a
+    full-size map, so the record's words ran down the page a letter at a
+    time (owner report, Delta V14). The band now lays itself out by its own
+    width: the map goes under the words, then the record under the name."""
+    page = atlas_page.page
+    hero = page.locator('#library-continue')
+    expect(hero).to_be_visible()
+    for width in (1400, 1100, 900, 700, 520):
+        sizes = hero.evaluate("""(el, width) => {
+          el.style.width = width + 'px';
+          const box = s => el.querySelector(s)?.getBoundingClientRect();
+          const lead = box('.library-continue-lead');
+          const details = box('.library-continue-details');
+          const squeezed = [...el.querySelectorAll('h2, h3, dt, dd, .eyebrow')]
+            .filter(node => node.scrollWidth > node.clientWidth + 1
+                    || node.getBoundingClientRect().width < 40 && node.textContent.trim().length > 3)
+            .map(node => node.textContent.trim().slice(0, 24));
+          return {lead: lead.width, details: details ? details.width : null, squeezed};
+        }""", width)
+        assert sizes['lead'] >= 160, (width, sizes)
+        assert sizes['details'] is None or sizes['details'] >= 160, (width, sizes)
+        assert sizes['squeezed'] == [], (width, sizes)
