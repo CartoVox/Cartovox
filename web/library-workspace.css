@@ -394,6 +394,10 @@
 /* Delete is the one control on a card that loses work; it takes the shared
    removal look (styles.css .btn-danger) and sits apart at the row's end. */
 #app .world-card .card-actions [data-ui-action="delete-world"] { margin-inline-start: auto; }
+/* Open, Update, the two icons and Delete do not always fit one row of a
+   card (a narrow column, a longer language): the row wraps instead of
+   pushing Delete past the card's clipped edge. */
+#app .world-card .card-actions { flex-wrap: wrap; }
 
 /* Update to this version (library.js): which build made a card's world, and
    the shelf's one strip for updating every older world, one at a time. */

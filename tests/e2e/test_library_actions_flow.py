@@ -86,3 +86,36 @@ def test_library_actions_have_icons_and_one_row_in_saved_and_empty_libraries(atl
     gm = studio_frame(atlas_page, 'tabletop')
     expect(gm.locator('#tabletop-empty')).to_be_visible()
     assert len(page.context.pages) == window_count
+
+
+def test_a_cards_actions_stay_inside_the_card_however_narrow(atlas_page):
+    """Open, Update, Rename, Folder and Delete did not fit one row of a narrow
+    card (Delta V13), and Delete hung past the card's clipped edge. The row
+    wraps instead, so every action stays whole inside its card."""
+    page = atlas_page.page
+    expect(page.locator('.world-card .card-actions').first).to_be_visible()
+    outside = page.evaluate("""() => {
+      const bad = [];
+      for (const card of document.querySelectorAll('.world-card')) {
+        // A narrow column, text a size up, and an Update button.
+        card.style.width = card.style.maxWidth = '230px';
+        card.style.fontSize = '19px';
+        const row = card.querySelector('.card-actions');
+        if (!row.querySelector('[data-ui-action="update-world-version"]')) {
+          const extra = document.createElement('button');
+          extra.className = 'btn btn-ghost';
+          extra.textContent = 'Update';
+          row.insertBefore(extra, row.children[1] || null);
+        }
+        const box = card.getBoundingClientRect();
+        for (const button of row.children) {
+          const own = button.getBoundingClientRect();
+          if (own.left < box.left - 1 || own.right > box.right + 1
+              || button.scrollWidth > button.clientWidth + 1) {
+            bad.push(button.textContent.trim() || button.dataset.uiAction);
+          }
+        }
+      }
+      return bad;
+    }""")
+    assert outside == []
