@@ -538,16 +538,17 @@ def world_picture(ids, colours=None):
     return 'data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode()
 
 
-def place_on_canvas(ids, placement, trim=None, shape=(512, 1024)):
-    """The guide's ids where the main map is placed on the planet."""
+def place_on_canvas(ids, placement, trim=None, shape=(512, 1024), *, whole_plates=True):
+    """The guide's ids where the main map is placed on the planet; with
+    ``whole_plates`` off, any small-integer sheet (a mask) placed the same way."""
     from .import_workshop import _crop_to_box
     bounds = (placement or {}).get("placed_bounds_pixels")
     if not (placement or {}).get("enabled") or not bounds:
-        return resize(ids, shape[1], shape[0], whole_plates=True)
+        return resize(ids, shape[1], shape[0], whole_plates=whole_plates)
     top, left, bottom, right = (int(value) for value in bounds)
     canvas = np.full(tuple((placement.get("canvas_shape") or shape)), -1, np.int16)
     canvas[top:bottom, left:right] = resize(_crop_to_box(ids, trim), right - left, bottom - top,
-                                            whole_plates=True)
+                                            whole_plates=whole_plates)
     return canvas
 
 

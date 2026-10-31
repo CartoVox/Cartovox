@@ -262,3 +262,16 @@ def test_a_captured_course_widens_the_footprint_and_its_towns(world):
     assert report["components"]["water"]["captured"]["cells"] == int(added.sum())
     towns = report["components"]["settlements"]["places"]
     assert [(town["row"], town["col"]) for town in towns] == [(27, 50), (27, 100)]
+
+
+def test_a_plate_motion_refuses_a_local_rebuild_and_says_why(world):
+    """A plate turned with the Plate motion tool reaches every boundary of
+    the plate: it moves no ground the sculpt pass reads, and the rebuild runs
+    from the tectonics, never locally (world/plate_motion.py)."""
+    result = _influence(world, {"elevation_nudges": [{
+        "id": "edit_plate_turn_01", "mode": "plate_motion", "plate": 0,
+        "bearing_deg": 90.0, "speed_cm_yr": 5.0, "lat": _lat(27), "lon": _lon(50)}]})
+    assert result.report["decision"] == "full"
+    (blocker,) = [row for row in result.report["blockers"] if row["code"] == "plate_motion"]
+    assert "every boundary of that plate" in blocker["reason"]
+    assert not result.masks["height"].any()

@@ -151,6 +151,16 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
         from .terrain_protection import sculpt_protection_mask
         return (sculpt_protection_mask(grid, operation), "drawn kept area", True)
 
+    if str(operation.get("mode") or "") == "plate_motion":
+        # A plate's motion reaches the plate and every plate it borders:
+        # each shared boundary is read again from the new relative motion.
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+            plates = np.asarray(saved["plate_id"])
+        own = plates == int(operation.get("plate", -1))
+        touching = set(np.unique(plates[grid.neighbors8(own.astype(np.int8)).any(axis=0)
+                                        & ~own]).tolist())
+        return (own | np.isin(plates, list(touching)), "a plate and its neighbours", False)
+
     if str(operation.get("mode") or "") == "level":
         # Levelling reaches every piece of land the world has.
         from .flat_land import land_mask
@@ -275,6 +285,7 @@ FULL_REBUILD_TITLES = {
     "described_sand": "A described region names a desert's sand",
     "delta": "A described region asks for a delta",
     "island_move": "An island moves",
+    "plate_motion": "A plate's motion changes",
     "ice": "The edit reaches ice or lasting snow",
     "glacial_history": "The ground was worn by the ice age",
     "too_large": "The edit reaches too much of the land",

@@ -551,7 +551,8 @@ def repair_four_way_junctions(plate_id: np.ndarray, scores: np.ndarray,
 
 
 class Tectonics:
-    def __init__(self, grid: Grid, cfg, rng: np.random.Generator, *, plate_guide=None):
+    def __init__(self, grid: Grid, cfg, rng: np.random.Generator, *, plate_guide=None,
+                 plate_motions=None):
         self.grid = grid
         self.cfg = cfg
         self.rng = rng
@@ -577,6 +578,10 @@ class Tectonics:
         self.plate_guide = plate_guide
         if plate_guide is not None:
             self._check_guide_intent()
+        # Motions the author set with the editor's Plate motion tool, by
+        # plate id (world/plate_motion.py). Empty keeps the generated motion.
+        self.plate_motions = dict(plate_motions or {})
+        self.author_motion_report = None
 
     def _check_guide_intent(self):
         """An imported plate map draws its plates; an intent beside it may
@@ -696,7 +701,10 @@ class Tectonics:
             e /= np.linalg.norm(e)
             omega = rng.uniform(cfg.plate_speed_min, cfg.plate_speed_max)
             age = rng.uniform(8, 178)          # seafloor age where crust is oceanic
-            if pid < len(pinned):
+            if pid < len(pinned) and pinned[pid].get("speed_cm_yr") is not None:
+                from .plate_motion import omega_deg_per_myr
+                omega = omega_deg_per_myr(pinned[pid]["speed_cm_yr"], g.radius_km)
+            elif pid < len(pinned):
                 omega *= float(pinned[pid].get("speed_scale") or 1.0)
             self.plates.append(Plate(pid, seeds[pid], False, age, e, omega))
         for pid, plate in enumerate(pinned):
@@ -760,6 +768,7 @@ class Tectonics:
                 "constrained_cells": int(np.count_nonzero(guide["plate_id"] >= 0)),
                 "motion_model": self.motion_model,
                 "motion_source": self._guided_motion_source()}
+        self._apply_author_motions()
         self._report(0.40)
 
         # Velocity field of whichever plate owns each cell
@@ -835,10 +844,46 @@ class Tectonics:
             x, y, z = (float(value) for value in plate.seed_xyz)
             plate.intent = {**row, "lat": float(np.degrees(np.arcsin(np.clip(z, -1.0, 1.0)))),
                             "lon": float(np.degrees(np.arctan2(y, x)))}
-            plate.omega *= float(row.get("speed_scale") or 1.0)
+            if row.get("speed_cm_yr") is not None:
+                # A speed drawn in cm/yr is the speed at the region's seed,
+                # where its bearing is read and its pole is fitted.
+                from .plate_motion import omega_deg_per_myr
+                plate.omega = omega_deg_per_myr(row["speed_cm_yr"], self.grid.radius_km)
+            else:
+                plate.omega *= float(row.get("speed_scale") or 1.0)
             kept += 1
         self._note_intent("plates_pinned", kept)
         self._note_intent("plates_dropped", len(rows) - kept)
+
+    def _apply_author_motions(self):
+        """Fit each plate the author turned an Euler rotation to its arrow.
+
+        The arrow sits on the plate's own cell nearest its centre; the pole
+        is a quarter turn from it, square to the arrow, and the rate gives
+        that cell the drawn speed. Applied after every generated motion and
+        before any boundary is read, so each boundary the plate shares is
+        classified again from the new relative motion and no other plate
+        moves.
+        """
+        if not self.plate_motions:
+            return
+        from .plate_motion import anchor_index, fitted_rotation
+        g = self.grid
+        applied = []
+        for identity, motion in sorted(self.plate_motions.items()):
+            identity = int(identity)
+            if not 0 <= identity < len(self.plates):
+                continue
+            index = anchor_index(g.xyz, g.cell_area_km2, self.plate_id == identity)
+            if index is None:
+                continue
+            plate = self.plates[identity]
+            plate.euler, plate.omega = fitted_rotation(
+                g.xyz.reshape(-1, 3)[index], motion["bearing_deg"],
+                motion["speed_cm_yr"], g.radius_km)
+            applied.append({"plate": identity, "bearing_deg": motion["bearing_deg"],
+                            "speed_cm_yr": motion["speed_cm_yr"]})
+        self.author_motion_report = {"plates": applied} if applied else None
 
     def _guided_motion_source(self):
         directed = sum(1 for plate in self.plates[:int(getattr(self, "guide_plate_count", 0))]
@@ -1228,6 +1273,7 @@ class Tectonics:
             "crust_thickness_km"].astype(np.float32)
         self.foundation_rift_progress = fields["rift_progress"].astype(np.float32)
         self.foundation_elevation_m = fields["elevation_m"].astype(np.float32)
+        self._apply_author_motions()
 
         vel = np.zeros(g.xyz.shape)
         for plate in self.plates:

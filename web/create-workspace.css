@@ -5884,3 +5884,37 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 }
+
+/* Plate motion: the plate regions as the world will hold them, a dot at
+   each region's seed and the arrow dragged out of it (import-plate-motions.js). */
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-plate-motions {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+#import-workshop .import-plate-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  touch-action: none;
+  cursor: crosshair;
+  background: var(--bg-sunken);
+}
+#import-workshop .import-plate-arrow { color: var(--ink-2); }
+#import-workshop .import-plate-arrow.has-motion { color: var(--accent-hi); }
+#import-workshop .import-plate-arrow.is-selected { color: var(--accent); }
+#import-workshop .import-plate-shaft {
+  stroke: currentColor; stroke-width: 3; stroke-linecap: round;
+}
+#import-workshop .import-plate-head,
+#import-workshop .import-plate-seed {
+  fill: var(--bg-sunken); stroke: currentColor; stroke-width: 2.5;
+}
+#import-workshop .import-plate-number {
+  fill: currentColor; font: 700 var(--text-xs)/1 var(--mono);
+  text-anchor: middle; dominant-baseline: central;
+}
+#import-workshop .import-plate-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#import-workshop .import-plate-buttons [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#import-workshop .import-plate-edges { margin: 0; padding-left: var(--space-4); }

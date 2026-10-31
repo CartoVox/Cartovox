@@ -410,6 +410,9 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
         block("island_move", Text("a moved island takes its coast, its rain and its rivers to "
                                   "another part of the world, which the whole planet's air and "
                                   "sea answer"))
+    if any(str(op.get("mode") or "") == "plate_motion" for op in pending_nudges):
+        block("plate_motion", Text("a plate's new motion reshapes the land along every boundary "
+                                   "of that plate, so the world is rebuilt from its plates up"))
     for op in pending_nudges:
         if str(op.get("mode") or "") == "built_island":
             # Paved and sealed: the water and the ground cover change under it.

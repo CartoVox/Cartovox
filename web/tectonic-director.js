@@ -57,9 +57,14 @@
         && Number.isFinite(Number(value));
       const named = new Set(margins.flatMap(margin => [margin.first, margin.second]));
       return new Set(plates.filter(plate => isGuidePlate(plate) && (named.has(plate.id)
-        || numeric(plate.drift_bearing_deg)
+        || numeric(plate.drift_bearing_deg) || numeric(plate.speed_cm_yr)
         || (numeric(plate.speed_scale) && Number(plate.speed_scale) !== 1))).map(plate => plate.id));
     }
+
+    /* A relative speed against the generator's own middle plate speed
+       (0.6 to 3.2 degrees per Myr, about 21 cm/yr on an Earth-sized
+       world), so a speed in cm/yr and a speed scale compare. */
+    const SCALE_CM_YR = 21;
 
     /* The plan with the plate map's regions as its plates. The same map
        keeps the names and motions given to its regions; another map, or
@@ -356,6 +361,41 @@
         saveApplied();
         if (initialized && director.catalog) render();
         return payload();
+      }
+
+      /* A motion arrow drawn on Import's plate page: a region's bearing and
+         speed in cm/yr, or null to leave it simulated. Taken into the draft
+         and the applied plan at once, as the map itself is. */
+      function setGuideMotion(region, motion) {
+        if (!director.guide) return null;
+        [director.doc, director.applied].forEach((source) => {
+          const plate = source.plates.find(row => isGuidePlate(row) && row.guide_region === region);
+          if (!plate) return;
+          if (motion) {
+            plate.drift_bearing_deg = Math.round(Number(motion.bearing_deg) * 10) / 10;
+            plate.speed_cm_yr = Math.round(Number(motion.speed_cm_yr) * 10) / 10;
+            delete plate.speed_scale;
+          } else {
+            delete plate.drift_bearing_deg;
+            delete plate.speed_cm_yr;
+          }
+        });
+        invalidateCheck();
+        saveApplied();
+        if (initialized && director.catalog) render();
+        return payload();
+      }
+
+      /* The arrows given so far, by region id. */
+      function guideMotions() {
+        const out = new Map();
+        director.applied.plates.filter(isGuidePlate).forEach((plate) => {
+          if (finite(plate.drift_bearing_deg) && finite(plate.speed_cm_yr)) {
+            out.set(plate.guide_region, { bearing_deg: Number(plate.drift_bearing_deg),
+              speed_cm_yr: Number(plate.speed_cm_yr) });
+          }
+        });
+        return out;
       }
 
       function payloadFor(source) {
@@ -842,7 +882,8 @@
           : finite(resolvedPlate(plate.id)?.drift_bearing_deg)
             ? Number(resolvedPlate(plate.id).drift_bearing_deg) : null;
         if (bearing === null || !finite(plate.lat) || !finite(plate.lon)) return null;
-        const speed = finite(plate.speed_scale) ? Number(plate.speed_scale) : 1;
+        const speed = finite(plate.speed_cm_yr) ? Number(plate.speed_cm_yr)
+          : (finite(plate.speed_scale) ? Number(plate.speed_scale) : 1) * SCALE_CM_YR;
         return rotation(plate, bearing, speed);
       }
 
@@ -1114,6 +1155,8 @@
           item.drift_bearing_deg = Number(bearing.toFixed(1));
           item.speed_scale = Number(Math.max(
             0.1, Math.min(4, angleDegrees / 12)).toFixed(2));
+          // The handle's speed is relative; an arrow's cm/yr would win over it.
+          delete item.speed_cm_yr;
         }
         drag.changed = true;
         renderMap();
@@ -1756,6 +1799,8 @@
         batchEditPlates,
         pendingChanges,
         setGuide,
+        setGuideMotion,
+        guideMotions,
         guide: () => director.guide,
         // How many of the plate map's regions the applied plan moves.
         guideMotionCount: () => (director.guide

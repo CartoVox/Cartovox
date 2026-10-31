@@ -41,7 +41,7 @@ def test_boundary_or_colour_guide_is_previewed_errors_block_confirmation_and_for
     assert not report['guides']['errors']
     assert report['guides']['layers']['tectonic']['plate_count'] == 2
     row = page.locator('[data-import-guide-row="tectonic"]')
-    assert 'until you do, speed, direction and boundary types are simulated' in row.inner_text()
+    assert 'until you do, its speed and direction are simulated' in row.inner_text()
     assert row.locator('[data-import-tectonic-format]').input_value() == 'boundary-lines'
     assert row.locator('img').is_visible() and page.locator('[data-confirm-import]').is_enabled()
     row.scroll_into_view_if_needed()

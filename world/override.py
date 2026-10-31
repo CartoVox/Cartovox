@@ -349,7 +349,9 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     range_cut = None
     from .terrain_snapshot import baked
     for nudge in enabled_operations(nudges):
-        if baked(nudge):
+        if baked(nudge) or nudge.get("mode") == "plate_motion":
+            # A plate's motion is read by the tectonics, before any ground
+            # exists to move (world/plate_motion.py).
             continue
         if nudge.get("mode") == "protect":
             if protected is None:
@@ -1235,7 +1237,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         recipe = read_json(os.path.join(os.path.dirname(plate_source), "terrain_import_recipe.json"), {}) or {}
         if "tectonic" in ((recipe.get("guides") or {}).get("layers") or {}) and plate_guide is None:
             raise ValueError("The confirmed tectonic guide archive is missing; restore it before rebuilding.")
-    tec = Tectonics(grid, cfg, rng, plate_guide=plate_guide)
+    # The plates the author turned with the Plate motion tool: their records
+    # sit among the sculpt edits, but the tectonics read them.
+    from .plate_motion import from_edits as plate_motions
+    tec = Tectonics(grid, cfg, rng, plate_guide=plate_guide,
+                    plate_motions=plate_motions(overrides_data.get("elevation_nudges", [])))
     if generation and tec.intent is not None:
         from .tectonic_intent import describe
         step(f"  {describe(tec.intent)}")

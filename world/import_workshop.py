@@ -2050,19 +2050,30 @@ def inspect(data: bytes, filename: str = "",
                           max_source_bytes=max_source_bytes, strict=False)
     reading = (guided["reading"] if guided["reading"] is not None
                else read_map_meaning(cleaned, confirmed, resolved, legend))
-    reading.pop("_class_index", None)
+    class_index = reading.pop("_class_index", None)
     result["reading"] = reading
     if guided.get("tectonic_guide") is not None and "tectonic" in guided["reports"]:
         # The plate map's regions where the world will hold them, with the
-        # edges they share, for the Tectonic Director to give them motions.
+        # edges they share, for the motion arrows and the Tectonic Director.
+        from .map_reading import CLASS_IDS
+        from .plate_motion import drawn_mountains, mark_edge_mountains
         from .tectonic_guide import place_on_canvas, world_picture, world_regions
         tectonic = guided["tectonic_guide"]
         placement = result.get("placement") or {}
         canvas = place_on_canvas(tectonic["plate_id"], placement, placement.get("source_trim_box"))
         colours = tectonic["report"].get("colours")
-        guided["reports"]["tectonic"]["world"] = {
-            **world_regions(canvas, colours),
-            "picture_data_url": world_picture(canvas, colours)}
+        world = {**world_regions(canvas, colours),
+                 "picture_data_url": world_picture(canvas, colours)}
+        # Where the author's own map draws mountains, edge point by edge
+        # point, so an arrow that pulls them apart can be called out.
+        relief = (guided["cleaned"]["field"]
+                  if guided["kind"] in ("heightfield", "elevation-metres") else None)
+        mountains = drawn_mountains(class_index, CLASS_IDS, relief, sheet_land)
+        if mountains.any():
+            placed = place_on_canvas(mountains.astype(np.int16), placement,
+                                     placement.get("source_trim_box"), whole_plates=False)
+            mark_edge_mountains(world["edges"], placed > 0)
+        guided["reports"]["tectonic"]["world"] = world
     if guided["reports"] or guided["errors"]:
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],

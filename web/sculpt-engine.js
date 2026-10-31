@@ -1996,6 +1996,9 @@
     const { grid } = sequence;
     if (!enabled(op)) return null;
     const mode = String(op.mode || 'delta');
+    // A plate's motion is read by the tectonics, before there is ground to
+    // move (world/plate_motion.py); the rebuild is what shows it.
+    if (mode === 'plate_motion') return null;
     if (mode === 'protect') {
       for (const i of capCells(grid, op)) {
         if (sequence.protectedSet.has(i)) continue;

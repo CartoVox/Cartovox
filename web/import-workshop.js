@@ -86,6 +86,10 @@
       let maxSourceBytes = MAX_SOURCE_BYTES;
       let maxSourceMegabytes = 24;
       let maxRebuildBytes = MAX_SOURCE_BYTES;
+      // The plate region chosen on the Plate motion sheet, and the arrow
+      // being dragged out of it.
+      let plateMotionSelected = null;
+      let plateMotionDrag = null;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -1289,7 +1293,7 @@
         } else {
           detail = escapeHtml(`${read.plate_count || 0} plate regions, read as ${
             { 'plate-colors': 'plate colours', 'painted-lines': 'painted lines' }[read.format]
-            || 'boundary lines'}. ${t('Each region is a plate in the Tectonic Director, where you can give it a motion; until you do, speed, direction and boundary types are simulated.')}`);
+            || 'boundary lines'}. ${t('Each region is one plate. Draw an arrow on it under Plate motion to set where it drifts and how fast; until you do, its speed and direction are simulated.')}`);
         }
         const notes = (read.notes || []).map(note => `<li>${escapeHtml(note)}</li>`).join('');
         return `<div class="import-guide-status is-read" data-import-guide-status role="status">
@@ -1345,6 +1349,7 @@
               </div>
             </div>
             ${kind === 'tectonic' && chosen && chosen.format === 'painted-lines' ? renderPainted(chosen, read) : ''}
+            ${kind === 'tectonic' && read?.world?.regions?.length ? renderPlateMotions(read.world) : ''}
             ${kind === 'rivers' && chosen ? renderRivers(chosen, read) : ''}
           </article>`;
       }
@@ -1477,6 +1482,93 @@
          it what every guide shares -- the same area, fitted to the main
          map's sheet, the coastline staying the main map's -- with the one
          switch that decides how closely the cover is followed. */
+      /* Plate motion: an arrow per region of the plate map, drawn on the
+         regions as the world will hold them (import-plate-motions.js). */
+      function plateMotionsApi() {
+        return globalThis.AtlasImportPlateMotions && context.plateMotions && context.setPlateMotion
+          ? globalThis.AtlasImportPlateMotions : null;
+      }
+
+      function plateMotionWorld() {
+        return state.terrainImportUpload?.guide_layers?.tectonic?.world || null;
+      }
+
+      /* The arrows as the build will take them, with the one being dragged. */
+      function currentPlateMotions() {
+        const motions = new Map(context.plateMotions?.() || []);
+        if (plateMotionDrag?.motion) motions.set(plateMotionDrag.region, plateMotionDrag.motion);
+        return motions;
+      }
+
+      const PLATE_EDGE_WORDS = {
+        converge: 'Plates {first} and {second} converge along {share}% of their {km} km edge.',
+        diverge: 'Plates {first} and {second} pull apart along {share}% of their {km} km edge.',
+        transform: 'Plates {first} and {second} slide past each other along {share}% of their {km} km edge.',
+      };
+
+      function renderPlateMotions(world) {
+        const api = plateMotionsApi();
+        if (!api) return '';
+        const motions = currentPlateMotions();
+        const chosen = (world.regions || []).find(row => Number(row.id) === plateMotionSelected) || null;
+        const motion = chosen ? motions.get(Number(chosen.id)) : null;
+        const { edges, conflicts } = api.review(world, motions);
+        const read = edges.filter(row => row.main);
+        const line = !chosen
+          ? t('Drag out of a plate\'s numbered dot to draw where it drifts; the arrow\'s length is its speed. A plate without an arrow keeps a simulated motion.')
+          : motion
+            ? t('Plate {plate} drifts {bearing}° at {speed} cm/yr.', { plate: Number(chosen.id) + 1,
+              bearing: Math.round(motion.bearing_deg), speed: motion.speed_cm_yr })
+            : t('Plate {plate} keeps a simulated motion. Drag out of its dot, or pick a speed, to give it one.',
+              { plate: Number(chosen.id) + 1 });
+        const presets = Object.keys(api.PRESETS).map(name => `<button type="button" class="btn btn-ghost btn-sm" `
+          + `data-import-plate-preset="${name}" aria-pressed="${String(Boolean(motion
+            && Math.abs(motion.speed_cm_yr - api.PRESETS[name]) < 0.05))}"${chosen ? '' : ' disabled'}>${escapeHtml(t({
+            slow: 'Slow · 2 cm/yr', typical: 'Typical · 5 cm/yr', fast: 'Fast · 10 cm/yr' }[name]))}</button>`).join('');
+        return `<section class="import-plate-motions" data-import-plate-motions-panel>
+            <h6 data-i18n="Plate motion">Plate motion</h6>
+            <svg class="import-plate-canvas" data-import-plate-canvas viewBox="0 0 ${api.SHEET.width} ${api.SHEET.height}"
+                 role="img" aria-label="${escapeHtml(t('Your plate regions with their motion arrows'))}">${api.markup(world, motions, plateMotionSelected, escapeHtml)}</svg>
+            <p class="import-plate-status" data-import-plate-status aria-live="polite">${escapeHtml(line)}</p>
+            <div class="import-plate-buttons">${presets}
+              <button type="button" class="btn btn-ghost btn-sm" data-import-plate-reverse${motion ? '' : ' disabled'} data-i18n="Reverse">Reverse</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-plate-clear${motion ? '' : ' disabled'} data-i18n="Leave it simulated">Leave it simulated</button>
+            </div>
+            ${conflicts.map(row => `<p class="workshop-warn" data-import-plate-conflict>${escapeHtml(t(
+              'Plates {first} and {second} pull apart where your map draws mountains between them. The plates will open a rift there, not raise that range; turn an arrow toward the other plate to make them collide.',
+              { first: row.between[0] + 1, second: row.between[1] + 1 }))}</p>`).join('')}
+            ${read.length ? `<ul class="import-plate-edges">${read.map(row => `<li class="is-${row.main}">${escapeHtml(t(
+              PLATE_EDGE_WORDS[row.main], { first: row.between[0] + 1, second: row.between[1] + 1,
+                share: Math.round(row.share * 100), km: Number(row.length_km || 0).toLocaleString() }))}</li>`).join('')}</ul>` : ''}
+          </section>`;
+      }
+
+      function refreshPlateMotions({ canvasOnly = false } = {}) {
+        const world = plateMotionWorld();
+        const panel = node('import-workshop')?.querySelector?.('[data-import-plate-motions-panel]');
+        if (!world || !panel) return;
+        if (canvasOnly) {
+          const canvas = panel.querySelector('[data-import-plate-canvas]');
+          if (canvas) canvas.innerHTML = plateMotionsApi().markup(
+            world, currentPlateMotions(), plateMotionSelected, escapeHtml);
+          return;
+        }
+        panel.outerHTML = renderPlateMotions(world);
+      }
+
+      function sheetPoint(canvas, event) {
+        const box = canvas.getBoundingClientRect();
+        if (!(box.width > 0) || !(box.height > 0)) return null;
+        const api = plateMotionsApi();
+        return { x: (event.clientX - box.left) / box.width * api.SHEET.width,
+          y: (event.clientY - box.top) / box.height * api.SHEET.height };
+      }
+
+      function setPlateMotion(region, motion) {
+        context.setPlateMotion?.(region, motion);
+        refreshPlateMotions();
+      }
+
       function renderGuides(report, data = {}) {
         const upload = state.terrainImportUpload;
         const guides = upload?.guides || {};
@@ -3265,6 +3357,51 @@
             cleanup.legend_open = !!event.target.open;
           }
         }, true);
+        // Plate motion: press on a region's dot (or its arrow's head) and
+        // drag out the arrow; release to keep it.
+        listen(panel, 'pointerdown', event => {
+          const canvas = event.target.closest?.('[data-import-plate-canvas]');
+          const api = plateMotionsApi();
+          const world = plateMotionWorld();
+          if (!canvas || !api || !world) return;
+          const point = sheetPoint(canvas, event);
+          const region = point ? api.regionAt(world, currentPlateMotions(), point.x, point.y) : null;
+          plateMotionSelected = region;
+          if (region === null) {
+            refreshPlateMotions();
+            return;
+          }
+          event.preventDefault();
+          canvas.setPointerCapture?.(event.pointerId);
+          plateMotionDrag = { region, canvas, start: { x: event.clientX, y: event.clientY },
+            moved: false, motion: null };
+          refreshPlateMotions({ canvasOnly: true });
+        });
+        listen(panel, 'pointermove', event => {
+          const drag = plateMotionDrag;
+          const api = plateMotionsApi();
+          if (!drag || !api) return;
+          if (Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > 4) drag.moved = true;
+          if (!drag.moved) return;
+          const point = sheetPoint(drag.canvas, event);
+          const region = (plateMotionWorld()?.regions || []).find(row => Number(row.id) === drag.region);
+          if (!point || !region) return;
+          drag.motion = api.motionFromDrag(region, api.unproject(point.x, point.y));
+          refreshPlateMotions({ canvasOnly: true });
+        });
+        const finishPlateDrag = event => {
+          const drag = plateMotionDrag;
+          if (!drag) return;
+          plateMotionDrag = null;
+          drag.canvas.releasePointerCapture?.(event.pointerId);
+          if (event.type !== 'pointercancel' && drag.moved && drag.motion) {
+            setPlateMotion(drag.region, drag.motion);
+          } else {
+            refreshPlateMotions();
+          }
+        };
+        listen(panel, 'pointerup', finishPlateDrag);
+        listen(panel, 'pointercancel', finishPlateDrag);
         listen(panel, 'click', event => {
           const target = event.target;
           if (target.closest?.('[data-import-replace]')) {
@@ -3301,6 +3438,27 @@
           }
           if (target.closest?.('[data-import-plate-motions]')) {
             context.openTectonicDirector?.();
+            return;
+          }
+          const platePreset = target.closest?.('[data-import-plate-preset]');
+          if (platePreset || target.closest?.('[data-import-plate-reverse]')
+              || target.closest?.('[data-import-plate-clear]')) {
+            const api = plateMotionsApi();
+            const world = plateMotionWorld();
+            const region = (world?.regions || []).find(row => Number(row.id) === plateMotionSelected);
+            if (!api || !region) return;
+            const motion = currentPlateMotions().get(plateMotionSelected);
+            if (platePreset) {
+              // A speed for a region without an arrow points it away from
+              // the sheet's middle, the way a fresh drag would start.
+              setPlateMotion(plateMotionSelected, { bearing_deg: motion?.bearing_deg ?? 90,
+                speed_cm_yr: api.PRESETS[platePreset.dataset.importPlatePreset] });
+            } else if (target.closest('[data-import-plate-reverse]') && motion) {
+              setPlateMotion(plateMotionSelected, { bearing_deg: (motion.bearing_deg + 180) % 360,
+                speed_cm_yr: motion.speed_cm_yr });
+            } else {
+              setPlateMotion(plateMotionSelected, null);
+            }
             return;
           }
           if (target.closest?.('[data-import-tectonic-example]')) {

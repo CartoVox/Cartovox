@@ -64,6 +64,9 @@
           onCoastlineConfirmed: () => window.AtlasCreateWorkspaceController?.coastlineConfirmed?.(),
           // A plate map's regions become the Tectonic Director's plates.
           onPlateGuide: guide => services.tectonicDirectorDomain.setGuide(guide),
+          // A motion arrow drawn on a region of it, or taken away.
+          setPlateMotion: (region, motion) => services.tectonicDirectorDomain.setGuideMotion(region, motion),
+          plateMotions: () => services.tectonicDirectorDomain.guideMotions(),
           openTectonicDirector: () => {
             const workspace = window.AtlasCreateWorkspaceController;
             workspace?.go?.('describe');

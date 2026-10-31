@@ -363,6 +363,9 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         # What the author pinned by hand, if anything. Absent on every world
         # the generator laid out on its own.
         "author_intent": _author_intent(tectonics),
+        # Plates the author turned with the editor's Plate motion tool.
+        **({"author_motions": tectonics.author_motion_report}
+           if getattr(tectonics, "author_motion_report", None) else {}),
         **({"tectonic_guide": guide_report} if guide_report is not None else {}),
         "checks": checks,
     }
@@ -387,7 +390,9 @@ def _author_intent(tectonics) -> Optional[Dict[str, Any]]:
             {"id": row["id"], "name": row["name"],
              "latitude_deg": row["lat"], "longitude_deg": row["lon"],
              "drift_bearing_deg": row.get("drift_bearing_deg"),
-             "speed_scale": row.get("speed_scale")}
+             "speed_scale": row.get("speed_scale"),
+             **({"speed_cm_yr": row["speed_cm_yr"]}
+                if row.get("speed_cm_yr") is not None else {})}
             for row in intent.get("plates") or []
         ],
         "cratons": [

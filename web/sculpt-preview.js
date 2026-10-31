@@ -306,6 +306,14 @@
       instruction: 'Click an island to pick it up, drag it where it should go, and drag the round handle to turn it. Release to add the move; Apply rebuilds the world.',
       defaults: {},
     },
+    // A tectonic plate turned (world/plate_motion.py): one record per plate
+    // the rebuild's tectonics read before any boundary is classified.
+    'plate-motion': {
+      name: 'Plate motion', kind: 'plates', controls: ['plate-motion'],
+      description: 'Shows the way every tectonic plate drifts. Drag the head of a plate\'s arrow to set its bearing and speed. On the next rebuild each boundary the plate shares is read again: mountains rise where plates now converge, rifts and ridges open where they part, transform faults run where they slide, and the old ranges wear away.',
+      instruction: 'Drag the round head of a plate\'s arrow; the arrow\'s length is its speed. Pick Slow, Typical or Fast, or Reverse its motion, for the plate you chose. Apply rebuilds the whole world.',
+      defaults: {},
+    },
     level: {
       name: 'Level all land', kind: 'world', controls: ['target', 'level'],
       description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
@@ -465,6 +473,9 @@
     if (toolProfile(tool).kind === 'move') {
       return t('Click an island to pick it up · drag it to move it · drag the round handle to turn it · Esc lets it go');
     }
+    if (toolProfile(tool).kind === 'plates') {
+      return t('Click a plate\'s arrow to choose it · drag its round head to set the way and speed · Undo takes it back');
+    }
     const gesture = toolGesture(tool);
     if (gesture.paint) {
       const profile = toolProfile(tool);
@@ -592,6 +603,7 @@
     // A platform levelled to one height: drawn as a flatten is.
     if (mode === 'built_island') return 'flatten';
     if (mode === 'island_move') return 'move';
+    if (mode === 'plate_motion') return 'plates';
     if (isCrater(operation)) return 'lower';
     // A stroke painted on a continent map: drawn as its tool is.
     if (mode === 'fold') {
@@ -618,6 +630,7 @@
   function operationGlyph(operation) {
     if (operation?.mode === 'built_island') return 'B';
     if (operation?.mode === 'island_move') return 'M';
+    if (operation?.mode === 'plate_motion') return 'T';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
   }

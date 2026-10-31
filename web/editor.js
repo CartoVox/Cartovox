@@ -586,6 +586,13 @@ class MapEditor {
       'click', () => this.setEyedropper(!this.eyedropperArmed));
     this.listen(document.getElementById('btn-sculpt-level'),
       'click', () => this.levelAllLand());
+    document.querySelectorAll('[data-plate-motion-preset]').forEach(button => {
+      this.listen(button, 'click', () => this.presetPlateMotion(button.dataset.plateMotionPreset));
+    });
+    this.listen(document.getElementById('btn-plate-motion-reverse'),
+      'click', () => this.reversePlateMotion());
+    this.listen(document.getElementById('editor-plate-motion-speed'),
+      'change', event => this.speedPlateMotion(event.target.value));
     document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
       this.listen(input, 'change', () => {
         if (input.checked) this.setBrushAffect(input.value);
@@ -1062,6 +1069,8 @@ class MapEditor {
       this.renderRiverLineHint();
       this.loadRiverLineOutcomes();
     }
+    if (tool === 'plate-motion') this.loadPlateMotions();
+    else if (this.plateMotion) this.plateMotion.draft = null;
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
     this.recallTool(tool);
@@ -2450,6 +2459,225 @@ class MapEditor {
       + '</g>';
   }
 
+  /* ----- the Plate motion tool (sculpt-plate-motion.js) --------------- */
+
+  plateMotionApi() {
+    return window.AtlasSculptPlateMotion || null;
+  }
+
+  /** Each plate of the open world, with the motion it was built with. */
+  async loadPlateMotions() {
+    const worldId = this.currentWorldId;
+    if (!worldId || !this.plateMotionApi()) return;
+    const revision = this.currentRevision();
+    const held = this.plateMotion;
+    if (held?.worldId === worldId && held.revision === revision
+        && (held.plates || held.loading)) {
+      this.renderPlateMotionPanel();
+      return;
+    }
+    this.plateMotion = { worldId, revision, plates: null, loading: true, error: '',
+      selected: held?.worldId === worldId ? held.selected : null, draft: null };
+    this.renderPlateMotionPanel();
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/plate-motions`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || editorText('The plates could not be read'));
+      if (this.plateMotion?.worldId !== worldId) return;
+      this.plateMotion.plates = Array.isArray(data.plates) ? data.plates : [];
+    } catch (error) {
+      if (error?.name === 'AbortError' || this.plateMotion?.worldId !== worldId) return;
+      this.plateMotion.error = String(error?.message || error);
+    }
+    this.plateMotion.loading = false;
+    this.renderPlateMotionPanel();
+    this.refreshImmediatePreview();
+  }
+
+  /** The motion each plate has now: staged, applied, or as built. */
+  plateMotions() {
+    const api = this.plateMotionApi();
+    const held = this.plateMotion;
+    if (!api || !held?.plates) return new Map();
+    const motions = api.effectiveMotions(held.plates, this.pendingEdits.elevation_nudges,
+      this.appliedEdits.filter(operation => operation.bucket === 'elevation_nudges'));
+    if (held.draft) motions.set(held.draft.plate, { ...held.draft.motion, source: 'pending' });
+    return motions;
+  }
+
+  selectedPlate() {
+    const held = this.plateMotion;
+    if (held?.selected === null || held?.selected === undefined) return null;
+    return held.plates?.find(row => Number(row.id) === Number(held.selected)) || null;
+  }
+
+  plateMotionMarkup(sheet) {
+    const api = this.plateMotionApi();
+    const held = this.plateMotion;
+    if (!api || this.activeTool !== 'plate-motion' || !held?.plates?.length) return '';
+    const local = { left: 0, top: 0, width: sheet.width, height: sheet.height };
+    const project = point => window.AtlasMapGeometry.latLonToPoint(
+      local, Number(point.lat), Number(point.lon));
+    project.width = sheet.width;
+    return `<g class="plate-motion-layer">${api.markup(held.plates, this.plateMotions(),
+      held.selected, project)}</g>`;
+  }
+
+  /** Press on an arrow's head (or its plate's dot) to choose the plate and
+      drag a new motion out of it. */
+  beginPlateMotion(event) {
+    const api = this.plateMotionApi();
+    const held = this.plateMotion;
+    if (!api || !held?.plates?.length) return;
+    const motions = this.plateMotions();
+    const nearHead = row => {
+      const motion = motions.get(Number(row.id));
+      return motion && this.pointerNearCoordinate(
+        event, api.arrowEnd(row, motion.bearing_deg, motion.speed_cm_yr), 14);
+    };
+    const plate = held.plates.find(nearHead)
+      || held.plates.find(row => this.pointerNearCoordinate(event, row, 18));
+    if (!plate) {
+      held.selected = null;
+      this.renderPlateMotionPanel();
+      this.refreshImmediatePreview();
+      return;
+    }
+    held.selected = Number(plate.id);
+    this.capturePointer(event);
+    this.gesture = { tool: 'plate-motion', plate: Number(plate.id),
+      anchorClient: { x: event.clientX, y: event.clientY }, moved: false };
+    this.renderPlateMotionPanel();
+    this.refreshImmediatePreview();
+  }
+
+  dragPlateMotion(event) {
+    const gesture = this.gesture;
+    const held = this.plateMotion;
+    const point = this.mapCoordinate(event, true);
+    const plate = this.selectedPlate();
+    if (!held || !point || !plate) return;
+    if (Math.hypot(event.clientX - gesture.anchorClient.x,
+      event.clientY - gesture.anchorClient.y) > GESTURE_MOVE_PX) gesture.moved = true;
+    if (!gesture.moved) return;
+    held.draft = { plate: Number(plate.id),
+      motion: this.plateMotionApi().motionFromDrag(plate, point) };
+    this.renderPlateMotionPanel();
+    this.refreshImmediatePreview();
+  }
+
+  finishPlateMotion(cancelled = false) {
+    const gesture = this.gesture;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    const draft = this.plateMotion?.draft;
+    if (this.plateMotion) this.plateMotion.draft = null;
+    if (!cancelled && gesture?.moved && draft) this.setPlateMotion(draft.plate, draft.motion);
+    else {
+      this.renderPlateMotionPanel();
+      this.refreshImmediatePreview();
+    }
+  }
+
+  /** Stage a plate's new motion: one record per plate, replaced while it
+      is still pending, so Undo steps back through each change. */
+  setPlateMotion(plateId, motion) {
+    const api = this.plateMotionApi();
+    const plate = this.plateMotion?.plates?.find(row => Number(row.id) === Number(plateId));
+    if (!api || !plate) return;
+    const record = api.record(plate, motion);
+    const rows = this.pendingEdits.elevation_nudges || [];
+    const index = rows.findIndex(row => api.isMotion(row) && Number(row.plate) === Number(plateId));
+    if (index >= 0) {
+      const before = structuredClone(rows[index]);
+      const next = { ...before, ...record };
+      rows[index] = next;
+      this.history.push({ type: 'pending-replace', bucket: 'elevation_nudges',
+        id: before.id, before, after: structuredClone(next) });
+      this.redoStack = [];
+      this.updateEditsBadge();
+    } else {
+      this.recordOperation('elevation_nudges', record);
+    }
+    this.flashFeedback(editorText('Plate {plate} now drifts {bearing}° at {speed} cm/yr · Apply rebuilds every boundary it shares', {
+      plate: Number(plate.id) + 1, bearing: Math.round(record.bearing_deg), speed: record.speed_cm_yr }));
+    this.renderPlateMotionPanel();
+    this.refreshImmediatePreview();
+  }
+
+  presetPlateMotion(name) {
+    const api = this.plateMotionApi();
+    const plate = this.selectedPlate();
+    const motion = plate ? this.plateMotions().get(Number(plate.id)) : null;
+    if (!api || !plate || !(name in api.PRESETS)) return;
+    this.setPlateMotion(plate.id, { bearing_deg: motion?.bearing_deg ?? 90,
+      speed_cm_yr: api.PRESETS[name] });
+  }
+
+  speedPlateMotion(value) {
+    const api = this.plateMotionApi();
+    const plate = this.selectedPlate();
+    const motion = plate ? this.plateMotions().get(Number(plate.id)) : null;
+    if (!api || !plate || value === '') return;
+    this.setPlateMotion(plate.id, { bearing_deg: motion?.bearing_deg ?? 90,
+      speed_cm_yr: api.clampSpeed(value) });
+  }
+
+  reversePlateMotion() {
+    const api = this.plateMotionApi();
+    const plate = this.selectedPlate();
+    const motion = plate ? this.plateMotions().get(Number(plate.id)) : null;
+    if (!api || !plate || !motion) return;
+    this.setPlateMotion(plate.id, api.reversed(motion));
+  }
+
+  /** The panel's words: which plate is chosen, how it moves, and how its
+      boundaries divide now. */
+  renderPlateMotionPanel() {
+    const status = document.getElementById('editor-plate-motion-status');
+    if (!status) return;
+    const api = this.plateMotionApi();
+    const held = this.plateMotion;
+    const plate = this.selectedPlate();
+    const motion = plate ? this.plateMotions().get(Number(plate.id)) : null;
+    let text;
+    if (held?.loading) text = editorText('Reading the tectonic plates…');
+    else if (held?.error) text = held.error;
+    else if (!plate) {
+      text = editorText('{count} plates. Click a plate\'s arrow to choose it, or drag its round head.',
+        { count: held?.plates?.length || 0 });
+    } else {
+      const shares = api.boundaryShares(plate);
+      const how = motion ? editorText('drifts {bearing}° at {speed} cm/yr', {
+        bearing: Math.round(motion.bearing_deg), speed: motion.speed_cm_yr }) : '';
+      const state = motion?.source === 'pending' ? editorText('waiting for Apply')
+        : motion?.source === 'applied' ? editorText('set by you') : editorText('as built');
+      text = editorText('Plate {plate}, {share}% of the world, {how} ({state}).', {
+        plate: Number(plate.id) + 1, share: Math.round(Number(plate.share || 0) * 1000) / 10,
+        how, state });
+      if (shares) {
+        text += ` ${editorText('As built, its {km} km of boundary converge along {converge}%, pull apart along {diverge}% and slide past along {transform}%.', {
+          km: shares.km.toLocaleString(), converge: shares.converge, diverge: shares.diverge,
+          transform: shares.transform })}`;
+      }
+    }
+    status.textContent = text;
+    const ready = Boolean(plate && motion);
+    document.querySelectorAll('[data-plate-motion-preset]').forEach(button => {
+      button.disabled = !ready;
+      button.setAttribute('aria-pressed', String(ready
+        && Math.abs(Number(motion.speed_cm_yr) - api.PRESETS[button.dataset.plateMotionPreset]) < 0.05));
+    });
+    const reverse = document.getElementById('btn-plate-motion-reverse');
+    if (reverse) reverse.disabled = !ready;
+    const speed = document.getElementById('editor-plate-motion-speed');
+    if (speed) {
+      speed.disabled = !ready;
+      if (ready && document.activeElement !== speed) speed.value = String(motion.speed_cm_yr);
+    }
+  }
+
   addPaintNodeForce(gesture, event, point) {
     this.gesture = gesture;
     this.addPaintNode(event, point, true);
@@ -2783,6 +3011,14 @@ class MapEditor {
       this.beginIslandMove(event, point);
       return;
     }
+    if (this.activeTool === 'plate-motion') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.beginPlateMotion(event);
+      return;
+    }
     if (this.isBrushTool()) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -2994,6 +3230,10 @@ class MapEditor {
       this.dragIslandMove(event);
       return;
     }
+    if (gesture.tool === 'plate-motion') {
+      this.dragPlateMotion(event);
+      return;
+    }
     if (gesture.phase === 'paint') {
       // Every sample the pointer reported since the last frame, so a quick
       // flick is a curve and not a straight line between two frames.
@@ -3145,6 +3385,10 @@ class MapEditor {
       this.finishIslandMove(event?.type === 'pointercancel');
       return;
     }
+    if (gesture.tool === 'plate-motion') {
+      this.finishPlateMotion(event?.type === 'pointercancel');
+      return;
+    }
     if (gesture.phase === 'paint') {
       if (event?.type === 'pointercancel') this.cancelPaintStroke();
       else this.finishPaintStroke();
@@ -3251,6 +3495,11 @@ class MapEditor {
       event.preventDefault();
       if (this.gesture?.tool === 'move-island') this.finishIslandMove(true);
       else this.releaseIslandMove(editorText('Let go of the island'));
+      return;
+    }
+    if (this.gesture?.tool === 'plate-motion' && event.key === 'Escape') {
+      event.preventDefault();
+      this.finishPlateMotion(true);
       return;
     }
     if (this.movingBuiltIsland && event.key === 'Escape') {
@@ -6447,6 +6696,11 @@ class MapEditor {
           + ` · ${editorText('{height} above the sea', {
             height: editorDisplayUnit('length-m', Number(operation.height_m ?? 4), 0) })}`;
         button.title = editorText('Show the built island');
+      } else if (operation.mode === 'plate_motion') {
+        button.textContent = `${index + 1} · ${editorText('Plate {plate} drifts {bearing}° at {speed} cm/yr', {
+          plate: Number(operation.plate) + 1, bearing: Math.round(Number(operation.bearing_deg)),
+          speed: operation.speed_cm_yr })}`;
+        button.title = editorText('Every boundary this plate shares is rebuilt from its new motion');
       } else if (operation.mode === 'island_move') {
         button.textContent = `${index + 1} · ${editorText('Moved island')}`
           + ` · ${editorDisplayUnit('area-km2', Number(operation.area_km2 || 0), 0)}`
@@ -6832,6 +7086,8 @@ class MapEditor {
     if (operation.mode === 'fold') return '';
     // Levelling has no place on the map: it is all of the land.
     if (operation.mode === 'level') return '';
+    // A plate's motion is drawn by the Plate motion tool, as its arrow.
+    if (operation.mode === 'plate_motion') return '';
     if (operation.mode === 'island_move') {
       // The one being held is drawn with its handle instead.
       const held = this.islandMove?.target && String(this.islandMove.target.id) === String(operation.id);
@@ -7039,10 +7295,12 @@ class MapEditor {
     // The island the Move island tool holds, with its turning handle.
     const held = this.islandMove && this.activeTool === 'move-island'
       ? this.islandMoveMarkup(this.islandMove.record, plate, { held: true }) : '';
+    // Every plate's arrow, while the Plate motion tool is in hand.
+    const plates = this.plateMotionMarkup(plate);
     svg.innerHTML = placed + regions + roads + prospective + dragging + applied + held
-      + selectedFeature;
+      + plates + selectedFeature;
     svg.classList.toggle('hidden', !(placed || regions || roads || prospective || dragging
-      || applied || held || selectedFeature));
+      || applied || held || plates || selectedFeature));
     this.fitGestureReadout(svg);
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.
@@ -9238,6 +9496,11 @@ class MapEditor {
       lead = editorText('Starts at the peoples: the ground, climate and rivers are kept, and the settlements, roads, realms, names, lore and maps are made again.');
     } else {
       lead = editorText('Rebuilds the whole world from your edits.');
+      // A turned plate is never rebuilt locally (world/edit_influence.py);
+      // the author is told why rather than left to guess.
+      if ((review.local_rebuild?.blockers || []).some(row => row.code === 'plate_motion')) {
+        lead += ` ${editorText('A plate\'s new motion reshapes the land along every boundary of that plate, so the world is rebuilt from its plates up.')}`;
+      }
     }
     const time = rebuildTimeText(review.plan?.estimate?.band);
     if (time) lead += ` ${editorText('About {time}.', { time })}`;
@@ -9254,7 +9517,10 @@ class MapEditor {
     const said = [['added', '{count} added'], ['changed', '{count} changed'], ['removed', '{count} removed']]
       .filter(([kind]) => counts[kind]).map(([kind, key]) => editorText(key, { count: counts[kind] }));
     const rows = [[editorText('Edits'), said.join(' · ') || '—']];
-    const value = review.terrain?.measured ? review.terrain.summary : null;
+    // A turned plate moves ground the sculpt preview cannot measure: its
+    // change is made by the tectonics, so no area or height is claimed.
+    const plateTurned = (review.local_rebuild?.blockers || []).some(row => row.code === 'plate_motion');
+    const value = review.terrain?.measured && !plateTurned ? review.terrain.summary : null;
     if (value) {
       rows.push([editorText('Area changed'), area(value.affected_area_km2)]);
       rows.push([editorText('Height change'), editorText('{low} to {high}', {

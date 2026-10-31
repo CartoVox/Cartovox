@@ -3635,6 +3635,28 @@ input[type=range]::-moz-range-thumb {
   fill: var(--bg-sunken); stroke: currentColor; stroke-width: 2.4;
   vector-effect: non-scaling-stroke;
 }
+/* Plate motion (world/plate_motion.py): each plate's arrow from the cell
+   its motion is fitted at; the round head is what the author drags. */
+.plate-motion-arrow { color: var(--ink-2); }
+.plate-motion-arrow.is-pending,
+.plate-motion-arrow.is-applied { color: var(--accent-hi); }
+.plate-motion-arrow.is-selected { color: var(--accent); }
+.sculpt-map-overlay .plate-motion-shaft {
+  stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.plate-motion-arrow.is-pending .plate-motion-shaft { stroke-dasharray: 6 3; }
+.sculpt-map-overlay .plate-motion-anchor { fill: currentColor; }
+.sculpt-map-overlay .plate-motion-head {
+  fill: var(--bg-sunken); stroke: currentColor; stroke-width: 2.4;
+  vector-effect: non-scaling-stroke;
+}
+.sculpt-map-overlay .plate-motion-label {
+  fill: currentColor; font: 700 var(--text-2xs)/1 var(--mono);
+  paint-order: stroke; stroke: var(--bg-sunken); stroke-width: 2px;
+}
+.plate-motion-speeds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.plate-motion-speeds [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* Live sculpting (2026-09-23). The terrain is drawn in the browser as the
    brush moves: a canvas registered over the plate like every other overlay,
    a ring that is the brush's true footprint on the sphere, and outlines for

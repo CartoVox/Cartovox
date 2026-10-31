@@ -207,6 +207,12 @@ def _normalise_plate(value: Mapping[str, Any]) -> Dict[str, Any]:
         plate["speed_scale"] = round(
             anno.number(value["speed_scale"], MIN_SPEED_SCALE,
                         MAX_SPEED_SCALE, "speed scale"), 4)
+    if value.get("speed_cm_yr") is not None and value.get("speed_cm_yr") != "":
+        # A speed drawn as an arrow, in cm/yr at the plate's seed: it sets
+        # the rate outright, where a speed scale multiplies a drawn one.
+        from .plate_motion import MAX_SPEED_CM_YR, MIN_SPEED_CM_YR
+        plate["speed_cm_yr"] = round(anno.number(
+            value["speed_cm_yr"], MIN_SPEED_CM_YR, MAX_SPEED_CM_YR, "plate speed"), 2)
     if value.get("guide_region") is not None:
         # One region of an imported plate map, by its id there: the map
         # gives the plate its shape, this record only its motion.
