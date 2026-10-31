@@ -753,10 +753,12 @@ def move(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
              "detail_km": round(float(frame.cell_km), 6)}
     edit = move_edit(frame, found["z"], found["known"], found["island"], row0, col0, where, raw)
     counts = world_counts(world_dir, rid, level, sf, grid)
+    from .craters import world_gravity_ms2
     summary = folded(edit, frame, grid, counts, pending,
                      lambda rows, cols: stored_ground(world_dir, rid, level, sf,
                                                       (rows.start, rows.stop,
-                                                       cols.start, cols.stop)))
+                                                       cols.start, cols.stop)),
+                     world_gravity_ms2(world_dir))
     supplied = str(raw.get("id") or "")
     edit["id"] = supplied if supplied.startswith("edit_") \
         else cs._edit_id(edit).replace("edit_continent_", "edit_region_")
@@ -783,13 +785,15 @@ def move_edit(frame, z: np.ndarray, known: np.ndarray, island: np.ndarray, row0:
 
 
 def folded(edit: Dict[str, Any], frame, grid, counts: np.ndarray,
-           pending: Sequence[Mapping[str, Any]], ground) -> Dict[str, Any]:
+           pending: Sequence[Mapping[str, Any]], ground,
+           gravity_ms2: Optional[float] = None) -> Dict[str, Any]:
     """A moved island's ``fold`` (its change, with the edits still pending
     before it laid on first, averaged over each world cell), put on
     ``edit``, and what it comes to on both maps. ``ground(rows, cols)`` is
     ``frame``'s stored heights over those rows and columns and which of
     them are stored; ``counts`` how many stored cells each world cell
-    holds."""
+    holds; ``gravity_ms2`` the planet's (a pending impact crater reads
+    it)."""
     from .region_sculpt import _cell_centres
     params = validate_move(edit)
     changes, owners = [], []
@@ -802,7 +806,7 @@ def folded(edit: Dict[str, Any], frame, grid, counts: np.ndarray,
         for earlier in list(pending)[:cs.MAX_PENDING]:
             if not cs.is_fold(earlier):
                 continue
-            before = cs.edit_params(earlier, grid.radius_km)
+            before = cs.edit_params(earlier, grid.radius_km, gravity_ms2)
             if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
                 continue
             z, _land = cs.lay_record(before, z, lat, lon, frame.cell_km, reached=reached)

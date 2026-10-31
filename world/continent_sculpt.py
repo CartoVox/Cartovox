@@ -204,11 +204,12 @@ def made_on(operation: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
-def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any],
+               gravity_ms2: Optional[float] = None) -> None:
     """A continent edit on the world, in place: each world cell changed by
     the mean of the fine change over it. On another grid than the one it was
     folded on (a world rebuilt at another resolution), the stroke itself is
-    painted on the world instead."""
+    painted on the world instead, on a planet of ``gravity_ms2``."""
     fold = operation.get("fold") or {}
     shape = tuple(int(v) for v in fold.get("grid") or ())
     if shape == tuple(out.shape):
@@ -223,7 +224,7 @@ def apply_fold(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
         # date.
         return
     from .sculpt_stroke import apply_stroke
-    apply_stroke(grid, out, {**operation, "mode": "stroke"})
+    apply_stroke(grid, out, {**operation, "mode": "stroke"}, gravity_ms2)
 
 
 def describe(operation: Mapping[str, Any], names: Mapping[Any, str] | None = None) -> str:
@@ -481,13 +482,14 @@ def snap_caldera(raw: Mapping[str, Any], params: Dict[str, Any], z: np.ndarray,
     return record, {**params, "nodes": [(point["lat"], point["lon"], 1.0)]}
 
 
-def edit_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
+def edit_params(operation: Mapping[str, Any], planet_radius_km: float,
+                gravity_ms2: Optional[float] = None) -> Dict[str, Any]:
     """A continent or region edit's parameters as :func:`lay_record` lays
     them: a stroke's (:func:`stroke_params`) or a moved region island's."""
     if _moves_island(operation):
         from .region_island_moves import validate_move
         return validate_move(operation)
-    return stroke_params({**operation, "mode": "stroke"}, planet_radius_km)
+    return stroke_params({**operation, "mode": "stroke"}, planet_radius_km, gravity_ms2)
 
 
 def lay_record(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: np.ndarray,
@@ -502,13 +504,16 @@ def lay_record(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon: n
     return stroke_ground(params, z, lat, lon, cell_km, reached=reached), None
 
 
-def stroke_params(operation: Mapping[str, Any], planet_radius_km: float) -> Dict[str, Any]:
+def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
+                  gravity_ms2: Optional[float] = None) -> Dict[str, Any]:
     """A continent edit's stroke, read as ``validate_stroke`` reads one, with
-    the planet's radius its distances are measured on."""
+    the planet's radius its distances are measured on and its surface
+    gravity (an impact crater's shape reads it; Earth's when None)."""
     params = validate_stroke(operation, min_radius_km=_min_radius(operation))
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
     params["planet_radius_km"] = float(planet_radius_km)
+    params["gravity_ms2"] = gravity_ms2
     return params
 
 
@@ -598,7 +603,9 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
     world_grid = analysis["grid"]
     cf = cn._find(analysis, number)["frames"][gen.LEVEL]
     frame = cf.frame
-    params = stroke_params({**raw, "mode": "stroke"}, world_grid.radius_km)
+    from .craters import world_gravity_ms2
+    gravity = world_gravity_ms2(world_dir)
+    params = stroke_params({**raw, "mode": "stroke"}, world_grid.radius_km, gravity)
     box = box_on(frame, params, 0, frame.h, 0, frame.w)
     if box is None:
         raise ValueError("The stroke does not reach this continent map")
@@ -614,7 +621,7 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
         for earlier in list(pending)[:MAX_PENDING]:
             if not is_fold(earlier):
                 continue
-            before = edit_params(earlier, world_grid.radius_km)
+            before = edit_params(earlier, world_grid.radius_km, gravity)
             reach = box_on(frame, before, 0, frame.h, 0, frame.w)
             if reach is None:
                 continue
@@ -881,7 +888,8 @@ def crop_means(change: np.ndarray, window, crop) -> np.ndarray:
 
 
 def footprint_change(z: np.ndarray, window, edits: Sequence[Mapping[str, Any]],
-                     planet_radius_km: float) -> np.ndarray:
+                     planet_radius_km: float, gravity_ms2: Optional[float] = None
+                     ) -> np.ndarray:
     """What the edits that keep their footprint change ``z`` (a window's fine
     cells) by, laid in turn as :func:`lay_on` lays them: what a finer map
     takes out of the step above before it lays them whole."""
@@ -889,14 +897,16 @@ def footprint_change(z: np.ndarray, window, edits: Sequence[Mapping[str, Any]],
     kept = [op for op in edits if keeps_footprint(op)]
     if not kept:
         return np.zeros(np.shape(z), dtype=np.float64)
-    lay_on(z, window, None, kept, planet_radius_km, laid=laid)
+    lay_on(z, window, None, kept, planet_radius_km, laid=laid, gravity_ms2=gravity_ms2)
     return laid.get("change", np.zeros(np.shape(z), dtype=np.float64))
 
 
 def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
            planet_radius_km: float, set_down: Optional[np.ndarray] = None,
-           sea_level: float = 0.0, laid: Optional[Dict[str, Any]] = None) -> np.ndarray:
-    """A tile's fine ground with the continent edits ``edits`` laid on it.
+           sea_level: float = 0.0, laid: Optional[Dict[str, Any]] = None,
+           gravity_ms2: Optional[float] = None) -> np.ndarray:
+    """A tile's fine ground with the continent edits ``edits`` laid on it,
+    on a planet of surface gravity ``gravity_ms2``.
 
     Each stroke is applied in turn on the ground as the ones before it left
     it. Those that keep their footprint (:func:`keeps_footprint`) are added
@@ -923,7 +933,7 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     whole = None
     shared = False
     for op in edits:
-        params = edit_params(op, planet_radius_km)
+        params = edit_params(op, planet_radius_km, gravity_ms2)
         pad = 0
         if params["tool"] == "smooth":
             pad = int(math.ceil(params["radius_km"] * SMOOTH_LENGTH_SHARE * 2.0

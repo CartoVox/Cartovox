@@ -184,3 +184,51 @@ def test_a_described_region_places_the_crater_its_words_name(text, kind, keep):
     assert operation["radius_km"] == pytest.approx(300.0 * craters.REACH)
     validate_stroke(operation)
     assert not read_region(region)["unread"] or text == "an old volcanic caldera"
+
+
+def _crater_section(gravity_ms2, diameter_km=6.0):
+    """Heights along a radius of an impact crater ``diameter_km`` across,
+    laid on flat ground at 500 m on a planet of ``gravity_ms2``, through the
+    record's own parameters (as a continent or region map lays it)."""
+    from world.continent_sculpt import stroke_params
+    rim_km = diameter_km / 2.0
+    params = stroke_params(_crater("impact", rim_km=rim_km), 6371.0, gravity_ms2)
+    distance = np.linspace(0.0, rim_km * craters.REACH, 241)
+    return distance / rim_km, craters.crater_heights(params, np.full(distance.shape, 500.0),
+                                                     distance, 0.01)
+
+
+def test_the_simple_to_complex_transition_follows_the_planets_gravity():
+    assert craters.transition_km(None) == craters.SIMPLE_COMPLEX_KM
+    assert craters.transition_km(craters.EARTH_GRAVITY_MS2) == craters.SIMPLE_COMPLEX_KM
+    # Melosh: on Mars, at 0.38 of Earth's gravity, the transition is near 10 km.
+    assert craters.transition_km(3.71) == pytest.approx(10.57, abs=0.01)
+    assert craters.transition_km(2.0 * craters.EARTH_GRAVITY_MS2) == pytest.approx(2.0)
+    r, light = _crater_section(3.7)
+    inside = light[r <= 1.0]
+    # A light world: a 6 km crater is still a simple bowl, deepest at its centre.
+    assert np.all(np.diff(inside) >= -1e-9) and inside[0] == inside.min()
+    r, heavy = _crater_section(20.0)
+    floor = heavy[(r > 0.3) & (r < 0.45)]
+    # A heavy world: the same crater is complex, a central peak on a flat floor.
+    assert heavy[0] > floor.mean() + 100.0
+    assert floor.max() - floor.min() < 1.0
+
+
+def test_a_world_reads_its_own_gravity(tmp_path):
+    from world.config import CONFIG
+    assert craters.world_gravity_ms2(str(tmp_path)) == CONFIG.gravity
+    (tmp_path / "world_config.json").write_text(json.dumps({"gravity": 3.7}))
+    assert craters.world_gravity_ms2(str(tmp_path)) == 3.7
+
+
+def test_a_continent_caldera_takes_the_depth_the_author_set():
+    from world.continent_sculpt import stroke_params
+    grid = Grid(360, 180, 6371.0)
+    ground, distance = _volcano(grid)
+    depths = []
+    for share in (0.3, 0.6):
+        params = stroke_params(_crater("caldera", rim_km=350.0, depth_share=share), 6371.0)
+        out = craters.crater_heights(params, ground.ravel(), distance.ravel(), 111.0)
+        depths.append(ground.max() - out[int(np.argmax(ground))])
+    assert depths[1] == pytest.approx(2.0 * depths[0], rel=0.02)

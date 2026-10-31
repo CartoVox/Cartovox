@@ -130,7 +130,10 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     frame = sf.frame
     where = {"map": "region", "region": rid, "level": level, "step": int(k),
              "detail_km": round(float(frame.cell_km), 6)}
-    params = cs.stroke_params({**raw, "mode": "stroke", "made_on": where}, grid.radius_km)
+    from .craters import world_gravity_ms2
+    gravity = world_gravity_ms2(world_dir)
+    params = cs.stroke_params({**raw, "mode": "stroke", "made_on": where}, grid.radius_km,
+                              gravity)
     pad = 0
     if params["tool"] == "smooth":
         pad = int(math.ceil(params["radius_km"] * cs.SMOOTH_LENGTH_SHARE * 2.0
@@ -150,7 +153,7 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     for earlier in list(pending)[:cs.MAX_PENDING]:
         if not cs.is_fold(earlier):
             continue
-        before = cs.edit_params(earlier, grid.radius_km)
+        before = cs.edit_params(earlier, grid.radius_km, gravity)
         if cs.box_on(frame, before, rows.start, rows.stop, cols.start, cols.stop) is None:
             continue
         z, _set_down = cs.lay_record(before, z, lat, lon, frame.cell_km, reached=reached)

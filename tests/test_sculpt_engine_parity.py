@@ -49,9 +49,9 @@ def _world(width=180, height=90, seed=11):
     return grid, elevation
 
 
-def _browser(grid, elevation, operations):
+def _browser(grid, elevation, operations, gravity_ms2=None):
     payload = json.dumps({
-        "w": grid.w, "h": grid.h, "radius": grid.radius_km,
+        "w": grid.w, "h": grid.h, "radius": grid.radius_km, "gravity": gravity_ms2,
         "elevation": elevation.ravel().tolist(), "operations": operations,
     })
     source = textwrap.dedent(f"""
@@ -60,7 +60,7 @@ def _browser(grid, elevation, operations):
         process.stdin.on('data', chunk => raw += chunk);
         process.stdin.on('end', () => {{
           const data = JSON.parse(raw);
-          const grid = engine.createGrid(data.w, data.h, data.radius);
+          const grid = engine.createGrid(data.w, data.h, data.radius, data.gravity);
           const result = engine.applyOperations(
             grid, Float64Array.from(data.elevation), data.operations);
           process.stdout.write(JSON.stringify(Array.from(result.field)));
@@ -73,14 +73,14 @@ def _browser(grid, elevation, operations):
     return np.array(json.loads(process.stdout)).reshape(grid.h, grid.w)
 
 
-def _python(grid, elevation, operations):
-    return apply_elevation_nudges(grid, elevation.copy(), operations)
+def _python(grid, elevation, operations, gravity_ms2=None):
+    return apply_elevation_nudges(grid, elevation.copy(), operations, gravity_ms2=gravity_ms2)
 
 
-def _assert_same(operations, width=180, height=90):
+def _assert_same(operations, width=180, height=90, gravity_ms2=None):
     grid, elevation = _world(width, height)
-    expected = _python(grid, elevation, operations)
-    actual = _browser(grid, elevation, operations)
+    expected = _python(grid, elevation, operations, gravity_ms2)
+    actual = _browser(grid, elevation, operations, gravity_ms2)
     difference = np.abs(expected - actual)
     worst = np.unravel_index(int(np.argmax(difference)), difference.shape)
     assert float(difference.max()) < TOLERANCE_M, (
@@ -646,6 +646,34 @@ def test_a_crater_is_the_same_landform_in_both_engines(kind, lat, lon, rim_km):
               "depth_share": 0.4, "keep_lake": True,
               "radius_km": rim_km * REACH, "path": [{"lat": lat, "lon": lon}]}
     _assert_same([crater, dict(STROKE, tool="raise"), crater])
+
+
+@pytest.mark.parametrize("gravity", [1.6, 3.71, 24.8])
+def test_an_impact_crater_reads_the_planets_gravity_in_both_engines(gravity):
+    """The transition moves with the planet's gravity, and both engines move
+    it alike: a complex crater's depth and rim follow it."""
+    from world.craters import REACH
+    crater = {"mode": "stroke", "tool": "crater", "crater_kind": "impact",
+              "radius_km": 700.0 * REACH, "path": [{"lat": 5.0, "lon": -60.0}]}
+    _assert_same([crater], gravity_ms2=gravity)
+    grid, elevation = _world()
+    assert not np.allclose(_python(grid, elevation, [crater], gravity),
+                           _python(grid, elevation, [crater]))
+
+
+def test_the_planets_gravity_moves_no_ground_but_a_craters():
+    """Only an impact crater reads the gravity: every other tool, a caldera
+    and a maar lay the same bytes on any planet."""
+    from world.craters import REACH
+    grid, elevation = _world()
+    operations = [dict(STROKE, tool=tool) for tool in (
+        "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
+        "land", "sea", "terrace", "cliff", "canyon", "mesa")]
+    operations += [{"mode": "stroke", "tool": "crater", "crater_kind": kind,
+                    "radius_km": 400.0 * REACH, "path": [{"lat": 30.0, "lon": 20.0}]}
+                   for kind in ("caldera", "maar")]
+    assert np.array_equal(_python(grid, elevation, operations, 3.71),
+                          _python(grid, elevation, operations))
 
 
 def test_the_browser_snaps_a_caldera_to_the_summit_python_would():

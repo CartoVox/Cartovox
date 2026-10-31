@@ -119,8 +119,10 @@ def move(world_dir: str, number: int, raw: Mapping[str, Any],
     edit = rim.move_edit(frame, z_cut, known_cut, island, r0, c0, found["where"], raw)
     every = cs.world_cells(grid, np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg))
     counts = np.bincount(every[known], minlength=grid.w * grid.h)
+    from .craters import world_gravity_ms2
     summary = rim.folded(edit, frame, grid, counts, pending,
-                         lambda rows, cols: (z[rows, cols], known[rows, cols]))
+                         lambda rows, cols: (z[rows, cols], known[rows, cols]),
+                         world_gravity_ms2(world_dir))
     supplied = str(raw.get("id") or "")
     edit["id"] = supplied if supplied.startswith("edit_") else cs._edit_id(edit)
     summary["world_cell_km"] = round(math.pi * float(grid.radius_km) / grid.h, 1)

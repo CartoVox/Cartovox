@@ -313,8 +313,12 @@ def _irregular_boundary_factor(angle: np.ndarray, amount: float,
 
 
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]],
-                           terrain_protection=None) -> np.ndarray:
+                           terrain_protection=None,
+                           gravity_ms2: Optional[float] = None) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
+
+    ``gravity_ms2`` is the planet's surface gravity, which an impact
+    crater's shape reads (world/craters.py); Earth's when None.
 
     Older override files contain only ``delta_m`` and remain radial raise/lower
     brushes. New records may select smoothing, coast, basin, plateau, or
@@ -407,7 +411,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         if mode == "stroke":
             # A painted stroke: one record for one movement of the hand,
             # evaluated as the capsule its path sweeps (world/sculpt_stroke).
-            apply_stroke(grid, out, nudge)
+            apply_stroke(grid, out, nudge, gravity_ms2)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -418,7 +422,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # A stroke painted on a continent map: each world cell changes
             # by the stroke's mean over its fine cells (world/continent_sculpt).
             from .continent_sculpt import apply_fold
-            apply_fold(grid, out, nudge)
+            apply_fold(grid, out, nudge, gravity_ms2)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1395,7 +1399,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         before_sculpt = elev
-        elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
+        elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection,
+                                      gravity_ms2=cfg.gravity)
         if not np.array_equal(elev, before_sculpt):
             from .sea_basins import land_mask
             land = land_mask(grid, elev)

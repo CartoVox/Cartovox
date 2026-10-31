@@ -45,7 +45,7 @@ from __future__ import annotations
 import math
 import os
 import time
-from typing import Any, Dict, Mapping, Sequence
+from typing import Any, Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -348,7 +348,8 @@ def _parent_window(task: Mapping[str, Any], window: TileWindow,
 
 
 def footprint_above(window: TileWindow, fields: Mapping[str, np.ndarray],
-                    edits: Sequence[Mapping[str, Any]], sea_level: float = 0.0) -> tuple:
+                    edits: Sequence[Mapping[str, Any]], sea_level: float = 0.0,
+                    gravity_ms2: Optional[float] = None) -> tuple:
     """The step above under a window (``fields``, its parent blocks) with
     the mean of the strokes that keep their footprint taken out of its
     heights, the edits to lay, and that mean over each parent block (None
@@ -367,7 +368,7 @@ def footprint_above(window: TileWindow, fields: Mapping[str, np.ndarray],
     above = np.asarray(fields["elevation"], dtype=np.float64)
     f = window.factor
     change = footprint_change(ds._bilinear(above, f), window, edits,
-                              float(window.frame.radius_km))
+                              float(window.frame.radius_km), gravity_ms2)
     held = ds._block_mean(change, f)
     if not np.any(held):
         return fields, list(edits), None
@@ -784,7 +785,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     # The strokes that keep their footprint are laid whole on ground built
     # from the step above with their mean over its cells taken out.
     fields, edits, held = footprint_above(window, fields, task.get("edits") or [],
-                                          float(getattr(cfg, "sea_level_m", 0.0)))
+                                          float(getattr(cfg, "sea_level_m", 0.0)),
+                                          cfg.gravity)
     crop = LevelCrop(window, fields)
     sq = window.core_slices()
     owned = _owned(window)

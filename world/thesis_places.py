@@ -305,7 +305,9 @@ def preview_places(cfg, grid, elevation, land, regions):
     from .climate_zones import apply_zones, climate_holds
     regions = [region for region in normalise_places(regions) if region["enabled"]]
     operations = terrain_operations(regions)
-    ground = apply_elevation_nudges(grid, elevation.copy(), operations) if operations else elevation
+    ground = (apply_elevation_nudges(grid, elevation.copy(), operations,
+                                     gravity_ms2=getattr(cfg, "gravity", None))
+              if operations else elevation)
     ground_land = ground > 0
     masks, climates = climate_masks(grid, regions)
     climate = solve(cfg, grid, ground, ground_land) if masks or any(read_region(r)['vegetation'] for r in regions) else None

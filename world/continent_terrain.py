@@ -661,7 +661,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         set_down = np.zeros(shape, dtype=bool)
         laid: Dict[str, Any] = {}
         z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down,
-                   sea_level=sea_level, laid=laid)
+                   sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
         whole = laid.get("change")
         if set_down.any():
             keep_sea = keep_sea & ~set_down
@@ -750,7 +750,7 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         late_down = np.zeros(shape, dtype=bool)
         laid = {}
         z = lay_on(z, window, crop, late, crop.radius_km, set_down=late_down,
-                   sea_level=sea_level, laid=laid)
+                   sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
         if laid.get("change") is not None:
             whole = laid["change"] if whole is None else whole + laid["change"]
         if late_down.any():

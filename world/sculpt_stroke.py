@@ -32,7 +32,7 @@ Nothing here reads or writes a world directory.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -583,8 +583,11 @@ def terrace(height: np.ndarray, step_m: float) -> np.ndarray:
     return (floor + riser) * step_m
 
 
-def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
-    """Apply one painted stroke to ``out`` in place."""
+def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
+                 gravity_ms2: Optional[float] = None) -> None:
+    """Apply one painted stroke to ``out`` in place, on a planet of surface
+    gravity ``gravity_ms2`` (an impact crater's shape reads it; Earth's
+    when None)."""
     params = validate_stroke(operation)
     tool = params["tool"]
     if tool in WOODLAND_TOOLS:
@@ -610,7 +613,8 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
         lat, lon, _p = params["nodes"][0]
         xyz = grid.xyz[first:last + 1][selected]
         distance = np.arccos(np.clip(xyz @ _unit(lat, lon), -1.0, 1.0)) * grid.radius_km
-        band[selected] = crater_heights(params, h, distance, math.pi * grid.radius_km / grid.h)
+        band[selected] = crater_heights({**params, "gravity_ms2": gravity_ms2}, h, distance,
+                                        math.pi * grid.radius_km / grid.h)
         out[first:last + 1] = band
         return
     if tool == "raise":

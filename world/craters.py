@@ -21,8 +21,10 @@ Three kinds, each a radial profile:
   height 0.036 of it (Pike 1977); past the simple-to-complex transition
   (about 4 km on Earth in crystalline rock) the floor is flat, the depth
   grows only as the 0.3 power of the diameter and a central peak rises in
-  the middle. It is measured against the mean ground round it, so it can
-  sit on land or drowned at sea.
+  the middle. The transition scales as one over the planet's surface
+  gravity (Melosh 1989, ch. 8: about 15-20 km on the Moon, 7 km on Mars),
+  so a light world keeps larger craters simple. It is measured against the
+  mean ground round it, so it can sit on land or drowned at sea.
 * **Maar.** A small explosion crater where rising magma met groundwater
   (the Eifel maars, Ukinrek): a shallow flat-floored bowl at most a few
   hundred metres deep, with a low ring of tephra.
@@ -37,7 +39,8 @@ the ground stays as placed through the ice, the erosion, the drainage
 repair and the outlet passes, and the water still follows the climate
 (:func:`kept_ground`).
 
-Nothing here reads or writes a world directory.
+Nothing here writes a world directory; :func:`world_gravity_ms2` reads
+the planet's gravity from its saved config.
 """
 
 from __future__ import annotations
@@ -75,6 +78,13 @@ RIM_CELLS = 0.75
 #: The simple-to-complex transition diameter on Earth, km (Melosh 1989:
 #: 2 km in sedimentary rock, 4 km in crystalline).
 SIMPLE_COMPLEX_KM = 4.0
+#: The surface gravity that transition was measured at, m/s^2; on another
+#: planet it moves as one over the gravity (:func:`transition_km`).
+EARTH_GRAVITY_MS2 = 9.80665
+#: The gravities the transition is worked out for: the world settings'
+#: own range (world/config.py LIMITS["gravity"]).
+MIN_GRAVITY_MS2 = 0.5
+MAX_GRAVITY_MS2 = 40.0
 #: Simple craters: depth and rim height over diameter (Pike 1977).
 SIMPLE_DEPTH = 0.2
 SIMPLE_RIM = 0.036
@@ -133,21 +143,53 @@ def validate(operation: Mapping[str, Any]) -> dict:
             "keep_lake": bool(operation.get("keep_lake", False))}
 
 
-def _profile(kind: str, diameter_km: float, r: np.ndarray) -> np.ndarray:
-    """An impact crater's or a maar's height above the ground round it."""
+def transition_km(gravity_ms2: Optional[float] = None) -> float:
+    """The simple-to-complex transition diameter on a planet of surface
+    gravity ``gravity_ms2``: Earth's 4 km times Earth's gravity over it
+    (Melosh 1989, ch. 8; Pike 1980 found it so on the Moon, Mars and
+    Mercury). Earth's when the gravity is not known."""
+    try:
+        gravity = float(gravity_ms2)
+    except (TypeError, ValueError):
+        return SIMPLE_COMPLEX_KM
+    if not math.isfinite(gravity) or gravity <= 0.0:
+        return SIMPLE_COMPLEX_KM
+    gravity = min(MAX_GRAVITY_MS2, max(MIN_GRAVITY_MS2, gravity))
+    return SIMPLE_COMPLEX_KM * (EARTH_GRAVITY_MS2 / gravity)
+
+
+def world_gravity_ms2(world_dir: str) -> float:
+    """A saved world's surface gravity, m/s^2: its saved config's, else the
+    settings' default (the planet a build without one makes)."""
+    import os
+    from .config import CONFIG
+    from .manifest import read_json
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    raw = saved.get("gravity") if isinstance(saved, dict) else None
+    try:
+        gravity = float(raw)
+    except (TypeError, ValueError):
+        return float(CONFIG.gravity)
+    return gravity if math.isfinite(gravity) and gravity > 0.0 else float(CONFIG.gravity)
+
+
+def _profile(kind: str, diameter_km: float, r: np.ndarray,
+             simple_complex_km: float = SIMPLE_COMPLEX_KM) -> np.ndarray:
+    """An impact crater's or a maar's height above the ground round it, on
+    a planet whose craters turn complex past ``simple_complex_km``."""
     if kind == "maar":
         depth = min(MAAR_DEPTH * diameter_km * 1000.0, MAAR_MAX_DEPTH_M)
         rim = min(MAAR_RIM * diameter_km * 1000.0, MAAR_MAX_RIM_M)
         floor, peak = MAAR_FLOOR, False
-    elif diameter_km <= SIMPLE_COMPLEX_KM:
+    elif diameter_km <= simple_complex_km:
         depth = SIMPLE_DEPTH * diameter_km * 1000.0
         rim = SIMPLE_RIM * diameter_km * 1000.0
         floor, peak = None, False
     else:
-        ratio = diameter_km / SIMPLE_COMPLEX_KM
-        depth = min(SIMPLE_DEPTH * SIMPLE_COMPLEX_KM * 1000.0 * ratio ** COMPLEX_DEPTH_POWER,
+        ratio = diameter_km / simple_complex_km
+        depth = min(SIMPLE_DEPTH * simple_complex_km * 1000.0 * ratio ** COMPLEX_DEPTH_POWER,
                     MAX_IMPACT_DEPTH_M)
-        rim = SIMPLE_RIM * SIMPLE_COMPLEX_KM * 1000.0 * ratio ** COMPLEX_RIM_POWER
+        rim = SIMPLE_RIM * simple_complex_km * 1000.0 * ratio ** COMPLEX_RIM_POWER
         floor, peak = COMPLEX_FLOOR, True
     bottom = rim - depth
     if floor is None:
@@ -166,7 +208,9 @@ def crater_heights(params: Mapping[str, Any], h: np.ndarray,
                    distance_km: np.ndarray, cell_km: float = 0.0) -> np.ndarray:
     """New heights of the cells a crater reaches: ``h`` their heights before
     it, ``distance_km`` their distance from its centre on the ground, on a
-    map of ``cell_km`` cells."""
+    map of ``cell_km`` cells. An impact crater turns complex at the
+    transition of the planet's gravity, ``params["gravity_ms2"]`` (Earth's
+    when absent)."""
     h = np.asarray(h, dtype=np.float64)
     rim_km = rim_radius_km(params)
     r = np.asarray(distance_km, dtype=np.float64) / rim_km
@@ -190,7 +234,8 @@ def crater_heights(params: Mapping[str, Any], h: np.ndarray,
         return np.where((r > CALDERA_FLOOR) & (new < crest), np.maximum(new, raised), new)
     around = (r >= 1.0)
     level = float(h[around].mean()) if around.any() else float(h.mean())
-    z = _profile(params["crater_kind"], 2.0 * rim_km, r)
+    z = _profile(params["crater_kind"], 2.0 * rim_km, r,
+                 transition_km(params.get("gravity_ms2")))
     blend = _smoothstep((r - BLEND_INNER) / (BLEND_OUTER - BLEND_INNER))
     return (1.0 - blend) * (level + z) + blend * (h + z)
 

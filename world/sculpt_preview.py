@@ -170,7 +170,9 @@ def calculate_delta(
     # Replay only their protection boundaries before this new pending batch.
     overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
     protections = _saved_holds(overrides)
-    sculpted = apply_elevation_nudges(grid, elevation, protections + operations)
+    from .craters import world_gravity_ms2
+    sculpted = apply_elevation_nudges(grid, elevation, protections + operations,
+                                      gravity_ms2=world_gravity_ms2(world_dir))
     return grid, elevation, np.asarray(sculpted - elevation, dtype=np.float64)
 
 
@@ -347,6 +349,7 @@ def field_payload(world_dir: str) -> bytes:
     the browser's live field and this module's preview begin at one place.
     """
     import struct
+    from .craters import world_gravity_ms2
 
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
@@ -368,6 +371,9 @@ def field_payload(world_dir: str) -> bytes:
         "width": int(elevation.shape[1]),
         "height": int(elevation.shape[0]),
         "radius_km": _world_radius_km(world_dir, manifest),
+        # The planet's surface gravity: where an impact crater turns
+        # complex (world/craters.py transition_km).
+        "gravity_ms2": world_gravity_ms2(world_dir),
         "active_revision": str(manifest.get("active_revision") or "legacy"),
         "protections": protections,
         # Saved land below the datum (a hollow the ocean does not reach), as

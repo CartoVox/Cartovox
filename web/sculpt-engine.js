@@ -31,8 +31,10 @@
   const TWO_PI = 2 * Math.PI;
 
   /* ---------------------------------------------------------------------
-     The grid: cell centres exactly as world/sphere.py places them. */
-  function createGrid(width, height, radiusKm) {
+     The grid: cell centres exactly as world/sphere.py places them, and
+     the planet's surface gravity (null when not known: Earth's), which
+     an impact crater's shape reads. */
+  function createGrid(width, height, radiusKm, gravityMs2 = null) {
     const w = Math.max(2, Math.trunc(width));
     const h = Math.max(2, Math.trunc(height));
     const radius = Number(radiusKm);
@@ -47,6 +49,7 @@
     const dlonKm = new Float64Array(h);
     const cellAreaKm2 = new Float64Array(h);
     const dlatKm = Math.PI * radius / h;
+    const gravity = gravityMs2 === null || gravityMs2 === undefined ? NaN : Number(gravityMs2);
     for (let r = 0; r < h; r += 1) {
       latDeg[r] = 90.0 - (r + 0.5) * (180.0 / h);
       lat[r] = latDeg[r] * DEG;
@@ -64,6 +67,7 @@
     return Object.freeze({
       w, h, size: w * h, radiusKm: radius, latDeg, lonDeg, lat, lon,
       sinLat, cosLat, sinLon, cosLon, dlatKm, dlonKm, cellAreaKm2,
+      gravityMs2: Number.isFinite(gravity) ? gravity : null,
     });
   }
 
@@ -734,7 +738,8 @@
   const CRATER = Object.freeze({
     reach: 1.6, depthShare: 0.3, minShare: 0.05, maxShare: 0.9,
     calderaFloor: 0.7, freeboard: 0.25, freeboardM: 20.0, rimWidth: 0.12, rimCells: 0.75,
-    simpleComplexKm: 4.0, simpleDepth: 0.2, simpleRim: 0.036,
+    simpleComplexKm: 4.0, earthGravityMs2: 9.80665, minGravityMs2: 0.5, maxGravityMs2: 40.0,
+    simpleDepth: 0.2, simpleRim: 0.036,
     depthPower: 0.3, rimPower: 0.4, complexFloor: 0.5, peakRadius: 0.25, peakHeight: 0.5,
     maxImpactDepthM: 7000.0, maarDepth: 0.1, maarRim: 0.02, maarMaxDepthM: 250.0,
     maarMaxRimM: 60.0, maarFloor: 0.4, blendInner: 0.85, blendOuter: 1.15, keptRadius: 1.3,
@@ -745,8 +750,19 @@
     return u * u * (3 - 2 * u);
   }
 
-  /** An impact crater's or a maar's height above the ground round it. */
-  function craterProfile(kind, diameterKm, r) {
+  /** The simple-to-complex transition diameter on a planet of this
+      surface gravity: Earth's 4 km times Earth's gravity over it
+      (world/craters.py transition_km); Earth's when not known. */
+  function craterTransitionKm(gravityMs2) {
+    const gravity = gravityMs2 === null || gravityMs2 === undefined ? NaN : Number(gravityMs2);
+    if (!Number.isFinite(gravity) || gravity <= 0) return CRATER.simpleComplexKm;
+    const held = Math.min(CRATER.maxGravityMs2, Math.max(CRATER.minGravityMs2, gravity));
+    return CRATER.simpleComplexKm * (CRATER.earthGravityMs2 / held);
+  }
+
+  /** An impact crater's or a maar's height above the ground round it, on a
+      planet whose craters turn complex past `simpleComplexKm`. */
+  function craterProfile(kind, diameterKm, r, simpleComplexKm = CRATER.simpleComplexKm) {
     let depth;
     let rim;
     let floor = null;
@@ -755,14 +771,14 @@
       depth = Math.min(CRATER.maarDepth * diameterKm * 1000, CRATER.maarMaxDepthM);
       rim = Math.min(CRATER.maarRim * diameterKm * 1000, CRATER.maarMaxRimM);
       floor = CRATER.maarFloor;
-    } else if (diameterKm <= CRATER.simpleComplexKm) {
+    } else if (diameterKm <= simpleComplexKm) {
       depth = CRATER.simpleDepth * diameterKm * 1000;
       rim = CRATER.simpleRim * diameterKm * 1000;
     } else {
-      const ratio = diameterKm / CRATER.simpleComplexKm;
-      depth = Math.min(CRATER.simpleDepth * CRATER.simpleComplexKm * 1000
+      const ratio = diameterKm / simpleComplexKm;
+      depth = Math.min(CRATER.simpleDepth * simpleComplexKm * 1000
         * ratio ** CRATER.depthPower, CRATER.maxImpactDepthM);
-      rim = CRATER.simpleRim * CRATER.simpleComplexKm * 1000 * ratio ** CRATER.rimPower;
+      rim = CRATER.simpleRim * simpleComplexKm * 1000 * ratio ** CRATER.rimPower;
       floor = CRATER.complexFloor;
       peak = true;
     }
@@ -839,9 +855,10 @@
       if (ratio[k] >= 1) { sum += field[i]; count += 1; }
     });
     const level = count ? sum / count : total / Math.max(cells.length, 1);
+    const transition = craterTransitionKm(grid.gravityMs2);
     cells.forEach((i, k) => {
       const r = ratio[k];
-      const z = craterProfile(params.craterKind, 2 * rimKm, r);
+      const z = craterProfile(params.craterKind, 2 * rimKm, r, transition);
       const blend = smoothstep((r - CRATER.blendInner) / (CRATER.blendOuter - CRATER.blendInner));
       next[k] = (1 - blend) * (level + z) + blend * (field[i] + z);
     });
@@ -2166,6 +2183,7 @@
     rangeChange,
     craterChange,
     craterProfile,
+    craterTransitionKm,
     summitNear,
     CRATER,
     CRATER_KINDS,
