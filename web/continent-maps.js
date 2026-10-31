@@ -1319,8 +1319,18 @@
       } else {
         bar.style.maxHeight = '';
       }
+      shadeBar(bar);
       placePanels(box);
       placeResults();
+    }
+
+    /* A bar that scrolls (on a phone, placeBar) fades out at its foot while
+       more of it is below, so the overlays and Export under the fold read
+       as there (continent-maps.css). */
+    function shadeBar(bar = el('continent-bar')) {
+      if (!bar) return;
+      const below = bar.scrollHeight - bar.clientHeight - bar.scrollTop;
+      bar.classList.toggle('can-scroll-down', below > 2);
     }
 
     /* The card and the focus summary stand at the left, under the pill and
@@ -2020,6 +2030,7 @@
           closeFind();
         }
       });
+      stage.querySelector('.continent-bar').addEventListener('scroll', () => shadeBar(), { passive: true });
       stage.querySelector('.continent-overlays').addEventListener('change', event => {
         const key = event.target?.dataset?.overlay;
         if (!open || !key) return;

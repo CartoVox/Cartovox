@@ -283,6 +283,13 @@
   /* Export sits at the foot of the bar's left here, over the map's scale
      line: its menu opens rightwards and upwards, over the bar. */
   #app .continent-export-items { top: auto; right: auto; bottom: calc(100% + var(--space-1)); left: 0; }
+  /* While more of the bar is below, it fades out at its foot (continent-
+     maps.js shadeBar), as Create's panes do: it reads as a list that
+     scrolls, and the overlays and Export are there under the fold. */
+  #app .continent-bar.can-scroll-down {
+    -webkit-mask-image: linear-gradient(to top, transparent, black var(--space-5));
+    mask-image: linear-gradient(to top, transparent, black var(--space-5));
+  }
 }
 }
 
