@@ -212,7 +212,7 @@
     let panel = null;
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
-      craterKind: 'caldera', keepLake: true };
+      craterKind: 'caldera', depthShare: 0.3, keepLake: true };
     // Pending edits, in the order made: { bucket, record, preview?, picture?, contours?, summary? }.
     let pending = [];
     let gesture = null;
@@ -337,6 +337,10 @@
               <option value="impact">${escapeHtml(t('Impact crater'))}</option>
               <option value="maar">${escapeHtml(t('Maar'))}</option>
             </select></label>
+          <label class="continent-field" id="continent-sculpt-depth-field" hidden
+                 title="${escapeHtml(t("How far the caldera's floor sinks below the summit, as a share of the summit's height"))}"><span>${escapeHtml(t('Depth'))}</span>
+            <input type="range" id="continent-sculpt-depth" min="5" max="90" step="5">
+            <output id="continent-sculpt-depth-value"></output></label>
           <label class="sculpt-inline-check" id="continent-sculpt-lake-field" hidden>
             <input type="checkbox" id="continent-sculpt-keep-lake" checked> <span>${escapeHtml(t('Keep a lake'))}</span></label>
         </div>
@@ -391,6 +395,11 @@
       el('continent-sculpt-crater-field').hidden = !spec?.crater;
       el('continent-sculpt-lake-field').hidden = !spec?.crater;
       el('continent-sculpt-crater-kind').value = settings.craterKind;
+      // A caldera's depth is a share of its summit; the other craters'
+      // depths follow from their size.
+      el('continent-sculpt-depth-field').hidden = !spec?.crater || settings.craterKind !== 'caldera';
+      el('continent-sculpt-depth').value = String(Math.round(settings.depthShare * 100));
+      el('continent-sculpt-depth-value').textContent = `${Math.round(settings.depthShare * 100)}%`;
       el('continent-sculpt-keep-lake').checked = settings.keepLake;
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool);
       el('continent-sculpt-size').min = String(minRadius(open));
@@ -456,10 +465,19 @@
 
     function onInput(event) {
       const id = event.target?.id;
-      if (id === 'continent-sculpt-crater-kind') { settings.craterKind = event.target.value; return; }
+      if (id === 'continent-sculpt-crater-kind') {
+        settings.craterKind = event.target.value;
+        sync();
+        return;
+      }
       if (id === 'continent-sculpt-keep-lake') { settings.keepLake = event.target.checked; return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
+      if (id === 'continent-sculpt-depth') {
+        settings.depthShare = clamp(value, 5, 90) / 100;
+        el('continent-sculpt-depth-value').textContent = `${Math.round(value)}%`;
+        return;
+      }
       if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
       else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
       else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
@@ -609,6 +627,8 @@
       const edit = toolSpec(strokeTool)?.crater ? {
         tool: 'crater', path: [{ lat: points[0].lat, lon: points[0].lon }],
         radius_km: settings.size * CRATER_REACH, crater_kind: settings.craterKind,
+        // A caldera's depth, as the World map's Crater tool records it.
+        ...(settings.craterKind === 'caldera' ? { depth_share: settings.depthShare } : {}),
         keep_lake: settings.keepLake,
       } : {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
