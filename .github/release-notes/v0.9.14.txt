@@ -423,7 +423,7 @@ This note grows as the work lands.
   in the default medieval artwork and as schematic symbols.
 - When you build from a place in one of your worlds, its held passes and any
   imported forts, castles or keeps are listed as "Fort or castle", and they
-  open in the Castle planner. Campaigns and the tabletop
+  open in the Castle planner.
 - Castles export to the tabletop formats like the rest of a settlement: the
   keep, the castle buildings and the curtain walls become walls, and the
   gate passages become doors.
@@ -783,7 +783,7 @@ This note grows as the work lands.
   its rim follows the low ground instead of running straight down the slope.
   Rebuild a world to see it.
 - A river that reaches the shore now flows straight into the sea, instead of
-  running along the coast for a few cells first. Maps and exports
+  running along the coast for a few cells first.
 - Rivers end at the coastline and meet it square on. They no longer run past
   the shore onto the sea, or along the beach.
 - A map now draws as many rivers as its scale can hold. A whole-world map
@@ -812,7 +812,7 @@ This note grows as the work lands.
   gradually, most noticeably on short stretches between tributaries.
 - Rivers cut through low rims and filled hollows, where the world opens a
   way out for trapped water, now wander like other rivers instead of running
-  ruled straight for hundreds of kilometres. Maps and exports
+  ruled straight for hundreds of kilometres.
 - Real-detail regions now show the world's lakes, each with a shoreline that
   follows the finer ground, and their rivers stop at the lake shore. Before,
   a lake vanished in real detail and rivers ran in straight lines across its
