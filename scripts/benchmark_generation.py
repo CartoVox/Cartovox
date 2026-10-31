@@ -234,8 +234,12 @@ def main():
         return worker(args)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
+    # The desktop app keeps Matplotlib's font cache between builds; a fresh
+    # cache costs about ten seconds of font scanning. Pass a warmed
+    # MPLCONFIGDIR to measure what an author sees on the second build.
     env = dict(os.environ, CARTOVOX_DATA_DIR=str(output / 'data'),
-               MPLCONFIGDIR=str(output / 'matplotlib'), PYTHONUNBUFFERED='1')
+               MPLCONFIGDIR=os.environ.get('MPLCONFIGDIR') or str(output / 'matplotlib'),
+               PYTHONUNBUFFERED='1')
     command = [sys.executable, '-m', 'scripts.benchmark_generation',
                '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),
                '--world-plate', args.world_plate, '--experiment', args.experiment,

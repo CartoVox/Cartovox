@@ -51,33 +51,35 @@ STORAGE_WARNING_BYTES = 500 * MIB
 # beside the figures, because a time without its hardware is not a reference.
 REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
                          "macOS 27.0.1)")
-REFERENCE_MEASURED = Text("16 October 2026")
-# Measured 16 October 2026 (Delta V9 release candidate, main at bf0b7860,
-# GENERATOR_EPOCH 61, the transport kernel covering every tier), one fresh
-# process per tier through scripts/benchmark_generation.py: Studio's starter
-# brief, seed 20260914, on AC power, running from source under CPython 3.14.8;
-# the app ships CPython 3.14 frozen and was not timed. Without plates: Sketch
-# 34.0 s and 0.94 GiB peak, Quick 55.7 s and 1.86 GiB, Full 177.3 s and
-# 5.93 GiB (a repeat took 177.4 s). A Full world with every publication sheet
-# (12 plates, both lettering products, 24 sheets) took 881 s. With
-# ATLAS_TRANSPORT=0 the same machine took Sketch 34.8 s, Quick 71.4 s and Full
-# 337.6 s. Record: docs/PERFORMANCE.md, "Tier reference — October 16, 2026".
+REFERENCE_MEASURED = Text("30 October 2026")
+# Measured 30 October 2026 (Delta V13 release candidate, main at 792ea18e,
+# GENERATOR_EPOCH 102), one fresh process per tier through
+# scripts/benchmark_generation.py with a warmed Matplotlib font cache (the app
+# keeps its own; a fresh one adds about ten seconds): Studio's starter brief,
+# seed 20260914, on AC power, running from source under CPython 3.14.8; the
+# app ships CPython 3.14 frozen and was not timed. Without plates: Sketch
+# 19.0 s and 1.00 GiB peak, Quick 47.7 s and 2.16 GiB, Full 166.8 s and
+# 6.45 GiB. With ATLAS_TRANSPORT=0 the same machine took Sketch 21.1 s, Quick
+# 65.7 s and Full 344.1 s. The publication figure was not re-timed: a Full
+# world with every publication sheet (12 plates, both lettering products, 24
+# sheets) took 881 s on 16 October 2026 (epoch 61). Record:
+# docs/PERFORMANCE.md, "Tier reference — October 30, 2026".
 REFERENCE_RUNTIME = Text("running from source with Python 3.14; the packaged app "
                          "has not been timed itself")
 REFERENCE_NOTE = Text(
     "Measured {measured} on an {machine}, {runtime}, "
-    "from the starter brief: without plates, Sketch about 35 seconds, Quick about "
-    "55 seconds and Full about 3 minutes; a Full world with every publication "
-    "plate about 15 minutes. Other machines, land shapes and settings take their "
-    "own time.",
+    "from the starter brief: without plates, Sketch about 20 seconds, Quick about "
+    "50 seconds and Full about 3 minutes; a Full world with every publication "
+    "plate took about 15 minutes when last measured, on 16 October 2026. Other "
+    "machines, land shapes and settings take their own time.",
     measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 #: The same machine without the compiled transport kernel, which is what a
 #: build without it (or with ATLAS_TRANSPORT=0) runs like.
 REFERENCE_NOTE_WITHOUT_KERNEL = Text(
     "Measured {measured} on an {machine}, {runtime}, "
     "from the starter brief, without the compiled climate kernel this "
-    "installation lacks: without plates, Sketch about 35 seconds, Quick about "
-    "70 seconds and Full about 5½ minutes. Other machines, land shapes and "
+    "installation lacks: without plates, Sketch about 20 seconds, Quick about "
+    "65 seconds and Full about 5½ minutes. Other machines, land shapes and "
     "settings take their own time.",
     measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 
@@ -105,22 +107,22 @@ BASE_OUTPUT_BYTES = {
 }
 
 # Simulation-only wall clock, before any plate rendering is added.  Each band
-# holds the 16 October 2026 reference build on REFERENCE_MACHINE (Sketch 34.0 s,
-# Quick 55.7 s, Full 177.3 s) from about 0.8x below it to about 1.5x above, for
+# holds the 30 October 2026 reference build on REFERENCE_MACHINE (Sketch 19.0 s,
+# Quick 47.7 s, Full 166.8 s) from about 0.8x below it to about 1.5x above, for
 # slower machines, on the quarter-minute steps the preflight rounds to.  Full's
 # lower edge is 150 s rather than 135 s so that it and the band without the
 # kernel differ by whole minutes, the step a publication quote is rounded to.
 BASE_DURATION_SECONDS = {
-    "sketch": (30, 60),
-    "quick": (45, 90),
+    "sketch": (15, 30),
+    "quick": (45, 75),
     "full": (150, 270),
 }
 # The same bands around the reference machine's builds without the compiled
-# transport kernel (Sketch 34.8 s, Quick 71.4 s, Full 337.6 s): what an
+# transport kernel (Sketch 21.1 s, Quick 65.7 s, Full 344.1 s): what an
 # installation without the kernel quotes.
 BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
-    "sketch": (30, 60),
-    "quick": (60, 120),
+    "sketch": (15, 45),
+    "quick": (60, 105),
     "full": (270, 510),
 }
 

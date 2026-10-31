@@ -459,9 +459,9 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
     assert without["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])
     assert without["reference_note"] == REFERENCE_NOTE_WITHOUT_KERNEL
     assert REFERENCE_NOTE_WITHOUT_KERNEL in without["time"]["text"]
-    # 337.6 s measured without the kernel: inside its own band, past the other.
+    # 344.1 s measured without the kernel: inside its own band, past the other.
     low, high = BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"]
-    assert low < 337.6 < high and 337.6 > BASE_DURATION_SECONDS["full"][1]
+    assert low < 344.1 < high and 344.1 > BASE_DURATION_SECONDS["full"][1]
     # The plate stage was measured with the kernel either way; only the
     # simulation part of a publication quote moves, by the same amount.
     shift = [b - a for a, b in zip(BASE_DURATION_SECONDS["full"], BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])]
@@ -476,7 +476,7 @@ def test_durations_round_half_up(monkeypatch):
     assert [_duration(s) for s in (44.5, 89.4, 150, 210, 270, 5670)] == [
         "45 sec", "89 sec", "3 min", "4 min", "5 min", "1.6 hr"]
     assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "3 min–5 min"
-    assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "45 sec–2 min"
+    assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "45 sec–75 sec"
     monkeypatch.setattr(transport_kernel, "available", lambda: False)
     assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "5 min–9 min"
 

@@ -173,7 +173,7 @@
         id: 'sketch-world',
         label: t('Create Sketch world'),
         consequence: t('Saved quarter-resolution world · add illustrated plates later'),
-        note: t('360 × 180 grid · about 35 seconds on an M5 Pro Mac · rebuild finer later.'),
+        note: t('360 × 180 grid · about 20 seconds on an M5 Pro Mac · rebuild finer later.'),
       };
     }
     if (tier === 'quick') {
@@ -181,7 +181,7 @@
         id: 'quick-world',
         label: t('Create Quick world'),
         consequence: t('Saved half-resolution world · add illustrated plates later'),
-        note: t('720 × 360 grid or finer · about 55 seconds on an M5 Pro Mac · plates later.'),
+        note: t('720 × 360 grid or finer · about 50 seconds on an M5 Pro Mac · plates later.'),
       };
     }
     return {
