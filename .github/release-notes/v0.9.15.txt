@@ -35,6 +35,20 @@ This note grows as the work lands.
   sculpting and drawn ranges are laid back on top, and kept areas, towns and
   roads hold as in any rebuild.
 
+## Speed and memory
+
+- CartoVox gives memory back. When a build, continent map, region map, large
+  export or Render Studio render finishes, and whenever the app has had
+  nothing to do for about a minute, it lets go of the maps and fields it was
+  keeping for quick viewing; the next view reads them again. After a long
+  session of builds, maps and exports it now settles a few hundred megabytes
+  above what it used when it opened, where it used to keep over a gigabyte
+  more, and building again and again does not add to it.
+- Region maps, continent maps, large exports and new worlds count the memory
+  CartoVox can let go of as free when they check whether they fit, and let
+  go of it before they start. You no longer have to quit and reopen CartoVox
+  before a region map will start.
+
 ## Saving, updating and the Library
 
 - A Library card's buttons wrap onto a second row when they don't fit,
