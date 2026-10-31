@@ -690,6 +690,9 @@ This note grows as the work lands.
   the floor around them, which moves no more than 150 m from the world map's
   own depths. Coasts, shelves, islands and land are exactly as before, and
   the world map itself is unchanged.
+- On a phone, the continent and region map bar fades out at its bottom edge
+  while more of it is below, so its overlays and Export no longer look
+  missing.
 
 ## Writing, lore and history
 
@@ -908,6 +911,10 @@ This note grows as the work lands.
   on a Standard world the map at its own size peaks at about 450 MB instead
   of 740 MB, and the map at twice the detail at about 1.2 GB instead of 2.3
   GB, which matters most on a machine with 8 GB of memory.
+- Create quotes build times measured on Delta V13: on an M5 Pro Mac a Sketch
+  world takes about 20 seconds, Quick about 50 seconds and Full about 3
+  minutes (Delta V12 still quoted 35 seconds, 55 seconds and 3 minutes).
+  Without the compiled climate kernel, Quick is quoted at about 65 seconds.
 
 ## Saving, updating and the Library
 
