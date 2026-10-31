@@ -3,9 +3,11 @@ CartoVox Delta V14 — in development
 Delta V14 is the fourteenth Delta release. Everything below is new or fixed
 since Delta V13, which was shared with invited testers on 30 October 2026.
 This note grows as the work lands.
+
 ## Saving, updating and the Library
 
-- A Library card's buttons wrap onto a second row when they don't fit, instead of pushing Delete past the card's edge where it was cut off.
+- A Library card's buttons wrap onto a second row when they don't fit,
+  instead of pushing Delete past the card's edge where it was cut off.
 - The Library's Continue band lays itself out by its own width. With a world
   open beside the Library, or in a smaller window, it squeezed the world's
   name and details into a sliver beside the map, and the details ran down
