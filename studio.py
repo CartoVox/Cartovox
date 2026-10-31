@@ -324,6 +324,10 @@ def delete_world_if_idle(world_id: str) -> tuple[bool, bool]:
         job = JOBS.get(world_id)
         active = bool(job and job.get("status") in ("running", "queued"))
         success = False if active else delete_world(world_id)
+    if success:
+        # What the server read for the world it no longer has.
+        from world.read_caches import release
+        release()
     return active, success
 
 
@@ -343,10 +347,44 @@ from world.document_lock import DocumentBusy as ProjectDocumentBusy
 from world.sync_conflicts import SyncConflict as ProjectSyncConflict
 
 
+def _server_busy() -> bool:
+    """A build, export or render is running (any job, or the memory gate)."""
+    from world.jobs import MEMORY_GATE, REGISTRY
+    return MEMORY_GATE.occupant() is not None or bool(REGISTRY.active_snapshot())
+
+
+#: Hands the read caches back once the server has done no real work for a
+#: while (world/read_caches.py); started by the server that answers requests.
+IDLE_RELEASE = None
+
+
+def start_idle_release():
+    """Start the quiet-spell release of the read caches; return it."""
+    global IDLE_RELEASE
+    if IDLE_RELEASE is None:
+        from world.read_caches import IdleRelease
+        IDLE_RELEASE = IdleRelease(_server_busy).start()
+    return IDLE_RELEASE
+
+
 class StudioHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         # Suppress noisy standard HTTP access logs
         pass
+
+    def parse_request(self):
+        # Timed from the request line, not from the connection's wait for it.
+        self._request_started = time.monotonic()
+        return super().parse_request()
+
+    def handle_one_request(self):
+        self._request_started = None
+        try:
+            super().handle_one_request()
+        finally:
+            started = self._request_started
+            if started is not None and IDLE_RELEASE is not None:
+                IDLE_RELEASE.request_done(time.monotonic() - started)
 
     def _send_json(self, data: Any, status: int = 200, *,
                    body_etag: bool = False,
@@ -1162,6 +1200,7 @@ def warm_map_stack():
 def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
     warm_map_stack()
+    start_idle_release()
 
     print("-" * 72)
     print(" CARTOVOX — Local Worldbuilding Workspace")

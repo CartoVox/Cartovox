@@ -399,12 +399,14 @@ def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 def memory_budget(estimate_bytes: int | None) -> dict[str, Any]:
-    """Compare a job's declared peak estimate with the machine right now."""
+    """Compare a job's declared peak estimate with the machine right now,
+    counting what the server's read caches hold as free: the job clears
+    them before it starts."""
 
-    from .plate_memory import machine_memory
+    from .read_caches import room_for_work
 
     try:
-        available, total = machine_memory()
+        available, total = room_for_work()
     except Exception:  # platform readers are best-effort by design
         available, total = 0, 0
     estimate = int(estimate_bytes or 0)
@@ -491,6 +493,20 @@ def _release_read_caches() -> None:
     try:
         from .read_caches import release
         release()
+    except Exception:  # noqa: BLE001 - a memory courtesy, not a step
+        pass
+
+
+def _hand_back_memory(caches: bool) -> None:
+    """After a job: the read caches too when ``caches``, and what the
+    allocators keep freed either way. Never fails the job."""
+    try:
+        if caches:
+            from .read_caches import release
+            release()
+        else:
+            from .allocator import trim
+            trim()
     except Exception:  # noqa: BLE001 - a memory courtesy, not a step
         pass
 
@@ -1215,12 +1231,12 @@ class JobRegistry:
             if job is not None and job.get("status") == "running":
                 return
             self._estimators.pop(world_id, None)
+            heavy = job is None or job.get("memory_class", HIGH_MEMORY) == HIGH_MEMORY
         self.gate.release(self.name, world_id)
         # A finished job leaves nothing parked in the NumPy buffer cache, so
-        # the next memory reading sees what the machine really has.
-        from .allocator import trim as allocator_trim
-
-        allocator_trim()
+        # the next memory reading sees what the machine really has. A build
+        # also leaves the open worlds' read caches stale, so they go too.
+        _hand_back_memory(heavy)
 
 
 REGISTRY = JobRegistry("generation")
@@ -1318,6 +1334,7 @@ class RenderJobRegistry:
         @allocation_scope()
         def run() -> None:
             try:
+                _release_read_caches()
                 manifest = runner(report)
                 with self.lock:
                     self.jobs[world_id] = {
@@ -1339,6 +1356,7 @@ class RenderJobRegistry:
                     }
             finally:
                 self.gate.release(self.name, world_id)
+                _hand_back_memory(True)
 
         threading.Thread(target=run, daemon=True).start()
 

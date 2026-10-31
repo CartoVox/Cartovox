@@ -680,15 +680,16 @@ def solved_cells(sf: StepFrame) -> int:
 
 def machine_room(world_dir: Optional[str] = None) -> Dict[str, int]:
     """What this machine has to spare: free disk under the world, memory
-    available now, cores."""
-    from .plate_memory import machine_memory
+    available now (with what the app's read caches hold, which the build
+    clears before it starts: world/read_caches.py), cores."""
+    from .read_caches import room_for_work
     try:
         usage = shutil.disk_usage(world_dir or os.getcwd())
         free, total = int(usage.free), int(usage.total)
     except OSError:
         # Unknown: nothing is refused for disk.
         free = total = 0
-    available, memory = machine_memory()
+    available, memory = room_for_work()
     return {"disk_free_bytes": free, "disk_total_bytes": total,
             "memory_available_bytes": int(available), "memory_total_bytes": int(memory),
             "cpus": int(os.cpu_count() or 2)}

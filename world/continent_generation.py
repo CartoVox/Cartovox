@@ -529,12 +529,12 @@ def worker_count(tiles: int, *, limit: Optional[int] = None,
                  worker_bytes: int = WORKER_BYTES) -> int:
     """Tile workers to run at once on this machine now (:func:`tile_workers`),
     and no more than ``limit``."""
-    from .plate_memory import machine_memory
+    from .read_caches import room_for_work
     if limit is not None:
         tiles = min(max(1, int(tiles)), max(1, int(limit)))
     if min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1)) <= 1:
         return 1
-    available, total = machine_memory()
+    available, total = room_for_work()
     return tile_workers(tiles, worker_bytes, available, total)
 
 

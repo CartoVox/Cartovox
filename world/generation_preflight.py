@@ -188,8 +188,8 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
     from .transport_kernel import available as kernel_available
     unheld = 0 if kernel_available() else cells * KERNEL_BYTES_PER_CELL
     try:
-        from world.plate_memory import machine_memory
-        available, total = machine_memory()
+        from world.read_caches import room_for_work
+        available, total = room_for_work()
     except Exception:  # noqa: BLE001 - platform readers are best-effort by design
         available, total = 0, 0
     if workers is None:

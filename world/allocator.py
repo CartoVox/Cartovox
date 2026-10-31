@@ -110,6 +110,25 @@ def trim() -> None:
     if extension is not None:
         extension.trim()
     release_freed_blocks()
+    trim_heap()
+
+
+def trim_heap() -> None:
+    """On Linux, hand glibc's freed heap back to the system (elsewhere a no-op).
+
+    glibc raises its mmap threshold each time a large block is freed, up to
+    32 MB, so a build's planes below that come from the heap and stay there
+    once freed. ``malloc_trim`` returns the free pages of every arena.
+    Windows needs nothing here: its heap returns blocks this large when they
+    are freed, and the buffer cache above is trimmed.
+    """
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # musl, or no glibc to ask
+        pass
 
 
 # macOS keeps a process's freed large blocks (over 2 MiB) resident and dirty in
