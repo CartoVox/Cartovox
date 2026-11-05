@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city ground (Delta V15): the countryside and its fields, the town's ground,
+ * water with banks, depth and ripples, and the shape of the land from the terrain
+ * field: hill shading, contours and cliff hachures.
+ *
+ * Relief is sampled per tile on a lattice fixed in the frame for that scale, so shading
+ * and contours meet across tile edges. A flat field (Phase 0's constant ground) draws no
+ * relief at all.
+ */
+import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
+import {countryside} from './cartovox-city-art-vegetation.js';
+
+const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
+function boxOf(points){
+ let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+ for(const p of points){if(p[0]<a)a=p[0];if(p[1]<b)b=p[1];if(p[0]>c)c=p[0];if(p[1]>d)d=p[1];}
+ return [a,b,c,d];
+}
+
+/** The field's lowest and highest heights and a typical steep slope, measured once. */
+export function fieldRelief(field){
+ if(field._relief)return field._relief;
+ let lo=Infinity,hi=-Infinity;
+ const h=field.height;
+ for(let i=0;i<h.length;i++){const v=h[i];if(v<lo)lo=v;if(v>hi)hi=v;}
+ const range=(hi-lo)/10;
+ let steep=0;
+ if(range>=.5){
+  // The 95th-percentile slope on a sparse sample sets how close contours may sit.
+  const slopes=[],[x,y,w,hh]=field.extent;
+  for(let j=1;j<24;j++)for(let i=1;i<24;i++)slopes.push(field.slopeAt([x+w*i/24,y+hh*j/24]));
+  slopes.sort((p,q)=>p-q);
+  steep=slopes[Math.floor(slopes.length*.95)]||0;
+ }
+ field._relief={min:lo/10,max:hi/10,range,flat:range<.5,steep};
+ return field._relief;
+}
+
+const NICE=[1,2,5,10,20,25,50,100,200,250,500,1000];
+/** The contour interval at `mpp`: no closer than about five pixels on the steep ground. */
+export function contourInterval(relief,mpp){
+ const want=Math.max(relief.range/40,relief.steep*mpp*5,.5);
+ return NICE.find(n=>n>=want)||1000;
+}
+
+/** Hill shading over `box`: a small RGBA raster, light from the north-west. */
+export function shadeRaster(field,box,mpp,style){
+ const relief=fieldRelief(field);
+ const w=box[2]-box[0],h=box[3]-box[1];
+ const step=Math.max(field.cellM*.5,mpp*4),n=Math.max(2,Math.min(160,Math.ceil(w/step))),m=Math.max(2,Math.min(160,Math.ceil(h/step)));
+ const sx=w/n,sy=h/m,data=new Uint8ClampedArray(n*m*4);
+ // Exaggerate the relief when zoomed out, so a city-wide view still reads its hills.
+ const zf=Math.min(6,1+mpp/3)*(style.relief.strength||1);
+ const shadow=rgba(style.relief.shadow,1).match(/\d+/g).map(Number),light=rgba(style.relief.light,1).match(/\d+/g).map(Number);
+ const L=[-.5,-.5,Math.SQRT1_2],flat=L[2];
+ let any=false;
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+  const x=box[0]+(i+.5)*sx,y=box[1]+(j+.5)*sy,d=Math.max(sx,sy,field.cellM);
+  const gx=(field.heightAt([x+d,y])-field.heightAt([x-d,y]))/(2*d)*zf,gy=(field.heightAt([x,y+d])-field.heightAt([x,y-d]))/(2*d)*zf;
+  const len=Math.hypot(gx,gy,1),k=(-gx*L[0]-gy*L[1]+L[2])/len-flat,o=4*(j*n+i);
+  if(k<0){data[o]=shadow[0];data[o+1]=shadow[1];data[o+2]=shadow[2];data[o+3]=Math.min(150,-k*420);}
+  else{data[o]=light[0];data[o+1]=light[1];data[o+2]=light[2];data[o+3]=Math.min(70,k*260);}
+  if(data[o+3]>2)any=true;
+ }
+ if(!any)return null;
+ return {width:n,height:m,data,box:[...box],key:`${box.join(',')}|${relief.min}`};
+}
+
+/* Marching squares over a lattice fixed in the frame: segments [x0, y0, x1, y1, ...]. */
+export function contourSegments(field,box,mpp,interval){
+ const step=Math.max(field.cellM,mpp*6);
+ const gx0=Math.floor(box[0]/step)*step,gy0=Math.floor(box[1]/step)*step;
+ const n=Math.ceil((box[2]-gx0)/step)+1,m=Math.ceil((box[3]-gy0)/step)+1;
+ if(n*m>90000)return {minor:new Float32Array(0),index:new Float32Array(0)};
+ const H=new Float32Array(n*m);
+ let lo=Infinity,hi=-Infinity;
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){const v=field.heightAt([gx0+i*step,gy0+j*step]);H[j*n+i]=v;if(v<lo)lo=v;if(v>hi)hi=v;}
+ const minor=[],index=[];
+ for(let level=Math.ceil(lo/interval)*interval;level<=hi;level+=interval){
+  const out=Math.round(level/interval)%5===0?index:minor;
+  for(let j=0;j+1<m;j++)for(let i=0;i+1<n;i++){
+   const a=H[j*n+i],b=H[j*n+i+1],c=H[(j+1)*n+i+1],d=H[(j+1)*n+i];
+   const code=(a>level?1:0)|(b>level?2:0)|(c>level?4:0)|(d>level?8:0);
+   if(code===0||code===15)continue;
+   const x=gx0+i*step,y=gy0+j*step;
+   const e=[
+    ()=>[x+step*(level-a)/(b-a),y],()=>[x+step,y+step*(level-b)/(c-b)],
+    ()=>[x+step*(level-d)/(c-d),y+step],()=>[x,y+step*(level-a)/(d-a)],
+   ];
+   const seg=(p,q)=>{const P=e[p](),Q=e[q]();out.push(P[0],P[1],Q[0],Q[1]);};
+   switch(code){
+    case 1:case 14:seg(3,0);break;case 2:case 13:seg(0,1);break;case 3:case 12:seg(3,1);break;
+    case 4:case 11:seg(1,2);break;case 6:case 9:seg(0,2);break;case 7:case 8:seg(3,2);break;
+    case 5:seg(3,0);seg(1,2);break;case 10:seg(0,1);seg(2,3);break;
+   }
+  }
+ }
+ return {minor:Float32Array.from(minor),index:Float32Array.from(index)};
+}
+
+/* Contours stop at the shore: segments whose middle is in water are dropped. */
+function dryOnly(field,segs){
+ if(!field.water.length)return segs;
+ const keep=list=>{
+  const out=[];
+  for(let k=0;k+3<list.length;k+=4)if(!field.isWet([(list[k]+list[k+2])/2,(list[k+1]+list[k+3])/2]))out.push(list[k],list[k+1],list[k+2],list[k+3]);
+  return Float32Array.from(out);
+ };
+ return {minor:keep(segs.minor),index:keep(segs.index)};
+}
+
+/* Hachures along a cliff, on its downhill side. */
+function cliffHachures(field,line,mpp){
+ const segs=[],gap=Math.max(2,mpp*4),len=Math.max(3,mpp*7);
+ for(let k=1;k<line.length;k++){
+  const a=line[k-1],b=line[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(!l)continue;
+  const u=[(b[0]-a[0])/l,(b[1]-a[1])/l];
+  let nx=-u[1],ny=u[0];
+  const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  if(field.heightAt([mid[0]+nx*6,mid[1]+ny*6])>field.heightAt([mid[0]-nx*6,mid[1]-ny*6])){nx=-nx;ny=-ny;}
+  for(let s=gap/2;s<l;s+=gap){
+   const p=[a[0]+u[0]*s,a[1]+u[1]*s],r=len*(.6+.4*Math.abs(Math.sin(s*1.7+k)));
+   segs.push(p[0],p[1],p[0]+nx*r,p[1]+ny*r);
+  }
+ }
+ return segs;
+}
+
+/**
+ * The ground under every district: countryside and fields, the built footprint, the
+ * relief and the water. extra: {mpp, header, cache} (cache is per document).
+ */
+export function paintGround(field,footprint,styleId,lod,box,extra={}){
+ const style=styleFor(styleId),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
+ const overview=lod==='overview',close=lod==='buildings'||lod==='full';
+ ops.push({layer:LAYERS.ground,kind:'polygons',fill:style.countryside,source:{rings:[[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]]]}});
+
+ // Fields, woods and hedgerows round the town.
+ if(extra.header){
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0);
+  const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
+  for(const plot of land.plots){
+   if(!meets(plot.box,box))continue;
+   const colour=plot.kind==='wood'?style.green:style.fields[plot.colour%style.fields.length];
+   (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
+   if(!close||!style.textures.ground)continue;
+   if(plot.kind==='allotments')gardens.push(plot.ring);
+   else if(plot.kind==='pasture'||plot.kind==='orchard')pasture.push(plot.ring);
+   else if(plot.kind!=='wood'){
+    const bucket=((Math.round(plot.angle/(Math.PI/12))%12)+12)%12;
+    (furrows.get(bucket)||furrows.set(bucket,[]).get(bucket)).push(plot.ring);
+   }
+  }
+  for(const [fill,rings] of byColour)ops.push({layer:LAYERS.fields,kind:'polygons',fill,legend:'fields',source:{rings}});
+  for(const [bucket,rings] of furrows)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'furrows',textureAngle:bucket*Math.PI/12,source:{rings}});
+  if(gardens.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'garden',source:{rings:gardens}});
+  if(pasture.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'grass',source:{rings:pasture}});
+  if(!overview){
+   const hedges=land.parcels.filter(p=>meets(p.box,box)).map(p=>p.ring);
+   if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
+   const trees=land.trees.filter(t=>meets(t.box,box));
+   if(trees.length){
+    const points=Float32Array.from(trees.flatMap(t=>Array.from(t.points)));
+    ops.push(...treeOps(style,points,null,lod));
+   }
+  }
+ }
+
+ const land=footprint.filter(ring=>meets(boxOf(ring),box));
+ if(land.length)ops.push({layer:LAYERS.ground,kind:'polygons',fill:mix(style.land,style.countryside,.45),source:{rings:land}});
+ if(land.length&&close&&style.textures.ground)ops.push({layer:LAYERS.ground,kind:'polygons',texture:'dirt',alpha:.6,source:{rings:land}});
+
+ // The shape of the land.
+ const relief=fieldRelief(field);
+ if(!relief.flat){
+  if(extra.relief!==false){
+   const raster=shadeRaster(field,box,mpp,style);
+   if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
+  }
+  const contours=style.relief.contours;
+  if(contours==='always'||!overview){
+   const interval=contourInterval(relief,mpp),segs=dryOnly(field,contourSegments(field,box,mpp,interval));
+   if(segs.minor.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,source:{segments:segs.minor}});
+   if(segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha,legend:'contours',source:{segments:segs.index}});
+  }
+ }
+ for(const line of field.cliffs){
+  if(line.length<2||!meets(boxOf(line),box))continue;
+  ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.8,minPx:1,source:{rings:[line]},legend:'cliffs'});
+  ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.ink,width:.35,minPx:.6,alpha:.8,source:{segments:Float32Array.from(cliffHachures(field,line,mpp))}});
+ }
+
+ // Water: banks, the body, its depth towards the middle, ripples and its edge.
+ const polygons=field.water.filter(body=>body.polygon&&meets(boxOf(body.polygon),box)).map(body=>body.polygon);
+ const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
+ if(polygons.length){
+  const source={rings:polygons};
+  ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:7,minPx:1.2,source});
+  ops.push({layer:LAYERS.water,kind:'polygons',fill:style.waterDeep,legend:'water',source});
+  // Lighter towards the shore: strokes inside the water, widest first.
+  for(const [width,alpha] of [[150,.3],[70,.35],[28,.45],[9,.55]])ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
+  if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
+  ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source});
+ }
+ for(const body of lines){
+  const source={rings:[body.centreline]};
+  ops.push({layer:LAYERS.banks,kind:'lines',stroke:style.bank,width:body.width_m+8,minPx:2,cap:'round',source});
+  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.waterEdge,width:body.width_m+1.4,minPx:1.6,cap:'round',source});
+  ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',legend:'water',source});
+  if(body.width_m>8)ops.push({layer:LAYERS.waterDetail,kind:'lines',stroke:style.waterDeep,width:body.width_m*.45,minPx:.5,cap:'round',alpha:.6,source});
+ }
+ return ops;
+}
+
+/** Tree canopies with shadows and, close up, a lit side. points: [x, y, r, ...]. */
+export function treeOps(style,points,origin,lod){
+ if(!points.length)return [];
+ const src=pts=>origin?{points:pts,origin}:{points:pts};
+ const ops=[];
+ if(lod==='blocks'){
+  ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,minPx:.8,legend:'trees',source:src(points)});
+  return ops;
+ }
+ ops.push({layer:LAYERS.shadows,kind:'circles',fill:style.shadow,offset:[1.2,1.2],source:src(points)});
+ ops.push({layer:LAYERS.trees,kind:'circles',fill:style.tree,stroke:style.family==='engraved'||style.family==='wash'||style.family==='survey'?style.treeDark:null,width:.25,minPx:.4,legend:'trees',source:src(points)});
+ if(lod==='full'&&style.family!=='survey'){
+  const lit=new Float32Array(points.length);
+  for(let k=0;k<points.length;k+=3){lit[k]=points[k]-points[k+2]*.28;lit[k+1]=points[k+1]-points[k+2]*.28;lit[k+2]=points[k+2]*.5;}
+  ops.push({layer:LAYERS.trees,kind:'circles',fill:mix(style.tree,'#fffbe0',.25),alpha:.7,source:src(lit)});
+ }
+ return ops;
+}
+

@@ -1,0 +1,26 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
+/* The city view's own furniture and tools (Delta V15), over the tiles. city-view.js
+   links this sheet itself, so any page that shows a city gets it. */
+.city-view-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.city-view-tools { position: absolute; top: var(--space-2); right: var(--space-2); display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-raised); box-shadow: var(--shadow-1); cursor: default; }
+.city-view-tools[hidden] { display: none; }
+.city-view-style { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.city-view-style select { max-width: 14rem; }
+.city-view-tools button[aria-pressed="true"] { border-color: var(--accent-line); background: var(--control-bg-selected); color: var(--ink); }
+
+/* The export dialog. */
+.city-export { width: min(34rem, calc(100vw - 2 * var(--space-4))); max-height: calc(100vh - 2 * var(--space-4)); padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--bg-panel); color: var(--ink); box-shadow: var(--shadow-3); }
+.city-export::backdrop { background: var(--overlay-scrim); }
+.city-export form { display: grid; gap: var(--space-3); padding: var(--space-4); }
+.city-export-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.city-export-head h2 { margin: 0; }
+.city-export fieldset { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.city-export label { display: grid; gap: var(--space-1); min-width: 0; }
+.city-export .city-export-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+.city-export .city-export-check { display: flex; align-items: center; gap: var(--space-1); }
+.city-export-note { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.city-export-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.city-export progress { width: 100%; }
+}

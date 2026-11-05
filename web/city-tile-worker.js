@@ -1,17 +1,27 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city tile worker (Delta V15), one of a pool (cartovox-city-pool.js).
  *
- * {action: 'load', payload: {header, terrain: {height, water}, chunks: {id: bytes}}} → {districts}
+ * {action: 'load', payload: {header, terrain: {height, water}, chunks: {id: bytes}, names?}} → {districts}
+ * {action: 'update', payload: {districtId, bytes, sha256, header?}} → {district}: one district's chunk
+ *   replaced after an edit, regeneration or undo (tiles touching it miss the view's cache by sha256)
+ * {action: 'names', payload: {names}}          → {names}: names.json arrived or changed; labels re-placed
  * {action: 'tile', payload: {z, x, y, style}} → {bitmap, ms}, the bitmap transferred
  * {action: 'pick', payload: {point, reach}}    → {id, district, cls, serial} or null
+ * {action: 'legend', payload: {area, mpp, style}} → [legend key]
+ * {action: 'render', payload: {area, width, height, style, part, furniture}} → {pixels, ms},
+ *   the RGBA bytes of one part of an export page, transferred
+ * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
+ * {action: 'pdf', payload: {area, sheet, margin, cols, rows, style, furniture, title}} → {bytes}
+ * {action: 'features', payload: {box, doors, classes}} → GeoJSON FeatureCollection
  */
-import {loadDocView,renderTile} from './cartovox-city-tiles.js';
+import {loadDocView,renderTile,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
+import {joinBytes} from './cartovox-city-art-png.js';
 
 let view=null;
 
-self.onmessage=event=>{
+self.onmessage=async event=>{
  const {id,action,payload}=event.data||{};
  try{
   if(action==='load'){
@@ -20,6 +30,16 @@ self.onmessage=event=>{
    return;
   }
   if(!view)throw Error('Open a city first.');
+  if(action==='update'){
+   updateDistrict(view,payload);
+   self.postMessage({id,result:{district:payload.districtId}});
+   return;
+  }
+  if(action==='names'){
+   setNames(view,payload.names);
+   self.postMessage({id,result:{names:Object.keys(view.names).length}});
+   return;
+  }
   if(action==='tile'){
    const started=performance.now();
    const bitmap=renderTile(view,payload.z,payload.x,payload.y,payload.style);
@@ -33,6 +53,29 @@ self.onmessage=event=>{
     if(hit){found={id:featureId(district,hit.cls,hit.serial),district,cls:hit.cls,serial:hit.serial};break;}
    }
    self.postMessage({id,result:found});
+   return;
+  }
+  if(action==='legend'){
+   self.postMessage({id,result:legendFor(view,payload.area,payload.mpp,payload.style)});
+   return;
+  }
+  if(action==='render'){
+   const started=performance.now();
+   const pixels=renderPagePart(view,payload);
+   self.postMessage({id,result:{pixels,ms:performance.now()-started}},[pixels.buffer]);
+   return;
+  }
+  if(action==='svg'){
+   self.postMessage({id,result:{svg:await areaSvg(view,payload)}});
+   return;
+  }
+  if(action==='pdf'){
+   const bytes=joinBytes(await areaPdf(view,payload));
+   self.postMessage({id,result:{bytes}},[bytes.buffer]);
+   return;
+  }
+  if(action==='features'){
+   self.postMessage({id,result:areaFeatures(view,payload.box,payload)});
    return;
   }
   throw Error('Unknown tile operation.');

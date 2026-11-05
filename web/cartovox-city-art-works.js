@@ -1,0 +1,259 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city works (Delta V15): walls with towers and gatehouses, bridges with
+ * parapets and cutwaters, harbour moles, quays with bollards, jetties and moored boats,
+ * the arterial roads of the plan, landmark symbols and the survey grid.
+ *
+ * Walls, harbours, arterials and landmarks are read from the city header through the
+ * small adapters below, which accept the shapes the plan (§5.2) allows: a circuit as a
+ * list of points or as {ring|circuit|points|polygon}, gates as points or {at}. Where the
+ * plan gives a wall no gates, a gate stands wherever a high road or main street crosses
+ * it. Quays, jetties and boats come from a chunk's quay streets and the water beside
+ * them, so the docks are furnished before the harbour planner lands.
+ */
+import {LAYERS,hash32,darker,mix} from './cartovox-city-art-styles.js';
+
+const asPoint=p=>Array.isArray(p)?[+p[0],+p[1]]:p&&typeof p==='object'?(p.at||p.point||p.position?asPoint(p.at||p.point||p.position):[+p.x,+p.y]):null;
+const finite=p=>p&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
+function boxOf(points,pad=0){
+ let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+ for(const p of points){if(p[0]<a)a=p[0];if(p[1]<b)b=p[1];if(p[0]>c)c=p[0];if(p[1]>d)d=p[1];}
+ return [a-pad,b-pad,c+pad,d+pad];
+}
+
+/** The plan's wall circuits: [{id, points, closed, gates, width, era}]. */
+export function wallLines(header){
+ const out=[];
+ (header.plan?.walls||[]).forEach((w,i)=>{
+  if(!w||typeof w!=='object')return;
+  const raw=Array.isArray(w)?w:w.ring||w.circuit||w.points||w.polygon||w.line||w.path;
+  if(!Array.isArray(raw))return;
+  const points=raw.map(asPoint).filter(finite);
+  if(points.length<2)return;
+  const closed=w.closed??!(w.line||w.path);
+  const gates=(Array.isArray(w.gates)?w.gates:[]).map(asPoint).filter(finite);
+  out.push({id:String(w.id||`w${i+1}`),points,closed,gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null,box:boxOf(points,10)});
+ });
+ return out;
+}
+
+/** Bridges in the plan: [{id, a, b, width}]. */
+export function bridgeList(header){
+ return (header.plan?.bridges||[]).map((b,i)=>({id:b.id||`bridge:${i}`,a:asPoint(b.a),b:asPoint(b.b),width:Number(b.width)||6})).filter(b=>finite(b.a)&&finite(b.b));
+}
+
+/** Landmarks the author placed (intent.landmarks), as points with a kind. */
+export function landmarkList(header){
+ return (header.intent?.landmarks||[]).map((l,i)=>({id:String(l.id||`l${i+1}`),kind:String(l.kind||'landmark'),at:asPoint(l.at||l.point||l.position||l.centre||l.polygon?.[0])})).filter(l=>finite(l.at));
+}
+
+function segCross(a,b,c,d){
+ const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];
+ if(Math.abs(den)<1e-9)return null;
+ const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;
+ return t>=0&&t<=1&&u>=0&&u<=1?[a[0]+r[0]*t,a[1]+r[1]*t]:null;
+}
+
+/** Gates where high roads and main streets cross a wall that names none. */
+export function inferGates(wall,chunks){
+ if(wall.givenGates)return wall.gates;
+ const gates=[];
+ const n=wall.points.length,edges=wall.closed?n:n-1;
+ for(const view of chunks){
+  const chunk=view.chunk,t=chunk.streets,[ox,oy]=chunk.origin,classes=chunk.enums['streets.class'];
+  const major=new Set(['royal','main'].map(c=>classes.indexOf(c)).filter(c=>c>=0));
+  for(let i=0;i<t.count;i++){
+   if(!major.has(t.class[i]))continue;
+   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+    const p=[t.coords[2*v]+ox,t.coords[2*v+1]+oy],q=[t.coords[2*v+2]+ox,t.coords[2*v+3]+oy];
+    for(let k=0;k<edges;k++){
+     const hit=segCross(p,q,wall.points[k],wall.points[(k+1)%n]);
+     if(hit&&!gates.some(g=>Math.hypot(g[0]-hit[0],g[1]-hit[1])<25))gates.push(hit);
+    }
+   }
+  }
+ }
+ return gates;
+}
+
+/* The wall's direction at a point near it. */
+function wallBearing(wall,p){
+ let best=Infinity,angle=0;
+ const n=wall.points.length,edges=wall.closed?n:n-1;
+ for(let k=0;k<edges;k++){
+  const a=wall.points[k],b=wall.points[(k+1)%n],dx=b[0]-a[0],dy=b[1]-a[1];
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+  const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+  if(d<best){best=d;angle=Math.atan2(dy,dx);}
+ }
+ return angle;
+}
+const rect=(c,angle,l,w)=>{
+ const u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
+ return [[-l/2,-w/2],[l/2,-w/2],[l/2,w/2],[-l/2,w/2]].map(([a,b])=>[c[0]+u[0]*a+v[0]*b,c[1]+u[1]*a+v[1]*b]);
+};
+
+/** Towers along a wall: at its corners and every `spacing` metres, clear of its gates. */
+function towersOf(wall,gates,spacing){
+ const pts=wall.points,n=pts.length,out=[];
+ const clear=p=>gates.every(g=>Math.hypot(g[0]-p[0],g[1]-p[1])>wall.width*3);
+ const edges=wall.closed?n:n-1;
+ for(let k=0;k<edges;k++){
+  const a=pts[k],b=pts[(k+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(clear(a))out.push(a);
+  const count=Math.floor(l/spacing);
+  for(let s=1;s<=count;s++){const t=s/(count+1),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(clear(p))out.push(p);}
+ }
+ if(!wall.closed&&clear(pts[n-1]))out.push(pts[n-1]);
+ return out;
+}
+
+/**
+ * Operations for the plan's own works inside `box`: walls, towers, gates, bridges,
+ * harbour moles, arterials and landmark symbols. doc: {header, chunks (indexed views)}.
+ */
+export function paintWorks(doc,style,lod,box,cache={}){
+ const header=doc.header,ops=[],overview=lod==='overview',close=lod==='buildings'||lod==='full';
+ // Arterials the plan carries as their own lines, under the streets.
+ const art=header.plan?.arterials;
+ if(art&&Array.isArray(art.edges)&&art.edges.length){
+  const nodes=art.nodes||[];
+  const lines=art.edges.map(e=>Array.isArray(e.points)?e.points.map(asPoint):[asPoint(nodes[e.a]),asPoint(nodes[e.b])]).filter(l=>l.length>=2&&l.every(finite)&&meets(boxOf(l,20),box));
+  if(lines.length){
+   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:9,minPx:2.4,cap:'round',source:{rings:lines}});
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width:7,minPx:1.6,cap:'round',legend:'arterials',source:{rings:lines}});
+  }
+ }
+
+ if(!cache.walls){
+  const walls=wallLines(header);
+  for(const wall of walls){wall.gateAt=inferGates(wall,[...doc.chunks.values()]);wall.towers=towersOf(wall,wall.gateAt,65);}
+  cache.walls=walls;
+ }
+ const walls=cache.walls.filter(w=>meets(w.box,box));
+ if(walls.length){
+  const closed=walls.filter(w=>w.closed).map(w=>w.points),open=walls.filter(w=>!w.closed).map(w=>w.points);
+  for(const [kind,rings] of [['polygons',closed],['lines',open]]){
+   if(!rings.length)continue;
+   const width=walls[0].width;
+   ops.push({layer:LAYERS.walls,kind,stroke:style.wallInk,width:width+1.6,minPx:overview?2.6:3,source:{rings}});
+   ops.push({layer:LAYERS.walls,kind,stroke:style.wall,width,minPx:overview?1.4:1.8,legend:'walls',source:{rings}});
+  }
+  if(!overview){
+   const towers=[],gates=[],passages=[];
+   for(const wall of walls){
+    for(const p of wall.towers)towers.push(p[0],p[1],wall.width*1.05);
+    for(const g of wall.gateAt){
+     const a=wallBearing(wall,g);
+     gates.push(rect(g,a,wall.width*3.4,wall.width*2.6));
+     passages.push(rect(g,a+Math.PI/2,wall.width*2.8,Math.max(3,wall.width*.8)));
+    }
+   }
+   if(towers.length)ops.push({layer:LAYERS.walls,kind:'circles',fill:style.wall,stroke:style.wallInk,width:.7,minPx:.8,source:{points:Float32Array.from(towers)}});
+   if(gates.length){
+    ops.push({layer:LAYERS.walls,kind:'polygons',fill:darker(style.wall,.12),stroke:style.wallInk,width:.7,minPx:.8,legend:'gates',source:{rings:gates}});
+    ops.push({layer:LAYERS.walls,kind:'polygons',fill:style.road,source:{rings:passages}});
+   }
+  }
+ }
+
+ // Bridges: a deck on piers, cutwaters upstream and down, parapets close up.
+ const bridges=bridgeList(header).filter(b=>meets(boxOf([b.a,b.b],b.width+10),box));
+ if(bridges.length){
+  const decks=[],cut=[],parapets=[];
+  for(const b of bridges){
+   const dx=b.b[0]-b.a[0],dy=b.b[1]-b.a[1],l=Math.hypot(dx,dy);
+   if(!l)continue;
+   const angle=Math.atan2(dy,dx),mid=[(b.a[0]+b.b[0])/2,(b.a[1]+b.b[1])/2],w=b.width+2.4;
+   decks.push(rect(mid,angle,l+4,w));
+   const u=[dx/l,dy/l],v=[-u[1],u[0]];
+   for(const side of [-1,1]){
+    const off=side*(w/2-.5);
+    parapets.push([[b.a[0]-u[0]*2+v[0]*off,b.a[1]-u[1]*2+v[1]*off],[b.b[0]+u[0]*2+v[0]*off,b.b[1]+u[1]*2+v[1]*off]]);
+   }
+   const piers=Math.max(1,Math.floor(l/14));
+   for(let k=1;k<=piers;k++){
+    const t=k/(piers+1),c=[b.a[0]+dx*t,b.a[1]+dy*t];
+    for(const side of [-1,1]){
+     const base=w/2,tip=w/2+2.6;
+     cut.push([[c[0]+u[0]*1.4+v[0]*side*base,c[1]+u[1]*1.4+v[1]*side*base],[c[0]+v[0]*side*tip,c[1]+v[1]*side*tip],[c[0]-u[0]*1.4+v[0]*side*base,c[1]-u[1]*1.4+v[1]*side*base]]);
+    }
+   }
+  }
+  if(!overview)ops.push({layer:LAYERS.bridges,kind:'polygons',fill:style.stone,stroke:style.ink,width:.4,minPx:.5,source:{rings:cut}});
+  ops.push({layer:LAYERS.bridges,kind:'polygons',fill:style.stone,stroke:style.ink,width:.5,minPx:.8,legend:'bridges',source:{rings:decks}});
+  if(close)ops.push({layer:LAYERS.streetDetail,kind:'lines',stroke:style.ink,width:.35,minPx:.5,source:{rings:parapets}});
+ }
+
+ // Harbour moles and breakwaters.
+ const moles=[];
+ for(const h of header.plan?.harbours||[])for(const key of ['moles','breakwaters','piers']){
+  for(const shape of Array.isArray(h?.[key])?h[key]:[]){
+   const pts=(Array.isArray(shape)?shape:shape.points||shape.polygon||[]).map(asPoint).filter(finite);
+   if(pts.length>=2&&meets(boxOf(pts,10),box))moles.push(pts);
+  }
+ }
+ if(moles.length){
+  ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.ink,width:7.2,minPx:2.2,cap:'round',source:{rings:moles}});
+  ops.push({layer:LAYERS.harbour,kind:'lines',stroke:style.stone,width:6,minPx:1.4,cap:'round',legend:'quays',source:{rings:moles}});
+ }
+
+ // Landmarks the author placed, as symbols.
+ const marks=landmarkList(header).filter(l=>l.at[0]>=box[0]&&l.at[0]<=box[2]&&l.at[1]>=box[1]&&l.at[1]<=box[3]);
+ if(marks.length)ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'landmark',sizePx:11,fill:style.ink,stroke:style.paper,legend:'landmark',source:{points:Float32Array.from(marks.flatMap(l=>l.at))}});
+
+ // The survey style's grid, at a round number of metres.
+ if(style.textures.paper==='grid'){
+  const mpp=doc.mpp||1,steps=[25,50,100,250,500,1000,2500,5000],g=steps.find(s=>s/mpp>=90)||5000,lines=[];
+  for(let x=Math.ceil(box[0]/g)*g;x<=box[2];x+=g)lines.push([[x,box[1]],[x,box[3]]]);
+  for(let y=Math.ceil(box[1]/g)*g;y<=box[3];y+=g)lines.push([[box[0],y],[box[2],y]]);
+  if(lines.length)ops.push({layer:LAYERS.grid,kind:'lines',stroke:'#3b78a0',width:0,minPx:.6,alpha:.28,source:{rings:lines}});
+ }
+ return ops;
+}
+
+/**
+ * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
+ * chunk against the water the terrain field holds. Chunk-relative metres.
+ */
+export function chunkHarbour(chunk,field){
+ const t=chunk.streets,[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'],quay=roles.indexOf('quay');
+ const out={bollards:[],jetties:[],boats:[]};
+ if(quay<0)return out;
+ const wet=(x,y)=>field.isWet([x+ox,y+oy]);
+ for(let i=0;i<t.count;i++){
+  if(t.role[i]!==quay)continue;
+  const half=t.width[i]/2;
+  for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+   const a=[t.coords[2*v],t.coords[2*v+1]],b=[t.coords[2*v+2],t.coords[2*v+3]],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(l<6)continue;
+   const u=[(b[0]-a[0])/l,(b[1]-a[1])/l];
+   let n=[-u[1],u[0]];
+   const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+   if(!wet(mid[0]+n[0]*(half+4),mid[1]+n[1]*(half+4))){n=[-n[0],-n[1]];if(!wet(mid[0]+n[0]*(half+4),mid[1]+n[1]*(half+4)))continue;}
+   for(let s=4;s<l;s+=9)out.bollards.push(a[0]+u[0]*s+n[0]*(half+.9),a[1]+u[1]*s+n[1]*(half+.9),.38);
+   for(let s=14;s+6<l;s+=34){
+    const h=hash32(t.serial[i],v,Math.round(s));
+    const c=[a[0]+u[0]*s,a[1]+u[1]*s],reach=14+(h%7);
+    if(!wet(c[0]+n[0]*(half+reach+4),c[1]+n[1]*(half+reach+4)))continue;
+    const base=[c[0]+n[0]*(half+reach/2),c[1]+n[1]*(half+reach/2)],angle=Math.atan2(n[1],n[0]);
+    out.jetties.push(rect(base,angle,reach,2.6));
+    if(h%2===0){
+     const side=(h>>3)%2?1:-1,bc=[base[0]+u[0]*side*3.4,base[1]+u[1]*side*3.4],len=7+(h>>5)%5,w=2.4;
+     const along=[n[0],n[1]],across=[u[0],u[1]],P=(x,y)=>[bc[0]+along[0]*x+across[0]*y,bc[1]+along[1]*x+across[1]*y];
+     out.boats.push([P(-len/2,0),P(-len/2+1.4,-w/2),P(len/2-2,-w/2),P(len/2,0),P(len/2-2,w/2),P(-len/2+1.4,w/2)]);
+    }
+   }
+  }
+ }
+ return out;
+}
+
+export function harbourOps(harbour,style,lod,origin){
+ const ops=[];
+ if(lod==='overview')return ops;
+ if(harbour.jetties.length)ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.timber,stroke:style.ink,width:.3,minPx:.5,legend:'quays',source:{rings:harbour.jetties,origin}});
+ if(harbour.boats.length&&lod!=='blocks')ops.push({layer:LAYERS.harbour,kind:'polygons',fill:style.boat,stroke:style.ink,width:.25,minPx:.4,source:{rings:harbour.boats,origin}});
+ if(harbour.bollards.length&&lod==='full')ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:mix(style.ink,style.stone,.3),source:{points:Float32Array.from(harbour.bollards),origin}});
+ return ops;
+}

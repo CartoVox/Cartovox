@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city roofs (Delta V15): what each building is roofed with, and how its roof
+ * is drawn at each level of detail.
+ *
+ * A chunk's `buildings.material` names a material when the engine chose one; until it
+ * does ('default'), the material follows the building's kind, its ward (wealth), how
+ * far it stands from the old centre (era) and the climate of the place. The choice is
+ * a hash of the building's serial, so it never changes between tiles or sessions.
+ *
+ * Roof shapes come from each building's roof ranges (cx, cy, w, d along the building's
+ * angle): a gable is two planes either side of a ridge, a hip four planes, a flat roof
+ * a parapet. Planes facing away from the sun (from the north-west) are shaded. Churches
+ * carry a lead or copper dome at the end of their nave; market stalls a striped awning.
+ */
+import {MATERIALS,LAYERS,hash32,rgba,darker,mix} from './cartovox-city-art-styles.js';
+
+/* Sun from the north-west: frame x east, y south, so the light lies towards (-1, -1). */
+const SUN=[-Math.SQRT1_2,-Math.SQRT1_2];
+const NONE=0xffffffff;
+
+/** The climate a recipe describes: 'hot', 'cold' or 'temperate'. */
+export function climateOf(recipe){
+ const b=recipe?.settlement||{},t=Number(b.temperature);
+ if(['desert','tropical','steppe'].includes(b.biome)||t>=22)return b.biome==='steppe'&&!(t>=22)?'temperate':'hot';
+ if(b.biome==='tundra'||t<=3)return 'cold';
+ return 'temperate';
+}
+
+/** Material weights by ward in a temperate place: [tile, slate, thatch, shingle]. */
+const WARD_WEIGHTS={
+ slum:[.1,0,.7,.2],toft:[.1,0,.65,.25],farm:[.15,0,.6,.25],suburb:[.45,.1,.3,.15],
+ residential:[.55,.15,.18,.12],craft:[.55,.12,.18,.15],docks:[.5,.3,.05,.15],warehouse:[.5,.35,0,.15],market:[.6,.2,.05,.15],
+ townhouse:[.4,.55,0,.05],gentry:[.3,.65,0,.05],manor:[.3,.65,0,.05],civic:[.3,.7,0,0],university:[.35,.65,0,0],
+ temple:[.3,.7,0,0],barracks:[.5,.5,0,0],industry:[.6,.3,0,.1],
+};
+
+function pickWeighted(weights,u){
+ let total=0;for(const w of weights)total+=w;
+ let t=u*total;
+ for(let i=0;i<weights.length;i++){t-=weights[i];if(t<0)return i;}
+ return weights.length-1;
+}
+
+/**
+ * A material index (into MATERIALS) for every building in a chunk, chosen once.
+ * ctx: {climate, core: [x, y], reach} with reach the built radius in metres.
+ */
+export function chunkMaterials(chunk,ctx){
+ const t=chunk.buildings,n=t.count,out=new Uint8Array(n);
+ const mats=chunk.enums['buildings.material'],kinds=chunk.enums['buildings.kind'],roofs=chunk.enums['buildings.roof'];
+ const wards=chunk.enums['blocks.ward'],[ox,oy]=chunk.origin,salt=hash32(...[...chunk.district].map(c=>c.charCodeAt(0)));
+ const index=name=>MATERIALS.indexOf(name);
+ const [cx,cy]=ctx.core||[0,0],reach=Math.max(100,ctx.reach||1000);
+ for(let i=0;i<n;i++){
+  const own=mats[t.material[i]];
+  if(MATERIALS.includes(own)){out[i]=index(own);continue;}
+  const kind=kinds[t.kind[i]],roof=roofs[t.roof[i]],h=hash32(salt,t.serial[i]),u=(h&0xffff)/65536;
+  if(kind==='church'){out[i]=index(h%3===0?'copper':'lead');continue;}
+  if(kind==='stall'){out[i]=index('canvas');continue;}
+  const lot=t.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE,ward=block!==NONE?wards[chunk.blocks.ward[block]]:'residential';
+  if(roof==='flat'){out[i]=index(ctx.climate==='hot'?'plaster':u<.7?'lead':'plaster');continue;}
+  if(ctx.climate==='hot'){out[i]=index(u<.82?'tile':'plaster');continue;}
+  // The old core is roofed in tile and slate; thatch grows towards the edge of town.
+  const a=t.offsets[i],x=t.coords[2*a]+ox-cx,y=t.coords[2*a+1]+oy-cy,r=Math.hypot(x,y)/reach;
+  const w=[...(WARD_WEIGHTS[ward]||WARD_WEIGHTS.residential)];
+  if(r<.35){w[1]+=w[2]*.8;w[2]*=.2;}
+  else if(r>.75&&t.storeys[i]<=1){w[2]+=w[0]*.4;w[0]*=.6;}
+  if(ctx.climate==='cold'){w[1]+=w[0]*.5;w[3]+=w[0]*.3;w[0]*=.2;}
+  out[i]=index(['tile','slate','thatch','shingle'][pickWeighted(w,u)]);
+ }
+ return out;
+}
+
+/** The ward of each building's block, as the block tint a 'tint' style paints it in. */
+function wardOf(chunk,i){
+ const lot=chunk.buildings.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE;
+ return block!==NONE?chunk.enums['blocks.ward'][chunk.blocks.ward[block]]:'residential';
+}
+
+/* The planes of one roof range, each with the outward direction it faces. */
+function rangePlanes(cx,cy,w,d,u,v,form){
+ const longU=w>=d,along=longU?u:v,across=longU?v:u,L=Math.max(w,d)/2,S=Math.min(w,d)/2;
+ const P=(a,b)=>[cx+along[0]*a+across[0]*b,cy+along[1]*a+across[1]*b];
+ const corners=[P(-L,-S),P(L,-S),P(L,S),P(-L,S)];
+ if(form==='flat')return {planes:[],ridge:[],corners,along,L,S};
+ if(form==='hip'){
+  const r=Math.max(0,L-S),r0=P(-r,0),r1=P(r,0);
+  return {planes:[
+   {ring:[corners[0],corners[1],r1,r0],dir:[-across[0],-across[1]]},
+   {ring:[corners[3],corners[2],r1,r0],dir:across},
+   {ring:[corners[0],r0,corners[3]],dir:[-along[0],-along[1]]},
+   {ring:[corners[1],r1,corners[2]],dir:along},
+  ],ridge:[[r0,r1],[corners[0],r0],[corners[3],r0],[corners[1],r1],[corners[2],r1]],corners,along,L,S};
+ }
+ const r0=P(-L,0),r1=P(L,0);
+ return {planes:[
+  {ring:[corners[0],corners[1],r1,r0],dir:[-across[0],-across[1]]},
+  {ring:[r0,r1,corners[2],corners[3]],dir:across},
+ ],ridge:[[r0,r1]],corners,along,L,S};
+}
+
+/**
+ * The operations for buildings `items` of an indexed chunk view at `lod`
+ * ('buildings' or 'full'). ctx: {climate, core, reach}.
+ */
+export function paintBuildings(view,items,style,lod,ctx){
+ const chunk=view.chunk,t=chunk.buildings,ops=[];
+ if(!items.length)return ops;
+ const art=view.art||(view.art={});
+ if(!art.materials)art.materials=chunkMaterials(chunk,ctx);
+ const mats=art.materials,full=lod==='full',mode=style.buildings,origin=chunk.origin;
+ const kinds=chunk.enums['buildings.kind'],roofs=chunk.enums['buildings.roof'];
+ const source=list=>({chunk,cls:'buildings',items:Uint32Array.from(list)});
+
+ // Cast shadows, longer for taller buildings.
+ if(mode!=='outline'){
+  const byStoreys=new Map();
+  for(const i of items){const s=Math.min(6,Math.max(1,t.storeys[i]));(byStoreys.get(s)||byStoreys.set(s,[]).get(s)).push(i);}
+  for(const [s,list] of byStoreys){
+   const d=Math.min(9,1.1+s*1.25)*.7;
+   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d,d],source:source(list)});
+  }
+ }
+
+ // The roof's own colour: by material, or by ward for a tinted style.
+ const groups=new Map();
+ const add=(key,i)=>(groups.get(key)||groups.set(key,[]).get(key)).push(i);
+ for(const i of items){
+  if(mode==='tint')add('w:'+wardOf(chunk,i),i);
+  else if(mode==='outline'||mode==='wash')add('m:'+(kinds[t.kind[i]]==='church'?'church':'house'),i);
+  else add('m:'+MATERIALS[mats[i]],i);
+ }
+ const lineWidth=full?.3:.22;
+ for(const [key,list] of groups){
+  const name=key.slice(2);
+  let fill,stroke;
+  if(mode==='tint'){const tint=style.wards[name]||style.lot;fill=darker(tint,.16);stroke=darker(tint,.5);}
+  else if(mode==='outline'){fill=name==='church'?mix(style.roof,style.ink,.25):style.roof;stroke=style.ink;}
+  else if(mode==='wash'){fill=name==='church'?mix(style.mass,style.ink,.35):style.mass;stroke=style.ink;}
+  else{const m=style.materials[name];fill=m.base;stroke=mix(m.line,style.ink,.5);}
+  ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,legend:mode==='roofs'?'roof:'+name:'buildings',source:source(list)});
+ }
+
+ // Planes, ridges, domes and chimneys, from each building's roof ranges.
+ const dark=[],mid=[],lit=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[];
+ const textures=new Map();
+ for(const i of items){
+  const angle=t.angle[i],u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
+  const form=roofs[t.roof[i]],kind=kinds[t.kind[i]],h=hash32(t.serial[i],0x5eed);
+  let best=null;
+  for(let r=t.range_offsets[i];r<t.range_offsets[i+1];r++){
+   const cx=t.ranges[4*r],cy=t.ranges[4*r+1],w=t.ranges[4*r+2],d=t.ranges[4*r+3];
+   const planes=rangePlanes(cx,cy,w,d,u,v,form);
+   if(!best||w*d>best.area)best={...planes,cx,cy,area:w*d};
+   for(const plane of planes.planes){
+    const k=plane.dir[0]*SUN[0]+plane.dir[1]*SUN[1];
+    if(k<-.3)dark.push(plane.ring);
+    else if(k<.3){if(full)mid.push(plane.ring);}
+    else if(full)lit.push(plane.ring);
+   }
+   if(full)for(const line of planes.ridge)ridges.push(line);
+  }
+  if(!best)continue;
+  if(full&&style.textures.roofs&&mode==='roofs'){
+   const m=style.materials[MATERIALS[mats[i]]];
+   // Courses run along the ridge: one operation per material and 15° of ridge bearing.
+   const bearing=Math.atan2(best.along[1],best.along[0]),bucket=((Math.round(bearing/(Math.PI/12))%12)+12)%12;
+   const key=m.texture+'|'+bucket;
+   (textures.get(key)||textures.set(key,{texture:m.texture,angle:bucket*Math.PI/12,list:[]}).get(key)).list.push(i);
+  }
+  if(full&&kind==='church'&&form!=='flat'){
+   const r=best.S*.85,at=[best.cx+best.along[0]*(best.L-r*.9),best.cy+best.along[1]*(best.L-r*.9)];
+   domes.push(at[0],at[1],r);
+   for(let k=0;k<8;k++){const a=k*Math.PI/4;ribs.push([at,[at[0]+Math.cos(a)*r,at[1]+Math.sin(a)*r]]);}
+  }
+  if(full&&kind==='house'&&form!=='flat'&&h%3===0&&best.L>2.5){
+   const side=(h>>4)%2?1:-1,c=[best.cx+best.along[0]*best.L*.55*side,best.cy+best.along[1]*best.L*.55*side],s=.45;
+   const sq=(dx,dy)=>[[c[0]-s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]+s+dy],[c[0]-s+dx,c[1]+s+dy]];
+   chimneyShadows.push(sq(.7,.7));chimneys.push(sq(0,0));
+  }
+ }
+ const rings=list=>({rings:list,origin});
+ const shadeLayer=full?LAYERS.roofs:LAYERS.buildings;
+ if(mode!=='outline'){
+  const strength=mode==='tint'?.5:1;
+  if(dark.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#1a1006',.3*strength),source:rings(dark)});
+  if(mid.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#1a1006',.12*strength),source:rings(mid)});
+  if(lit.length)ops.push({layer:shadeLayer,kind:'polygons',fill:rgba('#fff8e8',.12*strength),source:rings(lit)});
+ }
+ if(full){
+  for(const {texture,angle,list} of textures.values())ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture,textureAngle:angle,source:source(list)});
+  if(mode==='wash')ops.push({layer:LAYERS.roofDetail,kind:'polygons',texture:'hatch',textureAngle:0,source:source(items)});
+  if(ridges.length)ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.2,minPx:.4,alpha:mode==='outline'?.35:.5,cap:'round',source:rings(ridges)});
+  if(chimneys.length){
+   ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.shadow,source:rings(chimneyShadows)});
+   ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:mix(style.stone,style.roof,.3),stroke:style.ink,width:.12,minPx:.3,source:rings(chimneys)});
+  }
+  if(domes.length){
+   const m=style.materials.copper,lead=style.materials.lead;
+   ops.push({layer:LAYERS.roofDetail,kind:'circles',fill:mode==='roofs'?mix(m.base,lead.base,.4):style.roof,stroke:style.ink,width:.25,minPx:.4,legend:'landmark',source:{points:Float32Array.from(domes),origin}});
+   ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.12,minPx:.3,alpha:.6,source:rings(ribs)});
+  }
+ }
+ return ops;
+}

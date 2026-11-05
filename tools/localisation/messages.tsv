@@ -13155,3 +13155,72 @@ about {count} people	etwa {count} Menschen	environ {count} habitants	unas {count
 {placed} of {target} planned	{placed} von {target} geplant	{placed} sur {target} prévus	{placed} de {target} previstos	{placed} de {target} previstos	{placed} z {target} zaplanowanych
 {count} circuits, {length}	{count} Ringe, {length}	{count} enceintes, {length}	{count} recintos, {length}	{count} cercas, {length}	{count} obwody, {length}
 The map changed after this city read its ground. Choose Refresh ground from the map to read it again.	Die Karte hat sich geändert, seit diese Stadt ihr Gelände gelesen hat. Wähle „Gelände aus der Karte neu lesen“, um es erneut zu lesen.	La carte a changé depuis que cette ville a lu son terrain. Choisissez « Relire le terrain depuis la carte » pour le relire.	El mapa cambió después de que esta ciudad leyera su terreno. Elige «Actualizar el terreno desde el mapa» para leerlo de nuevo.	O mapa mudou depois de esta cidade ler o seu terreno. Escolha «Atualizar o terreno a partir do mapa» para o ler de novo.	Mapa zmieniła się, odkąd to miasto odczytało swój teren. Wybierz „Odśwież teren z mapy”, aby odczytać go ponownie.
+{era} · {people} people	{era} · {people} Einwohner	{era} · {people} habitants	{era} · {people} habitantes	{era} · {people} habitantes	{era} · {people} mieszkańców
+Map key	Legende	Légende	Leyenda	Legenda	Legenda
+Map style and export	Kartenstil und Export	Style de carte et export	Estilo del mapa y exportación	Estilo do mapa e exportação	Styl mapy i eksport
+Settlement palettes	Siedlungspaletten	Palettes de localité	Paletas de asentamiento	Paletas de povoação	Palety osad
+Show the title, the map key, the scale and the compass	Titel, Legende, Maßstab und Kompass zeigen	Afficher le titre, la légende, l’échelle et la boussole	Mostrar el título, la leyenda, la escala y la brújula	Mostrar o título, a legenda, a escala e a bússola	Pokaż tytuł, legendę, skalę i kompas
+High roads	Hauptstraßen	Grandes routes	Calzadas principales	Estradas principais	Główne drogi
+Temples and landmarks	Tempel und Wahrzeichen	Temples et monuments	Templos y monumentos	Templos e monumentos	Świątynie i budowle
+Quays and jetties	Kais und Stege	Quais et jetées	Muelles y embarcaderos	Cais e pontões	Nabrzeża i pomosty
+Trees	Bäume	Arbres	Árboles	Árvores	Drzewa
+Fields	Felder	Champs	Campos	Campos	Pola
+Contours	Höhenlinien	Courbes de niveau	Curvas de nivel	Curvas de nível	Poziomice
+Cliffs	Klippen	Falaises	Acantilados	Falésias	Klify
+Clay tile roofs	Ziegeldächer	Toits de tuiles	Tejados de teja	Telhados de telha	Dachy z dachówki
+Slate roofs	Schieferdächer	Toits d’ardoise	Tejados de pizarra	Telhados de ardósia	Dachy z łupku
+Thatched roofs	Strohdächer	Toits de chaume	Tejados de paja	Telhados de colmo	Dachy kryte strzechą
+Shingle roofs	Schindeldächer	Toits de bardeaux	Tejados de tablillas	Telhados de telhinha de madeira	Dachy z gontu
+Lead roofs	Bleidächer	Toits de plomb	Tejados de plomo	Telhados de chumbo	Dachy ołowiane
+Copper roofs	Kupferdächer	Toits de cuivre	Tejados de cobre	Telhados de cobre	Dachy miedziane
+Flat roofs	Flachdächer	Toits plats	Azoteas	Telhados planos	Dachy płaskie
+Market awnings	Marktmarkisen	Auvents de marché	Toldos de mercado	Toldos de mercado	Markizy targowe
+Temple ground	Tempelbezirk	Enclos du temple	Recinto del templo	Recinto do templo	Teren świątyni
+Civic quarter	Bürgerviertel	Quartier civique	Barrio cívico	Bairro cívico	Dzielnica urzędów
+Wealthy houses	Wohlhabende Häuser	Maisons aisées	Casas acomodadas	Casas abastadas	Zamożne domy
+Manors	Herrenhäuser	Manoirs	Casas señoriales	Solares	Dwory
+Town houses	Stadthäuser	Maisons de ville	Casas urbanas	Casas urbanas	Kamienice
+Workshops	Werkstätten	Ateliers	Talleres	Oficinas	Warsztaty
+Greens	Angerflächen	Pelouses communales	Ejidos	Relvados comunais	Błonia
+Parks	Parks	Parcs	Parques	Parques	Parki
+Gardens and orchards	Gärten und Obstgärten	Jardins et vergers	Huertos y frutales	Hortas e pomares	Ogrody i sady
+Cemeteries	Friedhöfe	Cimetières	Cementerios	Cemitérios	Cmentarze
+Close export	Export schließen	Fermer l’export	Cerrar la exportación	Fechar a exportação	Zamknij eksport
+Drawn in the {style} style, as the map shows it.	Im Stil {style} gezeichnet, wie die Karte ihn zeigt.	Dessiné dans le style {style}, comme le montre la carte.	Dibujado en el estilo {style}, como lo muestra el mapa.	Desenhado no estilo {style}, como o mapa o mostra.	Narysowane w stylu {style}, tak jak pokazuje go mapa.
+{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.	{width} × {height} Pixel: zu groß für ein Bild, daher als ZIP mit Kacheln zu 8.192 Pixeln.	{width} × {height} pixels : trop grand pour une seule image, il est livré en zip de tuiles de 8 192 pixels.	{width} × {height} píxeles: demasiado grande para una sola imagen, así que llega como un zip de teselas de 8.192 píxeles.	{width} × {height} píxeis: grande demais para uma só imagem, por isso chega como um zip de mosaicos de 8192 píxeis.	{width} × {height} pikseli: za duże na jeden obraz, więc trafia do archiwum zip z kafelkami po 8192 piksele.
+{width} × {height} pixels.	{width} × {height} Pixel.	{width} × {height} pixels.	{width} × {height} píxeles.	{width} × {height} píxeis.	{width} × {height} pikseli.
+Vector pages: every street and roof stays sharp at any print size.	Vektorseiten: jede Straße und jedes Dach bleibt in jeder Druckgröße scharf.	Pages vectorielles : chaque rue et chaque toit restent nets à toute taille d’impression.	Páginas vectoriales: cada calle y cada tejado se ven nítidos a cualquier tamaño de impresión.	Páginas vetoriais: cada rua e cada telhado ficam nítidos em qualquer tamanho de impressão.	Strony wektorowe: każda ulica i każdy dach pozostają ostre w każdym rozmiarze wydruku.
+The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.	Die Bildschirmmitte, bis zu 200 Felder je Seite, mit Wänden aus jedem Gebäude und einer Tür zur Straße.	Le centre de l’écran, jusqu’à 200 cases de côté, avec les murs de chaque bâtiment et une porte côté rue.	El centro de la pantalla, hasta 200 casillas por lado, con muros de cada edificio y una puerta del lado de la calle.	O centro do ecrã, até 200 quadrados de lado, com paredes de cada edifício e uma porta do lado da rua.	Środek ekranu, do 200 pól na bok, ze ścianami każdego budynku i drzwiami od strony ulicy.
+Water, blocks, streets and buildings in metres, with their ids and names.	Wasser, Blöcke, Straßen und Gebäude in Metern, mit Kennungen und Namen.	Eau, îlots, rues et bâtiments en mètres, avec leurs identifiants et leurs noms.	Agua, manzanas, calles y edificios en metros, con sus identificadores y nombres.	Água, quarteirões, ruas e edifícios em metros, com os seus identificadores e nomes.	Woda, kwartały, ulice i budynki w metrach, z identyfikatorami i nazwami.
+Drawing the export…	Export wird gezeichnet …	Dessin de l’export…	Dibujando la exportación…	A desenhar a exportação…	Rysowanie eksportu…
+Saved {name} ({size} MB) in {seconds} s.	{name} ({size} MB) in {seconds} s gespeichert.	{name} ({size} Mo) enregistré en {seconds} s.	{name} ({size} MB) guardado en {seconds} s.	{name} ({size} MB) guardado em {seconds} s.	Zapisano {name} ({size} MB) w {seconds} s.
+The export could not be made: {error}	Der Export konnte nicht erstellt werden: {error}	L’export n’a pas pu être créé : {error}	No se pudo crear la exportación: {error}	Não foi possível criar a exportação: {error}	Nie udało się utworzyć eksportu: {error}
+Orientation	Ausrichtung	Orientation	Orientación	Orientação	Orientacja
+Sheets	Blätter	Feuilles	Hojas	Folhas	Arkusze
+On the map	Auf der Karte	Sur la carte	En el mapa	No mapa	Na mapie
+Export the city	Stadt exportieren	Exporter la ville	Exportar la ciudad	Exportar a cidade	Eksportuj miasto
+PNG image	PNG-Bild	Image PNG	Imagen PNG	Imagem PNG	Obraz PNG
+SVG drawing	SVG-Zeichnung	Dessin SVG	Dibujo SVG	Desenho SVG	Rysunek SVG
+PDF for print	PDF zum Drucken	PDF pour l’impression	PDF para imprimir	PDF para impressão	PDF do druku
+Universal VTT battle map	Universal-VTT-Kampfkarte	Carte de combat Universal VTT	Mapa de batalla Universal VTT	Mapa de batalha Universal VTT	Mapa bitewna Universal VTT
+GeoJSON data	GeoJSON-Daten	Données GeoJSON	Datos GeoJSON	Dados GeoJSON	Dane GeoJSON
+The whole city	Die ganze Stadt	Toute la ville	Toda la ciudad	A cidade inteira	Całe miasto
+What is on screen	Was auf dem Bildschirm ist	Ce qui est à l’écran	Lo que está en pantalla	O que está no ecrã	To, co na ekranie
+Portrait	Hochformat	Portrait	Vertical	Retrato	Pionowo
+One sheet	Ein Blatt	Une feuille	Una hoja	Uma folha	Jeden arkusz
+A poster of 2 × 2 sheets	Ein Poster aus 2 × 2 Blättern	Une affiche de 2 × 2 feuilles	Un póster de 2 × 2 hojas	Um cartaz de 2 × 2 folhas	Plakat z 2 × 2 arkuszy
+A poster of 3 × 3 sheets	Ein Poster aus 3 × 3 Blättern	Une affiche de 3 × 3 feuilles	Un póster de 3 × 3 hojas	Um cartaz de 3 × 3 folhas	Plakat z 3 × 3 arkuszy
+A poster of 4 × 4 sheets	Ein Poster aus 4 × 4 Blättern	Une affiche de 4 × 4 feuilles	Un póster de 4 × 4 hojas	Um cartaz de 4 × 4 folhas	Plakat z 4 × 4 arkuszy
+5 ft squares	5-ft-Felder	Cases de 5 pieds	Casillas de 5 pies	Quadrados de 5 pés	Pola 5 stóp
+10 ft squares	10-ft-Felder	Cases de 10 pieds	Casillas de 10 pies	Quadrados de 10 pés	Pola 10 stóp
+1 m squares	1-m-Felder	Cases de 1 m	Casillas de 1 m	Quadrados de 1 m	Pola 1 m
+2 m squares	2-m-Felder	Cases de 2 m	Casillas de 2 m	Quadrados de 2 m	Pola 2 m
+Adventure	Abenteuer	Aventure	Aventura	Aventura	Przygoda
+Engraved	Kupferstich	Gravure	Grabado	Gravura	Sztych
+Ink and wash	Tusche und Lavur	Encre et lavis	Tinta y aguada	Tinta e aguada	Tusz i laweta
+Atlas colour	Atlasfarben	Couleurs d’atlas	Color de atlas	Cor de atlas	Kolory atlasu
+Survey	Vermessung	Relevé	Topografía	Levantamento	Pomiar
+Black and white	Schwarzweiß	Noir et blanc	Blanco y negro	Preto e branco	Czarno-biały
+Ink	Tusche	Encre	Tinta	Tinta	Tusz
+Ancient	Antik	Antique	Antiguo	Antigo	Dawny
+Simple	Schlicht	Simple	Sencillo	Simples	Prosty

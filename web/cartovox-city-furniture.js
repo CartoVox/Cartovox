@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city map furniture (Delta V15): the legend, the scale bar, the compass rose
+ * and the title cartouche.
+ *
+ * Furniture is drawn in page pixels, not frame metres, as ordinary paint operations: the
+ * view's overlay, a PNG, an SVG and a PDF page all draw the same list. Every word on it
+ * is passed in already translated (the page knows the interface language; a worker does
+ * not), so this module only lays out.
+ */
+import {LAYERS,styleFor,mix,lighter} from './cartovox-city-art-styles.js';
+import {measureEm} from './cartovox-city-labels.js';
+
+/** Map-key entries in the order a key lists them. */
+export const LEGEND_ORDER=['arterials','streets','buildings','roof:tile','roof:slate','roof:thatch','roof:shingle','roof:lead','roof:copper','roof:plaster','roof:canvas',
+ 'landmark','walls','gates','bridges','quays','water','trees','fields','contours','cliffs',
+ 'ward:market','ward:temple','ward:civic','ward:gentry','ward:manor','ward:townhouse','ward:craft','ward:docks','ward:warehouse','ward:industry','ward:university','ward:slum','ward:green','ward:park','ward:garden','ward:cemetery'];
+
+/** The legend keys used by a list of operations, in key order. */
+export function legendKeys(ops){
+ const used=new Set(ops.map(op=>op.legend).filter(Boolean));
+ return LEGEND_ORDER.filter(k=>used.has(k));
+}
+
+const NICE=[1,2,5];
+function niceLength(target){
+ const p=10**Math.floor(Math.log10(target));
+ let best=p;
+ for(const m of [...NICE,10])if(m*p<=target)best=m*p;
+ return best;
+}
+
+function text(t,x,y,size,spec,family,extra={}){
+ const w=measureEm(t,{caps:spec.caps,tracking:spec.tracking||0,italic:spec.italic})*size;
+ return {text:spec.caps?t.toUpperCase():t,x,y,angle:0,size,width:w,family,weight:spec.weight||400,italic:!!spec.italic,tracking:spec.tracking||0,fill:spec.fill,halo:null,...extra};
+}
+const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+
+/** A scale bar of about `targetPx` pixels at `mpp`, in metric or imperial units. */
+export function scaleBar({x,y,mpp,unit=1,units='metric',style,family}){
+ const imperial=units==='imperial',metresPer=imperial?.3048:1;
+ let length=niceLength(160*unit*mpp/metresPer),label;
+ if(imperial&&length>=5280/2){const miles=niceLength(160*unit*mpp/1609.344);length=miles*5280;label=`${miles} mi`;}
+ else if(!imperial&&length>=1000)label=`${length/1000} km`;
+ else label=`${length} ${imperial?'ft':'m'}`;
+ const px=length*metresPer/mpp,h=6*unit,seg=4,ops=[],dark=[],light=[];
+ for(let k=0;k<seg;k++)(k%2?light:dark).push(rect(x+px*k/seg,y,px/seg,h));
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.85,source:{rings:[rect(x-8*unit,y-22*unit,px+16*unit+measureEm(label)*11*unit,h+30*unit)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:dark}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:unit,source:{rings:light}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit,source:{rings:[rect(x,y,px,h)]}});
+ const spec={...style.type.small,fill:style.ink};
+ ops.push({layer:LAYERS.labels,kind:'text',items:[text('0',x,y-9*unit,11*unit,spec,family),text(label,x+px,y-9*unit,11*unit,spec,family)],source:{rings:[]}});
+ return {ops,width:px+measureEm(label)*11*unit,height:h+22*unit};
+}
+
+/** An eight-pointed compass rose; north_rad turns it (0 is north up the sheet). */
+export function compassRose({cx,cy,size,northRad=0,style,family,north='N'}){
+ const ops=[],dark=[],light=[],ring=[];
+ const rot=(r,a)=>{const b=a+northRad;return [cx+Math.sin(b)*r,cy-Math.cos(b)*r];};
+ for(let k=0;k<8;k++){
+  const a=k*Math.PI/4,long=k%2===0,r=long?size:size*.55,w=long?size*.16:size*.12;
+  const tip=rot(r,a),left=rot(w,a-Math.PI/2),right=rot(w,a+Math.PI/2),centre=[cx,cy];
+  (long?dark:light).push([centre,left,tip]);
+  (long?light:dark).push([centre,tip,right]);
+ }
+ for(let k=0;k<48;k++)ring.push(rot(size*.62,k/48*2*Math.PI));
+ ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,alpha:.82,source:{points:Float32Array.of(cx,cy,size*1.12)}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:size*.03,source:{rings:[ring]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.ink,source:{rings:dark}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,stroke:style.ink,width:size*.025,source:{rings:light}});
+ const n=rot(size*1.0+size*.22,0),spec={...style.type.small,weight:700,fill:style.ink};
+ ops.push({layer:LAYERS.labels,kind:'text',items:[{...text(north,n[0],n[1],size*.3,spec,family),angle:northRad}],source:{rings:[]}});
+ return ops;
+}
+
+/* A legend swatch for one key, inside [x, y, w, h]. */
+function swatch(key,x,y,w,h,style,unit){
+ const box=rect(x,y,w,h),ops=[],L=LAYERS.labels;
+ const [kind,name]=key.split(':');
+ const line=(stroke,width,alpha=1)=>({layer:L,kind:'lines',stroke,width,alpha,cap:'round',source:{rings:[[[x+2*unit,y+h/2],[x+w-2*unit,y+h/2]]]}});
+ switch(kind){
+  case 'arterials':ops.push(line(style.ink,h*.7),line(style.road,h*.45));break;
+  case 'streets':ops.push(line(style.roadEdge,h*.45),line(style.road,h*.3));break;
+  case 'roof':{const m=style.materials[name];ops.push({layer:L,kind:'polygons',fill:m.base,stroke:style.ink,width:unit*.8,source:{rings:[box]}},{layer:L,kind:'polygons',fill:'rgba(26,16,6,.3)',source:{rings:[[[x,y+h/2],[x+w,y+h/2],[x+w,y+h],[x,y+h]]]}});break;}
+  case 'buildings':ops.push({layer:L,kind:'polygons',fill:style.buildings==='wash'?style.mass:style.roof,stroke:style.ink,width:unit*.8,source:{rings:[box]}});break;
+  case 'landmark':ops.push({layer:L,kind:'symbols',symbol:'church',sizePx:h*.95,fill:style.ink,stroke:style.paper,source:{points:Float32Array.of(x+w/2,y+h/2)}});break;
+  case 'walls':ops.push(line(style.wallInk,h*.6),line(style.wall,h*.42));break;
+  case 'gates':ops.push(line(style.wallInk,h*.5),line(style.wall,h*.34),{layer:L,kind:'polygons',fill:mix(style.wall,style.ink,.12),stroke:style.wallInk,width:unit*.8,source:{rings:[rect(x+w/2-h*.45,y+h*.12,h*.9,h*.76)]}});break;
+  case 'bridges':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x+w*.3,y,w*.4,h)]}});break;
+  case 'quays':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,source:{rings:[box]}},{layer:L,kind:'polygons',fill:style.stone,stroke:style.ink,width:unit*.8,source:{rings:[rect(x,y,w,h*.4)]}},{layer:L,kind:'polygons',fill:style.timber,stroke:style.ink,width:unit*.6,source:{rings:[rect(x+w*.4,y+h*.4,w*.16,h*.6)]}});break;
+  case 'water':ops.push({layer:L,kind:'polygons',fill:style.waterDeep,stroke:style.waterEdge,width:unit*.8,source:{rings:[box]}});break;
+  case 'trees':ops.push({layer:L,kind:'circles',fill:style.tree,stroke:style.treeDark,width:unit*.6,source:{points:Float32Array.of(x+w*.3,y+h*.55,h*.38,x+w*.62,y+h*.45,h*.42)}});break;
+  case 'fields':ops.push({layer:L,kind:'polygons',fill:style.fields[0],source:{rings:[rect(x,y,w/2,h)]}},{layer:L,kind:'polygons',fill:style.fields[2],source:{rings:[rect(x+w/2,y,w/2,h)]}},{layer:L,kind:'polygons',stroke:style.hedge,width:unit,source:{rings:[box]}});break;
+  case 'contours':ops.push({layer:L,kind:'lines',stroke:style.relief.contour,width:unit,source:{rings:[[[x,y+h*.75],[x+w*.3,y+h*.35],[x+w*.6,y+h*.55],[x+w,y+h*.2]]]}});break;
+  case 'cliffs':{const segs=[];for(let k=0;k<6;k++){const px=x+w*(k+.5)/6;segs.push(px,y+h*.3,px,y+h*.8);}ops.push(line(style.ink,unit*1.2),{layer:L,kind:'lines',stroke:style.ink,width:unit*.7,source:{segments:Float32Array.from(segs)}});break;}
+  case 'ward':ops.push({layer:L,kind:'polygons',fill:style.wards[name]||style.lot,stroke:mix(style.wards[name]||style.lot,style.ink,.4),width:unit*.8,source:{rings:[box]}});break;
+  default:ops.push({layer:L,kind:'polygons',stroke:style.ink,width:unit,source:{rings:[box]}});
+ }
+ return ops;
+}
+
+/** A map key: entries [{key, label}] under a heading, in up to two columns. */
+export function legend({x,y,entries,heading,style,family,unit=1,anchor='bottom-right'}){
+ const row=20*unit,sw=24*unit,pad=12*unit,size=11.5*unit,spec={...style.type.small,fill:style.ink};
+ const rows=entries.length>12?Math.ceil(entries.length/2):entries.length,cols=entries.length>12?2:1;
+ const colW=sw+10*unit+Math.max(40*unit,...entries.map(e=>measureEm(e.label)*size));
+ const w=pad*2+cols*colW+(cols-1)*14*unit,h=pad*2+(heading?row*1.2:0)+rows*row;
+ const bx=anchor.endsWith('right')?x-w:x,by=anchor.startsWith('bottom')?y-h:y,ops=[],items=[];
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:style.paper,alpha:.94,source:{rings:[rect(bx,by,w,h)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.2,source:{rings:[rect(bx,by,w,h),rect(bx+3*unit,by+3*unit,w-6*unit,h-6*unit)]}});
+ let top=by+pad;
+ if(heading){items.push(text(heading,bx+w/2,top+row*.45,13*unit,{...spec,weight:700,caps:true,tracking:.12},family));top+=row*1.2;}
+ entries.forEach((e,k)=>{
+  const c=Math.floor(k/rows),r=k%rows,cx=bx+pad+c*(colW+14*unit),cy=top+r*row;
+  ops.push(...swatch(e.key,cx,cy+3*unit,sw,row-7*unit,style,unit));
+  const t=text(e.label,0,cy+row/2-unit,size,spec,family);
+  t.x=cx+sw+10*unit+t.width/2;
+  items.push(t);
+ });
+ ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
+ return {ops,width:w,height:h};
+}
+
+/** The title cartouche: the city's name and a line under it, in a double frame. */
+export function cartouche({x,y,title,subtitle,style,family,unit=1}){
+ const t=style.type.title,size=t.size*unit,sub=12*unit;
+ const tw=measureEm(title,{caps:t.caps,tracking:t.tracking})*size,sw=subtitle?measureEm(subtitle,{italic:true})*sub:0;
+ const w=Math.max(tw,sw)+48*unit,h=size*1.5+(subtitle?sub*2:0)+22*unit,ops=[];
+ const corners=[];
+ for(const [cx,cy] of [[x,y],[x+w,y],[x+w,y+h],[x,y+h]])corners.push(cx,cy,5*unit);
+ ops.push({layer:LAYERS.labels,kind:'polygons',fill:lighter(style.paper,.15),alpha:.96,source:{rings:[rect(x,y,w,h)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*1.6,source:{rings:[rect(x,y,w,h)]}});
+ ops.push({layer:LAYERS.labels,kind:'polygons',stroke:style.ink,width:unit*.7,source:{rings:[rect(x+5*unit,y+5*unit,w-10*unit,h-10*unit)]}});
+ ops.push({layer:LAYERS.labels,kind:'circles',fill:style.paper,stroke:style.ink,width:unit,source:{points:Float32Array.from(corners)}});
+ const items=[text(title,x+w/2,y+11*unit+size*.7,size,{...t,fill:style.ink},family)];
+ if(subtitle)items.push(text(subtitle,x+w/2,y+11*unit+size*1.45+sub*.6,sub,{italic:true,fill:mix(style.ink,style.paper,.2)},family));
+ // A rule between the name and its line.
+ if(subtitle)ops.push({layer:LAYERS.labels,kind:'lines',stroke:style.ink,width:unit*.8,source:{rings:[[[x+w*.3,y+11*unit+size*1.22],[x+w*.7,y+11*unit+size*1.22]]]}});
+ ops.push({layer:LAYERS.labels,kind:'text',items,source:{rings:[]}});
+ return {ops,width:w,height:h};
+}
+
+/**
+ * All the furniture for a page of `width` × `height` pixels showing the map at `mpp`.
+ * spec: {show: {title, legend, scale, compass}, title, subtitle, legend: [{key, label}],
+ * legendHeading, units, northRad, north, unit}.
+ */
+export function furnitureOps(spec,styleId,width,height,mpp){
+ const style=styleFor(styleId),family=style.type.family,unit=spec.unit||1,m=18*unit,ops=[],show=spec.show||{};
+ if(show.title&&spec.title)ops.push(...cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit}).ops);
+ if(show.compass){const size=34*unit;ops.push(...compassRose({cx:width-m-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
+ if(show.scale)ops.push(...scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}).ops);
+ if(show.legend&&spec.legend?.length)ops.push(...legend({x:width-m,y:height-m,entries:spec.legend,heading:spec.legendHeading,style,family,unit}).ops);
+ return ops;
+}

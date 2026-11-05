@@ -1,0 +1,358 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city labels (Delta V15): names for streets, districts, quarters, landmarks,
+ * gates and water, placed so that no name sits on another.
+ *
+ * Placement is done once per tile zoom for the whole city, in a fixed order of
+ * importance (water, districts, high roads, main streets, landmarks, gates, the rest),
+ * with collision boxes turned to each label's angle. Every tile then draws the labels
+ * that touch it, so a name that crosses a tile edge is drawn whole on both sides and the
+ * same name never moves between tiles, workers or an export.
+ *
+ * Text is measured with a fixed table of advances (in ems), the same in Node, every
+ * worker and every sink; the canvas sink squeezes a label into its measured width if a
+ * font runs wider, so the collision box always holds the text.
+ *
+ * Names come from the document's names.json (keyed by feature id; workstream E fills it
+ * in the culture's tongue). Until a feature has a name there, a placeholder is made from
+ * its id, deterministic and in plain English.
+ */
+import {styleFor,hashString} from './cartovox-city-art-styles.js';
+import {featureId} from './cartovox-city-doc.js';
+import {wallLines,inferGates} from './cartovox-city-art-works.js';
+import {pointInRing,distanceToRing,ringArea} from './cartovox-city-art-vegetation.js';
+
+/* ---- measuring -------------------------------------------------------------- */
+
+const NARROW=new Set([..."il.,:;!|'’`ıìíîïĺļľł"]),SEMI=new Set([..."ftrjI()[]-“”\"/"]),WIDE=new Set([..."mwMW@"]);
+/** A text's advance in ems. */
+export function measureEm(text,{caps=false,tracking=0,italic=false}={}){
+ let em=0;
+ for(const ch of text){
+  if(ch===' ')em+=.27;
+  else if(NARROW.has(ch))em+=.28;
+  else if(SEMI.has(ch))em+=.37;
+  else if(WIDE.has(ch))em+=.86;
+  else if(/[0-9]/.test(ch))em+=.56;
+  else if(ch!==ch.toLowerCase()||caps)em+=.7;
+  else em+=.53;
+ }
+ const n=[...text].length;
+ return em*(italic?.96:1)+tracking*Math.max(0,n-1);
+}
+
+/* ---- placeholder names ------------------------------------------------------ */
+
+const STEMS=['Mill','Bell','Tanner','Cooper','Chandler','Silver','Fish','Wool','Salt','Rope','Candle','Hay','Corn','Mint','Glover','Weaver','Baker','Smith','Thatcher','Mason','Fuller','Dyer','Barrow','Cross','Well','Ash','Elm','Oak','Willow','Thorn','Lantern','Anchor','Crown','Swan','Heron','Raven','Lark','Fox','Hart','Stag','Garlick','Cheap','Pudding','Honey','Pepper','Spice','Copper','Iron','Tin','Lead','Amber','Flint','Chalk','Clay','Brook','Marsh','Moor','Gallows','Abbey','Priory','Chapel','Friars','Cloth','Leather','Horse','Cow','Sheep','Goose','Duck','Stone','Mercer','Vintner','Tallow','Saddler','Cutler','Tile','Brick','Sand','Gravel','Harbour','Pier','Ferry','Sluice','Lock','Weir','Water','Pump','Fountain','Long','Broad','Narrow','Crooked','Steep','High','Low','North','South','East','West','Old','New'];
+const SAINTS=['Aldric','Brede','Cuthwin','Dunstan','Edda','Fenna','Gareth','Hild','Ivo','Jorin','Kenna','Leofric','Maud','Nyle','Osric','Petra','Quen','Rowan','Sabine','Tamsin','Ulric','Vala','Wynn','Yseult'];
+const SUFFIX={royal:['Way','Road','Gate'],main:['Street','Street','Road'],town:['Street','Row','Hill'],local:['Lane','Lane','Alley','Close','Yard','Walk'],trail:['Track','Path']};
+
+/* A quarter's placeholder: a stem and a word for its kind ("Bell Market", "Ash Hill"). */
+const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',manor:'Park',craft:'Quarter',townhouse:'Row',slum:'Rookery',toft:'Tofts',industry:'Works',university:'College',civic:'Court',barracks:'Barracks',warehouse:'Wharf',park:'Park',cemetery:'Acre',green:'Green',garden:'Gardens'};
+const pick=(list,h)=>list[h%list.length];
+export function placeholderName(kind,id,cls=''){
+ const h=hashString(id);
+ switch(kind){
+  case 'street':return `${pick(STEMS,h)} ${pick(SUFFIX[cls]||SUFFIX.local,h>>>8)}`;
+  case 'church':return `St ${pick(SAINTS,h)}’s`;
+  case 'gate':return `${pick(STEMS,h)} Gate`;
+  case 'water':return cls==='river'?`River ${pick(SAINTS,h)}`:cls==='sea'?`${pick(STEMS,h)} Bay`:`${pick(STEMS,h)} Mere`;
+  case 'quarter':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Quarter'}`;
+  case 'district':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Ward'}`;
+  default:return pick(STEMS,h);
+ }
+}
+
+/* ---- street chains ---------------------------------------------------------- */
+
+/**
+ * Street pieces joined into longer lines: at each node a street carries on along the
+ * piece of its own class that turns least, if it turns less than 35°. Frame metres.
+ * Returns [{points, cls, ids}] (ids: the feature ids of its pieces, first first).
+ */
+export function streetChains(view){
+ const chunk=view.chunk,t=chunk.streets,[ox,oy]=chunk.origin,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
+ const key=(x,y)=>`${Math.round(x*2)}|${Math.round(y*2)}`;
+ const ends=new Map(),pieces=[];
+ for(let i=0;i<t.count;i++){
+  const role=roles[t.role[i]];
+  if(role==='bridge'||role==='approach'||t.offsets[i+1]-t.offsets[i]<2)continue;
+  const pts=[];
+  for(let v=t.offsets[i];v<t.offsets[i+1];v++)pts.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
+  const piece={i,pts,cls:classes[t.class[i]],used:false};
+  pieces.push(piece);
+  for(const p of [pts[0],pts.at(-1)]){const k=key(p[0],p[1]);(ends.get(k)||ends.set(k,[]).get(k)).push(piece);}
+ }
+ const chains=[];
+ const extend=(chain,forward)=>{
+  for(;;){
+   const pts=chain.points,tip=forward?pts.at(-1):pts[0],prev=forward?pts.at(-2):pts[1];
+   const dir=Math.atan2(tip[1]-prev[1],tip[0]-prev[0]);
+   let best=null,turn=.61;
+   for(const p of ends.get(key(tip[0],tip[1]))||[]){
+    if(p.used||p.cls!==chain.cls)continue;
+    const startHere=Math.hypot(p.pts[0][0]-tip[0],p.pts[0][1]-tip[1])<1;
+    const seq=startHere?p.pts:[...p.pts].reverse();
+    const a=Math.atan2(seq[1][1]-seq[0][1],seq[1][0]-seq[0][0]);
+    const d=Math.abs(((a-dir+3*Math.PI)%(2*Math.PI))-Math.PI);
+    if(d<turn){turn=d;best={p,seq};}
+   }
+   if(!best)return;
+   best.p.used=true;chain.ids.push(best.p.i);
+   if(forward)chain.points.push(...best.seq.slice(1));
+   else chain.points.unshift(...best.seq.slice(1).reverse());
+  }
+ };
+ for(const piece of pieces){
+  if(piece.used)continue;
+  piece.used=true;
+  const chain={points:[...piece.pts],cls:piece.cls,ids:[piece.i]};
+  extend(chain,true);extend(chain,false);
+  chain.ids=chain.ids.map(i=>featureId(chunk.district,'streets',t.serial[i]));
+  chains.push(chain);
+ }
+ return chains;
+}
+
+/* ---- collision -------------------------------------------------------------- */
+
+/** The four corners of a label's box, turned to its angle. */
+export function labelCorners(x,y,w,h,angle){
+ const c=Math.cos(angle),s=Math.sin(angle),hw=w/2,hh=h/2;
+ return [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]].map(([a,b])=>[x+a*c-b*s,y+a*s+b*c]);
+}
+/** Separating-axis test for two convex quadrilaterals. */
+export function boxesOverlap(p,q){
+ for(const poly of [p,q])for(let i=0;i<4;i++){
+  const a=poly[i],b=poly[(i+1)%4],nx=a[1]-b[1],ny=b[0]-a[0];
+  let pMin=Infinity,pMax=-Infinity,qMin=Infinity,qMax=-Infinity;
+  for(const v of p){const d=v[0]*nx+v[1]*ny;if(d<pMin)pMin=d;if(d>pMax)pMax=d;}
+  for(const v of q){const d=v[0]*nx+v[1]*ny;if(d<qMin)qMin=d;if(d>qMax)qMax=d;}
+  if(pMax<qMin||qMax<pMin)return false;
+ }
+ return true;
+}
+
+class Collider{
+ constructor(cell){this.cell=cell;this.grid=new Map();}
+ _cells(corners,visit){
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const p of corners){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
+  for(let j=Math.floor(y0/this.cell);j<=Math.floor(y1/this.cell);j++)for(let i=Math.floor(x0/this.cell);i<=Math.floor(x1/this.cell);i++)if(visit(`${i}|${j}`)===false)return false;
+  return true;
+ }
+ free(corners){return this._cells(corners,k=>!(this.grid.get(k)||[]).some(other=>boxesOverlap(other,corners)));}
+ add(corners){this._cells(corners,k=>{(this.grid.get(k)||this.grid.set(k,[]).get(k)).push(corners);});}
+}
+
+/* ---- placement -------------------------------------------------------------- */
+
+const upright=a=>{let r=((a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;if(r>Math.PI/2)r-=Math.PI;if(r<-Math.PI/2)r+=Math.PI;return r;};
+
+/* Places along a line where a label of length `need` lies straight enough. */
+function lineSpots(points,need,bend,spacing){
+ const cum=[0];
+ for(let k=1;k<points.length;k++)cum.push(cum[k-1]+Math.hypot(points[k][0]-points[k-1][0],points[k][1]-points[k-1][1]));
+ const total=cum.at(-1),spots=[];
+ if(total<need*1.05)return spots;
+ const at=s=>{
+  let k=1;while(k<cum.length-1&&cum[k]<s)k++;
+  const t=(s-cum[k-1])/((cum[k]-cum[k-1])||1),a=points[k-1],b=points[k];
+  return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ };
+ const count=Math.max(1,Math.floor(total/spacing)),tries=[];
+ for(let c=0;c<count;c++){
+  const centre=total*(c+.5)/count;
+  for(const shift of [0,-.2,.2,-.35,.35])tries.push({c,s:centre+shift*Math.min(spacing,total)});
+ }
+ const taken=new Set();
+ for(const {c,s} of tries){
+  if(taken.has(c)||s-need/2<0||s+need/2>total)continue;
+  const a=at(s-need/2),b=at(s+need/2),mid=at(s);
+  // Straight enough: the line's middle stays near the chord.
+  const chordMid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  let worst=Math.hypot(mid[0]-chordMid[0],mid[1]-chordMid[1]);
+  for(const q of [.25,.75]){const p=at(s-need/2+need*q),r=[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q];worst=Math.max(worst,Math.hypot(p[0]-r[0],p[1]-r[1]));}
+  if(worst>bend)continue;
+  taken.add(c);
+  spots.push({x:mid[0],y:mid[1],angle:upright(Math.atan2(b[1]-a[1],b[0]-a[0]))});
+ }
+ return spots;
+}
+
+/* The point inside a polygon farthest from its edge, on a coarse grid. */
+function innerPoint(ring,clip){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of ring){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
+ if(clip){x0=Math.max(x0,clip[0]);y0=Math.max(y0,clip[1]);x1=Math.min(x1,clip[2]);y1=Math.min(y1,clip[3]);}
+ let best=null,depth=-1;
+ for(let j=0;j<=14;j++)for(let i=0;i<=14;i++){
+  const x=x0+(x1-x0)*i/14,y=y0+(y1-y0)*j/14;
+  if(!pointInRing(x,y,ring))continue;
+  const d=distanceToRing(x,y,ring);
+  if(d>depth){depth=d;best=[x,y];}
+ }
+ return best?{at:best,depth}:null;
+}
+
+/* The direction a polygon is longest in (its principal axis). */
+function principalAngle(ring){
+ let mx=0,my=0;for(const p of ring){mx+=p[0];my+=p[1];}
+ mx/=ring.length;my/=ring.length;
+ let xx=0,yy=0,xy=0;for(const p of ring){const dx=p[0]-mx,dy=p[1]-my;xx+=dx*dx;yy+=dy*dy;xy+=dx*dy;}
+ return .5*Math.atan2(2*xy,xx-yy);
+}
+
+/* Quarters: neighbouring blocks of one ward, clustered, in frame metres. */
+function quarters(view){
+ const chunk=view.chunk,t=chunk.blocks,[ox,oy]=chunk.origin,wards=chunk.enums['blocks.ward'];
+ const named=new Set(['market','temple','docks','gentry','manor','craft','slum','industry','university','civic','barracks','warehouse','park','cemetery','green']);
+ const cells=new Map(),info=[];
+ for(let i=0;i<t.count;i++){
+  const ward=wards[t.ward[i]];
+  if(!named.has(ward))continue;
+  const ring=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
+  let x=0,y=0;for(const p of ring){x+=p[0];y+=p[1];}
+  const c=[x/ring.length,y/ring.length],area=ringArea(ring),k=`${Math.floor(c[0]/150)}|${Math.floor(c[1]/150)}`;
+  info.push({i,ward,c,area,parent:info.length});
+  (cells.get(k)||cells.set(k,[]).get(k)).push(info.length-1);
+ }
+ const find=a=>{while(info[a].parent!==a){info[a].parent=info[info[a].parent].parent;a=info[a].parent;}return a;};
+ info.forEach((b,a)=>{
+  const gx=Math.floor(b.c[0]/150),gy=Math.floor(b.c[1]/150);
+  for(let j=gy-1;j<=gy+1;j++)for(let i=gx-1;i<=gx+1;i++)for(const o of cells.get(`${i}|${j}`)||[]){
+   const ob=info[o];
+   if(o!==a&&ob.ward===b.ward&&Math.hypot(ob.c[0]-b.c[0],ob.c[1]-b.c[1])<170){const ra=find(a),rb=find(o);if(ra!==rb)info[rb].parent=ra;}
+  }
+ });
+ const groups=new Map();
+ for(const [a,b] of info.entries()){const r=find(a);(groups.get(r)||groups.set(r,[]).get(r)).push(b);}
+ const out=[];
+ for(const members of groups.values()){
+  const area=members.reduce((s,m)=>s+m.area,0);
+  if(area<12000||members.length<2)continue;
+  const x=members.reduce((s,m)=>s+m.c[0]*m.area,0)/area,y=members.reduce((s,m)=>s+m.c[1]*m.area,0)/area;
+  const first=members.reduce((a,b)=>a.i<b.i?a:b);
+  out.push({ward:first.ward,at:[x,y],area,id:featureId(chunk.district,'blocks',t.serial[first.i])});
+ }
+ return out;
+}
+
+/**
+ * Every label at metres-per-pixel `mpp` (a tile zoom's scale) for the whole document.
+ * doc: {header, chunks: Map(id → indexed view), field, names?: {featureId: name}}.
+ * Returns [{text, x, y, angle, size, width, family, weight, italic, tracking, fill, halo,
+ * haloPx, kind, corners}] in frame metres, none overlapping another.
+ */
+export function placeLabels(doc,mpp,styleId){
+ const style=styleFor(styleId),type=style.type,names=doc.names||{},header=doc.header;
+ const lod=mpp>=3?'overview':mpp>=1?'blocks':mpp>=.3?'buildings':'full';
+ const collider=new Collider(Math.max(40,260*mpp)),placed=[];
+ const [ex,ey,ew,eh]=header.frame.extent,frame=[ex,ey,ex+ew,ey+eh];
+ const art=doc.labelCache||(doc.labelCache={});
+ const make=(kind,text,spec,x,y,angle,scale=1)=>{
+  const px=spec.size*scale,size=px*mpp,shown=spec.caps?text.toUpperCase():text;
+  const width=measureEm(shown,{caps:spec.caps,tracking:spec.tracking,italic:spec.italic})*size;
+  const pad=size*.28,corners=labelCorners(x,y,width+2*pad,size*1.25+pad,angle);
+  return {text:shown,x,y,angle,size,width,family:type.family,weight:spec.weight,italic:spec.italic,tracking:spec.tracking,fill:spec.fill,halo:spec.halo,haloPx:spec.haloPx,kind,corners};
+ };
+ const inFrame=corners=>corners.every(p=>p[0]>=frame[0]&&p[0]<=frame[2]&&p[1]>=frame[1]&&p[1]<=frame[3]);
+ const tryPlace=label=>{
+  if(!inFrame(label.corners)||!collider.free(label.corners))return false;
+  collider.add(label.corners);placed.push(label);return true;
+ };
+ const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
+
+ // Water first: it is the widest and the least movable.
+ for(const body of doc.field.water){
+  const text=nameOf(body.id,body.name||placeholderName('water',body.id,body.kind));
+  if(body.polygon){
+   const inner=innerPoint(body.polygon,frame);
+   if(!inner)continue;
+   const big=inner.depth>120,angle=principalAngle(body.polygon);
+   // How far the water runs along its own length, for a long river or a canal.
+   let lo=Infinity,hi=-Infinity;
+   for(const p of body.polygon){const d=(p[0]-inner.at[0])*Math.cos(angle)+(p[1]-inner.at[1])*Math.sin(angle);if(d<lo)lo=d;if(d>hi)hi=d;}
+   const label=make('water',text,type.water,inner.at[0],inner.at[1],big?0:upright(angle),big?1.35:1);
+   if(big||label.width<inner.depth*2.6||(label.size<inner.depth*2.2&&label.width<(hi-lo)*.5))tryPlace(label);
+  }else if(body.centreline){
+   for(const spot of lineSpots(body.centreline,measureEm(text,type.water)*type.water.size*mpp*1.1,type.water.size*mpp*.8,900*mpp))tryPlace(make('water',text,type.water,spot.x,spot.y,spot.angle));
+  }
+ }
+
+ // Districts, or the quarters of a one-district town, while the view is wide.
+ if(lod!=='full'){
+  const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town');
+  const spots=districts.length?districts.map(d=>{
+   const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
+   const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring):null;
+   const at=inner?inner.at:[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
+   return {text:nameOf(d.id,placeholderName('district',d.id,d.type)),at,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
+  }):[...doc.chunks.values()].flatMap(view=>{
+   if(!art['q:'+view.chunk.district])art['q:'+view.chunk.district]=quarters(view);
+   return art['q:'+view.chunk.district].map(q=>({text:nameOf(q.id,placeholderName('quarter',q.id,q.ward)),at:q.at,area:q.area}));
+  });
+  spots.sort((a,b)=>b.area-a.area);
+  for(const s of spots){
+   // A district's name is no wider than its ground and no smaller than readable.
+   const side=Math.sqrt(s.area)/mpp,scale=Math.max(.8,Math.min(1.5,side/260));
+   const label=make('district',s.text,type.district,s.at[0],s.at[1],0,scale);
+   if(label.width<Math.sqrt(s.area)*1.4)tryPlace(label);
+  }
+ }
+
+ // Streets, the high roads first, then by length.
+ const classes=lod==='overview'?['royal']:lod==='blocks'?(mpp<2?['royal','main','town']:['royal','main']):['royal','main','town','local'];
+ if(classes.length){
+  const chains=[];
+  for(const view of doc.chunks.values()){
+   const k='c:'+view.chunk.district;
+   if(!art[k])art[k]=streetChains(view);
+   for(const c of art[k])if(classes.includes(c.cls))chains.push(c);
+  }
+  const rank=c=>classes.indexOf(c.cls);
+  const length=c=>{let l=0;for(let k=1;k<c.points.length;k++)l+=Math.hypot(c.points[k][0]-c.points[k-1][0],c.points[k][1]-c.points[k-1][1]);return l;};
+  chains.forEach(c=>{c._len=c._len??length(c);});
+  chains.sort((a,b)=>rank(a)-rank(b)||b._len-a._len);
+  for(const c of chains){
+   if(c._len/mpp<60)continue;
+   const spec=c.cls==='royal'||c.cls==='main'?type.arterial:type.street;
+   const fallback=placeholderName('street',c.ids[0],c.cls);
+   const text=c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80)||fallback;
+   const em=measureEm(text,spec)*spec.size*mpp;
+   for(const spot of lineSpots(c.points,em*1.08,spec.size*mpp*.45,Math.max(em*3,700*mpp)))tryPlace(make('street',text,spec,spot.x,spot.y,spot.angle));
+  }
+ }
+
+ // Landmarks and gates, close up.
+ if(lod==='buildings'||lod==='full'){
+  for(const view of doc.chunks.values()){
+   const chunk=view.chunk,t=chunk.buildings,church=chunk.enums['buildings.kind'].indexOf('church'),[ox,oy]=chunk.origin;
+   if(church<0)continue;
+   for(let i=0;i<t.count;i++){
+    if(t.kind[i]!==church)continue;
+    let x=0,y=0,y1=-Infinity;const a=t.offsets[i],b=t.offsets[i+1];
+    for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];y1=Math.max(y1,t.coords[2*v+1]);}
+    const id=featureId(chunk.district,'buildings',t.serial[i]);
+    const text=nameOf(id,placeholderName('church',id));
+    const cx=x/(b-a)+ox,cy=y1+oy+type.landmark.size*mpp*1.1;
+    tryPlace(make('landmark',text,type.landmark,cx,cy,0));
+   }
+  }
+  if(!art.walls){art.walls=wallLines(header);for(const w of art.walls)w.gateAt=inferGates(w,[...doc.chunks.values()]);}
+  for(const wall of art.walls)wall.gateAt.forEach((g,k)=>{
+   const id=`${wall.id}:gate:${k}`;
+   tryPlace(make('gate',nameOf(id,placeholderName('gate',id)),type.landmark,g[0],g[1]-type.landmark.size*mpp*1.6,0));
+  });
+ }
+ return placed;
+}
+
+/** Labels that touch `box`, as one text operation. */
+export function labelOp(labels,box,layer){
+ const items=labels.filter(l=>{
+  const r=l.width/2+l.size*2;
+  return l.x+r>=box[0]&&l.x-r<=box[2]&&l.y+r>=box[1]&&l.y-r<=box[3];
+ });
+ return items.length?{layer,kind:'text',items,source:{rings:[]}}:null;
+}
+

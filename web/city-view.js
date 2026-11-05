@@ -8,49 +8,138 @@
  * (style, z/x/y, revision of every district they touch), so an edit to one district
  * redraws only that district's tiles.
  *
+ * Over the tiles the view keeps the map furniture (scale bar and compass, and the map
+ * key and title when asked for) and a small strip of map tools: the style, the key and
+ * Export, which opens city-export.js on demand.
+ *
  * Events (EventTarget): 'viewport' {centre, mpp, box, z, lod}; 'pick' {point, feature};
- * 'hover' {point}; 'tile' {key, ms}.
+ * 'hover' {point}; 'tile' {key, ms}; 'style' {style}.
  */
 import {tileSquare,maxZoom,tileBox,tileKey,TILE_PX} from './cartovox-city-tiles.js';
-import {STYLES,lodFor} from './cartovox-city-paint.js';
+import {STYLES,lodFor,drawOps} from './cartovox-city-paint.js';
+import {FEATURED_STYLES} from './cartovox-city-art-styles.js';
+import {furnitureOps} from './cartovox-city-furniture.js';
 
 /* 256 tiles of 512 × 512 RGBA: the 256 MB the plan's tile cache allows. */
 const MAX_TILES=256;
 const GESTURE_IDLE_MS=160;
 const METRIC_KEEP=600;
 
+const t=(key,values={})=>{
+ const live=globalThis.__atlasInterfaceLanguage;
+ return live?live.t(key,values):key.replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
+};
+
+/** The map key's words, translated on the page (workers have no interface language). */
+export const LEGEND_LABELS={
+ arterials:'High roads',streets:'Streets',buildings:'Buildings',landmark:'Temples and landmarks',walls:'Town walls',gates:'Gates',bridges:'Bridges',quays:'Quays and jetties',
+ water:'Water',trees:'Trees',fields:'Fields',contours:'Contours',cliffs:'Cliffs',
+ 'roof:tile':'Clay tile roofs','roof:slate':'Slate roofs','roof:thatch':'Thatched roofs','roof:shingle':'Shingle roofs','roof:lead':'Lead roofs','roof:copper':'Copper roofs','roof:plaster':'Flat roofs','roof:canvas':'Market awnings',
+ 'ward:market':'Market','ward:temple':'Temple ground','ward:civic':'Civic quarter','ward:gentry':'Wealthy houses','ward:manor':'Manors','ward:townhouse':'Town houses','ward:craft':'Workshops','ward:docks':'Docks','ward:warehouse':'Warehouses','ward:industry':'Industry','ward:university':'University','ward:slum':'Poor quarter','ward:green':'Greens','ward:park':'Parks','ward:garden':'Gardens and orchards','ward:cemetery':'Cemeteries',
+};
+export function legendEntries(keys){return keys.filter(k=>LEGEND_LABELS[k]).map(key=>({key,label:t(LEGEND_LABELS[key])}));}
+
+/** The cartouche's words for a header: the city's name and a line under it. */
+export function titleFor(header){
+ const era=header.intent?.eras?.at?.(-1)?.name;
+ const people=Number(header.population?.placed||0).toLocaleString(globalThis.document?.documentElement?.lang||undefined);
+ return {title:header.name||t('City'),subtitle:era?t('{era} · {people} people',{era,people}):t('{people} people',{people})};
+}
+
+function ensureStyles(){
+ if(document.querySelector('link[data-city-view-css]'))return;
+ const link=document.createElement('link');
+ link.rel='stylesheet';link.href=new URL('./city-view.css',import.meta.url).href;link.dataset.cityViewCss='';
+ document.head.append(link);
+}
+
 export class CityView extends EventTarget{
- constructor(host,{pool,style='plan',maxTiles=MAX_TILES}={}){
+ constructor(host,{pool,style='plan',maxTiles=MAX_TILES,tools=true}={}){
   super();
-  this.host=host;this.pool=pool;this.style=style;this.maxTiles=maxTiles;
+  this.host=host;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=maxTiles;
   this.canvas=document.createElement('canvas');
   this.canvas.className='city-view-canvas';
   host.appendChild(this.canvas);
   this.ctx=this.canvas.getContext('2d',{alpha:false});
+  this.overlay=document.createElement('canvas');
+  this.overlay.className='city-view-overlay';
+  this.overlay.setAttribute('aria-hidden','true');
+  host.appendChild(this.overlay);
+  this.octx=this.overlay.getContext('2d');
   this.header=null;this.centre=[0,0];this.mpp=1;this.settledZ=0;
-  this.cache=new Map();this.pending=new Map();
+  this.cache=new Map();this.pending=new Map();this.byPlace=new Map();
   this.dragging=null;this.pointers=new Map();this.gestureUntil=0;this.frameQueued=false;
+  this.furniture={scale:true,compass:true,legend:false,title:false};
+  this.legendKeys=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
   this._listen();
   this._resize=new ResizeObserver(()=>this.requestFrame());
   this._resize.observe(host);
+  if(tools&&typeof document!=='undefined'){ensureStyles();this._tools();}
  }
 
  /** Show a document whose tile workers are already loaded with it. */
  open(header){
   this.header=header;
+  const palette=header?.style?.palette;
+  if(palette&&STYLES[palette]&&palette!==this.style)this._setStyle(palette);
   this.clearCache();
   this.fit();
+  if(this.toolbar)this.toolbar.hidden=false;
+  this._legendSoon();
  }
  clearCache(){
   for(const {bitmap} of this.cache.values())bitmap.close?.();
   this.cache.clear();
+  this.byPlace.clear();
   for(const request of this.pending.values())request.cancel();
   this.pending.clear();
  }
- setStyle(style){this.style=style;this.requestFrame();}
+ setStyle(style){
+  if(!STYLES[style])return;
+  this._setStyle(style);
+  this.requestFrame();
+  this._legendSoon();
+ }
+ _setStyle(style){
+  this.style=style;
+  if(this.styleSelect)this.styleSelect.value=style;
+  this.dispatchEvent(new CustomEvent('style',{detail:{style}}));
+ }
+ /** Names (names.json) for the open document: every tile worker places its labels again. */
+ async setNames(names){
+  if(!this.pool)return;
+  await this.pool.broadcast('names',{names});
+  this.clearCache();
+  this.requestFrame();
+ }
+ /** Which furniture shows over the map: {scale, compass, legend, title}. */
+ setFurniture(changes){
+  Object.assign(this.furniture,changes);
+  if(this.keyToggle)this.keyToggle.setAttribute('aria-pressed',String(!!(this.furniture.legend&&this.furniture.title)));
+  this._legendSoon();
+  this.requestFrame();
+ }
  /** After a header change (an edit bumps district revisions), redraw what changed. */
- refresh(header){this.header=header;this.requestFrame();}
+ refresh(header){this.header=header;this.requestFrame();this._legendSoon();}
+ /**
+  * One district's chunk changed (an edit, a regeneration or an undo): send it to every
+  * tile worker, drop the cached tiles that touch it, and redraw. Tiles of other
+  * districts stay cached; tile keys carry each chunk's sha256, so a restored chunk at
+  * an old revision number is never mistaken for the one it replaced.
+  */
+ async updateDistrict({districtId,bytes,sha256=null,header=null}){
+  if(!this.pool)return;
+  await this.pool.broadcast('update',{districtId,bytes,sha256,header});
+  if(header)this.header=header;
+  else if(sha256){const d=this.header?.plan.districts.find(x=>x.id===districtId);if(d)d.sha256=sha256;}
+  // Queued tiles of the old chunk are dropped; drawn ones stand in until their
+  // replacements arrive, then age out of the cache.
+  const mark=`|${districtId}@`,also=`,${districtId}@`;
+  for(const [key,job] of this.pending)if(key.includes(mark)||key.includes(also)){job.cancel();this.pending.delete(key);}
+  this.requestFrame();
+  this._legendSoon();
+ }
 
  get size(){return [Math.max(1,this.host.clientWidth),Math.max(1,this.host.clientHeight)];}
  get dpr(){return Math.max(1,Math.min(3,globalThis.devicePixelRatio||1));}
@@ -105,6 +194,7 @@ export class CityView extends EventTarget{
   this.gestureUntil=0;
   this.settledZ=this.idealZoom();
   this._changed();
+  this._legendSoon();
  }
  get gesturing(){return !!this.dragging||this.pointers.size>1||performance.now()<this.gestureUntil;}
  _changed(){
@@ -135,6 +225,7 @@ export class CityView extends EventTarget{
   job.promise.then(({bitmap,ms})=>{
    this.pending.delete(key);
    this.cache.set(key,{bitmap,z,x,y});
+   this.byPlace.set(`${this.style}|${z}/${x}/${y}`,key);
    while(this.cache.size>this.maxTiles){
     const [oldest,entry]=this.cache.entries().next().value;
     entry.bitmap.close?.();this.cache.delete(oldest);
@@ -154,7 +245,7 @@ export class CityView extends EventTarget{
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=(STYLES[this.style]||STYLES.plan).paper;
   ctx.fillRect(0,0,W,H);
-  if(!this.header)return;
+  if(!this.header){this._drawFurniture(W,H);return;}
   if(!this.gesturing)this.settledZ=this.idealZoom();
   const z=this.settledZ,[sx,sy,side]=tileSquare(this.header),size=side/2**z,range=this._visible(z);
   const wanted=new Set(),centreTile=[(this.centre[0]-sx)/size,(this.centre[1]-sy)/size];
@@ -164,13 +255,16 @@ export class CityView extends EventTarget{
    wanted.add(key);
    const hit=this._cached(key);
    if(hit){this._blit(hit.bitmap,tileBox(this.header,z,x,y).box,null);this.metrics.tilesDrawn++;continue;}
+   // The same tile before an edit stands in for it while it is drawn again.
+   const stale=this.cache.get(this.byPlace.get(`${this.style}|${z}/${x}/${y}`));
+   if(stale){this._blit(stale.bitmap,tileBox(this.header,z,x,y).box,null);this._request(key,z,x,y,-Math.hypot(x+.5-centreTile[0],y+.5-centreTile[1]));continue;}
    // Not drawn yet: the nearest coarser tile, scaled, stands in for it.
    for(let k=1;k<=z;k++){
     const pz=z-k,px=x>>k,py=y>>k,parent=this._cached(tileKey(this.header,this.style,pz,px,py));
     if(!parent)continue;
-    const pBox=tileBox(this.header,pz,px,py).box,share=TILE_PX/2**k;
+    const share=TILE_PX/2**k;
     const crop=[(x-(px<<k))*share,(y-(py<<k))*share,share,share];
-    this._blit(parent.bitmap,tileBox(this.header,z,x,y).box,crop,pBox);
+    this._blit(parent.bitmap,tileBox(this.header,z,x,y).box,crop);
     this.metrics.fallbackDraws++;
     break;
    }
@@ -178,6 +272,7 @@ export class CityView extends EventTarget{
   }
   // Tiles no longer on screen that have not started are dropped from the queue.
   for(const [key,job] of this.pending)if(!wanted.has(key)){job.cancel();this.pending.delete(key);}
+  this._drawFurniture(W,H);
   const ms=performance.now()-started;
   this.metrics.frameMs.push(ms);
   if(this.metrics.frameMs.length>METRIC_KEEP)this.metrics.frameMs.shift();
@@ -188,6 +283,78 @@ export class CityView extends EventTarget{
   const dx=Math.floor(a[0]*dpr),dy=Math.floor(a[1]*dpr),dw=Math.ceil(b[0]*dpr)-dx,dh=Math.ceil(b[1]*dpr)-dy;
   if(crop)this.ctx.drawImage(bitmap,crop[0],crop[1],crop[2],crop[3],dx,dy,dw,dh);
   else this.ctx.drawImage(bitmap,dx,dy,dw,dh);
+ }
+
+ /* ---- furniture ---- */
+ /** The furniture specification for a page at `mpp`: what an export lays out too. */
+ furnitureSpec({unit=1,show=this.furniture}={}){
+  const header=this.header,words=header?titleFor(header):{title:'',subtitle:''};
+  return {show,title:words.title,subtitle:words.subtitle,legend:legendEntries(this.legendKeys),legendHeading:t('Map key'),
+   units:document.documentElement.dataset.unitSystem==='imperial'?'imperial':'metric',northRad:header?.frame?.site?.north_rad||0,north:t('N'),unit};
+ }
+ _drawFurniture(W,H){
+  const o=this.overlay;
+  if(o.width!==W||o.height!==H){o.width=W;o.height=H;}
+  const c=this.octx;
+  c.setTransform(1,0,0,1,0,0);
+  c.clearRect(0,0,W,H);
+  if(!this.header)return;
+  const dpr=this.dpr,f=this.furniture;
+  // The strip of tools sits in the top right; the compass stays clear of it.
+  const ops=furnitureOps(this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),this.style,W,H,this.mpp/dpr);
+  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,(this.toolbar?.offsetHeight||0)*dpr)));
+  drawOps(c,ops,{box:[0,0,W,H],scale:1,style:this.style});
+ }
+ _legendSoon(){
+  if(!this.header||!this.pool||!(this.furniture.legend))return;
+  clearTimeout(this._legendTimer);
+  this._legendTimer=setTimeout(async()=>{
+   try{
+    const {box,mpp}=this.viewport;
+    this.legendKeys=await this.pool.run('legend',{area:box,mpp:mpp/this.dpr,style:this.style},{priority:-100});
+    this.requestFrame();
+   }catch(error){if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));}
+  },250);
+ }
+
+ /* ---- map tools ---- */
+ _tools(){
+  const bar=document.createElement('div');
+  bar.className='city-view-tools';bar.hidden=true;
+  bar.setAttribute('role','group');bar.setAttribute('aria-label',t('Map style and export'));bar.dataset.i18nAttrs='aria-label';
+  const label=document.createElement('label');
+  label.className='city-view-style';
+  const caption=document.createElement('span');
+  caption.textContent=t('Style');caption.dataset.i18n='Style';
+  const select=document.createElement('select');
+  select.id='city-style';
+  const add=(id,parent)=>{const o=document.createElement('option');o.value=id;o.textContent=t(STYLES[id].label);o.dataset.i18n=STYLES[id].label;parent.append(o);};
+  for(const id of FEATURED_STYLES)add(id,select);
+  const more=document.createElement('optgroup');
+  more.label=t('Settlement palettes');more.dataset.i18nAttrs='label';
+  for(const id of Object.keys(STYLES))if(!FEATURED_STYLES.includes(id))add(id,more);
+  select.append(more);
+  select.value=this.style;
+  select.addEventListener('change',()=>this.setStyle(select.value));
+  label.append(caption,select);
+  const key=document.createElement('button');
+  key.type='button';key.id='city-key-toggle';key.className='btn btn-ghost';
+  key.textContent=t('Map key');key.dataset.i18n='Map key';
+  key.title=t('Show the title, the map key, the scale and the compass');key.dataset.i18nAttrs='title';
+  key.setAttribute('aria-pressed','false');
+  key.addEventListener('click',()=>{const on=!(this.furniture.legend&&this.furniture.title);this.setFurniture({legend:on,title:on});});
+  const exp=document.createElement('button');
+  exp.type='button';exp.id='city-export-open';exp.className='btn btn-secondary';
+  exp.textContent=t('Export');exp.dataset.i18n='Export';
+  exp.addEventListener('click',async()=>{
+   const {openExportDialog}=await import('./city-export.js');
+   openExportDialog(this,{opener:exp});
+  });
+  bar.append(label,key,exp);
+  // The map's own pointer and key handling never sees clicks on its tools.
+  for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
+  this.host.append(bar);
+  this.toolbar=bar;this.styleSelect=select;this.keyToggle=key;
  }
 
  /* ---- input ---- */
@@ -259,8 +426,20 @@ export class CityView extends EventTarget{
  }
  destroy(){
   clearTimeout(this._settleTimer);
+  clearTimeout(this._legendTimer);
   this._resize.disconnect();
   this.clearCache();
   this.canvas.remove();
+  this.overlay.remove();
+  this.toolbar?.remove();
  }
+}
+
+/* An operation moved down the page by dy pixels (furniture placed below the tools). */
+function shiftOp(op,dx,dy){
+ const s=op.source,move=([x,y])=>[x+dx,y+dy];
+ if(op.kind==='text')return {...op,items:op.items.map(i=>({...i,x:i.x+dx,y:i.y+dy}))};
+ if(s.points){const p=Float32Array.from(s.points);const step=op.kind==='symbols'?2:3;for(let k=0;k<p.length;k+=step){p[k]+=dx;p[k+1]+=dy;}return {...op,source:{...s,points:p}};}
+ if(s.segments){const p=Float32Array.from(s.segments);for(let k=0;k<p.length;k+=2){p[k]+=dx;p[k+1]+=dy;}return {...op,source:{...s,segments:p}};}
+ return {...op,source:{...s,rings:s.rings.map(r=>r.map(move))}};
 }

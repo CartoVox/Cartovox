@@ -1,38 +1,252 @@
-"""Paint operations, level of detail and the tile grid (web/cartovox-city-paint.js, -tiles.js)."""
+"""City art: paint operations per style, level of detail, labels, furniture and the export
+sinks (web/cartovox-city-paint.js, -tiles.js, -labels.js, -furniture.js, -art-*.js)."""
+import io
+import json
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+
+import pytest
+
 from city_node import run
+
+# A city with a river, loaded the way a tile worker holds it.
+LOADED = """
+const paint=await import('./web/cartovox-city-paint.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const generated=await city.generateCity(inputFor(20000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const files={terrain:{height:generated.terrainFiles.height,water:generated.terrainFiles.water},chunks:Object.fromEntries(generated.chunks)};
+const view=tiles.loadDocView(generated.header,files);
+const zmax=tiles.maxZoom(generated.header);
+const centre=z=>{const n=2**z,[sx,sy,side]=tiles.tileSquare(generated.header),size=side/n;return [Math.floor(-sx/size),Math.floor(-sy/size)];};
+"""
 
 
 def test_each_level_of_detail_draws_its_own_layers():
-    result = run("""
-const paint=await import('./web/cartovox-city-paint.js');
-const tiles=await import('./web/cartovox-city-tiles.js');
-const generated=await city.generateCity(inputFor(20000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
-const view=tiles.loadDocView(generated.header,{terrain:{height:generated.terrainFiles.height,water:generated.terrainFiles.water},chunks:{d1:generated.chunks.get('d1')}});
-const zmax=tiles.maxZoom(generated.header);
+    result = run(LOADED + """
 const bands={};
 for(let z=0;z<=zmax;z++){
- const n=2**z,mid=Math.floor(n/2);
- const {ops,lod,mpp}=tiles.tileOps(view,z,mid,mid,'plan');
+ const [x,y]=centre(z);
+ const {ops,lod,mpp}=tiles.tileOps(view,z,x,y,'plan');
  const layers=[...new Set(ops.map(op=>op.layer))].sort((a,b)=>a-b);
- const drawn=ops.reduce((n,op)=>n+(op.source.items?op.source.items.length:op.source.rings.length),0);
- (bands[lod]||(bands[lod]=[])).push({z,mpp,layers,drawn});
+ const kinds=[...new Set(ops.map(op=>op.kind))].sort();
+ (bands[lod]||(bands[lod]=[])).push({z,mpp,layers,kinds,textures:ops.filter(o=>o.texture).length});
 }
-assert.equal(paint.lodFor(10),'overview');assert.equal(paint.lodFor(.1),'full');
-// The tile key names the revision of every district a tile touches.
+assert.equal(paint.lodFor(10),'overview');assert.equal(paint.lodFor(2),'blocks');assert.equal(paint.lodFor(.5),'buildings');assert.equal(paint.lodFor(.1),'full');
+// The tile key names the revision and the chunk's sha256 of every district a tile touches.
 const key=tiles.tileKey(generated.header,'plan',0,0,0);
 const header2=structuredClone(generated.header);header2.plan.districts[0].revision=3;
-out({bands,zmax,key,key2:tiles.tileKey(header2,'plan',0,0,0),square:tiles.tileSquare(generated.header)});
+const header3=structuredClone(generated.header);header3.plan.districts[0].sha256='f'.repeat(64);
+out({bands,zmax,key,key2:tiles.tileKey(header2,'plan',0,0,0),key3:tiles.tileKey(header3,'plan',0,0,0),sha:generated.header.plan.districts[0].sha256,layers:paint.LAYERS});
 """)
-    L = {'ground': 0, 'water': 1, 'blocks': 2, 'streetCasing': 4, 'streets': 5, 'buildings': 6, 'roofs': 7}
-    bands = result['bands']
+    L, bands = result['layers'], result['bands']
     assert set(bands) == {'overview', 'blocks', 'buildings', 'full'}
     for tile in bands['overview'] + bands['blocks']:
-        assert L['buildings'] not in tile['layers']
-    assert any(L['buildings'] in t['layers'] for t in bands['buildings'])
-    assert any(L['roofs'] in t['layers'] for t in bands['full'])
-    assert all(L['roofs'] not in t['layers'] for t in bands['buildings'])
-    assert L['water'] in bands['overview'][0]['layers']
+        assert L['buildings'] not in tile['layers'] and L['roofDetail'] not in tile['layers']
+    assert all(L['buildings'] in t['layers'] for t in bands['buildings'])
+    assert all(L['roofDetail'] not in t['layers'] for t in bands['buildings'])
+    assert any(L['roofDetail'] in t['layers'] and t['textures'] for t in bands['full'])
+    assert all(L['water'] in t['layers'] and L['symbols'] in t['layers'] for t in bands['overview'])
+    assert any('text' in t['kinds'] for t in bands['buildings'])
     # z0 is the whole city in one tile.
     assert bands['overview'][0]['z'] == 0
-    assert result['key'] == 'plan|0/0/0|d1@0' and result['key2'] == 'plan|0/0/0|d1@3'
+    sha12 = result['sha'][:12]
+    assert result['key'] == f'plan|0/0/0|d1@0#{sha12}' and result['key2'] == f'plan|0/0/0|d1@3#{sha12}'
+    assert result['key3'] == 'plan|0/0/0|d1@0#ffffffffffff'
     assert result['zmax'] >= 6
+
+
+def test_every_style_paints_every_level_with_valid_colours():
+    result = run(LOADED + """
+const textures=await import('./web/cartovox-city-art-textures.js');
+const colour=/^(#[0-9a-f]{6}|#[0-9a-f]{3}|rgba?\\([0-9., ]+\\))$/i;
+const report={};
+for(const style of styles.STYLE_IDS){
+ const counts={};
+ for(const z of [0,2,4,zmax-1]){
+  const [x,y]=centre(z);
+  const {ops,lod}=tiles.tileOps(view,z,x,y,style);
+  for(const op of ops){
+   for(const key of ['fill','stroke'])if(op[key])assert.match(op[key],colour,`${style} ${op.kind} ${key} ${op[key]}`);
+   if(op.kind==='polygons'||op.kind==='lines'||op.kind==='circles')assert.ok(op.fill||op.stroke||op.texture,`${style} ${op.kind} draws nothing`);
+   for(const key of ['fill','stroke'])assert.ok(op[key]===undefined||op[key]===null||typeof op[key]==='string',`${style} ${key}`);
+   if(op.texture)textures.texture(style,op.texture);
+   if(op.kind==='text')for(const item of op.items)assert.ok(item.size>0&&item.width>0&&item.text.length,style);
+  }
+  counts[lod]=ops.length;
+ }
+ report[style]=counts;
+}
+out({report,featured:styles.FEATURED_STYLES,ids:styles.STYLE_IDS});
+""")
+    ids = result['ids']
+    assert len(ids) >= 17
+    assert result['featured'] == ['plan', 'adventure', 'engraved', 'tabletop', 'ink-and-wash', 'atlas-colour', 'survey']
+    for name in ('ink-and-wash', 'atlas-colour', 'survey', 'adventure', 'engraved', 'tabletop', 'blueprint', 'night'):
+        assert name in ids
+    for style, counts in result['report'].items():
+        assert {'overview', 'full'} <= set(counts), (style, counts)
+        assert all(n > 3 for n in counts.values()), (style, counts)
+
+
+def test_roof_materials_follow_climate_ward_and_kind():
+    result = run(LOADED + """
+const roofs=await import('./web/cartovox-city-art-roofs.js');
+const chunk=view.chunks.get('d1').chunk;
+const count=ctx=>{const m=roofs.chunkMaterials(chunk,ctx),c={};for(const i of m)c[styles.MATERIALS[i]]=(c[styles.MATERIALS[i]]||0)+1;return c;};
+const temperate=count({climate:'temperate',core:[0,0],reach:600});
+const again=count({climate:'temperate',core:[0,0],reach:600});
+const hot=count({climate:'hot',core:[0,0],reach:600}),cold=count({climate:'cold',core:[0,0],reach:600});
+const churches=[...chunk.buildings.kind].filter(k=>chunk.enums['buildings.kind'][k]==='church').length;
+out({temperate,again,hot,cold,churches,climates:[roofs.climateOf({settlement:{biome:'desert'}}),roofs.climateOf({settlement:{temperature:-4}}),roofs.climateOf({settlement:{}})]});
+""")
+    t, hot, cold = result['temperate'], result['hot'], result['cold']
+    assert t == result['again']
+    assert t.get('tile', 0) > 0 and t.get('slate', 0) > 0 and t.get('thatch', 0) > 0
+    assert hot.get('thatch', 0) == 0 and hot.get('tile', 0) > t.get('tile', 0)
+    assert cold.get('slate', 0) > t.get('slate', 0)
+    assert t.get('lead', 0) + t.get('copper', 0) >= result['churches']
+    assert result['climates'] == ['hot', 'cold', 'temperate']
+
+
+def test_labels_never_overlap_at_any_zoom():
+    result = run(LOADED + """
+const labels=await import('./web/cartovox-city-labels.js');
+const report=[];
+for(const style of ['plan','engraved','survey']){
+ for(let z=0;z<=zmax;z++){
+  const {mpp}=tiles.tileBox(generated.header,z,0,0);
+  const placed=labels.placeLabels(view,mpp,style);
+  let overlaps=0;
+  for(let i=0;i<placed.length;i++)for(let j=i+1;j<placed.length;j++)if(labels.boxesOverlap(placed[i].corners,placed[j].corners))overlaps++;
+  const [ex,ey,ew,eh]=generated.header.frame.extent;
+  const outside=placed.filter(l=>l.corners.some(p=>p[0]<ex||p[1]<ey||p[0]>ex+ew||p[1]>ey+eh)).length;
+  // The same placement every time: a tile and its neighbour draw the same names.
+  const again=JSON.stringify(labels.placeLabels({...view,labelCache:{}},mpp,style).map(l=>[l.text,l.x,l.y]));
+  report.push({style,z,count:placed.length,overlaps,outside,kinds:[...new Set(placed.map(l=>l.kind))],stable:again===JSON.stringify(placed.map(l=>[l.text,l.x,l.y]))});
+ }
+}
+// Names from names.json win over placeholders.
+const chains=labels.streetChains(view.chunks.get('d1'));
+const longest=chains.filter(c=>c.cls==='main').sort((a,b)=>b.points.length-a.points.length)[0];
+tiles.setNames(view,{names:{[longest.ids[0]]:'Via Aurelia'}});
+const named=labels.placeLabels(view,tiles.tileBox(generated.header,3,0,0).mpp,'plan').some(l=>l.text==='Via Aurelia');
+out({report,named,em:labels.measureEm('Mill Lane'),overlap:labels.boxesOverlap(labels.labelCorners(0,0,10,2,0),labels.labelCorners(4,0,10,2,Math.PI/2)),apart:labels.boxesOverlap(labels.labelCorners(0,0,10,2,0),labels.labelCorners(20,0,10,2,0))});
+""", timeout=300)
+    assert result['overlap'] is True and result['apart'] is False
+    assert 3 < result['em'] < 6
+    for row in result['report']:
+        assert row['overlaps'] == 0, row
+        assert row['outside'] == 0, row
+        assert row['stable'], row
+    kinds = {k for row in result['report'] for k in row['kinds']}
+    assert {'street', 'water', 'district', 'landmark'} <= kinds
+    assert sum(row['count'] for row in result['report']) > 100
+    assert result['named']
+
+
+def test_relief_contours_walls_and_bridges_from_the_document():
+    result = run(LOADED + """
+const ground=await import('./web/cartovox-city-art-ground.js');
+const works=await import('./web/cartovox-city-art-works.js');
+// A hill in the middle of the town: the shading and contours follow it.
+const f=view.field,h=new Int16Array(f.cols*f.rows);
+for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++){const x=f.origin[0]+(c+.5)*f.cellM,y=f.origin[1]+(r+.5)*f.cellM;h[r*f.cols+c]=Math.round(10*(40+60*Math.exp(-(x*x+y*y)/(2*250*250))));}
+const hilly=new f.constructor({cellM:f.cellM,cols:f.cols,rows:f.rows,origin:f.origin,height:h,water:f.water,cliffs:[[[-300,200],[-100,260],[100,240]]]});
+const flatOps=ground.paintGround(f,[],'engraved','blocks',[-400,-400,400,400],{mpp:1.5});
+const hillOps=ground.paintGround(hilly,[],'engraved','blocks',[-400,-400,400,400],{mpp:1.5});
+const relief=ground.fieldRelief(hilly),interval=ground.contourInterval(relief,1.5);
+const seg=ground.contourSegments(hilly,[-400,-400,400,400],1.5,interval);
+// Contours meet across a tile edge: the same lattice on both sides.
+const left=ground.contourSegments(hilly,[-400,-400,0,400],1.5,interval),right=ground.contourSegments(hilly,[0,-400,400,400],1.5,interval);
+const ends=s=>{const e=[];for(let k=0;k<s.length;k+=2)if(Math.abs(s[k])<1e-6)e.push(Math.round(s[k+1]*100));return e.sort((a,b)=>a-b);};
+// A wall circuit with no gates given: gates stand where main streets cross it.
+const header=structuredClone(generated.header);
+const ring=[];for(let k=0;k<24;k++){const a=k/24*2*Math.PI;ring.push([Math.cos(a)*220,Math.sin(a)*220]);}
+header.plan.walls=[{id:'w1',era:'e1',circuit:ring}];
+const wallDoc={header,chunks:view.chunks};
+const wallOps=works.paintWorks(wallDoc,styles.styleFor('engraved'),'buildings',[-500,-500,500,500],{});
+const gates=works.inferGates(works.wallLines(header)[0],[...view.chunks.values()]);
+const vtt=tiles.areaFeatures({...view,header},[-500,-500,500,500],{doors:true,classes:['buildings']});
+const kinds={};for(const f of vtt.features)kinds[f.properties.kind]=(kinds[f.properties.kind]||0)+1;
+out({flat:flatOps.some(o=>o.kind==='image'),hill:hillOps.some(o=>o.kind==='image'),contours:hillOps.filter(o=>o.layer===styles.LAYERS.contours).length,
+ interval,segments:seg.minor.length+seg.index.length,leftEnds:ends([...left.minor,...left.index]),rightEnds:ends([...right.minor,...right.index]),
+ wallKinds:wallOps.map(o=>o.legend).filter(Boolean),gates:gates.length,bridges:works.bridgeList(generated.header).length,
+ bridgeOps:tiles.tileOps(view,4,...centre(4),'plan').ops.filter(o=>o.layer===styles.LAYERS.bridges).length,vtt:kinds});
+""")
+    assert not result['flat'] and result['hill']
+    assert result['contours'] >= 2 and result['segments'] > 20 and result['interval'] >= 1
+    assert result['leftEnds'] and result['leftEnds'] == result['rightEnds']
+    assert {'walls', 'gates'} <= set(result['wallKinds'])
+    assert result['gates'] >= 2
+    assert result['bridges'] >= 1
+    k = result['vtt']
+    assert k['door'] == k['house'] > 50 and k['gate'] == result['gates'] and k['wall'] >= 1
+
+
+def test_furniture_scale_bar_compass_legend_and_cartouche():
+    result = run("""
+const furniture=await import('./web/cartovox-city-furniture.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const style=styles.styleFor('engraved');
+const texts=ops=>ops.filter(o=>o.kind==='text').flatMap(o=>o.items.map(i=>i.text));
+const metric=furniture.scaleBar({x:0,y:0,mpp:2,style,family:'serif'});
+const imperial=furniture.scaleBar({x:0,y:0,mpp:20,units:'imperial',style,family:'serif'});
+const all=furniture.furnitureOps({show:{title:true,legend:true,scale:true,compass:true},title:'Harrowgate',subtitle:'27,920 people',
+ legend:[{key:'water',label:'Water'},{key:'roof:slate',label:'Slate roofs'},{key:'walls',label:'Town walls'}],legendHeading:'Map key',northRad:.3,north:'N'},'engraved',1600,1000,2);
+const keys=furniture.legendKeys([{legend:'water'},{legend:'ward:market'},{legend:'arterials'},{legend:'water'},{}]);
+const inside=all.every(op=>op.kind==='text'?op.items.every(i=>i.x>=0&&i.x<=1600&&i.y>=0&&i.y<=1000):true);
+out({metric:texts(metric.ops),metricPx:metric.width,imperial:texts(imperial.ops),all:texts(all),keys,inside});
+""")
+    assert result['metric'] == ['0', '200 m'] and 100 < result['metricPx'] < 220
+    assert result['imperial'][1].endswith('mi') or result['imperial'][1].endswith('ft')
+    assert 'HARROWGATE' in result['all'] and 'N' in result['all'] and 'Slate roofs' in result['all']
+    assert result['keys'] == ['arterials', 'water', 'ward:market']
+    assert result['inside']
+
+
+def test_exports_are_valid_png_zip_svg_and_pdf(tmp_path):
+    pypdf = pytest.importorskip('pypdf')
+    from PIL import Image
+    result = run(LOADED + f"""
+const png=await import('./web/cartovox-city-art-png.js');
+const fs=await import('node:fs');
+const dir={json.dumps(str(tmp_path))};
+// A PNG written in bands, as a print far past the canvas limit is.
+const w=300,h=200,writer=png.pngWriter(w,h,{{dpi:300}});
+for(let y=0;y<h;y+=64){{const rows=Math.min(64,h-y),band=new Uint8Array(w*rows*4);for(let i=0;i<band.length;i+=4){{band[i]=(i/4)%w;band[i+1]=y;band[i+2]=128;band[i+3]=255;}}await writer.writeRows(band,rows);}}
+fs.writeFileSync(dir+'/band.png',png.joinBytes(await writer.finish()));
+const tile=await png.encodePng(4,4,new Uint8Array(64).fill(200));
+fs.writeFileSync(dir+'/tiles.zip',png.joinBytes(png.zipStored([{{name:'row-01-col-01.png',bytes:tile}},{{name:'row-01-col-02.png',bytes:tile}}])));
+const {{box}}=tiles.tileBox(generated.header,3,...centre(3));
+const furniture=(await import('./web/cartovox-city-furniture.js')).furnitureOps({{show:{{title:true,scale:true,compass:true}},title:'Testford',subtitle:'x'}},'engraved',800,800,(box[2]-box[0])/800);
+const svg=await tiles.areaSvg(view,{{area:box,width:800,height:800,style:'engraved',furniture,title:'Testford & Co'}});
+fs.writeFileSync(dir+'/area.svg',svg);
+const [x,y,ew,eh]=generated.header.frame.extent;
+const pdf=png.joinBytes(await tiles.areaPdf(view,{{area:[x,y,x+ew,y+eh],sheet:[595.28,841.89],cols:2,rows:2,style:'survey',furniture:[],title:'Testford'}}));
+fs.writeFileSync(dir+'/poster.pdf',pdf);
+const one=png.joinBytes(await tiles.areaPdf(view,{{area:box,sheet:[841.89,595.28],style:'engraved',furniture,title:'Testford'}}));
+fs.writeFileSync(dir+'/sheet.pdf',one);
+out({{svgBytes:svg.length,crc:png.crc32(new TextEncoder().encode('123456789'))}});
+""")
+    assert result['crc'] == 0xCBF43926
+    with Image.open(tmp_path / 'band.png') as image:
+        image.load()
+        assert image.size == (300, 200) and image.getpixel((7, 70))[:3] == (7, 64, 128)
+        assert round(image.info['dpi'][0]) == 300
+    with zipfile.ZipFile(tmp_path / 'tiles.zip') as archive:
+        assert archive.testzip() is None and len(archive.namelist()) == 2
+        Image.open(io.BytesIO(archive.read('row-01-col-02.png'))).load()
+    svg = (tmp_path / 'area.svg').read_text()
+    root = ET.fromstring(svg)
+    ns = '{http://www.w3.org/2000/svg}'
+    assert root.get('width') == '800' and root.find(f'{ns}title').text == 'Testford & Co'
+    assert root.findall(f'.//{ns}pattern') and root.findall(f'.//{ns}text')
+    assert 'TESTFORD' in svg
+    for name, pages in (('poster.pdf', 4), ('sheet.pdf', 1)):
+        reader = pypdf.PdfReader(str(tmp_path / name), strict=True)
+        assert len(reader.pages) == pages
+        text = ''.join(page.extract_text() or '' for page in reader.pages)
+        assert re.search(r'[A-Z][a-z]+ (Street|Road|Lane|Row|Alley|Close|Yard|Walk|Hill|Way|Gate)', text), text[:200]
+    assert 'TESTFORD' in pypdf.PdfReader(str(tmp_path / 'sheet.pdf')).pages[0].extract_text()

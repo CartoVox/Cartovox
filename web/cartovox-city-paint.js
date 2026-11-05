@@ -1,15 +1,33 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city paint operations (Delta V15): the one art language every city sink
  * draws from. paint() turns a district's features into a short list of operations; the
- * canvas sink here draws them on a tile, and an SVG sink can write the same list as
- * strings, so a tile and an export carry identical art.
+ * canvas sink here draws them on a tile, and the SVG and PDF sinks
+ * (cartovox-city-art-svg.js, -art-pdf.js) write the same list, so a tile and an export
+ * carry identical art.
  *
- * An operation is {layer, kind: 'polygons'|'lines', fill?, stroke?, width?, minPx?,
- * cap?, source}. width is in metres on the ground; minPx keeps a line visible when
- * zoomed out. source is {chunk, cls, items} (feature indices into a decoded chunk) or
- * {rings} (arrays of [x, y] in frame metres, for water and the footprint).
+ * An operation is {layer, kind, fill?, stroke?, width?, minPx?, cap?, alpha?, source}
+ * with, since Phase 1, the optional fields
+ *   texture, textureAngle  a pattern (cartovox-city-art-textures.js) filling a polygon or
+ *                          stroking a line, its x axis turned by textureAngle;
+ *   offset [dx, dy]        the geometry shifted, in metres (cast shadows);
+ *   clip                   a stroke kept inside its own polygons (water towards the shore);
+ *   legend                 the map-key entry the operation stands for.
+ * Kinds: 'polygons', 'lines', 'ridges' (Phase 0), 'circles' (source points [x, y, r]),
+ * 'symbols' ({symbol, sizePx}, source points [x, y]), 'text' ({items}), 'image'
+ * ({raster: {width, height, data, box}}) and 'paper' ({texture}, the whole box in screen
+ * pixels). width is in metres on the ground; minPx keeps a line visible when zoomed out.
+ * source is {chunk, cls, items} (feature indices into a decoded chunk), or {rings},
+ * {segments} (Float32Array x0, y0, x1, y1, ...) or {points}, each in frame metres or,
+ * with `origin`, relative to it.
  */
 import {query} from './cartovox-city-index.js';
+import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix} from './cartovox-city-art-styles.js';
+import {texture} from './cartovox-city-art-textures.js';
+import {paintBuildings} from './cartovox-city-art-roofs.js';
+import {blockGreenery} from './cartovox-city-art-vegetation.js';
+import {treeOps} from './cartovox-city-art-ground.js';
+import {chunkHarbour,harbourOps} from './cartovox-city-art-works.js';
+export {paintGround} from './cartovox-city-art-ground.js';
 
 /** Level of detail by metres per pixel. The plan's zoom bands (§5.4) by scale rather than
     by tile zoom, because a city's z0 is as wide as the city. */
@@ -21,100 +39,195 @@ export const LOD=[
 ];
 export function lodFor(mpp){return LOD.find(band=>mpp>=band.minMpp).id;}
 
-/* Layers, back to front. */
-export const LAYERS={ground:0,water:1,blocks:2,lots:3,streetCasing:4,streets:5,buildings:6,roofs:7};
+export const LAYERS=ART_LAYERS;
+export const STYLES=ART_STYLES;
+export const STYLE_IDS=ART_STYLE_IDS;
 
-/* Phase 0's one style. Each style is a palette (paper, land, water, road, roof, ink) and
-   the tints its blocks take by ward. */
-export const STYLES={
- plan:{
-  paper:'#ece2c8',land:'#d9d0ae',water:'#8fb2bd',waterEdge:'#5f8894',road:'#f3ead3',roof:'#b07a5a',ink:'#4b3927',
-  mass:'#bd9a7a',lot:'#cbbf98',
-  wards:{market:'#e8dcb9',green:'#bfc995',garden:'#b8c28d',temple:'#d6c8a4',manor:'#cfc39e'},
- },
-};
-export const STYLE_IDS=Object.keys(STYLES);
+const BLOCK_TEXTURE={market:'flags',temple:'flags',civic:'flags',university:'flags',docks:'flags',warehouse:'flags',green:'grass',park:'grass',cemetery:'grass',garden:'garden',slum:'dirt',toft:'dirt',farm:'dirt'};
+const PAVED=new Set(['royal','main','town']);
 
 function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}
 
+/** Steps across every stepped street: short rungs, a metre apart. Chunk-relative. */
+function stepRungs(chunk){
+ const t=chunk.streets,out=[];
+ for(let i=0;i<t.count;i++){
+  if(!(t.flags[i]&1))continue;
+  const half=t.width[i]/2;
+  for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+   const ax=t.coords[2*v],ay=t.coords[2*v+1],bx=t.coords[2*v+2],by=t.coords[2*v+3],l=Math.hypot(bx-ax,by-ay);
+   if(!l)continue;
+   const ux=(bx-ax)/l,uy=(by-ay)/l;
+   for(let s=.5;s<l;s+=1.1){const x=ax+ux*s,y=ay+uy*s;out.push(x-uy*half,y+ux*half,x+uy*half,y-ux*half);}
+  }
+ }
+ return Float32Array.from(out);
+}
+
 /**
  * The operations for one district inside `box` [x0, y0, x1, y1] (frame metres).
- * view is an indexed chunk (cartovox-city-index.js).
+ * view is an indexed chunk (cartovox-city-index.js). extra (optional): {field, ctx:
+ * {climate, core, reach}, mpp} for docks against the water, roof materials by place and
+ * landmark symbols thinned to the scale.
  */
-export function paint(view,styleId,lod,box){
- const style=STYLES[styleId]||STYLES.plan,chunk=view.chunk,ops=[];
- const [x0,y0,x1,y1]=box;
+export function paint(view,styleId,lod,box,extra={}){
+ const style=styleFor(styleId),chunk=view.chunk,ops=[],art=view.art||(view.art={});
+ const [x0,y0,x1,y1]=box,origin=chunk.origin;
  const items=cls=>query(view,cls,x0,y0,x1,y1);
+ const overview=lod==='overview',close=lod==='buildings'||lod==='full',full=lod==='full';
  const blocks=items('blocks');
  if(blocks.length){
   // Blocks grouped by tint: one fill per colour, not one per block.
-  const groups=new Map();
+  const groups=new Map(),detail=new Map();
   const wards=chunk.enums['blocks.ward'];
   for(const i of blocks){
-   const ward=wards[chunk.blocks.ward[i]];
-   const fill=lod==='overview'||lod==='blocks'?(style.wards[ward]||style.mass):(style.wards[ward]||style.lot);
-   (groups.get(fill)||groups.set(fill,[]).get(fill)).push(i);
+   const ward=wards[chunk.blocks.ward[i]],tint=style.wards[ward]||style.lot;
+   const fill=overview?mix(tint,style.mass,.55):lod==='blocks'?mix(tint,style.mass,.3):tint;
+   (groups.get(fill)||groups.set(fill,{ward,list:[]}).get(fill)).list.push(i);
+   const tex=close&&style.textures.ground?BLOCK_TEXTURE[ward]||(full?'dirt':null):null;
+   if(tex)(detail.get(tex)||detail.set(tex,[]).get(tex)).push(i);
   }
-  for(const [fill,list] of groups)ops.push({layer:LAYERS.blocks,kind:'polygons',fill,source:{chunk,cls:'blocks',items:Uint32Array.from(list)}});
+  for(const [fill,{ward,list}] of groups){
+   const source={chunk,cls:'blocks',items:Uint32Array.from(list)};
+   ops.push({layer:LAYERS.blocks,kind:'polygons',fill,stroke:overview?null:darker(fill,.22),width:.4,minPx:.35,alpha:1,legend:'ward:'+ward,source});
+  }
+  for(const [tex,list] of detail)ops.push({layer:LAYERS.blockDetail,kind:'polygons',texture:tex,alpha:tex==='dirt'?.5:1,source:{chunk,cls:'blocks',items:Uint32Array.from(list)}});
+  if(style.textures.hatch&&!close)ops.push({layer:LAYERS.blockDetail,kind:'polygons',texture:'hatch-coarse',source:{chunk,cls:'blocks',items:blocks}});
+  if(!overview){
+   // Park paths, trees, orchards and headstones in the green blocks.
+   if(!art.green)art.green=blockGreenery(chunk);
+   const g=art.green,paths=[],stones=[];
+   let count=0;
+   for(const i of blocks)count+=g.offsets[i+1]-g.offsets[i];
+   const trees=new Float32Array(count*3);
+   let k=0;
+   for(const i of blocks){
+    trees.set(g.trees.subarray(g.offsets[i]*3,g.offsets[i+1]*3),k);k+=(g.offsets[i+1]-g.offsets[i])*3;
+    if(g.paths.has(i))paths.push(...g.paths.get(i));
+    if(g.stones.has(i))stones.push(...g.stones.get(i));
+   }
+   if(paths.length){
+    ops.push({layer:LAYERS.blockDetail,kind:'lines',stroke:style.road,width:3,minPx:.6,cap:'round',source:{rings:paths,origin}});
+    if(full&&style.textures.ground)ops.push({layer:LAYERS.blockDetail,kind:'lines',texture:'dirt',width:3,cap:'round',source:{rings:paths,origin}});
+   }
+   if(stones.length&&close)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:mix(style.stone,style.ink,.3),source:{points:Float32Array.from(stones),origin}});
+   ops.push(...treeOps(style,trees,origin,lod));
+  }
+ }
+ if(close){
+  const lots=items('lots');
+  if(lots.length)ops.push({layer:LAYERS.lots,kind:'polygons',stroke:style.ink,width:.15,minPx:.3,alpha:.16,source:{chunk,cls:'lots',items:lots}});
  }
  const streets=items('streets');
  if(streets.length){
-  const classes=chunk.enums['streets.class'];
+  const classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
   const major=new Set(['royal','main'].map(name=>classes.indexOf(name)).filter(c=>c>=0));
-  const bridge=enumCode(chunk,'streets.role','bridge');
-  const groups=new Map();
+  const bridge=enumCode(chunk,'streets.role','bridge'),quay=enumCode(chunk,'streets.role','quay');
+  const groups=new Map(),quays=[];
   for(const i of streets){
    const isMajor=major.has(chunk.streets.class[i])||chunk.streets.role[i]===bridge;
-   if(lod==='overview'&&!isMajor)continue;
+   if(overview&&!isMajor)continue;
+   if(chunk.streets.role[i]===quay)quays.push(i);
    // Widths to the half metre, so a tile strokes a handful of groups.
    const width=Math.max(1,Math.round(chunk.streets.width[i]*2)/2);
-   const key=`${width}|${isMajor?1:0}`;
-   (groups.get(key)||groups.set(key,{width,isMajor,list:[]}).get(key)).list.push(i);
+   const paved=PAVED.has(classes[chunk.streets.class[i]])||roles[chunk.streets.role[i]]==='quay'||roles[chunk.streets.role[i]]==='bridge';
+   const key=`${width}|${isMajor?1:0}|${paved?1:0}`;
+   (groups.get(key)||groups.set(key,{width,isMajor,paved,list:[]}).get(key)).list.push(i);
   }
-  for(const {width,isMajor,list} of groups.values()){
+  if(quays.length&&!overview){
+   const source={chunk,cls:'streets',items:Uint32Array.from(quays)};
+   const w=Math.max(...quays.map(i=>chunk.streets.width[i]));
+   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:w+5,minPx:2,cap:'butt',source});
+   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.stone,width:w+4,minPx:1.4,cap:'butt',legend:'quays',source});
+  }
+  for(const {width,isMajor,paved,list} of groups.values()){
    const source={chunk,cls:'streets',items:Uint32Array.from(list)};
-   if(lod==='buildings'||lod==='full')ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+.8,minPx:1.5,cap:'round',alpha:.55,source});
-   ops.push({layer:LAYERS.streets,kind:'lines',stroke:lod==='overview'?style.ink:style.road,width,minPx:lod==='overview'?(isMajor?1.25:.75):.75,cap:'round',alpha:lod==='overview'?.7:1,source});
+   if(overview){
+    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+3,minPx:isMajor?2.4:1.6,cap:'round',alpha:.75,source});
+    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.3:.8,cap:'round',legend:'arterials',source});
+    continue;
+   }
+   if(close)ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:width+.8,minPx:1.5,cap:'round',alpha:.7,source});
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.1:.75,cap:'round',legend:isMajor?'arterials':'streets',source});
+   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:paved?'cobbles':'dirt',width,cap:'round',alpha:paved?1:.7,source});
+  }
+  if(full){
+   if(!art.rungs)art.rungs=stepRungs(chunk);
+   if(art.rungs.length)ops.push({layer:LAYERS.streetDetail,kind:'lines',stroke:style.ink,width:.12,minPx:.3,alpha:.55,source:{segments:art.rungs,origin}});
   }
  }
- if(lod==='buildings'||lod==='full'){
-  const buildings=items('buildings');
-  if(buildings.length){
-   const source={chunk,cls:'buildings',items:buildings};
-   ops.push({layer:LAYERS.buildings,kind:'polygons',fill:style.roof,stroke:style.ink,width:lod==='full'?.35:.25,minPx:.5,source});
-   // Simple roofs: a ridge along each roof range's long side.
-   if(lod==='full')ops.push({layer:LAYERS.roofs,kind:'ridges',stroke:style.ink,width:.25,minPx:.5,alpha:.6,source});
+ // Quays, jetties and boats where a quay street meets water.
+ if(!overview&&extra.field){
+  if(!art.harbour)art.harbour=chunkHarbour(chunk,extra.field);
+  if(art.harbour.jetties.length||art.harbour.bollards.length)ops.push(...harbourOps(art.harbour,style,lod,origin));
+ }
+ const buildings=close?items('buildings'):null;
+ if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'}));
+ if(!close){
+  // Landmarks read at a distance: churches as solid masses and symbols.
+  const church=enumCode(chunk,'buildings.kind','church');
+  if(church>=0){
+   if(!art.landmarks){
+    const t=chunk.buildings,list=[],points=[];
+    for(let i=0;i<t.count;i++)if(t.kind[i]===church){
+     list.push(i);
+     let x=0,y=0;const a=t.offsets[i],b=t.offsets[i+1];
+     for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];}
+     points.push(x/(b-a),y/(b-a));
+    }
+    art.landmarks={list:Uint32Array.from(list),points:Float32Array.from(points)};
+   }
+   // One symbol to a cell of about 40 pixels, so a city of a hundred churches stays legible;
+   // the cells are fixed in the frame, so neighbouring tiles thin alike.
+   const lm=art.landmarks,inBox=[],pts=[],cell=40*(extra.mpp||3),taken=new Set();
+   lm.list.forEach((i,k)=>{
+    const x=lm.points[2*k]+origin[0],y=lm.points[2*k+1]+origin[1];
+    if(x<x0||x>x1||y<y0||y>y1)return;
+    inBox.push(i);
+    const key=`${Math.floor(x/cell)}|${Math.floor(y/cell)}`;
+    if(!taken.has(key)){taken.add(key);pts.push(lm.points[2*k],lm.points[2*k+1]);}
+   });
+   if(inBox.length){
+    if(lod==='blocks')ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.ink,style.mass,.35),source:{chunk,cls:'buildings',items:Uint32Array.from(inBox)}});
+    ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'church',sizePx:overview?8:10,fill:style.ink,stroke:style.paper,legend:'landmark',source:{points:Float32Array.from(pts),origin}});
+   }
   }
  }
- return ops;
-}
-
-/** The ground under every district: paper, the footprint and the water. */
-export function paintGround(field,footprint,styleId,lod,box){
- const style=STYLES[styleId]||STYLES.plan,ops=[];
- const [x0,y0,x1,y1]=box;
- const meets=ring=>{
-  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
-  for(const p of ring){if(p[0]<a)a=p[0];if(p[1]<b)b=p[1];if(p[0]>c)c=p[0];if(p[1]>d)d=p[1];}
-  return a<=x1&&c>=x0&&b<=y1&&d>=y0;
- };
- const land=footprint.filter(meets);
- if(land.length)ops.push({layer:LAYERS.ground,kind:'polygons',fill:style.land,source:{rings:land}});
- const polygons=field.water.filter(body=>body.polygon&&meets(body.polygon)).map(body=>body.polygon);
- if(polygons.length)ops.push({layer:LAYERS.water,kind:'polygons',fill:style.water,stroke:style.waterEdge,width:1,minPx:.75,source:{rings:polygons}});
- for(const body of field.water)if(body.centreline&&meets(body.centreline))ops.push({layer:LAYERS.water,kind:'lines',stroke:style.water,width:body.width_m,minPx:1,cap:'round',source:{rings:[body.centreline]}});
+ // Props the engine placed: trees and wells.
+ const props=chunk.props.count?items('props'):[];
+ if(props.length&&!overview){
+  const kinds=chunk.enums['props.kind'],trees=[],wells=[];
+  for(const i of props){
+   const x=chunk.props.coords[2*i],y=chunk.props.coords[2*i+1],r=Math.max(.5,(chunk.props.size[i]||4)/2);
+   if(kinds[chunk.props.kind[i]]==='tree')trees.push(x,y,r);else if(close)wells.push(x,y,Math.min(r,1.2));
+  }
+  ops.push(...treeOps(style,Float32Array.from(trees),origin,lod));
+  if(wells.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.water,stroke:style.ink,width:.25,minPx:.4,source:{points:Float32Array.from(wells),origin}});
+ }
  return ops;
 }
 
 /* ---- the canvas sink ------------------------------------------------------ */
 
-function traceRings(ctx,source,closed){
+function traceSource(ctx,op,closed){
+ const source=op.source;
+ if(source.segments){
+  const s=source.segments;
+  for(let k=0;k+3<s.length;k+=4){ctx.moveTo(s[k],s[k+1]);ctx.lineTo(s[k+2],s[k+3]);}
+  return;
+ }
  if(source.rings){
   for(const ring of source.rings){
+   if(ring.length<2)continue;
    ctx.moveTo(ring[0][0],ring[0][1]);
    for(let k=1;k<ring.length;k++)ctx.lineTo(ring[k][0],ring[k][1]);
    if(closed)ctx.closePath();
   }
+  return;
+ }
+ if(source.points){
+  const p=source.points,min=op.minR||0;
+  for(let k=0;k+2<p.length;k+=3){const r=Math.max(p[k+2],min);ctx.moveTo(p[k]+r,p[k+1]);ctx.arc(p[k],p[k+1],r,0,2*Math.PI);}
   return;
  }
  const t=source.chunk[source.cls],o=t.offsets,c=t.coords;
@@ -141,29 +254,161 @@ function traceRidges(ctx,source){
  }
 }
 
+/** The origin an operation's geometry is relative to. */
+export function opOrigin(op){
+ const s=op.source;
+ return s.chunk?s.chunk.origin:s.origin||[0,0];
+}
+
+/** Whether a texture is worth drawing at `scale` px a metre: a repeat of at least 10 px. */
+export function textureVisible(styleId,id,scale){
+ const tex=texture(styleId,id);
+ return tex.screen||tex.size*scale>=10;
+}
+
+function makeCanvas(w,h){
+ if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(w,h);
+ const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+}
+
+/* Pattern tiles, by texture and pixel size; shared by every context that draws them. */
+const patterns=new Map();
+function patternFor(ctx,styleId,id,pxPerMetre){
+ const tex=texture(styleId,id);
+ const R=tex.screen?tex.size:Math.max(8,Math.min(512,2**Math.round(Math.log2(tex.size*pxPerMetre))));
+ const key=`${tex.key}|${R}`;
+ let hit=patterns.get(key);
+ if(!hit){
+  const canvas=makeCanvas(R,R),c=canvas.getContext('2d'),k=R/tex.size;
+  for(const mark of tex.marks){
+   c.globalAlpha=mark.alpha??1;
+   c.beginPath();
+   for(const dx of [-tex.size,0,tex.size])for(const dy of [-tex.size,0,tex.size]){
+    c.setTransform(k,0,0,k,dx*k,dy*k);
+    if(mark.kind==='circles')for(const [x,y,r] of mark.points){c.moveTo(x+r,y);c.arc(x,y,r,0,2*Math.PI);}
+    else for(const ring of mark.rings){c.moveTo(ring[0][0],ring[0][1]);for(let i=1;i<ring.length;i++)c.lineTo(ring[i][0],ring[i][1]);if(mark.kind==='polygons')c.closePath();}
+   }
+   c.setTransform(k,0,0,k,0,0);
+   if(mark.fill){c.fillStyle=mark.fill;c.fill();}
+   if(mark.stroke){c.strokeStyle=mark.stroke;c.lineWidth=mark.width;c.lineCap='round';c.stroke();}
+  }
+  hit={canvas,unit:tex.size/R,screen:tex.screen};
+  patterns.set(key,hit);
+  if(patterns.size>400)patterns.delete(patterns.keys().next().value);
+ }
+ return {pattern:ctx.createPattern(hit.canvas,'repeat'),unit:hit.unit,screen:hit.screen};
+}
+
+const SYMBOLS={
+ // Each symbol as a path in a unit box, centred on its point.
+ church:(c,s)=>{c.moveTo(s*.5,0);c.arc(0,0,s*.5,0,2*Math.PI);c.moveTo(0,-s*.32);c.lineTo(0,s*.32);c.moveTo(-s*.22,-s*.08);c.lineTo(s*.22,-s*.08);},
+ landmark:(c,s)=>{c.moveTo(0,-s*.55);c.lineTo(s*.42,0);c.lineTo(0,s*.55);c.lineTo(-s*.42,0);c.closePath();},
+ gate:(c,s)=>{c.rect(-s*.45,-s*.3,s*.9,s*.6);},
+};
+export const SYMBOL_NAMES=Object.keys(SYMBOLS);
+
+/** A label's font as a CSS font string, px tall. */
+export function fontFor(item,px){
+ return `${item.italic?'italic ':''}${item.weight||400} ${px.toFixed(2)}px ${item.family}`;
+}
+
 /**
  * Draw operations on a 2D context whose pixels show `box` at `scale` pixels per metre.
  * Operations are drawn in layer order; within a layer, in the order given.
+ * options.style names the style textures are drawn in (default 'plan').
  */
-export function drawOps(ctx,ops,{box,scale}){
+export function drawOps(ctx,ops,{box,scale,style='plan'}){
  const sorted=ops.map((op,k)=>[op,k]).sort((p,q)=>p[0].layer-q[0].layer||p[1]-q[1]).map(([op])=>op);
  for(const op of sorted){
+  if(op.texture&&op.kind!=='paper'&&!textureVisible(style,op.texture,scale))continue;
   // Chunk geometry is relative to the chunk's origin; frame rings are absolute.
-  const [ox,oy]=op.source.chunk?op.source.chunk.origin:[0,0];
-  ctx.setTransform(scale,0,0,scale,(ox-box[0])*scale,(oy-box[1])*scale);
+  const [ox,oy]=opOrigin(op),[dx,dy]=op.offset||[0,0];
+  const tx=(ox+dx-box[0])*scale,ty=(oy+dy-box[1])*scale;
+  ctx.setTransform(scale,0,0,scale,tx,ty);
   ctx.globalAlpha=op.alpha??1;
+  if(op.kind==='text'){drawText(ctx,op,box,scale);continue;}
+  if(op.kind==='image'){drawImage(ctx,op,box,scale);continue;}
+  if(op.kind==='symbols'){drawSymbols(ctx,op,box,scale);continue;}
+  if(op.kind==='paper'){
+   const {pattern}=patternFor(ctx,style,op.texture,1);
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.fillStyle=pattern;
+   ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+   continue;
+  }
   ctx.beginPath();
   if(op.kind==='ridges')traceRidges(ctx,op.source);
-  else traceRings(ctx,op.source,op.kind==='polygons');
-  if(op.fill){ctx.fillStyle=op.fill;ctx.fill();}
-  if(op.stroke){
-   ctx.strokeStyle=op.stroke;
-   ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale);
-   ctx.lineCap=op.cap||'butt';
-   ctx.lineJoin=op.cap==='round'?'round':'miter';
-   ctx.stroke();
+  else{
+   if(op.kind==='circles')op.minR=(op.minPx||0)/2/scale;
+   traceSource(ctx,op,op.kind==='polygons'||op.kind==='circles');
   }
+  if(op.clip){ctx.save();ctx.clip();}
+  if(op.texture){
+   const {pattern,unit}=patternFor(ctx,style,op.texture,scale),a=op.textureAngle||0,c=Math.cos(a),s=Math.sin(a),k=scale*unit;
+   // The path is already traced; fill it in pattern space, anchored to the frame.
+   ctx.setTransform(k*c,k*s,-k*s,k*c,-box[0]*scale,-box[1]*scale);
+   if(op.kind==='lines'){
+    ctx.strokeStyle=pattern;
+    ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale)/unit;
+    ctx.lineCap=op.cap||'butt';ctx.lineJoin='round';
+    ctx.stroke();
+   }else{ctx.fillStyle=pattern;ctx.fill();}
+  }else{
+   if(op.fill){ctx.fillStyle=op.fill;ctx.fill();}
+   if(op.stroke){
+    ctx.strokeStyle=op.stroke;
+    ctx.lineWidth=Math.max(op.width||0,(op.minPx||0)/scale);
+    ctx.lineCap=op.cap||'butt';
+    ctx.lineJoin=op.cap==='round'||op.kind==='circles'?'round':'miter';
+    ctx.stroke();
+   }
+  }
+  if(op.clip)ctx.restore();
  }
  ctx.globalAlpha=1;
  ctx.setTransform(1,0,0,1,0,0);
 }
+
+function drawSymbols(ctx,op,box,scale){
+ const p=op.source.points,[ox,oy]=opOrigin(op),size=op.sizePx||10,shape=SYMBOLS[op.symbol]||SYMBOLS.landmark;
+ for(let k=0;k+1<p.length;k+=2){
+  ctx.setTransform(1,0,0,1,(p[k]+ox-box[0])*scale,(p[k+1]+oy-box[1])*scale);
+  ctx.beginPath();shape(ctx,size);
+  if(op.stroke){ctx.strokeStyle=op.stroke;ctx.lineWidth=2.4;ctx.lineJoin='round';ctx.stroke();}
+  ctx.strokeStyle=op.fill;ctx.lineWidth=1.3;
+  if(op.symbol==='landmark'){ctx.fillStyle=op.fill;ctx.fill();}else ctx.stroke();
+ }
+}
+
+function drawImage(ctx,op,box,scale){
+ const r=op.raster;
+ if(!r._canvas){
+  const canvas=makeCanvas(r.width,r.height);
+  canvas.getContext('2d').putImageData(new ImageData(r.data,r.width,r.height),0,0);
+  r._canvas=canvas;
+ }
+ ctx.setTransform(1,0,0,1,0,0);
+ ctx.imageSmoothingEnabled=true;
+ ctx.drawImage(r._canvas,(r.box[0]-box[0])*scale,(r.box[1]-box[1])*scale,(r.box[2]-r.box[0])*scale,(r.box[3]-r.box[1])*scale);
+}
+
+function drawText(ctx,op,box,scale){
+ for(const item of op.items){
+  const px=item.size*scale;
+  if(px<4)continue;
+  ctx.setTransform(1,0,0,1,(item.x-box[0])*scale,(item.y-box[1])*scale);
+  ctx.rotate(item.angle||0);
+  ctx.font=fontFor(item,px);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  if('letterSpacing' in ctx)ctx.letterSpacing=`${((item.tracking||0)*px).toFixed(2)}px`;
+  const max=item.width*scale*1.02;
+  if(item.halo){
+   ctx.strokeStyle=item.halo;ctx.lineWidth=(item.haloPx||2.5)*Math.min(1.6,Math.max(.8,px/12));ctx.lineJoin='round';
+   ctx.strokeText(item.text,0,0,max);
+  }
+  ctx.fillStyle=item.fill;
+  ctx.fillText(item.text,0,0,max);
+ }
+ if('letterSpacing' in ctx)ctx.letterSpacing='0px';
+}
+

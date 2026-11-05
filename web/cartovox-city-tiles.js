@@ -3,12 +3,20 @@
  * renderer that runs in the tile workers (city-tile-worker.js).
  *
  * z0 is the whole city in one square tile, the square that holds the frame's extent;
- * each zoom halves the tile's side. Tiles are TILE_PX square.
+ * each zoom halves the tile's side. Tiles are TILE_PX square. The same operations a
+ * tile draws are what an export draws (opsForBox), so a print matches the screen.
  */
-import {decodeChunk} from './cartovox-city-doc.js';
+import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
-import {indexChunk} from './cartovox-city-index.js';
-import {paint,paintGround,drawOps,lodFor,STYLES} from './cartovox-city-paint.js';
+import {indexChunk,query} from './cartovox-city-index.js';
+import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-paint.js';
+import {styleFor} from './cartovox-city-art-styles.js';
+import {climateOf} from './cartovox-city-art-roofs.js';
+import {paintWorks,wallLines,inferGates} from './cartovox-city-art-works.js';
+import {placeLabels,labelOp} from './cartovox-city-labels.js';
+import {legendKeys} from './cartovox-city-furniture.js';
+import {opsToSvg} from './cartovox-city-art-svg.js';
+import {opsToPdf,PX_PT} from './cartovox-city-art-pdf.js';
 
 export const TILE_PX=512;
 /** The finest tile: about 4 cm a pixel, past full roof detail. */
@@ -28,37 +36,113 @@ export function tileBox(header,z,x,y){
  const [sx,sy,side]=tileSquare(header),size=side/2**z;
  return {box:[sx+x*size,sy+y*size,sx+(x+1)*size,sy+(y+1)*size],mpp:size/TILE_PX};
 }
+/** The tile zoom whose pixels are nearest `mpp` without being coarser. */
+export function zoomFor(header,mpp){
+ const side=tileSquare(header)[2];
+ return Math.max(0,Math.min(maxZoom(header),Math.ceil(Math.log2(side/(TILE_PX*mpp))-1e-9)));
+}
 
 /** The districts whose box meets a tile, and the revision key their revisions make. */
 export function tileDistricts(header,box){
  return header.plan.districts.filter(d=>d.bbox[0]<=box[2]&&d.bbox[2]>=box[0]&&d.bbox[1]<=box[3]&&d.bbox[3]>=box[1]);
 }
+/** A district's part of a tile key: its revision and the start of its chunk's sha256, so a
+    chunk an undo restores at an old revision number still misses the cache. */
+export function districtStamp(d){return d.sha256?`${d.id}@${d.revision}#${String(d.sha256).slice(0,12)}`:`${d.id}@${d.revision}`;}
 export function tileKey(header,style,z,x,y){
  const {box}=tileBox(header,z,x,y);
- return `${style}|${z}/${x}/${y}|${tileDistricts(header,box).map(d=>`${d.id}@${d.revision}`).join(',')}`;
+ return `${style}|${z}/${x}/${y}|${tileDistricts(header,box).map(districtStamp).join(',')}`;
+}
+
+/* Where the town's old centre is and how far it reaches: roof materials by era. */
+function placeContext(header){
+ const rings=header.plan.footprint||[];
+ let reach=0;
+ for(const ring of rings)for(const p of ring)reach=Math.max(reach,Math.hypot(p[0],p[1]));
+ return {climate:climateOf(header.recipe),core:[0,0],reach:reach||1000};
 }
 
 /**
- * A document as the tile renderer holds it: {header, field, chunks: Map(id → indexed chunk)}.
- * files: {terrain: {height (raw int16 bytes), water}, chunks: {id: raw chunk bytes}}.
+ * A document as the tile renderer holds it: {header, field, chunks: Map(id → indexed
+ * chunk), names, cache}. files: {terrain: {height (raw int16 bytes), water}, chunks:
+ * {id: raw chunk bytes}, names?: names.json}.
  */
 export function loadDocView(header,files){
  const field=fieldFromDocument(header.terrain,files.terrain.height,files.terrain.water);
  const chunks=new Map();
  for(const d of header.plan.districts)chunks.set(d.id,indexChunk(decodeChunk(files.chunks[d.id])));
- return {header,field,chunks};
+ return {header,field,chunks,names:files.names?.names||{},cache:{},ctx:placeContext(header)};
+}
+
+/** New names (names.json) for a loaded document: labels are placed again. */
+export function setNames(view,names){
+ view.names=names?.names||names||{};
+ view.labelCache={};
+ view.cache.labels=new Map();
+}
+
+/**
+ * One district's chunk replaced after an edit, a regeneration or an undo. `header` (the
+ * new header) is optional; without it the district's sha256 is updated in place. Labels,
+ * gates and quarters are placed again; the countryside is laid again only when the
+ * footprint changed.
+ */
+export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
+ if(header){
+  const before=JSON.stringify(view.header.plan.footprint||[]);
+  view.header=header;
+  if(JSON.stringify(header.plan.footprint||[])!==before)delete view.cache.countryside;
+  view.ctx=placeContext(header);
+ }else if(sha256){
+  const d=view.header.plan.districts.find(x=>x.id===districtId);
+  if(d)d.sha256=sha256;
+ }
+ view.chunks.set(districtId,indexChunk(decodeChunk(bytes)));
+ delete view.cache.walls;
+ view.cache.labels=new Map();
+ view.labelCache={};
+}
+
+/* Labels at a scale, placed once per style and scale for the whole city. */
+function labelsAt(view,mpp,style){
+ const cache=view.cache.labels||(view.cache.labels=new Map()),key=`${style}|${mpp.toPrecision(6)}`;
+ let found=cache.get(key);
+ if(!found){
+  found=placeLabels(view,mpp,style);
+  cache.set(key,found);
+  if(cache.size>48)cache.delete(cache.keys().next().value);
+ }
+ return found;
+}
+
+/**
+ * Every operation that draws `box` at `mpp`, ground first. options: {labels (default
+ * true), labelMpp (the scale labels are placed at; a tile's own), relief}.
+ */
+export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=true}={}){
+ const lod=lodFor(mpp);
+ // Lines reach past a box's edge by their own width; look a little beyond it.
+ const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
+ const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,relief});
+ const doc={header:view.header,chunks:view.chunks,mpp};
+ ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
+ for(const d of tileDistricts(view.header,query)){
+  const chunk=view.chunks.get(d.id);
+  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.ctx,mpp}));
+ }
+ const paper=styleFor(style).textures.paper;
+ if(paper==='grain'||paper==='fibre')ops.push({layer:LAYERS.paper,kind:'paper',texture:paper,source:{rings:[]}});
+ if(labels){
+  const op=labelOp(labelsAt(view,labelMpp,style),box,LAYERS.labels);
+  if(op)ops.push(op);
+ }
+ return {ops,lod};
 }
 
 /** Every operation a tile draws, ground first. */
 export function tileOps(view,z,x,y,style){
- const {box,mpp}=tileBox(view.header,z,x,y),lod=lodFor(mpp);
- // Lines reach past a tile's edge by their own width; look a little beyond it.
- const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
- const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query);
- for(const d of tileDistricts(view.header,query)){
-  const chunk=view.chunks.get(d.id);
-  if(chunk)ops.push(...paint(chunk,style,lod,query));
- }
+ const {box,mpp}=tileBox(view.header,z,x,y);
+ const {ops,lod}=opsForBox(view,box,mpp,style);
  return {ops,box,mpp,lod};
 }
 
@@ -68,6 +152,149 @@ export function renderTile(view,z,x,y,style='plan',{size=TILE_PX}={}){
  const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
  ctx.fillStyle=(STYLES[style]||STYLES.plan).paper;
  ctx.fillRect(0,0,size,size);
- drawOps(ctx,ops,{box,scale:size/(box[2]-box[0])});
+ drawOps(ctx,ops,{box,scale:size/(box[2]-box[0]),style});
  return canvas.transferToImageBitmap();
+}
+
+/**
+ * Draw any part of a page for an export: the page shows `area` (frame metres) at
+ * `width` × `height` pixels; this draws the pixels [px, py, pw, ph] of it, with the
+ * page's furniture operations (page pixels) on top. Returns RGBA bytes.
+ */
+export function renderPagePart(view,{area,width,height,style='plan',part,furniture=[]}){
+ const [px,py,pw,ph]=part,mpp=(area[2]-area[0])/width;
+ const box=[area[0]+px*mpp,area[1]+py*mpp,area[0]+(px+pw)*mpp,area[1]+(py+ph)*mpp];
+ const {ops}=opsForBox(view,box,mpp,style,{labelMpp:mpp});
+ const canvas=new OffscreenCanvas(pw,ph),ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle=styleFor(style).paper;
+ ctx.fillRect(0,0,pw,ph);
+ drawOps(ctx,ops,{box,scale:1/mpp,style});
+ if(furniture.length)drawOps(ctx,furniture,{box:[px,py,px+pw,py+ph],scale:1,style});
+ return ctx.getImageData(0,0,pw,ph).data;
+}
+
+/* ---- exports, worker side ---------------------------------------------------- */
+
+/** The map-key entries an area at `mpp` would draw. */
+export function legendFor(view,area,mpp,style){
+ const {ops}=opsForBox(view,area,mpp,style,{labels:false,relief:false});
+ return legendKeys(ops);
+}
+
+/** An area as an SVG document of `width` × `height` pixels, furniture on top. */
+export async function areaSvg(view,{area,width,height,style='plan',furniture=[],title=''}){
+ const mpp=(area[2]-area[0])/width;
+ const {ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp});
+ return opsToSvg(ops,{box:area,width,height,style,paper:styleFor(style).paper,pageOps:furniture,title});
+}
+
+/** The map's place on a sheet or poster: points per metre and the map's size. */
+export function posterLayout(area,{sheet,margin=28,cols=1,rows=1}){
+ const [W,H]=sheet,inner=[W-2*margin,H-2*margin],total=[inner[0]*cols,inner[1]*rows];
+ const aw=area[2]-area[0],ah=area[3]-area[1],k=Math.min(total[0]/aw,total[1]/ah);
+ return {inner,total,k,map:[(total[0]-aw*k)/2,(total[1]-ah*k)/2,aw*k,ah*k]};
+}
+
+/**
+ * An area as a PDF: one sheet, or a poster of cols × rows sheets. sheet: [w, h] points;
+ * margin in points; the map keeps its proportions inside the sheets. furniture is laid
+ * out on the whole poster, in points from the top left of its printed area.
+ */
+export async function areaPdf(view,{area,sheet,margin=28,cols=1,rows=1,style='plan',furniture=[],title=''}){
+ const {inner,k,map}=posterLayout(area,{sheet,margin,cols,rows}),[left,top]=map;
+ const mpp=PX_PT/k,{ops}=opsForBox(view,area,mpp,style,{labelMpp:mpp});
+ const pages=[];
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  // This sheet's slice of the poster, in frame metres.
+  const sx=c*inner[0],sy=r*inner[1];
+  const box=[area[0]+(sx-left)/k,area[1]+(sy-top)/k,area[0]+(sx-left+inner[0])/k,area[1]+(sy-top+inner[1])/k];
+  pages.push({size:sheet,map:[margin,margin,inner[0],inner[1]],box,ops,paper:styleFor(style).paper,pageOps:furniture,pageOffset:[sx-margin,sy-margin]});
+ }
+ return opsToPdf(pages,{style,title,sans:styleFor(style).type.pdf==='sans'});
+}
+
+function ringOf(t,i,ox,oy){
+ const ring=[];
+ for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
+ return ring;
+}
+function nearestOnSegment(p,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+ return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+}
+
+/**
+ * The city's features inside `box` as GeoJSON in frame metres, for a tabletop or a GIS.
+ * With `doors`, each building's outline is left open where a door faces its nearest
+ * street and the door is its own feature, so a tabletop can open it; town walls are cut
+ * at their gates the same way.
+ */
+export function areaFeatures(view,box,{doors=false,classes=['buildings','streets','blocks'],limit=200000}={}){
+ const features=[],names=view.names||{};
+ const add=(geometry,properties)=>{if(features.length<limit)features.push({type:'Feature',geometry,properties});};
+ const inside=b=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
+ for(const water of view.field.water){
+  const pts=water.polygon||water.centreline;
+  let b=[Infinity,Infinity,-Infinity,-Infinity];
+  for(const p of pts)b=[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])];
+  if(!inside(b))continue;
+  const props={kind:'water',water:water.kind,id:water.id,...(water.name?{name:water.name}:{})};
+  if(water.polygon)add({type:'Polygon',coordinates:[[...water.polygon,water.polygon[0]]]},props);
+  else add({type:'LineString',coordinates:water.centreline},{...props,width_m:water.width_m});
+ }
+ for(const [district,chunk] of view.chunks){
+  const c=chunk.chunk,[ox,oy]=c.origin,e=c.enums;
+  if(classes.includes('blocks'))for(const i of query(chunk,'blocks',...box)){
+   const ring=ringOf(c.blocks,i,ox,oy);
+   add({type:'Polygon',coordinates:[[...ring,ring[0]]]},{kind:'block',id:featureId(district,'blocks',c.blocks.serial[i]),ward:e['blocks.ward'][c.blocks.ward[i]]});
+  }
+  const streets=query(chunk,'streets',...box);
+  if(classes.includes('streets'))for(const i of streets){
+   const id=featureId(district,'streets',c.streets.serial[i]);
+   add({type:'LineString',coordinates:ringOf(c.streets,i,ox,oy)},{kind:'street',id,class:e['streets.class'][c.streets.class[i]],role:e['streets.role'][c.streets.role[i]],width_m:c.streets.width[i],...(names[id]?{name:names[id]}:{})});
+  }
+  if(!classes.includes('buildings'))continue;
+  const lines=Array.from(streets,i=>ringOf(c.streets,i,ox,oy));
+  const kindName={church:'temple',stall:'market'};
+  for(const i of query(chunk,'buildings',...box)){
+   const ring=ringOf(c.buildings,i,ox,oy),id=featureId(district,'buildings',c.buildings.serial[i]);
+   const kind=kindName[e['buildings.kind'][c.buildings.kind[i]]]||'house';
+   const props={kind,id,storeys:c.buildings.storeys[i],roof:e['buildings.roof'][c.buildings.roof[i]],...(names[id]?{name:names[id]}:{})};
+   if(!doors||ring.length<3){add({type:'Polygon',coordinates:[[...ring,ring[0]]]},props);continue;}
+   // The door: the middle of the side nearest a street, if a street is near.
+   let best=-1,dist=25;
+   for(let k=0;k<ring.length;k++){
+    const a=ring[k],b=ring[(k+1)%ring.length];
+    if(Math.hypot(b[0]-a[0],b[1]-a[1])<2.2)continue;
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    for(const line of lines)for(let v=1;v<line.length;v++){const d=nearestOnSegment(mid,line[v-1],line[v]);if(d<dist){dist=d;best=k;}}
+   }
+   if(best<0){add({type:'Polygon',coordinates:[[...ring,ring[0]]]},props);continue;}
+   const a=ring[best],b=ring[(best+1)%ring.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+   const d0=[m[0]-u[0]*.6,m[1]-u[1]*.6],d1=[m[0]+u[0]*.6,m[1]+u[1]*.6];
+   add({type:'LineString',coordinates:[d1,...ring.slice(best+1),...ring.slice(0,best+1),d0]},props);
+   add({type:'LineString',coordinates:[d0,d1]},{kind:'door',of:id});
+  }
+ }
+ // Town walls, open at their gates; the gates are doors of their own.
+ for(const wall of wallLines(view.header)){
+  if(!inside(wall.box))continue;
+  const gates=inferGates(wall,[...view.chunks.values()]),pts=wall.closed?[...wall.points,wall.points[0]]:wall.points;
+  const half=Math.max(2,wall.width*.9);
+  let run=[pts[0]];
+  for(let k=1;k<pts.length;k++){
+   const a=pts[k-1],b=pts[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/(l||1),(b[1]-a[1])/(l||1)];
+   const cuts=gates.map(g=>({g,t:(g[0]-a[0])*u[0]+(g[1]-a[1])*u[1]})).filter(({g,t})=>t>0&&t<l&&nearestOnSegment(g,a,b)<wall.width*2).sort((p,q)=>p.t-q.t);
+   for(const {t} of cuts){
+    const s0=[a[0]+u[0]*(t-half),a[1]+u[1]*(t-half)],s1=[a[0]+u[0]*(t+half),a[1]+u[1]*(t+half)];
+    run.push(s0);
+    if(run.length>=2)add({type:'LineString',coordinates:run},{kind:'wall',id:wall.id});
+    add({type:'LineString',coordinates:[s0,s1]},{kind:'gate',of:wall.id});
+    run=[s1];
+   }
+   run.push(b);
+  }
+  if(run.length>=2)add({type:'LineString',coordinates:run},{kind:'wall',id:wall.id});
+ }
+ return {type:'FeatureCollection',features,truncated:features.length>=limit};
 }
