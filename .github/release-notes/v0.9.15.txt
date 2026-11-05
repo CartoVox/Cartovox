@@ -73,6 +73,9 @@ This note grows as the work lands.
   land stood above 1,500 m, against a sixth before, and the rest of the land
   above 1,500 m fell from about 15% to 5%. Your coastline never moves, and
   marks over the sea raise nothing.
+- A mountain guide from your import now stays with the world when you
+  upgrade its detail, keep its current terrain, back it up, keep a previous
+  version or save a rebuilt copy.
 
 ## Editing a built world
 
@@ -87,6 +90,11 @@ This note grows as the work lands.
   boundaries, bedrock, seismic hazard and volcanic maps follow. Your own
   sculpting and drawn ranges are laid back on top, and kept areas, towns and
   roads hold as in any rebuild.
+- A described region that asks for mountains, highlands, peaks or hills is
+  now built by the plates through the mountain guide: a real range with
+  ridges, foothills and valleys along the shape you drew, instead of a
+  raised dome. The world's other mountains stay as they were. Volcanoes,
+  drowned land and the other described landforms work as before.
 
 ## Maps and exports
 
@@ -126,6 +134,10 @@ This note grows as the work lands.
   "diamonds at 50%: kimberlite country on an ancient craton". The new
   resource classes come out in the vector SVG and PDF exports, and the new
   pins in the GeoJSON and KML exports, with the rest.
+- On the all-resources map, lithium leads on the salt flats that hold it and
+  rare earths at the heart of rift and hot-spot country, with copper and
+  gold keeping the ground around them. Phosphate keeps to the coldest
+  upwelling coasts, under 1% of the land. Towns stay where they were.
 
 ## Speed and memory
 
