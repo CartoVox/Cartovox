@@ -190,6 +190,15 @@ This note grows as the work lands.
   CartoVox can let go of as free when they check whether they fit, and let
   go of it before they start. You no longer have to quit and reopen CartoVox
   before a region map will start.
+- Full worlds build faster. Working out how the winds carry moisture and
+  rain across the planet now uses more of your computer's cores at once,
+  inside each season as well as across the four seasons. On the reference
+  Mac the first climate pass of a Full world takes about 26 seconds instead
+  of 46, the final one about 18 instead of 28, and a whole Full world is
+  ready in about 2 minutes 20 seconds instead of 2 minutes 50. Quick worlds
+  gain too. Every world comes out exactly the same as before, down to the
+  last number. Low memory builds keep to one core here, as they do
+  everywhere else.
 
 ## Saving, updating and the Library
 
