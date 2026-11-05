@@ -303,3 +303,56 @@ def test_reference_detection_keeps_portrait_aspect_and_rejects_unbounded_output(
     assert mask_of(result).shape == (120, 80)
     with pytest.raises(ValueError, match="million pixels"):
         detector.detect_outline(raw, {"width": 4096, "height": 4096})
+
+
+def polar_sheet(frame=None):
+    """White land on a slate sea with a polar landmass along the top edge.
+
+    The polar coast wanders, as a drawn one does; a ruler or a page strip
+    lying along the same edge would be straight.
+    """
+    width, height = 1024, 512
+    image = Image.new("RGB", (width, height), (134, 162, 182))
+    pen = ImageDraw.Draw(image)
+    shore = [(x, int(36 + 18 * np.sin(x / 47) + 9 * np.sin(x / 13))) for x in range(0, width + 1, 4)]
+    pen.polygon([(0, 0), *shore, (width, 0)], fill="white")
+    pen.ellipse((300, 180, 640, 400), fill="white")
+    truth = np.asarray(image).min(axis=2) > 200
+    if frame is None:
+        return image, truth
+    framed = Image.new("RGB", (width + 2 * frame, height + 2 * frame), (90, 85, 105))
+    framed.paste(image, (frame, frame))
+    return framed, truth
+
+
+@pytest.mark.parametrize("pole", ["north", "south"])
+def test_polar_land_along_the_top_or_bottom_edge_is_kept(pole):
+    # White polar land running off a whole-world sheet is as long and thin as
+    # a neutral ruler beside the page edge, but its coast wanders.
+    image, truth = polar_sheet()
+    if pole == "south":
+        image, truth = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM), truth[::-1]
+    mask = mask_of(detector.detect_outline(encoded(image), {"min_area": 1}))
+    assert (mask & truth).sum() / (mask | truth).sum() > 0.97
+    assert mask[0 if pole == "north" else -1].mean() > 0.99
+    # A straight neutral strip along the same edge is still a page strip.
+    strip = np.where(truth[..., None], (134, 162, 182), np.asarray(image)).astype(np.uint8)
+    strip[:10] = strip[-10:] = 255
+    ruled = mask_of(detector.detect_outline(encoded(Image.fromarray(strip)), {"min_area": 1}))
+    assert not ruled[:10].any() and not ruled[-10:].any()
+
+
+def test_a_uniform_grey_frame_is_cut_away_and_the_polar_land_inside_kept():
+    from world import import_workshop as iw
+
+    image, truth = polar_sheet(frame=28)
+    pixels = np.asarray(image)
+    assert detector.map_content_bounds(pixels) == (28, 28, 1052, 540)
+    assert detector.map_content_bounds(pixels[28:540, 28:1052]) is None
+    land, _ = detector.segment_land(pixels)
+    assert not land[:28].any() and not land[-28:].any()
+    assert not land[:, :28].any() and not land[:, -28:].any()
+    inner = land[28:540, 28:1052]
+    assert (inner & truth).sum() / (inner | truth).sum() > 0.97
+    source = iw.read_source(encoded(image), "framed.png")
+    assert source["frame"] == {"bounds": [28, 28, 1052, 540], "applied": True}

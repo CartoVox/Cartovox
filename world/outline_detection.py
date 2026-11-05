@@ -119,15 +119,45 @@ def _border(mask, depth):
     return border
 
 
-def map_content_bounds(rgb):
-    """Find a coloured rectangular map inside a dark, neutral interface matte.
+def _polar_coast(local, top, height):
+    """Is this region land running off the top or bottom of the sheet?
 
-    Require all four margins, a mostly coloured interior and a nearly uniform
-    dark exterior. Ordinary ocean margins and edge-touching continents do not
-    meet this test. Coordinates are exclusive pixel bounds in the working image.
+    A whole-world sheet puts its polar land along the top or bottom edge: it
+    runs off the sheet across most of its own width and meets the sea along a
+    coast that wanders. A ruler, margin or frame strip lying there has a
+    straight inner side instead, and a frame around the sheet touches both.
+    ``local`` is the region's own bounding box, starting at row ``top``.
+    """
+    at_top = top == 0
+    at_bottom = top + local.shape[0] == height
+    if at_top == at_bottom:
+        return False
+    edge = local[0] if at_top else local[-1]
+    if edge.mean() < 0.5:
+        return False
+    depth = np.count_nonzero(local, axis=0)[edge]
+    low, high = np.percentile(depth, [10, 90])
+    return bool(high - low >= max(3, high * 0.3))
+
+
+def map_content_bounds(rgb):
+    """Find a rectangular map inside a uniform, neutral frame or matte.
+
+    Require all four margins in one grey (dark or light), an interior that is
+    mostly some other colour right up to its straight edges, and a nearly
+    uniform exterior. Ordinary ocean margins, white polar land and
+    edge-touching continents do not meet this test. Coordinates are exclusive
+    pixel bounds in the working image.
     """
     height, width = rgb.shape[:2]
-    coloured = (np.ptp(rgb, axis=2) > 24) & (rgb.max(axis=2) > 60)
+    ring = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    frame_colour = np.median(ring, axis=0)
+    if np.ptp(frame_colour) >= 30:
+        return None
+    # Content is whatever differs from the frame: on a grey frame that is the
+    # map's white land as much as its coloured sea.
+    distance = np.abs(rgb.astype(np.int16) - frame_colour.astype(np.int16)).max(axis=2)
+    coloured = distance > 30
     rows = np.flatnonzero(coloured.mean(axis=1) > 0.6)
     if not rows.size:
         return None
@@ -140,9 +170,18 @@ def map_content_bounds(rgb):
             or right-left < width * 0.6 or bottom-top < height * 0.6
             or coloured[top:bottom, left:right].mean() < 0.85):
         return None
+    # A frame's inner edge is a straight line; a continent on a grey sea is not.
+    inside = coloured[top:bottom, left:right]
+    if min(inside[0].mean(), inside[-1].mean(), inside[:, 0].mean(), inside[:, -1].mean()) < 0.85:
+        return None
+    # A painted map is mostly colour; a bare sheet of paper on a table is
+    # left to the photograph reader, which squares it up.
+    painted = (np.ptp(rgb[top:bottom, left:right], axis=2) > 24) & (rgb[top:bottom, left:right].max(axis=2) > 60)
+    if painted.mean() < 0.5:
+        return None
     outside = np.ones((height, width), dtype=bool)
     outside[top:bottom, left:right] = False
-    matte = (np.ptp(rgb, axis=2) < 30) & (rgb.max(axis=2) < 80)
+    matte = distance < 24
     if not 0.04 < outside.mean() < 0.5 or matte[outside].mean() < 0.95:
         return None
     return left, top, right, bottom
@@ -350,10 +389,13 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
             land[y:y+h, x:x+w][local] = False
             continue
         # Neutral rulers near the page edge are common on illustrated maps.
+        # White polar land along the top or bottom is just as long and thin,
+        # but its coast wanders where a ruler's edge is straight.
         near_border = (x < land.shape[1] * 0.03 or x + w > land.shape[1] * 0.97
                        or y < land.shape[0] * 0.03 or y + h > land.shape[0] * 0.97)
         neutral_share = np.mean(hsv[y:y+h, x:x+w, 1][local] < 20)
-        if near_border and max(w, h) > 12 * min(w, h) and neutral_share > 0.8:
+        if (near_border and max(w, h) > 12 * min(w, h) and neutral_share > 0.8
+                and not _polar_coast(local, y, land.shape[0])):
             land[y:y+h, x:x+w][local] = False
             continue
         if area > max(64, land.size * 0.0008) or area / max(w, h) > 6:
@@ -387,11 +429,13 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
             if not index:
                 continue
             region = land_labels == index
-            area = stats[index, cv2.CC_STAT_AREA]
+            x, y, w, h, area = map(int, stats[index])
             # Colour alone cannot distinguish parchment from a continent.
-            # A removable frame must also remain close to the page perimeter.
+            # A removable frame must also remain close to the page perimeter,
+            # and polar land in the page's colour is still land.
             if (np.count_nonzero(page_pixels & region) > area * 0.5
-                    and np.count_nonzero(edge_band & region) > area * 0.7):
+                    and np.count_nonzero(edge_band & region) > area * 0.7
+                    and not _polar_coast(region[y:y+h, x:x+w], y, land.shape[0])):
                 land[region] = False
     if bounds:
         land[:top] = land[bottom:] = False
