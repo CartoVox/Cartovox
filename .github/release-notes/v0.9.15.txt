@@ -1,8 +1,16 @@
-CartoVox Delta V14 — in development
+CartoVox Delta V14 — 5 November 2026
 
 Delta V14 is the fourteenth Delta release. Everything below is new or fixed
 since Delta V13, which was shared with invited testers on 30 October 2026.
-This note grows as the work lands.
+A region can now be made from menus alone, with no description, and a wild
+region has no realm at all. You can mark where your mountains go, in Create
+before the world exists, on an import's guide page or with the Sculptor's
+Mountain guide, and the plates build real ranges there. Imported plates can
+say which way they move, and the Sculptor's Plate motion tool changes that
+on a built world. A Polyhedral world map lays the world on an icosahedron,
+ready to print with a hex grid. Modern-day deposits such as lithium, rare
+earths and uranium join the resource maps. CartoVox gives memory back after
+each build, and Full worlds build about a fifth faster.
 
 ## Create
 
@@ -122,8 +130,10 @@ This note grows as the work lands.
 - A described region that asks for mountains, highlands, peaks or hills is
   now built by the plates through the mountain guide: a real range with
   ridges, foothills and valleys along the shape you drew, instead of a
-  raised dome. The world's other mountains stay as they were. Volcanoes,
-  drowned land and the other described landforms work as before.
+  raised dome. The world's other mountains stay as they were. The
+  region's ground-change strength sets how high they rise, and a strength
+  too low for hills gives a gentle rise instead. Volcanoes, drowned land
+  and the other described landforms work as before.
 
 ## Maps and exports
 
