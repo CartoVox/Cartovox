@@ -510,6 +510,18 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   min-width: 150px;
   max-width: 70%;
 }
+/* A select is as wide as its longest choice. One wider than its row has
+   room for beside its name (Projection's "Polyhedral (icosahedron)" in the
+   light theme's larger type) drops beneath the name, whole, instead of
+   pushing every control past the popover's edge. */
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control:has(> select) {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: var(--space-1);
+}
+:where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
+  grid-template-columns: minmax(0, 1fr);
+}
 /* Ten aids form two full rows. A cell shows no
    words; its name is its aria-label and the app's own tip, which leads with
    it on hover and keyboard focus (ui-hints.js data-tip-name). An aid that
