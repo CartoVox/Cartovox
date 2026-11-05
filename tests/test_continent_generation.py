@@ -381,3 +381,75 @@ def test_the_open_seas_means_ease_within_their_bound_and_nothing_else_moves():
     # The change fades out towards the cells kept exactly: no step there.
     beside = moved & ~np.pad(moved, 1, mode="edge")[1:-1, 2:]
     assert np.abs((out - z)[beside]).max() < 0.25 * terrain.SEA_FLOOR_EASE_CAP_M
+
+
+def _continent_coast_deviation(world, number, corners):
+    """The continent map's drawn coast against a drawn rectangle: the coast
+    tiles' lines at the deepest level, (max, mean) km from its edge."""
+    from world import continent_views as cv
+    from world.crisp_coasts import signed_distance_km
+    frame = cn.frame_continent(str(world), number).frame
+    lat = np.nan_to_num(frame.lat_deg)
+    lon = (np.nan_to_num(frame.lon_deg) - frame.lon0 + 180.0) % 360.0 - 180.0 + frame.lon0
+    shape = {"corners": np.asarray(corners, dtype=float), "land": True}
+    level = cv.pyramid(frame.w, frame.h)["max_level"]
+    first = cv.tile_window(frame.w, frame.h, level, 0, 0)
+    found = []
+    for ty in range(first["rows"]):
+        for tx in range(first["columns"]):
+            window = cv.tile_window(frame.w, frame.h, level, tx, ty)
+            for path in json.loads(cv.render_geography(str(world), number, level, tx, ty))["paths"]:
+                points = np.array([[float(v) for v in token[1:].split(",")]
+                                   for token in path["d"].split()])
+                r = window["y0"] + points[:, 1] / window["scale"]
+                c = window["x0"] + points[:, 0] / window["scale"]
+                r0 = np.clip(np.floor(r).astype(int), 0, lat.shape[0] - 2)
+                c0 = np.clip(np.floor(c).astype(int), 0, lat.shape[1] - 2)
+                fr, fc = r - r0, c - c0
+
+                def at(f):
+                    return ((f[r0, c0] * (1 - fc) + f[r0, c0 + 1] * fc) * (1 - fr)
+                            + (f[r0 + 1, c0] * (1 - fc) + f[r0 + 1, c0 + 1] * fc) * fr)
+                distance = np.abs(signed_distance_km(at(lat), at(lon), shape, RADIUS, 1.0e5))
+                if np.nanmin(distance) < 50.0:
+                    found.append(distance)
+    found = np.concatenate(found)
+    return float(found.max()), float(found.mean())
+
+
+def test_a_crisp_island_edge_is_the_continent_maps_coast(tmp_path, small_tiles):
+    """The synthetic continent is a rectangle of world cells; drawn as a
+    crisp island over exactly those cells (world/crisp_coasts.py), its
+    continent map's coast is the drawn rectangle -- straight, sharp at the
+    corners, across the date line -- where without it the coast wanders
+    within the world's cells."""
+    corners = [(30.0, 150.0), (30.0, 215.0), (-20.0, 215.0), (-20.0, 150.0)]
+    plain = _saved_world(tmp_path, "world_plain")
+    gen.generate(str(plain), 1, workers=1)
+    natural = _continent_coast_deviation(plain, 1, corners)
+    crisp = _saved_world(tmp_path, "world_crisp")
+    record = {"id": "edit_crisp_continent", "mode": "island", "shape": "polygon", "crisp": True,
+              "delta_m": 900, "lat": 5.0, "lon": -177.5, "radius_km": 3500.0,
+              "polygon": [{"lat": lat, "lon": (lon + 180.0) % 360.0 - 180.0}
+                          for lat, lon in corners]}
+    (crisp / "overrides.json").write_text(json.dumps({"elevation_nudges": [record]}))
+    from world.crisp_coasts import task_edges
+    with np.load(crisp / "world_data.npz") as saved:
+        edges = task_edges(str(crisp), saved["land"])
+    assert edges["shapes"][0]["off"] == []
+    gen.generate(str(crisp), 1, workers=1)
+    worst, mean = _continent_coast_deviation(crisp, 1, corners)
+    frame = cn.frame_continent(str(crisp), 1).frame
+    assert worst < 0.02 * frame.cell_km and mean < 0.005 * frame.cell_km, (worst, mean)
+    assert natural[1] > 10 * mean, natural
+    # The tiles' ground holds the edge as land and sea, with no coast form.
+    from world.crisp_coasts import signed_distance_km
+    fields = gen.generated_fields(str(crisp), 1, ["land", "coast_kind"])
+    signed = signed_distance_km(np.nan_to_num(frame.lat_deg), np.nan_to_num(frame.lon_deg),
+                                {"corners": np.asarray(corners), "land": True}, RADIUS,
+                                np.pi * RADIUS / 72)
+    _cf, owner = _owner(crisp, 1)
+    band = np.isfinite(signed) & (owner >= 0)
+    assert band.sum() > 100
+    assert np.array_equal(fields["land"][band], signed[band] > 0.0)
+    assert not np.any(fields["coast_kind"][band])

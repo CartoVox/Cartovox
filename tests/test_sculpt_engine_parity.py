@@ -180,6 +180,24 @@ def test_shaped_brushes_over_a_pole_and_the_seam_agree():
     ])
 
 
+@pytest.mark.parametrize("island", [
+    {"crisp": True, "aspect": 1.6, "bearing_deg": 35, "irregularity": 0.5},
+    {"shape": "ring", "crisp": True, "inner_share": 0.45},
+    {"shape": "ring", "aspect": 2.0, "bearing_deg": 80},
+    {"shape": "polygon", "crisp": True, "polygon": [
+        {"lat": 28, "lon": 0}, {"lat": 28, "lon": 22}, {"lat": 12, "lon": 22},
+        {"lat": 12, "lon": 0}]},
+    {"shape": "polygon", "polygon": [
+        {"lat": 30, "lon": 170}, {"lat": 25, "lon": -170}, {"lat": 10, "lon": -175},
+        {"lat": 14, "lon": 175}, {"lat": 20, "lon": 178}]},
+])
+def test_an_outlined_island_is_the_same_in_both_engines(island):
+    """A crisp island, a ring and a drawn polygon (world/crisp_coasts.py),
+    one across the date line."""
+    _assert_same([dict({"mode": "island", "lat": 20.0, "lon": 10.0, "radius_km": 700,
+                        "delta_m": 1300}, **island)])
+
+
 def test_ranges_combine_by_their_highest_crest_in_both_engines():
     first = {"mode": "range", "radius_km": 250, "delta_m": 2200,
              "roughness": 0.5,

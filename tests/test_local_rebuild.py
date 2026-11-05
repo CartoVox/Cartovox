@@ -1134,3 +1134,60 @@ def test_a_capture_past_the_local_share_rebuilds_the_whole_world(worlds, tmp_pat
     said = "\n".join(log)
     assert re.search(r"a local rebuild was not possible \(a river the edit turns takes its "
                      r"reach to \d+% of the land\); simulating the whole world", said), said
+
+
+def _open_sea_square(world: Path, half: float = 8.0):
+    """Corners of a square of open sea, ``half`` degrees each way from its
+    middle, with sea all round it."""
+    with np.load(world / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+    h, w = land.shape
+    lat_deg = 90.0 - (np.arange(h) + 0.5) * 180.0 / h
+    lon_deg = -180.0 + (np.arange(w) + 0.5) * 360.0 / w
+    for lat in np.arange(0.0, 31.0, 3.0):
+        for lon in np.arange(-150.0, 151.0, 6.0):
+            rows = np.abs(lat_deg - lat) < half + 8.0
+            cols = np.abs(lon_deg - lon) < half + 8.0
+            if not land[np.ix_(rows, cols)].any():
+                return float(lat), float(lon), [
+                    {"lat": lat + half, "lon": lon - half}, {"lat": lat + half, "lon": lon + half},
+                    {"lat": lat - half, "lon": lon + half}, {"lat": lat - half, "lon": lon - half}]
+    pytest.skip("no open sea wide enough for the square")
+
+
+def test_a_crisp_island_keeps_its_drawn_edge_through_the_rebuild(worlds, tmp_path):
+    """A crisp square island (world/crisp_coasts.py) asked for a local
+    rebuild: whichever way the world is rebuilt, its land is exactly the
+    square's cells, the edge held through the passes after the sculpt."""
+    from world.terrain_protection import polygon_mask
+    lat, lon, corners = _open_sea_square(worlds.built)
+    island = {"id": "edit_local_crisp", "mode": "island", "shape": "polygon", "crisp": True,
+              "polygon": corners, "lat": lat, "lon": lon, "radius_km": 1300.0,
+              "delta_m": 1200.0}
+    world, log, _captured = _rebuild(worlds.built, tmp_path / "crisp",
+                                     {"elevation_nudges": [island]}, True)
+    land = _fields(world, "land")["land"].astype(bool)
+    h, w = land.shape
+    grid = SimpleNamespace(h=h, w=w, lat_deg=90.0 - (np.arange(h) + 0.5) * 180.0 / h,
+                           lon_deg=-180.0 + (np.arange(w) + 0.5) * 360.0 / w)
+    inside = polygon_mask(grid, [(p["lat"], p["lon"]) for p in corners])
+    near = np.zeros_like(inside)
+    for dy in (-2, -1, 0, 1, 2):
+        for dx in (-2, -1, 0, 1, 2):
+            near |= np.roll(np.roll(inside, dy, 0), dx, 1)
+    assert inside.sum() > 20
+    # A new coast reaches the currents and the air: the whole world.
+    assert "simulating the whole world" in log
+    assert np.array_equal(land[near], inside[near]), log[-2000:]
+    saved = json.loads((world / "overrides.json").read_text())
+    assert saved["elevation_nudges"][-1]["crisp"] is True
+
+    # A hill raised on it afterwards is solved locally, and the local
+    # rebuild holds the same edge (the saved and the edited ground both).
+    hill = {"id": "edit_local_crisp_hill", "lat": lat, "lon": lon, "radius_km": 110.0,
+            "mode": "delta", "delta_m": 600.0, "strength": 1.0}
+    again, log, _captured = _rebuild(world, tmp_path / "crisp-hill",
+                                     {"elevation_nudges": [hill]}, True)
+    assert "solves that area again" in log, log[-2000:]
+    land = _fields(again, "land")["land"].astype(bool)
+    assert np.array_equal(land[near], inside[near])

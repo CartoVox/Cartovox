@@ -777,7 +777,21 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     window = tile_window(frame.w, frame.h, level, x, y)
     halo = 4
     rows, cols = _pixel_cells(window, halo)
-    signed = sample(arrays(world_dir, number, ("_signed",), rev)["_signed"], rows, cols)
+    whole = arrays(world_dir, number, ("_signed",), rev)["_signed"]
+    signed = sample(whole, rows, cols)
+    # A crisp island's edge exact at every pixel (world/crisp_coasts.py).
+    from .crisp_coasts import drawn_coast, world_edges
+    shapes, radius_km = world_edges(world_dir)
+    if shapes:
+        # Longitudes unwrapped about the frame's centre, so none jumps a
+        # turn of the world between two cells.
+        flat = np.nan_to_num(frame.lat_deg)
+        flon = (np.nan_to_num(frame.lon_deg) - frame.lon0 + 180.0) % 360.0 - 180.0 + frame.lon0
+        near_r = np.clip(np.floor(rows + 0.5).astype(np.int64), 0, whole.shape[0] - 1)[:, None]
+        near_c = np.clip(np.floor(cols + 0.5).astype(np.int64), 0, whole.shape[1] - 1)[None, :]
+        signed = drawn_coast(signed, sample(flat, rows, cols), sample(flon, rows, cols),
+                             flat[near_r, near_c], flon[near_r, near_c], whole[near_r, near_c] > 0,
+                             shapes, radius_km, frame.cell_km)
     paths = []
     if signed.min() < 0 < signed.max():
         for points in contourpy.contour_generator(z=signed).lines(0.0):

@@ -156,6 +156,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_land": "tectonics",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
+    # A crisp island's outline, laid on the ground the tectonics raised and
+    # drawn on every map finer than its cells; it reads the planet's radius.
+    "crisp_coasts": "tectonics",
     "map_intent": "climate",
     "orbit": "orbit",
     # A moon's host: its day, year, tilt, eclipses, light and tide.

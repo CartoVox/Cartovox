@@ -228,7 +228,10 @@ class WorldSubject:
 
     def _derive(self, name: str) -> np.ndarray:
         if name == "_signed":
-            return cv.signed_height(self.field("elevation"), self.field("land"))
+            # A crisp island's edge traced as drawn (world/crisp_coasts.py).
+            from .crisp_coasts import world_coast_heights
+            return world_coast_heights(self.world_dir, cv.signed_height(
+                self.field("elevation"), self.field("land")), self.field("land"))
         if name == "_shade":
             return cv.hill_shade(self.field("_signed"), self.frame.cell_km)
         if name == "_koppen":

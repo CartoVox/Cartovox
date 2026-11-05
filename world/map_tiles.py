@@ -378,6 +378,15 @@ def _drawn_shapes(world_dir: str, cells: np.ndarray) -> list:
                            lat_deg=90.0 - (np.arange(rows) + 0.5) * 180.0 / rows,
                            lon_deg=-180.0 + (np.arange(columns) + 0.5) * 360.0 / columns)
     shapes = []
+    # A crisp island's outline, and a ring's lagoon (world/crisp_coasts.py).
+    from .crisp_coasts import crisp_islands, world_edges
+    for edge in (world_edges(world_dir)[0] if crisp_islands(operations) else ()):
+        inside = polygon_mask(grid, [tuple(point) for point in edge["corners"]])
+        if inside.any():
+            land = edge["land"]
+            agree = np.where(inside, cells == land, cells != land)
+            shapes.append({"corners": edge["corners"], "land": land,
+                           "agree": agree.astype(np.float32)})
     for operation in operations:
         try:
             if is_built_island(operation):

@@ -31,6 +31,7 @@ from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
 from .range_brush import range_delta, validate_range_path
 from .sculpt_stroke import PortableNoise, apply_stroke
 from .built_islands import ground_stroke as built_ground_stroke
+from .crisp_coasts import apply as apply_outlined_island, is_outlined as is_outlined_island
 from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
@@ -449,6 +450,18 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # it and its ground stands at the new one, before the climate.
             from .island_moves import apply as move_island
             move_island(grid, out, nudge)
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
+        if mode == "island" and is_outlined_island(nudge):
+            # A crisp island, a ring or a drawn polygon: raised inside the
+            # outline the author drew, with no apron beyond it
+            # (world/crisp_coasts). A round one without a crisp edge is the
+            # dome below.
+            apply_outlined_island(grid, out, nudge)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1463,6 +1476,10 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # (world/craters.py).
     from .craters import hold_kept
     wear_protection = hold_kept(grid, nudges, elev, wear_protection)
+    # A crisp island's edge is held as the edits left it, so no pass moves
+    # its coast a cell (world/crisp_coasts.py).
+    from .crisp_coasts import hold as hold_crisp_edges
+    wear_protection = hold_crisp_edges(grid, nudges, elev, wear_protection)
 
     # 3. Climate Cascade
     step("climate: insolation, pressure, winds, currents, moisture transport",

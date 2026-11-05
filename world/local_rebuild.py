@@ -865,10 +865,15 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # holds it (world/craters.py): on the edited ground for the edited run,
     # and on the saved ground for the saved one, whose craters were held so.
     from .craters import hold_kept
-    wear_protection = hold_kept(grid, nudges, unworn + worn_delta, ctx.terrain_protection)
-    saved_protection = hold_kept(
-        grid, list(stored.get("elevation_nudges", []))
-        + terrain_operations(stored.get("region_briefs", [])), unworn, ctx.terrain_protection)
+    from .crisp_coasts import hold as hold_crisp_edges
+    wear_protection = hold_crisp_edges(
+        grid, nudges, unworn + worn_delta,
+        hold_kept(grid, nudges, unworn + worn_delta, ctx.terrain_protection))
+    stored_nudges = (list(stored.get("elevation_nudges", []))
+                     + terrain_operations(stored.get("region_briefs", [])))
+    saved_protection = hold_crisp_edges(
+        grid, stored_nudges, unworn,
+        hold_kept(grid, stored_nudges, unworn, ctx.terrain_protection))
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed

@@ -275,7 +275,9 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"],
                                                   float(getattr(saved, "sea_level_m", 0.0)))
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
+    from .crisp_coasts import task_edges
     return {"grid": grid, "fields": fields, "config": config, "water": water,
+            "crisp_edges": task_edges(world_dir, fields["land"]),
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
                       "height_floor_m": ridge.get("height_floor_m")},
@@ -366,6 +368,9 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
                         "water_archives": [(t["id"], water_for(t["id"]))
                                            for t in cf.tiles]} if mode == "surface" else {},
         })
+        if mode == "build" and inputs.get("crisp_edges"):
+            # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
+            out[-1]["crisp_edges"] = inputs["crisp_edges"]
     return out
 
 
@@ -417,7 +422,8 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         return {"id": task["tile"]["id"], "counts": counts.astype(np.int64), "below": below,
                 "seconds": round(time.perf_counter() - started, 3)}
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
-                         timings=timings, edits=task.get("edits"), drawing=task.get("drawing"))
+                         timings=timings, edits=task.get("edits"), drawing=task.get("drawing"),
+                         crisp_edges=task.get("crisp_edges"))
     clock = time.perf_counter()
     geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
                            landform_thresholds=task["landform_thresholds"])

@@ -818,7 +818,8 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     # it (world/continent_sculpt.py lay_on).
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                          timings=timings, boundary=boundary, fjords_in_band=True,
-                         drawing=task.get("drawing"), edits=edits, held_means=held)
+                         drawing=task.get("drawing"), edits=edits, held_means=held,
+                         crisp_edges=task.get("crisp_edges"))
     arrays: Dict[str, np.ndarray] = {
         "owned": owned,
         "window": np.array([window.row0, window.row1, window.col0, window.col1,

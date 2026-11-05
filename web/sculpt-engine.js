@@ -1135,6 +1135,168 @@
     return { cells, distances, radiusKm };
   }
 
+  /* ---------------------------------------------------------------------
+     world/crisp_coasts.py: an island built from an outline -- a crisp one,
+     a ring or a drawn polygon -- raised inside it from a low shore to the
+     summit, the cells touching it outside on the shelf. */
+  const ISLAND_ROUND_CORNERS = 96;
+  const ISLAND_RING_INNER = 0.5;
+  const ISLAND_SHORE_M = 20.0;
+  const ISLAND_SHELF_M = -240.0;
+
+  function islandShape(op) {
+    const shape = String(op?.shape || 'round');
+    return ['round', 'ring', 'polygon'].includes(shape) ? shape : null;
+  }
+
+  function isOutlinedIsland(op) {
+    if (!op || op.mode !== 'island') return false;
+    const shape = islandShape(op);
+    return Boolean(shape) && (op.crisp === true || shape !== 'round');
+  }
+
+  /** The round outline's corners, (east, north) km from its centre. */
+  function islandRoundOffsets(op, scale) {
+    const radius = Math.max(10, Number(op.radius_km ?? 200));
+    const aspect = clip(Number(op.aspect ?? 1), 1, 8);
+    const irregularity = clip(Number(op.irregularity ?? 0), 0, 1);
+    const bearing = Number(op.bearing_deg ?? 0) * DEG;
+    const seed = irregularity > 0
+      ? brushDetailSeed(Number(op.lat ?? 0), Number(op.lon ?? 0), op.detail_seed) : 0;
+    const out = [];
+    for (let k = 0; k < ISLAND_ROUND_CORNERS; k += 1) {
+      const angle = k * (2 * Math.PI / ISLAND_ROUND_CORNERS);
+      let reach = radius * scale;
+      if (irregularity > 0) reach *= irregularBoundaryFactor(angle, irregularity, seed);
+      const along = reach * Math.cos(angle) * aspect;
+      const across = reach * Math.sin(angle);
+      out.push([along * Math.sin(bearing) + across * Math.cos(bearing),
+        along * Math.cos(bearing) - across * Math.sin(bearing)]);
+    }
+    return out;
+  }
+
+  /** Places (east, north) km from a point on the ground, as {lat, lon}. */
+  function islandDestination(lat, lon, offsets, radiusKm) {
+    const phi = lat * DEG;
+    return offsets.map(([east, north]) => {
+      const distance = Math.hypot(east, north) / radiusKm;
+      const azimuth = Math.atan2(east, north);
+      const sinLat = clip(Math.sin(phi) * Math.cos(distance)
+        + Math.cos(phi) * Math.sin(distance) * Math.cos(azimuth), -1, 1);
+      const outLon = lon * DEG + Math.atan2(Math.sin(azimuth) * Math.sin(distance) * Math.cos(phi),
+        Math.cos(distance) - Math.sin(phi) * sinLat);
+      const degrees = outLon / DEG;
+      return { lat: Math.asin(sinLat) / DEG, lon: (((degrees + 180) % 360) + 360) % 360 - 180 };
+    });
+  }
+
+  /** The island's outline (crisp_coasts.loops): [{points, land}], land
+      inside the first, a ring's lagoon second. */
+  function islandOutlines(op, radiusKm) {
+    const shape = islandShape(op);
+    if (!shape) return [];
+    if (shape === 'polygon') {
+      return polygonCorners(op.polygon) ? [{ points: op.polygon, land: true }] : [];
+    }
+    const lat = Number(op.lat ?? 0);
+    const lon = Number(op.lon ?? 0);
+    const out = [{ points: islandDestination(lat, lon, islandRoundOffsets(op, 1), radiusKm), land: true }];
+    if (shape === 'ring') {
+      const share = clip(Number(op.inner_share ?? ISLAND_RING_INNER), 0.2, 0.85);
+      out.push({ points: islandDestination(lat, lon, islandRoundOffsets(op, share), radiusKm), land: false });
+    }
+    return out;
+  }
+
+  /** ``mask`` and every cell touching it: columns wrap, rows stop. */
+  function grownMask(grid, mask) {
+    const out = Uint8Array.from(mask);
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!mask[i]) continue;
+      const row = Math.floor(i / grid.w);
+      const col = i - row * grid.w;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const r = clip(row + dy, 0, grid.h - 1);
+        for (let dx = -1; dx <= 1; dx += 1) {
+          out[r * grid.w + ((col + dx + grid.w) % grid.w)] = 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  function applyOutlinedIsland(grid, out, op) {
+    const loops = islandOutlines(op, grid.radiusKm).map(loop => ({
+      corners: polygonCorners(loop.points), cells: polygonCells(grid, loop.points), land: loop.land }));
+    if (!loops.length || !loops[0].corners) return null;
+    const summit = Math.max(50.0, Math.abs(Number(op.delta_m ?? 1500)));
+    const inside = new Uint8Array(grid.size);
+    for (const i of loops[0].cells) inside[i] = 1;
+    let lagoon = null;
+    if (loops[1]) {
+      lagoon = new Uint8Array(grid.size);
+      for (const i of loops[1].cells) { lagoon[i] = 1; inside[i] = 0; }
+    }
+    // Distances on a plane at the outline's centre, longitude scaled by its
+    // latitude (crisp_coasts._plane).
+    const corners = loops[0].corners;
+    const lats = corners.map(c => c[0]);
+    const lons = corners.map(c => c[1]);
+    const centreLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+    const centreLon = (Math.min(...lons) + Math.max(...lons)) / 2;
+    const k = Math.PI * grid.radiusKm / 180;
+    const cosC = Math.cos(centreLat * DEG);
+    const plane = (lat, lon) => [((((lon - centreLon + 180) % 360) + 360) % 360 - 180) * cosC * k,
+      (lat - centreLat) * k];
+    const edges = loops.filter(loop => loop.corners).map(loop => loop.corners.map(([la, lo]) => plane(la, lo)));
+    const cells = [];
+    const distances = [];
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!inside[i]) continue;
+      const row = Math.floor(i / grid.w);
+      const [x, y] = plane(grid.latDeg[row], grid.lonDeg[i - row * grid.w]);
+      let best = Infinity;
+      for (const vertices of edges) {
+        for (let e = 0; e < vertices.length; e += 1) {
+          const [x0, y0] = vertices[(e + vertices.length - 1) % vertices.length];
+          const [x1, y1] = vertices[e];
+          const dx = x1 - x0;
+          const dy = y1 - y0;
+          const length = dx * dx + dy * dy;
+          const t = length <= 0 ? 0 : clip(((x - x0) * dx + (y - y0) * dy) / length, 0, 1);
+          best = Math.min(best, Math.hypot(x - x0 - t * dx, y - y0 - t * dy));
+        }
+      }
+      cells.push(i);
+      distances.push(best);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    }
+    const furthest = Math.max(1e-6, ...distances);
+    cells.forEach((i, n) => {
+      const share = clip(distances[n] / furthest, 0, 1);
+      out[i] = Math.max(out[i], ISLAND_SHORE_M + (summit - ISLAND_SHORE_M) * (1 - (1 - share) ** 2));
+    });
+    const shelf = grownMask(grid, inside);
+    if (lagoon) {
+      const open = new Uint8Array(grid.size);
+      for (let i = 0; i < grid.size; i += 1) open[i] = lagoon[i] ? 0 : 1;
+      const shore = grownMask(grid, open);
+      for (let i = 0; i < grid.size; i += 1) if (lagoon[i] && shore[i]) shelf[i] = 1;
+    }
+    for (let i = 0; i < grid.size; i += 1) {
+      if (!shelf[i] || inside[i]) continue;
+      out[i] = Math.max(out[i], ISLAND_SHELF_M);
+      const row = Math.floor(i / grid.w);
+      if (row < r0) r0 = row;
+      if (row > r1) r1 = row;
+    }
+    return Number.isFinite(r0) ? [r0, r1] : null;
+  }
+
   function applyBrush(grid, out, op) {
     const mode = String(op.mode || 'delta');
     const { cells, distances, radiusKm } = brushCells(grid, op);
@@ -2019,6 +2181,8 @@
       span = applyFold(grid, out, op);
     } else if (mode === 'built_island') {
       span = applyStroke(grid, out, builtIslandStroke(op));
+    } else if (isOutlinedIsland(op)) {
+      span = applyOutlinedIsland(grid, out, op);
     } else if (mode === 'island_move') {
       span = applyIslandMove(grid, out, op);
     } else if (mode === 'range') {
@@ -2203,6 +2367,8 @@
     builtIslandStroke,
     polygonCorners,
     polygonCells,
+    islandOutlines,
+    isOutlinedIsland,
     isIslandMove,
     moveRotation,
     movePoint,

@@ -582,6 +582,12 @@ class Source:
         if self.walls is not None:
             self.land_elevation = walled_coast(self.land_elevation, self.walls.built)
             self.coast_ink = walled_coast(self.elevation, self.walls.built)
+        # A crisp island's edge, traced and filled as the author drew it
+        # (world/crisp_coasts.py); the same arrays without one.
+        from .crisp_coasts import world_coast_heights
+        saved_land = self.land_elevation > 0.0
+        self.land_elevation = world_coast_heights(self.world_dir, self.land_elevation, saved_land)
+        self.coast_ink = world_coast_heights(self.world_dir, self.coast_ink, saved_land)
 
         from .upsample import load_saved_config
         self.cfg, self.saved_config = load_saved_config(self.world_dir)

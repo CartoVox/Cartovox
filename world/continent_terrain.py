@@ -544,7 +544,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 edits: Optional[Sequence[Mapping[str, Any]]] = None,
                 fjords_in_band: bool = False,
                 drawing: Optional[Mapping[str, Any]] = None,
-                held_means: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                held_means: Optional[np.ndarray] = None,
+                crisp_edges: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -565,7 +566,9 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     with sea beside them). A region built from the author's own map passes
     its ``drawing`` (world/region_drawing.py): last of all, the drawn land
     and sea and the drawn heights are held on the tile, its fine detail
-    kept."""
+    kept. ``crisp_edges`` are the world's crisp island edges
+    (world/crisp_coasts.py task_edges): near them the tile's coast is the
+    edge the author drew."""
     from . import built_islands
     timings = {} if timings is None else timings
     clock = time.perf_counter()
@@ -796,6 +799,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None
                   else shaped.kind.astype(np.int8))
+    if crisp_edges:
+        # A crisp island's edge is the coast within a cell and a half of it,
+        # with no coast form on it (world/crisp_coasts.py).
+        from .crisp_coasts import tile_edges
+        z, land, crisp_use = tile_edges(z, land, window.lat, window.lon, crisp_edges, cell_km,
+                                        sea_level=sea_level)
+        if crisp_use is not None:
+            held = held & land
+            coast_kind = np.where(crisp_use, 0, coast_kind).astype(np.int8)
+        lap("crisp_edges")
     if drawing is not None:
         # The author's map is the region's own: its coast and heights win
         # over the world's cells, and a coast form left inland goes.

@@ -374,6 +374,9 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
                                  archives=[(t["id"], t["path"]) for t in own
                                            if t["bounds"][0] < b[1] and t["bounds"][1] > b[0]
                                            and t["bounds"][2] < b[3] and t["bounds"][3] > b[2]])
+        if mode == "build" and inputs.get("crisp_edges"):
+            # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
+            task["crisp_edges"] = inputs["crisp_edges"]
         out.append(task)
     return out
 

@@ -1,0 +1,570 @@
+"""Crisp edges: an island whose coast is the shape the author drew.
+
+A tester asked for "an option for perfectly straight lines ... i need a
+crisp island here". The Add island tool builds a dome to a summit, and every
+map that draws finer than the world's cells gives its coast the natural
+detail a coast has: the HD region and the continent and region maps grow
+sub-cell relief over the coast band (world/downscale.py
+``refine_elevation``, world/continent_terrain.py), the waves wear headlands
+and bays into it (world/regional_coasts.py ``worn_detail``), the coast forms
+draw spits, reefs and fjords on it, and the world map traces it between cell
+centres, rounding a square's corners. A crisp island (``crisp: true`` on a
+``mode: "island"`` record) opts out of all of it along its own edge:
+
+- **Shape.** ``shape`` is ``"round"`` (the tool's ellipse, ``aspect``,
+  ``bearing_deg`` and ``irregularity`` as ever), ``"ring"`` (that ellipse
+  with a lagoon of ``inner_share`` of its size) or ``"polygon"`` (the
+  ``polygon`` corners the author clicked or dragged out). Each is an outline
+  of corners in latitude and longitude, edges straight between them, as a
+  built island's are (:func:`loops`); a round one is
+  :data:`ROUND_CORNERS` corners, a circle at any zoom.
+- **Ground.** The cells whose centres the outline holds rise to the summit,
+  from :data:`SHORE_M` at the edge, and the cells touching it outside stand
+  on a shelf (:func:`apply`); nothing outside it is raised, so there is no
+  apron of shallows beyond the drawn line.
+- **Held.** The cells either side of the edge are held where they stand
+  after the edits (:func:`hold`): the ice, the erosion and the drainage
+  repair do not move the coast a cell.
+- **Drawn.** Every map draws the edge as the outline itself where the saved
+  world agrees with it (:func:`edge_shapes`, :func:`signed_distance_km`):
+  the world map's tiles, the HD region, the continent and region maps and
+  the exports, with no generated detail or coast form inside
+  :data:`EDGE_BAND_CELLS` world cells of it.
+
+A round island without ``crisp`` is the tool's old dome, cell for cell, and
+nothing here runs for it. A ring or a polygon island without ``crisp`` is
+built the same way as a crisp one but its coast is drawn as a natural one.
+
+Nothing here reads or writes a world directory.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from .edit_schema import enabled_operations
+
+MODE = "island"
+SHAPES = ("round", "ring", "polygon")
+#: Corners of a round outline: a 96-gon departs from its circle by 0.05% of
+#: the radius, under a pixel on any map that shows the whole island.
+ROUND_CORNERS = 96
+#: A ring's lagoon as a share of its size.
+RING_INNER_DEFAULT = 0.5
+RING_INNER_MIN = 0.2
+RING_INNER_MAX = 0.85
+#: The ground at a crisp edge, metres above the sea: a low clean shore, not
+#: a cliff, rising to the summit inland.
+SHORE_M = 20.0
+#: The shelf the cells touching the edge outside stand on, as the Add island
+#: tool's dome has always had (world/override.py).
+SHELF_M = -240.0
+SUMMIT_MIN_M = 50.0
+#: How far either side of a crisp edge, in world cells, a finer map draws the
+#: edge itself instead of its own coast.
+EDGE_BAND_CELLS = 1.5
+#: The straight ramp a map's heights are set on through a crisp edge, so a
+#: coast traced between its samples is the edge (:func:`crisp_heights`): this
+#: many metres a cell, out to this many cells either side. Steep, so that
+#: what a later pass does to the heights there -- a river's channel cut at
+#: its mouth moves a few metres -- moves the traced line a few hundredths of
+#: a cell, not a third of one.
+RAMP_M_PER_CELL = 60.0
+RAMP_CELLS = 1.5
+
+
+def is_island(operation: Any) -> bool:
+    return isinstance(operation, Mapping) and str(operation.get("mode") or "") == MODE
+
+
+def shape_of(operation: Mapping[str, Any]) -> str:
+    shape = str(operation.get("shape") or "round")
+    if shape not in SHAPES:
+        raise ValueError(f"An island's shape is one of {', '.join(SHAPES)}")
+    return shape
+
+
+def is_crisp(operation: Any) -> bool:
+    return is_island(operation) and operation.get("crisp") is True
+
+
+def is_outlined(operation: Any) -> bool:
+    """True when the island is built from an outline (:func:`apply`), not the
+    old dome: a crisp one, a ring or a polygon."""
+    if not is_island(operation):
+        return False
+    try:
+        return is_crisp(operation) or shape_of(operation) != "round"
+    except ValueError:
+        return False
+
+
+def inner_share(operation: Mapping[str, Any]) -> float:
+    raw = operation.get("inner_share")
+    try:
+        value = float(RING_INNER_DEFAULT if raw is None else raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("A ring island's lagoon needs a share of its size") from exc
+    if not (math.isfinite(value) and RING_INNER_MIN <= value <= RING_INNER_MAX):
+        raise ValueError(f"A ring island's lagoon is {RING_INNER_MIN:g} to "
+                         f"{RING_INNER_MAX:g} of its size")
+    return value
+
+
+def validate(operation: Mapping[str, Any]) -> Dict[str, Any]:
+    """An island record's shape fields, or ``ValueError``."""
+    if not is_island(operation):
+        raise ValueError("Not an island")
+    if operation.get("crisp") not in (None, True, False):
+        raise ValueError("An island's crisp edge is true or false")
+    shape = shape_of(operation)
+    out: Dict[str, Any] = {"shape": shape, "crisp": operation.get("crisp") is True}
+    if shape == "ring":
+        out["inner_share"] = inner_share(operation)
+    if shape == "polygon":
+        from .terrain_protection import protection_polygon
+        out["corners"] = protection_polygon(operation, what="A drawn island")
+    return out
+
+
+def _irregular_factor(angle: np.ndarray, amount: float, seed: int) -> np.ndarray:
+    from .override import _irregular_boundary_factor
+    return _irregular_boundary_factor(angle, amount, seed)
+
+
+def _round_offsets(operation: Mapping[str, Any], scale: float = 1.0
+                   ) -> Tuple[np.ndarray, np.ndarray]:
+    """The round outline's corners as (east, north) km from its centre: the
+    boundary the tool's ellipse reaches its radius at, lobes and all."""
+    radius = max(10.0, float(operation.get("radius_km", 200.0)))
+    aspect = min(8.0, max(1.0, float(operation.get("aspect", 1.0))))
+    irregularity = min(1.0, max(0.0, float(operation.get("irregularity", 0.0))))
+    bearing = math.radians(float(operation.get("bearing_deg", 0.0)))
+    angle = np.arange(ROUND_CORNERS) * (2.0 * math.pi / ROUND_CORNERS)
+    reach = np.full(ROUND_CORNERS, radius * scale)
+    if irregularity > 0.0:
+        from .override import _brush_detail_seed
+        seed = _brush_detail_seed(float(operation.get("lat", 0.0)),
+                                  float(operation.get("lon", 0.0)),
+                                  operation.get("detail_seed"))
+        reach = reach * _irregular_factor(angle, irregularity, seed)
+    along = reach * np.cos(angle) * aspect
+    across = reach * np.sin(angle)
+    north = along * math.cos(bearing) - across * math.sin(bearing)
+    east = along * math.sin(bearing) + across * math.cos(bearing)
+    return east, north
+
+
+def _destination(lat: float, lon: float, east: np.ndarray, north: np.ndarray,
+                 radius_km: float) -> np.ndarray:
+    """The places (east, north) km from (lat, lon) on the ground, as the
+    azimuthal equidistant offsets world.sphere.ground_offsets_km measures:
+    (n, 2) latitude and longitude, degrees."""
+    phi = math.radians(lat)
+    distance = np.hypot(east, north) / float(radius_km)
+    azimuth = np.arctan2(east, north)
+    sin_lat = np.clip(math.sin(phi) * np.cos(distance)
+                      + math.cos(phi) * np.sin(distance) * np.cos(azimuth), -1.0, 1.0)
+    out_lat = np.arcsin(sin_lat)
+    out_lon = math.radians(lon) + np.arctan2(np.sin(azimuth) * np.sin(distance) * math.cos(phi),
+                                             np.cos(distance) - math.sin(phi) * sin_lat)
+    return np.column_stack((np.degrees(out_lat), np.degrees(out_lon)))
+
+
+def _unwrapped(corners: np.ndarray) -> np.ndarray:
+    """Corners with longitudes wrapped onto the map and then unwrapped from
+    the first, as a drawn polygon's are (terrain_protection.protection_polygon,
+    and the browser's polygonCorners); ``ValueError`` when the outline goes
+    all the way round a pole, where it has no inside on the map."""
+    from .terrain_protection import protection_polygon
+    points = [{"lat": float(lat), "lon": float((lon + 180.0) % 360.0 - 180.0)}
+              for lat, lon in np.asarray(corners, dtype=float)]
+    return np.asarray(protection_polygon({"polygon": points}, what="A drawn island"),
+                      dtype=float)
+
+
+def loops(operation: Mapping[str, Any], radius_km: float
+          ) -> List[Tuple[np.ndarray, bool]]:
+    """The island's outline: (corners, land) pairs, corners (n, 2) latitude
+    and longitude in degrees, longitudes unwrapped. Land is inside the first;
+    a ring's second is its lagoon, sea inside it."""
+    params = validate(operation)
+    if params["shape"] == "polygon":
+        return [(np.asarray(params["corners"], dtype=float), True)]
+    lat = float(operation.get("lat", 0.0))
+    lon = float(operation.get("lon", 0.0))
+    out = [(_unwrapped(_destination(lat, lon, *_round_offsets(operation), radius_km)), True)]
+    if params["shape"] == "ring":
+        inner = _round_offsets(operation, params["inner_share"])
+        out.append((_unwrapped(_destination(lat, lon, *inner, radius_km)), False))
+    return out
+
+
+def island_mask(grid, operation: Mapping[str, Any]) -> np.ndarray:
+    """The cells whose centres the outline holds (outside a ring's lagoon)."""
+    from .terrain_protection import polygon_mask
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    for corners, land in loops(operation, grid.radius_km):
+        cells = polygon_mask(grid, [tuple(point) for point in corners])
+        mask = (mask | cells) if land else (mask & ~cells)
+    return mask
+
+
+def _grown(mask: np.ndarray) -> np.ndarray:
+    """``mask`` and every cell touching it, corners included: columns wrap
+    round the world, rows stop at the poles."""
+    out = mask.copy()
+    rows = mask.shape[0]
+    for dy in (-1, 0, 1):
+        index = np.clip(np.arange(rows) + dy, 0, rows - 1)
+        shifted = mask[index]
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                out |= np.roll(shifted, dx, axis=1)
+    return out
+
+
+def _plane(lat, lon, centre_lat: float, centre_lon: float, radius_km: float):
+    """Places as (x, y) km on a plane laid at a shape's centre, longitude
+    scaled by the centre's latitude: edges straight in latitude and longitude
+    are straight here too, so distances to them are distances to the drawn
+    line."""
+    k = math.pi * float(radius_km) / 180.0
+    dlon = (np.asarray(lon, dtype=float) - centre_lon + 180.0) % 360.0 - 180.0
+    x = dlon * math.cos(math.radians(centre_lat)) * k
+    y = (np.asarray(lat, dtype=float) - centre_lat) * k
+    return x, y
+
+
+def _centre(corners: np.ndarray) -> Tuple[float, float]:
+    lat = (float(corners[:, 0].min()) + float(corners[:, 0].max())) / 2.0
+    lon = (float(corners[:, 1].min()) + float(corners[:, 1].max())) / 2.0
+    return lat, lon
+
+
+def _edge_distance(x: np.ndarray, y: np.ndarray, vx: np.ndarray, vy: np.ndarray) -> np.ndarray:
+    """Least distance from each point to the closed polygon's edges."""
+    best = np.full(np.shape(x), np.inf)
+    for i in range(len(vx)):
+        x0, y0, x1, y1 = vx[i - 1], vy[i - 1], vx[i], vy[i]
+        dx, dy = x1 - x0, y1 - y0
+        length = dx * dx + dy * dy
+        t = 0.0 if length <= 0.0 else np.clip(((x - x0) * dx + (y - y0) * dy) / length, 0.0, 1.0)
+        best = np.minimum(best, np.hypot(x - x0 - t * dx, y - y0 - t * dy))
+    return best
+
+
+def _inside(x: np.ndarray, y: np.ndarray, vx: np.ndarray, vy: np.ndarray) -> np.ndarray:
+    """Even-odd rule, as world.terrain_protection.polygon_mask decides."""
+    inside = np.zeros(np.shape(x), dtype=bool)
+    for i in range(len(vx)):
+        x0, y0, x1, y1 = vx[i - 1], vy[i - 1], vx[i], vy[i]
+        crosses = (y1 > y) != (y0 > y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            at = (x0 - x1) * (y - y1) / (y0 - y1) + x1
+        inside ^= crosses & (x < at)
+    return inside
+
+
+def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> None:
+    """Raise the island inside its outline, in place, toward a dome from
+    :data:`SHORE_M` at the edge to the summit at the point furthest from it;
+    the cells touching the edge outside stand at least on the shelf. Only
+    ever raises, as the round dome does."""
+    summit = max(SUMMIT_MIN_M, abs(float(operation.get("delta_m", 1500.0))))
+    shapes = loops(operation, grid.radius_km)
+    inside = island_mask(grid, operation)
+    if inside.any():
+        rows, cols = np.nonzero(inside)
+        centre_lat, centre_lon = _centre(shapes[0][0])
+        x, y = _plane(grid.lat_deg[rows], grid.lon_deg[cols], centre_lat, centre_lon,
+                      grid.radius_km)
+        distance = np.full(rows.shape, np.inf)
+        for corners, _land in shapes:
+            vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, grid.radius_km)
+            distance = np.minimum(distance, _edge_distance(x, y, vx, vy))
+        share = np.clip(distance / max(float(distance.max()), 1e-6), 0.0, 1.0)
+        height = SHORE_M + (summit - SHORE_M) * (1.0 - (1.0 - share) ** 2)
+        out[rows, cols] = np.maximum(out[rows, cols], height)
+    shelf = _grown(inside) & ~inside
+    if shapes[1:]:
+        # The lagoon's floor, within a cell of its shore, too.
+        from .terrain_protection import polygon_mask
+        lagoon = polygon_mask(grid, [tuple(point) for point in shapes[1][0]])
+        shelf |= lagoon & _grown(~lagoon)
+    out[shelf] = np.maximum(out[shelf], SHELF_M)
+
+
+def crisp_islands(operations: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """The enabled crisp island records, in edit order."""
+    return [op for op in enabled_operations(operations or ()) if is_crisp(op)]
+
+
+def hold(grid, operations: Sequence[Mapping[str, Any]], elevation: np.ndarray,
+         protection=None):
+    """``protection`` (a TerrainProtection, or None) widened to hold the
+    cells either side of each crisp edge at ``elevation``, the ground as the
+    edits left it, where it agrees with the edge (land inside, sea outside);
+    unchanged when no island is crisp."""
+    islands = crisp_islands(operations)
+    if not islands:
+        return protection
+    z = np.asarray(elevation, dtype=np.float64)
+    mask = np.zeros(z.shape, dtype=bool)
+    for operation in islands:
+        try:
+            inside = island_mask(grid, operation)
+        except ValueError:
+            continue
+        rim = inside & _grown(~inside)
+        beside = _grown(inside) & ~inside
+        mask |= (rim & (z > 0.0)) | (beside & (z <= 0.0))
+    if not mask.any():
+        return protection
+    from .terrain_protection import TerrainProtection
+    held = z
+    if protection is not None:
+        # A kept area, a built island or a kept crater keeps its own values.
+        held = z.copy()
+        held[protection.mask] = protection.values
+        mask = mask | protection.mask
+    return TerrainProtection(mask, np.asarray(held[mask], dtype=np.float64).copy())
+
+
+# ---------------------------------------------------------------------------
+# Drawn finer than the grid
+# ---------------------------------------------------------------------------
+
+def edge_shapes(operations: Iterable[Mapping[str, Any]], radius_km: float
+                ) -> List[Dict[str, Any]]:
+    """Every crisp edge as drawn: ``corners`` (n, 2) latitude and longitude,
+    ``land`` (True when land is inside it). A ring gives its lagoon too."""
+    shapes = []
+    for operation in crisp_islands(operations):
+        try:
+            for corners, land in loops(operation, radius_km):
+                shapes.append({"corners": corners, "land": land})
+        except (TypeError, ValueError):
+            continue
+    return shapes
+
+
+def world_edges(world_dir: str) -> Tuple[List[Dict[str, Any]], float]:
+    """A saved world's crisp edges (:func:`edge_shapes`) and its radius in
+    km; no edges when its edit list cannot be read."""
+    from .override import get_world_overrides
+    from .upsample import load_saved_config
+    cfg, saved = load_saved_config(world_dir)
+    radius_km = float(saved.get("radius_km", getattr(cfg, "radius_km", 6100.0)))
+    try:
+        operations = get_world_overrides(world_dir).get("elevation_nudges") or []
+    except (OSError, ValueError):
+        return [], radius_km
+    return edge_shapes(operations, radius_km), radius_km
+
+
+def signed_distance_km(lat: np.ndarray, lon: np.ndarray, shape: Mapping[str, Any],
+                       radius_km: float, band_km: float) -> np.ndarray:
+    """Each place's distance to ``shape``'s edge, km, positive on its land
+    side, NaN further than ``band_km`` from it. ``lat`` and ``lon`` are
+    arrays of one shape, degrees."""
+    corners = np.asarray(shape["corners"], dtype=float)
+    centre_lat, centre_lon = _centre(corners)
+    lat = np.asarray(lat, dtype=float)
+    lon = np.asarray(lon, dtype=float)
+    out = np.full(np.broadcast(lat, lon).shape, np.nan)
+    lat, lon = np.broadcast_arrays(lat, lon)
+    k = math.pi * float(radius_km) / 180.0
+    pad = band_km / k
+    near = ((lat >= corners[:, 0].min() - pad) & (lat <= corners[:, 0].max() + pad))
+    if not near.any():
+        return out
+    x, y = _plane(lat[near], lon[near], centre_lat, centre_lon, radius_km)
+    vx, vy = _plane(corners[:, 0], corners[:, 1], centre_lat, centre_lon, radius_km)
+    within = ((x >= vx.min() - band_km) & (x <= vx.max() + band_km)
+              & (y >= vy.min() - band_km) & (y <= vy.max() + band_km))
+    if not within.any():
+        return out
+    xs, ys = x[within], y[within]
+    distance = _edge_distance(xs, ys, vx, vy)
+    signed = np.where(_inside(xs, ys, vx, vy), distance, -distance)
+    if not shape["land"]:
+        signed = -signed
+    values = np.full(x.shape, np.nan)
+    values[within] = np.where(distance <= band_km, signed, np.nan)
+    out[near] = values
+    return out
+
+
+def edge_field(lat: np.ndarray, lon: np.ndarray, shapes: Sequence[Mapping[str, Any]],
+               radius_km: float, band_km: float, off=None) -> Optional[np.ndarray]:
+    """The signed distance (km, positive on land) to the nearest crisp edge
+    at each place within ``band_km`` of one, NaN elsewhere; None when no
+    place is that near any. Where two are near, the nearer edge wins.
+    ``off(shape)``, when given, is where a shape's edge is not used."""
+    field = None
+    for shape in shapes:
+        signed = signed_distance_km(lat, lon, shape, radius_km, band_km)
+        if off is not None:
+            skip = off(shape)
+            if skip is not None:
+                signed = np.where(skip, np.nan, signed)
+        if not np.isfinite(signed).any():
+            continue
+        if field is None:
+            field = signed
+        else:
+            take = np.isfinite(signed) & ~(np.isfinite(field) & (np.abs(field) <= np.abs(signed)))
+            field = np.where(take, signed, field)
+    return field
+
+
+def agreement(grid_lat: np.ndarray, grid_lon: np.ndarray, land: np.ndarray,
+              shapes: Sequence[Mapping[str, Any]]) -> np.ndarray:
+    """Where a grid of cells (``grid_lat`` by ``grid_lon``, 1-D degrees, the
+    world's or a window's) agrees with every crisp edge near it: its land
+    inside the edge's land side and its sea outside. A later edit that
+    raised land across the line, or cut into it, leaves the coast there to
+    the cells."""
+    from types import SimpleNamespace
+    from .terrain_protection import polygon_mask
+    rows, columns = np.asarray(land).shape
+    grid = SimpleNamespace(h=rows, w=columns, lat_deg=np.asarray(grid_lat, dtype=float),
+                           lon_deg=np.asarray(grid_lon, dtype=float))
+    agree = np.ones((rows, columns), dtype=bool)
+    land = np.asarray(land, dtype=bool)
+    for shape in shapes:
+        inside = polygon_mask(grid, [tuple(point) for point in shape["corners"]])
+        if not inside.any():
+            continue
+        side = inside if shape["land"] else ~inside
+        near = _grown(inside) & _grown(~inside)
+        agree &= ~near | (side == land)
+    return agree
+
+
+def crisp_heights(z: np.ndarray, signed_km: Optional[np.ndarray], cell_km: float, *,
+                  sea_level: float = 0.0, use: Optional[np.ndarray] = None) -> np.ndarray:
+    """Heights ``z`` with each place within :data:`RAMP_CELLS` cells of a
+    crisp edge set on a straight ramp through the edge
+    (:data:`RAMP_M_PER_CELL`), and the rest of the band kept on its side. A
+    coast traced between samples where the heights cross the sea (bilinear
+    or by marching squares) then runs along the drawn edge itself."""
+    if signed_km is None:
+        return z
+    near = np.isfinite(signed_km)
+    if use is not None:
+        near &= use
+    if not near.any():
+        return z
+    signed = np.where(near, signed_km, 0.0)
+    ramp = sea_level + RAMP_M_PER_CELL * signed / max(float(cell_km), 1e-9)
+    close = near & (np.abs(signed) <= RAMP_CELLS * cell_km)
+    out = np.asarray(z, dtype=float).copy()
+    out = np.where(close, ramp, out)
+    landward = near & ~close & (signed > 0)
+    seaward = near & ~close & (signed <= 0)
+    out = np.where(landward, np.maximum(out, sea_level + SHORE_M), out)
+    out = np.where(seaward, np.minimum(out, sea_level - SHORE_M), out)
+    return out
+
+
+def world_coast_heights(world_dir: str, heights: np.ndarray, land: np.ndarray) -> np.ndarray:
+    """A saved world's land-signed ``heights`` on its own grid with each
+    crisp edge set on a straight ramp through it where the world agrees with
+    it (:func:`crisp_heights`), so a coast traced at zero between the cell
+    centres -- an export's, a large map's -- is the edge drawn; the same
+    array when the world has none."""
+    shapes, radius_km = world_edges(world_dir)
+    if not shapes:
+        return heights
+    rows, columns = np.shape(heights)
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    lon = -180.0 + (np.arange(columns) + 0.5) * 360.0 / columns
+    cell_km = math.pi * float(radius_km) / rows
+    agree = ~_grown(~agreement(lat, lon, np.asarray(land, dtype=bool), shapes))
+    signed = edge_field(lat[:, None], lon[None, :], shapes, radius_km,
+                        EDGE_BAND_CELLS * cell_km)
+    if signed is None:
+        return heights
+    return crisp_heights(heights, signed, cell_km, use=agree).astype(np.asarray(heights).dtype)
+
+
+def drawn_coast(signed: np.ndarray, lat: np.ndarray, lon: np.ndarray, cell_lat: np.ndarray,
+                cell_lon: np.ndarray, cell_land: np.ndarray, shapes: Sequence[Mapping[str, Any]],
+                radius_km: float, cell_km: float) -> np.ndarray:
+    """A coast field sampled at a drawing's pixels (``signed``, positive on
+    land, at ``lat`` and ``lon``) with each crisp edge exact at every pixel
+    within two cells of it, so its corners are as sharp as its sides are
+    straight. A pixel is drawn from the edge only where the cell nearest it
+    (``cell_lat``, ``cell_lon``, ``cell_land``, each at the pixels) is on
+    the edge's side it should be."""
+    if not shapes:
+        return signed
+    band = 2.0 * float(cell_km)
+    exact = edge_field(lat, lon, shapes, radius_km, band)
+    if exact is None:
+        return signed
+    near = edge_field(cell_lat, cell_lon, shapes, radius_km, band + float(cell_km))
+    if near is None:
+        return signed
+    use = np.isfinite(exact) & np.isfinite(near) & ((near > 0.0) == np.asarray(cell_land, dtype=bool))
+    return np.where(use, RAMP_M_PER_CELL * np.where(use, exact, 0.0) / float(cell_km),
+                    signed).astype(np.asarray(signed).dtype)
+
+
+# ---------------------------------------------------------------------------
+# Continent and region maps
+# ---------------------------------------------------------------------------
+
+def task_edges(world_dir: str, land: np.ndarray) -> Optional[Dict[str, Any]]:
+    """A saved world's crisp edges for a continent or region map's tiles, as
+    plain lists, or None without one. Each shape carries ``off``: the world
+    cells near its edge, and those beside them, where the saved ``land``
+    does not agree with it; there the tiles keep their own coast."""
+    shapes, radius_km = world_edges(world_dir)
+    if not shapes:
+        return None
+    land = np.asarray(land) > 0.5
+    rows, columns = land.shape
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    lon = -180.0 + (np.arange(columns) + 0.5) * 360.0 / columns
+    out = []
+    for shape in shapes:
+        off = _grown(~agreement(lat, lon, land, [shape]))
+        out.append({"corners": np.asarray(shape["corners"], dtype=float).tolist(),
+                    "land": bool(shape["land"]),
+                    "off": np.flatnonzero(off).astype(int).tolist()})
+    return {"shapes": out, "grid": [int(rows), int(columns)], "radius_km": radius_km}
+
+
+def tile_edges(z: np.ndarray, land: np.ndarray, lat: np.ndarray, lon: np.ndarray,
+               edges: Optional[Mapping[str, Any]], cell_km: float, *, sea_level: float = 0.0):
+    """A continent or region tile's ground with each crisp edge as its coast
+    (:func:`task_edges`): within :data:`EDGE_BAND_CELLS` world cells of an
+    edge, land on its land side and sea on the other, the heights on a
+    straight ramp through it (:func:`crisp_heights`). ``lat`` and ``lon``
+    are the tile's fine cells', ``cell_km`` their size. Returns the heights,
+    the land and the cells held; None for those, and the same arrays, when
+    no edge is near."""
+    if not edges:
+        return z, land, None
+    rows, columns = edges["grid"]
+    radius_km = float(edges["radius_km"])
+    lat = np.asarray(lat, dtype=float)
+    lon = np.asarray(lon, dtype=float)
+    world = (np.clip(np.floor((90.0 - lat) * rows / 180.0), 0, rows - 1).astype(np.int64) * columns
+             + np.floor((lon + 180.0) * columns / 360.0).astype(np.int64) % columns)
+    shapes = [{"corners": np.asarray(shape["corners"], dtype=float), "land": shape["land"],
+               "off": shape.get("off") or []} for shape in edges["shapes"]]
+    field = edge_field(lat, lon, shapes, radius_km, EDGE_BAND_CELLS * math.pi * radius_km / rows,
+                       off=lambda shape: np.isin(world, shape["off"]) if shape["off"] else None)
+    if field is None:
+        return z, land, None
+    use = np.isfinite(field)
+    z = crisp_heights(z, field, cell_km, sea_level=sea_level, use=use)
+    return z, np.where(use, field > 0.0, land), use
+

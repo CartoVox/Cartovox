@@ -91,7 +91,10 @@ import numpy as np
 #: 14 (30 October 2026): the courses across a filled hollow run down its own
 #: floor, wandering and gathering (channel_wander.flat_courses), not in ruled
 #: parallel lines from every cell to its way out.
-SCHEMA_VERSION = 14
+#: 15 (5 November 2026): a crisp island's edge is the window's coast within a
+#: cell and a half of it, drawn as the outline the author drew
+#: (world/crisp_coasts.py). A window without one is the same arrays.
+SCHEMA_VERSION = 15
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -747,6 +750,35 @@ def sink_islets(elevation: np.ndarray, scale: int, *, sea_level: float,
     return out, int((able & alone).sum())
 
 
+def _crisp_band(edges, coarse_land, row0, col0, lat_step, lon_step, scale, radius_km):
+    """A window's fine cells held to the crisp island edges near them, or
+    None: ``land`` and ``sea`` (each side within
+    world.crisp_coasts.EDGE_BAND_CELLS world cells of an edge, over parent
+    cells that agree with it), ``use`` (both) and ``zone`` (the parent cells
+    they touch and those beside them, where no coast form is drawn)."""
+    if not edges:
+        return None
+    from .crisp_coasts import EDGE_BAND_CELLS, agreement, edge_field
+    from .regional_refinement_geometry import _neighbourhood
+    rows, cols = coarse_land.shape
+    coarse_lat = 90.0 - (row0 + np.arange(rows) + 0.5) * lat_step
+    coarse_lon = -180.0 + (col0 + np.arange(cols) + 0.5) * lon_step
+    fine_lat = 90.0 - (row0 + (np.arange(rows * scale) + 0.5) / scale) * lat_step
+    fine_lon = -180.0 + (col0 + (np.arange(cols * scale) + 0.5) / scale) * lon_step
+    band_km = EDGE_BAND_CELLS * math.pi * float(radius_km) * lat_step / 180.0
+    signed = edge_field(fine_lat[:, None], fine_lon[None, :], edges, radius_km, band_km)
+    if signed is None:
+        return None
+    agree = _expand(_neighbourhood(agreement(coarse_lat, coarse_lon, coarse_land, edges),
+                                   np.min), scale).astype(bool)
+    use = np.isfinite(signed) & agree
+    if not use.any():
+        return None
+    touched = _block_mean(use.astype(float), scale) > 0.0
+    return {"land": use & (signed > 0.0), "sea": use & ~(signed > 0.0), "use": use,
+            "zone": _neighbourhood(touched, np.max)}
+
+
 def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
                   margin):
     """Coarse index bounds for a lat/lon window, plus its margin."""
@@ -763,12 +795,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      scale: int, seed: int, planet_radius_km: float = 6100.0,
                      lapse_c_per_km: float = 6.2,
                      sea_level_m: float = 0.0,
-                     margin: int = MARGIN_CELLS, cfg=None) -> Dict[str, Any]:
+                     margin: int = MARGIN_CELLS, cfg=None,
+                     edges=None) -> Dict[str, Any]:
     """Re-simulate one lat/lon window at `scale` times the global resolution.
 
     `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
     `wind_u` and `wind_v`. `bounds` is (lat_north, lat_south, lon_west,
-    lon_east) in degrees.
+    lon_east) in degrees. `edges` are the world's crisp island edges
+    (world/crisp_coasts.py edge_shapes): within a cell and a half of one the
+    window's coast is the edge itself.
     """
     if int(scale) not in ALLOWED_SCALES:
         raise ValueError(
@@ -819,6 +854,16 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     coast = coasts.coarse_fields(fields, window)
     if coast is not None and platform is not None:
         coast = coasts.without_wall(coast, built_islands.wall_zone(platform))
+    # A crisp island's edge (world/crisp_coasts.py): land on its land side and
+    # sea on the other, within a cell and a half of it where the world agrees,
+    # with no generated coast, worn shore or coast form there.
+    crisp = _crisp_band(edges, coarse_land, row0, col0, lat_step, lon_step, scale,
+                        planet_radius_km)
+    if crisp is not None:
+        keep_land = (keep_land & ~crisp["sea"]) | crisp["land"]
+        keep_sea = (keep_sea & ~crisp["land"]) | crisp["sea"]
+        if coast is not None:
+            coast = coasts.without_wall(coast, crisp["zone"])
     flat = np.ones(coarse_elevation.shape[0] * scale)
 
     def worn(detail, relief):
@@ -895,7 +940,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     if coast is not None:
         fine_lat = 90.0 - (row0 + (np.arange(fine_elevation.shape[0]) + 0.5) / scale) * lat_step
         dx_km = km_per_cell * (lon_step / lat_step) * np.cos(np.deg2rad(np.clip(fine_lat, -89.9, 89.9)))
-        protected = held.copy()
+        protected = held.copy() if crisp is None else held | crisp["use"]
         shaped = coasts.carve(
             fine_elevation, fine_land, coast, coarse_elevation, coarse_land, window, cfg,
             sea_level=sea, receiver=carved["receiver"], drainage=carved["accumulation"],
@@ -915,14 +960,16 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         held=held, sea_level=sea, shaped=shaped, coarse_land=coarse_land)
     # A lone fine cell of land in the parent's sea is noise, not an island.
     fine_elevation, _sunk = sink_islets(
-        fine_elevation, scale, sea_level=sea, coarse_land=coarse_land, held=held,
-        shaped=shaped)
+        fine_elevation, scale, sea_level=sea, coarse_land=coarse_land,
+        held=held if crisp is None else held | crisp["land"], shaped=shaped)
     fine_built = np.zeros(fine_elevation.shape, dtype=bool)
     if platform is not None:
         fine_elevation, fine_built = built_islands.stand_platform(
             fine_elevation, platform_z, platform, scale)
         coasts.clear_wall(shaped, fine_built,
                           _expand(built_islands.wall_zone(platform), scale).astype(bool))
+    if crisp is not None and shaped is not None:
+        shaped.kind = np.where(crisp["use"], 0, shaped.kind).astype(np.int8)
     fine_land = (fine_elevation > sea) | held
     coasts.settle_seabed(shaped, fine_land)
     drains = (~fine_land) | rim
@@ -1015,6 +1062,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "river_cells": int(crop(rivers).sum()),
         "coast_kind": None if shaped is None else crop(shaped.kind),
         "coast_forms": None if shaped is None else shaped.report,
+        # The crisp edges, for drawing them as drawn (_crisp_sign): where
+        # each reported cell is held to one, and the reported window's place.
+        "crisp_edges": None if crisp is None else list(edges),
+        "crisp_use": None if crisp is None else crop(crisp["use"]),
+        "crisp_frame": None if crisp is None else {
+            "north": 90.0 - (row0 + margin) * lat_step,
+            "west": -180.0 + (col0 + margin) * lon_step,
+            "dlat": lat_step / scale, "dlon": lon_step / scale,
+            "cell_km": km_per_cell, "radius_km": float(planet_radius_km)},
         "channel_threshold_km2": round(float(channel_threshold), 2),
         "relief_gain_m": round(float(
             reported_elevation[reported_land].std()
@@ -1140,12 +1196,14 @@ def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
     fields, cfg, _stamp = _saved_fields(world_dir)
     height, width = fields["elevation"].shape
     served = fit_scale(bounds, scale, height, width)
+    from .crisp_coasts import world_edges
     result = downscale_window(
         fields, bounds=bounds, scale=served,
         seed=int(getattr(cfg, "seed", 0)),
         planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
-        sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg)
+        sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg,
+        edges=world_edges(world_dir)[0])
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))
@@ -1172,7 +1230,7 @@ def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
     elevation = result["elevation"]
     land = result["land"]
     out = {key: value for key, value in result.items()
-           if not isinstance(value, np.ndarray)}
+           if not isinstance(value, np.ndarray) and not key.startswith("crisp_")}
     out["land_share"] = round(float(land.mean()), 4)
     if land.any():
         out["elevation_m"] = {
@@ -1386,6 +1444,7 @@ def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
         if factor > 1:
             sign = cv2.resize(sign, (width * factor, height * factor),
                               interpolation=cv2.INTER_CUBIC)
+        sign = _crisp_sign(result, sign, factor)
         for points in _contours(sign, 0.0):
             paths.append({"d": _path(points + 0.5), "kind": "coastline",
                           "colour": "#364a39", "width": 0.7})
@@ -1401,6 +1460,36 @@ def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
                       "colour": "#4076b0", "width": round(weight, 2)})
     return {"width": width * factor, "height": height * factor, "factor": factor,
             "paths": paths}
+
+
+def _crisp_sign(result: Mapping[str, Any], sign: np.ndarray, factor: int) -> np.ndarray:
+    """A window's coast sign at ``factor`` pixels a fine cell with each crisp
+    island edge drawn as the author drew it: at every pixel of the cells
+    held to an edge, its distance to the edge in fine cells, so the coast
+    traced at zero is the outline itself, straight and sharp-cornered at any
+    zoom (world/crisp_coasts.py)."""
+    edges = result.get("crisp_edges")
+    use = result.get("crisp_use")
+    if not edges or use is None or not np.any(use):
+        return sign
+    from .crisp_coasts import EDGE_BAND_CELLS, edge_field
+    frame = result["crisp_frame"]
+    height, width = sign.shape
+    rows = np.clip(((np.arange(height) + 0.5) / factor).astype(int), 0, use.shape[0] - 1)
+    cols = np.clip(((np.arange(width) + 0.5) / factor).astype(int), 0, use.shape[1] - 1)
+    drawn = np.asarray(use, dtype=bool)[rows[:, None], cols[None, :]]
+    py, px = np.nonzero(drawn)
+    lat = frame["north"] - (py + 0.5) / factor * frame["dlat"]
+    lon = frame["west"] + (px + 0.5) / factor * frame["dlon"]
+    cell_km = float(frame["cell_km"])
+    signed = edge_field(lat, lon, edges, frame["radius_km"],
+                        EDGE_BAND_CELLS * cell_km * int(result.get("scale") or 1))
+    if signed is None:
+        return sign
+    out = np.asarray(sign, dtype=np.float32).copy()
+    known = np.isfinite(signed)
+    out[py[known], px[known]] = np.clip(signed[known] / cell_km, -4.0, 4.0)
+    return out
 
 
 def drawing_factor(result: Mapping[str, Any], pixels=None,
@@ -1457,7 +1546,7 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
     # Pixel centres as fine-cell indices, a centre at a whole number.
     sx, sy = np.meshgrid((np.arange(size[0]) + 0.5) / factor - 0.5,
                          (np.arange(size[1]) + 0.5) / factor - 0.5)
-    sign = cubic(_sign_field(land, wrap=False))
+    sign = _crisp_sign(result, cubic(_sign_field(land, wrap=False)), factor)
     drawn_land = sign > 0
     land_side = _extend(elevation, land, wrap=False)
     sea_side = _extend(elevation, ~land, wrap=False)
