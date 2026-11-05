@@ -19,6 +19,15 @@ export const GRID_MAX=512;
     a city crosses a river it stands on rather than sprawl far out along one bank. */
 export const BRIDGE_COST_PER_M=4;
 export const BRIDGE_TOLL_M=150;
+/** A stair (or a graded ramp in turns) up ground too steep to build on, such as a cliff
+    between an upper town and its harbour: the longest run, and what a metre of it, a
+    metre of climb and each one cost in metres of level road. */
+export const STAIR_MAX_M=160;
+export const STAIR_COST_PER_M=8;
+export const STAIR_CLIMB_COST=6;
+export const STAIR_TOLL_M=120;
+/** The longest causeway the growth takes across a lake (B's bridge sites, kind lake). */
+export const CAUSEWAY_MAX_M=900;
 
 const DIRS=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
 
@@ -176,17 +185,22 @@ function stepCost(grid,a,b,length){
 
 /**
  * Travel cost from `sources` ([{cell, start}]) over buildable cells, crossing water only
- * as a straight span of at most `maxSpan` metres from shore to shore. Returns
- * {cost: Float64Array, pred: Int32Array, bridge: Map(cell → {from, span})} where pred is
- * the cell each was reached from. `limit(cell, order)` returning true stops the search.
+ * as a straight span of at most `maxSpan` metres from shore to shore, or along one of
+ * `links` ([{a, b, span, cost}], cells: a causeway B's bridgeSites offers), and ground
+ * too steep to build on only as a straight stair of at most `maxStair` metres. Returns
+ * {cost: Float64Array, pred: Int32Array, bridge: Map(cell → {from, span}), stair:
+ * Map(cell → {from, span})} where pred is the cell each was reached from.
+ * `limit(cell, order)` returning true stops the search.
  */
-export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null}={}){
+export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null,maxStair=STAIR_MAX_M,links=[]}={}){
  const {cols,rows,cell}=grid,n=grid.n;
  const cost=new Float64Array(n).fill(Infinity),pred=new Int32Array(n).fill(-1),done=new Uint8Array(n);
- const bridge=new Map(),heap=new Heap(),order=[];
+ const bridge=new Map(),stair=new Map(),heap=new Heap(),order=[];
  const ok=allowed||(i=>grid.buildable[i]===1);
  for(const {cell:i,start=0} of sources)if(i>=0&&ok(i)&&start<cost[i]){cost[i]=start;heap.push(start,i);}
- const spanSteps=Math.max(2,Math.floor(maxSpan/cell));
+ const spanSteps=Math.max(2,Math.floor(maxSpan/cell)),stairSteps=Math.floor(maxStair/cell);
+ const linked=new Map();
+ for(const link of links)for(const [x,y] of [[link.a,link.b],[link.b,link.a]]){if(!linked.has(x))linked.set(x,[]);linked.get(x).push({to:y,span:link.span,cost:link.cost});}
  while(heap.size){
   const u=heap.pop();
   if(done[u])continue;
@@ -199,10 +213,27 @@ export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null}={}){
    const v=rr*cols+cc,len=d<4?cell:cell*Math.SQRT2;
    if(ok(v)){
     const k=cost[u]+stepCost(grid,u,v,len);
-    if(k<cost[v]){cost[v]=k;pred[v]=u;bridge.delete(v);heap.push(k,v);}
+    if(k<cost[v]){cost[v]=k;pred[v]=u;bridge.delete(v);stair.delete(v);heap.push(k,v);}
     continue;
    }
-   if(!grid.water[v])continue;
+   if(!grid.water[v]){
+    // Up a cliff or a bank too steep to build on: a straight stair over the steep
+    // ground only, to the first cell beyond it that can be built on.
+    if(grid.buildable[v]||stairSteps<2)continue;
+    for(let s=2;s<=stairSteps;s++){
+     const c2=c+dx*s,r2=r+dy*s;
+     if(c2<0||r2<0||c2>=cols||r2>=rows)break;
+     const w=r2*cols+c2;
+     if(grid.water[w])break;
+     if(!grid.buildable[w])continue;
+     if(ok(w)){
+      const span=s*len,k=cost[u]+span*STAIR_COST_PER_M+Math.abs(grid.height[w]-grid.height[u])*STAIR_CLIMB_COST+STAIR_TOLL_M;
+      if(k<cost[w]){cost[w]=k;pred[w]=u;bridge.delete(w);stair.set(w,{from:u,span});heap.push(k,w);}
+     }
+     break;
+    }
+    continue;
+   }
    // Out across the water, straight, to the first dry cell within a span.
    for(let s=2;s<=spanSteps;s++){
     const c2=c+dx*s,r2=r+dy*s;
@@ -211,13 +242,35 @@ export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null}={}){
     if(grid.water[w])continue;
     if(ok(w)){
      const span=s*len,k=cost[u]+span*BRIDGE_COST_PER_M+BRIDGE_TOLL_M;
-     if(k<cost[w]){cost[w]=k;pred[w]=u;bridge.set(w,{from:u,span});heap.push(k,w);}
+     if(k<cost[w]){cost[w]=k;pred[w]=u;stair.delete(w);bridge.set(w,{from:u,span});heap.push(k,w);}
     }
     break;
    }
   }
+  for(const link of linked.get(u)||[]){
+   const w=link.to;
+   if(!ok(w))continue;
+   const k=cost[u]+link.cost;
+   if(k<cost[w]){cost[w]=k;pred[w]=u;stair.delete(w);bridge.set(w,{from:u,span:link.span,causeway:true});heap.push(k,w);}
+  }
  }
- return {cost,pred,bridge,order,done};
+ return {cost,pred,bridge,stair,order,done};
+}
+
+/**
+ * Causeways across lakes too wide for the growth's own spans: B's bridge sites
+ * (cartovox-city-water.js) of kind lake up to CAUSEWAY_MAX_M, joining two pieces of land,
+ * as links between footprint grid cells, dearer by the metre than a bridge.
+ */
+export function causewayLinks(grid,sites,minSpan){
+ const out=[];
+ for(const site of sites){
+  if(site.span<=minSpan||site.landmasses[0]===site.landmasses[1])continue;
+  const a=nearestBuildable(grid,site.a,3),b=nearestBuildable(grid,site.b,3);
+  if(a<0||b<0||a===b)continue;
+  out.push({a,b,span:site.span,cost:site.span*BRIDGE_COST_PER_M*1.5+BRIDGE_TOLL_M*2});
+ }
+ return out;
 }
 
 /** The widest water a city of this size bridges, in metres. */
@@ -231,7 +284,7 @@ export function bridgeSpan(population){return Math.round(120+.35*Math.sqrt(popul
  * Returns {inside: Uint8Array, era: Int8Array (-1 outside), capacity: Float32Array
  * (people per cell at its era's density), cost, pred, bridge, order, placed, reached}.
  */
-export function growFootprint(grid,{centres,population,eras,gross=1}){
+export function growFootprint(grid,{centres,population,eras,gross=1,links=[]}){
  const cellHa=grid.cell*grid.cell/10000;
  const need=population*gross;
  const cuts=[];let sum=0;
@@ -239,7 +292,7 @@ export function growFootprint(grid,{centres,population,eras,gross=1}){
  const era=new Int8Array(grid.n).fill(-1),capacity=new Float32Array(grid.n),inside=new Uint8Array(grid.n);
  let placed=0,current=0;
  const sources=centres.map(c=>({cell:nearestBuildable(grid,c.point),start:c.start||0})).filter(s=>s.cell>=0);
- const result=travel(grid,sources,{maxSpan:bridgeSpan(population),limit:i=>{
+ const result=travel(grid,sources,{maxSpan:bridgeSpan(population),links,limit:i=>{
   while(current<eras.length-1&&placed>=cuts[current])current++;
   inside[i]=1;era[i]=current;
   capacity[i]=eras[current].density*cellHa;
@@ -247,6 +300,31 @@ export function growFootprint(grid,{centres,population,eras,gross=1}){
   return placed>=need;
  }});
  return {...result,inside,era,capacity,placed,reached:placed>=need*.995,need};
+}
+
+/**
+ * Join every centre the growth started from to the main one. A harbour quarter or a
+ * swallowed village grows from its own centre; where its growth never met the town's,
+ * the cheapest way between them over buildable ground (crossing water and steep ground
+ * as the growth does) joins the footprint as a road's ribbon of cells, so the arterials
+ * reach it. Changes `foot` in place; returns the number of cells added.
+ */
+export function joinCentres(grid,foot,centres,{population,links=[],eras}){
+ const cells=centres.map(c=>nearestBuildable(grid,c.point)).filter(i=>i>=0);
+ if(cells.length<2)return 0;
+ const root=cells[0],cellHa=grid.cell*grid.cell/10000,last=eras.length-1;
+ const inside=travel(grid,[{cell:root}],{maxSpan:Infinity,allowed:i=>foot.inside[i]===1,links});
+ let added=0,way=null;
+ for(const i of cells.slice(1)){
+  if(!foot.inside[i]||Number.isFinite(inside.cost[i]))continue;
+  way??=travel(grid,[{cell:root}],{maxSpan:bridgeSpan(population),links});
+  if(!Number.isFinite(way.cost[i]))continue;
+  for(let at=i,guard=0;at>=0&&guard<grid.n;at=way.pred[at],guard++){
+   if(foot.inside[at])continue;
+   foot.inside[at]=1;foot.era[at]=last;foot.capacity[at]=eras[last].density*cellHa;added++;
+  }
+ }
+ return added;
 }
 
 /* ---- outlines of cell regions -------------------------------------------- */

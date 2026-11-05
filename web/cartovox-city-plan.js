@@ -9,10 +9,12 @@
  */
 import {validateRecipe} from './cartovox-settlement.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
-import {planSite} from './cartovox-settlement-site.js';
+import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {LIMITS} from './cartovox-city-doc.js';
-import {TerrainField,flatField,fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
-import {siteGrid,growFootprint,resolveEras,traceLoops,loopArea,simplifyRing} from './cartovox-city-footprint.js';
+import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm} from './cartovox-city-terrain.js';
+import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
+import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city-water.js';
+import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 
@@ -47,6 +49,7 @@ export function validateIntent(intent){
  for(const w of intent.walls||[]){shortId(w.id,'A wall');if(Array.isArray(w.circuit))points(w.circuit,3,'A wall circuit');}
  for(const p of intent.plazas||[]){shortId(p.id,'A square');points([p.point],1,'A square');}
  for(const m of intent.landmarks||[]){shortId(m.id,'A landmark');points([m.point],1,'A landmark');}
+ for(const edit of intent.terrainEdits||[])cleanTerrainEdit(edit);
  return intent;
 }
 
@@ -64,7 +67,7 @@ export function districtSeed(citySeed,district){return hash32(`${citySeed>>>0}:$
  */
 export function validateCityInput(input){
  if(!isObject(input)||input.version!==1)throw Error('Use city input version 1.');
- for(const key of Object.keys(input))if(!['version','recipe','id','name','site','terrain','intent','style','state'].includes(key))throw Error('Unknown city option: '+key);
+ for(const key of Object.keys(input))if(!['version','recipe','id','name','site','terrain','intent','style','state','author'].includes(key))throw Error('Unknown city option: '+key);
  if(!isObject(input.recipe)||!isObject(input.recipe.settlement))throw Error('A city input carries a settlement recipe.');
  const population=input.recipe.settlement.population;
  if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(`Population must be a whole number from 1 to ${LIMITS.population.toLocaleString('en')}.`);
@@ -81,12 +84,14 @@ export function validateCityInput(input){
  if(input.id!==undefined&&(typeof input.id!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(input.id)))throw Error('A city id is 1-80 letters, digits, ., - or _.');
  if(input.site!==undefined&&input.site!==null&&!isObject(input.site))throw Error('A city site is an object.');
  if(input.terrain!==undefined&&input.terrain!==null&&!(isObject(input.terrain)&&isObject(input.terrain.meta)))throw Error('City terrain is a field in document form.');
+ if(input.terrain?.base!==undefined&&input.terrain.base!==null&&!(isObject(input.terrain.base)&&input.terrain.base.height))throw Error('The ground under a city\'s edits is {height, water}.');
  if(input.intent!==undefined&&!isObject(input.intent))throw Error('City intent is an object.');
  if(input.style!==undefined&&!isObject(input.style))throw Error('City style is an object.');
  if(input.state!==undefined&&input.state!==null&&!isObject(input.state))throw Error('City state is an object.');
+ if(input.author!==undefined&&input.author!==null&&!isObject(input.author))throw Error('City author settings are an object.');
  if(input.intent)validateIntent(input.intent);
  return {version:1,recipe,id:input.id??'unsaved',name:name.trim(),site:input.site??null,terrain:input.terrain??null,
-  intent:input.intent??null,style:input.style??{palette:'plan'},...(input.state?{state:{...input.state}}:{})};
+  intent:input.intent??null,style:input.style??{palette:'plan'},...(input.state?{state:{...input.state}}:{}),...(input.author?{author:structuredClone(input.author)}:{})};
 }
 
 /** The empty intent a city starts from (§5.2). */
@@ -100,6 +105,78 @@ const structured=intent=>['eras','arterials','districts','walls','plazas','landm
 
 /** Whether a city is planned by districts (the metropolis engine) or as one town. */
 export function usesDistricts(input,intent){return input.recipe.settlement.population>WHOLE_TOWN_MAX||structured(intent);}
+
+/* ---- the ground a city is planned on ---------------------------------------- */
+
+/** FNV-1a over bytes, as hex: the fingerprint a fill spec keeps of the ground it carries. */
+export function bytesHash(bytes,h=0x811c9dc5){
+ for(let i=0;i<bytes.length;i++){h^=bytes[i];h=Math.imul(h,0x01000193)>>>0;}
+ return h.toString(16).padStart(8,'0');
+}
+
+/* How many of the author's terrain edits a field already carries: applyTerrainEdits
+   adds one authored provenance row per edit. */
+const bakedEdits=field=>field.provenance.filter(row=>row.source==='authored'&&row.op).length;
+
+/* The flat ground of a blank city: `extent`, widened to hold every terrain edit. */
+function blankGround(extent,edits,{cellM,heightM}){
+ let [x0,y0,x1,y1]=[extent[0],extent[1],extent[0]+extent[2],extent[1]+extent[3]];
+ for(const edit of edits){
+  const b=editBounds(edit,cellM);
+  x0=Math.min(x0,b[0]-200);y0=Math.min(y0,b[1]-200);x1=Math.max(x1,b[2]+200);y1=Math.max(y1,b[3]+200);
+ }
+ return flatField({extent:[Math.floor(x0),Math.floor(y0),Math.ceil(x1-x0),Math.ceil(y1-y0)],cellM,heightM});
+}
+
+/**
+ * The ground a city is planned on, and the ground under its author's terrain edits.
+ *
+ * The edits (`intent.terrainEdits`) are always applied to unedited ground, never to
+ * ground that already carries them, so replanning a city twice gives the same ground.
+ * A document's terrain files hold the edited field (what is drawn and planned on) and,
+ * when there are edits, its base (`terrainFiles.base`, the site's ground or the flat
+ * ground of a blank city), which the edits start from again at every replan. Ground
+ * marked edited (`meta.base`) but sent without its base already carries its first edits
+ * (one authored provenance row each), so only the rest are applied to it.
+ *
+ * `input.terrain` is {meta, height, water, base?: {height, water}} or null; `blank`
+ * ({extent, cellM, heightM}) is the flat ground used when it is null.
+ * Returns {field, base: TerrainField|null, notes}.
+ */
+export function cityGround(input,edits,blank){
+ const t=input.terrain,notes=[];
+ const clean=edits.map(cleanTerrainEdit);
+ let start,skip=0,base=null;
+ if(t?.base){
+  const water=t.base.water||t.water?.base||{bodies:[],cliffs:[]};
+  start=base=fieldFromDocument({...t.meta,provenance:(t.meta.provenance||[]).filter(row=>row.source!=='authored')},t.base.height,water);
+ }else if(t){
+  start=fieldFromDocument(t.meta,t.height,t.water);
+  if(t.meta.base){
+   skip=Math.min(clean.length,bakedEdits(start));
+   if(bakedEdits(start)>clean.length)notes.push('The ground carries terrain edits the city no longer lists; open the city with its saved ground to remove them.');
+  }else base=start;
+ }else start=base=blankGround(blank.extent,clean,blank);
+ const todo=clean.slice(skip);
+ if(!todo.length)return {field:start,base:clean.length&&base?base:null,notes};
+ return {field:applyTerrainEdits(start,todo),base,notes};
+}
+
+/* A field with more water bodies standing on it. */
+function withWater(field,extra){
+ if(!extra.length)return field;
+ return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height:field.height,
+  water:[...field.water,...extra],cliffs:field.cliffs,provenance:field.provenance});
+}
+
+/* The ground in the document: the edited field's files, marked with the base when there is one. */
+function groundFiles(field,base){
+ const files=fieldToDocument(field);
+ if(!base)return {terrain:files,terrainBase:null};
+ files.meta.base='terrain/base.i16.gz';
+ const under=fieldToDocument(base);
+ return {terrain:files,terrainBase:{height:under.height,water:under.water}};
+}
 
 const round2=v=>Math.round(v*100)/100;
 const roundPoints=points=>points.map(p=>[round2(p[0]),round2(p[1])]);
@@ -145,6 +222,95 @@ function clipRing(ring,[x0,y0,x1,y1]){
  return out;
 }
 
+/**
+ * The ground inside `box` a house cannot stand on unterraced: dry cells of the field
+ * steeper than its slope limit, or on a cliff line (the field's buildableGrid, at the
+ * field's own cells, so a slope the footprint grid smoothed over is still seen). As cell
+ * outlines in frame metres; a district's fill builds no house whose middle is in one.
+ */
+export function steepRings(field,box){
+ const build=field.buildableGrid(),water=field.waterGrid(),{cols,rows,cellM}=field,[ox,oy]=field.origin;
+ const c0=Math.max(0,Math.floor((box[0]-ox)/cellM)),c1=Math.min(cols-1,Math.floor((box[2]-ox)/cellM));
+ const r0=Math.max(0,Math.floor((box[1]-oy)/cellM)),r1=Math.min(rows-1,Math.floor((box[3]-oy)/cellM));
+ if(c1<c0||r1<r0)return [];
+ const member=i=>{const c=i%cols,r=(i-c)/cols;return c>=c0&&c<=c1&&r>=r0&&r<=r1&&!build[i]&&water[i]<0;};
+ const cells=[];
+ for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(member(r*cols+c))cells.push(r*cols+c);
+ if(!cells.length)return [];
+ return traceLoops({cols,rows,cell:cellM,origin:field.origin},member,cells).filter(loop=>loopArea(loop)>0).map(roundPoints);
+}
+
+/* Footprint grid cells beside a shore a boat can come to (B's quay and beach runs), so
+   docks follow the quays and not the cliffs or the marsh. */
+function quayCells(field,grid){
+ const out=new Uint8Array(grid.n);
+ for(const seg of shoreSegments(field)){
+  if(seg.cls!=='quay'&&seg.cls!=='beach')continue;
+  for(const p of seg.points){
+   const i=cellOf(grid,p);
+   if(i<0)continue;
+   const c=i%grid.cols,r=(i-c)/grid.cols;
+   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+    const cc=c+dx,rr=r+dy;
+    if(cc>=0&&rr>=0&&cc<grid.cols&&rr<grid.rows)out[rr*grid.cols+cc]=1;
+   }
+  }
+ }
+ return out;
+}
+
+/* Two moles closing a harbour basin: from the shore either side of it, out into the water
+   and in towards each other, kept only where they stand in the water. */
+function harbourMoles(field,site,population){
+ const n=[Math.cos(site.heading_rad),Math.sin(site.heading_rad)],t=[-n[1],n[0]];
+ const span=Math.max(70,Math.min(220,40+.18*Math.sqrt(population))),reach=span*1.4;
+ const moles=[];
+ for(const side of [1,-1]){
+  const root=[site.shore[0]+t[0]*span*side,site.shore[1]+t[1]*span*side];
+  const pts=[root,[root[0]+n[0]*reach*.6,root[1]+n[1]*reach*.6],[site.shore[0]+n[0]*reach+t[0]*span*.35*side,site.shore[1]+n[1]*reach+t[1]*span*.35*side]].map(p=>[round2(p[0]),round2(p[1])]);
+  let wet=0;
+  for(let k=1;k<=10;k++){const a=pts[k<=5?0:1],b=pts[k<=5?1:2],f=(k<=5?k:k-5)/5;if(field.isWet([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]))wet++;}
+  if(wet>=7)moles.push(pts);
+ }
+ return moles;
+}
+
+/**
+ * The city's harbours: B's sheltered harbour sites (bay heads, the lee of headlands)
+ * whose shore the footprint reaches, best first, one for every 400,000 people and at
+ * least one, each with the moles that close its basin. [{id, point (the basin), shore,
+ * heading_rad, shelter, body, moles: [[x, y], ...][]}], the shape the painter reads.
+ */
+function planHarbours(field,grid,foot,population){
+ if(!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return [];
+ const near=p=>{
+  const i=cellOf(grid,p);
+  if(i<0)return false;
+  const c=i%grid.cols,r=(i-c)/grid.cols;
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+   const cc=c+dx,rr=r+dy;
+   if(cc>=0&&rr>=0&&cc<grid.cols&&rr<grid.rows&&foot.inside[rr*grid.cols+cc])return true;
+  }
+  return false;
+ };
+ const want=Math.min(3,1+Math.floor(population/400000));
+ const sites=harbourSites(field,{count:8}).filter(site=>near(site.shore)).slice(0,want);
+ return sites.map((site,k)=>({id:`harbour-${k+1}`,point:[round2(site.water[0]),round2(site.water[1])],shore:[round2(site.shore[0]),round2(site.shore[1])],
+  heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,moles:harbourMoles(field,site,population)}));
+}
+
+/* A port's harbour quarter: B's most sheltered harbour site within reach of the town,
+   a centre the city grows from as well as its market, starting a little later. */
+function harbourCentre(field,recipe,radius){
+ if(!recipe.settlement.port||!field.water.some(b=>b.kind==='sea'||b.kind==='lake'))return null;
+ const reach=radius*1.6+600;
+ const sites=harbourSites(field,{count:8}).map(site=>({site,d:Math.hypot(site.shore[0],site.shore[1])})).filter(s=>s.d<=reach);
+ if(!sites.length)return null;
+ sites.sort((p,q)=>p.d/(.5+p.site.shelter)-q.d/(.5+q.site.shelter)||p.d-q.d);
+ const {site,d}=sites[0];
+ return {point:site.shore,start:d*.4,kind:'harbour'};
+}
+
 /* Satellite villages a large city grew round: bearing and distance from its seed. */
 function satellitesFor(population,seed,radius){
  if(population<200000)return [];
@@ -173,42 +339,75 @@ function satellitesFor(population,seed,radius){
 export function planCity(raw){
  const input=validateCityInput(raw);
  const intent=input.intent?{...emptyIntent(),...input.intent}:emptyIntent();
- if(!usesDistricts(input,intent)){
-  const districts=[{district:'d1',type:'town',seed:input.recipe.seed>>>0,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]}];
-  return {input,intent,districts};
+ const edits=intent.terrainEdits||[];
+ const population=input.recipe.settlement.population;
+ // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
+ const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??0;
+ let whole=!usesDistricts(input,intent);
+ if(whole){
+  const spec={district:'d1',type:'town',seed:input.recipe.seed>>>0,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
+  if(!input.terrain&&!edits.length)return {input,intent,districts:[spec]};
+  // A town on real or drawn ground: the town planner reads the field's heights, keeps
+  // off the field's water rather than laying its own river or shore, and builds a
+  // hilltop plan only on a summit (§6B.3).
+  const r0=firstRadius(input.recipe),half=Math.max(1500,r0*4);
+  const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  // The town planner grows from its centre; where the site's water runs over the
+  // centre itself (a world river through the town's own cell), the town is planned by
+  // districts instead, which grow from the nearest dry ground and bridge the water.
+  whole=![[0,0],[25,0],[-25,0],[0,25],[0,-25]].some(p=>field.isWet(p));
+ }
+ if(whole){
+  const spec={district:'d1',type:'town',seed:input.recipe.seed>>>0,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
+  const r0=firstRadius(input.recipe),half=Math.max(1500,r0*4);
+  const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  const files=groundFiles(field,base);
+  if(field.water.length)spec.recipe=siteRecipe(input.recipe,field);
+  spec.ground=files.terrain;
+  spec.ground_hash=bytesHash(files.terrain.height,Number.parseInt(bytesHash(new TextEncoder().encode(JSON.stringify(files.terrain.water))),16));
+  spec.site_form=siteForm(field,[0,0],{radius:Math.max(150,r0)}).form;
+  return {input,intent,districts:[spec],terrain:files.terrain,terrainBase:files.terrainBase,notes};
  }
  const started=Date.now();
- const recipe=input.recipe,population=recipe.settlement.population,citySeed=recipe.seed>>>0;
+ const recipe=input.recipe,citySeed=recipe.seed>>>0;
  const eras=resolveEras(intent.eras,population);
  const builtHa=eras.reduce((sum,era)=>sum+era.share*population/era.density,0)/MEAN_TYPE_PEOPLE;
  const radius=Math.sqrt(builtHa*10000/Math.PI);
- const given=input.terrain?fieldFromDocument(input.terrain.meta,input.terrain.height,input.terrain.water):null;
+ const given=input.terrain?cityGround(input,edits,null):null;
  const authored=(recipe.settlement.coastlineGeometry||[]).map((polygon,i)=>({id:`authored-${i+1}`,kind:'lake',source:'authored',
   polygon:polygon.map(p=>Array.isArray(p)?[p[0],p[1]]:[p.x,p.y])}));
+ let ground=given;
  const fieldFor=half=>{
-  const known=new Set((given?.water||[]).map(w=>w.id));
-  const extra=[...(given?.water.some(w=>w.source==='site')?[]:siteWater(recipe,half,radius*.9)),...authored].filter(w=>!known.has(w.id));
-  if(given)return extra.length?new TerrainField({cellM:given.cellM,cols:given.cols,rows:given.rows,origin:given.origin,height:given.height,
-   water:[...given.water,...extra],cliffs:given.cliffs,provenance:given.provenance}):given;
-  // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
-  return flatField({extent:[-half,-half,2*half,2*half],cellM:population<50000?5:10,heightM:recipe.settlement.elevation??0,water:extra});
+  if(!given)ground=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  const known=new Set(ground.field.water.map(w=>w.id));
+  // The recipe lays its own river, lake or shore only on ground that has no water: on a
+  // world's site or drawn ground the water is the field's (B's siteRecipe rule).
+  const extra=[...(ground.field.water.length?[]:siteWater(recipe,half,radius*.9)),...authored].filter(w=>!known.has(w.id));
+  return withWater(ground.field,extra);
  };
  const satellites=satellitesFor(population,citySeed,radius);
- const centres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Math.hypot(p[0],p[1])*.55}))];
- let half=Math.max(1500,radius*1.9),field,grid,foot;
+ const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Math.hypot(p[0],p[1])*.55}))];
+ let centres=baseCentres;
+ let half=Math.max(1500,radius*1.9),field,grid,foot,links=[];
  // A city the ground hems in (a spit, a delta) grows further than a round one; a
  // blank city's sheet widens until the footprint fits.
  for(let attempt=0;attempt<4;attempt++){
   field=fieldFor(half);
   grid=siteGrid(field);
-  foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE});
+  // Causeways across a lake too wide for a bridge: B's crossings, offered to the growth.
+  links=field.water.some(b=>b.kind==='lake')?causewayLinks(grid,bridgeSites(field,{maxSpan:CAUSEWAY_MAX_M,kinds:['lake'],spacing:300}),bridgeSpan(population)):[];
+  const port=harbourCentre(field,recipe,radius);
+  centres=port?[...baseCentres,port]:baseCentres;
+  foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE,links});
   if(foot.reached||given||half>=20000)break;
   half=Math.min(20000,half*1.6);
  }
+ joinCentres(grid,foot,centres,{population,links,eras});
  const diagnostics=[];
  if(!foot.reached)diagnostics.push(`The ground ran out: the land within reach holds about ${Math.round(foot.placed*MEAN_TYPE_PEOPLE).toLocaleString('en')} of ${population.toLocaleString('en')} people.`);
- const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent});
- const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe});
+ const harbours=planHarbours(field,grid,foot,population);
+ const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links});
+ const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayCells(field,grid)});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
  // People per unit of capacity: set when the city is first planned, then kept, so a
  // district redrawn later neither takes people from the others nor gives them any.
@@ -224,8 +423,8 @@ export function planCity(raw){
   return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary:roundPoints(d.boundary),edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
-   uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,plazas:d.plazas,landmarks:d.landmarks,
-   ...(d.name?{name:d.name}:{})};
+   uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
+   plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
  });
  const network=net.lines.map(line=>({id:line.id,points:roundPoints(line.points),class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{})}));
  specs.unshift({district:'arterials',type:'network',seed:districtSeed(citySeed,'arterials'),recipe,boundary:null,pattern:'network',density:1,ports:[],people:0,network});
@@ -243,12 +442,13 @@ export function planCity(raw){
    ports:parts.ports.map(p=>({id:p.id,arterial:p.arterial,s:p.s,point:[round2(p.point[0]),round2(p.point[1])],districts:p.districts}))},
   walls:net.walls.map(w=>({id:w.id,era:w.era,ring:roundPoints(w.ring),gates:w.gates.map(g=>({point:[round2(g.point[0]),round2(g.point[1])],arterial:g.arterial})),length_m:w.length_m,demolished:w.demolished,arterial:w.arterial})),
   bridges:net.bridges.map(b=>({id:b.id,a:[round2(b.a[0]),round2(b.a[1])],b:[round2(b.b[0]),round2(b.b[1])],width:b.width,arterial:b.arterial})),
-  harbours:net.harbour?[{id:'harbour-1',point:[round2(net.harbour[0]),round2(net.harbour[1])]}]:[],
+  harbours,
   centres:[[0,0],...satellites.map(p=>[round2(p[0]),round2(p[1])])],
   grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows},
   // Kept out of the fill specs: locking a district must not change what it is filled with.
   districts:Object.fromEntries(parts.districts.map(d=>[d.id,{area_m2:Math.round(d.area_m2),era:eras[d.era]?.id??null,...(d.locked?{locked:true}:{})}])),
-  diagnostics,plan_ms:Date.now()-started,
+  diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,
  };
- return {input,intent,districts:specs,terrain:fieldToDocument(field),layout};
+ const files=groundFiles(field,ground.base);
+ return {input,intent,districts:specs,terrain:files.terrain,terrainBase:files.terrainBase,layout};
 }

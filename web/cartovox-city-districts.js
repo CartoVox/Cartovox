@@ -238,7 +238,7 @@ export function autoPattern(type,d,eras){
  * {id, cells, boundary, edges, centroid, area_m2, era, type, pattern, density, raw,
  *  ports: [{id, point, dir}], plazas, landmarks, locked, seed?}.
  */
-export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe}){
+export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null}){
  const {cols}=grid,cellM2=grid.cell*grid.cell;
  const barrier=new Uint8Array(grid.n);
  for(const line of net.lines)if(line.kind!=='bridge')rasterLine(grid,line.points,line.width,i=>{barrier[i]=1;});
@@ -297,10 +297,14 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  const byId=new Map((intent.districts||[]).filter(d=>!isRing(d.polygon)&&d.id).map(d=>[String(d.id),d]));
  regions.sort((p,q)=>p.cells[0]-q.cells[0]);
  const used=new Map();
- const index=lineIndex(net.lines.filter(l=>l.kind!=='bridge'),grid.cell*4);
- const roads=net.lines.filter(l=>l.kind!=='bridge');
+ // Bridges and stairs cross ground no district stands on: no outline follows them and no
+ // street meets them part way.
+ const roads=net.lines.filter(l=>l.kind!=='bridge'&&l.kind!=='stair');
+ const index=lineIndex(roads,grid.cell*4);
  const lastWalled=eras.reduce((k,era,i)=>era.walled?i:k,-1);
- const reachAll=Math.max(1,...cells.map(i=>{const p=cellCentre(grid,i);return Math.hypot(p[0]-centre[0],p[1]-centre[1]);}));
+ // A loop, not Math.max(...cells): a large city has more cells than a call takes arguments.
+ let reachAll=1;
+ for(const i of cells){const p=cellCentre(grid,i);reachAll=Math.max(reachAll,Math.hypot(p[0]-centre[0],p[1]-centre[1]));}
  const windTo=Number.isFinite(recipe.worldContext?.evidence?.prevailing_wind_deg)?[Math.sin((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180),-Math.cos((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180)]:[1,0];
  const flow=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?[Math.sin(recipe.waterSystem.bearingDeg*Math.PI/180),-Math.cos(recipe.waterSystem.bearingDeg*Math.PI/180)]:null;
  const centreCell=cellOf(grid,centre),hCentre=field.heightAt(centre);
@@ -327,7 +331,9 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
     const cc=c+dx,rr=row+dy;
     if(cc<0||rr<0||cc>=cols||rr>=grid.rows){out=true;continue;}
     const j=rr*cols+cc,b=grid.water[j];
-    if(b){wet=true;if(['sea','lake','river','canal'].includes(grid.bodies[b-1].kind))navigable=true;}
+    // Rivers and canals are navigable along their banks; a sea or lake only where its
+    // shore is one a boat can come to (`quay`, from B's shore classes), not a cliff.
+    if(b){wet=true;const kind=grid.bodies[b-1].kind;if(kind==='river'||kind==='canal'||(kind==='sea'||kind==='lake')&&(!quay||quay[i]))navigable=true;}
     else if(!foot.inside[j])out=true;
    }
    if(wet)shore++;if(out)edge++;

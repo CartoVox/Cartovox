@@ -16,7 +16,8 @@ import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js
 import {convexHull,area,centroid,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
 import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
 import {simplifyLine} from './cartovox-city-footprint.js';
-import {planSeed} from './cartovox-settlement-plan.js';
+import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
+import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
 import {densifyBlocks,buildBlocks,assignWards,tunedWards} from './cartovox-settlement-blocks.js';
 import {subdivideBlock} from './cartovox-settlement-lots.js';
@@ -205,6 +206,14 @@ export function fillDistrict(spec){
  // spec.density and spec.ports are read once districts carry their own density and
  // share ports along arterials (Phase 1); the whole-town district has neither.
  const options=townOptions(recipe);
+ if(spec.ground){
+  // Real or drawn ground: the plan stands on the field's heights, and is a hilltop
+  // plan exactly when the field puts a summit under the town (§6B.3).
+  options.field=fieldFromDocument(spec.ground.meta,spec.ground.height,spec.ground.water);
+  const chosen=options.archetype||chooseArchetype(recipe,streams(recipe.seed>>>0).stream('plan.archetype'));
+  if(spec.site_form==='summit'&&!recipe.layout)options.archetype='hilltop';
+  else if(chosen==='hilltop'&&spec.site_form!=='summit')options.archetype='organic';
+ }
  const town=planTown(recipe,options);
  const village=town.village;
  const streets=streetPieces(town,village);
@@ -537,15 +546,26 @@ function fillBounded(spec){
  const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
  let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000))))});
- buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)));});
+ // No house stands in the water, nor unterraced on ground past the slope limit (the
+ // field's steep cells, spec.steep).
+ const steep=(spec.steep||[]).map(ring=>({ring,box:ringBox(ring)}));
+ const onSteep=c=>steep.some(({ring,box:b})=>c[0]>=b.x0&&c[0]<=b.x1&&c[1]>=b.y0&&c[1]<=b.y1&&pointInRing(c,ring));
+ buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)))&&!(steep.length&&onSteep(c));});
  const keptLots=new Set(buildings.map(b=>b.lot));
  // Streets: every edge of the graph but the road's edge along the outline.
  const streets=[];
  for(let e=0;e<graph.edgeCount;e++){
   const meta=graph.emeta[e]||{};
   if(meta.role==='frontage')continue;
-  streets.push({points:[graph.point(graph.ea[e]),graph.point(graph.eb[e])],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
-   role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:0});
+  const a=graph.point(graph.ea[e]),b=graph.point(graph.eb[e]);
+  // A street over ground too steep to build on is a stair or a ramp in turns.
+  let stepped=false;
+  if(steep.length){
+   const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
+   for(let k=0;k<=n&&!stepped;k++)stepped=onSteep([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
+  }
+  streets.push({points:[a,b],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
+   role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:stepped?STREET_FLAGS.stepped:0});
  }
  const {storeys,people,placed}=housePeople(buildings,spec);
  buildings.forEach((b,i)=>{b.storeys=storeys[i];});
@@ -604,7 +624,8 @@ function connectors(graph){
 
 /** The network chunk: the arterials, ring roads and bridges every district is cut from. */
 function fillNetwork(spec){
- const streets=spec.network.map(line=>({points:line.points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:0}));
+ const streets=spec.network.map(line=>({points:line.points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,
+  flags:line.kind==='stair'?STREET_FLAGS.stepped:0}));
  const pts=streets.flatMap(s=>s.points);
  const bbox=boxOf([pts]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];

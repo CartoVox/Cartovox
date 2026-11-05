@@ -7,11 +7,20 @@
  * parallel across the pool and come back as transferable chunk bytes. This module
  * imports no planner code itself, so a page can orchestrate without loading the engine.
  */
-import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex} from './cartovox-city-doc.js';
+import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
 import {flatField,fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
+
+/** A fingerprint of the recipe a city was planned from (`plan.planned_from`), so a replan
+    knows whether it is planning the same city or one with a new recipe. */
+export function recipeKey(recipe){
+ let h=0x811c9dc5;
+ const text=canonicalJSON(recipe);
+ for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
+ return h.toString(16).padStart(8,'0');
+}
 
 /** The runner that plans and fills on the calling thread. */
 export const inlineRunner={
@@ -62,7 +71,10 @@ export function assembleCity(plan,fills){
  const extent=[Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
  const siteWater=fills.flatMap(f=>f.water);
  let terrain;
- if(input.terrain){
+ if(plan.terrain){
+  // Real or drawn ground: its water is the town's (the fill kept off it), not laid again.
+  terrain=fieldFromDocument(plan.terrain.meta,plan.terrain.height,plan.terrain.water);
+ }else if(input.terrain){
   const given=fieldFromDocument(input.terrain.meta,input.terrain.height,input.terrain.water);
   const known=new Set(given.water.map(w=>w.id));
   terrain=new given.constructor({cellM:given.cellM,cols:given.cols,rows:given.rows,origin:given.origin,height:given.height,
@@ -72,6 +84,7 @@ export function assembleCity(plan,fills){
   terrain=flatField({extent,cellM:population<50000?5:10,heightM:recipe.settlement.elevation??0,water:siteWater});
  }
  const files=fieldToDocument(terrain);
+ if(plan.terrainBase)files.meta.base='terrain/base.i16.gz';
  const chunks=new Map(),districts=[];
  let people=0;
  plan.districts.forEach((spec,i)=>{
@@ -86,20 +99,21 @@ export function assembleCity(plan,fills){
   format:CITY_FORMAT,version:CITY_VERSION,id:input.id,name:input.name,seed:recipe.seed>>>0,engine:{...ENGINE},
   population:{target:population,placed:Math.min(population,people)},
   frame:{units:'m',axes:'x-east-y-south',extent,site:input.site},
-  culture:recipe.settlement.culture?{people:String(recipe.settlement.culture).slice(0,80)}:null,
+  culture:cultureOf(recipe),
   style:input.style,
   terrain:files.meta,
   recipe,
   intent,
   plan:{footprint:fills.map(f=>f.footprint).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,walls:[],
-   bridges:fills.flatMap(f=>f.bridges),harbours:[]},
+   bridges:fills.flatMap(f=>f.bridges),harbours:[],planned_from:recipeKey(recipe)},
   index:tileIndex(districts),
   stats:{districts:districts.length,...counts,people:Math.min(population,people)},
-  diagnostics:fills.flatMap(f=>f.report.notes||[]),
+  diagnostics:[...(plan.notes||[]),...fills.flatMap(f=>f.report.notes||[])],
   revision:0,
  };
+ if(input.author)header.author=input.author;
  validateHeader(header);
- return {header,terrain,terrainFiles:{height:files.height,water:files.water},chunks,names:{version:1,names:{}},
+ return {header,terrain,terrainFiles:{height:files.height,water:files.water,...(plan.terrainBase?{base:plan.terrainBase}:{})},chunks,names:{version:1,names:{}},
   report:{districts:fills.map(f=>({district:f.district,...f.report}))}};
 }
 
@@ -121,6 +135,7 @@ function assembleDistricts(plan,fills){
  const {input,intent,layout}=plan,recipe=input.recipe,population=recipe.settlement.population;
  const terrain=fieldFromDocument(plan.terrain.meta,plan.terrain.height,plan.terrain.water);
  const files=fieldToDocument(terrain);
+ if(plan.terrainBase)files.meta.base='terrain/base.i16.gz';
  const chunks=new Map(),districts=[];
  let people=0;
  plan.districts.forEach((spec,i)=>{
@@ -130,15 +145,28 @@ function assembleDistricts(plan,fills){
   districts.push(districtEntry(spec,fill,{layout}));
  });
  return finishHeader({input,intent,layout,districts,people,population,terrainMeta:files.meta,chunks,
-  terrain,terrainFiles:{height:files.height,water:files.water},
+  terrain,terrainFiles:{height:files.height,water:files.water,...(plan.terrainBase?{base:plan.terrainBase}:{})},
   report:{districts:fills.map(f=>({district:f.district,...f.report}))}});
+}
+
+/**
+ * The header's `culture`: the people a city's recipe names, and the tongue and realm
+ * the world gives the place (recipe.worldContext.culture, world/city_names.py), so names
+ * and labels can be drawn in the city's own tongue.
+ */
+export function cultureOf(recipe){
+ const world=recipe.worldContext?.culture||{},out={};
+ const people=recipe.settlement.culture??world.people;
+ if(people)out.people=String(people).slice(0,80);
+ for(const key of ['tongue_id','tongue','realm_id','realm'])if(typeof world[key]==='string'&&world[key])out[key]=world[key].slice(0,80);
+ return Object.keys(out).length?out:null;
 }
 
 /**
  * The header of a city planned by districts, from its district entries. Used by the
  * first plan and by every edit (cartovox-city-commands.js), so both write the same.
  */
-export function finishHeader({input,intent,layout,districts,people,population,terrainMeta,chunks,terrain,terrainFiles,report,names=null,revision=0}){
+export function finishHeader({input,intent,layout,districts,people,population,terrainMeta,chunks,terrain,terrainFiles,report,names=null,revision=0,author=null}){
  const recipe=input.recipe;
  const counts=districts.reduce((sum,d)=>{for(const [k,v] of Object.entries(d.counts))sum[k]=(sum[k]||0)+v;return sum;},{});
  const placed=Math.min(population,people);
@@ -146,18 +174,20 @@ export function finishHeader({input,intent,layout,districts,people,population,te
   format:CITY_FORMAT,version:CITY_VERSION,id:input.id,name:input.name,seed:recipe.seed>>>0,engine:{...ENGINE},
   population:{target:population,placed},
   frame:{units:'m',axes:'x-east-y-south',extent:layout.extent,site:input.site},
-  culture:recipe.settlement.culture?{people:String(recipe.settlement.culture).slice(0,80)}:null,
+  culture:cultureOf(recipe),
   style:input.style,
   terrain:terrainMeta,
   recipe,
   intent,
   plan:{footprint:layout.footprint,arterials:layout.arterials,districts,walls:layout.walls,bridges:layout.bridges,harbours:layout.harbours,
-   eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale},
+   eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale,planned_from:recipeKey(recipe)},
   index:tileIndex(districts),
   stats:{districts:districts.filter(d=>d.type!=='network').length,...counts,people:placed},
   diagnostics:[...layout.diagnostics,...(report?.districts||[]).flatMap(r=>r.notes||[])],
   revision,
  };
+ // The author's settings the page keeps beside the intent (feature locks), kept as given.
+ if(author??input.author)header.author=author??input.author;
  validateHeader(header);
  return {header,terrain,terrainFiles,chunks,names:names||{version:1,names:{}},report};
 }

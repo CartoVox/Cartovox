@@ -9,8 +9,15 @@
  * pattern}, lock-district {district, locked}, regenerate-district {district, seed?},
  * regenerate-all, draw-arterial {points, class?, locked?, id?} (the same id moves it),
  * add-wall {era?, circuit?, demolished?, id?}, add-plaza {point, size?, id?}, add-landmark
- * {point, kind?, size?, id?}, set-eras {eras}, delete {id} (anything drawn, or a feature
- * id), delete-feature {id}, move-feature {id, dx, dy}, and restore (an inverse).
+ * {point, kind?, size?, id?}, set-eras {eras}, set-intent {intent} (the whole intent at
+ * once, terrain edits included: the page's own editing), delete {id} (anything drawn, or
+ * a feature id), delete-feature {id}, move-feature {id, dx, dy}, and restore (an inverse).
+ *
+ * Terrain edits (`intent.terrainEdits`) are applied to the ground under them
+ * (`terrainFiles.base`, cartovox-city-plan.js cityGround) at every replan, so the
+ * document's terrain changes with them and a restore puts it back. A replan of a city
+ * whose recipe changed (its population, say) is a whole new plan: every district is
+ * filled again, and the people per unit of ground are set afresh.
  *
  * Structural commands change the author's intent (an arterial drawn, a district painted,
  * a wall set, a square placed, a district regenerated) and replan the city. A replan is
@@ -23,12 +30,14 @@
  * Every command that changes a district increments that district's `revision` and
  * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
  */
-import {inlineRunner,finishHeader,districtEntry} from './cartovox-city.js';
-import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+import {inlineRunner,finishHeader,districtEntry,assembleCity,recipeKey} from './cartovox-city.js';
+import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+import {fieldFromDocument} from './cartovox-city-terrain.js';
+import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 
 /** The commands apply() takes, by `type`. */
 export const STRUCTURAL=['paint-district','set-district','set-pattern','lock-district','regenerate-district','regenerate-all',
- 'draw-arterial','add-wall','add-plaza','add-landmark','set-eras','delete'];
+ 'draw-arterial','add-wall','add-plaza','add-landmark','set-eras','set-intent','delete'];
 export const FEATURE=['delete-feature','move-feature'];
 export const COMMANDS=[...STRUCTURAL,...FEATURE,'restore'];
 /** Undo keeps this many steps (Settlement Studio's own history length). */
@@ -115,6 +124,13 @@ function editIntent(header,command){
   case 'add-plaza':upsert(intent.plazas,{id:c.id??freshId(intent.plazas,'square'),point:c.point,size:c.size??60});break;
   case 'add-landmark':upsert(intent.landmarks,{id:c.id??freshId(intent.landmarks,'landmark'),point:c.point,kind:c.kind||'cathedral',...(c.size?{size:c.size}:{})});break;
   case 'set-eras':intent.eras=clone(c.eras||[]);break;
+  case 'set-intent':{
+   if(!c.intent||typeof c.intent!=='object'||Array.isArray(c.intent))throw Error('Set the intent with an object.');
+   const next={eras:[],arterials:[],districts:[],walls:[],plazas:[],landmarks:[],terrainEdits:[],...clone(c.intent)};
+   for(const key of Object.keys(intent))intent[key]=next[key];
+   for(const key of Object.keys(next))intent[key]=next[key];
+   break;
+  }
   case 'delete':{
    const id=String(c.id);
    let found=false;
@@ -131,13 +147,34 @@ function editIntent(header,command){
  return {intent,force};
 }
 
-/* The city input a replan of this document starts from. */
-function inputOf(doc,intent){
+/**
+ * The city input a replan of this document starts from: its recipe, its ground (and the
+ * ground under its terrain edits, when it has any) and `intent` (the document's own when
+ * omitted). The people per unit of ground the first plan set are kept while the recipe
+ * is the one the city was planned from. A page that replans through generateCity should
+ * start from this, so drawn ground is never edited twice.
+ */
+export function cityInput(doc,intent=doc.header.intent){
  const h=doc.header,files=doc.terrainFiles;
- return {version:1,recipe:h.recipe,id:h.id,name:h.name,site:h.frame.site??null,
-  terrain:{meta:h.terrain,height:files.height,water:files.water},intent,style:h.style||{palette:'plan'},
-  ...(Number.isFinite(h.plan.people_scale)?{state:{people_scale:h.plan.people_scale}}:{})};
+ const same=!h.plan.planned_from||h.plan.planned_from===recipeKey(h.recipe);
+ const terrain={meta:h.terrain,height:files.height,water:files.water};
+ if(files.base)terrain.base={height:files.base.height,water:files.base.water};
+ return {version:1,recipe:h.recipe,id:h.id,name:h.name,site:h.frame.site??null,terrain,intent,style:h.style||{palette:'plan'},
+  ...(h.author?{author:h.author}:{}),
+  ...(same&&Number.isFinite(h.plan.people_scale)?{state:{people_scale:h.plan.people_scale}}:{})};
 }
+const inputOf=cityInput;
+
+/* The frame boxes the terrain edits that differ between two intents can reach. */
+function editedBoxes(before=[],after=[]){
+ const key=edit=>canonicalJSON(edit),count=new Map();
+ for(const e of before)count.set(key(e),(count.get(key(e))||0)+1);
+ const changed=[];
+ for(const e of after){const k=key(e);if(count.get(k))count.set(k,count.get(k)-1);else changed.push(e);}
+ for(const e of before){const k=key(e);if(count.get(k)){count.set(k,count.get(k)-1);changed.push(e);}}
+ return changed.map(e=>editBounds(cleanTerrainEdit(e)));
+}
+const meets=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
 
 /* Stats, population, tile index after district entries changed in place. */
 function refreshTotals(header){
@@ -156,8 +193,26 @@ function refreshTotals(header){
 async function replan(doc,command,{runner,onProgress}){
  const {intent,force}=editIntent(doc.header,command);
  const plan=await runner.plan(inputOf(doc,intent));
- if(!plan.layout)throw Error('This city is planned as one town; give it more people or draw on it first.');
+ const terrain=fieldFromDocument(plan.terrain?.meta??doc.header.terrain,plan.terrain?.height??doc.terrainFiles.height,plan.terrain?.water??doc.terrainFiles.water);
+ const terrainFiles=plan.terrain?{height:plan.terrain.height,water:plan.terrain.water,...(plan.terrainBase?{base:plan.terrainBase}:{})}:doc.terrainFiles;
+ if(plan.terrain&&plan.terrainBase)plan.terrain.meta.base='terrain/base.i16.gz';
  const old=new Map(doc.header.plan.districts.map(d=>[d.id,d]));
+ // A district a changed terrain edit reaches is filled again whatever its spec says.
+ for(const box of editedBoxes(doc.header.intent?.terrainEdits,intent.terrainEdits))
+  for(const spec of plan.districts)if(spec.boundary&&old.has(spec.district)&&meets(old.get(spec.district).bbox,box))force.add(spec.district);
+ if(!plan.layout){
+  // A town planned whole: one district, filled again only when its spec changed.
+  const spec=plan.districts[0],before=old.get(spec.district);
+  const same=before&&!force.has(spec.district)&&before.input_hash===await specHash(spec)&&doc.chunks.has(spec.district);
+  const fill=same?null:await runner.fill(spec);
+  const built=same?{...doc,header:clone(doc.header)}:assembleCity(plan,[fill]);
+  built.header={...built.header,id:doc.header.id,revision:doc.header.revision,intent,
+   plan:{...built.header.plan,planned_from:recipeKey(plan.input.recipe)}};
+  if(!same)built.header.plan.districts=built.header.plan.districts.map(d=>({...d,revision:old.has(d.id)?old.get(d.id).revision+1:0}));
+  if(doc.header.author)built.header.author=doc.header.author;
+  built.names=doc.names;
+  return {...built,header:validateHeader(built.header)};
+ }
  const locked=id=>!!(plan.layout.districts?.[id]?.locked);
  const jobs=[],entries=new Array(plan.districts.length),chunks=new Map();
  let done=0;
@@ -180,24 +235,33 @@ async function replan(doc,command,{runner,onProgress}){
  await Promise.all(jobs);
  const people=entries.reduce((sum,d)=>sum+(d.people||0),0);
  const built=finishHeader({input:{...plan.input,id:doc.header.id},intent,layout:plan.layout,districts:entries,people,
-  population:doc.header.population.target,terrainMeta:doc.header.terrain,chunks,terrain:doc.terrain,terrainFiles:doc.terrainFiles,
-  report:{districts:[]},names:doc.names,revision:doc.header.revision});
+  population:plan.input.recipe.settlement.population,terrainMeta:plan.terrain?.meta??doc.header.terrain,chunks,terrain,terrainFiles,
+  report:{districts:[]},names:doc.names,revision:doc.header.revision,author:doc.header.author??null});
+ built.header.plan.planned_from=recipeKey(plan.input.recipe);
  return built;
 }
 
 /* What changed between two documents: districts by chunk, and the network. */
+function sameBytes(a,b){
+ if(a===b)return true;
+ if(!a||!b||a.length!==b.length)return false;
+ for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+ return true;
+}
 function diff(before,after){
  const a=new Map(before.header.plan.districts.map(d=>[d.id,d.sha256])),b=new Map(after.header.plan.districts.map(d=>[d.id,d.sha256]));
  const districts=[...new Set([...a.keys(),...b.keys()])].filter(id=>a.get(id)!==b.get(id)).sort();
  const arterials=JSON.stringify(before.header.plan.arterials?.edges||[])!==JSON.stringify(after.header.plan.arterials?.edges||[])||districts.includes('arterials');
- return {districts,terrain:false,arterials};
+ const terrain=before.terrainFiles!==after.terrainFiles&&(!sameBytes(before.terrainFiles?.height,after.terrainFiles?.height)
+  ||JSON.stringify(before.terrainFiles?.water)!==JSON.stringify(after.terrainFiles?.water));
+ return {districts,terrain,arterials};
 }
 
-/* The restore that puts `doc` back for the districts in `ids`. */
-function restoreOf(doc,ids){
+/* The restore that puts `doc` back for the districts in `ids` (and its ground, when that changed). */
+function restoreOf(doc,ids,{terrain=false}={}){
  const chunks={};
  for(const id of ids)chunks[id]=doc.chunks.has(id)?doc.chunks.get(id):null;
- return {type:'restore',header:clone(doc.header),chunks};
+ return {type:'restore',header:clone(doc.header),chunks,...(terrain?{terrainFiles:doc.terrainFiles}:{})};
 }
 
 /* ---- feature commands ------------------------------------------------------ */
@@ -277,12 +341,17 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
   for(const [id,bytes] of Object.entries(command.chunks||{}))if(bytes)chunks.set(id,bytes instanceof Uint8Array?bytes:new Uint8Array(bytes));else chunks.delete(id);
   for(const id of [...chunks.keys()])if(!header.plan.districts.some(d=>d.id===id))chunks.delete(id);
   next={...doc,header,chunks};
+  if(command.terrainFiles){
+   const files=command.terrainFiles;
+   next.terrainFiles=files;
+   next.terrain=fieldFromDocument(header.terrain,files.height,files.water);
+  }
  }else if(FEATURE.includes(command.type)||command.type==='delete'&&parseFeatureId(command.id)){
   next=await featureEdit(doc,command.type==='delete'?{...command,type:'delete-feature'}:command);
  }else next=await replan(doc,command,{runner,onProgress});
  const patch=diff(doc,next);
  // Every district the command reached, plus any that came or went.
- const inverse=restoreOf(doc,patch.districts);
+ const inverse=restoreOf(doc,patch.districts,{terrain:patch.terrain});
  return {doc:next,patch,inverse};
 }
 

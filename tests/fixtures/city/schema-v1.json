@@ -22,7 +22,8 @@
         "site": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/site"}]}
       }
     },
-    "culture": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"tongue_id": {"type": "string"}, "realm_id": {"type": "string"}, "people": {"type": "string"}}}]},
+    "culture": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"tongue_id": {"type": "string"}, "tongue": {"type": "string"}, "realm_id": {"type": "string"}, "realm": {"type": "string"}, "people": {"type": "string"}}}]},
+    "author": {"type": "object", "description": "The author's settings kept beside the intent: locks, the feature ids the author locked.", "properties": {"locks": {"type": "array", "items": {"type": "string"}}}},
     "style": {"type": "object", "properties": {"palette": {"type": "string"}}},
     "terrain": {
       "type": "object", "required": ["cell_m", "origin", "cols", "rows", "height", "water"],
@@ -33,6 +34,7 @@
         "rows": {"type": "integer", "minimum": 1, "maximum": 8192},
         "height": {"const": "terrain/height.i16.gz"},
         "water": {"const": "terrain/water.json"},
+        "base": {"const": "terrain/base.i16.gz", "description": "The ground under the author's terrain edits (intent.terrainEdits), present when there are any; its water is water.json's base."},
         "provenance": {"type": "array", "items": {"type": "object", "required": ["layer", "source"]}}
       }
     },
@@ -49,7 +51,7 @@
       "properties": {
         "footprint": {"type": "array", "items": {"$ref": "#/$defs/ring"}},
         "arterials": {"type": "object", "properties": {"nodes": {"type": "array"}, "edges": {"type": "array"}, "ports": {"type": "array"}}},
-        "districts": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"$ref": "#/$defs/district"}},
+        "districts": {"type": "array", "minItems": 0, "maxItems": 4096, "items": {"$ref": "#/$defs/district"}},
         "walls": {"type": "array"}, "harbours": {"type": "array"},
         "bridges": {"type": "array", "items": {"type": "object", "required": ["id", "a", "b", "width"]}}
       }

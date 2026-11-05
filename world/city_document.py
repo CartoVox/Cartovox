@@ -56,6 +56,7 @@ MAX_HEADER_BYTES = 16 * 1024 * 1024
 MAX_SIDE_FILE_BYTES = 32 * 1024 * 1024    # water.json, names.json
 MAX_TERRAIN_SIDE = 8192
 MAX_NAME = 80
+BASE_FILE = 'terrain/base.i16.gz'
 
 DTYPES = {'u8': np.uint8, 'u16': np.uint16, 'i16': np.int16,
           'u32': np.uint32, 'i32': np.int32, 'f32': np.float32}
@@ -133,11 +134,18 @@ def validate_header(header: Any) -> dict:
             raise ValueError(f'The terrain grid is 1 to {MAX_TERRAIN_SIDE:,} cells a side')
     if terrain.get('height') != 'terrain/height.i16.gz' or terrain.get('water') != 'terrain/water.json':
         raise ValueError('The terrain files have fixed names')
+    # The ground under the author's terrain edits, when the city has any.
+    if terrain.get('base', BASE_FILE) != BASE_FILE:
+        raise ValueError('The terrain files have fixed names')
+    author = header.get('author')
+    if author is not None and not (isinstance(author, dict) and isinstance(author.get('locks', []), list)):
+        raise ValueError("A city's author settings are an object, its locks a list")
     if not isinstance(header.get('intent'), dict):
         raise ValueError('A city carries its intent')
     plan = header.get('plan')
-    if not (isinstance(plan, dict) and isinstance(plan.get('districts'), list) and plan['districts']):
-        raise ValueError('A city plan lists at least one district')
+    # A sketch (drawn ground and intent, not yet planned) has no districts.
+    if not (isinstance(plan, dict) and isinstance(plan.get('districts'), list)):
+        raise ValueError('A city plan lists its districts')
     if len(plan['districts']) > MAX_DISTRICTS:
         raise ValueError(f'A city has at most {MAX_DISTRICTS:,} districts')
     seen, features = set(), 0
@@ -352,8 +360,16 @@ def read(folder: Path) -> dict:
     return {'document': header, 'water': water, 'names': names}
 
 
-def read_terrain(folder: Path) -> bytes:
-    return (folder / 'terrain' / 'height.i16.gz').read_bytes()
+def read_terrain(folder: Path, layer: str | None = None) -> bytes:
+    """The gzipped heights: the ground as edited, or (``layer='base'``) the ground under
+    the author's terrain edits."""
+    if layer in (None, '', 'height'):
+        return (folder / 'terrain' / 'height.i16.gz').read_bytes()
+    if layer != 'base':
+        raise ValueError('A city terrain layer is height or base')
+    if not read_header(folder)['terrain'].get('base'):
+        raise FileNotFoundError('This city has no edited ground')
+    return (folder / BASE_FILE).read_bytes()
 
 
 def read_chunk(folder: Path, district_id: str) -> bytes:
@@ -419,9 +435,14 @@ def _prepare(body: dict, *, previous: dict | None) -> tuple[dict, dict]:
             raise ValueError('The terrain heights do not match the grid')
         files['terrain/height.i16.gz'] = height_gz
         files['terrain/water.json'] = _side_file(_water(terrain.get('water')), 'City water')
+        if header['terrain'].get('base'):
+            base_gz = _base64(terrain.get('base'), 'The ground under the terrain edits', MAX_CHUNK_BYTES)
+            if len(_gunzip(base_gz, 2 * cells, 'The ground under the terrain edits')) != 2 * cells:
+                raise ValueError('The ground under the terrain edits does not match the grid')
+            files[BASE_FILE] = base_gz
     elif previous is None:
         raise ValueError('A new city carries its terrain')
-    elif any(previous['terrain'].get(k) != header['terrain'].get(k) for k in ('cell_m', 'origin', 'cols', 'rows')):
+    elif any(previous['terrain'].get(k) != header['terrain'].get(k) for k in ('cell_m', 'origin', 'cols', 'rows', 'base')):
         raise ValueError('A changed terrain grid is saved with its heights')
     chunks = body.get('chunks') or {}
     if not isinstance(chunks, dict):
@@ -457,6 +478,9 @@ def _write(folder: Path, header: dict, files: dict[str, bytes], *, revision: int
     # The header goes last: until it lands the previous header still matches
     # every chunk it names, and after it every chunk it names is on disk.
     atomic_write_json(str(folder / 'city.json'), header, compact=True)
+    base = folder / BASE_FILE
+    if not header['terrain'].get('base') and base.is_file():
+        base.unlink()
     keep = {Path(d['chunk']).name for d in header['plan']['districts']}
     for path in (folder / 'districts').iterdir():
         if path.name not in keep and path.is_file():

@@ -243,8 +243,15 @@ export function canonicalJSON(value){
  if(value&&typeof value==='object')return '{'+Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonicalJSON(value[k])).join(',')+'}';
  return JSON.stringify(value);
 }
-/** The digest of a fill spec: a district whose spec hashes the same need not be filled again. */
-export function specHash(spec){return sha256Hex(new TextEncoder().encode(canonicalJSON(spec)));}
+/**
+ * The digest of a fill spec: a district whose spec hashes the same need not be filled
+ * again. A spec's `ground` (the field in document form, typed arrays) is stood for by its
+ * `ground_hash`.
+ */
+export function specHash(spec){
+ const {ground,...rest}=spec;
+ return sha256Hex(new TextEncoder().encode(canonicalJSON(rest)));
+}
 
 export async function sha256Hex(bytes){
  const digest=await crypto.subtle.digest('SHA-256',bytes);
@@ -280,9 +287,13 @@ export function validateHeader(header){
  if(!Array.isArray(terrain.origin)||terrain.origin.length!==2||!terrain.origin.every(Number.isFinite))throw Error('The terrain origin is two numbers.');
  for(const key of ['cols','rows'])if(!Number.isInteger(terrain[key])||terrain[key]<1||terrain[key]>8192)throw Error('The terrain grid is 1 to 8,192 cells a side.');
  if(terrain.height!=='terrain/height.i16.gz'||terrain.water!=='terrain/water.json')throw Error('The terrain files have fixed names.');
+ if(terrain.base!==undefined&&terrain.base!=='terrain/base.i16.gz')throw Error('The terrain files have fixed names.');
+ if(header.author!==undefined&&!isObject(header.author))throw Error('A city\'s author settings are an object.');
+ if(header.author?.locks!==undefined&&!Array.isArray(header.author.locks))throw Error('Locked features are a list of ids.');
  if(!isObject(header.intent))throw Error('A city carries its intent.');
  const plan=header.plan;
- if(!isObject(plan)||!Array.isArray(plan.districts)||!plan.districts.length)throw Error('A city plan lists at least one district.');
+ // A sketch (drawn ground and intent, not yet planned) has no districts.
+ if(!isObject(plan)||!Array.isArray(plan.districts))throw Error('A city plan lists its districts.');
  if(plan.districts.length>LIMITS.districts)throw Error(`A city has at most ${LIMITS.districts} districts.`);
  const seen=new Set();
  let features=0;
@@ -339,8 +350,15 @@ export {toBase64,fromBase64};
  * the chunks named in `districts` (all of them when omitted), each gzipped and base64.
  */
 export async function packForSave(doc,{districts=null}={}){
- const {height,water}=doc.terrainFiles;
+ const {height,water,base}=doc.terrainFiles;
  const chunks={};
  for(const [id,raw] of doc.chunks)if(!districts||districts.includes(id))chunks[id]=toBase64(await gzip(raw));
- return {document:doc.header,terrain:{height:toBase64(await gzip(height)),water},chunks,names:doc.names||{version:1,names:{}}};
+ const terrain={height:toBase64(await gzip(height)),water};
+ // The ground under the author's terrain edits: its heights a file of their own, its
+ // water inside water.json.
+ if(base&&doc.header.terrain.base){
+  terrain.water={...water,base:base.water};
+  terrain.base=toBase64(await gzip(base.height));
+ }
+ return {document:doc.header,terrain,chunks,names:doc.names||{version:1,names:{}}};
 }

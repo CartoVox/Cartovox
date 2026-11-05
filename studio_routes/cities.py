@@ -69,7 +69,7 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
         if method == 'GET' and rest is None:
             return JsonResponse(cities.read(cities.folder_for(city_id, world_dir)))
         if method == 'GET' and rest == 'terrain':
-            return BinaryResponse(cities.read_terrain(cities.folder_for(city_id, world_dir)),
+            return BinaryResponse(cities.read_terrain(cities.folder_for(city_id, world_dir), query_value(query, 'layer')),
                                   content_type='application/gzip')
         if method == 'GET' and match['district']:
             return BinaryResponse(cities.read_chunk(cities.folder_for(city_id, world_dir), match['district']),

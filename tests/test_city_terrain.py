@@ -215,3 +215,46 @@ out({h0:ground.height([0,0]),east:ground.height([100,0]),tilt:ground.tilt,uphill
     assert abs(result['east'] - 20) < .2
     assert abs(result['tilt'] - .2) < .005 and result['uphill'][0] > .99
     assert abs(result['maxSlope'] - .2) < .01
+
+
+def test_a_town_on_a_field_keeps_off_its_water_and_is_a_hilltop_only_on_a_summit():
+    """The whole-town plan on real ground: siteRecipe's water, the field's heights, siteForm's hilltop."""
+    result = run(WATER + """
+const base=terrain.flatField({extent:[-3000,-3000,6000,6000],cellM:5,heightM:40});
+const asDoc=f=>{const d=terrain.fieldToDocument(f);return {meta:d.meta,height:d.height,water:d.water};};
+const river=edit.applyTerrainEdits(base,[{op:'river',line:[[-3000,150],[3000,150]],width_m:40,name:'Bourne'},{op:'ridge',line:[[-3000,-1400],[3000,-1400]],radius:900,amount_m:300}]);
+const hill=edit.applyTerrainEdits(base,[{op:'raise',centre:[0,0],radius:900,amount_m:70}]);
+// The world asked for a river and a hilltop plan; the site has its own river and a valley floor.
+const asked=recipeFor(9000,{layout:'hilltop',waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:90,riverWidthM:30}});
+const onRiver=await city.generateCity({version:1,recipe:asked,terrain:asDoc(river)});
+const onHill=await city.generateCity({version:1,recipe:recipeFor(9000),terrain:asDoc(hill)});
+const spec=plan.planCity({version:1,recipe:asked,terrain:asDoc(river)}).districts[0];
+out({riverPlan:onRiver.report.districts[0].archetype,hillPlan:onHill.report.districts[0].archetype,
+ bodies:onRiver.terrain.water.map(w=>w.name||w.id),form:spec.site_form,surface:spec.recipe.waterSystem.surface,
+ obstacles:spec.recipe.settlement.coastlineGeometry.length,ground:!!spec.ground_hash,
+ buildings:onRiver.header.stats.buildings});
+""")
+    assert result['form'] != 'summit' and result['riverPlan'] != 'hilltop'
+    assert result['hillPlan'] == 'hilltop'
+    # One river, the site's: the recipe's own is turned off and the field's is an obstacle.
+    assert result['bodies'] == ['Bourne'] and result['surface'] == 'none' and result['obstacles'] == 1
+    assert result['ground'] and result['buildings'] > 500
+
+
+def test_a_town_whose_centre_is_in_the_sites_river_grows_from_its_banks():
+    """A world river through the town's own cell: planned by districts from the dry ground."""
+    result = run(WATER + """
+const base=terrain.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:60});
+const field=edit.applyTerrainEdits(base,[{op:'river',line:[[-1500,-1500],[0,0],[1500,1400]],width_m:80,name:'Through'}]);
+const d=terrain.fieldToDocument(field);
+const made=await city.generateCity({version:1,recipe:recipeFor(1500),terrain:{meta:d.meta,height:d.height,water:d.water}});
+const geom=await import('./web/cartovox-settlement-geom.js');
+let wet=0,n=0;
+for(const bytes of made.chunks.values()){
+ const c=doc.decodeChunk(bytes),t=c.buildings;
+ for(let i=0;i<t.count;i++){const ring=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+c.origin[0],t.coords[2*v+1]+c.origin[1]]);n++;if(made.terrain.isWet(geom.centroid(ring)))wet++;}
+}
+out({n,wet,placed:made.header.population.placed,districts:made.header.stats.districts,water:made.terrain.water.length});
+""")
+    assert result['n'] > 20 and result['wet'] == 0
+    assert result['placed'] >= .85 * 1500 and result['districts'] >= 1 and result['water'] == 1

@@ -127,3 +127,110 @@ for(const command of [{type:'explode'},{type:'regenerate-district',district:'now
 out({refused});
 """)
     assert all(result['refused']), result['refused']
+
+
+GROUND = """
+const editsOn=(hill)=>({terrainEdits:[
+ {op:'water',kind:'lake',polygon:[[300,-200],[700,-200],[700,200],[300,200]],name:'Mere'},
+ ...(hill?[{op:'raise',centre:[-600,300],radius:300,amount_m:40}]:[])]});
+const flat=terrain.flatField({extent:[-5000,-5000,10000,10000],cellM:10,heightM:20});
+const files=terrain.fieldToDocument(flat);
+const start=await city.generateCity({...inputFor(60000),terrain:{meta:files.meta,height:files.height,water:files.water},intent:editsOn(false)});
+const sameDoc=(a,b)=>same(a.terrainFiles.height,b.terrainFiles.height)&&JSON.stringify(a.terrainFiles.water)===JSON.stringify(b.terrainFiles.water)
+ &&a.chunks.size===b.chunks.size&&[...a.chunks.keys()].every(id=>b.chunks.has(id)&&same(a.chunks.get(id),b.chunks.get(id)));
+"""
+
+
+def test_terrain_edits_are_applied_to_the_unedited_ground_at_every_replan():
+    """Two replans with the same edits give the same ground and chunks, byte for byte."""
+    result = run(SETUP + GROUND + """
+const once=await commands.apply(start,{type:'set-intent',intent:start.header.intent});
+const twice=await commands.apply(once.doc,{type:'set-intent',intent:once.doc.header.intent});
+// A page that replans through generateCity from the document's own input does the same,
+// and so does one that sends the edited ground without the ground under it.
+const regenerated=await city.generateCity(commands.cityInput(twice.doc));
+const {base:_,...noBase}=twice.doc.terrainFiles;
+const bare=await city.generateCity(commands.cityInput({...twice.doc,terrainFiles:noBase}));
+const lake=start.terrain.water.find(w=>w.name==='Mere');
+out({commands:commands.COMMANDS.includes('set-intent'),base:start.header.terrain.base,hasBase:!!start.terrainFiles.base,
+ lake:!!lake,lakes:start.terrain.water.filter(w=>w.name==='Mere').length,
+ stable:sameDoc(start,once.doc)&&sameDoc(once.doc,twice.doc)&&sameDoc(twice.doc,regenerated),
+ bare:same(bare.terrainFiles.height,start.terrainFiles.height),
+ patches:[once.patch,twice.patch],
+ baseFlat:new Int16Array(start.terrainFiles.base.height.slice().buffer).every(v=>v===200),
+ edited:new Int16Array(start.terrainFiles.height.slice().buffer).some(v=>v<200)});
+""")
+    assert result['commands'] and result['base'] == 'terrain/base.i16.gz' and result['hasBase']
+    assert result['lake'] and result['lakes'] == 1
+    assert result['stable'] and result['bare']
+    assert result['patches'] == [{'districts': [], 'terrain': False, 'arterials': False}] * 2
+    assert result['baseFlat'] and result['edited']
+
+
+def test_a_drawn_hill_replans_the_districts_it_reaches_and_undo_restores_the_ground():
+    result = run(SETUP + GROUND + """
+const history=new commands.CityHistory();
+const hill=await history.apply(start,{type:'set-intent',intent:editsOn(true)});
+const back=(await history.undo(hill.doc)).doc;
+const peak=hill.doc.terrain.heightAt([-600,300]),before=start.terrain.heightAt([-600,300]);
+// A hill out in the country beyond the city's reach changes the ground and nothing else.
+const far=await commands.apply(start,{type:'set-intent',intent:{terrainEdits:[...editsOn(false).terrainEdits,{op:'raise',centre:[4200,4200],radius:300,amount_m:40}]}});
+out({terrain:hill.patch.terrain,changed:hill.patch.districts.length,rise:peak-before,far:far.patch,
+ back:sameDoc(back,start)&&JSON.stringify(back.header)===JSON.stringify(start.header),
+ provenance:hill.doc.header.terrain.provenance.filter(r=>r.source==='authored').map(r=>r.op)});
+""")
+    assert result['terrain'] and result['changed'] > 0
+    assert result['far'] == {'districts': [], 'terrain': True, 'arterials': False}
+    assert 39 <= result['rise'] <= 41
+    assert result['back']
+    assert result['provenance'] == ['water', 'raise']
+
+
+def test_ground_drawn_before_the_first_plan_shapes_a_blank_city():
+    """No site: the page sketches on flat ground, then generates with the edits."""
+    result = run("""
+const geom=await import('./web/cartovox-settlement-geom.js');
+const intent={terrainEdits:[{op:'water',kind:'lake',polygon:[[-2000,-300],[2000,-300],[2000,-150],[-2000,-150]],name:'Long Water'}],
+ arterials:[],districts:[]};
+const made=await city.generateCity({...inputFor(45000),terrain:null,intent});
+let wet=0,n=0;
+for(const bytes of made.chunks.values()){
+ const c=doc.decodeChunk(bytes),t=c.buildings;
+ for(let i=0;i<t.count;i++){
+  const ring=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+c.origin[0],t.coords[2*v+1]+c.origin[1]]);
+  n++;if(made.terrain.isWet(geom.centroid(ring)))wet++;
+ }
+}
+// A sketch: the frame, the flat ground and the intent, with no districts planned yet.
+const sketch={...made.header,plan:{...made.header.plan,districts:[]},index:{tile_m:512,tiles:{}},stats:{districts:0}};
+doc.validateHeader(sketch);
+out({n,wet,base:made.header.terrain.base,water:made.terrain.water.map(w=>w.name),sketch});
+""")
+    assert result['n'] > 3000 and result['wet'] == 0
+    assert result['base'] == 'terrain/base.i16.gz' and result['water'] == ['Long Water']
+    from world import city_document
+    city_document.validate_header(result['sketch'])
+
+
+def test_the_header_keeps_the_places_tongue_realm_and_the_authors_locks():
+    result = run("""
+const recipe=recipeFor(40000,{worldContext:{version:1,design:{forest_fraction:.2,farm_fraction:.3},
+ culture:{tongue_id:'t-3',tongue:'Old Varric',realm_id:'r-7',realm:'Varr',people:'Varri'}}});
+const made=await city.generateCity({version:1,recipe,author:{locks:['d1:building:4']}});
+const next=await commands.apply(made,{type:'add-plaza',point:[0,0],size:60});
+out({culture:made.header.culture,author:made.header.author,kept:next.doc.header.author});
+""")
+    assert result['culture'] == {'people': 'Varri', 'tongue_id': 't-3', 'tongue': 'Old Varric', 'realm_id': 'r-7', 'realm': 'Varr'}
+    assert result['author'] == result['kept'] == {'locks': ['d1:building:4']}
+
+
+def test_a_new_population_is_a_whole_new_plan():
+    result = run(SETUP + """
+const grown={...base,header:{...base.header,recipe:{...base.header.recipe,settlement:{...base.header.recipe.settlement,population:260000}},
+ population:{...base.header.population,target:260000}}};
+const {doc:next,patch}=await commands.apply(grown,{type:'set-intent',intent:base.header.intent});
+out({target:next.header.population.target,placed:next.header.population.placed,changed:patch.districts.length,
+ total:base.header.plan.districts.length});
+""")
+    assert result['target'] == 260000 and abs(result['placed'] - 260000) <= 0.03 * 260000
+    assert result['changed'] >= result['total'] * .9

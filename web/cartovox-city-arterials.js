@@ -66,11 +66,11 @@ function shore(grid,a,b){
  *  - walls: [{id, era, ring, gates: [{point, arterial}], length_m, demolished}];
  *  - bridges: [{id, a, b, width, arterial}].
  */
-export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent}){
+export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[]}){
  const cells=[];
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const root=nearestBuildable(grid,centre);
- const tree=travel(grid,[{cell:root}],{maxSpan:Infinity,allowed:i=>foot.inside[i]===1});
+ const tree=travel(grid,[{cell:root}],{maxSpan:Infinity,allowed:i=>foot.inside[i]===1,links});
  // The longest span the growth crossed is the longest a road may cross.
  const lines=[],bridges=[],nodes=[{id:'centre',point:cellCentre(grid,root),kind:'centre'}];
 
@@ -97,9 +97,14 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   targets.push({cell:i,point:p,kind:'gate'});
  }
  for(const s of satellites){const i=nearestBuildable(grid,s);if(i>=0&&foot.inside[i])targets.push({cell:i,point:cellCentre(grid,i),kind:'centre'});}
- // A harbour: the navigable shore nearest the centre.
+ // A harbour: the shore of the city's best harbour site (cartovox-city-water.js
+ // harbourSites) when it has one, otherwise the navigable shore nearest the centre.
  let harbour=null;
- {
+ if(harbourAt){
+  const i=nearestBuildable(grid,harbourAt,6);
+  if(i>=0&&foot.inside[i]&&Number.isFinite(tree.cost[i]))harbour=i;
+ }
+ if(harbour===null){
   let best=Infinity;
   for(const i of cells){
    const c=i%grid.cols,r=(i-c)/grid.cols;
@@ -139,14 +144,23 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  }
  const children=new Map();
  for(const [child,parent] of used){const list=children.get(parent);if(list)list.push(child);else children.set(parent,[child]);}
- // A step is a bridge when the cost tree crossed water to make it.
+ // A step is a bridge when the cost tree crossed water to make it, a stair when it
+ // climbed ground too steep to build on.
  const isBridge=child=>used.has(child)&&tree.bridge.get(child)?.from===used.get(child);
- const bridgeParents=new Set([...used.keys()].filter(isBridge).map(c=>used.get(c)));
- // Roads break at the centre, their ends, junctions and bridge landings.
- const stop=i=>i===root||ends.has(i)||(children.get(i)?.length||0)!==1||isBridge(i)||bridgeParents.has(i);
+ const isStair=child=>used.has(child)&&tree.stair?.get(child)?.from===used.get(child);
+ const bridgeParents=new Set([...used.keys()].filter(c=>isBridge(c)||isStair(c)).map(c=>used.get(c)));
+ // Roads break at the centre, their ends, junctions, bridge landings and stair feet.
+ const stop=i=>i===root||ends.has(i)||(children.get(i)?.length||0)!==1||isBridge(i)||isStair(i)||bridgeParents.has(i);
  const landings=new Map();
  for(const start of [...used.keys()].sort((p,q)=>p-q)){
   if(!stop(start))continue;
+  if(isStair(start)){
+   // A stair (or a ramp in turns) straight up the steep ground, drawn stepped.
+   const from=used.get(start),a=cellCentre(grid,start),b=cellCentre(grid,from);
+   const id=`s${Math.min(start,from).toString(36)}-${Math.max(start,from).toString(36)}`;
+   lines.push({id,points:[a,b],class:ARTERIAL_CLASS.lane.cls,width:ARTERIAL_CLASS.lane.width,kind:'stair',stepped:true});
+   continue;
+  }
   if(isBridge(start)){
    const from=used.get(start),a=cellCentre(grid,start),b=cellCentre(grid,from);
    const id=`b${Math.min(start,from).toString(36)}-${Math.max(start,from).toString(36)}`;

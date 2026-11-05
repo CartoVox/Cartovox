@@ -182,3 +182,29 @@ out({first:await doc.packForSave(generated),changed,patch:edited.patch.districts
     district = next(d for d in saved.body['document']['plan']['districts'] if d['id'] == result['patch'][0])
     chunk = call('GET', f"/api/cities/{header['id']}/chunks/{district['id']}", library)
     assert hashlib.sha256(gzip.decompress(chunk.body)).hexdigest() == district['sha256'] and district['revision'] == 1
+
+
+def test_a_city_with_drawn_ground_saves_the_ground_under_its_edits(library):
+    """terrain/base.i16.gz and water.json's base round-trip; the author's locks are kept."""
+    result = run("""
+const intent={terrainEdits:[{op:'raise',centre:[200,0],radius:250,amount_m:30}]};
+const made=await city.generateCity({...inputFor(4000),terrain:null,intent,author:{locks:['d1:building:2']}});
+out({body:await doc.packForSave(made),base:[...made.terrainFiles.base.height.slice(0,8)]});
+""")
+    body = result['body']
+    assert body['document']['terrain']['base'] == 'terrain/base.i16.gz' and body['terrain']['water']['base']['bodies'] == []
+    created = call('POST', '/api/cities', library, body)
+    assert created.status == 201, created.body
+    header = created.body['document']
+    assert header['author'] == {'locks': ['d1:building:2']}
+    base = call('GET', f"/api/cities/{header['id']}/terrain", library, query={'layer': ['base']})
+    assert base.status == 200 and list(gzip.decompress(base.body)[:8]) == result['base']
+    edited = gzip.decompress(call('GET', f"/api/cities/{header['id']}/terrain", library).body)
+    assert edited != gzip.decompress(base.body)
+    read = call('GET', f"/api/cities/{header['id']}", library)
+    assert read.body['water']['base']['format'] == 'cartovox-city-water'
+    # A save that claims edited ground must carry it.
+    broken = copy.deepcopy(body)
+    del broken['terrain']['base']
+    refused = call('POST', '/api/cities', library, broken)
+    assert refused.status == 400

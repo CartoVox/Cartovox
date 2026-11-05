@@ -148,7 +148,8 @@ export function planTown(recipe,options={}){
   districts:plan.districts||[],
   // The regional tilt and, under a hilltop town, its hill; the valley sides (at most
   // 3%) are drawn after the plan, beside water it does not yet know about.
-  ground:(radius,archetype)=>siteTerrain(recipe,{radius,archetype,hillRadius:hillFor(radius)}),
+  // A city's own field (web/cartovox-city-terrain.js), when it has one, is the ground.
+  ground:(radius,archetype)=>siteTerrain(recipe,{radius,archetype,hillRadius:hillFor(radius),field:options.field||null}),
  };
  // Redrawing a district must not move the rest of the town. Randomness is keyed on
  // position, so unaffected blocks rebuild identically; pinning the radius stops the

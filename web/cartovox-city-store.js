@@ -20,7 +20,11 @@ export async function listCities({worldId=null}={}){
  return (await answer(await fetch(`/api/cities${query}`))).cities;
 }
 
-/** Fetch a whole document: {header, terrainFiles: {height, water}, chunks: Map, names, storedBytes}. */
+/**
+ * Fetch a whole document: {header, terrainFiles: {height, water, base?}, chunks: Map,
+ * names, storedBytes}. A city with terrain edits brings the ground under them as
+ * terrainFiles.base ({height, water}), which every replan applies the edits to.
+ */
 export async function loadCity(id,{worldId=null}={}){
  const query=where(worldId),city=encodeURIComponent(id);
  const read=await answer(await fetch(`/api/cities/${city}${query}`));
@@ -34,7 +38,16 @@ export async function loadCity(id,{worldId=null}={}){
   stored+=gz.length;
   chunks.set(district.id,await gunzip(gz));
  }));
- return {header,terrainFiles:{height:await gunzip(heightGz),water:read.water},chunks,names:read.names,storedBytes:stored};
+ const terrainFiles={height:await gunzip(heightGz),water:read.water};
+ if(header.terrain.base){
+  const layer=new URLSearchParams({layer:'base',...(worldId?{world_id:worldId}:{})});
+  const baseGz=await bytes(await fetch(`/api/cities/${city}/terrain?${layer}`));
+  stored+=baseGz.length;
+  const {base,...water}=read.water;
+  terrainFiles.water=water;
+  terrainFiles.base={height:await gunzip(baseGz),water:base||{format:'cartovox-city-water',version:1,bodies:[],cliffs:[]}};
+ }
+ return {header,terrainFiles,chunks,names:read.names,storedBytes:stored};
 }
 
 /** Save a new city. A world's city is stored at <world>/cities/<placeId>/. Returns the saved header. */
