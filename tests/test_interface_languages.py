@@ -240,7 +240,7 @@ I18N_SURFACES = {
     'btn-open-collection': 'self', 'collection-discover': 'parent',
     'atlas-generate-subject': 'parent', 'atlas-rectangle-fields': 'self',
     'terrain-foundation-dialog': 'self', 'map-keep-view': 'parent',
-    'title-screen': 'self',
+    'title-screen': 'self', 'import-psd-modal': 'self',
 }
 SPOKEN = ('aria-label', 'placeholder', 'title', 'alt')
 

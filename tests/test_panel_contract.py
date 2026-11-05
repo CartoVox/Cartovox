@@ -87,6 +87,8 @@ STATUS = {
     "coast-lab-panel": "coast-lab-status",
     # A generation started, a map deleted (continent-maps.js).
     "continents-panel": "continents-status",
+    # A Photoshop file's layers: which part is missing or moved (import-workshop.js).
+    "import-psd-modal": "import-psd-status",
 }
 
 FLOATING = {

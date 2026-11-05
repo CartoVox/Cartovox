@@ -663,6 +663,38 @@ def post_import_workshop_mosaic(body: Body, _params: Mapping[str, str],
     })
 
 
+def post_import_workshop_psd(body: Body, _params: Mapping[str, str],
+                             context: Context) -> JsonResponse:
+    """A Photoshop file's layers (world/import_psd.py).
+
+    ``step`` "layers" lists them with a picture and a suggested part each,
+    or returns the one picture of a file without layers; "extract" writes
+    the layers given a part, each as a canvas-sized PNG the ordinary import
+    then reads as if the author had chosen it. Nothing is kept here.
+    """
+    from world import import_psd
+    from world.import_limits import import_limit
+    step = str(body.get("step") or "")
+    if step not in ("layers", "extract"):
+        return JsonResponse({"error": "Ask for the layers or for the chosen ones"}, 400)
+    worlds_root = str(_context(context, "worlds_root")())
+    source_limit = int(import_limit(worlds_root)["source_bytes"])
+    filename = str(body.get("filename") or "map.psd")[:160]
+    try:
+        data = import_psd.decode(body.get("data_url"), source_limit)
+        if step == "layers":
+            return JsonResponse(import_psd.list_layers(data, filename))
+        roles = body.get("roles")
+        if not isinstance(roles, Mapping):
+            raise import_psd.PsdError("roles", "Choose one layer as the main map.")
+        return JsonResponse(import_psd.extract(data, filename, roles))
+    except import_psd.PsdError as exc:
+        return JsonResponse({"error": str(exc), "code": exc.code}, 400)
+    except MemoryError:
+        return JsonResponse({"error": "Not enough memory to read this Photoshop file",
+                             "code": "too_large"}, 413)
+
+
 def post_import_workshop_merge_vectors(body: Body, _params: Mapping[str, str],
                                        context: Context) -> JsonResponse:
     """Several GeoJSON files or shapefiles, made into one GeoJSON
@@ -892,6 +924,7 @@ ACTION_ROUTES = (
     _exact("/api/import-workshop/labels", post_import_workshop_labels),
     _exact("/api/import-workshop/mosaic", post_import_workshop_mosaic),
     _exact("/api/import-workshop/merge-vectors", post_import_workshop_merge_vectors),
+    _exact("/api/import-workshop/psd", post_import_workshop_psd),
     _exact("/api/import-workshop/candidates", post_import_candidates),
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/drawing-drafts", post_drawing_drafts),

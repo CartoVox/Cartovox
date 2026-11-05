@@ -1659,10 +1659,10 @@
                 <strong data-i18n="Build a world from your map">Build a world from your map</strong>
                 <label class="btn btn-ghost btn-sm heightfield-file-label"
                        id="heightfield-drop" tabindex="0" role="button"
-                       title="Image, GeoTIFF, height grid, GeoJSON, shapefile, Azgaar .json, Merak .warmap, STL or OBJ, or drop one" data-i18n-attrs="title">
+                       title="Image, Photoshop .psd, GeoTIFF, height grid, GeoJSON, shapefile, Azgaar .json, Merak .warmap, STL or OBJ, or drop one" data-i18n-attrs="title">
                   Choose a map file
                   <input id="terrain-heightfield-file" type="file" multiple
-                         accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.warmap,.stl,.obj,.shp,.zip" hidden>
+                         accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.psd,image/vnd.adobe.photoshop,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.warmap,.stl,.obj,.shp,.zip" hidden>
                 </label>
                 <div id="terrain-heightfield-status" class="heightfield-status"></div>
                 <!-- Several files of one map (scanned quarters, a continent drawn
@@ -8300,6 +8300,34 @@
          import-mosaic.js. -->
     <div id="import-mosaic" class="modal import-mosaic hidden" role="dialog" aria-modal="true"
          data-modal-escape="own" aria-labelledby="import-mosaic-title"></div>
+    <!-- A Photoshop file's layers, each given a part: the main map or one
+         of the guide layers. Filled by import-workshop.js from
+         world/import_psd.py's list. -->
+    <div id="import-psd-modal" class="modal import-psd hidden" role="dialog" aria-modal="true"
+         aria-labelledby="import-psd-title">
+      <div class="modal-content import-psd-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow" data-i18n="Photoshop file">Photoshop file</span>
+            <h2 id="import-psd-title" data-i18n="Choose what each layer is">Choose what each layer is</h2>
+          </div>
+          <button type="button" class="close-modal" id="import-psd-close" data-panel-close
+                  aria-label="Close Photoshop layers" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body import-psd-body">
+          <p id="import-psd-summary" class="import-psd-summary"></p>
+          <p class="side-note" data-i18n="Pixels are read as painted: rasterize layers with effects first. Adjustment layers, blend modes and masks are not applied.">Pixels are read as painted: rasterize layers with effects first. Adjustment layers, blend modes and masks are not applied.</p>
+          <ul id="import-psd-notes" class="import-psd-notes"></ul>
+          <ol id="import-psd-layers" class="import-psd-layers"></ol>
+          <p id="import-psd-status" class="import-psd-status" role="status"
+             aria-live="polite" data-panel-status></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="import-psd-cancel" class="btn btn-ghost" data-i18n="Cancel">Cancel</button>
+          <button type="button" id="import-psd-use" class="btn btn-primary" data-i18n="Use these layers">Use these layers</button>
+        </div>
+      </div>
+    </div>
     <div id="import-viewer" class="modal import-viewer hidden" role="dialog" aria-modal="true" data-modal-escape="own"
          aria-labelledby="import-viewer-title">
       <div class="modal-content import-viewer-content">

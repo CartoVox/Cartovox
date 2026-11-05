@@ -3025,9 +3025,240 @@
         }
       }
 
+      /* ---- Photoshop files ---------------------------------------------
+         A .psd's layers each play a part (world/import_psd.py). The server
+         lists them, each with a small picture and a part suggested by its
+         name; the author settles the parts here; the chosen layers come back
+         as PNGs the size of the whole sheet, each at its own place on it.
+         From then on the import is exactly the one a main map and its guide
+         files make, so a saved world, its rebuilds and its backups keep
+         those PNGs rather than the .psd. */
+      const PSD_FILE = /\.psd$/i;
+      const PSD_ROLES = Object.freeze(['ignore', 'main', 'height', 'mountains', 'rivers', 'biome', 'koppen', 'tectonic']);
+      const psdRoleLabel = role => (role === 'ignore' ? 'Ignore'
+        : role === 'main' ? 'Main map' : cardFor(role).title);
+      // The server's refusals, by code, in words the reader's language has.
+      const PSD_REFUSALS = Object.freeze({
+        deep: 'This Photoshop file uses 16 or 32 bits per channel. Save a copy as 8 bits per channel, or export the heightmap as a 16-bit PNG.',
+        psb: 'This is a Photoshop Large Document (.psb). Save a copy as a .psd, or export its layers as PNG files.',
+        too_large: 'This Photoshop file is too large to read safely; resize it below 80 megapixels first.',
+        damaged: 'This Photoshop file could not be read; save it again with Maximize Compatibility on.',
+        not_psd: 'That is not a Photoshop .psd file.',
+        unsupported: 'This Photoshop file cannot be read in its colour mode or bit depth; convert it to 8-bit RGB first.',
+        too_many_layers: 'This Photoshop file has too many layers; merge some first.',
+      });
+      const PSD_NOTES = Object.freeze({
+        cmyk: 'Converted from CMYK to RGB.',
+        lab: 'Converted from Lab colour to RGB.',
+        no_composite: 'Saved without Maximize Compatibility, so the whole picture is put together from the visible layers.',
+      });
+      // The file whose layers are on screen: its name, its data and the
+      // part each row plays.
+      let psdSession = null;
+
+      async function psdRequest(body) {
+        const response = await fetch('/api/import-workshop/psd', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: (Helpers?.jsonRequestBody || JSON.stringify)(body),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(PSD_REFUSALS[data.code] ? t(PSD_REFUSALS[data.code])
+            : (data.error || t('That Photoshop file could not be read.')));
+        }
+        return data;
+      }
+
+      async function readPsdFile(file) {
+        const status = node('terrain-heightfield-status');
+        const say = text => { if (status) status.textContent = text; };
+        const input = node('terrain-heightfield-file');
+        if (input) input.value = '';
+        if (file.size > maxSourceBytes) {
+          say(t('That file is larger than the current {size} MB limit.', { size: maxSourceMegabytes }));
+          return false;
+        }
+        if (!FileReaderClass) {
+          say(t('The browser could not read that file.'));
+          return false;
+        }
+        const version = exampleVersion;
+        say(t('Reading the layers of {name}…', { name: file.name }));
+        try {
+          const dataUrl = await readAsDataUrl(file);
+          const data = await psdRequest({ step: 'layers', filename: file.name, data_url: dataUrl });
+          if (version !== exampleVersion) return false;
+          if (data.flat) {
+            // No layers to choose between: the one picture, like a PNG.
+            adoptPsd(file.name, data.main, {});
+            return true;
+          }
+          psdSession = {
+            name: file.name, data_url: dataUrl, version, rows: data.rows || [], notes: data.notes || [],
+            roles: Object.fromEntries((data.rows || []).map(row => [row.id, row.suggested || 'ignore'])),
+          };
+          openPsdLayers();
+          say(t('{name} · choose what each layer is', { name: file.name }));
+          return true;
+        } catch (error) {
+          if (version === exampleVersion) say(error.message);
+          return false;
+        }
+      }
+
+      /* The chosen layers as the import's own main map and guide files. */
+      function adoptPsd(psdName, main, guides) {
+        resetImportCleanup();
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        const kinds = GUIDE_KINDS.filter(kind => guides?.[kind]?.data_url);
+        const entry = file => ({ name: file.name, size: Number(file.size) || file.data_url.length,
+          data_url: file.data_url });
+        state.terrainImportUpload = {
+          ...entry(main),
+          interpretation: null,
+          ...(kinds.length ? { guides: { follow_biomes: true, ...Object.fromEntries(kinds.map(kind => [kind, {
+            ...entry(guides[kind]),
+            // An extracted plate layer is a PNG, read as a PNG would be.
+            ...(kind === 'tectonic' ? { format: 'boundary-lines' } : {}),
+          }])) } } : {}),
+        };
+        const status = node('terrain-heightfield-status');
+        if (status) {
+          status.textContent = !kinds.length ? t('{name} · reading the coastline…', { name: psdName })
+            : kinds.length === 1 ? t('{name} · main map and one guide layer · reading the coastline…', { name: psdName })
+              : t('{name} · main map and {count} guide layers · reading the coastline…', { name: psdName, count: kinds.length });
+        }
+        node('btn-clear-heightfield')?.classList.remove('hidden');
+        freshReading = true;
+        const panel = node('import-workshop');
+        if (panel) panel.innerHTML = '';
+        updateOverrideCount();
+        inspectImportSource();
+        return true;
+      }
+
+      function psdRowName(row) {
+        return row.kind === 'composite' ? t('Whole picture (flattened)') : (row.name || t('Unnamed layer'));
+      }
+
+      function psdRowsHtml(session) {
+        return session.rows.map(row => {
+          const name = psdRowName(row);
+          const tags = [row.kind === 'group' ? t('Group') : '', row.visible ? '' : t('Hidden')].filter(Boolean);
+          const options = PSD_ROLES.map(role => `<option value="${role}"${
+            session.roles[row.id] === role ? ' selected' : ''}>${escapeHtml(t(psdRoleLabel(role)))}</option>`).join('');
+          return `<li class="import-psd-row import-psd-depth-${Math.min(3, Number(row.depth) || 0)}" data-psd-row="${escapeHtml(row.id)}">
+              ${row.thumbnail ? `<img class="import-psd-thumb" src="${escapeHtml(row.thumbnail)}" alt="">`
+                : '<span class="import-psd-thumb" aria-hidden="true"></span>'}
+              <span class="import-psd-name"><strong>${escapeHtml(name)}</strong>${
+                tags.length ? `<small>${escapeHtml(tags.join(' · '))}</small>` : ''}</span>
+              <select class="import-psd-role" data-psd-role="${escapeHtml(row.id)}"
+                      aria-label="${escapeHtml(t('What {name} is', { name }))}">${options}</select>
+            </li>`;
+        }).join('');
+      }
+
+      function psdStatus(text) {
+        const status = node('import-psd-status');
+        if (status) status.textContent = text || '';
+        const use = node('import-psd-use');
+        if (use) use.disabled = !Object.values(psdSession?.roles || {}).includes('main');
+      }
+
+      function openPsdLayers() {
+        const modal = node('import-psd-modal');
+        const session = psdSession;
+        if (!modal || !session) return false;
+        const summary = node('import-psd-summary');
+        if (summary) {
+          summary.textContent = t('{name}: {count} layers. Give each one a part; the main map sets the coastline.',
+            { name: session.name, count: session.rows.filter(row => row.kind === 'layer').length });
+        }
+        const notes = node('import-psd-notes');
+        if (notes) {
+          notes.innerHTML = session.notes.filter(code => PSD_NOTES[code])
+            .map(code => `<li>${escapeHtml(t(PSD_NOTES[code]))}</li>`).join('');
+        }
+        const list = node('import-psd-layers');
+        if (list) list.innerHTML = psdRowsHtml(session);
+        modal.classList.remove('hidden');
+        psdStatus(Object.values(session.roles).includes('main') ? '' : t('Choose one layer as the main map.'));
+        list?.querySelector?.('select')?.focus?.();
+        return true;
+      }
+
+      function closePsdLayers() {
+        const modal = node('import-psd-modal');
+        if (modal) modal.classList.add('hidden');
+        if (psdSession && !state.terrainImportUpload) {
+          const status = node('terrain-heightfield-status');
+          if (status) status.textContent = '';
+        }
+        psdSession = null;
+        return true;
+      }
+
+      /* One layer per part, and one of the two maps that say what grows
+         where: a part given to a second layer leaves the first. */
+      function choosePsdRole(rowId, role) {
+        const session = psdSession;
+        if (!session || !(rowId in session.roles) || !PSD_ROLES.includes(role)) return false;
+        const rival = role === 'biome' ? 'koppen' : role === 'koppen' ? 'biome' : null;
+        const freed = [];
+        if (role !== 'ignore') {
+          for (const [other, current] of Object.entries(session.roles)) {
+            if (other !== rowId && (current === role || current === rival)) {
+              session.roles[other] = 'ignore';
+              freed.push(session.rows.find(row => row.id === other));
+            }
+          }
+        }
+        session.roles[rowId] = role;
+        const list = node('import-psd-layers');
+        for (const row of freed) {
+          const select = list?.querySelector?.(`[data-psd-role="${row.id}"]`);
+          if (select) select.value = 'ignore';
+        }
+        const main = Object.values(session.roles).includes('main');
+        psdStatus(!main ? t('Choose one layer as the main map.')
+          : freed.length ? t('{name} is ignored now: each part comes from one layer.', { name: psdRowName(freed[0]) }) : '');
+        return true;
+      }
+
+      async function usePsdLayers() {
+        const session = psdSession;
+        if (!session) return false;
+        if (!Object.values(session.roles).includes('main')) {
+          psdStatus(t('Choose one layer as the main map.'));
+          return false;
+        }
+        const use = node('import-psd-use');
+        psdStatus(t('Placing the chosen layers…'));
+        if (use) use.disabled = true;
+        try {
+          const data = await psdRequest({ step: 'extract', filename: session.name,
+            data_url: session.data_url, roles: session.roles });
+          if (psdSession !== session || session.version !== exampleVersion) return false;
+          exampleVersion += 1;
+          adoptPsd(session.name, data.main, data.guides || {});
+          closePsdLayers();
+          return true;
+        } catch (error) {
+          if (psdSession === session) psdStatus(error.message);
+          return false;
+        } finally {
+          if (use && psdSession === session) use.disabled = false;
+        }
+      }
+
       function readImportFile(file) {
         if (!file) return false;
         exampleVersion += 1;
+        if (PSD_FILE.test(String(file.name || '')) || file.type === 'image/vnd.adobe.photoshop') {
+          return readPsdFile(file);
+        }
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
         const clearButton = node('btn-clear-heightfield');
@@ -3245,6 +3476,13 @@
         }));
         listen(drop, 'drop', event => readImportFiles(
           event.dataTransfer?.files));
+        listen(node('import-psd-close'), 'click', closePsdLayers);
+        listen(node('import-psd-cancel'), 'click', closePsdLayers);
+        listen(node('import-psd-use'), 'click', usePsdLayers);
+        listen(node('import-psd-layers'), 'change', event => {
+          const rowId = event.target?.dataset?.psdRole;
+          if (rowId) choosePsdRole(rowId, event.target.value);
+        });
         listen(panel, 'change', event => {
           const riverEntry = event.target.closest?.('[data-import-rivers]')
             ? state.terrainImportUpload?.guides?.rivers : null;
@@ -3849,6 +4087,10 @@
         applyDrawing,
         applyMosaic,
         readImportFiles,
+        readPsdFile,
+        choosePsdRole,
+        usePsdLayers,
+        closePsdLayers,
         restoreUpload,
         discardTrace,
       });

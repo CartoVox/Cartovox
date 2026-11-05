@@ -7622,7 +7622,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   cursor: pointer;
 }
 .simulation-health > summary::-webkit-details-marker { display: none; }
-.simulation-health > summary > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.simulation-health > summary > span:first-child { display: flex; flex-direction: column; gap: var(--space-1); }
 .simulation-health > summary strong { color: var(--ink); font-size: var(--text-sm); }
 .health-kicker {
   color: var(--ink-3);
@@ -11094,6 +11094,32 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .import-viewer-foot { align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .import-viewer-foot .side-note { margin: 0; flex: 1 1 260px; }
 .import-viewer-status { margin: 0; flex: 1 1 260px; font-size: var(--text-xs); color: var(--ink-3); }
+
+/* ---- a Photoshop file's layers, each given a part ----------------------- */
+#import-psd-modal { z-index: 400; }
+.import-psd-content { width: min(640px, calc(100vw - 28px)); }
+.import-psd-body { display: flex; flex-direction: column; gap: var(--space-2); }
+.import-psd-summary, .import-psd-body .side-note { margin: 0; }
+.import-psd-notes { margin: 0; padding-left: var(--space-4); font-size: var(--text-sm); color: var(--ink-2); }
+.import-psd-notes:empty { display: none; }
+.import-psd-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.import-psd-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+.import-psd-depth-1 { margin-left: var(--space-3); }
+.import-psd-depth-2 { margin-left: var(--space-5); }
+.import-psd-depth-3 { margin-left: calc(var(--space-5) + var(--space-3)); }
+.import-psd-thumb {
+  flex: 0 0 auto; width: 64px; height: 48px; object-fit: contain;
+  background: var(--bg-sunken); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.import-psd-name { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.import-psd-name strong { overflow-wrap: anywhere; }
+.import-psd-name small { font-size: var(--text-xs); color: var(--ink-3); }
+.import-psd-role { flex: 0 1 auto; max-width: 100%; }
+.import-psd-status { margin: 0; min-height: 1.4em; font-size: var(--text-sm); color: var(--ink-2); }
 
 /* ---- several map files of one world, arranged and combined ------------- */
 #import-mosaic { z-index: 400; }

@@ -1018,6 +1018,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_ATLAS_COLLECTION_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/import-workshop/mosaic",
                     "/api/import-workshop/merge-vectors", "/api/import-workshop/candidates",
+                    "/api/import-workshop/psd",
                     "/api/generate"):
             from world.import_limits import import_limit
             json_limit = max(
