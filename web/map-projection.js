@@ -1,7 +1,8 @@
 /* CartoVox map projection: the lens the whole-world sheets are shown in.
 
    The simulation grid is equirectangular; a world's presentation may be
-   Equal Earth, Robinson, Mollweide, Mercator or the Gott double disk.
+   Equal Earth, Robinson, Mollweide, Mercator, the Gott double disk, a
+   butterfly or the polyhedral icosahedron.
    The server warps the sheets; this
    module carries the same forward and inverse formulas so every overlay,
    hover reading, marker and measurement lands on the same spot of the
@@ -47,6 +48,9 @@
        face projected from the centre, unfolded round the North Pole. */
     cahill: { label: 'Cahill butterfly (octahedral, for sea charts)', short: 'Cahill butterfly', aspect: 1.73205 },
     waterman: { label: 'Waterman butterfly (cut corners, for sea charts)', short: 'Waterman butterfly', aspect: 1.61642 },
+    /* The role-playing games' hex-map icosahedron (world/icosahedral.py):
+       twenty triangles, five, ten and five, each Snyder's equal-area face. */
+    icosahedron: { label: 'Polyhedral (icosahedron, for hex maps)', short: 'Polyhedral', aspect: 2.11695 },
   });
   /* The projections a person can choose; the Web Mercator square is only
      read back from the export bundle's own sheets. */
@@ -233,9 +237,130 @@
     return { lon: Math.atan2(p[1], p[0]) * 180 / Math.PI, lat: Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI };
   }
 
-  /* A butterfly's faces on the sheet, in sheet fractions, for clipping. */
+  /* ---- The icosahedron: the same construction as world/icosahedral.py,
+     with a corner on each pole (the Traveller sheet). Net units are one
+     face edge; x east, y north. ---- */
+  const ICO_ROW = SQRT3 / 2;
+  const ICO_LEFT = -0.5;
+  const ICO_RIGHT = 5;
+  const ICO_TOP = 3 * ICO_ROW;
+  let ICOSAHEDRON = null;
+  function icosahedron() {
+    if (ICOSAHEDRON) return ICOSAHEDRON;
+    const ringLat = Math.atan(0.5) * 180 / Math.PI;
+    const corner = { N: [0, 0, 1], S: [0, 0, -1] };
+    for (let k = 0; k < 5; k += 1) {
+      corner[`U${k}`] = cartesianOf(-144 + 72 * k, ringLat);
+      corner[`L${k}`] = cartesianOf(-180 + 72 * k, -ringLat);
+    }
+    const upper = k => [k, 2 * ICO_ROW];
+    const lower = k => [k - 0.5, ICO_ROW];
+    const layout = [];
+    for (let k = 0; k < 5; k += 1) layout.push([[`U${k}`, `U${(k + 1) % 5}`, 'N'], [upper(k), upper(k + 1), [k + 0.5, 3 * ICO_ROW]]]);
+    for (let k = 0; k < 5; k += 1) {
+      layout.push([[`L${k}`, `L${(k + 1) % 5}`, `U${k}`], [lower(k), lower(k + 1), upper(k)]]);
+      layout.push([[`U${k}`, `U${(k + 1) % 5}`, `L${(k + 1) % 5}`], [upper(k), upper(k + 1), lower(k + 1)]]);
+    }
+    for (let k = 0; k < 5; k += 1) layout.push([[`L${k}`, `L${(k + 1) % 5}`, 'S'], [lower(k), lower(k + 1), [k, 0]]]);
+    // Snyder's constants: centre-to-edge angle h, flat inradius r, and the
+    // area of each of a face's six right triangles (a sixtieth of the sphere).
+    const a0 = corner.U0;
+    const b0 = corner.U1;
+    const centre0 = unit(add(a0, b0, corner.N));
+    const h = Math.acos(dot(centre0, unit(add(a0, b0))));
+    const subArea = Math.PI / 30;
+    const r = Math.sqrt(2 * subArea / Math.tan(Math.PI / 3));
+    const faces = layout.map(([names, net]) => {
+      let corners = names.map(name => corner[name]);
+      let places = net;
+      const centre = unit(add(...corners));
+      const turn = cross(add(corners[1], scaled(corners[0], -1)), add(corners[2], scaled(corners[0], -1)));
+      if (dot(turn, centre) < 0) {
+        corners = [corners[0], corners[2], corners[1]];
+        places = [places[0], places[2], places[1]];
+      }
+      const middle = unit(add(corners[0], corners[1]));
+      const e1 = unit(add(middle, scaled(centre, -dot(middle, centre))));
+      const e2 = cross(centre, e1);
+      const local = [-Math.PI / 3, Math.PI / 3].map(t => [2 * r * Math.cos(t), 2 * r * Math.sin(t)]);
+      const scale = cdiv(csub(places[1], places[0]), csub(local[1], local[0]));
+      const shift = csub(places[0], cmul(scale, local[0]));
+      return { centre, e1, e2, net: places, scale, shift };
+    });
+    ICOSAHEDRON = { faces, h, r, subArea };
+    return ICOSAHEDRON;
+  }
+
+  function icoFlat(face, p) {
+    const { h, r, subArea } = icosahedron();
+    const cosZ = Math.max(-1, Math.min(1, dot(p, face.centre)));
+    const azimuth = Math.atan2(dot(p, face.e2), dot(p, face.e1));
+    const sector = Math.round(azimuth / (2 * Math.PI / 3));
+    const offset = azimuth - sector * (2 * Math.PI / 3);
+    const alpha = Math.min(Math.abs(offset), Math.PI / 3);
+    const area = alpha + Math.acos(Math.max(-1, Math.min(1, Math.cos(h) * Math.sin(alpha)))) - Math.PI / 2;
+    const alphaFlat = Math.atan(SQRT3 * area / subArea);
+    const edgeZ = Math.atan(Math.tan(h) / Math.cos(alpha));
+    const rho = r / Math.cos(alphaFlat) * Math.sqrt(Math.max(0, 1 - cosZ) / (1 - Math.cos(edgeZ)));
+    const theta = sector * (2 * Math.PI / 3) + Math.sign(offset) * alphaFlat;
+    return [rho * Math.cos(theta), rho * Math.sin(theta)];
+  }
+
+  function icoUnflat(face, flat) {
+    const { h, r, subArea } = icosahedron();
+    const rho = Math.hypot(flat[0], flat[1]);
+    const theta = Math.atan2(flat[1], flat[0]);
+    const sector = Math.round(theta / (2 * Math.PI / 3));
+    const offset = theta - sector * (2 * Math.PI / 3);
+    const alphaFlat = Math.min(Math.abs(offset), Math.PI / 3);
+    const target = subArea * Math.tan(alphaFlat) / SQRT3;
+    const cosH = Math.cos(h);
+    let alpha = alphaFlat;
+    for (let i = 0; i < 12; i += 1) {
+      const sinA = Math.sin(alpha);
+      const value = alpha + Math.acos(Math.max(-1, Math.min(1, cosH * sinA))) - Math.PI / 2 - target;
+      let slope = 1 - cosH * Math.cos(alpha) / Math.sqrt(Math.max(1 - (cosH * sinA) ** 2, 1e-15));
+      if (Math.abs(slope) < 1e-12) slope = 1e-12;
+      alpha = Math.max(0, Math.min(Math.PI / 3, alpha - value / slope));
+    }
+    const edgeZ = Math.atan(Math.tan(h) / Math.cos(alpha));
+    const edgeRho = r / Math.cos(alphaFlat);
+    const z = Math.acos(Math.max(-1, Math.min(1, 1 - (rho / edgeRho) ** 2 * (1 - Math.cos(edgeZ)))));
+    const azimuth = sector * (2 * Math.PI / 3) + Math.sign(offset) * alpha;
+    const direction = add(scaled(face.e1, Math.cos(azimuth)), scaled(face.e2, Math.sin(azimuth)));
+    return add(scaled(face.centre, Math.cos(z)), scaled(direction, Math.sin(z)));
+  }
+
+  function icoForward(lonDeg, latDeg) {
+    const { faces } = icosahedron();
+    const p = cartesianOf(lonDeg, latDeg);
+    let face = faces[0];
+    let best = -Infinity;
+    for (const candidate of faces) {
+      const d = dot(p, candidate.centre);
+      if (d > best + 1e-15) { best = d; face = candidate; }
+    }
+    const [x, y] = cadd(cmul(face.scale, icoFlat(face, p)), face.shift);
+    return { x: (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), y: (ICO_TOP - y) / ICO_TOP };
+  }
+
+  function icoInverse(fx, fy) {
+    const { faces } = icosahedron();
+    const x = ICO_LEFT + fx * (ICO_RIGHT - ICO_LEFT);
+    const y = ICO_TOP - fy * ICO_TOP;
+    const face = faces.find(f => inConvex(x, y, f.net));
+    if (!face) return null;
+    const p = icoUnflat(face, cdiv(csub([x, y], face.shift), face.scale));
+    return { lon: Math.atan2(p[1], p[0]) * 180 / Math.PI, lat: Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI };
+  }
+
+  /* A polyhedral sheet's faces, in sheet fractions, for clipping. */
   function outlines(id) {
     const projection = normalise(id);
+    if (projection === 'icosahedron') {
+      return icosahedron().faces.map(face => face.net.map(([x, y]) => [
+        (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP]));
+    }
     if (projection !== 'cahill' && projection !== 'waterman') return null;
     const shape = butterfly(projection);
     return shape.faces.map(face => face.outline.map(([x, y]) => [
@@ -261,6 +386,7 @@
       return { x: (lon + 180) / 360, y: (90 - lat) / 180 };
     }
     if (projection === 'cahill' || projection === 'waterman') return butterflyForward(projection, lon, lat);
+    if (projection === 'icosahedron') return icoForward(lon, lat);
     const lonR = lon * Math.PI / 180;
     const latR = lat * Math.PI / 180;
     let x;
@@ -316,6 +442,7 @@
       return { lon: px * 360 - 180, lat: 90 - py * 180 };
     }
     if (projection === 'cahill' || projection === 'waterman') return butterflyInverse(projection, px, py);
+    if (projection === 'icosahedron') return icoInverse(px, py);
     const bounds = extent(projection);
     const x = (px * 2 - 1) * bounds.x;
     const y = (1 - py * 2) * bounds.y;

@@ -360,6 +360,16 @@
           exportProjection(event, 'cahill'));
         listen(node('btn-dl-waterman'), 'click', event =>
           exportProjection(event, 'waterman'));
+        listen(node('btn-dl-icosahedron'), 'click', event =>
+          exportProjection(event, 'icosahedron'));
+        listen(node('btn-dl-polyhedral-map'), 'click', showPolyhedralSetup);
+        for (const id of ['polyhedral-map-format', 'polyhedral-map-land', 'polyhedral-map-hexes',
+          'polyhedral-map-orientation', 'polyhedral-map-bands']) {
+          listen(node(id), 'change', renderPolyhedralSetup);
+        }
+        listen(node('btn-polyhedral-map-export'), 'click', startPolyhedralDownload);
+        listen(node('btn-polyhedral-map-close'), 'click', closePolyhedralSetup);
+        listen(node('btn-polyhedral-map-cancel'), 'click', closePolyhedralSetup);
         listen(node('btn-dl-greyscale'), 'click', toggleGreyscale);
         listen(node('btn-dl-view-svg'), 'click', exportViewSvg);
         listen(node('btn-dl-heightmap-16'), 'click', event => exportHeightmap(event, 16));
@@ -723,6 +733,7 @@
           equirectangular:'Stretched',
           'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
           gott:'Gott double disk', cahill:'Cahill butterfly', waterman:'Waterman butterfly',
+          icosahedron:'Polyhedral',
         };
         const label = labels[projection] || 'Projection';
         const worldId = requireWorld(
@@ -1111,6 +1122,96 @@
             `/api/worlds/${worldId}/export/vector-map/svg?${query}`, '_blank'));
         }
         closeVectorSetup();
+        return true;
+      }
+
+      /* The polyhedral world map (world/polyhedral_map.py): the icosahedron's
+         twenty faces with a hex grid, climate bands, names and glue tabs. The
+         land is the look on screen warped onto the faces, or the vector map's
+         own fills. */
+      function polyhedralChoices() {
+        const value = id => node(id)?.value;
+        const ticked = id => Boolean(node(id)?.checked);
+        const format = ['svg', 'pdf'].includes(value('polyhedral-map-format')) ? value('polyhedral-map-format') : 'png';
+        return {
+          format,
+          size: value(format === 'png' ? 'polyhedral-map-pixels' : 'polyhedral-map-paper') || (format === 'png' ? '4k' : 'a3'),
+          land: value('polyhedral-map-land') || 'picture',
+          hexes: value('polyhedral-map-hexes') || '10',
+          orientation: value('polyhedral-map-orientation') === 'fewest-cuts' ? 'fewest-cuts' : 'pole',
+          hexNumbers: ticked('polyhedral-map-hex-numbers'),
+          bands: ticked('polyhedral-map-bands'),
+          names: ticked('polyhedral-map-names'),
+          tabs: ticked('polyhedral-map-tabs'),
+        };
+      }
+
+      function renderPolyhedralSetup() {
+        const choices = polyhedralChoices();
+        const show = (id, on) => {
+          const label = node(id)?.closest?.('label');
+          if (label) label.hidden = !on;
+        };
+        show('polyhedral-map-pixels', choices.format === 'png');
+        show('polyhedral-map-paper', choices.format !== 'png');
+        const numbers = node('polyhedral-map-hex-numbers');
+        if (numbers) numbers.disabled = choices.hexes === '0';
+        const source = choices.land === 'picture' ? exportSource() : { selected: '' };
+        const note = node('polyhedral-map-note');
+        if (note) {
+          note.textContent = !source
+            ? 'This map view cannot be drawn on the faces; choose a land fill instead.'
+            : choices.orientation === 'fewest-cuts' && choices.bands
+              ? 'Turned for the fewest cuts, the climate bands curve across the faces and are not named down the side.'
+              : '';
+        }
+        const button = node('btn-polyhedral-map-export');
+        if (button) {
+          button.textContent = `Download ${choices.format.toUpperCase()}`;
+          button.disabled = !source;
+        }
+        return { ...choices, source };
+      }
+
+      function showPolyhedralSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A polyhedral map needs a saved world',
+          'Open or generate a committed world before exporting a polyhedral map.');
+        if (!worldId) return null;
+        const modal = node('polyhedral-map-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        const choices = renderPolyhedralSetup();
+        node('polyhedral-map-format')?.focus?.();
+        return choices;
+      }
+
+      function closePolyhedralSetup() {
+        node('polyhedral-map-modal')?.classList?.add('hidden');
+      }
+
+      function polyhedralQuery(choices) {
+        const flag = on => (on ? '1' : '0');
+        let query = `format=${choices.format}&size=${encodeURIComponent(choices.size)}`
+          + `&land=${encodeURIComponent(choices.land)}&hexes=${encodeURIComponent(choices.hexes)}`
+          + `&orientation=${choices.orientation}&hex_numbers=${flag(choices.hexNumbers)}`
+          + `&bands=${flag(choices.bands)}&names=${flag(choices.names)}&tabs=${flag(choices.tabs)}`;
+        if (choices.land === 'picture' && choices.source) {
+          query += `&source=${encodeURIComponent(choices.source.selected)}${choices.source.choices}`;
+        }
+        return query;
+      }
+
+      function startPolyhedralDownload(event) {
+        event?.preventDefault?.();
+        const worldId = node('polyhedral-map-modal')?.dataset?.worldId || state.activeWorldId;
+        const choices = renderPolyhedralSetup();
+        if (!worldId || !choices.source) return false;
+        exportWork('the polyhedral map', () => openExternal(
+          `/api/worlds/${worldId}/export/polyhedral?${polyhedralQuery(choices)}`, '_blank'));
+        closePolyhedralSetup();
         return true;
       }
 
@@ -1993,6 +2094,9 @@
         showVectorSetup,
         renderVectorSetup,
         startVectorDownload,
+        showPolyhedralSetup,
+        renderPolyhedralSetup,
+        startPolyhedralDownload,
         exportGeoJson,
         exportKml,
         exportGeoPackage,

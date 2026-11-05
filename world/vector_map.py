@@ -20,7 +20,9 @@ warped picture of one. The order of work for every line and shape:
 
 The butterfly projections are cut into eight faces that a path cannot cross
 without being rebuilt face by face. Rather than fake that, a butterfly world
-is drawn equirectangular and the file says so in its description.
+is drawn equirectangular and the file says so in its description. The
+icosahedron is rebuilt face by face: every shape and line is clipped to each
+of its twenty faces on the globe and drawn through that face alone.
 """
 from __future__ import annotations
 
@@ -181,6 +183,19 @@ class Label:
     bold: bool = False
     spacing: float = 0.0
     path: Optional[np.ndarray] = None   # text set along this line, left to right
+
+
+@dataclass
+class Picture:
+    """A raster under the vector layers (the polyhedral map's look on screen),
+    as PNG bytes stretched over a box of the sheet."""
+    id: str
+    label: str
+    png: bytes
+    x: float
+    y: float
+    width: float
+    height: float
 
 
 @dataclass
@@ -373,12 +388,20 @@ class Lens:
     """
 
     def __init__(self, projection: str, centre_lon: float,
-                 box: Tuple[float, float, float, float], tolerance: float):
+                 box: Tuple[float, float, float, float], tolerance: float,
+                 solid: Any = None):
         self.projection = projection
         self.centre = _wrap_lon(centre_lon)
         self.box = box
         self.tolerance = tolerance
         self.curved = projection != "equirectangular"
+        # The icosahedron is cut into twenty faces: every shape and line is
+        # clipped to each face on the globe and drawn through that face
+        # alone (world/icosahedral.py), so nothing is drawn across a cut.
+        self.solid = None
+        if projection == "icosahedron":
+            from .icosahedral import pole_up
+            self.solid = solid if solid is not None else pole_up()
         if projection == "mercator":
             from .projection import SHEET_MERCATOR_MAX_LAT
             self.lat_limit = float(SHEET_MERCATOR_MAX_LAT)
@@ -453,7 +476,64 @@ class Lens:
         left, top, width, height = self.box
         return np.column_stack([left + np.asarray(fx) * width, top + np.asarray(fy) * height])
 
+    # -- the icosahedron's faces ----------------------------------------
+
+    def _net_to_sheet(self, xy: np.ndarray) -> np.ndarray:
+        from .icosahedral import to_fraction
+        fx, fy = to_fraction(xy[:, 0], xy[:, 1])
+        left, top, width, height = self.box
+        return np.column_stack([left + fx * width, top + fy * height])
+
+    def _faceted(self, points: np.ndarray, closed: bool) -> List[np.ndarray]:
+        """A ring or line in degrees, clipped to each face, as sheet paths."""
+        from .icosahedral import cartesian, clip_line_to_faces, clip_ring_to_faces
+        points = np.asarray(points, dtype=np.float64)
+        if closed and len(points) >= 2 and np.allclose(points[0], points[-1]):
+            points = points[:-1]
+        if len(points) < (3 if closed else 2):
+            return []
+        if not closed:
+            dense = densify(unwrap_longitudes(points), 1.0)
+            turned = self.solid.turn(cartesian(dense[:, 0], dense[:, 1]))
+            return [self._net_to_sheet(self.solid.faces[face].to_net(piece))
+                    for face, piece in clip_line_to_faces(self.solid, turned)]
+        # A ring in degrees is a shape on the plane of longitude and latitude,
+        # not always one on the globe: the ocean's outline runs up one side
+        # of the date line and down the other, which on the globe is the same
+        # meridian twice. Cut into tiles 60° square first, each tile is a
+        # true shape inside one hemisphere, and clipping it to a face on the
+        # globe is then exact.
+        out = []
+        for west in range(-180, 180, 60):
+            column = _band_ring(points, 0, float(west), float(west + 60))
+            if column is None or len(column) < 3:
+                continue
+            for south in (-90.0, -30.0, 30.0):
+                tile = _band_ring(column, 1, south, south + 60.0)
+                if tile is None or len(tile) < 3:
+                    continue
+                dense = densify(tile, 1.0, closed=True)
+                turned = self.solid.turn(cartesian(dense[:, 0], dense[:, 1]))
+                out.extend(self._net_to_sheet(self.solid.faces[face].to_net(piece))
+                           for face, piece in clip_ring_to_faces(self.solid, turned))
+        return out
+
+    def sheet_lines(self, line: np.ndarray) -> List[np.ndarray]:
+        """A line in degrees as the unsimplified sheet paths it is drawn as."""
+        if self.solid is not None:
+            return self._faceted(line, closed=False)
+        return [self.to_sheet(piece) for piece in self.cut_line(line)]
+
+    def sheet_rings(self, ring: np.ndarray) -> List[np.ndarray]:
+        if self.solid is not None:
+            return self._faceted(ring, closed=True)
+        return [self.to_sheet(piece, closed=True) for piece in self.cut_ring(ring)]
+
     def point(self, lon: float, lat: float) -> Tuple[float, float]:
+        if self.solid is not None:
+            x, y, _face = self.solid.forward_net([float(lon)], [float(lat)])
+            sx, sy = self._net_to_sheet(np.array([[x[0], y[0]]]))[0]
+            return float(sx), float(sy)
         if self.projection == "gott" and abs(float(lat)) < 1e-9:
             lat = 1e-9
         turned = _wrap_lon(float(lon) - self.centre)
@@ -469,8 +549,8 @@ class Lens:
         outers positive, False winds holes negative, None keeps the winding."""
         out = []
         for ring in rings:
-            for piece in self.cut_ring(ring):
-                sheet = simplify(self.to_sheet(piece, closed=True), self.tolerance, True)
+            for piece in self.sheet_rings(ring):
+                sheet = simplify(piece, self.tolerance, True)
                 if len(sheet) < 3:
                     continue
                 area = signed_area(sheet)
@@ -484,8 +564,8 @@ class Lens:
     def lines(self, lines: Iterable[np.ndarray], *, min_length: float = 0.0) -> List[np.ndarray]:
         out = []
         for line in lines:
-            for piece in self.cut_line(line):
-                sheet = simplify(self.to_sheet(piece), self.tolerance, False)
+            for piece in self.sheet_lines(line):
+                sheet = simplify(piece, self.tolerance, False)
                 if len(sheet) < 2:
                     continue
                 if min_length and _length(sheet) < min_length:
@@ -495,6 +575,8 @@ class Lens:
 
     def outline_rings(self) -> List[np.ndarray]:
         """The whole world's edge on the sheet, as filled rings."""
+        if self.solid is not None:
+            return [self._net_to_sheet(face.net) for face in self.solid.faces]
         if self.projection == "gott":
             angles = np.linspace(0.0, 360.0, 361)[:-1]
             return [self.to_sheet(np.column_stack([angles - 180.0, np.full_like(angles, lat)]))
@@ -1767,10 +1849,10 @@ class _Builder:
         again only on a stretch of the line that holds all of it at least
         twice its length from each of those, never overhanging the line.
         """
-        pieces = self.lens.cut_line(degrees)
+        pieces = self.lens.sheet_lines(degrees)
         if len(pieces) != 1:
-            return None      # a name does not jump the seam
-        sheet = self.lens.to_sheet(pieces[0])
+            return None      # a name does not jump the seam or a fold
+        sheet = pieces[0]
         if len(sheet) < 2:
             return None
         if sheet[-1, 0] < sheet[0, 0]:
@@ -2139,6 +2221,13 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
         else:
             out.append(f"{indent}<circle" + _attrs({**common, "cx": _number(item.x), "cy": _number(item.y),
                                                     "r": _number(item.size)}) + "/>")
+    elif isinstance(item, Picture):
+        import base64
+        data = "data:image/png;base64," + base64.b64encode(item.png).decode("ascii")
+        out.append(f"{indent}<image" + _attrs({
+            "id": item.id, "inkscape:label": item.label, "x": _number(item.x), "y": _number(item.y),
+            "width": _number(item.width), "height": _number(item.height),
+            "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
     elif isinstance(item, Label):
         attrs = {"id": item.id, "font-family": SERIF, "font-size": _number(item.size),
                  "fill": item.fill,
@@ -2205,9 +2294,19 @@ def to_pdf(document: VectorMap) -> bytes:
     text object in an embedded TrueType font. A name set along a line in the
     SVG is set straight along that line's middle here.
     """
+    return _render(document, "pdf")
+
+
+def to_png(document: VectorMap, width_px: int) -> bytes:
+    """The same drawing as the PDF, rasterised ``width_px`` pixels wide."""
+    return _render(document, "png", dpi=72.0 * int(width_px) / document.width_pt)
+
+
+def _render(document: VectorMap, fmt: str, dpi: float = 72.0) -> bytes:
     import logging
 
     import matplotlib
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.backends.backend_pdf import FigureCanvasPdf
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
@@ -2219,7 +2318,7 @@ def to_pdf(document: VectorMap) -> bytes:
     with matplotlib.rc_context({"pdf.fonttype": 42, "pdf.compression": 6,
                                 "svg.fonttype": "none"}):
         figure = Figure(figsize=(width / 72.0, height / 72.0), dpi=72)
-        FigureCanvasPdf(figure)
+        (FigureCanvasPdf if fmt == "pdf" else FigureCanvasAgg)(figure)
         axes = figure.add_axes((0, 0, 1, 1))
         axes.set_xlim(0, width)
         axes.set_ylim(height, 0)
@@ -2267,6 +2366,12 @@ def to_pdf(document: VectorMap) -> bytes:
                     axes.add_patch(Polygon(_diamond(item.x, item.y, item.size), closed=True, **style))
                 else:
                     axes.add_patch(Circle((item.x, item.y), item.size, **style))
+            elif isinstance(item, Picture):
+                from PIL import Image as PILImage
+                with PILImage.open(io.BytesIO(item.png)) as picture:
+                    pixels = np.asarray(picture.convert("RGBA"))
+                axes.imshow(pixels, extent=(item.x, item.x + item.width, item.y + item.height, item.y),
+                            interpolation="bilinear", zorder=order())
             elif isinstance(item, Label):
                 x, y, angle = item.x, item.y, 0.0
                 if item.path is not None and len(item.path) >= 2:
@@ -2286,10 +2391,18 @@ def to_pdf(document: VectorMap) -> bytes:
 
         for layer in document.layers:
             walk(layer)
+        axes.set_xlim(0, width)
+        axes.set_ylim(height, 0)
         buffer = io.BytesIO()
-        figure.savefig(buffer, format="pdf", metadata={
-            "Title": document.title, "Subject": document.description,
-            "Creator": "CartoVox"})
+        if fmt == "pdf":
+            figure.savefig(buffer, format="pdf", metadata={
+                "Title": document.title, "Subject": document.description,
+                "Creator": "CartoVox"})
+        else:
+            figure.patch.set_facecolor("white")
+            figure.savefig(buffer, format="png", dpi=dpi, metadata={
+                "Title": document.title, "Description": document.description,
+                "Software": "CartoVox"})
     return buffer.getvalue()
 
 

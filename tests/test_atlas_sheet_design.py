@@ -85,7 +85,7 @@ def test_sheet_omits_compass_and_scale_in_both_lettering_variants(tmp_path, mode
 
 
 @pytest.mark.parametrize("projection", ["equal-earth", "robinson", "mollweide", "gott",
-                                        "cahill", "waterman"])
+                                        "cahill", "waterman", "icosahedron"])
 @pytest.mark.parametrize("rows", [(0, 18), (3, 15)])
 def test_projected_label_coordinates_match_the_painted_geography(projection, rows):
     grid = _tiny_plate_inputs()[0]

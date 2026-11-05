@@ -105,6 +105,20 @@ PROJECTION_SPECS = {
         "distortion": "Scale varies less than on Cahill's octahedron; cuts fall mostly "
                       "at sea, so continents stay whole.",
     },
+    # The hex-grid world map of Traveller and the other role-playing games
+    # (world/icosahedral.py): twenty triangles, five on top, ten in the
+    # middle band and five below, each flattened with Snyder's equal-area
+    # polyhedral projection.
+    "icosahedron": {
+        "name": "Polyhedral (icosahedron)",
+        "suffix": "icosahedron",
+        "aspect": 2.11695,
+        "coverage": "whole world on the twenty faces of an icosahedron, laid out as "
+                    "a strip of five, ten and five triangles that folds into a globe",
+        "property": "equal-area (Snyder's polyhedral projection)",
+        "distortion": "Relative area is preserved on every face; angles bend by up to "
+                      "17° near the corners, and the world is cut along eleven edges.",
+    },
 }
 
 # Robinson tabular coefficients at five-degree latitude intervals. These are
@@ -126,8 +140,8 @@ def projection_spec(projection: str) -> dict:
     if key not in PROJECTION_SPECS:
         raise ValueError(
             "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
-            "Mollweide, Robinson, the Gott double-sided disk, or the Cahill or "
-            "Waterman butterfly")
+            "Mollweide, Robinson, the Gott double-sided disk, the Cahill or "
+            "Waterman butterfly, or the polyhedral icosahedron")
     return {"id": key, **PROJECTION_SPECS[key]}
 
 
@@ -442,9 +456,9 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     output_height = max(2, int(round(output_width / float(spec["aspect"]))))
     source = np.asarray(image.convert("RGBA"), dtype=np.float32)
     output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
-    if spec["id"] in ("cahill", "waterman"):
-        from .polyhedral import butterfly
-        shape = butterfly(spec["id"])
+    if spec["id"] in ("cahill", "waterman", "icosahedron"):
+        from .presentation import polyhedral_shape
+        shape = polyhedral_shape(spec["id"])
         output_height = max(2, int(round(output_width / shape.aspect)))
         output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
         fx = (np.arange(output_width, dtype=np.float64) + 0.5) / output_width

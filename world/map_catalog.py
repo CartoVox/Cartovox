@@ -1911,6 +1911,13 @@ PROJECTION_PRESENTATIONS = {
         "coverage": "whole world on a truncated octahedron, unfolded round the North Pole",
         "distortion": "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.",
     },
+    "icosahedron": {
+        "id": "icosahedron", "label": "Polyhedral (icosahedron)",
+        "property": "polyhedral equal-area (Snyder)",
+        "coverage": "whole world on the twenty faces of an icosahedron, five, ten and five in a strip",
+        "distortion": "Areas are true on every face; angles bend by up to 17° near the corners, "
+                      "and the world is cut along eleven edges.",
+    },
     "orthographic": {
         "id": "orthographic", "label": "Orthographic globe views",
         "property": "perspective", "coverage": "four overlapping hemispheric views",

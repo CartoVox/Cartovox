@@ -12548,3 +12548,21 @@ an island	eine Insel	une île	una isla	uma ilha	wyspa
 lakes	Seen	des lacs	lagos	lagos	jeziora
 moderate rain	mäßiger Regen	pluie modérée	lluvia moderada	chuva moderada	umiarkowane opady
 mountains and lowland	Berge und Tiefland	montagnes et plaines	montañas y llanuras	montanhas e planícies	góry i niziny
+Polyhedral · icosahedron, for hex maps	Polyedrisch · Ikosaeder, für Hexkarten	Polyédrique · icosaèdre, pour cartes hexagonales	Poliédrica · icosaedro, para mapas hexagonales	Poliédrica · icosaedro, para mapas hexagonais	Wielościenna · dwudziestościan, do map heksowych
+Polyhedral (icosahedron)	Polyedrisch (Ikosaeder)	Polyédrique (icosaèdre)	Poliédrica (icosaedro)	Poliédrica (icosaedro)	Wielościenna (dwudziestościan)
+Polyhedral	Polyedrisch	Polyédrique	Poliédrica	Poliédrica	Wielościenna
+Current map as a polyhedral icosahedron PNG (hex maps)	Aktuelle Karte als polyedrisches Ikosaeder-PNG (Hexkarten)	Carte actuelle en PNG icosaèdre polyédrique (cartes hexagonales)	Mapa actual como PNG de icosaedro poliédrico (mapas hexagonales)	Mapa atual como PNG de icosaedro poliédrico (mapas hexagonais)	Bieżąca mapa jako PNG wielościennego dwudziestościanu (mapy heksowe)
+Polyhedral world map	Polyedrische Weltkarte	Carte du monde polyédrique	Mapa del mundo poliédrico	Mapa-múndi poliédrico	Wielościenna mapa świata
+Close polyhedral map setup	Einrichtung der polyedrischen Karte schließen	Fermer le réglage de la carte polyédrique	Cerrar la configuración del mapa poliédrico	Fechar a configuração do mapa poliédrico	Zamknij ustawienia mapy wielościennej
+The map on screen	Die Karte auf dem Bildschirm	La carte à l’écran	El mapa en pantalla	O mapa na tela	Mapa na ekranie
+Hexes per face edge	Hexfelder pro Flächenkante	Hexagones par arête de face	Hexágonos por arista de cara	Hexágonos por aresta de face	Heksy na krawędź ściany
+No hex grid	Kein Hexraster	Pas de grille hexagonale	Sin cuadrícula hexagonal	Sem grade hexagonal	Bez siatki heksowej
+Turn	Drehung	Orientation	Orientación	Orientação	Obrót
+A corner on each pole	Eine Ecke auf jedem Pol	Un sommet sur chaque pôle	Un vértice en cada polo	Um vértice em cada polo	Wierzchołek na każdym biegunie
+Fewest cuts through land	Möglichst wenige Schnitte durch Land	Le moins de coupes à travers les terres	Los menos cortes por tierra	O mínimo de cortes em terra	Najmniej cięć przez ląd
+On the sheet	Auf dem Blatt	Sur la feuille	En la hoja	Na folha	Na arkuszu
+Hex numbers	Hexnummern	Numéros des hexagones	Números de hexágono	Números dos hexágonos	Numery heksów
+Climate bands	Klimazonen	Zones climatiques	Franjas climáticas	Faixas climáticas	Strefy klimatyczne
+Glue tabs for folding	Klebelaschen zum Falten	Languettes à coller pour le pliage	Pestañas de pegado para plegar	Abas de colagem para dobrar	Zakładki do klejenia przy składaniu
+This map view cannot be drawn on the faces; choose a land fill instead.	Diese Kartenansicht lässt sich nicht auf die Flächen zeichnen; wähle stattdessen eine Landfüllung.	Cette vue ne peut pas être dessinée sur les faces ; choisissez plutôt un remplissage des terres.	Esta vista no se puede dibujar en las caras; elige un relleno de tierra en su lugar.	Esta vista não pode ser desenhada nas faces; escolha um preenchimento de terra.	Tego widoku nie da się narysować na ścianach; wybierz wypełnienie lądu.
+Turned for the fewest cuts, the climate bands curve across the faces and are not named down the side.	So gedreht, dass am wenigsten geschnitten wird, verlaufen die Klimazonen gekrümmt über die Flächen und werden nicht am Rand benannt.	Tourné pour le moins de coupes, les zones climatiques s’incurvent sur les faces et ne sont pas nommées sur le côté.	Girado para el menor número de cortes, las franjas climáticas se curvan sobre las caras y no se nombran en el margen.	Girado para o mínimo de cortes, as faixas climáticas curvam-se pelas faces e não são nomeadas na margem.	Po obróceniu na najmniej cięć strefy klimatyczne wyginają się na ścianach i nie są podpisane z boku.

@@ -92,17 +92,10 @@ def _dynamic_projection_source(world_dir: str, view: str, query: Query):
     return relative
 
 
-def get_projection(world_id: str, world_dir: str, query: Query,
-                   params: Mapping[str, str]) -> RouteResponse:
-    projection_key = (
-        "mercator" if params.get("kind") == "mercator"
-        else _query_value(query, "projection"))
-    try:
-        from world.projection import projection_spec
-        projection = projection_spec(projection_key)
-    except ValueError as exc:
-        return JsonResponse({"error": str(exc)}, 400)
-
+def _projection_source(world_dir: str, query: Query, name: str):
+    """The clean whole-world sheet a projected export warps: the view on
+    screen (``source``), drawn now when it is drawn on request. Returns
+    (path, path relative to the world) or a JsonResponse saying why not."""
     source_key = _query_value(query, "source", "relief")
     source_map = {
         "relief": os.path.join("projection_sources", "01_relief.png"),
@@ -123,7 +116,7 @@ def get_projection(world_id: str, world_dir: str, query: Query,
             return dynamic
         if dynamic is None:
             return JsonResponse({
-                "error": f"Unsupported {projection['name']} source"}, 400)
+                "error": f"Unsupported {name} source"}, 400)
         relative_source = dynamic
 
     source_path = os.path.realpath(os.path.join(world_dir, relative_source))
@@ -150,6 +143,24 @@ def get_projection(world_id: str, world_dir: str, query: Query,
             source_path = ""
     if not os.path.isfile(source_path):
         return JsonResponse({"error": "Source map not found"}, 404)
+    return source_path, relative_source
+
+
+def get_projection(world_id: str, world_dir: str, query: Query,
+                   params: Mapping[str, str]) -> RouteResponse:
+    projection_key = (
+        "mercator" if params.get("kind") == "mercator"
+        else _query_value(query, "projection"))
+    try:
+        from world.projection import projection_spec
+        projection = projection_spec(projection_key)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+    source = _projection_source(world_dir, query, projection["name"])
+    if isinstance(source, JsonResponse):
+        return source
+    source_path, relative_source = source
 
     export_dir = os.path.join(world_dir, "projections", projection["id"])
     source_stem = os.path.splitext(os.path.basename(relative_source))[0]
@@ -230,6 +241,39 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
     return FileResponse(
         svg_path, download_name=f"{_stem(world_dir)}_world_map.svg",
         content_type="image/svg+xml")
+
+
+def get_polyhedral_map(world_id: str, world_dir: str, query: Query,
+                       params: Mapping[str, str]) -> RouteResponse:
+    """The polyhedral world map (world/polyhedral_map.py): the icosahedron's
+    twenty faces with a hex grid, climate bands, names and optional glue
+    tabs, as PNG, SVG or PDF. ``land=picture`` warps the look on screen
+    (``source`` and its choices, as the projection export) onto the faces."""
+    land = _query_value(query, "land") or "picture"
+    picture = None
+    if land == "picture":
+        source = _projection_source(world_dir, query, "Polyhedral")
+        if isinstance(source, JsonResponse):
+            return source
+        picture = source[0]
+    try:
+        from world.polyhedral_map import export_polyhedral_map
+        result = export_polyhedral_map(
+            world_dir, picture=picture, fmt=_query_value(query, "format") or "png", land=land,
+            size=_query_value(query, "size") or None,
+            hexes=_query_value(query, "hexes", "10"),
+            hex_numbers=_query_value(query, "hex_numbers", "0"),
+            bands=_query_value(query, "bands", "1"),
+            names=_query_value(query, "names", "1"),
+            tabs=_query_value(query, "tabs", "0"),
+            orientation=_query_value(query, "orientation") or None)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(
+        result["path"], download_name=f"{_stem(world_dir)}_polyhedral_map.{result['format']}",
+        content_type=result["content_type"])
 
 
 def get_vector_map(world_id: str, world_dir: str, query: Query,
@@ -992,6 +1036,8 @@ WORLD_EXPORT_ROUTES = (
                  r"export/vector-map/(?P<format>svg)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/vector-map/pdf",
                  r"export/vector-map/(?P<format>pdf)", get_vector_map),
+    _world_route("/api/worlds/{world_id}/export/polyhedral",
+                 "export/polyhedral", get_polyhedral_map),
     _world_route("/api/worlds/{world_id}/export/heightmap",
                  "export/heightmap", get_heightmap),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",

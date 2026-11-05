@@ -86,8 +86,17 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "note": "Cahill's octahedron with its corners cut, so the cuts fall at sea "
                 "and the continents and oceans keep their shapes better still.",
     },
+    "icosahedron": {
+        "label": "Polyhedral (icosahedron, for hex maps)",
+        "short": "Polyhedral",
+        "note": "The role-playing games' hex-grid world map: twenty triangles, five "
+                "round each pole and ten round the equator, every one true to area. "
+                "Print it, cut round the outline and fold it into an icosahedron.",
+    },
 }
 BUTTERFLY_IDS = ("cahill", "waterman")
+#: Projections cut into flat faces: the butterflies and the icosahedron.
+POLYHEDRAL_IDS = BUTTERFLY_IDS + ("icosahedron",)
 PROJECTION_IDS = tuple(PROJECTIONS)
 
 _EQUAL_EARTH = (1.340264, -0.081106, 0.000893, 0.003796)
@@ -106,6 +115,15 @@ def projection_options() -> list:
     return [{"id": key, **spec} for key, spec in PROJECTIONS.items()]
 
 
+def polyhedral_shape(projection: str):
+    """The butterfly or the pole-up icosahedron: forward, inverse and aspect."""
+    if projection == "icosahedron":
+        from .icosahedral import pole_up
+        return pole_up()
+    from .polyhedral import butterfly
+    return butterfly(projection)
+
+
 def sheet_aspect(projection: str) -> float:
     """Width over height of a whole-world sheet in this projection."""
     projection = normalise_projection(projection)
@@ -114,9 +132,8 @@ def sheet_aspect(projection: str) -> float:
     if projection == "mercator":
         # The world sheet, not the Web Mercator export's square.
         return math.pi / SHEET_MERCATOR_Y
-    if projection in BUTTERFLY_IDS:
-        from .polyhedral import butterfly
-        return butterfly(projection).aspect
+    if projection in POLYHEDRAL_IDS:
+        return polyhedral_shape(projection).aspect
     return float(PROJECTION_SPECS[projection]["aspect"])
 
 
@@ -326,10 +343,9 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     lat = np.radians(np.clip(np.asarray(lat_deg, dtype=np.float64), -90.0, 90.0))
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
-    if projection in BUTTERFLY_IDS:
-        from .polyhedral import butterfly
+    if projection in POLYHEDRAL_IDS:
         shape = np.broadcast(lon, lat).shape
-        fx, fy = butterfly(projection).forward(np.degrees(lon), np.degrees(lat))
+        fx, fy = polyhedral_shape(projection).forward(np.degrees(lon), np.degrees(lat))
         return fx.reshape(shape), fy.reshape(shape)
     x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
             "robinson": _robinson_forward, "gott": _gott_forward,
@@ -347,10 +363,9 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
     if projection == "equirectangular":
         inside = (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
         return fx * 360.0 - 180.0, 90.0 - fy * 180.0, inside
-    if projection in BUTTERFLY_IDS:
-        from .polyhedral import butterfly
+    if projection in POLYHEDRAL_IDS:
         fx, fy = np.broadcast_arrays(fx, fy)
-        return butterfly(projection).inverse(fx, fy)
+        return polyhedral_shape(projection).inverse(fx, fy)
     x_max, y_max = _extent(projection)
     x = (fx * 2.0 - 1.0) * x_max
     y = (1.0 - fy * 2.0) * y_max
@@ -598,11 +613,13 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     top = int(round((90.0 - lat_north) / 180.0 * full_height))
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
-    if projection == "gott":
-        # A latitude band is a ring on each disk, not a run of rows, so the
-        # whole two-disk sheet is fitted into the plate instead of cropped.
-        fitted_width = min(width, 2 * height)
-        fitted_height = max(1, fitted_width // 2)
+    if projection in ("gott", "icosahedron"):
+        # A latitude band is a ring on each disk (or a zigzag across the
+        # icosahedron's triangles), not a run of rows, so the whole sheet
+        # is fitted into the plate instead of cropped.
+        aspect = projected.width / max(1, projected.height)
+        fitted_width = min(width, int(round(aspect * height)))
+        fitted_height = max(1, int(round(fitted_width / aspect)))
         fitted = projected.resize((fitted_width, fitted_height), Image.Resampling.LANCZOS)
         sheet = Image.new("RGB", (width, height), tuple(background))
         sheet.paste(fitted, ((width - fitted_width) // 2, (height - fitted_height) // 2))

@@ -206,7 +206,7 @@ def test_a_map_not_yet_laid_out_is_unplaced_not_finished():
 
 
 @pytest.mark.parametrize('projection', ['equal-earth', 'mollweide', 'robinson',
-                                       'mercator', 'gott', 'cahill', 'waterman'])
+                                       'mercator', 'gott', 'cahill', 'waterman', 'icosahedron'])
 def test_presentation_tiles_have_coherent_terrain_and_transparent_frames(world, projection):
     with map_tiles._LOCK:
         source = map_tiles._source(str(world), map_tiles.revision(str(world)))

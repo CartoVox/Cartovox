@@ -1670,9 +1670,11 @@ def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
     import math
     from .presentation import forward_fraction, inverse_fraction, sheet_aspect
     projected_h = max(1, int(round(W / sheet_aspect(projection))))
-    if projection == "gott":
-        fw = min(W, 2 * H)
-        fh = max(1, fw // 2)
+    if projection in ("gott", "icosahedron"):
+        # The whole sheet fitted into the plate, as project_band draws it.
+        aspect = W / projected_h
+        fw = min(W, int(round(aspect * H)))
+        fh = max(1, int(round(fw / aspect)))
         left, top = (W - fw) // 2, (H - fh) // 2
 
         def to_sheet(fx, fy):

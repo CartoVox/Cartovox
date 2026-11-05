@@ -37,6 +37,14 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V14 polyhedral map: the World map, the projection chips and the atlas
+# plates gain the icosahedron (projection id `icosahedron`); the projection
+# chip #btn-dl-icosahedron sits beside Cahill and Waterman. Export › Vector
+# and print gains #btn-dl-polyhedral-map, which opens #polyhedral-map-modal
+# (a modal like the vector map's: its controls take the export mode's home).
+# One read-only route is added: GET /export/polyhedral writes the sheet as
+# PNG, SVG or PDF (world/polyhedral_map.py). Nothing is renamed or removed.
+
 # Delta V9 lore revision: GET lore_overrides answers the overrides' revision
 # (a hash of the saved file) and GET nations and GET nation-brief answer the
 # revision their saves name. PATCH lore_overrides, PATCH nation-colour and

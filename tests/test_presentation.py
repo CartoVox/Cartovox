@@ -111,8 +111,8 @@ class MathsTests(unittest.TestCase):
             wrapped = ((back_lon - lon + 180.0) % 360.0) - 180.0
             self.assertLess(float(np.abs(wrapped).max()), 1e-6, projection)
             self.assertLess(float(np.abs(back_lat - lat).max()), 1e-6, projection)
-            if projection in pr.BUTTERFLY_IDS:
-                continue  # unfolded round the North Pole, not centred on (0, 0)
+            if projection in pr.POLYHEDRAL_IDS:
+                continue  # unfolded faces, not centred on (0, 0)
             centre = pr.forward_fraction(projection, 0.0, 0.0)
             self.assertAlmostEqual(float(centre[0]), 0.5)
             self.assertAlmostEqual(float(centre[1]), 0.5)
