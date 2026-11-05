@@ -44,6 +44,14 @@ This note grows as the work lands.
 - A map inside a plain grey or light frame now has the frame cut away when
   its coastline is read, instead of the frame being read as sea and the
   whole map inside it as land.
+- An imported coastline whose land lay over open sea in the world its seed
+  would have made no longer drains in long straight rivers. That ground used
+  to borrow the sea floor's straight ridges and troughs, so rivers ran side
+  by side in ruled lines and lakes formed in straight chains. It now gets
+  rolling hills and basins that rise inland from your coast, so rivers
+  branch and wind to the sea as they do on generated land. Your coastline
+  stays exactly as drawn. Rebuilding an imported world may change its
+  heights, rivers and lakes.
 
 ## Editing a built world
 
