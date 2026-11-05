@@ -84,6 +84,27 @@ This note grows as the work lands.
   8,192 pixels wide or as an SVG or PDF. Keep a corner on each pole, or turn
   the solid so that as little land as possible falls on the cut edges, as
   Fuller's Dymaxion map does.
+- The Resource prospectivity map now shows the deposits a modern-day world
+  is read for: uranium, lithium (brine under dry salt flats and old
+  pegmatite), rare earths, bauxite, phosphate, diamonds, and offshore oil
+  and gas tinting the shallow shelf sea beside oil-bearing basins, rifts and
+  great deltas. Each has its own colour in the key and can be shown on its
+  own, on the world map and on continent and region maps, and each follows
+  the rock that makes it: uranium in granite and the basins beside it, rare
+  earths at rifts and mantle plumes in old crust, bauxite on hot, wet,
+  stable ground, phosphate off cold upwelling coasts, and diamonds only on
+  the oldest cratons. Towns, realms and names do not move: people were not
+  drawn to uranium or bauxite before industry.
+- The Deposits pins add uranium mines, lithium brine fields and pegmatites,
+  rare-earth mines (including the weathered granite clays of the wet
+  tropics), bauxite mines and geothermal fields, each with the rock it sits
+  in. Coal is also found in the basins at the foot of mountain belts and as
+  peat in waterlogged lowlands, oil in rift basins, phosphate off cold
+  upwelling coasts and potash in the brines of closed dry basins.
+- A place's dossier gives a line for each modern prospect under it, such as
+  "diamonds at 50%: kimberlite country on an ancient craton". The new
+  resource classes come out in the vector SVG and PDF exports, and the new
+  pins in the GeoJSON and KML exports, with the rest.
 
 ## Speed and memory
 
