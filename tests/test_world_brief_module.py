@@ -152,7 +152,7 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert set(collected) == {
         "schema_version", "thesis", "story_frame", "topology", "geology",
         "climate", "hydrology", "civilisation", "magic", "naming",
-        "must_have", "prefer", "avoid", "climate_zones", "region_briefs",
+        "must_have", "prefer", "avoid", "climate_zones", "region_briefs", "mountain_guide",
         "dismissed"}
     assert switched['region_briefs'] == collected['region_briefs']
     assert switched['region_briefs'][0]['lat'] == 45

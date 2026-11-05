@@ -724,6 +724,9 @@ window.AtlasEditorBridge = Object.freeze({
   followJob: () => restoreGenerationState(),
   pollGenerationLogs,
   answerCreateRoute,
+  // Create's Mark your mountains sheet writes its marks onto the brief, then
+  // the brief is read and saved like any change on the sheet.
+  collectBrief: () => worldBriefDomain.collect(),
   // Generate chosen with a map still attached: keep it, or start clean.
   leaveImportDraft: () => leaveImportForGenerate(),
   // A rebuilt draft adopted in place (or put back) changes the open world's

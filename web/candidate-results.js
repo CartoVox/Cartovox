@@ -953,7 +953,12 @@
                     data-seed="${seed}">
               <span class="card-media">${world.thumbnail
                 ? `<img src="${thumbnail}" alt="">`
-                : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}</span>
+                : '<span class="candidate-image-missing" data-i18n="Preview image expired">Preview image expired</span>'}${
+                // The mountains marked on Describe, over this world's map,
+                // and how much of them its land carries
+                // (create-mountain-sketch.js).
+                globalThis.AtlasCreateMountainSketch?.cardOverlay?.(
+                  state.activeBrief?.mountain_guide, world.mountain_guide) || ''}</span>
               <span class="candidate-name">${name}</span>
               <span class="candidate-signature">${escapeHtml(geographicSignature(world))}</span>
               <span class="candidate-numbers">

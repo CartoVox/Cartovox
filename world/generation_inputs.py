@@ -122,6 +122,9 @@ def inputs_hash(inputs: Mapping[str, Any]) -> str:
         # No placed features asks for nothing: the same inputs as a brief
         # from before the field existed, under the same name.
         normalised.pop("region_briefs", None)
+    if normalised is not None and not normalised.get("mountain_guide"):
+        # Nor do mountains nobody marked.
+        normalised.pop("mountain_guide", None)
     if normalised is not None:
         # A dismissed suggestion changes the reading, never the world.
         normalised.pop("dismissed", None)

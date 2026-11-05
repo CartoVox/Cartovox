@@ -151,6 +151,8 @@
             services.advancedSettingsDomain?.rebase?.();
             // A tongue or area added here is this session's (create-remembered.js).
             services.createRememberedDomain.render();
+            // A recipe or a new sheet brings its own marked mountains, or none.
+            globalThis.AtlasCreateMountainSketch?.instance?.render?.();
           },
           reconcileDomestication: actions.reconcileDomesticationIntent,
           updateOverrideCount: actions.updateOverrideCount,

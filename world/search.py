@@ -35,12 +35,13 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
     """Bounded process cache for repeatable structure searches and variations.
 
     ``zones`` is the brief's ``climate_zones.zone_plan``: the climates a
-    card applies and the zones its checks measure.
+    card applies and the zones its checks measure, with the brief's placed
+    features and marked mountains (:func:`_card_layers`).
     """
     zones = zones or {}
     key = json.dumps([int(seed), archetype, int(width), int(height),
                       bool(include_image), overrides, tectonic_intent]
-                     + ([zones] if zones.get("measured") or zones.get("region_briefs") else []),
+                     + ([zones] if _layered(zones) else []),
                      sort_keys=True, default=str)
     with _PREVIEW_CACHE_LOCK:
         cached = _PREVIEW_CACHE.get(key)
@@ -52,13 +53,32 @@ def _cached_preview(seed: int, archetype: str, width: int, height: int,
                              tectonic_intent=tectonic_intent,
                              climate_zones=zones.get("applied"),
                              measured_zones=zones.get("measured"),
-                             region_briefs=zones.get("region_briefs"))
+                             region_briefs=zones.get("region_briefs"),
+                             **({"mountain_guide": zones["mountain_guide"]}
+                                if zones.get("mountain_guide") else {}))
     with _PREVIEW_CACHE_LOCK:
         _PREVIEW_CACHE[key] = copy.deepcopy(value)
         _PREVIEW_CACHE.move_to_end(key)
         while len(_PREVIEW_CACHE) > _PREVIEW_CACHE_MAX:
             _PREVIEW_CACHE.popitem(last=False)
     return value
+
+
+def _card_layers(brief: Dict[str, Any]) -> Dict[str, Any]:
+    """What a card lays on its structure from the brief: the placed climates
+    and the zones its checks measure (``zone_plan``), the placed features,
+    and the marked mountains its plates build."""
+    zones = zone_plan(brief)
+    if brief.get("region_briefs"):
+        zones["region_briefs"] = brief["region_briefs"]
+    if (brief.get("mountain_guide") or {}).get("strokes"):
+        zones["mountain_guide"] = brief["mountain_guide"]
+    return zones
+
+
+def _layered(zones: Dict[str, Any]) -> bool:
+    return bool(zones.get("measured") or zones.get("region_briefs")
+                or zones.get("mountain_guide"))
 
 
 #: What a candidate whose checks all sit two drifts clear of their bounds
@@ -96,6 +116,10 @@ def _quality(candidate: Dict[str, Any]) -> float:
         score -= weight * min(float(check["gap"]) / reach, 1.0)
         centre = abs(float(check["value"]) - float(check["aim"]))
         score -= 2.0 * importance * min(centre / reach, 1.0)
+    # Marked mountains a card leaves at sea are mountains its build cannot
+    # raise (world/mountain_guide.py card_coverage).
+    from .mountain_guide import uncovered_penalty
+    score -= uncovered_penalty(candidate.get("mountain_guide"))
     # Passing and failing worlds are ranked apart (the failing ones only fill
     # a shortlist the passing ones cannot), so a pass/fail penalty here would
     # move every score in one group by the same amount and order nothing.
@@ -224,7 +248,10 @@ WIRE_KEYS = ("seed", "preset", "thumbnail", "quality_score",
              # promise (web/app-create-generation.js chosenCandidate,
              # world/candidate_promise.py): the search that found it and
              # the hash of the inputs it was drawn from.
-             "search_seed", "inputs_hash", "variation_sampling")
+             "search_seed", "inputs_hash", "variation_sampling",
+             # How much of the brief's marked mountains the card's land
+             # covers, which the card shows over its map.
+             "mountain_guide")
 WIRE_STATS = ("continent_count", "island_count", "land_fraction_pct")
 #: ``planet_profile`` rides along so the build of the chosen card can
 #: re-check the planet's own checks on the saved world
@@ -309,9 +336,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
     stamp = inputs_hash(inputs)
     # The climates the author placed are applied to every card, as the build
     # applies them, and measured with the places a rule avoids.
-    zones = zone_plan(brief)
-    if brief.get("region_briefs"):
-        zones["region_briefs"] = brief["region_briefs"]
+    zones = _card_layers(brief)
     from .search_seed_plan import explicit_seeds
     source_metadata = {"seed_plan": seed_plan} if seed_plan else {}
     if (isinstance(diversity_weight, bool) or not isinstance(diversity_weight, (int, float))
@@ -354,7 +379,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 12,
             raise InterruptedError("Candidate search cancelled")
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=True, tectonic_intent=intent,
-                                    **({"zones": zones} if zones["measured"] or zones.get("region_briefs") else {}))
+                                    **({"zones": zones} if _layered(zones) else {}))
         # Which search found it and which inputs drew it: the build of this
         # card records both, and says whether it was given the same inputs.
         candidate["search_seed"] = search_seed
@@ -444,9 +469,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     brief = normalize_brief(raw_brief)
     archetype, compiled = compiled_overrides(inputs)
     cfg = apply_dict_overrides(get_preset_config(archetype), compiled)
-    zones = zone_plan(brief)
-    if brief.get("region_briefs"):
-        zones["region_briefs"] = brief["region_briefs"]
+    zones = _card_layers(brief)
     intent = intent_as_built(tectonic_intent)
     taste = normalize_taste_profile(taste_profile)
     plan = describe_brief_contract(brief, planet_profile, effective_config=cfg)
@@ -466,7 +489,7 @@ def controlled_variations(parent_seed: int, raw_brief: Optional[Dict[str, Any]],
     if cancelled and cancelled():
         raise InterruptedError("Candidate search cancelled")
     preview_options = {"tectonic_intent": intent,
-                       **({"zones": zones} if zones["measured"] or zones.get("region_briefs") else {})}
+                       **({"zones": zones} if _layered(zones) else {})}
     parent = _cached_preview(parent_seed, archetype, width, height, compiled,
                              include_image=True, **preview_options)
     # Deliberate authoring bounds, not new physical parameters. A zero warp

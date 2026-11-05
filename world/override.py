@@ -1352,7 +1352,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     seam_shift, frame_record = resolve_seam_shift(
         grid, land, cfg, getattr(tec, "intent", None),
         previous_summary.get("frame"),
-        terrain_import=terrain_import is not None)
+        terrain_import=terrain_import is not None,
+        mountain_marks=mountain_guide is not None)
     if seam_shift:
         recenter_fields(tec, seam_shift, grid.h, grid.w)
         elev, land = tec.elevation, tec.land

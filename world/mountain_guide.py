@@ -45,14 +45,18 @@ import's height calibration (world/terrain_import.py); the calibrated ground
 under it is first quieted, so the rank calibration cannot raise ranges the
 guide did not ask for.
 
-Three doors lead here. On an import's guide page a picture -- a transparent
+Four doors lead here. On an import's guide page a picture -- a transparent
 PNG, marks on paper, or the page's own painted layer -- is read into strengths and
 kept beside the foundation (``<foundation>.mountains.npz``). On a built world
 the Sculptor's Mountain guide tool paints strokes; the whole layer is one
 ``elevation_nudges`` record, ``{"mode": "mountain_guide", "strokes": [...],
 "own_ranges": bool}``, listed, switched off and undone like any edit. A
 described region that asks for mountains or hills writes the same record for
-its shape (world/region_briefs.py). Every way the rebuild reads it before a
+its shape (world/region_briefs.py). In Create, before the world exists, the
+World Brief carries marks painted on a blank sheet (``mountain_guide``):
+every candidate card's tectonics build them, the search ranks cards by how
+much of them their land covers (:func:`card_coverage`), and the new world
+holds them as the Sculptor's record (:func:`materialise`). Every way the rebuild reads it before a
 single boundary is classified, and the review measures the finished world
 against it (:func:`review`). The import's guide travels with its foundation
 through upgrades and rebuild snapshots (:func:`carry_sidecar`,
@@ -523,6 +527,134 @@ def build_guide(grid, nudges: Sequence[Any], *, source: Optional[str] = None,
     if not level.any():
         return None
     return MountainGuide(level, own if asked else True, sources)
+
+
+# ---------------------------------------------------------------------------
+# Marked in Create, before the world exists
+# ---------------------------------------------------------------------------
+
+#: The id the World Brief's marks take among a new world's sculpt edits.
+BRIEF_RECORD_ID = "edit_create_mountain_guide"
+#: What a card loses in the search's ranking when none of the marked ground
+#: lies on its land, in proportion to the share over the sea: more than one
+#: preference (25 points), so a card that buries the belts at sea falls
+#: behind one that carries them, but never past a failed check.
+UNCOVERED_POINTS = 30.0
+
+
+def brief_guide(value: Any) -> Dict[str, Any]:
+    """The World Brief's marked mountains, read: ``{}`` when nothing is
+    marked, else ``{"strokes": [...], "own_ranges": bool}`` with every stroke
+    in the Sculptor record's own shape. Refuses marks no build could replay."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ValueError("Marked mountains should be a group of painted strokes")
+    if not value.get("strokes"):
+        return {}
+    rows = validate({"strokes": value.get("strokes")})
+    return {"strokes": [{"points": [{"lat": lat, "lon": lon} for lat, lon in row["points"]],
+                         "width_km": row["width_km"], "strength": row["strength"],
+                         **({"fill": row["fill"]} if row.get("fill") else {})}
+                        for row in rows],
+            "own_ranges": bool(value.get("own_ranges"))}
+
+
+def brief_level(grid, guide: Optional[Mapping[str, Any]]) -> Optional[np.ndarray]:
+    """The brief's marks on ``grid`` (0 unmarked, 1-3), or None for none."""
+    if not guide or not guide.get("strokes"):
+        return None
+    level = stroke_levels(grid, validate(guide))
+    return level if level.any() else None
+
+
+def card_guide(level: Optional[np.ndarray],
+               guide: Mapping[str, Any]) -> Optional["MountainGuide"]:
+    """The guide a candidate card's tectonics build, as the build's will:
+    the author's painted marks, the generator's own ranges standing only if
+    the author asked."""
+    if level is None:
+        return None
+    return MountainGuide(level, bool(guide.get("own_ranges")), ["painted"])
+
+
+def card_coverage(grid, level: np.ndarray, land: np.ndarray,
+                  elevation: np.ndarray) -> Dict[str, Any]:
+    """How much of the marked ground a card's land covers, by area. Over the
+    sea a guide raises nothing (the coast never moves), so the search ranks
+    such a card lower (:data:`UNCOVERED_POINTS`)."""
+    level = np.asarray(level)
+    area = np.broadcast_to(np.asarray(grid.cell_area_km2, dtype=np.float64), level.shape)
+    marked = level > 0
+    on_land = marked & np.asarray(land, dtype=bool)
+    total = float(area[marked].sum())
+    covered = float(area[on_land].sum())
+    high = on_land & (level >= 2)
+    return {"land_share": round(covered / total, 4) if total > 0 else 0.0,
+            "marked_km2": round(total), "land_km2": round(covered),
+            # The card's own relief: tectonics only, before erosion and ice.
+            "above_1500m_share": round(
+                float(area[high & (np.asarray(elevation) >= 1500.0)].sum())
+                / float(area[high].sum()), 4) if high.any() else None}
+
+
+def uncovered_penalty(coverage: Optional[Mapping[str, Any]]) -> float:
+    """Ranking points a card loses for marked ground its land leaves at sea."""
+    if not coverage:
+        return 0.0
+    share = float(coverage.get("land_share") or 0.0)
+    return UNCOVERED_POINTS * (1.0 - min(max(share, 0.0), 1.0))
+
+
+def holds_frame(guide: Optional[Mapping[str, Any]], region_briefs: Any = None) -> bool:
+    """Whether marks drawn before the world exists hold its frame.
+
+    A guide is read in the plates' own frame, before the seam is moved into
+    open ocean, and a world built for the first time has no frame to roll
+    the marks back by (:func:`published_shift`). So a card, or a first
+    build, with marks keeps its seam where the sheet had it, and the belts
+    stand where they were drawn, over the land the card showed. Described
+    regions that ask for mountains are marks too (world/region_briefs.py).
+    """
+    if guide and guide.get("strokes"):
+        return True
+    if not region_briefs:
+        return False
+    from .region_briefs import terrain_operations
+    return any(is_guide(op) for op in terrain_operations(list(region_briefs)))
+
+
+def brief_record(guide: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The new world's sculpt record for the brief's marks: the record the
+    Sculptor's Mountain guide tool writes, so the author lists, switches off
+    and repaints it there like any edit."""
+    strokes = list((guide or {}).get("strokes") or [])
+    if not strokes:
+        return None
+    count = len(strokes)
+    return {"id": BRIEF_RECORD_ID, "mode": MODE, "tool": "mountain-guide",
+            "strokes": strokes, "own_ranges": bool(guide.get("own_ranges")),
+            "from_brief": True,
+            "feature_action_label": f"Mountain guide · {count} stroke{'' if count == 1 else 's'}"}
+
+
+def materialise(world_dir: str, brief: Optional[Mapping[str, Any]]) -> bool:
+    """Install the brief's marks among a new world's edits before its first
+    build. Called only when a world is created; afterwards the saved edit is
+    the author's, and reading the brief again never adds a second copy."""
+    record = brief_record(brief_guide((brief or {}).get("mountain_guide")))
+    if record is None:
+        return False
+    from .edit_schema import normalise_operation
+    from .override import get_world_overrides, save_world_overrides
+    saved = get_world_overrides(world_dir)
+    nudges = list(saved.get("elevation_nudges") or [])
+    if any(row.get("id") == BRIEF_RECORD_ID for row in nudges):
+        return False
+    saved["elevation_nudges"] = nudges + [
+        normalise_operation("elevation_nudges", record, len(nudges))]
+    save_world_overrides(world_dir, saved)
+    return True
 
 
 # ---------------------------------------------------------------------------

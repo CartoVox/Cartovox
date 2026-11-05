@@ -44,12 +44,19 @@ def frame_is_held(intent: Mapping[str, Any] | None) -> bool:
 def resolve_seam_shift(grid: Any, land: np.ndarray, cfg: Any,
                        intent: Mapping[str, Any] | None,
                        previous_frame: Mapping[str, Any] | None = None,
-                       *, terrain_import: bool = False) -> tuple[int, dict[str, Any]]:
+                       *, terrain_import: bool = False,
+                       mountain_marks: bool = False) -> tuple[int, dict[str, Any]]:
     """Decide the column shift for this build and explain the decision.
 
     Returns ``(shift_cells, record)``.  ``shift_cells`` is zero when the frame
     is held or centering is off; otherwise it is the recorded shift of the
     revision being rebuilt, or a fresh search when no record exists.
+
+    ``mountain_marks`` says the tectonics built a mountain guide. With no
+    recorded shift its marks were read where they were drawn, so a first
+    build holds the frame rather than moving them with the seam
+    (world/mountain_guide.py ``holds_frame``); its record of 0 is what every
+    rebuild reuses.
     """
     width = int(grid.w)
     if not bool(getattr(cfg, "center_continents", True)) or terrain_import:
@@ -66,7 +73,15 @@ def resolve_seam_shift(grid: Any, land: np.ndarray, cfg: Any,
             "reason": ("author-pinned tectonic intent keeps its longitudes; "
                        "the seam is not moved at generation or re-simulation"),
         }
-    if previous_frame and previous_frame.get("seam_shift_cells") is not None:
+    recorded = bool(previous_frame and previous_frame.get("seam_shift_cells") is not None)
+    if mountain_marks and not recorded:
+        return 0, {
+            "schema_version": FRAME_SCHEMA_VERSION, "seam_shift_cells": 0,
+            "grid_width": width, "held": True,
+            "reason": ("mountains marked before the world existed keep the "
+                       "longitudes they were drawn at"),
+        }
+    if recorded:
         try:
             shift = int(previous_frame["seam_shift_cells"])
             counted_on = int(previous_frame.get("grid_width") or width)

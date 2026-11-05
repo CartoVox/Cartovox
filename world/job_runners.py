@@ -319,6 +319,14 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         save_world_brief(out_dir, resolved_brief)
         from .thesis_places import materialise_places
         materialise_places(out_dir, resolved_brief)
+        if terrain_preparation is None:
+            # Mountains marked in Create become the new world's guide record
+            # (world/mountain_guide.py); an import marks its own on its guide
+            # page.
+            from .mountain_guide import materialise as materialise_mountains
+            if materialise_mountains(out_dir, resolved_brief):
+                handle.log("[brief] the mountains marked on the sheet are the world's "
+                           "mountain guide")
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

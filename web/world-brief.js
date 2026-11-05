@@ -986,11 +986,12 @@
         const previous = state.activeBrief;
         const next = copy(starter.brief);
         // What the author wrote stays whatever the shape: the description,
-        // the rules, the placed climates and the tongues.
+        // the rules, the placed climates, the marked mountains and the tongues.
         next.thesis = previous.thesis || '';
         ['must_have', 'prefer', 'avoid', 'climate_zones', 'region_briefs', 'dismissed'].forEach(key => {
           next[key] = copy(previous[key] || []);
         });
+        next.mountain_guide = copy(previous.mountain_guide || {});
         setPath(next, 'naming.tongues', previous.naming?.tongues || []);
         // So does every choice the author made. Everything else takes the
         // new geography's own starter value, so the Drowned interior brings
@@ -1109,6 +1110,9 @@
           avoid: rules('brief-avoid', base.avoid),
           climate_zones: base.climate_zones || [],
           region_briefs: base.region_briefs || [],
+          /* Mountains marked on the sheet (create-mountain-sketch.js): one
+             guide record, {} while nothing is marked. */
+          mountain_guide: base.mountain_guide || {},
           /* A dismissal lasts while its clause is still written: change the
              clause and the suggestion is offered again. */
           dismissed: keptDismissals(base.dismissed, val('brief-thesis'),

@@ -1192,6 +1192,29 @@
                     </label>
                   </div>
                 </details>
+                <!-- Where the mountains go, painted before the world exists
+                     (create-mountain-sketch.js): optional and folded; the
+                     sheet itself opens as a card. -->
+                <details class="brief-mountain-guide" id="brief-group-mountain-guide">
+                  <summary><strong data-i18n="Mark your mountains">Mark your mountains</strong>
+                    <span class="side-note" id="brief-mountain-guide-summary" data-i18n="Optional · nothing marked">Optional · nothing marked</span>
+                  </summary>
+                  <div class="mountain-sketch-fold">
+                    <button type="button" id="btn-mountain-sketch-mini" class="mountain-sketch-mini"
+                            aria-label="Open the sheet to mark your mountains" data-i18n-attrs="aria-label">
+                      <canvas id="mountain-sketch-mini" width="360" height="180" aria-hidden="true"></canvas>
+                    </button>
+                    <div class="mountain-sketch-fold-text">
+                      <p class="side-note" data-i18n="Paint where your ranges go. Every candidate's plates raise them there, and the search prefers worlds with land under them.">Paint where your ranges go. Every candidate's plates raise
+                        them there, and the search prefers worlds with land under them.</p>
+                      <p class="side-note" id="mountain-sketch-status" aria-live="polite" data-i18n="Nothing marked yet">Nothing marked yet</p>
+                      <div class="mountain-sketch-fold-actions">
+                        <button type="button" id="btn-mountain-sketch-edit" class="btn btn-ghost btn-sm" data-i18n="Paint mountains">Paint mountains</button>
+                        <button type="button" id="btn-mountain-sketch-clear" class="text-btn" hidden data-i18n="Clear marks">Clear marks</button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
                 <!-- Shapes no control lays down but every candidate can be
                      measured for. Each choice is a Prefer rule
                      (world-brief.js SHAPE_CHECKS), the same words the
@@ -8807,6 +8830,56 @@
       </div>
     </div>
 
+    <!-- Create › Mark your mountains: a blank sheet of the planet, the land
+         shape's sample coast faint under it (web/create-mountain-sketch.js).
+         Every way out keeps the marks. -->
+    <div id="mountain-sketch-modal" class="modal hidden mountain-sketch-modal" role="dialog" aria-modal="true"
+         aria-labelledby="mountain-sketch-title" aria-describedby="mountain-sketch-lead" aria-hidden="true">
+      <div class="modal-content mountain-sketch-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow" data-i18n="Before the world exists">Before the world exists</span>
+            <h2 id="mountain-sketch-title" data-i18n="Mark your mountains">Mark your mountains</h2>
+          </div>
+          <button type="button" id="btn-mountain-sketch-close" class="close-modal"
+                  data-panel-close aria-label="Close Mark your mountains" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body mountain-sketch-body">
+          <div class="mountain-sketch-tools" role="toolbar" aria-label="Mountain brush" data-i18n-attrs="aria-label">
+            <div class="mountain-sketch-strengths" role="group" aria-label="Strength" data-i18n-attrs="aria-label">
+              <button type="button" class="pill-btn" data-mountain-sketch-strength="hills" aria-pressed="false" data-i18n="Hills">Hills</button>
+              <button type="button" class="pill-btn" data-mountain-sketch-strength="mountains" aria-pressed="true" data-i18n="Mountains">Mountains</button>
+              <button type="button" class="pill-btn" data-mountain-sketch-strength="high" aria-pressed="false" data-i18n="High peaks">High peaks</button>
+            </div>
+            <label class="mountain-sketch-width">
+              <span data-i18n="Belt width">Belt width</span>
+              <input type="range" id="mountain-sketch-width" min="80" max="1200" step="20" value="320">
+              <output id="mountain-sketch-width-value" for="mountain-sketch-width">320 km</output>
+            </label>
+            <div class="mountain-sketch-edits">
+              <button type="button" id="btn-mountain-sketch-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
+              <button type="button" id="btn-mountain-sketch-wipe" class="btn btn-ghost btn-sm" disabled data-i18n="Clear marks">Clear marks</button>
+            </div>
+          </div>
+          <div class="mountain-sketch-stage">
+            <canvas id="mountain-sketch-canvas" width="1440" height="720" role="img"
+                    aria-label="A blank sheet of the planet: drag across it to paint a mountain belt" data-i18n-attrs="aria-label"></canvas>
+          </div>
+          <p id="mountain-sketch-lead" class="side-note" data-i18n="Drag to paint a belt. The faint coast is the land shape's sample world, a guide only: every candidate has land of its own, and each card shows how much of your marks it carries.">Drag to paint a belt. The faint coast is the land shape's
+            sample world, a guide only: every candidate has land of its own, and each card shows how
+            much of your marks it carries.</p>
+        </div>
+        <div class="modal-foot mountain-sketch-foot">
+          <label class="mountain-sketch-own">
+            <input type="checkbox" id="mountain-sketch-own">
+            <span data-i18n="Let the world raise its own ranges too">Let the world raise its own ranges too</span>
+          </label>
+          <span id="mountain-sketch-count" class="side-note" aria-live="polite" data-i18n="Nothing marked yet">Nothing marked yet</span>
+          <button type="button" id="btn-mountain-sketch-done" class="btn btn-primary" data-i18n="Done">Done</button>
+        </div>
+      </div>
+    </div>
+
     <!-- A name by what it should mean (web/name-by-meaning.js). -->
     <div id="name-meaning-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="name-meaning-title" aria-describedby="name-meaning-intro" aria-hidden="true">
@@ -9585,6 +9658,7 @@
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="create-mountain-sketch.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="tracing-drafts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="coastline-detection.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="geography-checks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

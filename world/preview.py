@@ -126,7 +126,9 @@ def image_to_base64(img: Image.Image, format: str = "JPEG", quality: int = 85) -
 # ---------------------------------------------------------------------------
 
 def structure_for_config(cfg: PlanetConfig, seed: int,
-                         tectonic_intent: Optional[Dict[str, Any]] = None):
+                         tectonic_intent: Optional[Dict[str, Any]] = None,
+                         mountain_guide: Optional[Dict[str, Any]] = None,
+                         hold_frame: bool = False):
     """The tectonic stage alone, as a build leaves it before the climate.
 
     In the build's order (``override._simulate_terrain``): the plates, with
@@ -134,12 +136,22 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
     the file it writes; ``generation_inputs.intent_as_built`` is that same
     reading); land levelled to a plain when Mountains is "None: flat"; and
     the seam moved into open ocean unless a drawing holds the frame.
+
+    ``mountain_guide`` is the brief's marked mountains
+    (``mountain_guide.brief_guide``): the plates build them, as the build's
+    do, and the marks hold the frame (``hold_frame`` says the same for
+    described regions that ask for mountains). The marks on the card's grid
+    are left on the tectonics as ``mountain_guide_level``.
     """
     from .flat_land import apply_land_relief
     from .frame import frame_is_held
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(seed)
-    tec = Tectonics(grid, cfg, rng)
+    guide = None
+    if mountain_guide:
+        from .mountain_guide import brief_level, card_guide
+        guide = card_guide(brief_level(grid, mountain_guide), mountain_guide)
+    tec = Tectonics(grid, cfg, rng, **({"mountain_guide": guide} if guide is not None else {}))
     if tectonic_intent is not None:
         tec.intent = tectonic_intent
     elev = tec.run()
@@ -156,7 +168,8 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
     if levelled:
         tec.elevation = elev
     shift = 0
-    if cfg.center_continents and not frame_is_held(tec.intent):
+    if cfg.center_continents and not frame_is_held(tec.intent) \
+            and not (hold_frame or guide is not None):
         shift = best_seam_shift(grid, land, cfg.seam_window_km)
         if shift:
             recenter_fields(tec, shift, grid.h, grid.w)
@@ -202,6 +215,7 @@ def generate_preview(
     measured_zones: Optional[List[Dict[str, Any]]] = None,
     region_briefs: Optional[List[Dict[str, Any]]] = None,
     tier: Optional[str] = None,
+    mountain_guide: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
@@ -214,6 +228,10 @@ def generate_preview(
     the card is given a climate of its own (:mod:`world.card_climate`), the
     placed climates are applied to it and drawn on the picture, and each
     measured zone's share joins the metrics; without them nothing changes.
+
+    ``mountain_guide`` is the brief's marked mountains: the card's plates
+    build them and the result says how much of the marked ground its land
+    covers (``mountain_guide.card_coverage``); without it nothing changes.
 
     Returns:
         dict with metadata, geographical statistics, and base64 thumbnail image.
@@ -235,7 +253,17 @@ def generate_preview(
         tier = normalise_tier(tier)
         cfg, _ = enforce_studio_quality(cfg, tier=tier)
 
-    grid, tec, elev, land = structure_for_config(cfg, seed, tectonic_intent)
+    from .mountain_guide import holds_frame
+    guided = mountain_guide if mountain_guide and mountain_guide.get("strokes") else None
+    grid, tec, elev, land = structure_for_config(
+        cfg, seed, tectonic_intent, **({"mountain_guide": guided} if guided else {}),
+        **({"hold_frame": True} if holds_frame(None, region_briefs) else {}))
+    guide_coverage = None
+    if guided:
+        from .mountain_guide import card_coverage
+        level = getattr(tec, "mountain_guide_level", None)
+        if level is not None:
+            guide_coverage = card_coverage(grid, level, land, elev)
 
     region_tint, region_report = None, []
     if region_briefs:
@@ -294,6 +322,7 @@ def generate_preview(
                                      seam_shift_deg=tec.seam_shift_cells * 360.0 / grid.w)
         metrics.update(placed_climates["metrics"])
     result = {
+        **({"mountain_guide": guide_coverage} if guide_coverage is not None else {}),
         "placed_regions": region_report,
         "seed": seed,
         "preset": preset,

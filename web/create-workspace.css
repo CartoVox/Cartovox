@@ -5918,3 +5918,107 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 #import-workshop .import-plate-buttons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #import-workshop .import-plate-buttons [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #import-workshop .import-plate-edges { margin: 0; padding-left: var(--space-4); }
+
+/* Create › Shape of the land › Mark your mountains
+   (web/create-mountain-sketch.js). Folded, it is one line under Land & sea;
+   open, the marks on a sheet the column's width, a sentence and two actions. The
+   sheet itself is a card-sized dialog: the brush strip, the planet at 2:1
+   as large as the card allows without scrolling, and the way out. */
+:where(body.create-workspace-ready) #tab-explorer:is([data-create-path="import"], [data-create-path="draw"], [data-create-path="region"]) #brief-group-mountain-guide { display: none; }
+/* Unlike the section's standing groups this one is a real fold: closed it
+   is a heading line with its state, open it says "Mark your mountains" and
+   shows the marks. */
+#brief-group-mountain-guide { margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line); }
+#brief-group-mountain-guide > summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.3 var(--sans);
+  cursor: pointer;
+}
+#brief-group-mountain-guide > summary::-webkit-details-marker { display: none; }
+#brief-group-mountain-guide > summary::before {
+  content: '+';
+  width: 1em;
+  color: var(--ink-3);
+  font-family: var(--mono);
+}
+#brief-group-mountain-guide[open] > summary::before { content: '−'; }
+#brief-group-mountain-guide > summary .side-note { font-weight: 400; }
+#brief-group-mountain-guide[open] > summary { margin-bottom: var(--space-2); }
+.mountain-sketch-fold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.mountain-sketch-mini {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--well);
+  cursor: pointer;
+}
+.mountain-sketch-mini:hover { border-color: var(--line-strong); }
+.mountain-sketch-mini canvas { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.mountain-sketch-fold-text { display: grid; gap: var(--space-2); min-width: 0; }
+.mountain-sketch-fold-text p { margin: 0; }
+.mountain-sketch-fold-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.mountain-sketch-content { width: min(1080px, 100%); }
+.mountain-sketch-body { display: grid; gap: var(--space-3); }
+.mountain-sketch-body > p { margin: 0; }
+.mountain-sketch-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+.mountain-sketch-strengths { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.mountain-sketch-strengths .pill-btn { white-space: nowrap; }
+.mountain-sketch-strengths .pill-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+.mountain-sketch-width { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-sm); }
+.mountain-sketch-width output { min-width: 4.5em; font-family: var(--mono); color: var(--ink); }
+.mountain-sketch-edits { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.mountain-sketch-stage { display: grid; justify-items: center; }
+.mountain-sketch-stage canvas {
+  display: block;
+  width: min(100%, calc((86vh - 290px) * 2));
+  height: auto;
+  aspect-ratio: 2 / 1;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  touch-action: none;
+  cursor: crosshair;
+}
+.mountain-sketch-foot { align-items: center; gap: var(--space-2) var(--space-4); }
+.mountain-sketch-own { display: flex; align-items: center; gap: var(--space-2); margin-right: auto; color: var(--ink-2); font-size: var(--text-sm); }
+.mountain-sketch-foot > .side-note { margin: 0; }
+/* The marks over a candidate's map, and how much of them its land carries. */
+:where(body.create-workspace-ready) #tab-explorer .candidate-pick .card-media { position: relative; }
+.candidate-guide-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .7;
+  pointer-events: none;
+}
+.candidate-guide-share {
+  position: absolute;
+  left: var(--space-1);
+  bottom: var(--space-1);
+  padding: 1px var(--space-1);
+  border-radius: var(--r-sm);
+  background: var(--map-scrim-thin);
+  color: var(--dock-ink);
+  font: 600 var(--text-2xs)/1.3 var(--sans);
+  white-space: nowrap;
+}

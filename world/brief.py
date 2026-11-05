@@ -97,7 +97,7 @@ class BriefField:
     #: Where it lives: "story_frame", or "<section>.<key>".
     path: str
     #: enum, text, flag, land_range, family_count, families, rules,
-    #: tongues, zones or version.
+    #: tongues, zones, guide or version.
     kind: str
     default: Any
     #: What the page calls it, for messages an author reads.
@@ -311,6 +311,13 @@ BRIEF_SCHEMA: Tuple[BriefField, ...] = (
     BriefField("climate_zones", "zones", [], "Placed climates",
                "climates laid on the largest continent when the world is built "
                "(world/climate_zones.py)", control="brief-climate-zones"),
+    # Where the author marked mountains before the world exists: one guide
+    # record, {"strokes": [...], "own_ranges": bool}, or {} for none. See
+    # `world.mountain_guide.brief_guide`; the cards are ranked by how much
+    # of it their land covers and the build's plates raise ranges along it.
+    BriefField("mountain_guide", "guide", {}, "Marked mountains",
+               "mountain belts the plates build where the author painted them "
+               "(world/mountain_guide.py)", control="brief-mountain-guide"),
     # Suggestions the author said are not what they meant: [{"field",
     # "clause"}]. Kept with the clause they were read from, so editing that
     # clause offers them again. A clash the author settled also names its
@@ -2467,6 +2474,14 @@ def _read_field(field: BriefField, value: Any, out: Dict[str, Any],
         if not isinstance(value, (list, tuple)) or len(kept) != len(value):
             notes.append(_note(field.path, Text("Placed features: invalid, duplicate or excess areas were left out (maximum eight).")))
         return kept
+    if kind == "guide":
+        from .mountain_guide import brief_guide
+        try:
+            return brief_guide(value)
+        except ValueError:
+            notes.append(_note(field.path, Text("Marked mountains could not be read, "
+                                                "so none are marked.")))
+            return default
     if kind in ("tongues", "zones"):
         if isinstance(value, (list, tuple)):
             if kind == "tongues":

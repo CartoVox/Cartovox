@@ -24,7 +24,12 @@ def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,
         if ((not output or simulation_switch)
                 and not name.endswith("_path")):
             physical[name] = value
-    source = {"config": physical, "brief": brief or {},
+    brief = dict(brief or {})
+    if not brief.get("mountain_guide"):
+        # A brief that marks no mountains names its world as it did before
+        # briefs could mark them.
+        brief.pop("mountain_guide", None)
+    source = {"config": physical, "brief": brief,
               "peoples": nation_brief or {}, "tectonics": tectonic_intent or {}}
     if terrain_bytes:
         source["terrain"] = hashlib.sha256(terrain_bytes).hexdigest()
