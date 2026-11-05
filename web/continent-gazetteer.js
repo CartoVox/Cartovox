@@ -30,7 +30,10 @@
     heath: 'Heath', moor: 'Moor', marsh: 'Marsh', sea: 'Sea', bay: 'Bay', cove: 'Cove',
     strait: 'Strait', sound: 'Sound', peninsula: 'Peninsula', cape: 'Cape', island: 'Island',
     river: 'River', tributary: 'Tributary', lake: 'Lake', division: 'Division',
+    // A region map no realm rules, by its own name (world/region_gazetteer.py).
+    wild_land: 'Wild land', unruled_land: 'Unruled land',
   });
+  const UNRULED_KINDS = new Set(['wild_land', 'unruled_land']);
   const PLACE_LABELS = Object.freeze({
     capital: 'Capital', city: 'City', town: 'Town', power: 'Place of power', fort: 'Fort',
     ruin: 'Ruin', landmark: 'Landmark', pin: 'Story pin', built_island: 'Built island',
@@ -223,7 +226,9 @@
         [t('Discharge'), data.discharge_m3s ? worldDetail(measure('flow-m3s', data.discharge_m3s.value, 1), data.discharge_m3s.basis) : null],
         ...climateRows(climate),
         [t('Biome'), data.biome ? worldDetail(data.biome.dominant, data.biome.basis) : null],
-        [t('Realm'), data.realm?.dominant || null],
+        // A region no realm rules: its few people, and a wild land says so.
+        [t('Population'), UNRULED_KINDS.has(dossier.kind) && data.population ? grouped(data.population) : null],
+        [t('Realm'), data.wild ? t('None: no realm rules wild land') : data.realm?.dominant || null],
       ];
       lists = things(t('Nearest places'), dossier.nearest_places, nearestExtra)
         + things(t('What it holds'), (dossier.holds || []).slice(0, 12));

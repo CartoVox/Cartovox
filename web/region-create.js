@@ -107,6 +107,15 @@
     return ask.group ? `${t(ask.group)}: ${t(ask.says)}` : t(ask.says);
   }
 
+  /* Two choices that contradict each other, said as the sheet's note:
+     which wins and why ("Water: Fjords needs a coast, so Coast: Inland is
+     read as Coastal"); the loser may be the author's own words. */
+  function conflictText(row) {
+    const side = value => (value?.group ? askLabel(value) : '');
+    return t(row.note, { winner: side(row.winner), loser: side(row.loser),
+      asks: row.loser?.asks ? t(row.loser.asks) : '' });
+  }
+
   /* What a candidate's card says. Its fit is said as the asks it meets,
      not a percentage: most places that meet every ask score the same, and
      nine cards all saying "100% match" told the author nothing. */
@@ -317,6 +326,12 @@
         reading.innerHTML = !plan ? '' : asks.length
           ? `${escapeHtml(t('Read as:'))} <b>${asks.map(ask => escapeHtml(askLabel(ask))).join(' · ')}</b>`
           : escapeHtml(t('Nothing here says where it lies yet: CartoVox will look for good land anywhere.'));
+      }
+      const notes = el('region-conflicts');
+      if (notes) {
+        const rows = plan?.reading?.conflicts || [];
+        notes.hidden = !rows.length;
+        notes.innerHTML = rows.map(row => `<li>${escapeHtml(conflictText(row))}</li>`).join('');
       }
     }
 
@@ -653,7 +668,7 @@
     });
   }
 
-  const api = { create, levelModel, candidateModel, askLabel, timeText, cellText, STORE_KEY };
+  const api = { create, levelModel, candidateModel, askLabel, conflictText, timeText, cellText, STORE_KEY };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

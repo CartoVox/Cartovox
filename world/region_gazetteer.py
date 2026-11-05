@@ -228,6 +228,18 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
                              "ruler": ruler.get("ruler")} if ruler.get("crowned") else {})},
                 "holds": [_brief_division(record, d) for d in record["divisions"]],
                 "tongue": _tongue(world_dir, ruler.get("index")), "nearest_places": []}
+    if not ruler and str(feature_id) == f"region-{rid}":
+        # The region's own name across a map no realm rules (world/
+        # region_peoples.py _labels): a wild land's card says it is one.
+        measured = record.get("measured") or {}
+        return {"region": rid, "type": "feature", "id": feature_id,
+                "kind": "wild_land" if record.get("wild") else "unruled_land",
+                "group": "peoples", "name": record.get("name") or rid, "rank": 1,
+                "naming": {"name": record.get("name") or rid, "named_by": "author"},
+                "data": {"area_km2": measured.get("land_km2"),
+                         "population": measured.get("people"), "wild": bool(record.get("wild"))},
+                "holds": [_brief_place(p) for p in record["places"][:12]],
+                "nearest_places": []}
     raise FeatureNotFound(f"This region map has no place {feature_id}")
 
 

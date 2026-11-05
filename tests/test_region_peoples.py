@@ -315,3 +315,62 @@ def test_a_region_map_on_wild_land_of_an_ordinary_world_is_not_crowned(  # noqa:
     record = rp.build(str(world), rid, "standard")
     assert record["ruler"] is None and record["realms"] == []
     assert not any(p["class"] == "capital" for p in record["places"])
+
+
+def _wild_region_world(root):
+    """The R1 test world, its realm and its town over the region kept, made
+    a region world Create's Polity menu left None/wild."""
+    from world.manifest import update_manifest
+    from world.region_worlds import MANIFEST_KEY, clean_size, host_record, record_choice
+    world, rid = _settled_world(root)
+    size = clean_size({"width": EXTENT["width"], "height": EXTENT["height"], "unit": "km"})
+    update_manifest(str(world), {MANIFEST_KEY: host_record(size, "standard", "", "auto",
+                                                           {"polity": "wild"})})
+    record_choice(str(world), rid, EXTENT["lat"], EXTENT["lon"], size, "standard")
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    return world, rid
+
+
+def test_a_wild_region_is_wild_land_though_a_realm_of_its_planet_covers_it(  # noqa: F811
+        tmp_path, small_levels):
+    """None/wild once skipped only the region's own crown: the planet's
+    realm still ruled it and the planet's town still stood in it. Now no
+    realm rules it, nothing divides it, none of the planet's towns stand in
+    it, and its few hamlets are joined by tracks alone."""
+    from world.manifest import load_manifest, update_manifest
+    from world.region_worlds import MANIFEST_KEY, region_facts
+    world, rid = _wild_region_world(tmp_path / "wild")
+    with np.load(world / "world_data.npz") as saved:
+        assert (saved["realm"] >= 0).any()
+    planet = {k: v for k, v in _hashes(world).items() if not k.startswith("regions")}
+    record = rp.build(str(world), rid, "standard")
+    assert record["wild"] is True
+    assert record["ruler"] is None and record["realms"] == []
+    assert record["divisions"] == [] and record["measured"]["divisions"] == 0
+    assert record["places"] and {p["class"] for p in record["places"]} == {"hamlet"}
+    assert not any(p["from_world"] for p in record["places"])
+    assert all(p["realm"] is None and p["division"] is None and p["lord"] is None
+               for p in record["places"])
+    assert {road["rank"] for road in record["roads"]} <= {"track"}
+    assert record["measured"]["people"] == sum(p["population"] for p in record["places"])
+    titles = [lbl for lbl in record["labels"]["labels"] if lbl.get("kind") == "realm"]
+    assert all(lbl.get("feature") == f"region-{rid}" for lbl in titles)
+    facts = region_facts(str(world), rid, "standard")
+    assert facts["wild"] is True and facts["realm"] is None and facts["capital"] is None
+    assert facts["divisions"]["count"] == 0 and set(facts["places"]) == {"hamlet"}
+    # Only the region's own peoples changed: the planet under it did not.
+    assert {k: v for k, v in _hashes(world).items() if k in planet} == planet
+    # Settled, not wild, the planet's realm rules it and its town stands.
+    settled_world, _rid = _settled_world(tmp_path / "settled")
+    settled = rp.build(str(settled_world), rid, "standard")
+    assert settled["realms"] and "wild" not in settled
+    assert any(p["from_world"] for p in settled["places"])
+    assert len(record["places"]) < sum(1 for p in settled["places"] if p["class"] == "hamlet")
+    # Chosen a kingdom again, it is a settled land once more.
+    kept = dict(load_manifest(str(world))[MANIFEST_KEY], choices={"polity": "kingdom"})
+    update_manifest(str(world), {MANIFEST_KEY: kept})
+    rp._CACHE.clear()
+    again = rp.build(str(world), rid, "standard")
+    assert "wild" not in again and again["realms"] and again["divisions"]
+    assert again["measured"]["places_by_class"].get("town", 0) >= 10
+    assert any(p["from_world"] for p in again["places"])

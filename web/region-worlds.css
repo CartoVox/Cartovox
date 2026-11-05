@@ -125,6 +125,9 @@ body.create-workspace-ready #app #tab-explorer[data-create-path="region"][data-c
 #app .region-reading { margin: 0; color: var(--ink-2); font: 400 var(--text-sm)/1.45 var(--sans); }
 #app .region-reading:empty { display: none; }
 #app .region-reading b { color: var(--ink); font-weight: 600; }
+#app .region-conflicts { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+#app .region-conflicts[hidden] { display: none; }
+#app .region-conflicts li { padding-left: var(--space-2); border-left: 2px solid var(--warning); color: var(--ink-2); font: 400 var(--text-sm)/1.45 var(--sans); }
 #app .region-status { margin: 0; color: var(--ink-2); font: 400 var(--text-sm)/1.45 var(--sans); }
 #app .region-status:empty { display: none; }
 #app .region-status[data-tone="error"] { color: var(--warning); }

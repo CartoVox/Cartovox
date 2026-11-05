@@ -142,8 +142,12 @@ def series(record: Mapping[str, Any], name: str) -> List[Dict[str, Any]]:
     width, height = int(record["frame"]["width"]), int(record["frame"]["height"])
     cell_km = float(record["frame"]["cell_km"])
     term = str(record.get("term") or "division")
+    # A wild land (Create's None/wild) has no divisions or towns of its
+    # own: its atlas is the one plate, and says why.
+    whole = Text("The whole region, a wild land with no towns") if record.get("wild") \
+        else Text("The whole region")
     plates = [{"id": "region", "kind": "region", "title": name,
-               "subtitle": Text("The whole region"), "window": [0, height, 0, width]}]
+               "subtitle": whole, "window": [0, height, 0, width]}]
     for division in record.get("divisions") or []:
         if not division.get("outline"):
             continue

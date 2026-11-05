@@ -4853,10 +4853,13 @@ def _region_record(world_dir: str) -> Optional[Tuple[str, str, Dict[str, Any]]]:
         return None
 
 
-def _region_place_subtitle(place: Mapping[str, Any], divisions: Mapping[str, str]) -> str:
+def _region_place_subtitle(place: Mapping[str, Any], divisions: Mapping[str, str],
+                           wild: bool = False) -> str:
     bits = [REGION_CLASS_LABELS.get(place["class"], str(place["class"]).title())]
     if divisions.get(place.get("division")):
         bits.append(divisions[place["division"]])
+    elif wild:
+        bits.append("wild land")
     if place.get("population"):
         bits.append(f"{_fmt(place['population'])} people")
     return " · ".join(bits)
@@ -4884,7 +4887,8 @@ def _region_entries(world_dir: str) -> List[Dict[str, Any]]:
         out.append(entry)
     for place in record["places"]:
         entry = _entry("regionplaces", place["id"], place["name"],
-                       _region_place_subtitle(place, names), place.get("lat"), place.get("lon"),
+                       _region_place_subtitle(place, names, bool(record.get("wild"))),
+                       place.get("lat"), place.get("lon"),
                        aliases=[str(place["class"]), *(["harbour"] if place.get("port") else [])])
         entry["rank"] = rp.CLASSES.index(place["class"]) if place["class"] in rp.CLASSES else 9
         entry["kind_label"] = REGION_CLASS_LABELS.get(place["class"], entry["kind_label"])
@@ -4929,8 +4933,8 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
     place = card["place"]
     names = {d["id"]: d["name"] for d in record["divisions"]}
     full = next(p for p in record["places"] if p["id"] == place["id"])
-    dossier = _base("regionplaces", fid, place["name"], _region_place_subtitle(full, names),
-                    place.get("lat"), place.get("lon"))
+    subtitle = _region_place_subtitle(full, names, bool(record.get("wild")))
+    dossier = _base("regionplaces", fid, place["name"], subtitle, place.get("lat"), place.get("lon"))
     dossier["region_map"] = f"{rid}:{level}"
     dossier["region_at"] = place.get("at")
     dossier["place_class"] = place["class"]
@@ -4962,6 +4966,9 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if realm.get("id"):
             dossier["related"].append({"id": f"realms:{realm['id']}", "name": str(realm["name"]),
                                        "kind": "realms", "relation": Text("held by")})
+    elif record.get("wild"):
+        # Create's None/wild: no realm, lord or town anywhere in the region.
+        facts.append(_fact(Text("Realm"), Text("None: a wild land, with no towns"), DERIVED))
     if place.get("port"):
         facts.append(_fact(Text("Harbour"), Text("a sheltered shore"), DERIVED))
     dossier["sections"].append(_section("place", Text("The place"), facts))

@@ -294,3 +294,77 @@ def _journey(atlas_page):
     assert "sketch" not in hero.inner_text().lower()
     assert "sketch" not in card.inner_text().lower()
     _nothing_clipped(page, "#library-continue")
+
+
+@pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
+def test_contradicting_choices_are_noted_and_a_wild_region_has_no_towns(atlas_page):
+    """Two choices that contradict each other say, as they are picked, which
+    wins and why, and Find places still works. A region chosen None/wild
+    opens as a wild land: Travel says it has no towns and runs between its
+    hamlets, and its overview says it is wild land under no realm."""
+    worlds = atlas_page.server.data_root / "worlds"
+    before = {path.name for path in worlds.iterdir()}
+    try:
+        _wild_journey(atlas_page)
+    finally:
+        from world.manager import rebuild_index
+        for path in worlds.iterdir():
+            if path.is_dir() and path.name not in before:
+                shutil.rmtree(path, ignore_errors=True)
+        rebuild_index()
+
+
+def _wild_journey(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    page.get_by_role("button", name="A region of my own").click()
+    page.get_by_role("button", name="Writing and world building").click()
+    page.locator("#create-region").wait_for(state="visible")
+    page.locator('#region-size-options input[value="50mi"]').check(force=True)
+    page.locator('#region-level-options input[value="standard"]').check(force=True)
+    notes = page.locator("#region-conflicts")
+    assert notes.is_hidden()
+    # Fjords with Inland: the note says which wins and why, as it is picked.
+    page.locator("#region-water").select_option("fjords")
+    page.locator("#region-coast").select_option("inland")
+    notes.filter(has_text="Water: Fjords needs a coast, so Coast: Inland is read as Coastal.") \
+        .wait_for(state="visible")
+    # Arid with Wet, and a Polar climate in a Tropical band, each noted too.
+    page.locator("#region-climate").select_option("arid")
+    page.locator("#region-wetness").select_option("wet")
+    notes.filter(has_text="Wetness: Wet sets the rain, so Climate: Arid does not.").wait_for()
+    page.locator("#region-climate").select_option("polar")
+    page.locator("#region-latitude").select_option("tropical")
+    notes.filter(has_text="so Climate: Polar does not.").wait_for()
+    assert notes.locator("li").count() == 2, notes.inner_text()
+    # Choices that agree say nothing.
+    for select in ("#region-climate", "#region-wetness", "#region-latitude"):
+        page.locator(select).select_option("any" if select != "#region-latitude" else "auto")
+    page.locator("#region-coast").select_option("coastal")
+    notes.wait_for(state="hidden")
+    page.locator("#region-polity").select_option("wild")
+
+    page.locator("#btn-region-find").click()
+    cards = page.locator("#region-candidates .region-candidate")
+    cards.first.wait_for(state="visible", timeout=400_000)
+    cards.first.click()
+    page.locator('[data-region-stage="build"]').wait_for(state="visible")
+    page.locator("#btn-region-build").click()
+    page.wait_for_function(
+        "() => window.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
+
+    # The overview says it is wild land under no realm.
+    dashboard = atlas_page.open_world_panel()
+    dashboard.locator(".dashboard-region-facts").wait_for()
+    said = dashboard.locator(".dashboard-region-facts").inner_text()
+    assert "Wild land, no towns" in said and "None: no realm rules wild land" in said, said
+    assert "town" not in said.replace("no towns", ""), said
+    _nothing_clipped(page, "#world-dashboard .dashboard-region-facts")
+
+    # Travel says there are no towns, and From and To are hamlets alone.
+    atlas_page.open_tab("travel")
+    page.wait_for_function("() => state.travelCatalog?.scope === 'region'", timeout=60_000)
+    page.locator("#travel-note").filter(has_text="There are no towns in this region").wait_for()
+    catalog = page.evaluate("() => state.travelCatalog")
+    assert catalog["wild"] is True
+    assert {place["class"] for place in catalog["places"]} <= {"hamlet"}, catalog["places"][:3]

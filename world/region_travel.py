@@ -293,6 +293,15 @@ def catalog(world_dir: str) -> Dict[str, Any]:
     from .region_maps import read_spec
     note = Text("Journeys across the region's own ground and roads, {size} m cells. "
                 "Times are estimates in hours and days.", size=f"{g.cell_km * 1000:.0f}")
+    if record.get("wild"):
+        # A wild land (Create's None/wild) says so: no towns, at most hamlets.
+        note = Text("There are no towns in this region: it is wild land. Journeys run between "
+                    "its hamlets over tracks and open ground; times are estimates in hours "
+                    "and days.") if len(places) > 1 else \
+            Text("There are no towns in this region: it is wild land, with no places to "
+                 "travel between.")
+    elif len(places) < 2:
+        note = Text("This region has no two places to travel between.")
     return {
         "scope": "region", "region": rid, "level": level,
         "name": read_spec(world_dir, rid).get("name"),
@@ -305,6 +314,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
                      for key, row in PROFILES.items()],
         "history_branches": [{"id": "canon", "title": "Canon"}],
         "history": None,
+        "wild": bool(record.get("wild")),
         "note": note,
         "i18n": {"note": note.message()},
     }

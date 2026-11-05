@@ -239,11 +239,54 @@ REGION_CHOICES: Dict[str, Dict[str, Tuple[str, str]]] = {
 CHOICE_GROUPS = {"climate": "Climate", "wetness": "Wetness", "terrain": "Terrain",
                  "coast": "Coast", "water": "Water", "polity": "Polity"}
 #: The order the window choices are read in: a later one wins a kind an
-#: earlier one set, so a chosen coast or terrain wins over what a fjord or a
-#: delta implies, and a chosen wetness over a climate's rain.
+#: earlier one set, so a chosen terrain wins over the ground a fjord or a
+#: delta implies, a chosen coast over a fjord's plain coast (an island of
+#: fjords), and a chosen wetness over a climate's rain.
 CHOICE_ORDER = ("climate", "water", "wetness", "terrain", "coast")
 #: The order a place card lists them in.
 CHOICE_SHOWN = ("climate", "wetness", "terrain", "coast", "water")
+#: Kinds an earlier menu keeps against a later one that contradicts it:
+#: fjords and a delta are coasts, so Inland gives way to them.
+CHOICE_LEADS = {"coast": "water"}
+#: Values of a kind that differ but do not contradict each other: an island
+#: or islands are on a coast, and mixed terrain has mountains and lowland.
+AGREEING = {"coast": ({"coast", "island"}, {"coast", "islands"}),
+            "relief": ({"mixed", "rugged"}, {"mixed", "low"})}
+#: The latitude band's names on the sheet (web/index.html region-latitude).
+BAND_NAMES = {"tropical": "Tropical (0–23°)", "subtropical": "Subtropical (23–35°)",
+              "temperate": "Temperate (35–55°)", "subpolar": "Subpolar (55–66°)",
+              "polar": "Polar (66–85°)"}
+#: The note the sheet shows when two choices ask one kind for different
+#: things: why the winner wins. ``{winner}`` and ``{loser}`` are a menu and
+#: its option ("Water: Fjords"). A kept earlier choice's own note first.
+CONFLICT_LEADS = {"coast": "{winner} needs a coast, so {loser} is read as Coastal."}
+CONFLICT_NOTES = {
+    "coast": "{winner} sets the coast, so {loser} does not.",
+    "relief": "{winner} sets the ground, so {loser} does not.",
+    "wetness": "{winner} sets the rain, so {loser} does not.",
+    "temperature": "{winner} sets the warmth, so {loser} does not.",
+    "latitude": "{winner} sets where the region lies, so {loser} does not.",
+}
+CONFLICT_ANY = "{winner} wins over {loser}."
+#: A choice against the author's own words; ``{asks}`` is what they asked.
+CONFLICT_WORDS = "{winner} wins over your own words, which ask for {asks}."
+
+
+def agree(kind: str, a: Optional[str], b: Optional[str]) -> bool:
+    """Whether two asks of one kind can both be met (:data:`AGREEING`)."""
+    return a == b or any({a, b} == pair for pair in AGREEING.get(kind, ()))
+
+
+def _conflict(kind: str, winner: Mapping[str, str], loser: Mapping[str, Any],
+              note: str) -> Dict[str, Any]:
+    """One contradiction the sheet notes: the kind, the choice that wins,
+    the one that gives way (a choice, or the author's words and what they
+    asked), the note's message and the note in English."""
+    def label(side):
+        return f"{side['group']}: {side['says']}" if side.get("group") else ""
+    values = {"winner": label(winner), "loser": label(loser), "asks": loser.get("asks", "")}
+    return {"kind": kind, "winner": dict(winner), "loser": dict(loser), "note": note,
+            "text": note.format(**values)}
 
 
 def clean_choices(raw: Any) -> Dict[str, str]:
@@ -330,20 +373,60 @@ def read_aim(text: Any, latitude_band: Optional[str] = None,
     each came from, the thesis reading's own brief cues and the asks a
     place card checks: one per chosen option, then one per kind the words
     alone asked for.
+
+    Two choices that ask one kind for things that cannot both be met (the
+    same tables read them, so every such pair is found, not listed) give
+    ``conflicts``: which wins and why, for the sheet's note. A later menu
+    wins, but for :data:`CHOICE_LEADS`; the latitude band wins over a
+    climate's latitude; a choice wins over the author's own words.
     """
     text = str(text or "").strip()
     chosen = clean_choices(choices)
     aim, read, cues = _read_words(text)
+    said = dict(aim)
     owner: Dict[str, str] = {}
+    conflicts: List[Dict[str, Any]] = []
+
+    def side(key):
+        return {"group": CHOICE_GROUPS[key], "says": REGION_CHOICES[key][chosen[key]][0]}
+
+    def words_ask(kind):
+        return AIM_SAYS.get((kind, said[kind])) or BAND_SAYS.get(said[kind], said[kind])
+
+    # Choices that asked nothing a leading choice left them (Inland beside
+    # Fjords): the host planet's brief leaves their words out too.
+    set_aside = []
     for key in CHOICE_ORDER:
         if key not in chosen:
             continue
-        for kind, value in _read_words(REGION_CHOICES[key][chosen[key]][1])[0].items():
+        asked = _read_words(REGION_CHOICES[key][chosen[key]][1])[0]
+        kept = 0
+        for kind, value in asked.items():
+            by = owner.get(kind)
+            if by is not None and not agree(kind, aim[kind], value):
+                if CHOICE_LEADS.get(kind) == by:
+                    conflicts.append(_conflict(kind, side(by), side(key), CONFLICT_LEADS[kind]))
+                    continue
+                conflicts.append(_conflict(kind, side(key), side(by),
+                                           CONFLICT_NOTES.get(kind, CONFLICT_ANY)))
+            elif by is None and kind in said and not agree(kind, said[kind], value):
+                conflicts.append(_conflict(kind, side(key), {"asks": words_ask(kind)},
+                                           CONFLICT_WORDS))
             aim[kind] = value
             owner[kind] = key
+            kept += 1
+        if asked and not kept:
+            set_aside.append(key)
     band = str(latitude_band or "auto")
     picked = band in LATITUDE_BANDS
     if picked:
+        chosen_band = {"group": "Latitude band", "says": BAND_NAMES[band]}
+        if owner.get("latitude") and aim["latitude"] != band:
+            conflicts.append(_conflict("latitude", chosen_band, side(owner["latitude"]),
+                                       CONFLICT_NOTES["latitude"]))
+        elif "latitude" not in owner and said.get("latitude") not in (None, band):
+            conflicts.append(_conflict("latitude", chosen_band, {"asks": words_ask("latitude")},
+                                       CONFLICT_WORDS))
         aim["latitude"] = band
         owner.pop("latitude", None)
     elif band != "auto":
@@ -364,6 +447,7 @@ def read_aim(text: Any, latitude_band: Optional[str] = None,
         asks.append({"kind": "land", "says": "mostly land"})
     says = [row["says"] for row in asks if row["kind"] != "land"]
     return {"aim": aim, "latitude_chosen": picked, "phrases": read, "says": says, "asks": asks,
+            "conflicts": conflicts, "set_aside": set_aside,
             "choices": chosen, "polity": chosen.get("polity"),
             "words": ", ".join(part for part in (choice_words(chosen), text) if part),
             "cues": [{"field": c.get("field"), "value": c.get("value"),
@@ -374,14 +458,17 @@ def host_brief(text: Any, choices: Any = None) -> Dict[str, Any]:
     """The host planet's brief: the default brief, the region's description
     as its thesis, and every brief cue the thesis reading finds applied, so
     the planet is built from the same brief as the region; then the cues of
-    the words each choice stands for, so a choice wins over a word."""
+    the words each choice stands for, so a choice wins over a word. A
+    choice that gave way to a leading one (:func:`read_aim` ``set_aside``)
+    is left out, as the window search leaves it."""
     from .brief import _default_brief, _put, read_thesis
     brief = _default_brief()
     text = str(text or "").strip()[:4000]
     brief["thesis"] = text
     chosen = clean_choices(choices)
+    aside = set(read_aim(text, None, chosen)["set_aside"])
     phrases = [text] + [REGION_CHOICES[key][chosen[key]][1] for key in CHOICE_ORDER
-                        if key in chosen]
+                        if key in chosen and key not in aside]
     for phrase in phrases:
         if not phrase:
             continue
@@ -1164,6 +1251,8 @@ def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         "capital": capital.get("name") if capital else None,
         "rivers": measured.get("rivers"), "lakes": measured.get("lakes"),
         "climate": climate or None,
+        # Create's None/wild: no realm, no towns, at most scattered hamlets.
+        "wild": bool(peoples.get("wild")),
     }
 
 

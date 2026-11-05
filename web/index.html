@@ -879,6 +879,9 @@
                               placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
                 </details>
                 <p class="region-reading" id="region-reading" aria-live="polite"></p>
+                <!-- Two choices that contradict each other: which wins, and why
+                     (world/region_worlds.py read_aim conflicts). -->
+                <ul class="region-conflicts" id="region-conflicts" aria-live="polite" hidden></ul>
                 <label class="region-field"><span class="region-label" data-i18n="Name">Name</span>
                   <input type="text" id="region-name" maxlength="120" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
                 <p class="region-host-note" id="region-host-note"></p>

@@ -408,7 +408,9 @@
     const kinds = REGION_PLACES.filter(([kind]) => Number(places[kind]) > 0);
     const detail = facts.level ? say('{level} · {cell} cells', {
       level: say(REGION_LEVELS[facts.level] || facts.level), cell: unit('length-m', facts.cell_m, 0) }) : '';
-    const settled = [facts.capital ? say('Capital {name}', { name: facts.capital }) : '',
+    // A wild land (Create's None/wild): no towns, at most scattered hamlets.
+    const wild = facts.wild ? say('Wild land, no towns') : '';
+    const settled = [wild, facts.capital ? say('Capital {name}', { name: facts.capital }) : '',
       ...kinds.map(([kind, one, many]) => counted([one, many], places[kind]))].filter(Boolean);
     const divisions = facts.divisions?.count
       ? counted(REGION_DIVISIONS[facts.divisions.term] || ['{count} division', '{count} divisions'],
@@ -424,14 +426,15 @@
       ['Area', unit('area-km2', facts.area_km2, 0)],
       ['Detail', detail],
       ['Settlements', settled.join(' · ')],
-      [realms.length > 1 ? 'Realms' : realms.length ? 'Realm' : 'Divisions',
-        [realms.join(', '), divisions].filter(Boolean).join(' · ')],
+      [realms.length > 1 ? 'Realms' : realms.length || facts.wild ? 'Realm' : 'Divisions',
+        facts.wild ? say('None: no realm rules wild land')
+          : [realms.join(', '), divisions].filter(Boolean).join(' · ')],
       ['Rivers and lakes', facts.rivers == null && facts.lakes == null ? ''
         : `${counted(['{count} river', '{count} rivers'], facts.rivers)} · ${counted(['{count} lake', '{count} lakes'], facts.lakes)}`],
       ['Climate', [feel, year].filter(Boolean).join(' · ')],
     ].filter(([, value]) => value);
     const card = [detail,
-      kinds.filter(([kind]) => kind === 'town' || kind === 'village')
+      wild || kinds.filter(([kind]) => kind === 'town' || kind === 'village')
         .map(([kind, one, many]) => counted([one, many], places[kind])).join(' · '),
       feel].filter(Boolean);
     return { rows, card };

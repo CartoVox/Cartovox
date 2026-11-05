@@ -201,9 +201,22 @@ POLITIES = {
     "sultanate": (("sultanate",), "Sultanate of {s}", "Sultan"),
     "tribes": (("tribes", "tribal lands", "clans"), "Tribes of {s}", "High Chief"),
 }
-#: Create's polity choice that crowns no realm: the region is left wild, its
-#: peoples under no crown of their own (world/region_worlds.py REGION_CHOICES).
+#: Create's polity choice for a wild land (world/region_worlds.py
+#: REGION_CHOICES): no realm rules it, whether or not one of its planet
+#: covers the place; it has no divisions, none of the planet's towns, only
+#: hamlets scattered :data:`WILD_HAMLET_SPACING_KM` apart on its better
+#: ground, joined by tracks. The hidden planet itself is unchanged.
 WILD = "wild"
+#: A wild land's hamlets: this far apart on its best ground (six times a
+#: settled land's), and none on ground poorer than this share of its good
+#: ground, so they keep to the sheltered valleys and shores.
+WILD_HAMLET_SPACING_KM = 12.0
+WILD_HAMLET_FLOOR = 0.3
+#: A wild hamlet's people, as a share of a farming hamlet's on that ground.
+WILD_PEOPLE_SHARE = 0.35
+#: The wild land's settling, in the peoples key: a region chosen wild that
+#: was settled before wild meant this settles again.
+WILD_ALGORITHM = "wild-2"
 #: The kind a crowned region is without a word for it, by its longer side
 #: (km), as :data:`DIVISION_TERMS` divides it.
 CROWN_BY_SIDE = ((150.0, "county"), (700.0, "kingdom"), (math.inf, "empire"))
@@ -708,9 +721,12 @@ def _drawn_places(world_dir: str, ground: Ground, suit: np.ndarray
 def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
                       world_places: Sequence[Dict[str, Any]],
                       held: Sequence[Dict[str, Any]] = (),
-                      plan: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                      plan: Optional[Mapping[str, Any]] = None,
+                      wild: bool = False) -> Dict[str, Any]:
     """The region's places: the world's first, then towns, villages and
-    hamlets best ground first at their spacing, then castles.
+    hamlets best ground first at their spacing, then castles. A ``wild``
+    land has hamlets alone, far apart (:data:`WILD_HAMLET_SPACING_KM`),
+    and no castles.
 
     Settled again after an edit, ``held`` are the places that stand where
     they stood (:func:`hold_places`): each is placed first in its tier and
@@ -720,7 +736,17 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
     s = suit["suitability"]
     usable = ground.dry & ground.inside
     good = float(np.percentile(s[usable], 95)) if usable.any() else 0.0
-    if _plan_holds(plan, good):
+    floors = dict(TIER_FLOOR)
+    if wild:
+        relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
+        floors["hamlet"] = WILD_HAMLET_FLOOR
+        # Wider still where even that many would pass MAX_PLACES.
+        room = usable & (relative >= WILD_HAMLET_FLOOR)
+        stretch = 1.0 + POOR_STRETCH * (1.0 - relative[room])
+        reach = float(np.sum(ground.cell_km ** 2 / stretch ** 2))
+        hamlet = max(WILD_HAMLET_SPACING_KM, math.sqrt(PACKING * reach / MAX_PLACES))
+        spacing = {"town": math.inf, "village": math.inf, "hamlet": hamlet}
+    elif _plan_holds(plan, good):
         good = float(plan["good"])
         relative = np.clip(s / max(good, 1e-6), 0.0, 1.0)
         spacing = {tier: (math.inf if plan["spacing"].get(tier) is None
@@ -756,7 +782,7 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
         base = spacing[tier]
         if not math.isfinite(base):
             continue
-        floor = TIER_FLOOR[tier]
+        floor = floors[tier]
         rel = relative[rows, cols]
         pick = rel >= floor
         score = rel * (1.0 + 0.2 * (jitter - 0.5))
@@ -773,6 +799,9 @@ def place_settlements(ground: Ground, suit: Mapping[str, np.ndarray], seed: int,
             if any(not structures[t].clear(x, y, OTHER_TIER_SHARE * radius) for t in larger):
                 continue
             put({"cell": (r, c), "from_world": False}, tier)
+    if wild:
+        # No lord holds wild land: it has no castles.
+        return {"places": places, "spacing": spacing, "good": good, "relative": relative}
     # Castles: defensible heights near settled ground, crossings, coasts and
     # the world's realm borders.
     towns = sum(1 for p in places if p["tier"] == "town")
@@ -1694,7 +1723,7 @@ def notable(ground: Ground, suit: Mapping[str, np.ndarray], place: Mapping[str, 
     return list(dict.fromkeys(out))
 
 
-def _lore_text(place: Mapping[str, Any]) -> str:
+def _lore_text(place: Mapping[str, Any], wild: bool = False) -> str:
     tier = TIER_WORDS[place["class"]]
     people = place["population"]
     article = "an" if tier[0] in "aeiou" else "a"
@@ -1710,6 +1739,8 @@ def _lore_text(place: Mapping[str, Any]) -> str:
                 if lord else f" {place['castellan']} keeps it.")
     features = place.get("features") or []
     seen = f" It is known for {_join(features)}." if features else ""
+    if wild:
+        held = " No lord or realm holds the wild land round it."
     return lead + lives + held + seen
 
 
@@ -1889,6 +1920,8 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
     polity = _polity_choice(world_dir)
     if polity:
         parts.append(polity)
+    if polity == WILD:
+        parts.append(WILD_ALGORITHM)
     return _key(*parts), built
 
 
@@ -1957,18 +1990,36 @@ def build(world_dir: str, rid: str, level: str, *,
     lap("suitability_seconds")
     progress(0.15, "Placing towns, villages and hamlets…")
     capitals = _capitals(world_dir, summary)
+    polity = _polity_choice(world_dir)
+    # Create's None/wild: a wild land, whatever its planet holds here.
+    wild = polity == WILD and wanted(world_dir, rid)
     held = hold_places(previous, ground, suit)
+    if wild:
+        held = [p for p in held if p["tier"] == "hamlet"]
     held_ids = {p["id"] for p in held}
     # A region built from the author's own map has the author's towns for
-    # its major places, not the host planet's.
+    # its major places, not the host planet's; a wild land has none of the
+    # planet's.
     drawn = _drawn_places(world_dir, ground, suit["suitability"])
     if drawn is None:
-        drawn = _world_places(ground, summary, suit["suitability"], capitals)
+        drawn = [] if wild else _world_places(ground, summary, suit["suitability"], capitals)
     world_places = [p for p in drawn if p["id"] not in held_ids]
+    # The last settling's spacing holds only while the land is as wild as
+    # it was: a wild land's has no towns or villages.
+    same_kind = bool((previous or {}).get("wild")) == wild
     settled = place_settlements(ground, suit, _hash32(seed, rid), world_places, held=held,
-                                plan=(previous or {}).get("settle") if held else None)
+                                plan=(previous or {}).get("settle") if held and same_kind
+                                else None, wild=wild)
     places = settled["places"]
     people = populations(ground, suit, places, settled["spacing"])
+    if wild:
+        # Herders' and hunters' hamlets, a share of a farming hamlet's
+        # people; and the land's people are theirs alone, with no farmed
+        # country round them.
+        least = POPULATION_BOUNDS["hamlet"][0]
+        for p in places:
+            p["population"] = max(least, int(round(WILD_PEOPLE_SHARE * p["population"])))
+        people["people"] = int(sum(p["population"] for p in places))
     lap("settle_seconds")
     # Ids and ranks: by tier, most people first, then by cell. A place held
     # from the last settling keeps its id; new ones are numbered after them.
@@ -1995,10 +2046,9 @@ def build(world_dir: str, rid: str, level: str, *,
     realms = {}
     values, counts = np.unique(realm_field[usable], return_counts=True)
     for value, count in zip(values.tolist(), counts.tolist()):
-        if value >= 0:
+        if value >= 0 and not wild:
             realms[value] = count
     capital = None
-    polity = _polity_choice(world_dir)
     if not realms and wanted(world_dir, rid) and polity != WILD:
         capital = crown(places, suit, ground.side_km, people["people"])
     places = sorted(order, key=lambda p: (CLASSES.index(p["class"]), -p["population"], p["id"]))
@@ -2010,7 +2060,12 @@ def build(world_dir: str, rid: str, level: str, *,
     network = route_roads(ground, suit, places)
     lap("roads_seconds")
     progress(0.65, "Drawing baronies and shires…")
-    grown = grow_divisions(ground, places)
+    if wild:
+        # No lord's baronies or shires divide wild land.
+        grown = {"divisions": [], "owner": np.full(ground.elevation.shape, -1, dtype=np.int64),
+                 "barrier": np.zeros(ground.elevation.shape, dtype=bool)}
+    else:
+        grown = grow_divisions(ground, places)
     lap("divisions_seconds")
     progress(0.8, "Naming the places…")
     # The realm under each place (the nearest within reach off every realm).
@@ -2051,6 +2106,8 @@ def build(world_dir: str, rid: str, level: str, *,
                    "naming": naming}
 
     def realm_ref(index):
+        if wild:
+            return None
         found = _realm_ref(index, realm_names)
         if found is None and crowned is not None:
             return {"id": crowned["id"], "index": None, "name": crowned["name"]}
@@ -2106,7 +2163,7 @@ def build(world_dir: str, rid: str, level: str, *,
         crossings = crossings_near.get(p["id"], [])
         p["lives_by"] = livelihood(ground, suit, p, crops, crossings)
         p["features"] = notable(ground, suit, p, crossings, near_castle)
-        p["lore"] = _lore_text(p)
+        p["lore"] = _lore_text(p, wild)
         lat, lon = ground.latlon(r, c)
         out = {"id": p["id"], "name": p["name"], "class": p["class"], "rank": p["rank"],
                "from_world": bool(p["from_world"]), "drawn": bool(p.get("drawn")),
@@ -2175,6 +2232,8 @@ def build(world_dir: str, rid: str, level: str, *,
         "harbours": network["harbours"], "divisions": divisions, "measured": measured,
         "timings": timings,
     }
+    if wild:
+        record["wild"] = True
     record["labels"] = _labels(record)
     _write(peoples_path(world_dir, rid, level), record)
     _remember(world_dir, rid, level, record)

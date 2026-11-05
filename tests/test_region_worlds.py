@@ -217,9 +217,11 @@ def test_a_choice_wins_over_the_words_and_steers_the_host_planet():
     reading = rw.read_aim("high mountains", None, {"climate": "cold"})
     assert reading["aim"]["relief"] == "rugged"
     assert [a["kind"] for a in reading["asks"]] == ["choice.climate", "relief", "land"]
-    # A chosen coast wins over what a fjord implies; its mountains stay.
+    # Fjords are a coast: Inland gives way to them, and their mountains stay.
     reading = rw.read_aim("", None, {"water": "fjords", "coast": "inland"})
-    assert reading["aim"]["coast"] == "interior" and reading["aim"]["relief"] == "rugged"
+    assert reading["aim"]["coast"] == "coast" and reading["aim"]["relief"] == "rugged"
+    # A chosen island is a coast of its own fjords.
+    assert rw.read_aim("", None, {"water": "fjords", "coast": "island"})["aim"]["coast"] == "island"
     brief = rw.host_brief("a warm land", {"climate": "cold", "terrain": "mountains",
                                           "coast": "archipelago", "wetness": "dry"})
     assert brief["thesis"] == "a warm land"
@@ -232,6 +234,63 @@ def test_a_choice_wins_over_the_words_and_steers_the_host_planet():
     empty = rw.read_aim("", None, {key: "any" for key in rw.REGION_CHOICES})
     assert empty["aim"] == {} and [a["kind"] for a in empty["asks"]] == ["land"]
     assert empty["words"] == ""
+
+
+def _asked(key, option):
+    return rw._read_words(rw.REGION_CHOICES[key][option][1])[0]
+
+
+def test_every_contradicting_pair_of_choices_is_noted_with_its_winner():
+    """Arid with Wet, Fjords with Inland, a Polar climate in a Tropical band:
+    the more specific menu won quietly. Every pair of options that asks one
+    kind for things that cannot both be met, found from the cue tables
+    themselves, now has a note saying which wins and why; a pair that
+    agrees has none, and the note's winner is what the search uses."""
+    from itertools import combinations
+    options = [(key, option) for key in rw.CHOICE_ORDER for option in rw.REGION_CHOICES[key]]
+    noted = 0
+    for (k1, o1), (k2, o2) in combinations(options, 2):
+        if k1 == k2:
+            continue
+        a, b = _asked(k1, o1), _asked(k2, o2)
+        clash = [kind for kind in a.keys() & b.keys() if not rw.agree(kind, a[kind], b[kind])]
+        reading = rw.read_aim("", None, {k1: o1, k2: o2})
+        assert sorted(c["kind"] for c in reading["conflicts"]) == sorted(clash), (o1, o2)
+        for conflict in reading["conflicts"]:
+            noted += 1
+            winner = next(key for key in (k1, k2)
+                          if rw.CHOICE_GROUPS[key] == conflict["winner"]["group"])
+            option = o1 if winner == k1 else o2
+            assert reading["aim"][conflict["kind"]] == _asked(winner, option)[conflict["kind"]]
+            assert conflict["winner"]["group"] in conflict["text"]
+            assert conflict["loser"]["says"] in conflict["text"]
+    for band in rw.LATITUDE_BANDS:
+        for option in rw.REGION_CHOICES["climate"]:
+            asked = _asked("climate", option).get("latitude")
+            reading = rw.read_aim("", band, {"climate": option})
+            assert bool(reading["conflicts"]) == (asked not in (None, band)), (band, option)
+            assert reading["aim"].get("latitude") == band
+            noted += len(reading["conflicts"])
+    assert noted >= 20
+    note = lambda reading: [c["text"] for c in reading["conflicts"]]  # noqa: E731
+    assert note(rw.read_aim("", None, {"water": "fjords", "coast": "inland"})) == \
+        ["Water: Fjords needs a coast, so Coast: Inland is read as Coastal."]
+    assert note(rw.read_aim("", None, {"climate": "arid", "wetness": "wet"})) == \
+        ["Wetness: Wet sets the rain, so Climate: Arid does not."]
+    assert note(rw.read_aim("", "tropical", {"climate": "polar"})) == \
+        ["Latitude band: Tropical (0–23°) sets where the region lies, so Climate: Polar does not."]
+    # A choice against the author's own words: Island(s) written, Inland chosen.
+    assert note(rw.read_aim("an island kingdom", None, {"coast": "inland"})) == \
+        ["Coast: Inland wins over your own words, which ask for an island."]
+    # Agreeing asks, and nothing chosen, say nothing.
+    assert note(rw.read_aim("", None, {"water": "fjords", "coast": "archipelago"})) == []
+    assert note(rw.read_aim("", None, {})) == []
+    # Inland, set aside for Fjords, does not reach the host planet either.
+    reading = rw.read_aim("", None, {"water": "fjords", "coast": "inland"})
+    assert reading["set_aside"] == ["coast"]
+    brief = rw.host_brief("", {"water": "fjords", "coast": "inland"})
+    assert brief["geology"]["coasts"] == "fjorded"
+    assert brief == rw.host_brief("", {"water": "fjords"})
 
 
 def test_choices_are_checked_kept_and_the_planet_chosen():
