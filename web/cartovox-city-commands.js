@@ -1,0 +1,321 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city commands (Delta V15): every edit to a city document, and its undo.
+ *
+ *   apply(doc, command, {runner, onProgress}) → Promise<{doc, patch, inverse}>
+ *   patch = {districts: [ids whose chunk changed, appeared or went], terrain, arterials}
+ *
+ * Commands (`type`): paint-district {polygon, district_type?, pattern?, density?, id?},
+ * set-district {district, district_type?, pattern?, density?, name?}, set-pattern {district,
+ * pattern}, lock-district {district, locked}, regenerate-district {district, seed?},
+ * regenerate-all, draw-arterial {points, class?, locked?, id?} (the same id moves it),
+ * add-wall {era?, circuit?, demolished?, id?}, add-plaza {point, size?, id?}, add-landmark
+ * {point, kind?, size?, id?}, set-eras {eras}, delete {id} (anything drawn, or a feature
+ * id), delete-feature {id}, move-feature {id, dx, dy}, and restore (an inverse).
+ *
+ * Structural commands change the author's intent (an arterial drawn, a district painted,
+ * a wall set, a square placed, a district regenerated) and replan the city. A replan is
+ * deterministic, so every district whose fill spec comes out the same keeps its chunk
+ * byte for byte, and only the districts the edit reached are filled again. Feature
+ * commands change one chunk's features without replanning. Each answer carries its
+ * inverse, a `restore` of the header and the chunks it replaced, so undo puts the city
+ * back exactly; applying that inverse answers with the redo.
+ *
+ * Every command that changes a district increments that district's `revision` and
+ * records its new `sha256`, `bytes` and `counts`: the tile cache keys on the revision.
+ */
+import {inlineRunner,finishHeader,districtEntry} from './cartovox-city.js';
+import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
+
+/** The commands apply() takes, by `type`. */
+export const STRUCTURAL=['paint-district','set-district','set-pattern','lock-district','regenerate-district','regenerate-all',
+ 'draw-arterial','add-wall','add-plaza','add-landmark','set-eras','delete'];
+export const FEATURE=['delete-feature','move-feature'];
+export const COMMANDS=[...STRUCTURAL,...FEATURE,'restore'];
+/** Undo keeps this many steps (Settlement Studio's own history length). */
+export const HISTORY_LIMIT=60;
+
+const clone=value=>structuredClone(value);
+const short=/^[A-Za-z0-9_-]{1,40}$/;
+
+/* A fresh id for a new intent item: `prefix-n`, the first n not already used. */
+function freshId(list,prefix){
+ const used=new Set(list.map(item=>String(item.id)));
+ for(let n=1;;n++)if(!used.has(`${prefix}-${n}`))return `${prefix}-${n}`;
+}
+function upsert(list,item){
+ const at=list.findIndex(other=>String(other.id)===String(item.id));
+ if(at<0)list.push(item);else list[at]={...list[at],...item};
+ return list;
+}
+/* The intent entry for one planned district (not a painted outline), created if missing. */
+function districtSettings(intent,id){
+ let entry=intent.districts.find(d=>String(d.id)===String(id)&&!Array.isArray(d.polygon));
+ if(!entry){entry={id:String(id)};intent.districts.push(entry);}
+ return entry;
+}
+const nextSeed=seed=>(Math.imul((seed>>>0)^0x5bd1e995,1103515245)+12345>>>0)%2147483648;
+
+/* The intent a structural command leaves, and the districts it asks to fill again
+   whatever their spec says. */
+function editIntent(header,command){
+ const intent={eras:[],arterials:[],districts:[],walls:[],plazas:[],landmarks:[],terrainEdits:[],...clone(header.intent||{})};
+ const force=new Set();
+ const known=new Set(header.plan.districts.map(d=>d.id));
+ const needDistrict=id=>{if(!known.has(String(id)))throw Error('There is no district '+id+' in this city.');return String(id);};
+ const c=command;
+ switch(c.type){
+  case 'paint-district':{
+   if(!Array.isArray(c.polygon))throw Error('Paint a district with an outline.');
+   const id=c.id??freshId(intent.districts,'paint');
+   const entry={id,polygon:c.polygon};
+   if(c.district_type)entry.type=c.district_type;
+   if(c.pattern)entry.pattern=c.pattern;
+   if(Number.isFinite(c.density))entry.density=c.density;
+   upsert(intent.districts,entry);
+   break;
+  }
+  case 'set-district':case 'set-pattern':{
+   const entry=districtSettings(intent,needDistrict(c.district));
+   for(const key of ['pattern','density','name'])if(c[key]!==undefined)entry[key]=c[key];
+   if(c.district_type!==undefined)entry.type=c.district_type;
+   break;
+  }
+  case 'lock-district':{
+   const entry=districtSettings(intent,needDistrict(c.district));
+   if(c.locked===false)delete entry.locked;else entry.locked=true;
+   break;
+  }
+  case 'regenerate-district':{
+   const id=needDistrict(c.district),entry=districtSettings(intent,id);
+   const old=header.plan.districts.find(d=>d.id===id);
+   entry.seed=Number.isInteger(c.seed)?c.seed>>>0:nextSeed(entry.seed??old.seed);
+   force.add(id);
+   break;
+  }
+  case 'regenerate-all':{
+   for(const d of header.plan.districts){
+    if(d.type==='network'||d.locked)continue;
+    const entry=districtSettings(intent,d.id);
+    entry.seed=nextSeed(entry.seed??d.seed);
+    force.add(d.id);
+   }
+   break;
+  }
+  case 'draw-arterial':{
+   if(!Array.isArray(c.points)||c.points.length<2)throw Error('Draw an arterial with at least two points.');
+   upsert(intent.arterials,{id:c.id??freshId(intent.arterials,'road'),points:c.points,class:c.class||'avenue',locked:c.locked!==false});
+   break;
+  }
+  case 'add-wall':{
+   // The first wall the author sets replaces the automatic circuits, so they are kept.
+   if(!intent.walls.length)for(const w of header.plan.walls||[])if(!intent.walls.some(x=>x.id===w.id.replace(/-\d+$/,'')))intent.walls.push({id:w.id,era:w.era,circuit:'auto',gates:'auto'});
+   upsert(intent.walls,{id:c.id??freshId(intent.walls,'wall'),era:c.era??null,circuit:Array.isArray(c.circuit)?c.circuit:'auto',gates:'auto',...(c.demolished?{demolished:true}:{})});
+   break;
+  }
+  case 'add-plaza':upsert(intent.plazas,{id:c.id??freshId(intent.plazas,'square'),point:c.point,size:c.size??60});break;
+  case 'add-landmark':upsert(intent.landmarks,{id:c.id??freshId(intent.landmarks,'landmark'),point:c.point,kind:c.kind||'cathedral',...(c.size?{size:c.size}:{})});break;
+  case 'set-eras':intent.eras=clone(c.eras||[]);break;
+  case 'delete':{
+   const id=String(c.id);
+   let found=false;
+   for(const key of ['arterials','districts','walls','plazas','landmarks','eras']){
+    const before=intent[key].length;
+    intent[key]=intent[key].filter(item=>String(item.id)!==id);
+    found||=intent[key].length!==before;
+   }
+   if(!found)throw Error('Nothing called '+id+' was drawn in this city.');
+   break;
+  }
+  default:throw Error('Unknown city command: '+c.type);
+ }
+ return {intent,force};
+}
+
+/* The city input a replan of this document starts from. */
+function inputOf(doc,intent){
+ const h=doc.header,files=doc.terrainFiles;
+ return {version:1,recipe:h.recipe,id:h.id,name:h.name,site:h.frame.site??null,
+  terrain:{meta:h.terrain,height:files.height,water:files.water},intent,style:h.style||{palette:'plan'},
+  ...(Number.isFinite(h.plan.people_scale)?{state:{people_scale:h.plan.people_scale}}:{})};
+}
+
+/* Stats, population, tile index after district entries changed in place. */
+function refreshTotals(header){
+ const counts={};
+ let people=0;
+ for(const d of header.plan.districts){for(const [k,v] of Object.entries(d.counts))counts[k]=(counts[k]||0)+v;people+=d.people||0;}
+ if(header.plan.districts.some(d=>Number.isFinite(d.people))){
+  header.population.placed=Math.min(header.population.target,people);
+  header.stats={...header.stats,...counts,people:header.population.placed};
+ }else header.stats={...header.stats,...counts};
+ header.index=tileIndex(header.plan.districts);
+ return validateHeader(header);
+}
+
+/* Replan the city on a new intent; fill only what changed. */
+async function replan(doc,command,{runner,onProgress}){
+ const {intent,force}=editIntent(doc.header,command);
+ const plan=await runner.plan(inputOf(doc,intent));
+ if(!plan.layout)throw Error('This city is planned as one town; give it more people or draw on it first.');
+ const old=new Map(doc.header.plan.districts.map(d=>[d.id,d]));
+ const locked=id=>!!(plan.layout.districts?.[id]?.locked);
+ const jobs=[],entries=new Array(plan.districts.length),chunks=new Map();
+ let done=0;
+ for(const [i,spec] of plan.districts.entries()){
+  const before=old.get(spec.district);
+  const same=before&&!force.has(spec.district)&&(locked(spec.district)||before.input_hash===await specHash(spec));
+  if(same){
+   // Kept byte for byte; only the lock it carries may change.
+   entries[i]={...before};
+   if(locked(spec.district))entries[i].locked=true;else delete entries[i].locked;
+   chunks.set(spec.district,doc.chunks.get(spec.district));
+   continue;
+  }
+  jobs.push(runner.fill(spec).then(fill=>{
+   entries[i]=districtEntry(spec,fill,{revision:before?before.revision+1:0,layout:plan.layout});
+   chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
+   onProgress?.({stage:'fill',done:++done,total:jobs.length});
+  }));
+ }
+ await Promise.all(jobs);
+ const people=entries.reduce((sum,d)=>sum+(d.people||0),0);
+ const built=finishHeader({input:{...plan.input,id:doc.header.id},intent,layout:plan.layout,districts:entries,people,
+  population:doc.header.population.target,terrainMeta:doc.header.terrain,chunks,terrain:doc.terrain,terrainFiles:doc.terrainFiles,
+  report:{districts:[]},names:doc.names,revision:doc.header.revision});
+ return built;
+}
+
+/* What changed between two documents: districts by chunk, and the network. */
+function diff(before,after){
+ const a=new Map(before.header.plan.districts.map(d=>[d.id,d.sha256])),b=new Map(after.header.plan.districts.map(d=>[d.id,d.sha256]));
+ const districts=[...new Set([...a.keys(),...b.keys()])].filter(id=>a.get(id)!==b.get(id)).sort();
+ const arterials=JSON.stringify(before.header.plan.arterials?.edges||[])!==JSON.stringify(after.header.plan.arterials?.edges||[])||districts.includes('arterials');
+ return {districts,terrain:false,arterials};
+}
+
+/* The restore that puts `doc` back for the districts in `ids`. */
+function restoreOf(doc,ids){
+ const chunks={};
+ for(const id of ids)chunks[id]=doc.chunks.has(id)?doc.chunks.get(id):null;
+ return {type:'restore',header:clone(doc.header),chunks};
+}
+
+/* ---- feature commands ------------------------------------------------------ */
+
+/* Remove feature row k of a class from a decoded chunk; references to later rows shift. */
+function dropRow(chunk,cls,k){
+ const t=chunk[cls],n=t.count;
+ for(const [name] of CLASSES[cls].columns){
+  if(name==='offsets'||name==='coords'||name==='range_offsets'||name==='ranges')continue;
+  const a=t[name],out=new a.constructor(n-1);
+  out.set(a.subarray(0,k));out.set(a.subarray(k+1),k);t[name]=out;
+ }
+ const cut=(offsetsName,valuesName,per)=>{
+  const off=t[offsetsName],vals=t[valuesName],lo=off[k],hi=off[k+1],w=hi-lo;
+  const o=new Uint32Array(n);
+  for(let i=0;i<k;i++)o[i]=off[i];
+  for(let i=k+1;i<=n;i++)o[i-1]=off[i]-w;
+  const v=new vals.constructor(vals.length-w*per);
+  v.set(vals.subarray(0,lo*per));v.set(vals.subarray(hi*per),lo*per);
+  t[offsetsName]=o;t[valuesName]=v;
+ };
+ if(t.offsets)cut('offsets','coords',2);
+ else{const c=new Float32Array(2*(n-1));c.set(t.coords.subarray(0,2*k));c.set(t.coords.subarray(2*k+2),2*k);t.coords=c;}
+ if(t.range_offsets)cut('range_offsets','ranges',4);
+ // Columns a later writer added for this class lose the same row.
+ chunk.extra=chunk.extra.map(([name,type,values])=>{
+  if(!name.startsWith(cls+'.')||values.length!==n)return [name,type,values];
+  const out=new values.constructor(n-1);out.set(values.subarray(0,k));out.set(values.subarray(k+1),k);return [name,type,out];
+ });
+ t.count=n-1;
+ const shift=(refs,gone)=>{for(let i=0;i<refs.length;i++){if(refs[i]===NONE)continue;if(refs[i]===gone)refs[i]=NONE;else if(refs[i]>gone)refs[i]--;}};
+ if(cls==='blocks')shift(chunk.lots.block,k);
+ if(cls==='lots')shift(chunk.buildings.lot,k);
+}
+
+async function featureEdit(doc,command){
+ const ref=parseFeatureId(command.id);
+ if(!ref)throw Error('That is not a city feature.');
+ const bytes=doc.chunks.get(ref.district);
+ if(!bytes)throw Error('There is no district '+ref.district+' in this city.');
+ const chunk=decodeChunk(bytes),t=chunk[ref.cls];
+ const k=t.serial.indexOf(ref.serial);
+ if(k<0)throw Error('That feature is no longer in the city.');
+ if(command.type==='delete-feature')dropRow(chunk,ref.cls,k);
+ else{
+  const dx=Number(command.dx)||0,dy=Number(command.dy)||0;
+  const lo=t.offsets?t.offsets[k]:k,hi=t.offsets?t.offsets[k+1]:k+1;
+  // The arrays are views on the decoded copy, so they can be written in place.
+  for(let v=lo;v<hi;v++){t.coords[2*v]+=dx;t.coords[2*v+1]+=dy;}
+  if(t.range_offsets)for(let r=t.range_offsets[k];r<t.range_offsets[k+1];r++){t.ranges[4*r]+=dx;t.ranges[4*r+1]+=dy;}
+ }
+ const raw=encodeChunk(chunk);
+ const header=clone(doc.header);
+ const entry=header.plan.districts.find(d=>d.id===ref.district);
+ entry.sha256=await sha256Hex(raw);entry.bytes=raw.byteLength;entry.counts=chunkCounts(chunk);entry.revision+=1;
+ const people=chunk.extra.find(([name])=>name==='buildings.people');
+ if(people&&Number.isFinite(entry.people)){let n=0;for(const v of people[2])n+=v;entry.people=n;}
+ const chunks=new Map(doc.chunks);chunks.set(ref.district,raw);
+ return {...doc,header:refreshTotals(header),chunks};
+}
+
+/* ---- apply ----------------------------------------------------------------- */
+
+/**
+ * Apply one command to a city document (generateCity's answer, or one loaded and
+ * decoded by the page). Resolves to {doc, patch, inverse}; `doc` is a new document and
+ * the old one is left as it was. `runner` is generateCity's ({plan, fill}), so a page
+ * fills on its worker pool.
+ */
+export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}){
+ if(!command||typeof command!=='object'||!COMMANDS.includes(command.type))throw Error('Unknown city command.');
+ if(command.district!==undefined&&!short.test(String(command.district)))throw Error('A district id is 1-40 letters, digits, - or _.');
+ let next;
+ if(command.type==='restore'){
+  const header=validateHeader(clone(command.header));
+  const chunks=new Map(doc.chunks);
+  for(const [id,bytes] of Object.entries(command.chunks||{}))if(bytes)chunks.set(id,bytes instanceof Uint8Array?bytes:new Uint8Array(bytes));else chunks.delete(id);
+  for(const id of [...chunks.keys()])if(!header.plan.districts.some(d=>d.id===id))chunks.delete(id);
+  next={...doc,header,chunks};
+ }else if(FEATURE.includes(command.type)||command.type==='delete'&&parseFeatureId(command.id)){
+  next=await featureEdit(doc,command.type==='delete'?{...command,type:'delete-feature'}:command);
+ }else next=await replan(doc,command,{runner,onProgress});
+ const patch=diff(doc,next);
+ // Every district the command reached, plus any that came or went.
+ const inverse=restoreOf(doc,patch.districts);
+ return {doc:next,patch,inverse};
+}
+
+/**
+ * An undo history over apply(): the last HISTORY_LIMIT commands, or as many as fit in
+ * `maxBytes` of replaced chunks. A page keeps one per open city.
+ */
+export class CityHistory{
+ constructor({limit=HISTORY_LIMIT,maxBytes=256*1024*1024}={}){this.limit=limit;this.maxBytes=maxBytes;this.done=[];this.undone=[];}
+ static size(inverse){return Object.values(inverse.chunks||{}).reduce((n,b)=>n+(b?.byteLength||0),0);}
+ _trim(){
+  let bytes=this.done.reduce((n,step)=>n+CityHistory.size(step.inverse),0);
+  while(this.done.length>this.limit||(bytes>this.maxBytes&&this.done.length>1)){bytes-=CityHistory.size(this.done[0].inverse);this.done.shift();}
+ }
+ get canUndo(){return this.done.length>0;}
+ get canRedo(){return this.undone.length>0;}
+ async apply(doc,command,options){
+  const result=await apply(doc,command,options);
+  this.done.push({command,inverse:result.inverse});this.undone=[];this._trim();
+  return result;
+ }
+ async undo(doc,options){
+  const step=this.done.pop();
+  if(!step)return null;
+  const result=await apply(doc,step.inverse,options);
+  this.undone.push({command:step.command,inverse:result.inverse});
+  return result;
+ }
+ async redo(doc,options){
+  const step=this.undone.pop();
+  if(!step)return null;
+  const result=await apply(doc,step.inverse,options);
+  this.done.push({command:step.command,inverse:result.inverse});
+  return result;
+ }
+}

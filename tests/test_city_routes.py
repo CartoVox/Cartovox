@@ -149,3 +149,29 @@ out({{cols:field.cols,height:field.heightAt([0,0]),elevation:{json.dumps(site['s
     missing = dispatch_world_read_route(f'/api/worlds/{world.name}/places/nowhere/city-site',
                                         query={}, worlds_root=str(tmp_path))
     assert missing.status == 400
+
+
+def test_a_city_of_districts_saves_only_the_district_an_edit_changed(library):
+    """A metropolis is many chunks; after one district is regenerated only its chunk is sent."""
+    result = run("""
+const generated=await city.generateCity(inputFor(45000));
+const target=generated.header.plan.districts.find(d=>d.type!=='network');
+const edited=await commands.apply(generated,{type:'regenerate-district',district:target.id});
+const changed=await doc.packForSave(edited.doc,{districts:edited.patch.districts});
+out({first:await doc.packForSave(generated),changed,patch:edited.patch.districts});
+""")
+    created = call('POST', '/api/cities', library, result['first'])
+    assert created.status == 201, created.body
+    header = created.body['document']
+    assert len(header['plan']['districts']) > 2
+    folder = library.parent / 'cities' / header['id']
+    assert len(list((folder / 'districts').iterdir())) == len(header['plan']['districts'])
+    body = result['changed']
+    assert sorted(body['chunks']) == result['patch'] and len(result['patch']) == 1
+    del body['terrain']
+    body['document']['id'] = header['id']
+    saved = call('POST', f"/api/cities/{header['id']}", library, {**body, 'base_revision': header['revision']})
+    assert saved.status == 200, saved.body
+    district = next(d for d in saved.body['document']['plan']['districts'] if d['id'] == result['patch'][0])
+    chunk = call('GET', f"/api/cities/{header['id']}/chunks/{district['id']}", library)
+    assert hashlib.sha256(gzip.decompress(chunk.body)).hexdigest() == district['sha256'] and district['revision'] == 1

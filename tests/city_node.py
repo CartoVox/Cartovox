@@ -16,6 +16,7 @@ const city=await import('./web/cartovox-city.js');
 const plan=await import('./web/cartovox-city-plan.js');
 const fill=await import('./web/cartovox-city-fill.js');
 const terrain=await import('./web/cartovox-city-terrain.js');
+const commands=await import('./web/cartovox-city-commands.js');
 const recipeFor=(population,extra={})=>({version:1,engine:'auto',seed:42,settlement:{name:'Testford',population,temple:true,plaza:true},...extra});
 const inputFor=(population,extra={})=>({version:1,recipe:recipeFor(population,extra)});
 const out=value=>console.log(JSON.stringify(value));
