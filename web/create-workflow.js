@@ -181,14 +181,14 @@
         id: 'quick-world',
         label: t('Create Quick world'),
         consequence: t('Saved half-resolution world · add illustrated plates later'),
-        note: t('720 × 360 grid or finer · about 50 seconds on an M5 Pro Mac · plates later.'),
+        note: t('720 × 360 grid or finer · about 45 seconds on an M5 Pro Mac · plates later.'),
       };
     }
     return {
       id: 'full-world',
       label: t('Create full-resolution world'),
       consequence: t('Saved full-resolution world · add illustrated plates later'),
-      note: t('1440 × 720 grid or finer · about 3 minutes on an M5 Pro Mac · plates later.'),
+      note: t('1440 × 720 grid or finer · about 2 minutes on an M5 Pro Mac · plates later.'),
     };
   }
 
