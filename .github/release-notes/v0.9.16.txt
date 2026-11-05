@@ -48,6 +48,21 @@ This note grows as the work lands.
   32-bit files and large documents (.psb) are refused with a note on what to
   save instead, and CMYK and Lab files are converted to RGB.
 
+## Maps and exports
+
+- The World map grid now goes down to 1° and 2° squares, with a heavier line
+  every 10° and degree labels along the left and top of what you are looking
+  at. Zoomed out, fine lines are thinned to a spacing you can still read and
+  the grid says so, instead of turning the map grey.
+- The grid's new Lines menu marks your world's equator, tropics and polar
+  circles, worked out from its own axial tilt (a world with no tilt is told
+  it has none), and lets you add your own lines of latitude or longitude,
+  such as 45° N or 30° W, each with an optional name and colour. Your lines
+  are kept with the world, follow every projection including Polyhedral,
+  show over an HD region, and appear in the vector SVG/PDF, the Large map
+  and the map saved as shown whenever the grid or graticule is on. The menu
+  also points to Measure distance for sizing an island.
+
 ## The living world
 
 - The year's length now shapes the seasons: a longer year gives the seas
