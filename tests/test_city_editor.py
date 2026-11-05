@@ -14,7 +14,7 @@ const canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='ob
 
 def test_every_intent_command_round_trips_through_its_inverse():
     result = run(EDITOR + """
-const commands=[
+const intents=[
  {type:'intent.add',collection:'districts',item:{id:'p1',polygon:[[0,0],[300,0],[300,200],[0,200]],type:'docks',pattern:'grid',density:1,era:null,locked:false}},
  {type:'intent.add',collection:'arterials',item:{id:'a1',points:[[-500,0],[0,0],[500,40]],class:'high',crossing:'none',locked:true}},
  {type:'intent.add',collection:'walls',item:{id:'w1',era:'e1',circuit:'auto',gates:'auto',towers_m:60}},
@@ -28,7 +28,7 @@ const commands=[
 let cur={header,chunks:generated.chunks,names:generated.names};
 const states=[canon(cur.header)+canon(cur.names)];
 const inverses=[];
-for(const command of commands){
+for(const command of intents){
  const done=await editor.applyCommand(cur,command);
  cur=done.doc;inverses.push(done.inverse);states.push(canon(cur.header)+canon(cur.names));
 }
@@ -52,7 +52,7 @@ for(let i=inverses.length-1;i>=0;i--){
  const want=states[i];
  const got=canon(cur.header)+canon(cur.names);
  // The first edit fills in the intent's empty lists; past that every undo is exact.
- if(i>0)assert.equal(got,want,'undo of '+JSON.stringify([...commands,...later][i]));
+ if(i>0)assert.equal(got,want,'undo of '+JSON.stringify([...intents,...later][i]));
 }
 const intent=editor.fullIntent(cur.header.intent);
 for(const key of editor.COLLECTIONS)assert.equal(intent[key].length,0,key);
