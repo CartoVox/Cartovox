@@ -159,6 +159,8 @@ def test_every_tool_says_what_it_operates_on():
     assert kinds.pop("render-studio") == "drawing"
     # The Nations panel's waiting edits are the Sculptor's pending list.
     assert kinds.pop("nations-panel") == "world"
+    # Applying the Climate panel rebuilds the world with its new climate (Delta V15).
+    assert kinds.pop("climate-adjust-panel") == "world"
     assert set(kinds.values()) == {"view"}
     # A view says nothing: that it changes nothing is plain (cut pass).
     assert result["names"] == {"world": "Edits the world",
@@ -183,7 +185,8 @@ def test_every_tool_says_what_it_operates_on():
     # Political hierarchy, which joined Peoples when it left Map appearance
     # (0ded011b, the owner on 16 October 2026), Day & night, which joined
     # Inspect on the owner's word on 24 October 2026, and Continents, in
-    # Geography since continent maps (62e2a09b); its panel is a view.
+    # Geography since continent maps (62e2a09b); its panel is a view; and
+    # Climate, in Simulation since the Climate panel (Delta V15).
     assert result["grouped"] == result["toolIds"]
-    assert len(set(result["grouped"])) == result["tools"] == 22
+    assert len(set(result["grouped"])) == result["tools"] == 23
     assert result["groups"] == ["Inspect", "Geography", "Peoples", "Simulation", "Artwork"]

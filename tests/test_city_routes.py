@@ -118,7 +118,7 @@ def test_a_world_city_lives_in_its_world_under_its_place(tmp_path, monkeypatch, 
     assert bad_place.status == 400
 
 
-def test_the_city_site_wraps_todays_scalars_as_a_constant_field(tmp_path):
+def test_the_city_site_reads_real_ground_and_the_browser_decodes_it(tmp_path):
     world = build_professionalization_world(tmp_path)
     before = {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
     answer = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
@@ -131,7 +131,8 @@ def test_the_city_site_wraps_todays_scalars_as_a_constant_field(tmp_path):
     terrain = site['terrain']
     assert terrain['cols'] == terrain['rows'] == 100 and terrain['cell_m'] == 20
     heights = gzip.decompress(base64.b64decode(terrain['height']['data']))
-    assert len(heights) == 2 * 100 * 100 and len(set(heights[i:i + 2] for i in range(0, len(heights), 2))) == 1
+    # Real ground now (world/city_site.py), not one constant height.
+    assert len(heights) == 2 * 100 * 100
     assert site['recipe']['settlement']['name'] == 'Westhaven'
     # A read: the world is untouched.
     assert before == {p.relative_to(world): p.read_bytes() for p in world.rglob('*') if p.is_file()}
@@ -139,10 +140,16 @@ def test_the_city_site_wraps_todays_scalars_as_a_constant_field(tmp_path):
     import json
     decoded = run(f"""
 const field=await terrain.fieldFromSite({json.dumps(site)});
-out({{cols:field.cols,height:field.heightAt([0,0]),elevation:{json.dumps(site['scalars']['elevation_m'])}}});
+const zlib=await import('node:zlib');
+const raw=new Int16Array(Uint8Array.from(Buffer.from(zlib.gunzipSync(Buffer.from({json.dumps(terrain['height']['data'])},'base64')))).buffer);
+const c=field.cols>>1, r=field.rows>>1;
+const near=[raw[(r-1)*field.cols+c-1],raw[(r-1)*field.cols+c],raw[r*field.cols+c-1],raw[r*field.cols+c]].map(v=>v/10);
+out({{cols:field.cols,decoded:field.heightAt([0,0]),low:Math.min(...near),high:Math.max(...near)}});
 """)
     assert decoded['cols'] == 100
-    assert abs(decoded['height'] - round((decoded['elevation'] or 0) * 10) / 10) < 1e-9
+    # The centre lies between the four middle cells of the stored grid
+    # (int16 decimetres); the field interpolates among them.
+    assert decoded['low'] - 1e-6 <= decoded['decoded'] <= decoded['high'] + 1e-6
     refused = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site',
                                         query={'extent_m': ['100']}, worlds_root=str(tmp_path))
     assert refused.status == 400
