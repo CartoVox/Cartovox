@@ -2,19 +2,19 @@
 
 import re
 
-APP_VERSION = "0.9.15"
+APP_VERSION = "0.9.16"
 APP_DISPLAY_NAME = "CartoVox"
 # The programme a build is released under. Delta builds are gated to invited
 # testers with a Delta access code and report their usage
 # (desktop/delta_access). From Delta V2 on, the release name is the version
 # people see: About, the release notes, the reference pages and the installer
-# file names say "Delta V14", never a number. APP_VERSION stays a plain X.Y.Z
+# file names say "Delta V15", never a number. APP_VERSION stays a plain X.Y.Z
 # inside the packages, where operating systems need one (Windows file
 # version, the .deb, the macOS bundle), and in the provenance a build records.
 # Delta V1 was 0.9.2, Delta V2 0.9.3, Delta V3 0.9.4, Delta V4 0.9.5,
-# Delta V5 0.9.6, Delta V6 0.9.7, Delta V7 0.9.8, Delta V8 0.9.9, Delta V9 0.9.10, Delta V10 0.9.11, Delta V11 0.9.12, Delta V12 0.9.13, Delta V13 0.9.14; Delta V14 is 0.9.15.
+# Delta V5 0.9.6, Delta V6 0.9.7, Delta V7 0.9.8, Delta V8 0.9.9, Delta V9 0.9.10, Delta V10 0.9.11, Delta V11 0.9.12, Delta V12 0.9.13, Delta V13 0.9.14, Delta V14 0.9.15; Delta V15 is 0.9.16.
 RELEASE_CHANNEL = "delta"
-RELEASE_NAME = "Delta V14"
+RELEASE_NAME = "Delta V15"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 
 SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")

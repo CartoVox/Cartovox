@@ -1,0 +1,5 @@
+CartoVox Delta V15 — in development
+
+Delta V15 is the fifteenth Delta release. Everything below is new or fixed
+since Delta V14, which was shared with invited testers on 5 November 2026.
+This note grows as the work lands.
