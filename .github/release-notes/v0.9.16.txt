@@ -27,6 +27,21 @@ This note grows as the work lands.
   the seasons accordingly. The world's calendar says how many years until
   the closest approach falls at northern midwinter, the equinoxes and
   midsummer.
+- A tongue's stress has more choices: first, second, second-to-last, third-
+  to-last or last syllable, Latin-style by syllable weight (second-to-last
+  when that syllable is long or closed, otherwise third-to-last), or free,
+  where each word keeps a stress of its own. Under the choice one plain line
+  says what it does, with a word from the tongue's own sample names showing
+  the stressed syllable in capitals. The stress now holds for a tongue built
+  only from flavours too, where before it was kept only once the tongue had
+  letters of its own, and tongues led by the Greek flavour now really stress
+  the third-to-last syllable in their pronunciation guides, as the flavour
+  always said.
+- A new "Show stress with an accent mark" option on a tongue writes an acute
+  on the stressed vowel of every name it gives (Vélarion, Viána) on the map,
+  in the gazetteer, the Compendium and exports, while choosing exactly the
+  same names as without it. The Syllable shapes field also offers a few
+  ready-made sets (CV, CV CVC, (C)V(C) and more) to start from.
 
 ## Imported and drawn worlds
 
