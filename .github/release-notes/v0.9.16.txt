@@ -42,6 +42,13 @@ This note grows as the work lands.
   in the gazetteer, the Compendium and exports, while choosing exactly the
   same names as without it. The Syllable shapes field also offers a few
   ready-made sets (CV, CV CVC, (C)V(C) and more) to start from.
+- A region world can now have your own star and orbit: Create › A region has
+  a folded "Star and orbit (optional)" section with the same star, orbit,
+  year, day, tilt, closest approach and precession settings as a whole
+  world, with the same live readings and warnings. The planet the places are
+  found on is built with them, so a dim star finds cold places, and the
+  region world's overview and Library card show the star and orbit it was
+  built with. Left alone, region worlds are built exactly as before.
 
 ## Imported and drawn worlds
 
