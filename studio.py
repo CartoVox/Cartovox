@@ -46,6 +46,7 @@ from studio_routes.registry import (
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
     MAX_SETTLEMENT_JSON_BODY_BYTES,
+    MAX_CITY_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
@@ -900,6 +901,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        from studio_routes.cities import dispatch_city_route
+        response = dispatch_city_route('GET', path, query=query, worlds_root=worlds_dir())
+        if response is not None:
+            return self._send_registered_response(response)
+
         response = dispatch_world_read_route(
             path, query=query, worlds_root=worlds_dir())
         if response is not None:
@@ -941,7 +947,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_window_only()
         if path == "/" or path == "/index.html":
             return self._send_index()
-        elif path in ("/scene-studio.html", "/settlement-import.html", "/scene-player.html", "/tabletop.html"):
+        elif path in ("/scene-studio.html", "/settlement-import.html", "/scene-player.html", "/tabletop.html",
+                      "/city-builder.html"):
             return self._send_index(path[1:])
         elif path.startswith("/"):
             relative = urllib.parse.unquote(path).lstrip("/")
@@ -1004,6 +1011,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/project-backup/import":
             return self._receive_project_backup(content_len)
         json_limit = MAX_SETTLEMENT_JSON_BODY_BYTES if path == "/api/scenes" else MAX_JSON_BODY_BYTES
+        from studio_routes.cities import is_city_save
+        if is_city_save(path):
+            json_limit = MAX_CITY_JSON_BODY_BYTES
         if path in {"/api/tracing-drafts", "/api/drawing-drafts"}:
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
@@ -1070,6 +1080,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         from studio_routes.scenes import dispatch_scene_route
         response = dispatch_scene_route('POST', path, body=body,
             context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})
+        if response is not None:
+            return self._send_registered_response(response)
+
+        from studio_routes.cities import dispatch_city_route
+        response = dispatch_city_route('POST', path, body=body, worlds_root=worlds_dir())
         if response is not None:
             return self._send_registered_response(response)
 

@@ -1,0 +1,112 @@
+"""City documents over HTTP (Delta V15): /api/cities and the city-site read.
+
+A blank city is addressed by the id the server gave it (``city_<hex>``); a
+world's city by its place id plus ``world_id`` (in the query for a GET, in the
+body for a POST). Chunks and terrain travel gzipped: as base64 inside a save,
+and as raw ``application/gzip`` bytes when read one at a time.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+import re
+from typing import Any
+
+from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse, query_value
+from .request import resolve_world_directory
+from world import city_document as cities
+from world.document_lock import DocumentBusy
+
+CITY_ROUTES = [
+    ('GET', '/api/cities'), ('POST', '/api/cities'),
+    ('GET', '/api/cities/{city_id}'), ('POST', '/api/cities/{city_id}'),
+    ('GET', '/api/cities/{city_id}/terrain'),
+    ('GET', '/api/cities/{city_id}/chunks/{district_id}'),
+    ('POST', '/api/cities/{city_id}/trash'),
+]
+_SAVE = re.compile(r'/api/cities(?:/[^/]+)?')
+
+
+def is_city_save(path: str) -> bool:
+    """A POST that carries a whole city save, so takes the larger body limit."""
+    return bool(_SAVE.fullmatch(path))
+
+
+_CITY = re.compile(r'/api/cities/(?P<city>[^/]+)(?:/(?P<rest>terrain|trash|chunks/(?P<district>[^/]+)))?')
+
+
+def _world(worlds_root: str, world_id: Any) -> tuple[str | None, JsonResponse | None]:
+    """The world folder a request names, or None for a blank city."""
+    if world_id in (None, ''):
+        return None, None
+    world_dir, error = resolve_world_directory(worlds_root, str(world_id))
+    if error:
+        return None, JsonResponse(error.body, error.status)
+    return world_dir, None
+
+
+def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | None = None,
+                        query: QueryParams | None = None, worlds_root: str = '') -> RouteResponse | None:
+    if path != '/api/cities' and not path.startswith('/api/cities/'):
+        return None
+    body, query = dict(body or {}), query or {}
+    world_id = body.get('world_id') if method == 'POST' else query_value(query, 'world_id')
+    world_dir, error = _world(worlds_root, world_id)
+    if error:
+        return error
+    try:
+        if path == '/api/cities':
+            if method == 'GET':
+                return JsonResponse({'cities': cities.listing(world_dir)})
+            if method == 'POST':
+                place_id = body.get('place_id') if world_dir is not None else None
+                header = cities.create(body, world_dir=world_dir, place_id=place_id)
+                return JsonResponse({'document': header}, 201)
+            return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+        match = _CITY.fullmatch(path)
+        if not match:
+            return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+        city_id, rest = match['city'], match['rest']
+        if method == 'GET' and rest is None:
+            return JsonResponse(cities.read(cities.folder_for(city_id, world_dir)))
+        if method == 'GET' and rest == 'terrain':
+            return BinaryResponse(cities.read_terrain(cities.folder_for(city_id, world_dir)),
+                                  content_type='application/gzip')
+        if method == 'GET' and match['district']:
+            return BinaryResponse(cities.read_chunk(cities.folder_for(city_id, world_dir), match['district']),
+                                  content_type='application/gzip')
+        if method == 'POST' and rest is None:
+            return JsonResponse({'document': cities.save(city_id, body, world_dir=world_dir)})
+        if method == 'POST' and rest == 'trash':
+            cities.trash(city_id, world_dir=world_dir)
+            return JsonResponse({'ok': True})
+        return JsonResponse({'error': 'Unknown city endpoint'}, 404)
+    except (cities.CityConflict, DocumentBusy) as error:
+        return JsonResponse({'error': str(error)}, 409)
+    except FileNotFoundError as error:
+        return JsonResponse({'error': str(error)}, 404)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse({'error': str(error)}, 400)
+
+
+def get_city_site(world_id: str, world_dir: str, query: QueryParams,
+                  params: Mapping[str, str]) -> JsonResponse:
+    """GET /api/worlds/{world_id}/places/{place_id}/city-site (world/city_site.py)."""
+    from world.city_site import city_site
+
+    def number(name: str) -> float | None:
+        raw = query_value(query, name)
+        if raw in (None, ''):
+            return None
+        try:
+            return float(raw)
+        except ValueError as exc:
+            raise ValueError(f'{name} must be a number') from exc
+    try:
+        return JsonResponse(city_site(world_dir, world_id, params['place_id'],
+                                      extent_m=number('extent_m'), cell_m=number('cell_m'),
+                                      region=query_value(query, 'region') or None,
+                                      season=query_value(query, 'season', 'annual') or 'annual'))
+    except FileNotFoundError as error:
+        return JsonResponse({'error': str(error)}, 404)
+    except (ValueError, OSError, KeyError) as error:
+        return JsonResponse({'error': str(error)}, 400)

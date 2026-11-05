@@ -16,6 +16,7 @@ from typing import Any, Iterable
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
     MAX_SETTLEMENT_JSON_BODY_BYTES,
+    MAX_CITY_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
@@ -195,6 +196,8 @@ SERVICE_OWNER_RULES = (
     ("/api/animations", "world.animation_exports"),
     ("/meaning", "world.world_meaning"),
     ("/facts", "world.world_facts"),
+    ("/city-site", "world.city_site"),
+    ("/api/cities", "world.city_document"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
     ("/town-plans", "world.town_plans"),
@@ -380,6 +383,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/erosion-lab/overlay",
             "/coast-lab/image")):
         media_type, shape = "image/png", "binary"
+    elif pattern.startswith("/api/cities/") and pattern.endswith(("/terrain", "/chunks/{district_id}")):
+        media_type, shape = "application/gzip", "binary"
     elif pattern.endswith("/map-tile"):
         media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith(("/nations/field", "/nations/preview")):
@@ -557,6 +562,8 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
             max_body = MAX_ATLAS_COLLECTION_BODY_BYTES
         if method == "POST" and pattern == "/api/scenes":
             max_body = MAX_SETTLEMENT_JSON_BODY_BYTES
+        if method == "POST" and pattern in ("/api/cities", "/api/cities/{city_id}"):
+            max_body = MAX_CITY_JSON_BODY_BYTES
         if pattern in {"/api/tracing-drafts", "/api/drawing-drafts"}:
             max_body = MAX_TRACING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:

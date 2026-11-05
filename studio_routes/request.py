@@ -17,6 +17,10 @@ SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
 MAX_SETTLEMENT_JSON_BODY_BYTES = 64 * 1024 * 1024  # 48 MiB source plus encoded PNG.
+# A city save: its header, terrain and changed district chunks, each gzipped
+# and base64 (world/city_document.py). A two-million-person city in one
+# district is about 40 MB of it.
+MAX_CITY_JSON_BODY_BYTES = 96 * 1024 * 1024
 MAX_TRACING_DRAFT_BODY_BYTES = 96 * 1024 * 1024
 MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
 # A manuscript arrives base64-encoded inside its JSON body, which costs a third

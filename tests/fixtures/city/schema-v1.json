@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cartovox.org/schemas/cartovox-city-v1.json",
+  "title": "CartoVox city document header (city.json), v1",
+  "description": "Written by web/cartovox-city.js, checked by validateHeader in web/cartovox-city-doc.js and validate_header in world/city_document.py. docs/design/city-builder-v15.md section 5.2. Additive changes only within v1.",
+  "type": "object",
+  "required": ["format", "version", "id", "name", "seed", "engine", "population", "frame", "terrain", "intent", "plan", "revision"],
+  "properties": {
+    "format": {"const": "cartovox-city"},
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$", "description": "city_<32 hex> for a blank city, the place id for a world's city; given by the server on first save ('unsaved' before)."},
+    "name": {"type": "string", "minLength": 1, "maxLength": 80},
+    "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+    "engine": {"type": "object", "required": ["id", "version"], "properties": {"id": {"const": "cartovox-city"}, "version": {"type": "string"}}},
+    "population": {"type": "object", "required": ["target", "placed"], "properties": {"target": {"type": "integer", "minimum": 1, "maximum": 2000000}, "placed": {"type": "integer", "minimum": 0, "maximum": 2000000}}},
+    "frame": {
+      "type": "object", "required": ["units", "axes", "extent", "site"],
+      "properties": {
+        "units": {"const": "m"},
+        "axes": {"const": "x-east-y-south"},
+        "extent": {"$ref": "#/$defs/box", "description": "[x, y, width, height] in frame metres."},
+        "site": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/site"}]}
+      }
+    },
+    "culture": {"oneOf": [{"type": "null"}, {"type": "object", "properties": {"tongue_id": {"type": "string"}, "realm_id": {"type": "string"}, "people": {"type": "string"}}}]},
+    "style": {"type": "object", "properties": {"palette": {"type": "string"}}},
+    "terrain": {
+      "type": "object", "required": ["cell_m", "origin", "cols", "rows", "height", "water"],
+      "properties": {
+        "cell_m": {"type": "number", "exclusiveMinimum": 0},
+        "origin": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "cols": {"type": "integer", "minimum": 1, "maximum": 8192},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 8192},
+        "height": {"const": "terrain/height.i16.gz"},
+        "water": {"const": "terrain/water.json"},
+        "provenance": {"type": "array", "items": {"type": "object", "required": ["layer", "source"]}}
+      }
+    },
+    "recipe": {"type": "object", "description": "The settlement recipe v1 the city was planned from (population up to 2,000,000), kept so a district can be regenerated and an old scene replanned (decision D1)."},
+    "intent": {
+      "type": "object",
+      "properties": {
+        "eras": {"type": "array"}, "arterials": {"type": "array"}, "districts": {"type": "array"},
+        "walls": {"type": "array"}, "plazas": {"type": "array"}, "landmarks": {"type": "array"}, "terrainEdits": {"type": "array"}
+      }
+    },
+    "plan": {
+      "type": "object", "required": ["districts"],
+      "properties": {
+        "footprint": {"type": "array", "items": {"$ref": "#/$defs/ring"}},
+        "arterials": {"type": "object", "properties": {"nodes": {"type": "array"}, "edges": {"type": "array"}, "ports": {"type": "array"}}},
+        "districts": {"type": "array", "minItems": 1, "maxItems": 4096, "items": {"$ref": "#/$defs/district"}},
+        "walls": {"type": "array"}, "harbours": {"type": "array"},
+        "bridges": {"type": "array", "items": {"type": "object", "required": ["id", "a", "b", "width"]}}
+      }
+    },
+    "index": {"type": "object", "properties": {"tile_m": {"type": "number"}, "tiles": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}}},
+    "stats": {"type": "object"},
+    "diagnostics": {"type": "array", "items": {"type": "string"}},
+    "revision": {"type": "integer", "minimum": 0}
+  },
+  "$defs": {
+    "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+    "ring": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}},
+    "site": {
+      "type": "object",
+      "properties": {
+        "world_id": {"type": "string"}, "place_id": {"type": "string"}, "region_id": {"type": ["string", "null"]},
+        "level": {"type": "string"}, "lonlat": {"type": "array"}, "north_rad": {"type": "number"}, "source_cell_m": {"type": ["number", "null"]}
+      }
+    },
+    "district": {
+      "type": "object", "required": ["id", "chunk", "sha256", "revision", "bbox", "counts"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+        "type": {"type": "string"},
+        "pattern": {"type": "string"},
+        "seed": {"type": "integer"},
+        "input_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "chunk": {"type": "string", "description": "districts/<id>.cvd.gz"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Of the raw (uncompressed) chunk bytes."},
+        "bytes": {"type": "integer", "minimum": 0},
+        "revision": {"type": "integer", "minimum": 0},
+        "bbox": {"$ref": "#/$defs/box", "description": "[x0, y0, x1, y1] in frame metres."},
+        "counts": {
+          "type": "object", "required": ["streets", "blocks", "lots", "buildings", "props"],
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
+  }
+}
