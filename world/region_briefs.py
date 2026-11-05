@@ -1010,6 +1010,8 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]], *,
 #: kind of term that named them, and the strength it builds them at. "Peaks"
 #: asks for the guide's high peaks.
 GUIDED_KINDS = {"Highland": "mountains", "Hills": "hills"}
+#: The same, for the Ground shape menu's choices (world/region_effects.py).
+GUIDED_TERRAINS = {"raise": "mountains", "hills": "hills"}
 GUIDED_HIGH_WORDS = frozenset({"peaks"})
 
 
@@ -1024,8 +1026,16 @@ def _guide_operation(region: Mapping[str, Any],
     guide asks that). An explicit height picks the nearest strength.
     """
     first = next((row for row in reading.get("understood", []) if row.get("terrain")), {})
-    strength = GUIDED_KINDS.get(str(first.get("kind") or ""))
-    if strength is None or reading.get("terrain") != first.get("terrain"):
+    if "terrain" in (reading.get("effect_overrides") or {}):
+        # A Ground shape menu choice builds as its word does (Raise ground as
+        # "mountains"), and a choice of anything else keeps the plates out
+        # whatever the description says.
+        strength = GUIDED_TERRAINS.get(str(reading.get("terrain") or ""))
+    else:
+        strength = GUIDED_KINDS.get(str(first.get("kind") or ""))
+        if reading.get("terrain") != first.get("terrain"):
+            strength = None
+    if strength is None:
         return None
     from .mountain_guide import LEVELS, STRENGTHS, UPLIFT_M, WIDTH_KM
     if strength == "mountains" and first.get("word") in GUIDED_HIGH_WORDS:

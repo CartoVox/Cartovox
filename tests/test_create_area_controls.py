@@ -27,21 +27,31 @@ def test_optional_area_fields_are_finite_bounded_and_default_to_original_records
 
 @pytest.mark.parametrize('text',['mountains','drowned ruins','caves','hills','lake','deep lake','lowland','strait'])
 def test_strength_scales_real_ground_changes_without_changing_default_recipe(text):
+    # Mountains and hills are built by the plates since ec1ea55c; the stamped
+    # brushes they fall back to (imports with their own heights, plate-less
+    # cards) are what scale here.
     grid=Grid(180,90,6371)
     ground=np.full((90,180),1500.0)
     area=dict(AREA,text=text)
-    base_ops=terrain_operations([area]);saved=copy.deepcopy(base_ops)
+    brushes=lambda region: terrain_operations([region],mountain_guide=False)
+    base_ops=brushes(area);saved=copy.deepcopy(base_ops)
     full=apply_elevation_nudges(grid,ground,base_ops)
-    half=apply_elevation_nudges(grid,ground,terrain_operations([dict(area,terrain_strength=.5)]))
+    half=apply_elevation_nudges(grid,ground,brushes(dict(area,terrain_strength=.5)))
     assert np.max(np.abs(full-ground))>0
     assert np.allclose(half-ground,(full-ground)*.5)
-    assert terrain_operations([dict(area,terrain_strength=1)])==saved
+    assert brushes(dict(area,terrain_strength=1))==saved
+    assert brushes(dict(area,terrain_strength=0))==[]
     assert terrain_operations([dict(area,terrain_strength=0)])==[]
 
 
 @pytest.mark.parametrize('text,sign',[('mountains',1),('hills',1),('caves',1),('lake',1),('deep lake',1),('drowned ruins',-1)])
 def test_relief_amount_and_stroke_hardness_reach_the_existing_tools(text,sign):
-    operation=terrain_operations([dict(AREA,text=text,terrain_amount_m=900,terrain_strength=.4,terrain_hardness=.2)])[0]
+    area=dict(AREA,text=text,terrain_amount_m=900,terrain_strength=.4,terrain_hardness=.2)
+    if text in ('mountains','hills'):
+        # The plates build these (ec1ea55c): the amount picks the guide's
+        # nearest strength, and the stamped brush below is the fallback.
+        assert terrain_operations([area])[0]['mode']=='mountain_guide'
+    operation=terrain_operations([area],mountain_guide=False)[0]
     assert operation['delta_m']==sign*(900 if operation['mode']=='stroke' else 360)
     if operation['mode']=='stroke':
         assert operation['hardness']==.2 and operation['strength']==.4

@@ -92,7 +92,8 @@ def test_explicit_choices_drive_the_actual_masks_brushes_and_reading_endpoint():
         'wetland':'marsh','hydrology':'sealed','surface':'basalt','fantasy':'firelands','delta':'on'},
         terrain_strength=.4,terrain_amount_m=700)
     before=copy.deepcopy(area)
-    assert terrain_operations([area])[0]['delta_m']==700
+    assert terrain_operations([area])[0]['mode']=='mountain_guide'
+    assert terrain_operations([area],mountain_guide=False)[0]['delta_m']==700
     assert climate_masks(grid,[area])[1]==['wet']
     assert woodland_field(grid,[area]).max()==2
     assert wetland_field(grid,[area]).max()>0 and sealed_mask(grid,[area]).any()
@@ -133,6 +134,13 @@ def test_each_explicit_ground_choice_replays_the_existing_brush_recipe(choice,wo
     explicit=dict(AREA,text='old ruins',effects={'terrain':choice},**controls)
     native=dict(AREA,text=words,**controls)
     assert terrain_operations([explicit])==terrain_operations([native])
+
+
+def test_a_ground_choice_over_described_mountains_keeps_the_plates_out():
+    lowered=dict(AREA,text='mountains',effects={'terrain':'lower'})
+    assert [op['mode'] for op in terrain_operations([lowered])]==[
+        op['mode'] for op in terrain_operations([dict(AREA,text='canyon')])]
+    assert all(op['mode']!='mountain_guide' for op in terrain_operations([lowered]))
 
 
 def test_candidate_preview_uses_effect_choices_and_off_preserves_untouched_ground():
