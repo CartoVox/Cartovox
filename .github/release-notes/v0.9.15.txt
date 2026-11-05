@@ -43,6 +43,21 @@ This note grows as the work lands.
   climate's latitudes. A menu that overrides your own words says so too.
   Find places still works with any mix of choices. Fjords and Delta now win
   over Inland, since both need a coast.
+- You can now mark your mountains before the world exists. Shape of the land
+  has a folded "Mark your mountains": it opens a blank sheet of the whole
+  planet, with the chosen land shape's sample coast drawn faintly as a
+  guide, where you paint belts of hills, mountains or high peaks at the
+  width you choose, with Undo and Clear marks. Every candidate is built with
+  mountains along your marks, and worlds whose land lies under them rank
+  ahead of worlds that leave them at sea. Each card shows your belts over
+  its map and how much of them falls on its land. The world you build raises
+  its ranges there through the Mountain guide, keeps your marks in the
+  Sculptor as its Mountain guide edit, and keeps the map's edges where the
+  sheet had them, so the belts stand exactly where you drew them. With
+  nothing marked, Create builds the same worlds as before.
+- A described area that asks for mountains or hills keeps the map's edges
+  where you placed it too, so its range stands where the area is on the
+  first build as on every rebuild.
 
 ## Imported and drawn worlds
 
