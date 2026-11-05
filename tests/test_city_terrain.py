@@ -1,5 +1,14 @@
-"""The TerrainField interface and its flat implementation (web/cartovox-city-terrain.js)."""
+"""The TerrainField (web/cartovox-city-terrain.js), the author's terrain edits
+(-terrain-edit.js) and water as a site (-water.js)."""
+import math
+
 from city_node import run
+
+WATER = """
+const water=await import('./web/cartovox-city-water.js');
+const edit=await import('./web/cartovox-city-terrain-edit.js');
+const st=await import('./web/cartovox-settlement-terrain.js');
+"""
 
 
 def test_a_flat_field_is_level_dry_buildable_and_costs_its_length():
@@ -69,3 +78,140 @@ out(files.meta);
 """)
     assert result['height'] == 'terrain/height.i16.gz' and result['water'] == 'terrain/water.json'
     assert result['cols'] == 128 and result['rows'] == 64
+
+
+def test_the_wet_grid_answers_as_the_exact_test_does():
+    result = run(WATER + """
+const ring=edit.islandRing({centre:[30,-40],radius:420,seed:3,roughness:.3});
+const field=terrain.flatField({extent:[-600,-600,1200,1200],cellM:7,water:[
+ {id:'sea',kind:'sea',polygon:ring},
+ {id:'cut',kind:'canal',centreline:[[-580,300],[0,250],[580,330]],width_m:23}]});
+let seed=11,disagree=0;
+const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+for(let i=0;i<20000;i++){const p=[-600+1200*rnd(),-600+1200*rnd()];if((field.waterAt(p)?.id??null)!==(field._waterExact(p)?.id??null))disagree++;}
+const grid=field.waterGrid();let wet=0;for(const v of grid)if(v>=0)wet++;
+out({disagree,wet,cells:grid.length});
+""")
+    assert result['disagree'] == 0
+    assert 0 < result['wet'] < result['cells']
+
+
+def test_cliffs_and_water_shape_the_cost_and_the_grids():
+    result = run(WATER + """
+const field=terrain.flatField({extent:[0,0,500,500],cellM:10,cliffs:[[[0,250],[500,250]]],
+ water:[{id:'pond',kind:'pond',polygon:[[300,50],[400,50],[400,150],[300,150]]}]});
+const build=field.buildableGrid(),cost=field.costGrid();
+const at=(x,y)=>Math.floor(y/10)*field.cols+Math.floor(x/10);
+const travel=terrain.travelField(field,[[50,50]]);
+const bridged=terrain.travelField(field,[[50,50]],{bridges:[{a:[50,240],b:[50,265],cost:5}]});
+out({over:field.cost([100,100],[100,400]),along:field.cost([100,100],[400,120]),
+ cliffCell:build[at(55,255)],pond:cost[at(350,100)],open:cost[at(55,55)],
+ south:travel[at(55,400)],southBridged:bridged[at(55,400)]});
+""")
+    assert result['over'] is None          # Infinity: no road over a cliff
+    assert result['along'] is None         # nor through the pond
+    assert result['cliffCell'] == 0 and result['pond'] is None and result['open'] == 1
+    assert result['south'] is None         # the cliff runs the width of the sheet
+    assert 150 < result['southBridged'] < 400
+
+
+def test_the_site_form_tells_a_valley_floor_from_a_hill():
+    result = run(WATER + """
+const base=terrain.flatField({extent:[-2000,-2000,4000,4000],cellM:10,heightM:50});
+const hill=edit.applyTerrainEdits(base,[{op:'raise',centre:[0,0],radius:700,amount_m:80}]);
+const valley=edit.applyTerrainEdits(base,[{op:'ridge',line:[[-900,-2000],[-900,2000]],radius:900,amount_m:600},
+ {op:'ridge',line:[[900,-2000],[900,2000]],radius:900,amount_m:600}]);
+const bowl=edit.applyTerrainEdits(base,[{op:'lower',centre:[0,0],radius:900,amount_m:60}]);
+const tilted=edit.applyTerrainEdits(base,[{op:'heightmap',extent:[-2000,-2000,4000,4000],cols:2,rows:2,values:[0,100,0,100],low_m:0,high_m:400}]);
+out({hill:terrain.siteForm(hill,[0,0],{radius:400}).form,valley:terrain.siteForm(valley,[0,0],{radius:400}).form,
+ bowl:terrain.siteForm(bowl,[0,0],{radius:400}).form,flat:terrain.siteForm(base,[0,0]).form,
+ slope:terrain.siteForm(tilted,[0,0]).form});
+""")
+    assert result == {'hill': 'summit', 'valley': 'valley', 'bowl': 'basin', 'flat': 'flat', 'slope': 'slope'}
+
+
+def test_terrain_edits_draw_coast_rivers_hills_contours_and_cliffs():
+    result = run(WATER + """
+let field=terrain.flatField({extent:[-1000,-1000,2000,2000],cellM:10,heightM:5});
+field=edit.applyTerrainEdits(field,[
+ {op:'water',kind:'sea',polygon:[[-1100,200],[1100,200],[1100,1100],[-1100,1100]],name:'Grey Sea'},
+ {op:'land',polygon:edit.islandRing({centre:[0,600],radius:200,seed:2})},
+ {op:'river',line:[[-200,-1100],[-100,0],[0,210]],width_m:30,name:'Little Water'},
+ {op:'raise',centre:[600,-600],radius:300,amount_m:40},
+ {op:'contour',line:[[-900,-900],[-500,-900]],level_m:20},
+ {op:'cliff',line:[[300,-200],[900,-200]],drop_m:12,side:'right'},
+ {op:'flatten',centre:[-600,-400],radius:150,level_m:9}]);
+const sea=field.water.find(b=>b.kind==='sea'),river=field.water.find(b=>b.kind==='river');
+out({kinds:field.water.map(b=>b.kind),seaName:sea.name,island:field.isWet([0,600]),open:field.isWet([0,900]),
+ river:field.isWet([-100,0]),riverName:river.name,bed:field.heightAt([-100,0]),bank:field.heightAt([-100+60,0]),
+ hill:field.heightAt([600,-600]),contour:field.heightAt([-700,-900]),flat:field.heightAt([-600,-400]),
+ above:field.heightAt([600,-230]),below:field.heightAt([600,-170]),cliffs:field.cliffs.length,
+ provenance:field.provenance.slice(1).map(p=>p.op),
+ bounds:edit.editBounds({op:'raise',centre:[0,0],radius:50,amount_m:1})});
+""")
+    assert result['kinds'].count('sea') == 1 and 'river' in result['kinds']
+    assert result['seaName'] == 'Grey Sea'
+    assert not result['island'] and result['open']   # the island cut out of the sea
+    assert result['river'] and result['riverName'] == 'Little Water'
+    assert result['bed'] < result['bank'] - 1
+    assert abs(result['hill'] - 45) < 1 and abs(result['contour'] - 20) < .2 and abs(result['flat'] - 9) < .2
+    assert result['above'] - result['below'] > 10 and result['cliffs'] == 1
+    assert result['provenance'] == ['water', 'land', 'river', 'raise', 'contour', 'cliff', 'flatten']
+    assert result['bounds'] == [-50, -50, 50, 50]
+
+
+def test_a_bad_terrain_edit_is_refused_with_a_reason():
+    result = run(WATER + """
+const errors=[];
+for(const e of [{op:'tsunami'},{op:'raise',centre:[0,0],radius:-1,amount_m:2},{op:'river',line:[[0,0]],width_m:4},
+ {op:'water',polygon:[[0,0],[1,0],[1,1]],kind:'ocean'},{op:'heightmap',extent:[0,0,10,10],cols:2,rows:2,values:[1,2,3]}]){
+ try{edit.cleanTerrainEdit(e);errors.push(null);}catch(error){errors.push(error.message);}
+}
+out(errors);
+""")
+    assert all(result), result
+
+
+def test_water_offers_bridges_shores_harbours_locks_and_a_recipe():
+    result = run(WATER + """
+let field=terrain.flatField({extent:[-1500,-1500,3000,3000],cellM:10,heightM:6});
+field=edit.applyTerrainEdits(field,[
+ {op:'water',kind:'sea',polygon:[[-1600,600],[1600,600],[1600,1600],[-1600,1600]]},
+ {op:'water',kind:'sea',polygon:edit.islandRing({centre:[0,450],radius:380,seed:1,roughness:0})},
+ {op:'river',line:[[-1000,-1600],[-900,0],[-800,620]],width_m:40,name:'Mill Water'},
+ {op:'raise',centre:[600,-1400],radius:900,amount_m:30,falloff:'linear'},
+ {op:'canal',line:[[600,-1400],[600,-200]],width_m:12}]);
+const bridges=water.bridgeSites(field);
+const onRiver=bridges.filter(b=>field.water.find(w=>w.id===b.body).name==='Mill Water');
+const shores=water.shoreSegments(field),classes=[...new Set(shores.map(s=>s.cls))];
+const harbours=water.harbourSites(field,{count:3});
+const canal=field.water.find(b=>b.kind==='canal');
+const locks=water.canalLocks(field,canal);
+const recipe=water.siteRecipe({version:1,engine:'auto',seed:1,waterSystem:{surface:'river'},settlement:{name:'Port',population:3000,oceanBearing:180}},field);
+const banks=water.riverBanks(field,field.water.find(b=>b.kind==='river'));
+out({bridges:onRiver.length,span:onRiver[0]?.span,classes,harbour:harbours[0],locks:locks.length,
+ coast:recipe.settlement.coastlineGeometry.length,surface:recipe.waterSystem.surface,ocean:'oceanBearing' in recipe.settlement,
+ banks:banks.left.length===banks.right.length});
+""")
+    assert result['bridges'] >= 3 and 35 <= result['span'] <= 80
+    assert 'quay' in result['classes'] or 'beach' in result['classes']
+    # The round bay's water is sheltered: its best site sits inside the bay.
+    harbour = result['harbour']
+    assert harbour['shelter'] >= .5 and math.hypot(harbour['water'][0], harbour['water'][1] - 450) < 420
+    assert result['locks'] >= 1
+    assert result['coast'] >= 3 and result['surface'] == 'none' and not result['ocean']
+    assert result['banks']
+
+
+def test_the_settlement_planner_reads_a_field_through_site_terrain():
+    result = run(WATER + """
+const base=terrain.flatField({extent:[-1000,-1000,2000,2000],cellM:10,heightM:30});
+const field=edit.applyTerrainEdits(base,[{op:'heightmap',extent:[-1000,-1000,2000,2000],cols:2,rows:2,values:[0,100,0,100],low_m:0,high_m:200}]);
+const ground=st.siteTerrain({},{radius:300,field});
+out({h0:ground.height([0,0]),east:ground.height([100,0]),tilt:ground.tilt,uphill:ground.uphill,maxSlope:ground.maxSlope});
+""")
+    # 200 m over the kilometre between the heightmap's two cell centres: a 20% grade.
+    assert result['h0'] == 0
+    assert abs(result['east'] - 20) < .2
+    assert abs(result['tilt'] - .2) < .005 and result['uphill'][0] > .99
+    assert abs(result['maxSlope'] - .2) < .01

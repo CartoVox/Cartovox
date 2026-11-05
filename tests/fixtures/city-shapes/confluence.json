@@ -1,0 +1,108 @@
+{
+ "format": "cartovox-city-shape",
+ "version": 1,
+ "name": "confluence",
+ "description": "Two rivers meeting just south of the town centre and running on south together.",
+ "extent": [
+  -3000,
+  -3000,
+  6000,
+  6000
+ ],
+ "cell_m": 10,
+ "ground_m": 20,
+ "centre": [
+  0,
+  -500
+ ],
+ "populations": [
+  50000,
+  300000
+ ],
+ "edits": [
+  {
+   "op": "river",
+   "name": "Westwater",
+   "line": [
+    [
+     -3100,
+     -2600
+    ],
+    [
+     -1200,
+     -900
+    ],
+    [
+     0,
+     300
+    ]
+   ],
+   "width_m": 70
+  },
+  {
+   "op": "river",
+   "name": "Eastwater",
+   "line": [
+    [
+     3100,
+     -2900
+    ],
+    [
+     1300,
+     -1000
+    ],
+    [
+     0,
+     300
+    ]
+   ],
+   "width_m": 55
+  },
+  {
+   "op": "river",
+   "name": "Joined Water",
+   "line": [
+    [
+     0,
+     300
+    ],
+    [
+     150,
+     1500
+    ],
+    [
+     -100,
+     3100
+    ]
+   ],
+   "width_m": 110
+  },
+  {
+   "op": "raise",
+   "centre": [
+    0,
+    -2200
+   ],
+   "radius": 1600,
+   "amount_m": 25
+  }
+ ],
+ "checks": {
+  "field": {
+   "landmasses_min": 3,
+   "bridges_on_rivers": [
+    "Westwater",
+    "Eastwater",
+    "Joined Water"
+   ],
+   "stand_in_landmasses_min": {
+    "min": 2,
+    "from_people": 300000
+   }
+  },
+  "engine": [
+   "each river crossed inside the footprint is bridged",
+   "districts on every bank the footprint reaches"
+  ]
+ }
+}

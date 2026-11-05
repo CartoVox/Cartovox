@@ -1,0 +1,431 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city terrain edits (Delta V15, Workstream B): the author's ground.
+ * docs/design/city-builder-v15.md §6B.2 is the written form.
+ *
+ * An edit is plain data kept in the city document (`intent.terrainEdits`); applying the
+ * list in order to the site's field (a world's, or a flat one for a blank city) gives
+ * the field every stage plans on. Nothing here touches a document: C wraps each op as
+ * a tool and a command, A replans the districts `editBounds` says it reached.
+ *
+ * Ops (every coordinate in frame metres, x east, y south):
+ *  - land     {polygon}: make dry ground (cuts standing water; lifts sunken ground)
+ *  - water    {polygon, kind: sea|lake|pond, name?, level_m?}: add standing water
+ *  - river    {line, width_m, depth_m?, name?, reverse?}: a river, carved, downstream
+ *             along `line` (or against it with `reverse`)
+ *  - canal    {line, width_m, depth_m?, name?}: a canal in level pounds (locks where
+ *             the ground steps; cartovox-city-water.js canalLocks)
+ *  - raise / lower {centre, radius, amount_m, falloff?: smooth|linear|flat}: hill or hollow
+ *  - ridge / valley {line, radius, amount_m}: a raised or sunken line
+ *  - flatten  {polygon} or {centre, radius}; level_m? (default the mean), strength? 0-1
+ *  - contour  {line, level_m, width_m?, falloff_m?}: set the ground to a level along a line
+ *  - cliff    {line, drop_m, side: left|right}: a step down on one side of a line
+ *  - heightmap {extent: [x, y, w, h], cols, rows, values, low_m, high_m, mode?: replace|add}
+ *
+ * Presets build the polygons the coast tools offer: islandRing, peninsulaRing.
+ */
+import {TerrainField,cleanWaterBody,scanRing} from './cartovox-city-terrain.js';
+
+export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap'];
+const DM=10;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+
+/* ---- checking an edit ------------------------------------------------------ */
+
+function pointList(list,min,what){
+ if(!Array.isArray(list)||list.length<min||list.length>100000)throw Error(`${what} needs at least ${min} points.`);
+ return list.map(p=>{if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(`A ${what.toLowerCase()} point is two numbers.`);return [p[0],p[1]];});
+}
+function finite(value,lo,hi,what){if(!Number.isFinite(value)||value<lo||value>hi)throw Error(`${what} must be ${lo} to ${hi}.`);return value;}
+
+/** A clean copy of one terrain edit, or an error saying what is wrong. */
+export function cleanTerrainEdit(edit){
+ if(!edit||typeof edit!=='object')throw Error('A terrain edit is an object.');
+ if(!EDIT_OPS.includes(edit.op))throw Error('Unknown terrain edit: '+edit.op);
+ const out={op:edit.op};
+ if(edit.id!==undefined){if(typeof edit.id!=='string'||!/^[A-Za-z0-9_.:-]{1,64}$/.test(edit.id))throw Error('A terrain edit has a short id.');out.id=edit.id;}
+ switch(edit.op){
+  case 'land':out.polygon=pointList(edit.polygon,3,'Land');break;
+  case 'water':
+   out.polygon=pointList(edit.polygon,3,'Water');
+   out.kind=edit.kind??'lake';if(!['sea','lake','pond'].includes(out.kind))throw Error('Drawn standing water is sea, lake or pond.');
+   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,'A water level');
+   break;
+  case 'river':case 'canal':
+   out.line=pointList(edit.line,2,edit.op==='river'?'A river':'A canal');
+   out.width_m=finite(edit.width_m,1,2000,'A width');
+   if(edit.depth_m!==undefined)out.depth_m=finite(edit.depth_m,.2,60,'A depth');
+   if(edit.reverse)out.reverse=true;
+   break;
+  case 'raise':case 'lower':
+   out.centre=pointList([edit.centre],1,'A brush')[0];
+   out.radius=finite(edit.radius,1,20000,'A brush radius');
+   out.amount_m=finite(edit.amount_m,0,3000,'A height');
+   out.falloff=edit.falloff??'smooth';if(!['smooth','linear','flat'].includes(out.falloff))throw Error('A falloff is smooth, linear or flat.');
+   break;
+  case 'ridge':case 'valley':
+   out.line=pointList(edit.line,2,'A '+edit.op);
+   out.radius=finite(edit.radius,1,20000,'A width');
+   out.amount_m=finite(edit.amount_m,0,3000,'A height');
+   break;
+  case 'flatten':
+   if(edit.polygon!==undefined)out.polygon=pointList(edit.polygon,3,'Flat ground');
+   else{out.centre=pointList([edit.centre],1,'A brush')[0];out.radius=finite(edit.radius,1,20000,'A brush radius');}
+   if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,'A level');
+   out.strength=edit.strength===undefined?1:finite(edit.strength,0,1,'A strength');
+   break;
+  case 'contour':
+   out.line=pointList(edit.line,2,'A contour');
+   out.level_m=finite(edit.level_m,-1000,3000,'A contour level');
+   if(edit.width_m!==undefined)out.width_m=finite(edit.width_m,1,2000,'A contour width');
+   if(edit.falloff_m!==undefined)out.falloff_m=finite(edit.falloff_m,0,5000,'A contour falloff');
+   break;
+  case 'cliff':
+   out.line=pointList(edit.line,2,'A cliff');
+   out.drop_m=finite(edit.drop_m,.5,1500,'A cliff drop');
+   out.side=edit.side??'right';if(!['left','right'].includes(out.side))throw Error('A cliff falls to the left or the right.');
+   break;
+  case 'heightmap':{
+   if(!Array.isArray(edit.extent)||edit.extent.length!==4||!edit.extent.every(Number.isFinite)||edit.extent[2]<=0||edit.extent[3]<=0)throw Error('A heightmap covers [x, y, width, height].');
+   out.extent=[...edit.extent];
+   out.cols=finite(edit.cols,2,4096,'Heightmap columns');out.rows=finite(edit.rows,2,4096,'Heightmap rows');
+   if(!Number.isInteger(out.cols)||!Number.isInteger(out.rows))throw Error('A heightmap is whole cells.');
+   const values=edit.values;
+   if(!values||values.length!==out.cols*out.rows)throw Error('A heightmap has one value per cell.');
+   out.values=Array.from(values,v=>{if(!Number.isFinite(v))throw Error('A heightmap value is a number.');return v;});
+   out.low_m=finite(edit.low_m??0,-1000,3000,'The low height');out.high_m=finite(edit.high_m??100,-1000,3000,'The high height');
+   out.mode=edit.mode??'replace';if(!['replace','add'].includes(out.mode))throw Error('A heightmap replaces or adds.');
+   break;
+  }
+ }
+ if(edit.name!==undefined&&edit.name!==null){if(typeof edit.name!=='string'||edit.name.length>80)throw Error('A name is short text.');out.name=edit.name;}
+ return out;
+}
+
+function cliffReach(edit,cellM=10){return Math.max(cellM*4,edit.drop_m*3);}
+
+/** The frame box [x0, y0, x1, y1] an edit can change: the districts to replan. */
+export function editBounds(edit,cellM=10){
+ const contourWidth=edit.width_m??cellM*3;
+ const pad=edit.op==='cliff'?2*cliffReach(edit,cellM):
+  edit.op==='river'||edit.op==='canal'?edit.width_m/2+Math.max((edit.depth_m??6)*4,cellM*2):
+  edit.op==='contour'?contourWidth/2+(edit.falloff_m??contourWidth*3):
+  edit.radius??0;
+ const points=edit.polygon??edit.line??(edit.centre?[edit.centre]:null);
+ if(edit.op==='heightmap'){const [x,y,w,h]=edit.extent;return [x,y,x+w,y+h];}
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of points){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+ return [x0-pad,y0-pad,x1+pad,y1+pad];
+}
+
+/* ---- presets ---------------------------------------------------------------- */
+
+function rng(seed){let s=(seed>>>0)||1;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return (s>>>0)/4294967296;};}
+
+/** An island's outline: a round of `radius` with a seeded, rough shore. */
+export function islandRing({centre=[0,0],radius=600,roughness=.18,seed=1,points=96}={}){
+ const r=rng(seed),waves=[1,2,3,5,8].map(k=>({k,a:(r()-.5)*2*roughness/Math.sqrt(k),p:r()*Math.PI*2}));
+ return Array.from({length:points},(_,i)=>{
+  const t=i/points*Math.PI*2,f=1+waves.reduce((s,w)=>s+w.a*Math.sin(w.k*t+w.p),0);
+  return [centre[0]+Math.cos(t)*radius*f,centre[1]+Math.sin(t)*radius*f];
+ });
+}
+
+/**
+ * A peninsula's outline: from `base` (on the mainland side) to `tip`, `width` across,
+ * with a rounded tip; overlap it with the mainland so it joins.
+ */
+export function peninsulaRing({base,tip,width=600,points=24}){
+ const dx=tip[0]-base[0],dy=tip[1]-base[1],len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=-uy,ny=ux,half=width/2,out=[];
+ out.push([base[0]+nx*half,base[1]+ny*half]);
+ const shaft=tip.map((v,i)=>v-(i?uy:ux)*half);
+ out.push([shaft[0]+nx*half,shaft[1]+ny*half]);
+ for(let k=1;k<points;k++){const a=Math.PI*k/points;out.push([shaft[0]+(nx*Math.cos(a)+ux*Math.sin(a))*half,shaft[1]+(ny*Math.cos(a)+uy*Math.sin(a))*half]);}
+ out.push([shaft[0]-nx*half,shaft[1]-ny*half]);
+ out.push([base[0]-nx*half,base[1]-ny*half]);
+ return out;
+}
+
+/* ---- tracing a water mask (marching squares, keyholed islands) --------------- */
+
+/**
+ * Closed rings where `values` (one per cell centre, wet above zero) cross zero, in frame
+ * metres, each body one ring: an island is a keyhole cut (in along a zero-width slit,
+ * round, and back), so even-odd, non-zero and the point-in-ring test all leave it dry.
+ * Matches world/city_site.py's `water_polygons`.
+ */
+export function traceWater(values,cols,rows,origin,cellM,{tolerance=.25,minCells=0}={}){
+ const W=cols+2,H=rows+2,v=new Float64Array(W*H).fill(-1);
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)v[(r+1)*W+c+1]=values[r*cols+c];
+ const pts=new Map(),links=new Map();
+ const hid=(r,c)=>(r*W+c)*2,vid=(r,c)=>(r*W+c)*2+1;
+ const point=e=>{
+  if(pts.has(e))return;
+  const cell=e>>1,r=Math.floor(cell/W),c=cell%W;
+  if(e&1){const p=v[r*W+c],q=v[(r+1)*W+c];pts.set(e,[c,r+p/(p-q)]);}
+  else{const p=v[r*W+c],q=v[r*W+c+1];pts.set(e,[c+p/(p-q),r]);}
+ };
+ const link=(a,b)=>{point(a);point(b);(links.get(a)??links.set(a,[]).get(a)).push(b);(links.get(b)??links.set(b,[]).get(b)).push(a);};
+ for(let r=0;r<H-1;r++)for(let c=0;c<W-1;c++){
+  const a=v[r*W+c],b=v[r*W+c+1],cc=v[(r+1)*W+c+1],d=v[(r+1)*W+c];
+  const k=(a>0)+(b>0)*2+(cc>0)*4+(d>0)*8;
+  if(k===0||k===15)continue;
+  const top=hid(r,c),right=vid(r,c+1),bottom=hid(r+1,c),left=vid(r,c);
+  if(k===1||k===14)link(left,top);
+  else if(k===2||k===13)link(top,right);
+  else if(k===4||k===11)link(right,bottom);
+  else if(k===8||k===7)link(bottom,left);
+  else if(k===3||k===12)link(left,right);
+  else if(k===6||k===9)link(top,bottom);
+  else{const centre=(a+b+cc+d)/4>0;if((k===5)===centre){link(left,bottom);link(top,right);}else{link(left,top);link(right,bottom);}}
+ }
+ const seen=new Set(),rings=[];
+ for(const start of links.keys()){
+  if(seen.has(start))continue;
+  const ring=[start];seen.add(start);let here=start;
+  for(;;){const next=links.get(here).find(e=>!seen.has(e));if(next===undefined)break;seen.add(next);ring.push(next);here=next;}
+  if(ring.length>=3)rings.push({ids:ring,pts:ring.map(e=>{const p=pts.get(e);return [p[0]-1,p[1]-1];})});
+ }
+ const area=ring=>{let s=0;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];s+=a[0]*b[1]-a[1]*b[0];}return s/2;};
+ const inRing=(p,ring)=>{let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;}return inside;};
+ const wetAt=(c,r)=>c>=0&&r>=0&&c<cols&&r<rows&&values[r*cols+c]>0;
+ const outers=[],holes=[];
+ for(const {ids,pts:ring} of rings){
+  const e=ids[0],cell=e>>1,r=Math.floor(cell/W)-1,c=cell%W-1;
+  const pa=[c,r],pb=e&1?[c,r+1]:[c+1,r];
+  const wetPoint=wetAt(...pa)?pa:pb;
+  (inRing(wetPoint,ring)?outers:holes).push(simplify(ring,tolerance));
+ }
+ outers.sort((a,b)=>Math.abs(area(a))-Math.abs(area(b)));
+ const assigned=outers.map(()=>[]);
+ for(const hole of holes){const i=outers.findIndex(o=>inRing(hole[0],o));if(i>=0)assigned[i].push(hole);}
+ return outers.map((outer,i)=>{
+  let ring=area(outer)>0?outer:[...outer].reverse();
+  for(const h of assigned[i].sort((a,b)=>Math.min(...a.map(p=>p[0]))-Math.min(...b.map(p=>p[0])))){
+   const hole=area(h)<0?h:[...h].reverse();
+   let best=Infinity,bi=0,bj=0;
+   for(let a=0;a<ring.length;a++)for(let b=0;b<hole.length;b++){const d=(ring[a][0]-hole[b][0])**2+(ring[a][1]-hole[b][1])**2;if(d<best){best=d;bi=a;bj=b;}}
+   ring=[...ring.slice(0,bi+1),...hole.slice(bj),...hole.slice(0,bj+1),...ring.slice(bi)];
+  }
+  return ring.map(p=>[origin[0]+(p[0]+.5)*cellM,origin[1]+(p[1]+.5)*cellM]);
+ }).filter(ring=>Math.abs(area(ring))>=minCells*cellM*cellM);
+}
+
+/** Douglas-Peucker on a closed ring, tolerance in the ring's units. */
+function simplify(ring,tolerance){
+ if(ring.length<=8)return ring;
+ const keep=new Uint8Array(ring.length);keep[0]=1;
+ // Split at the farthest point from the first, so the ring's two halves are simplified.
+ let far=0,fd=-1;for(let i=1;i<ring.length;i++){const d=(ring[i][0]-ring[0][0])**2+(ring[i][1]-ring[0][1])**2;if(d>fd){fd=d;far=i;}}
+ keep[far]=1;
+ const stack=[[0,far],[far,ring.length]];
+ while(stack.length){
+  const [i,j]=stack.pop(),a=ring[i],b=ring[j%ring.length];
+  let best=-1,bi=-1;
+  for(let k=i+1;k<j;k++){
+   const p=ring[k],dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
+   const d=Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);
+   if(d>best){best=d;bi=k;}
+  }
+  if(best>tolerance){keep[bi]=1;stack.push([i,bi],[bi,j]);}
+ }
+ const out=ring.filter((_,i)=>keep[i]);
+ return out.length>=3?out:ring;
+}
+
+/* ---- applying edits ------------------------------------------------------------ */
+
+function segmentDistance(p,a,b){
+ const dx=b[0]-a[0],dy=b[1]-a[1],t=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1),0,1);
+ return [Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy),t];
+}
+/** Distance from p to a polyline, the segment and where along it, and which side. */
+function lineDistance(p,line){
+ let best=Infinity,seg=0,along=0;
+ for(let i=1;i<line.length;i++){const [d,t]=segmentDistance(p,line[i-1],line[i]);if(d<best){best=d;seg=i;along=t;}}
+ const a=line[seg-1],b=line[seg];
+ const side=Math.sign((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]));
+ return {d:best,seg,along,side};
+}
+function falloff(kind,t){
+ if(t>=1)return 0;
+ if(kind==='flat')return 1;
+ if(kind==='linear')return 1-t;
+ return (1+Math.cos(Math.PI*t))/2;
+}
+function boxCells(field,box){
+ const {cols,rows,cellM}=field,[ox,oy]=field.origin;
+ return [Math.max(0,Math.floor((box[0]-ox)/cellM)),Math.max(0,Math.floor((box[1]-oy)/cellM)),
+  Math.min(cols-1,Math.floor((box[2]-ox)/cellM)),Math.min(rows-1,Math.floor((box[3]-oy)/cellM))];
+}
+
+/** Every cell centre in `box`, with its index: fn(i, x, y). */
+function eachCell(field,box,fn){
+ const [c0,r0,c1,r1]=boxCells(field,box),{cols,cellM}=field,[ox,oy]=field.origin;
+ for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)fn(r*cols+c,ox+(c+.5)*cellM,oy+(r+.5)*cellM);
+}
+
+/**
+ * The field with `edits` applied in order: a new TerrainField (the given one is not
+ * changed). Its provenance gains one row per edit. Water a `land` edit cuts is traced
+ * again at the field's cells; everything else keeps its drawn shape exactly.
+ */
+export function applyTerrainEdits(field,edits){
+ const h=Float64Array.from(field.height,v=>v/DM);
+ let water=field.water.map(b=>({...b})),cliffs=field.cliffs.map(l=>l.map(p=>[...p]));
+ const provenance=[...field.provenance];
+ let serial=0;
+ const ctx={field,h,cols:field.cols,rows:field.rows,cellM:field.cellM,origin:field.origin};
+ for(const raw of edits){
+  const edit=cleanTerrainEdit(raw),id=edit.id??`edit-${++serial}`;
+  switch(edit.op){
+   case 'land':{
+    water=cutWater(ctx,water,edit.polygon);
+    // Ground under the old water comes up to dry land beside it.
+    const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);
+    for(let i=0;i<inside.length;i++)if(inside[i]&&h[i]<1)h[i]=1;
+    break;
+   }
+   case 'water':{
+    const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);
+    let lo=Infinity;for(let i=0;i<inside.length;i++)if(inside[i])lo=Math.min(lo,h[i]);
+    const level=edit.level_m??(edit.kind==='sea'?0:Number.isFinite(lo)?lo:0);
+    for(let i=0;i<inside.length;i++)if(inside[i])h[i]=Math.min(h[i],level-(edit.kind==='sea'?2:1));
+    water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
+    break;
+   }
+   case 'river':case 'canal':{
+    const line=edit.reverse?[...edit.line].reverse():edit.line;
+    const depth=edit.depth_m??Math.max(.8,Math.min(6,edit.width_m/15));
+    carveChannel(ctx,line,edit.width_m,depth,edit.op==='canal');
+    water.push({id,kind:edit.op,source:'authored',centreline:line,width_m:edit.width_m,depth_m:depth,navigable:edit.width_m>=8,...(edit.name?{name:edit.name}:{})});
+    break;
+   }
+   case 'raise':case 'lower':{
+    const sign=edit.op==='raise'?1:-1,{centre,radius}=edit;
+    eachCell(field,[centre[0]-radius,centre[1]-radius,centre[0]+radius,centre[1]+radius],(i,x,y)=>{
+     h[i]+=sign*edit.amount_m*falloff(edit.falloff,Math.hypot(x-centre[0],y-centre[1])/radius);
+    });
+    break;
+   }
+   case 'ridge':case 'valley':{
+    const sign=edit.op==='ridge'?1:-1;
+    eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{h[i]+=sign*edit.amount_m*falloff('smooth',lineDistance([x,y],edit.line).d/edit.radius);});
+    break;
+   }
+   case 'flatten':{
+    const cells=[];
+    if(edit.polygon){const inside=scanRing(edit.polygon,ctx.cols,ctx.rows,ctx.origin[0],ctx.origin[1],ctx.cellM);for(let i=0;i<inside.length;i++)if(inside[i])cells.push([i,1]);}
+    else eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{const w=falloff('smooth',Math.max(0,Math.hypot(x-edit.centre[0],y-edit.centre[1])/edit.radius*1.25-.25));if(w>0)cells.push([i,w]);});
+    if(!cells.length)break;
+    const level=edit.level_m??cells.reduce((s,[i])=>s+h[i],0)/cells.length;
+    for(const [i,w] of cells)h[i]+=(level-h[i])*w*edit.strength;
+    break;
+   }
+   case 'contour':{
+    const width=edit.width_m??field.cellM*3,fall=edit.falloff_m??width*3;
+    eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{
+     const d=lineDistance([x,y],edit.line).d,w=d<=width/2?1:falloff('smooth',(d-width/2)/Math.max(fall,1e-9));
+     h[i]+=(edit.level_m-h[i])*w;
+    });
+    break;
+   }
+   case 'cliff':{
+    const want=edit.side==='right'?1:-1,reach=cliffReach(edit,field.cellM);
+    // In frame axes (y south) a positive cross product is to the right of the line.
+    // The low side drops the whole height for `reach`, then eases back over as much
+    // again, so the step stands at the line and nowhere else.
+    eachCell(field,editBounds(edit,field.cellM),(i,x,y)=>{
+     const {d,side,seg,along}=lineDistance([x,y],edit.line);
+     const atEnd=(seg===1&&along<=0)||(seg===edit.line.length-1&&along>=1);
+     if(side!==want||atEnd)return;
+     h[i]-=edit.drop_m*(d<=reach?1:falloff('smooth',(d-reach)/reach));
+    });
+    cliffs.push(edit.line.map(p=>[...p]));
+    break;
+   }
+   case 'heightmap':{
+    const [x0,y0,w,hgt]=edit.extent;
+    let lo=Infinity,hi=-Infinity;for(const v of edit.values){if(v<lo)lo=v;if(v>hi)hi=v;}
+    const span=hi-lo||1;
+    eachCell(field,[x0,y0,x0+w,y0+hgt],(i,x,y)=>{
+     const fx=clamp((x-x0)/w*edit.cols-.5,0,edit.cols-1),fy=clamp((y-y0)/hgt*edit.rows-.5,0,edit.rows-1);
+     const c=Math.min(edit.cols-2,Math.floor(fx)),r=Math.min(edit.rows-2,Math.floor(fy)),u=fx-c,v=fy-r,g=(cc,rr)=>edit.values[rr*edit.cols+cc];
+     const t=((g(c,r)*(1-u)+g(c+1,r)*u)*(1-v)+(g(c,r+1)*(1-u)+g(c+1,r+1)*u)*v-lo)/span;
+     const m=edit.low_m+t*(edit.high_m-edit.low_m);
+     h[i]=edit.mode==='add'?h[i]+m:m;
+    });
+    break;
+   }
+  }
+  provenance.push({layer:edit.op==='land'||edit.op==='water'||edit.op==='river'||edit.op==='canal'?'water':'height',source:'authored',op:edit.op,id});
+ }
+ const height=new Int16Array(h.length);
+ for(let i=0;i<h.length;i++)height[i]=clamp(Math.round(h[i]*DM),-32768,32767);
+ return new TerrainField({cellM:field.cellM,cols:field.cols,rows:field.rows,origin:field.origin,height,
+  water:water.map(cleanWaterBody),cliffs,provenance});
+}
+
+/** Standing water with `polygon` made dry: each body it touches traced again. */
+function cutWater(ctx,water,polygon){
+ const {cols,rows,cellM,origin}=ctx,land=scanRing(polygon,cols,rows,origin[0],origin[1],cellM),out=[];
+ let lx0=Infinity,ly0=Infinity,lx1=-Infinity,ly1=-Infinity;
+ for(const p of polygon){lx0=Math.min(lx0,p[0]);ly0=Math.min(ly0,p[1]);lx1=Math.max(lx1,p[0]);ly1=Math.max(ly1,p[1]);}
+ for(const body of water){
+  if(!body.polygon){out.push(body);continue;}
+  let bx0=Infinity,by0=Infinity,bx1=-Infinity,by1=-Infinity;
+  for(const p of body.polygon){bx0=Math.min(bx0,p[0]);by0=Math.min(by0,p[1]);bx1=Math.max(bx1,p[0]);by1=Math.max(by1,p[1]);}
+  if(bx1<lx0||bx0>lx1||by1<ly0||by0>ly1){out.push(body);continue;}
+  const wet=scanRing(body.polygon,cols,rows,origin[0],origin[1],cellM),values=new Float32Array(cols*rows);
+  let any=false,changed=false;
+  for(let i=0;i<values.length;i++){
+   const w=wet[i]&&!land[i];
+   if(wet[i]&&land[i])changed=true;
+   if(w)any=true;
+   values[i]=w?1:-1;
+  }
+  if(!changed){out.push(body);continue;}
+  if(!any)continue;
+  const rings=traceWater(values,cols,rows,origin,cellM,{minCells:2});
+  rings.forEach((ring,k)=>out.push({...body,id:rings.length>1?`${body.id}.${k+1}`:body.id,polygon:ring}));
+ }
+ return out;
+}
+
+/**
+ * A channel cut along `line`: its water level falls downstream (a river) or holds in
+ * level pounds that step only where the ground beside it does (a canal), the bed a
+ * depth below, banks rising at 1 in 2 to meet the ground.
+ */
+function carveChannel(ctx,line,width,depth,pounds){
+ const {field,h,cellM}=ctx,samples=[];
+ // Ground levels along the line, every cell.
+ const along=[];let s=0;
+ for(let i=0;i<line.length;i++){
+  if(i)s+=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]);
+  along.push(s);
+ }
+ const ground=p=>{const c=field.cellOf(p);return c?h[c[1]*ctx.cols+c[0]]:field.heightAt(p);};
+ // The ground is read on both banks, a little beyond the water, so a channel cut
+ // earlier (a river this one leaves or joins) does not sink its level.
+ const reach=width/2+cellM*2;
+ const levels=line.map((p,i)=>{
+  const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],len=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+  const nx=-(b[1]-a[1])/len,ny=(b[0]-a[0])/len;
+  return Math.min(ground([p[0]+nx*reach,p[1]+ny*reach]),ground([p[0]-nx*reach,p[1]-ny*reach]))-.6;
+ });
+ for(let i=1;i<levels.length;i++){
+  if(pounds){if(Math.abs(levels[i]-levels[i-1])<=2)levels[i]=levels[i-1];}
+  else levels[i]=Math.min(levels[i],levels[i-1]);
+ }
+ const half=width/2,box=[Infinity,Infinity,-Infinity,-Infinity],bank=half+Math.max(depth*4,cellM*2);
+ for(const p of line){box[0]=Math.min(box[0],p[0]-bank);box[1]=Math.min(box[1],p[1]-bank);box[2]=Math.max(box[2],p[0]+bank);box[3]=Math.max(box[3],p[1]+bank);}
+ eachCell(field,box,(i,x,y)=>{
+  const {d,seg,along:t}=lineDistance([x,y],line);
+  if(d>bank)return;
+  const level=levels[seg-1]+(levels[seg]-levels[seg-1])*t;
+  const floor=d<=half?level-depth:level+.5*(d-half)/1;
+  if(floor<h[i])h[i]=floor;
+  samples.push(i);
+ });
+ return samples.length;
+}

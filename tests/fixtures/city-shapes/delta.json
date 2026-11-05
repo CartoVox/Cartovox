@@ -1,0 +1,132 @@
+{
+ "format": "cartovox-city-shape",
+ "version": 1,
+ "name": "delta",
+ "description": "A delta: three channels and a cross channel cut the land into islands above a southern sea.",
+ "extent": [
+  -3000,
+  -3000,
+  6000,
+  6000
+ ],
+ "cell_m": 10,
+ "ground_m": 3,
+ "centre": [
+  600,
+  -900
+ ],
+ "populations": [
+  50000,
+  300000
+ ],
+ "edits": [
+  {
+   "op": "water",
+   "kind": "sea",
+   "polygon": [
+    [
+     -3100,
+     2000
+    ],
+    [
+     3100,
+     2000
+    ],
+    [
+     3100,
+     3100
+    ],
+    [
+     -3100,
+     3100
+    ]
+   ],
+   "name": "Delta Bight"
+  },
+  {
+   "op": "river",
+   "name": "West Pass",
+   "line": [
+    [
+     -1200,
+     -3100
+    ],
+    [
+     -1320,
+     0
+    ],
+    [
+     -1460,
+     2300
+    ]
+   ],
+   "width_m": 110
+  },
+  {
+   "op": "river",
+   "name": "Middle Pass",
+   "line": [
+    [
+     0,
+     -3100
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     2300
+    ]
+   ],
+   "width_m": 110
+  },
+  {
+   "op": "river",
+   "name": "East Pass",
+   "line": [
+    [
+     1200,
+     -3100
+    ],
+    [
+     1320,
+     0
+    ],
+    [
+     1460,
+     2300
+    ]
+   ],
+   "width_m": 110
+  },
+  {
+   "op": "river",
+   "name": "Cross Cut",
+   "line": [
+    [
+     -3100,
+     -800
+    ],
+    [
+     3100,
+     -700
+    ]
+   ],
+   "width_m": 90
+  }
+ ],
+ "checks": {
+  "field": {
+   "islands_min_ha": 20,
+   "every_island_bridged": true,
+   "stand_in_crosses_channels": {
+    "from_people": 300000
+   }
+  },
+  "engine": [
+   "every island with >= 20 ha buildable inside the footprint is built and bridged",
+   "navigability 100%"
+  ]
+ }
+}

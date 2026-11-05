@@ -1,0 +1,88 @@
+{
+ "format": "cartovox-city-shape",
+ "version": 1,
+ "name": "valley",
+ "description": "A steep valley: walls 900 m above a narrow floor, a river down its middle.",
+ "extent": [
+  -3000,
+  -3000,
+  6000,
+  6000
+ ],
+ "cell_m": 10,
+ "ground_m": 40,
+ "centre": [
+  150,
+  0
+ ],
+ "populations": [
+  50000,
+  300000
+ ],
+ "edits": [
+  {
+   "op": "ridge",
+   "line": [
+    [
+     -1900,
+     -3200
+    ],
+    [
+     -1700,
+     3200
+    ]
+   ],
+   "radius": 1500,
+   "amount_m": 900
+  },
+  {
+   "op": "ridge",
+   "line": [
+    [
+     1900,
+     -3200
+    ],
+    [
+     1750,
+     3200
+    ]
+   ],
+   "radius": 1500,
+   "amount_m": 900
+  },
+  {
+   "op": "river",
+   "name": "Steep Water",
+   "line": [
+    [
+     0,
+     -3100
+    ],
+    [
+     60,
+     0
+    ],
+    [
+     -20,
+     3100
+    ]
+   ],
+   "width_m": 40
+  }
+ ],
+ "checks": {
+  "field": {
+   "site_form_not": [
+    "summit",
+    "ridge"
+   ],
+   "site_form": "valley",
+   "relief_min_m": 600,
+   "steep_wall_share_min": 0.2
+  },
+  "engine": [
+   "never hilltop on a valley floor",
+   "no unterraced building above the slope limit"
+  ]
+ }
+}

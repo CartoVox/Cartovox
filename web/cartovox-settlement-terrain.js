@@ -32,7 +32,9 @@ export const MAX_TILT=.08;
  * generator drew them; `archetype` is the town's plan; `radius` its built radius.
  * Returns {height(p), tilt, uphill, hill_m, rivers, basis}.
  */
-export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadius=null,basin=null}={}){
+export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadius=null,basin=null,field=null}={}){
+ // A city's real ground (web/cartovox-city-terrain.js) replaces the model below.
+ if(field)return fieldTerrain(field,{radius,hillRadius});
  const evidence=recipe?.worldContext?.evidence||{},basis=[];
  const relief=Number(evidence.regional_relief_m),angle=Number(evidence.uphill_angle_rad);
  const cell=evidence.grid_cell_km||{},cellKm=[Number(cell.north_south),Number(cell.east_west)].filter(v=>Number.isFinite(v)&&v>0);
@@ -105,6 +107,27 @@ export function siteTerrain(recipe,{radius=200,archetype=null,waters=[],hillRadi
  // survey, used only to leave level and gently sloping plans exactly as they were.
  const maxSlope=tilt+(hill_m?hill_m*Math.PI/(2*hillRadius):0)+(rivers.length?VALLEY_SIDE.river+(flow?RIVER_FALL:0):0)+(shores.length?VALLEY_SIDE.shore:0)+(basin?basin.maxSlope??VALLEY_SIDE.shore*2:0);
  return {height,tilt,uphill,hill_m,hillRadius,flow,rivers:rivers.length,basis,maxSlope};
+}
+
+/**
+ * The same height model read from a city's TerrainField (Delta V15): heights relative
+ * to the town's centre, the field's own slopes and no drawn hill or valley sides (the
+ * field has its own). `maxSlope` is the steepest cell within three plan radii, so a
+ * level site still takes the level-ground shortcuts. Same shape as siteTerrain's answer.
+ */
+export function fieldTerrain(field,{radius=200,hillRadius=null}={}){
+ const centre=field.heightAt([0,0]),reach=Math.max(300,radius*3);
+ const slope=field.slopeGrid(),{cols,rows,cellM}=field,[ox,oy]=field.origin;
+ let maxSlope=0;
+ const c0=Math.max(0,Math.floor((-reach-ox)/cellM)),c1=Math.min(cols-1,Math.floor((reach-ox)/cellM));
+ const r0=Math.max(0,Math.floor((-reach-oy)/cellM)),r1=Math.min(rows-1,Math.floor((reach-oy)/cellM));
+ for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(slope[r*cols+c]>maxSlope)maxSlope=slope[r*cols+c];
+ // The mean tilt across the plan: a plane fitted through four points a radius out.
+ const e=field.heightAt([radius,0])-field.heightAt([-radius,0]),s=field.heightAt([0,radius])-field.heightAt([0,-radius]);
+ const tilt=Math.hypot(e,s)/(2*radius),uphill=tilt>1e-6?[e/(2*radius)/tilt,s/(2*radius)/tilt]:null;
+ const rivers=field.water.filter(b=>b.kind==='river'||b.kind==='canal').length;
+ return {height:p=>field.heightAt(p)-centre,tilt,uphill,hill_m:0,hillRadius:hillRadius??Math.max(60,radius*1.5),flow:null,
+  rivers,basis:['the ground of the city\'s site, read from its terrain field'],maxSlope};
 }
 
 /* A cart road: about 1 in 12 is as steep as a laden cart was driven up. */
