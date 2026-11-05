@@ -1,0 +1,109 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__"><title>City builder · CartoVox</title><meta name="theme-color" content="#131417">
+  <script data-atlas-theme-bootstrap>
+  // First-paint appearance, before a single stylesheet is fetched.
+  //
+  // This is inline on purpose. A <script src> here would add a blocking
+  // round trip inside exactly the window the bootstrap exists to protect,
+  // which is self-defeating even on a local origin. The cost is that the
+  // whitelists below restate the ones in app-settings.js; the parity is held
+  // by a test rather than by a shared import, because there is no way to
+  // import anything this early.
+  //
+  // Nothing here may throw. A preferences record is a convenience, and no
+  // failure to read one is a reason CartoVox cannot open.
+  (function () {
+    'use strict';
+    var KEY = 'cartovox.appPreferences.v1';
+    var THEMES = ['cartovox-dark', 'parchment-light', 'system', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
+    var DENSITIES = ['comfortable', 'compact'];
+    var TEXT_SCALES = [1, 1.1, 1.25];
+    var MOTIONS = ['system', 'reduced'];
+    var UNIT_SYSTEMS = ['metric', 'imperial'];
+    var EXPLANATIONS = ['folded', 'always'];
+    var THEME_COLORS = {
+      'cartovox-dark': '#131417',
+      'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
+    };
+    function pick(allowed, value, fallback) {
+      for (var i = 0; i < allowed.length; i += 1) {
+        if (allowed[i] === value) return allowed[i];
+        if (typeof allowed[i] === 'number' && typeof value === 'number'
+            && isFinite(value) && Math.abs(allowed[i] - value) < 1e-6) {
+          return allowed[i];
+        }
+      }
+      return fallback;
+    }
+    function media(queryText) {
+      try {
+        return window.matchMedia ? window.matchMedia(queryText) : null;
+      } catch (_error) { return null; }
+    }
+    var appearance = {};
+    try {
+      var raw = window.localStorage.getItem(KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object' && parsed.appearance
+          && typeof parsed.appearance === 'object') {
+        appearance = parsed.appearance;
+      }
+    } catch (_error) { appearance = {}; }
+
+    var choice = pick(THEMES, appearance.theme, 'cartovox-dark');
+    var light = media('(prefers-color-scheme: light)');
+    var resolved = choice === 'system'
+      ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
+      : choice;
+    var reduce = media('(prefers-reduced-motion: reduce)');
+    var motion = pick(MOTIONS, appearance.motion, 'system');
+
+    var root = document.documentElement;
+    root.setAttribute('data-app-theme', resolved);
+    root.setAttribute('data-theme-choice', choice);
+    root.setAttribute('data-ui-density',
+      pick(DENSITIES, appearance.density, 'comfortable'));
+    root.setAttribute('data-text-scale',
+      String(pick(TEXT_SCALES, appearance.textScale, 1)));
+    root.setAttribute('data-motion',
+      (motion === 'reduced' || (reduce && reduce.matches))
+        ? 'reduced' : 'full');
+    root.setAttribute('data-unit-system',
+      pick(UNIT_SYSTEMS, appearance.units, 'metric'));
+    root.setAttribute('data-explanations',
+      pick(EXPLANATIONS, appearance.explanations, 'folded'));
+    root.style.colorScheme = (resolved === 'parchment-light' || resolved === 'sage-observatory') ? 'light' : 'dark';
+    try {
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);
+    } catch (_error) { /* the meta tag is cosmetic */ }
+  }());
+</script>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
+<main class="city-builder" data-city-builder>
+<header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1><p data-i18n="Plan a city of up to two million people and explore it street by street.">Plan a city of up to two million people and explore it street by street.</p></div><a href="/settlement-import.html" class="btn btn-ghost" data-i18n="Settlement Studio">Settlement Studio</a></header>
+<div class="city-builder-layout">
+<aside class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
+<form id="city-new"><fieldset><legend data-i18n="New city">New city</legend>
+<label data-i18n="Name">Name<input id="city-name" value="Westmarch" maxlength="80" required></label>
+<label data-i18n="Population">Population<input id="city-population" type="number" min="1" max="2000000" step="1" value="200000" required></label>
+<label data-i18n="Seed">Seed<input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
+<label data-i18n="Water">Water<select id="city-water"><option value="none" data-i18n="None">None</option><option value="river" data-i18n="River">River</option><option value="coast" data-i18n="Coast">Coast</option><option value="lake" data-i18n="Lake">Lake</option></select></label>
+<div class="city-actions"><button id="city-generate" class="btn btn-primary" type="submit" data-i18n="Generate city">Generate city</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></div>
+</fieldset></form>
+<section class="city-saved" aria-labelledby="city-saved-title"><h2 id="city-saved-title" data-i18n="Saved cities">Saved cities</h2>
+<label data-i18n="Saved city">Saved city<select id="city-saved"></select></label>
+<div class="city-actions"><button id="city-open" class="btn btn-ghost" type="button" disabled data-i18n="Open">Open</button><button id="city-save" class="btn btn-secondary" type="button" disabled data-i18n="Save city">Save city</button></div>
+</section>
+<p id="city-status" class="city-status" role="status" data-i18n="Ready.">Ready.</p>
+<section class="city-stats-panel" aria-labelledby="city-stats-title"><h2 id="city-stats-title" data-i18n="Statistics">Statistics</h2><dl id="city-stats" class="city-stats"></dl></section>
+</aside>
+<section class="city-stage" aria-label="City map" data-i18n-attrs="aria-label">
+<div class="city-stage-bar" role="group" aria-label="Map zoom controls" data-i18n-attrs="aria-label">
+<button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button>
+<span id="city-scale" class="city-scale"></span>
+</div>
+<div id="city-view" class="city-view" tabindex="0" role="region" aria-label="City map, drag to move" aria-describedby="city-view-help" data-i18n-attrs="aria-label"><p id="city-empty" class="city-empty" data-i18n="Generate a city or open a saved one to see it here.">Generate a city or open a saved one to see it here.</p></div>
+<p id="city-view-help" class="sr-only" data-i18n="Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.">Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.</p>
+</section>
+</div>
+</main><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>

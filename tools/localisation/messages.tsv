@@ -12819,3 +12819,45 @@ Mean rainfall over land	Mittlerer Niederschlag über Land	Précipitations moyenn
 Mean temperature over land	Mitteltemperatur über Land	Température moyenne sur les terres	Temperatura media sobre tierra	Temperatura média em terra	Średnia temperatura nad lądem
 River channels	Flussläufe	Lits de rivières	Cauces fluviales	Leitos de rios	Koryta rzek
 mm a year	mm im Jahr	mm par an	mm al año	mm por ano	mm rocznie
+City builder	Stadtplaner	Créateur de villes	Creador de ciudades	Criador de cidades	Kreator miast
+City map	Stadtkarte	Carte de la ville	Mapa de la ciudad	Mapa da cidade	Mapa miasta
+City settings	Stadteinstellungen	Réglages de la ville	Ajustes de la ciudad	Definições da cidade	Ustawienia miasta
+City map, drag to move	Stadtkarte, zum Verschieben ziehen	Carte de la ville, faites glisser pour la déplacer	Mapa de la ciudad, arrastra para moverlo	Mapa da cidade, arraste para mover	Mapa miasta, przeciągnij, aby przesunąć
+Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.	Ziehen verschiebt die Karte, Scrollen oder Zusammenziehen zoomt; die Pfeiltasten verschieben, Plus und Minus zoomen, 0 zeigt die ganze Stadt.	Faites glisser pour déplacer la carte, faites défiler ou pincez pour zoomer ; les flèches la déplacent, plus et moins zooment, 0 montre toute la ville.	Arrastra para mover el mapa, desplaza o pellizca para ampliar; las flechas lo mueven, más y menos amplían, 0 muestra toda la ciudad.	Arraste para mover o mapa, deslize ou aproxime os dedos para ampliar; as setas movem, mais e menos ampliam, 0 mostra a cidade inteira.	Przeciągnij, aby przesunąć mapę, przewiń lub zsuń palce, aby powiększyć; strzałki przesuwają, plus i minus powiększają, 0 pokazuje całe miasto.
+Fit city	Ganze Stadt	Ville entière	Ciudad entera	Cidade inteira	Całe miasto
+Generate a city or open a saved one to see it here.	Erzeuge eine Stadt oder öffne eine gespeicherte, um sie hier zu sehen.	Générez une ville ou ouvrez-en une enregistrée pour la voir ici.	Genera una ciudad o abre una guardada para verla aquí.	Gere uma cidade ou abra uma guardada para a ver aqui.	Wygeneruj miasto lub otwórz zapisane, aby je tu zobaczyć.
+Generate city	Stadt erzeugen	Générer la ville	Generar ciudad	Gerar cidade	Wygeneruj miasto
+New city	Neue Stadt	Nouvelle ville	Nueva ciudad	Nova cidade	Nowe miasto
+Plan a city of up to two million people and explore it street by street.	Plane eine Stadt mit bis zu zwei Millionen Menschen und erkunde sie Straße für Straße.	Planifiez une ville de jusqu'à deux millions d'habitants et explorez-la rue par rue.	Planifica una ciudad de hasta dos millones de personas y explórala calle a calle.	Planeie uma cidade de até dois milhões de pessoas e explore-a rua a rua.	Zaplanuj miasto do dwóch milionów mieszkańców i poznaj je ulica po ulicy.
+Save city	Stadt speichern	Enregistrer la ville	Guardar ciudad	Guardar cidade	Zapisz miasto
+Saved cities	Gespeicherte Städte	Villes enregistrées	Ciudades guardadas	Cidades guardadas	Zapisane miasta
+Saved city	Gespeicherte Stadt	Ville enregistrée	Ciudad guardada	Cidade guardada	Zapisane miasto
+Statistics	Statistik	Statistiques	Estadísticas	Estatísticas	Statystyki
+Show the whole city	Die ganze Stadt zeigen	Afficher toute la ville	Mostrar toda la ciudad	Mostrar a cidade inteira	Pokaż całe miasto
+No saved cities yet	Noch keine gespeicherten Städte	Aucune ville enregistrée pour l'instant	Aún no hay ciudades guardadas	Ainda não há cidades guardadas	Brak zapisanych miast
+Blocks	Blöcke	Îlots	Manzanas	Quarteirões	Kwartały
+Choose a population from 1 to 2,000,000.	Wähle eine Einwohnerzahl von 1 bis 2.000.000.	Choisissez une population de 1 à 2 000 000.	Elige una población de 1 a 2.000.000.	Escolha uma população de 1 a 2.000.000.	Wybierz liczbę mieszkańców od 1 do 2 000 000.
+Could not list saved cities: {error}	Gespeicherte Städte konnten nicht aufgelistet werden: {error}	Impossible de lister les villes enregistrées : {error}	No se pudieron listar las ciudades guardadas: {error}	Não foi possível listar as cidades guardadas: {error}	Nie udało się wyświetlić zapisanych miast: {error}
+Districts	Viertel	Quartiers	Distritos	Bairros	Dzielnice
+Drawing the city…	Stadt wird gezeichnet…	Dessin de la ville…	Dibujando la ciudad…	A desenhar a cidade…	Rysowanie miasta…
+Filling districts: {done} of {total}	Viertel werden gefüllt: {done} von {total}	Remplissage des quartiers : {done} sur {total}	Rellenando distritos: {done} de {total}	A preencher bairros: {done} de {total}	Wypełnianie dzielnic: {done} z {total}
+Full detail	Volles Detail	Détail complet	Detalle completo	Detalhe completo	Pełne szczegóły
+Generated in	Erzeugt in	Générée en	Generada en	Gerada em	Wygenerowano w
+Map size	Kartengröße	Taille de la carte	Tamaño del mapa	Tamanho do mapa	Rozmiar mapy
+Opened {name}.	{name} geöffnet.	{name} ouverte.	{name} abierta.	{name} aberta.	Otwarto {name}.
+Opening the city…	Stadt wird geöffnet…	Ouverture de la ville…	Abriendo la ciudad…	A abrir a cidade…	Otwieranie miasta…
+Planned {people} people in {seconds} s. Save the city to keep it.	{people} Menschen in {seconds} s geplant. Speichere die Stadt, um sie zu behalten.	{people} habitants planifiés en {seconds} s. Enregistrez la ville pour la conserver.	{people} personas planificadas en {seconds} s. Guarda la ciudad para conservarla.	{people} pessoas planeadas em {seconds} s. Guarde a cidade para a manter.	Zaplanowano {people} mieszkańców w {seconds} s. Zapisz miasto, aby je zachować.
+Planning the city…	Stadt wird geplant…	Planification de la ville…	Planificando la ciudad…	A planear a cidade…	Planowanie miasta…
+Planning took longer than two minutes, so it was stopped.	Die Planung dauerte länger als zwei Minuten und wurde daher angehalten.	La planification a pris plus de deux minutes, elle a donc été arrêtée.	La planificación tardó más de dos minutos, así que se detuvo.	O planeamento demorou mais de dois minutos, por isso foi parado.	Planowanie trwało dłużej niż dwie minuty, więc je zatrzymano.
+Plots	Parzellen	Parcelles	Parcelas	Lotes	Działki
+Reading the ground at this place…	Gelände an diesem Ort wird gelesen…	Lecture du terrain à cet endroit…	Leyendo el terreno de este lugar…	A ler o terreno deste local…	Odczytywanie terenu w tym miejscu…
+Saved {name}.	{name} gespeichert.	{name} enregistrée.	{name} guardada.	{name} guardada.	Zapisano {name}.
+Saving the city…	Stadt wird gespeichert…	Enregistrement de la ville…	Guardando la ciudad…	A guardar a cidade…	Zapisywanie miasta…
+Something went wrong: {error}	Etwas ist schiefgelaufen: {error}	Une erreur s'est produite : {error}	Algo salió mal: {error}	Algo correu mal: {error}	Coś poszło nie tak: {error}
+Stored size	Gespeicherte Größe	Taille enregistrée	Tamaño guardado	Tamanho guardado	Rozmiar zapisu
+Streets	Straßen	Rues	Calles	Ruas	Ulice
+This city was saved from another window. Open it again to see that version.	Diese Stadt wurde in einem anderen Fenster gespeichert. Öffne sie erneut, um diese Fassung zu sehen.	Cette ville a été enregistrée depuis une autre fenêtre. Rouvrez-la pour voir cette version.	Esta ciudad se guardó desde otra ventana. Ábrela de nuevo para ver esa versión.	Esta cidade foi guardada noutra janela. Abra-a de novo para ver essa versão.	To miasto zapisano w innym oknie. Otwórz je ponownie, aby zobaczyć tę wersję.
+{metres} m a pixel · {detail}	{metres} m pro Pixel · {detail}	{metres} m par pixel · {detail}	{metres} m por píxel · {detail}	{metres} m por píxel · {detail}	{metres} m na piksel · {detail}
+{name} · {people} people	{name} · {people} Menschen	{name} · {people} habitants	{name} · {people} personas	{name} · {people} pessoas	{name} · {people} mieszkańców
+{seconds} s	{seconds} s	{seconds} s	{seconds} s	{seconds} s	{seconds} s
+{size} MB	{size} MB	{size} Mo	{size} MB	{size} MB	{size} MB

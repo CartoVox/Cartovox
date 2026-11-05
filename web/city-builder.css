@@ -1,0 +1,37 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
+/* The city builder (Delta V15): settings beside a map that fills the rest of the
+   window. Headings, fields and the two control tiers come from studio-page.css. */
+.city-builder { max-width: 1520px; margin: auto; padding: var(--space-5); }
+.city-builder-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: var(--space-5); align-items: stretch; }
+.city-builder-side { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; }
+.city-builder label { display: grid; gap: var(--space-1); }
+.city-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.city-builder h2 { margin-top: var(--space-3); }
+.city-status { margin: 0; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
+.city-stats { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
+.city-stats dt { color: var(--ink-2); }
+.city-stats dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.city-stage { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.city-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.city-stage-bar button { min-width: var(--control-h-sm); }
+.city-scale { margin-left: auto; color: var(--ink-2); font-family: var(--mono); font-size: var(--text-xs); }
+/* The map: as tall as the window allows, and never a sliver. */
+.city-view { position: relative; height: calc(100vh - 180px); min-height: 420px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
+.city-view:active { cursor: grabbing; }
+.city-view:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
+.city-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.city-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--space-5); color: var(--ink-2); text-align: center; }
+.city-builder :where(button:not(:disabled),select) { cursor: pointer; }
+.city-builder :where(button,select,input):disabled { cursor: not-allowed; }
+}
+
+@media (max-width: 899px) {
+@layer components {
+ .city-builder { padding: var(--space-3); }
+ .city-builder-layout { grid-template-columns: minmax(0, 1fr); }
+ .city-view { height: 70vh; }
+}
+}

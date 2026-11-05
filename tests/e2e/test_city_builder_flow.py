@@ -1,0 +1,115 @@
+"""The city builder (Delta V15, Phase 0): generate a city, save it, reopen it, and pan and
+zoom it through tiles, with a frame-time probe on the compositor."""
+import pytest
+
+from clipped_text import format_rows, scan
+from test_standalone_scene_flow import navigating
+
+pytestmark = pytest.mark.e2e
+
+BUILDER = 'window.CartoVoxCityBuilder'
+
+# Pan and zoom on every animation frame for `seconds`; the gaps between frames, the
+# compositor's own time per frame, and the tiles drawn meanwhile.
+PROBE = """async (seconds) => {
+  const view = window.CartoVoxCityBuilder.view, [cw, ch] = view.size;
+  view.metrics.frameMs = []; view.metrics.tileMs = [];
+  const gaps = []; let last = performance.now(); const start = last;
+  await new Promise(resolve => {
+    function step(now) {
+      gaps.push(now - last); last = now;
+      const t = (now - start) / 1000;
+      view.panBy(Math.cos(t * 1.7) * 12, Math.sin(t * 1.1) * 9);
+      view.zoomAt(Math.exp(Math.sin(t * 2) * 0.04), cw / 2, ch / 2);
+      if (t < seconds) requestAnimationFrame(step); else resolve();
+    }
+    requestAnimationFrame(step);
+  });
+  const sorted = list => [...list].sort((a, b) => a - b);
+  const p95 = list => list.length ? sorted(list)[Math.floor(.95 * (list.length - 1))] : 0;
+  return {frames: gaps.length, gapP95: p95(gaps.slice(2)), drawP95: p95(view.metrics.frameMs)};
+}"""
+
+
+def status(page, prefix, timeout=120000):
+    page.wait_for_function('(prefix)=>document.getElementById("city-status").textContent.startsWith(prefix)',
+                           arg=prefix, timeout=timeout)
+
+
+def tiles_settled(page):
+    page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0', timeout=60000)
+
+
+def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page):
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.get_by_text('Generate a city or open a saved one to see it here.', exact=True).wait_for()
+    page.locator('#city-name').fill('Harrowgate')
+    page.locator('#city-population').fill('30000')
+    page.locator('#city-water').select_option('river')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    assert page.locator('#city-empty').is_hidden()
+    stats = page.locator('#city-stats').inner_text()
+    assert 'People' in stats and 'Buildings' in stats and 'Generated in' in stats
+    tiles_settled(page)
+    assert page.locator('#city-scale').inner_text().endswith('Overview')
+    assert scan(page) == [], format_rows(scan(page))
+
+    page.get_by_role('button', name='Save city', exact=True).click()
+    status(page, 'Saved Harrowgate.')
+    city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
+    assert city_id.startswith('city_')
+    assert page.locator('#city-saved').input_value() == city_id
+    saved_sha = page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0].sha256')
+
+    with navigating(atlas_page):
+        page.goto(f'{base}/city-builder.html?city={city_id}')
+    status(page, 'Opened Harrowgate.')
+    # The chunk came back from the server byte for byte.
+    reopened_sha = page.evaluate(f"""async()=>{{
+      const raw={BUILDER}.state.doc.chunks.get('d1');
+      const digest=await crypto.subtle.digest('SHA-256',raw);
+      return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}}""")
+    assert reopened_sha == saved_sha
+    assert 'Stored size' in page.locator('#city-stats').inner_text()
+    tiles_settled(page)
+
+    # Keyboard: plus zooms in, 0 fits again.
+    fitted = page.evaluate(f'{BUILDER}.view.mpp')
+    page.locator('#city-view').focus()
+    page.keyboard.press('+')
+    page.keyboard.press('+')
+    assert page.evaluate(f'{BUILDER}.view.mpp') < fitted
+    page.keyboard.press('0')
+    assert abs(page.evaluate(f'{BUILDER}.view.mpp') - fitted) < 1e-9
+
+    # Wheel in towards the middle and drag: the view follows, and buildings draw once it settles.
+    box = page.locator('#city-view').bounding_box()
+    cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(cx, cy)
+    for _ in range(30):
+        page.mouse.wheel(0, -80)
+    before = page.evaluate(f'{BUILDER}.view.centre')
+    page.mouse.down()
+    page.mouse.move(cx + 120, cy + 60, steps=12)
+    page.mouse.up()
+    assert page.evaluate(f'{BUILDER}.view.centre') != before
+    page.wait_for_function(f"{BUILDER}.view.viewport.lod==='buildings'||{BUILDER}.view.viewport.lod==='full'")
+    page.wait_for_function(f'!{BUILDER}.view.gesturing')
+    tiles_settled(page)
+
+    # A click picks what is under it and names it by its stable id.
+    page.evaluate(f"{BUILDER}.view.addEventListener('pick',e=>{{window.__picked=e.detail;}})")
+    page.mouse.click(cx, cy)
+    page.wait_for_function('window.__picked!==undefined')
+    picked = page.evaluate('window.__picked')
+    assert picked['feature'] is None or picked['feature']['id'].startswith('d1:')
+
+    probe = page.evaluate(PROBE, 1.5)
+    assert probe['frames'] > 30
+    # The compositor's own work per frame stays far inside a 60 fps budget.
+    assert probe['drawP95'] < 16.7, probe
