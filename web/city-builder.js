@@ -1,16 +1,30 @@
 /* SPDX-License-Identifier: MIT
- * CartoVox city builder page (Delta V15, Phase 0): open or generate a city document,
- * pan and zoom it through tiles, and read its statistics.
+ * CartoVox city builder page (Delta V15): plan a city, shape it, and explore it.
  *
  * The engine runs on a pool of city-worker.js workers and the tiles on a pool of
- * city-tile-worker.js workers; this page only orchestrates (cartovox-city.js) and
- * composites (city-view.js).
+ * city-tile-worker.js workers; this page orchestrates (cartovox-city.js), composites
+ * (city-view.js), and edits through commands (city-editor.js): the tools
+ * (city-tools-*.js) draw the author's plan over the map, the inspector
+ * (city-inspector.js) shows and changes what is selected, the eras strip (city-eras.js)
+ * sets out how the city grew, and every change can be undone (city-history.js).
  */
 import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
-import {fieldToDocument,fieldFromSite} from './cartovox-city-terrain.js';
+import {fieldToDocument,fieldFromSite,fieldFromDocument} from './cartovox-city-terrain.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
+import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
+import {CityHistory} from './city-history.js';
+import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
+ fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,usingEngineApply} from './city-editor.js';
+import {CityOverlay} from './city-tools-overlay.js';
+import {createDistrictTool} from './city-tools-district.js';
+import {createArterialTool} from './city-tools-arterial.js';
+import {createWallsTool} from './city-tools-walls.js';
+import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
+import {createTerrainTool} from './city-tools-terrain.js';
+import {createInspector} from './city-inspector.js';
+import {createEraStrip} from './city-eras.js';
 
 const node=id=>document.getElementById(id);
 const t=(key,values={})=>{
@@ -21,38 +35,278 @@ const number=value=>Number(value).toLocaleString(document.documentElement.lang||
 const status=text=>{node('city-status').textContent=text;};
 
 const params=new URLSearchParams(location.search);
-const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('place')||null,site:null,busy:false,saved:true,timings:null,storedBytes:null};
+const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('place')||null,site:null,busy:false,saved:true,timings:null,storedBytes:null,
+ // Districts whose chunk changed since the last save; a save sends only these.
+ dirty:new Set(),wholeDirty:false};
 let engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const view=new CityView(node('city-view'),{pool:tiles});
+const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
+const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
 
 const LOD_NAMES={overview:()=>t('Overview'),blocks:()=>t('Blocks'),buildings:()=>t('Buildings'),full:()=>t('Full detail')};
 
+/* ---- chunk features on the page: decoded once per district revision ------ */
+
+const decoded=new Map();// district id → {sha, chunk}
+function chunkOf(district){
+ const doc=editor.doc,entry=doc?.header.plan.districts.find(d=>d.id===district);
+ if(!entry)return null;
+ const hit=decoded.get(district);
+ if(hit&&hit.sha===entry.sha256)return hit.chunk;
+ const bytes=doc.chunks.get(district);
+ if(!bytes)return null;
+ const chunk=decodeChunk(bytes);
+ decoded.set(district,{sha:entry.sha256,chunk});
+ return chunk;
+}
+function featureIndex(chunk,cls,serial){
+ const t=chunk[cls];
+ if(serial<t.count&&t.serial[serial]===serial)return serial;
+ return t.serial.indexOf(serial);
+}
+function featureShape(id){
+ const parsed=parseFeatureId(id);
+ if(!parsed)return null;
+ const chunk=chunkOf(parsed.district);
+ if(!chunk)return null;
+ const i=featureIndex(chunk,parsed.cls,parsed.serial);
+ if(i<0||parsed.cls==='props')return null;
+ return {cls:parsed.cls,ring:ringOf(chunk,parsed.cls,i)};
+}
+function featureDetails(id){
+ const parsed=parseFeatureId(id);
+ const chunk=parsed&&chunkOf(parsed.district);
+ if(!chunk)return null;
+ const i=featureIndex(chunk,parsed.cls,parsed.serial);
+ if(i<0)return null;
+ const table=chunk[parsed.cls],en=(name,code)=>chunk.enums[name]?.[code]??String(code);
+ const ring=parsed.cls==='props'?null:ringOf(chunk,parsed.cls,i);
+ const out={cls:parsed.cls,district:parsed.district,lockable:parsed.cls==='streets'||parsed.cls==='buildings',rows:[]};
+ if(parsed.cls==='buildings'){
+  out.title=t('Building');
+  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],[t('Roof'),en('buildings.roof',table.roof[i])],[t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
+ }else if(parsed.cls==='streets'){
+  out.title=t('Street');
+  out.rows=[[t('Class'),en('streets.class',table.class[i])],[t('Role'),en('streets.role',table.role[i])],[t('Width'),t('{m} m',{m:table.width[i].toFixed(1)})],[t('Length'),t('{m} m',{m:number(Math.round(lineLength(ring)))})],
+   [t('Stepped'),table.flags[i]&1?t('Yes'):null]];
+ }else if(parsed.cls==='lots'){
+  out.title=t('Plot');
+  out.rows=[[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],[t('Street front'),table.flags[i]&1?t('Yes'):t('No')]];
+ }else if(parsed.cls==='blocks'){
+  out.title=t('Block');
+  out.rows=[[t('Ward'),en('blocks.ward',table.ward[i])],[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
+ }else{
+  out.title=t('Feature');
+ }
+ out.rows.push([t('District'),parsed.district]);
+ return out;
+}
+let groundCache=null;
+function groundAt(p){
+ const doc=editor.doc;
+ if(!doc)return null;
+ if(!groundCache||groundCache.doc!==doc.terrainFiles){
+  const field=doc.terrain||fieldFromDocument(doc.header.terrain,doc.terrainFiles.height,doc.terrainFiles.water);
+  groundCache={doc:doc.terrainFiles,field};
+ }
+ const field=groundCache.field,[x,y,w,h]=field.extent;
+ if(p[0]<x||p[1]<y||p[0]>x+w||p[1]>y+h)return null;
+ return {height:field.heightAt(p),slope:field.slopeAt(p),buildable:field.buildable(p)};
+}
+
+/* ---- tools ------------------------------------------------------------ */
+
+const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape});
+const settings={districtType:'docks',pattern:null,density:null,era:'',districtMode:'lasso',roadClass:'high',crossing:'none',roadLocked:true,
+ towers:60,plazaSize:'medium',plazaShape:'square',landmarkKind:'cathedral',terrainOp:'hill',terrainWidth:{river:40,canal:14},terrainRadius:400,terrainHeight:40,
+ contourLevel:20,heightmapLow:0,heightmapHigh:200};
+const toolContext={t,editor,overlay,view,settings,number,
+ say:status,
+ run:(command,label)=>runCommand(command,label),
+ refreshOptions:()=>renderOptions(),
+ redraw:()=>overlay.draw(),
+};
+const tools={
+ district:createDistrictTool(toolContext),
+ arterial:createArterialTool(toolContext),
+ walls:createWallsTool(toolContext),
+ plaza:createPlazaTool(toolContext),
+ landmark:createLandmarkTool(toolContext),
+ terrain:createTerrainTool(toolContext),
+};
+const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain')};
+const TOOL_HINTS={
+ select:()=>t('Click anything to inspect it. Drag a square, a landmark or a selected point to move it.'),
+};
+
+function setTool(id){
+ if(!tools[id]&&id!=='select')return;
+ tools[editor.tool]?.cancel?.();
+ editor.setTool(id);
+ overlay.setTool(id==='select'?null:tools[id]);
+ for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===id));
+ renderOptions();
+}
+function renderOptions(){
+ const box=node('city-tool-options'),tool=tools[editor.tool];
+ node('city-tool-title').textContent=TOOL_NAMES[editor.tool]();
+ box.replaceChildren();
+ if(!editor.doc){return;}
+ if(tool)box.append(tool.options());
+ else box.append(Object.assign(document.createElement('p'),{className:'city-note',textContent:TOOL_HINTS.select()}));
+ depthCount();
+}
+
+/* ---- commands ----------------------------------------------------------- */
+
+async function runCommand(command,label){
+ if(!editor.doc||editor.busy)return null;
+ try{
+  const result=await editor.run(command,label);
+  if(result?.stubbed&&!usingEngineApply())status(t('{change}. Replan the city to see it built.',{change:label}));
+  else status(t('{change}.',{change:label}));
+  return result;
+ }catch(error){
+  if(!error.cancelled)status(t('That change could not be made: {error}',{error:error.message||String(error)}));
+  return null;
+ }
+}
+async function undo(){
+ if(editor.busy||!history.canUndo)return;
+ const label=history.last.label;
+ try{await editor.undo();status(t('Undid: {change}',{change:label}));}
+ catch(error){status(t('That change could not be undone: {error}',{error:error.message||String(error)}));}
+}
+async function redo(){
+ if(editor.busy||!history.canRedo)return;
+ const label=history.next.label;
+ try{await editor.redo();status(t('Redid: {change}',{change:label}));}
+ catch(error){status(t('That change could not be redone: {error}',{error:error.message||String(error)}));}
+}
+async function regenerateDistrict(id){
+ await work(async()=>{
+  status(t('Planning district {id} again…',{id}));
+  const started=performance.now();
+  const result=await editor.run({type:'district.regenerate',id},t('Regenerate district {id}',{id}));
+  if(result)status(t('Planned district {id} again in {seconds} s; the rest of the city is unchanged.',{id,seconds:((performance.now()-started)/1000).toFixed(2)}));
+ });
+}
+function deleteSelection(){
+ const sel=editor.selection;
+ if(!sel||!['districts','arterials','walls','plazas','landmarks','terrainEdits'].includes(sel.kind))return;
+ if(sel.kind==='districts'&&!editor.selected()?.polygon)return;
+ runCommand({type:'intent.remove',collection:sel.kind,id:sel.id},t('Delete'));
+}
+
+editor.addEventListener('change',async({detail:{patch}})=>{
+ state.doc=editor.doc;state.saved=false;
+ if(patch.whole)state.wholeDirty=true;
+ for(const id of patch.replaced||[]){state.dirty.add(id);decoded.delete(id);}
+ if(patch.replaced?.length){
+  // New chunk bytes: the tile workers take the city again, and the tiles redraw.
+  await loadTiles(editor.doc);
+  view.clearCache();
+  view.refresh(editor.doc.header);
+  if(patch.whole)groundCache=null;
+ }
+ overlay.draw();
+ showStats();
+ controls();
+});
+editor.addEventListener('select',()=>overlay.draw());
+editor.addEventListener('pending',({detail:{districts}})=>{
+ node('city-pending').textContent=districts.length
+  ?(districts.length===1?t('One district waits for a replan to show your changes.'):t('{count} districts wait for a replan to show your changes.',{count:districts.length}))
+  :t('Everything you changed is built.');
+ node('city-pending').classList.toggle('is-pending',districts.length>0);
+});
+
+const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names});
+const eras=createEraStrip(node('city-eras'),toolContext);
+
+function renderHistory(){
+ const list=node('city-history');
+ list.replaceChildren();
+ const entries=history.list();
+ if(!entries.length){
+  const empty=document.createElement('li');empty.className='city-note';empty.textContent=t('Nothing changed yet.');
+  list.append(empty);
+ }
+ for(const entry of entries.slice(-30)){
+  const item=document.createElement('li');
+  item.textContent=entry.label;
+  if(entry.state==='undone')item.className='is-undone';
+  list.append(item);
+ }
+}
+
+/* ---- the map's own events ---------------------------------------------- */
+
+view.addEventListener('pick',({detail:{point,feature}})=>{
+ if(editor.tool!=='select'||!editor.doc)return;
+ if(feature){editor.select({kind:'feature',id:feature.id,point});return;}
+ const district=overlay.districtAt(point);
+ editor.select(district?{...district,point}:null);
+});
+overlay.addEventListener('choose',({detail:{pick,point}})=>{
+ const at=pick.indexOf(':');
+ editor.select({kind:pick.slice(0,at),id:pick.slice(at+1),point});
+});
+overlay.addEventListener('moving',({detail:{target,to}})=>overlay.showMove(target,to));
+overlay.addEventListener('moved',({detail:{target,to}})=>{
+ const rounded=[Math.round(to[0]*10)/10,Math.round(to[1]*10)/10];
+ if(target.pick){
+  const at=target.pick.indexOf(':'),collection=target.pick.slice(0,at),id=target.pick.slice(at+1);
+  runCommand({type:'intent.set',collection,id,changes:{point:rounded}},collection==='plazas'?t('Move a square'):t('Move a landmark'));
+  return;
+ }
+ const [collection,id,index]=target.handle.split(':');
+ const item=fullIntent(editor.doc.header.intent)[collection]?.find(x=>x.id===id);
+ if(!item)return;
+ const key=item.polygon?'polygon':item.points?'points':'circuit';
+ const points=item[key].map((p,i)=>i===Number(index)?rounded:p);
+ runCommand({type:'intent.set',collection,id,changes:{[key]:points}},t('Move a point'));
+});
+
+/* ---- page ------------------------------------------------------------- */
+
 function controls(){
- const busy=state.busy;
- for(const id of ['city-generate','city-name','city-population','city-seed','city-water'])node(id).disabled=busy;
+ const busy=state.busy||editor.busy,open=!!state.doc;
+ for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water'])node(id).disabled=busy;
  node('city-cancel').disabled=!busy;
- node('city-save').disabled=busy||!state.doc;
+ node('city-save').disabled=busy||!open;
  node('city-open').disabled=busy||!node('city-saved').value;
- node('city-fit').disabled=!state.doc;
+ node('city-fit').disabled=!open;
+ node('city-undo').disabled=busy||!history.canUndo;
+ node('city-redo').disabled=busy||!history.canRedo;
  node('city-generate').setAttribute('aria-busy',String(busy));
+ for(const id of ['city-replan','city-regenerate-unlocked','city-target-apply'])node(id).disabled=busy||!open;
+ for(const button of document.querySelectorAll('[data-tool]'))button.disabled=!open;
+ node('city-plan').hidden=!open;
+ node('city-eras').hidden=!open;
 }
 
 function showStats(){
  const list=node('city-stats');
  list.replaceChildren();
  const doc=state.doc;
+ node('city-districts').hidden=!doc;
  if(!doc)return;
- const s=doc.header.stats,[,,w,h]=doc.header.frame.extent;
+ const header=doc.header,s=header.stats,[,,w,h]=header.frame.extent,more=cityStats(header);
  const rows=[
-  [t('People'),number(doc.header.population.placed)],
+  [t('People'),number(header.population.placed)],
   [t('Districts'),number(s.districts)],
   [t('Buildings'),number(s.buildings)],
   [t('Plots'),number(s.lots)],
   [t('Blocks'),number(s.blocks)],
   [t('Streets'),number(s.streets)],
   [t('Map size'),t('{width} × {height} km',{width:(w/1000).toFixed(1),height:(h/1000).toFixed(1)})],
+  [t('Bridges'),number(more.bridges)],
  ];
+ if(more.arterials)rows.push([t('Arterial roads'),t('{count} · {km} km',{count:more.arterials,km:(more.arterialLength/1000).toFixed(1)})]);
+ if(more.walls)rows.push([t('Wall circuits'),t('{count} · {km} km',{count:more.walls,km:(more.wallLength/1000).toFixed(1)})],[t('Gates'),number(more.gates)]);
+ rows.push([t('Water needed'),t('{m3} m³ a day',{m3:number(Math.round(more.waterM3))})]);
  if(state.timings)rows.push([t('Generated in'),t('{seconds} s',{seconds:(state.timings.total/1000).toFixed(2)})]);
  if(state.storedBytes)rows.push([t('Stored size'),t('{size} MB',{size:(state.storedBytes/1e6).toFixed(1)})]);
  for(const [label,value] of rows){
@@ -60,6 +314,26 @@ function showStats(){
   dt.textContent=label;dd.textContent=value;
   list.append(dt,dd);
  }
+ // Every district, planned and painted, with its people: click one to select it.
+ const districts=node('city-district-list');
+ districts.replaceChildren();
+ const intent=fullIntent(header.intent),authored=new Map(intent.districts.map(d=>[d.id,d]));
+ const entry=(kind,id,label,detail)=>{
+  const li=document.createElement('li'),button=document.createElement('button');
+  button.type='button';button.className='city-district-pick';
+  const name=document.createElement('span');name.textContent=label;
+  const meta=document.createElement('small');meta.textContent=detail;
+  button.append(name,meta);
+  button.addEventListener('click',()=>editor.select({kind,id}));
+  li.append(button);districts.append(li);
+ };
+ for(const d of header.plan.districts){
+  const a=authored.get(d.id),stats=plannedDistrictStats(header,d);
+  entry(a?'districts':'planned',d.id,a?.name||(a?t(DISTRICT_TYPE[a.type]?.label||'District'):t('District {id}',{id:d.id})),
+   t('{people} people · {area} km²',{people:number(stats.people),area:(stats.area/1e6).toFixed(2)}));
+ }
+ for(const d of intent.districts)if(Array.isArray(d.polygon))entry('districts',d.id,d.name||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:(ringArea(d.polygon)/1e6).toFixed(2)}));
+ node('city-target').value=String(header.population.target);
 }
 
 function showScale(){
@@ -69,16 +343,27 @@ function showScale(){
 }
 view.addEventListener('viewport',showScale);
 
-/** Hand a document to the tile workers and show it. */
-async function show(doc){
- state.doc=doc;
+async function loadTiles(doc){
  const chunks={};
  for(const [id,bytes] of doc.chunks)chunks[id]=bytes;
  await tiles.broadcast('load',{header:doc.header,terrain:{height:doc.terrainFiles.height,water:doc.terrainFiles.water},chunks});
+}
+
+/** Hand a document to the tile workers and show it. */
+async function show(doc){
+ state.doc=doc;
+ state.dirty.clear();state.wholeDirty=false;
+ decoded.clear();groundCache=null;
+ await loadTiles(doc);
  node('city-empty').hidden=true;
+ editor.open(doc);
  view.open(doc.header);
+ overlay.draw();
  showStats();
  showScale();
+ renderOptions();
+ eras.render();
+ inspector.render();
  controls();
 }
 
@@ -102,15 +387,16 @@ function recipeFromForm(){
 async function generate(recipe,{site=null,terrain=null}={}){
  await work(async()=>{
   const population=recipe.settlement.population;
-  if(!Number.isInteger(population)||population<1||population>2000000){status(t('Choose a population from 1 to 2,000,000.'));return;}
+  if(!Number.isInteger(population)||population<1||population>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
    const doc=await generateCity({version:1,recipe,name:recipe.settlement.name,site,terrain},{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
-   state.timings=doc.report.timings_ms;state.storedBytes=null;state.saved=false;
+   state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));
    await show(doc);
+   state.saved=false;
    status(t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(doc.header.population.placed),seconds:(doc.report.timings_ms.total/1000).toFixed(2)}));
   }finally{clearTimeout(timer);}
  });
@@ -119,6 +405,7 @@ async function generate(recipe,{site=null,terrain=null}={}){
 function cancel(message){
  engine.terminate();
  engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
+ editor.runner=poolRunner(engine);
  status(message||t('Stopped.'));
 }
 
@@ -146,28 +433,32 @@ async function open(id){
  await work(async()=>{
   status(t('Opening the city…'));
   const loaded=await loadCity(id,{worldId:state.worldId});
-  state.timings=null;state.storedBytes=loaded.storedBytes;state.saved=true;
+  state.timings=null;state.storedBytes=loaded.storedBytes;
   await show(loaded);
+  state.saved=true;
   status(t('Opened {name}.',{name:loaded.header.name}));
  });
 }
 
 async function save(){
  await work(async()=>{
-  const doc=state.doc;
+  const doc=editor.doc;
   status(t('Saving the city…'));
+  let header;
   try{
-   doc.header=doc.header.id==='unsaved'||!doc.header.revision
+   header=doc.header.id==='unsaved'||!doc.header.revision
     ?await createCity(doc,{worldId:state.worldId,placeId:state.placeId})
-    :await saveCity(doc,{worldId:state.worldId});
+    :await saveCity(doc,{worldId:state.worldId,districts:state.wholeDirty?null:[...state.dirty]});
   }catch(error){
    if(error.status===409){status(t('This city was saved from another window. Open it again to see that version.'));return;}
    throw error;
   }
-  state.saved=true;
-  view.refresh(doc.header);
-  await refreshSaved(doc.header.id);
-  status(t('Saved {name}.',{name:doc.header.name}));
+  editor.doc={...editor.doc,header};
+  state.doc=editor.doc;
+  state.saved=true;state.dirty.clear();state.wholeDirty=false;
+  view.refresh(header);
+  await refreshSaved(header.id);
+  status(t('Saved {name}.',{name:header.name}));
  });
 }
 
@@ -180,14 +471,112 @@ async function planFromWorld(){
  if(!state.site)return;
  const recipe=state.site.recipe;
  node('city-name').value=recipe.settlement.name;
- node('city-population').value=String(recipe.settlement.population);
+ setPopulation(recipe.settlement.population);
  node('city-seed').value=String(recipe.seed);
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  await generate(recipe,{site:state.site.site,terrain:{meta:files.meta,height:files.height,water:files.water}});
 }
 
-node('city-new').addEventListener('submit',event=>{event.preventDefault();generate(recipeFromForm());});
+/* Where a world settlement comes from when the page was not opened on one. Workstream E
+   registers a chooser here ({label, choose() → {worldId, placeId}}); until then the
+   option is offered only when the page was opened on a place. */
+let worldSource=null;
+function useWorldSource(source){
+ worldSource=source&&typeof source.choose==='function'?source:null;
+ offerWorld();
+}
+function offerWorld(){
+ const fromUrl=!!(state.worldId&&state.placeId),ok=fromUrl||!!worldSource;
+ node('city-start-world').disabled=!ok;
+ node('city-start-hint').hidden=ok;
+ if(fromUrl)node('city-start-world').checked=true;
+}
+
+/* ---- population --------------------------------------------------------- */
+
+function setPopulation(people){
+ node('city-population').value=String(people);
+ node('city-population-scale').value=String(sliderFromPopulation(people));
+}
+for(const preset of POPULATION_PRESETS){
+ const button=document.createElement('button');
+ button.type='button';button.className='city-choice';
+ button.textContent=t(preset.label);
+ button.title=t('{people} people',{people:number(preset.people)});
+ button.addEventListener('click',()=>setPopulation(preset.people));
+ node('city-population-presets').append(button);
+}
+node('city-population-scale').addEventListener('input',()=>{node('city-population').value=String(populationFromSlider(node('city-population-scale').value));});
+node('city-population').addEventListener('input',()=>{node('city-population-scale').value=String(sliderFromPopulation(node('city-population').value));});
+setPopulation(Number(node('city-population').value));
+
+/* ---- depth: Essentials hides the specialist tools, never the city ------- */
+
+let moreShown=false;
+/* This page has no settings host of its own: it reads the stored preferences, and
+   follows them when the app changes them in another window. */
+function surface(){
+ try{return globalThis.atlasAppSettings?.get?.()?.workspace?.surface||globalThis.AtlasAppSettings?.read?.(localStorage)?.workspace?.surface||'everything';}
+ catch{return 'everything';}
+}
+function depthCount(){
+ const main=document.querySelector('[data-city-builder]');
+ const essentials=surface()==='essentials';
+ main.dataset.surface=essentials&&!moreShown?'essentials':'everything';
+ const held=document.querySelectorAll('[data-depth="advanced"]').length;
+ const more=node('city-more');
+ more.hidden=!essentials;
+ more.setAttribute('aria-pressed',String(moreShown));
+ more.textContent=moreShown?t('Fewer tools'):t('{count} more tools',{count:held});
+}
+node('city-more').addEventListener('click',()=>{moreShown=!moreShown;depthCount();});
+document.addEventListener('DOMContentLoaded',depthCount);
+addEventListener('storage',depthCount);
+addEventListener('atlas:preferences-changed',depthCount);
+
+/* ---- keyboard ----------------------------------------------------------- */
+
+const typing=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+document.addEventListener('keydown',event=>{
+ if(typing(event.target)||node('city-shortcuts').open)return;
+ const shortcut=shortcutFor(event);
+ if(!shortcut)return;
+ const tool=tools[editor.tool];
+ if(shortcut.kind==='help'){event.preventDefault();node('city-shortcuts').showModal();return;}
+ if(!editor.doc)return;
+ if(shortcut.kind==='undo'){event.preventDefault();undo();return;}
+ if(shortcut.kind==='redo'){event.preventDefault();redo();return;}
+ if(shortcut.kind==='tool'){
+  event.preventDefault();
+  if(shortcut.tool==='fill'){settings.districtMode='fill';setTool('district');renderOptions();}
+  else setTool(shortcut.tool);
+  return;
+ }
+ if(shortcut.kind==='finish'&&tool?.finish){event.preventDefault();tool.finish();overlay.drawDraft();return;}
+ if(shortcut.kind==='back'&&tool?.back){event.preventDefault();tool.back();overlay.drawDraft();return;}
+ if(shortcut.kind==='cancel'){
+  if(tool?.cancel?.()){overlay.drawDraft();return;}
+  if(editor.tool!=='select'){setTool('select');return;}
+  editor.select(null);
+  return;
+ }
+ if(shortcut.kind==='delete'){event.preventDefault();deleteSelection();}
+});
+
+/* ---- wiring ------------------------------------------------------------- */
+
+node('city-new').addEventListener('submit',event=>{
+ event.preventDefault();
+ const fromWorld=node('city-start-world').checked&&!node('city-start-world').disabled;
+ if(!fromWorld){generate(recipeFromForm());return;}
+ if(state.worldId&&state.placeId){planFromWorld();return;}
+ worldSource?.choose().then(place=>{
+  if(!place)return;
+  state.worldId=place.worldId;state.placeId=place.placeId;
+  planFromWorld();
+ });
+});
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
 node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open(node('city-saved').value);});
@@ -195,12 +584,38 @@ node('city-saved').addEventListener('change',controls);
 node('city-zoom-in').addEventListener('click',()=>view.zoomBy(1.5));
 node('city-zoom-out').addEventListener('click',()=>view.zoomBy(1/1.5));
 node('city-fit').addEventListener('click',()=>view.fit());
-node('city-view').addEventListener('keydown',event=>{if(view.handleKey(event))event.preventDefault();});
+node('city-undo').addEventListener('click',undo);
+node('city-redo').addEventListener('click',redo);
+for(const button of document.querySelectorAll('[data-tool]'))button.addEventListener('click',()=>setTool(button.dataset.tool));
+node('city-replan').addEventListener('click',()=>work(async()=>{
+ status(t('Planning the city again from your plan…'));
+ const started=performance.now();
+ const result=await editor.run({type:'city.replan',onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}},t('Replan the city'));
+ if(result){view.fit();status(t('Replanned {people} people in {seconds} s.',{people:number(editor.doc.header.population.placed),seconds:((performance.now()-started)/1000).toFixed(2)}));}
+}));
+node('city-regenerate-unlocked').addEventListener('click',()=>work(async()=>{
+ status(t('Planning every unlocked district again…'));
+ const seed=Math.floor(Math.random()*2147483647);
+ const result=await editor.run({type:'city.regenerate_unlocked',seed},t('Regenerate everything unlocked'));
+ if(result)status(t('Planned {count} districts again.',{count:result.patch.replaced?.length||0}));
+}));
+node('city-target-apply').addEventListener('click',()=>{
+ const people=Math.round(Number(node('city-target').value));
+ if(!Number.isInteger(people)||people<1||people>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
+ runCommand({type:'city.set',changes:{population:people}},t('Plan for {people} people',{people:number(people)}));
+});
+node('city-shortcuts-open').addEventListener('click',()=>node('city-shortcuts').showModal());
+node('city-shortcuts').querySelector('[data-panel-close]').addEventListener('click',()=>node('city-shortcuts').close());
+node('city-view').addEventListener('keydown',event=>{if(!typing(event.target)&&view.handleKey(event))event.preventDefault();});
 addEventListener('beforeunload',event=>{if(state.doc&&!state.saved){event.preventDefault();event.returnValue='';}});
 
-// For journeys and the frame-time probe: the view and the open document.
-globalThis.CartoVoxCityBuilder={view,state,tiles,get engine(){return engine;}};
+// For journeys and the frame-time probe: the view, the editor and the open document.
+globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,useWorldSource,get engine(){return engine;}};
 
+offerWorld();
+renderHistory();
+inspector.render();
+depthCount();
 controls();
 await refreshSaved(params.get('city'));
 if(params.get('city'))await open(params.get('city'));

@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: terrain tools (Delta V15). Add land or cut water, draw a river
+ * or canal, raise a hill or sink a valley, draw a cliff or a contour, flatten ground, or
+ * import a heightmap. Each is one intent.terrainEdits item: {id, op, polygon | points |
+ * point, width?, radius?, height?, level?}. What an edit does to the ground is
+ * workstream B's (cartovox-city-terrain-edit.js): these tools only say what the author
+ * asked for, and the districts it touches wait for a replan.
+ */
+import {TERRAIN_OPS,TERRAIN_OP,nextId} from './city-editor.js';
+import {toBase64} from './cartovox-city-doc.js';
+import {Pen,ui} from './city-tools-overlay.js';
+
+/* A heightmap is kept small in the plan: the engine resamples it to the city grid. */
+const HEIGHTMAP_SIDE=256;
+const at=p=>[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10];
+
+export function createTerrainTool(ctx){
+ const {t,settings}=ctx;
+ let pen=null;
+ const op=()=>TERRAIN_OP[settings.terrainOp];
+ function penFor(){
+  const shape=op().shape;
+  if(!pen||pen.shape!==shape){pen=shape==='polygon'?new Pen({closed:true}):shape==='line'?new Pen({closed:false}):null;if(pen)pen.shape=shape;}
+  return pen;
+ }
+ function params(){
+  const o=op(),out={};
+  if(o.id==='river'||o.id==='canal')out.width=settings.terrainWidth[o.id];
+  if(o.shape==='point'){out.radius=settings.terrainRadius;out.height=o.id==='valley'?-Math.abs(settings.terrainHeight):Math.abs(settings.terrainHeight);}
+  if(o.id==='cliff')out.height=settings.terrainHeight;
+  if(o.id==='contour')out.level=settings.contourLevel;
+  return out;
+ }
+ async function add(geometry){
+  const o=op(),id=nextId(ctx.editor.doc.header,'terrainEdits');
+  await ctx.run({type:'intent.add',collection:'terrainEdits',item:{id,op:o.id,...geometry,...params()}},t(o.label));
+  ctx.editor.select({kind:'terrainEdits',id});
+ }
+ async function importHeightmap(file){
+  if(!file)return;
+  let bitmap;
+  try{bitmap=await createImageBitmap(file);}catch{ctx.say(t('That file is not an image CartoVox can read.'));return;}
+  const scale=Math.min(1,HEIGHTMAP_SIDE/Math.max(bitmap.width,bitmap.height));
+  const cols=Math.max(1,Math.round(bitmap.width*scale)),rows=Math.max(1,Math.round(bitmap.height*scale));
+  const canvas=new OffscreenCanvas(cols,rows),g=canvas.getContext('2d');
+  g.drawImage(bitmap,0,0,cols,rows);
+  bitmap.close();
+  const rgba=g.getImageData(0,0,cols,rows).data,grey=new Uint8Array(cols*rows);
+  for(let i=0;i<grey.length;i++)grey[i]=Math.round(.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]);
+  const extent=ctx.editor.doc.header.frame.extent;
+  await add({name:String(file.name||'').slice(0,80),cols,rows,data:toBase64(grey),encoding:'gray8-base64',extent:[...extent],low_m:settings.heightmapLow,high_m:settings.heightmapHigh});
+ }
+ return {
+  id:'terrain',
+  draft(){
+   const o=op();
+   if(o.shape==='point')return {points:[],hover:null,radius:settings.terrainRadius,...(this._hover?{hover:this._hover}:{})};
+   const p=penFor();
+   return p?p.draft():null;
+  },
+  async tap(p){
+   const o=op();
+   if(o.shape==='point'){await add({point:at(p)});return;}
+   const pen=penFor();
+   if(!pen)return;
+   if(pen.tap(p,10*ctx.view.mpp))await this.finish();
+  },
+  hover(p){
+   if(op().shape==='point'){this._hover=p;return;}
+   penFor()?.move(p);
+  },
+  async finish(){
+   const pen=penFor();
+   if(!pen?.ready)return;
+   const points=pen.points.map(at);
+   pen.clear();
+   await add(op().shape==='polygon'?{polygon:points}:{points});
+  },
+  back(){penFor()?.back();},
+  cancel(){const p=penFor(),had=!!p?.points.length;p?.clear();return had;},
+  options(){
+   const box=document.createDocumentFragment(),o=op();
+   box.append(ui.choices(TERRAIN_OPS.map(x=>({id:x.id,label:t(x.label),advanced:x.advanced})),o.id,value=>{settings.terrainOp=value;pen=null;ctx.refreshOptions();},{label:t('Terrain tool'),cls:'city-choices city-palette'}));
+   if(o.id==='river'||o.id==='canal')box.append(ui.field(t('Width'),ui.number({min:2,max:600,step:1,value:settings.terrainWidth[o.id],label:t('Width'),onChange:v=>{settings.terrainWidth[o.id]=v;}}),{hint:t('metres')}));
+   if(o.shape==='point'){
+    box.append(ui.field(t('Radius'),ui.number({min:20,max:5000,step:10,value:settings.terrainRadius,label:t('Radius'),onChange:v=>{settings.terrainRadius=v;}}),{hint:t('metres')}));
+    box.append(ui.field(o.id==='valley'?t('Depth'):t('Height'),ui.number({min:1,max:1500,step:1,value:Math.abs(settings.terrainHeight),label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres')}));
+   }
+   if(o.id==='cliff')box.append(ui.field(t('Height'),ui.number({min:-500,max:500,step:1,value:settings.terrainHeight,label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres; the high side is on your left as you draw')}));
+   if(o.id==='contour')box.append(ui.field(t('Level'),ui.number({min:-500,max:5000,step:1,value:settings.contourLevel,label:t('Level'),onChange:v=>{settings.contourLevel=v;}}),{hint:t('metres above the sea')}));
+   if(o.id==='heightmap'){
+    const file=document.createElement('input');
+    file.type='file';file.accept='image/png,image/jpeg,image/webp';
+    file.addEventListener('change',()=>importHeightmap(file.files?.[0]));
+    box.append(ui.field(t('Lowest'),ui.number({min:-500,max:5000,step:1,value:settings.heightmapLow,label:t('Lowest'),onChange:v=>{settings.heightmapLow=v;}}),{hint:t('metres, for black')}));
+    box.append(ui.field(t('Highest'),ui.number({min:-500,max:9000,step:1,value:settings.heightmapHigh,label:t('Highest'),onChange:v=>{settings.heightmapHigh=v;}}),{hint:t('metres, for white')}));
+    box.append(ui.field(t('Image'),file,{hint:t('It covers the whole sheet.')}));
+   }else if(o.shape==='point')box.append(ui.note(t('Click where it goes.')));
+   else box.append(ui.note(o.shape==='polygon'?t('Click the corners; click the first corner or press Enter to close it.'):t('Click points along it; double-click or press Enter to finish.')));
+   return box;
+  },
+ };
+}

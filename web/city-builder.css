@@ -1,37 +1,153 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
 @layer components {
-/* The city builder (Delta V15): settings beside a map that fills the rest of the
-   window. Headings, fields and the two control tiers come from studio-page.css. */
-.city-builder { max-width: 1520px; margin: auto; padding: var(--space-5); }
-.city-builder-layout { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: var(--space-5); align-items: stretch; }
-.city-builder-side { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
-.city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; }
+/* The city builder (Delta V15): settings on the left, the map and its tools in the
+   middle, the inspector and the history on the right. Headings, fields and the two
+   control tiers come from studio-page.css. */
+.city-builder { max-width: 1880px; margin: auto; padding: var(--space-5); }
+.city-builder-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(240px, 320px); gap: var(--space-5); align-items: start; }
+.city-builder-side, .city-builder-inspect { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .city-builder label { display: grid; gap: var(--space-1); }
 .city-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .city-builder h2 { margin-top: var(--space-3); }
+.city-builder h3 { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .city-status { margin: 0; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
+.city-note { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.city-note.is-pending { color: var(--warning); }
 .city-stats { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
 .city-stats dt { color: var(--ink-2); }
 .city-stats dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.city-inline { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.city-inline input { flex: 1 1 8em; min-width: 0; }
+.city-start { display: grid; gap: var(--space-1); }
+.city-population-scale { width: 100%; }
+
+/* Choices: a wrapping row of toggle buttons, never clipped. */
+.city-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.city-choice { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink); font: inherit; font-size: var(--text-sm); line-height: 1.2; text-align: left; white-space: normal; }
+.city-choice:hover:not(:disabled) { background: var(--bg-hover); }
+.city-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); color: var(--accent-hi); }
+.city-swatch { flex: none; width: 12px; height: 12px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); }
+.city-field { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); }
+.city-field > span { color: var(--ink-2); }
+.city-field small { color: var(--ink-3); font-size: var(--text-xs); }
+.city-check { display: flex !important; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); line-height: 1.4; }
+.city-check input { flex: none; margin-top: 2px; }
+.city-range { display: flex; align-items: center; gap: var(--space-2); }
+.city-range input { flex: 1 1 auto; min-width: 0; }
+.city-range output, .city-estimate { font-family: var(--mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.city-danger { color: var(--danger); }
+
+/* The stage: tools, the active tool's options, the eras strip, then the map. */
 .city-stage { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.city-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.city-stage-bar button { min-width: var(--control-h-sm); }
+.city-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.city-tools, .city-bar-group { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.city-bar-group button { min-width: var(--control-h-sm); }
+.city-tool { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.city-tool:hover:not(:disabled) { background: var(--bg-hover); }
+.city-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--bg-active); color: var(--accent-hi); }
+.city-builder kbd { font-family: var(--mono); font-size: var(--text-2xs); color: var(--ink-3); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 var(--space-1); }
 .city-scale { margin-left: auto; color: var(--ink-2); font-family: var(--mono); font-size: var(--text-xs); }
+.city-tool-options { display: grid; gap: var(--space-2); }
+
+.city-eras { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
+.city-eras-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.city-eras-head h3 { margin: 0 auto 0 0; }
+.city-eras-strip { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.city-eras-strip li { display: grid; gap: var(--space-1); min-width: 0; }
+.city-era { display: grid; gap: 2px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; }
+.city-era span { color: var(--ink-2); font-size: var(--text-xs); }
+.city-era[aria-pressed="true"] { border-color: var(--accent); }
+.city-era-show { min-height: var(--control-h-sm); padding: 0 var(--space-2); border: 1px dashed var(--line); border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); }
+.city-era-show[aria-pressed="true"] { border-style: solid; border-color: var(--accent); color: var(--accent-hi); }
+.city-era-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.city-era-edit .city-field { flex: 0 1 220px; }
+
 /* The map: as tall as the window allows, and never a sliver. */
-.city-view { position: relative; height: calc(100vh - 180px); min-height: 420px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
+.city-view { position: relative; height: calc(100vh - 240px); min-height: 420px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
 .city-view:active { cursor: grabbing; }
 .city-view:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .city-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .city-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--space-5); color: var(--ink-2); text-align: center; }
+
+/* The author's plan over the map. Shapes take their colours from the plan (map
+   content); widths are screen pixels whatever the zoom. */
+.city-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.city-overlay.is-drawing { pointer-events: all; cursor: crosshair; }
+.city-overlay path, .city-overlay rect, .city-overlay circle { vector-effect: non-scaling-stroke; }
+.city-overlay [data-pick], .city-overlay [data-handle] { pointer-events: auto; cursor: pointer; }
+.city-overlay .city-ov-district, .city-overlay .city-ov-terrain { pointer-events: none; }
+.city-ov-planned { stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .8; }
+.city-ov-planned.is-pending { stroke-dasharray: 6 4; stroke-width: 2.5; }
+.city-ov-district { stroke-width: 2; }
+.city-ov-district.is-locked { stroke-width: 3.5; }
+.city-ov-road-case { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 7; }
+.city-ov-road { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 4; }
+.city-ov-road-case.is-high { stroke-width: 9; } .city-ov-road.is-high { stroke-width: 6; }
+.city-ov-road-case.is-lane { stroke-width: 5; } .city-ov-road.is-lane { stroke-width: 2.5; }
+.city-ov-road.is-crossing { stroke-dasharray: 8 3; }
+.city-ov-lockline { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.city-ov-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.city-overlay .city-ov-hit { pointer-events: stroke; }
+.city-ov-wall { fill: none; stroke-width: 5; stroke-linejoin: round; }
+.city-ov-wall.is-demolished { stroke-width: 3; stroke-dasharray: 10 6; opacity: .55; }
+.city-ov-plaza { fill-opacity: .8; stroke-width: 1.5; }
+.city-ov-landmark circle { fill: var(--bg-raised); stroke: var(--ink); stroke-width: 1.5; }
+.city-ov-landmark text { fill: var(--ink); font-family: var(--sans); font-size: var(--text-sm); }
+.city-ov-name, .city-ov-label text { fill: var(--ink); font-family: var(--sans); font-size: var(--text-xs); paint-order: stroke; stroke: var(--bg); stroke-width: 3; stroke-linejoin: round; }
+.city-ov-terrain { fill-opacity: .2; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.city-ov-water { fill: none; stroke-opacity: .55; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
+.city-overlay path.city-ov-water { vector-effect: none; }
+.city-ov-terrain-line { fill: none; stroke-width: 2.5; stroke-dasharray: 2 3; }
+.city-ov-terrain-line.is-cliff { stroke-width: 4; stroke-dasharray: 1 4; stroke-linecap: square; }
+.city-ov-locked { stroke-width: 3; stroke-dasharray: 4 3; }
+.city-ov-selected { fill: none; stroke-width: 3; }
+.city-ov-handle circle { fill: var(--bg); stroke: var(--focus-ring); stroke-width: 2; }
+.city-ov-handle .city-ov-ring { fill: none; }
+.city-ov-draft { stroke-width: 2; stroke-dasharray: 6 4; }
+.city-ov-snap circle { fill: none; stroke: var(--focus-ring); stroke-width: 2; }
+
+/* The inspector and the history. */
+.city-inspector { display: grid; gap: var(--space-2); }
+.city-inspector-sub { margin: 0; color: var(--ink-3); font-family: var(--mono); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.city-history { display: grid; gap: 2px; margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); color: var(--ink); max-height: 280px; overflow-y: auto; }
+.city-history .is-undone { color: var(--ink-3); text-decoration: line-through; }
+.city-history .city-note { list-style: none; margin-left: calc(-1 * var(--space-5)); }
+.city-districts > summary { font-size: var(--text-sm); }
+.city-district-list { display: grid; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.city-district-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; }
+.city-district-pick:hover { background: var(--bg-hover); }
+.city-district-pick small { color: var(--ink-3); font-family: var(--mono); }
+
+.city-dialog { max-width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); color: var(--ink); padding: var(--space-4); }
+.city-dialog::backdrop { background: var(--map-scrim); }
+.city-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.city-dialog-head h2 { margin: 0; }
+.city-keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.city-keys dt { white-space: nowrap; }
+.city-keys dd { margin: 0; color: var(--ink-2); }
+
+/* Essentials hides the specialist tools (eras, contours, heightmaps); "N more tools" shows them. */
+.city-builder[data-surface="essentials"] [data-depth="advanced"] { display: none !important; }
+
 .city-builder :where(button:not(:disabled),select) { cursor: pointer; }
 .city-builder :where(button,select,input):disabled { cursor: not-allowed; }
+}
+
+@media (max-width: 1099px) {
+@layer components {
+ .city-builder-layout { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); }
+ .city-builder-inspect { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-5); }
+}
 }
 
 @media (max-width: 899px) {
 @layer components {
  .city-builder { padding: var(--space-3); }
  .city-builder-layout { grid-template-columns: minmax(0, 1fr); }
+ .city-builder-inspect { grid-template-columns: minmax(0, 1fr); }
  .city-view { height: 70vh; }
+ .city-scale { margin-left: 0; }
 }
 }

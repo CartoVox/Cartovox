@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: the inspector (Delta V15). Whatever is selected (a district, a
+ * road, a wall, a square, a landmark, a terrain edit, or one street or building of the
+ * city), its figures, and the controls that change it. Every change is a command, so
+ * it can be undone.
+ */
+import {DISTRICT_TYPES,DISTRICT_TYPE,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
+ fullIntent,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
+import {ui} from './city-tools-overlay.js';
+
+export function createInspector(container,ctx){
+ const {t,editor}=ctx;
+ const km2=m2=>t('{area} km²',{area:(m2/1e6).toFixed(m2<1e5?3:2)});
+ const metres=m=>m>=1000?t('{km} km',{km:(m/1000).toFixed(2)}):t('{m} m',{m:Math.round(m)});
+ const people=n=>ctx.number(Math.round(n));
+
+ function heading(text,sub){
+  const h=document.createElement('h3');h.textContent=text;
+  container.append(h);
+  if(sub){const p=document.createElement('p');p.className='city-inspector-sub';p.textContent=sub;container.append(p);}
+ }
+ function figures(rows){
+  const dl=document.createElement('dl');dl.className='city-stats';
+  for(const [label,value] of rows){
+   if(value===null||value===undefined||value==='')continue;
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=label;dd.textContent=String(value);
+   dl.append(dt,dd);
+  }
+  container.append(dl);
+  return dl;
+ }
+ function actions(...buttons){
+  const row=document.createElement('div');row.className='city-actions';
+  row.append(...buttons.filter(Boolean));
+  container.append(row);
+ }
+ const set=(collection,id,changes,label)=>editor.run({type:'intent.set',collection,id,changes},label);
+ const remove=(collection,id,label)=>editor.run({type:'intent.remove',collection,id},label);
+
+ function district(header,intent,sel){
+  const planned=header.plan.districts.find(d=>d.id===sel.id)||null;
+  const authored=intent.districts.find(d=>d.id===sel.id)||null;
+  const type=DISTRICT_TYPE[authored?.type]||null;
+  heading(authored?.name||(type?t(type.label):t('District {id}',{id:sel.id})),
+   planned?t('A district of the plan'):t('A painted district'));
+  // Changing a planned district for the first time gives it an intent item of its own.
+  const change=(changes,label)=>authored
+   ?set('districts',sel.id,changes,label)
+   :editor.run({type:'intent.add',collection:'districts',item:{id:sel.id,polygon:null,type:'residential',pattern:'auto',density:1,locked:false,name:'',...changes}},label);
+  container.append(ui.field(t('Name'),ui.text({value:authored?.name,label:t('District name'),onChange:v=>change({name:v},t('Name a district'))})));
+  container.append(ui.field(t('Type'),ui.select([...(!authored?[{id:'',label:t('As planned')}]:[]),...DISTRICT_TYPES.map(x=>({id:x.id,label:t(x.label)}))],authored?.type||'',v=>{
+   if(v)change({type:v,pattern:authored?.pattern||DISTRICT_TYPE[v].pattern},t('Make it {type}',{type:t(DISTRICT_TYPE[v].label)}));
+  })));
+  container.append(ui.field(t('Street pattern'),ui.select(PATTERNS.map(p=>({...p,label:t(p.label)})),authored?.pattern||'auto',v=>change({pattern:v},t('Change the street pattern')))));
+  const density=authored?.density??type?.density??1;
+  const out=document.createElement('output');out.textContent=density.toFixed(2);
+  const estimate=document.createElement('output');estimate.className='city-estimate';
+  const showEstimate=value=>{
+   if(authored?.polygon){const s=authoredDistrictStats(header,{...authored,density:value});estimate.textContent=t('About {people} people',{people:people(s.people)});}
+  };
+  showEstimate(density);
+  const slider=ui.range({min:0,max:2,step:.05,value:density,label:t('Density'),
+   // Live while dragging: the overlay and the estimate follow; the change is kept on release.
+   onInput:v=>{out.textContent=v.toFixed(2);showEstimate(v);ctx.overlay.setPreview({id:sel.id,density:v});},
+   onChange:v=>{ctx.overlay.setPreview(null);change({density:v},t('Change a district’s density'));}});
+  const row=document.createElement('span');row.className='city-range';row.append(slider,out);
+  container.append(ui.field(t('Density'),row));
+  if(authored?.polygon)container.append(estimate);
+  container.append(ui.field(t('Era'),ui.select([{id:'',label:t('Any era')},...intent.eras.map(e=>({id:e.id,label:e.name}))],authored?.era||'',v=>change({era:v||null},t('Change a district’s era'))),{depth:'advanced'}));
+  container.append(ui.check(t('Locked: keep it as it is when the city is replanned'),authored?.locked,v=>change({locked:v},v?t('Lock a district'):t('Unlock a district'))));
+  const stats=planned?plannedDistrictStats(header,planned):authoredDistrictStats(header,authored);
+  figures([
+   [t('People'),people(stats.people)],
+   [t('Area'),km2(stats.area)],
+   [t('Density'),t('{people} a km²',{people:people(stats.density)})],
+   [t('Buildings'),planned?ctx.number(planned.counts.buildings):null],
+   [t('Streets'),planned?ctx.number(planned.counts.streets):null],
+   [t('Built'),planned?t('{times} times',{times:planned.revision+1}):null],
+  ]);
+  if(editor.pending.has(sel.id))container.append(ui.note(t('Changed since it was planned: replan to see it.'),'city-note is-pending'));
+  actions(
+   planned?ui.button(t('Regenerate district'),()=>ctx.regenerate(sel.id),{kind:'btn-secondary',title:t('Plan this district again with a new seed; the rest of the city stays as it is')}):null,
+   authored?.polygon?ui.button(t('Delete'),()=>{remove('districts',sel.id,t('Delete a district'));},{kind:'btn-ghost city-danger'}):null,
+   authored&&!authored.polygon?ui.button(t('Back to as planned'),()=>remove('districts',sel.id,t('Undo a district’s changes')),{kind:'btn-ghost'}):null,
+  );
+ }
+
+ function arterial(item){
+  heading(item.name||t('Arterial road'),t('{length} long',{length:metres(lineLength(item.points))}));
+  container.append(ui.field(t('Road class'),ui.select(ROAD_CLASSES.map(c=>({id:c.id,label:t(c.label)})),item.class,v=>set('arterials',item.id,{class:v},t('Change a road’s class')))));
+  container.append(ui.field(t('Crossing'),ui.select(CROSSINGS.map(c=>({...c,label:t(c.label)})),item.crossing||'none',v=>set('arterials',item.id,{crossing:v},t('Change a road’s crossing')))));
+  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Road name'),onChange:v=>set('arterials',item.id,{name:v},t('Name a road'))})));
+  container.append(ui.check(t('Locked: keep it as drawn'),item.locked,v=>set('arterials',item.id,{locked:v},v?t('Lock a road'):t('Unlock a road'))));
+  figures([[t('Points'),item.points.length]]);
+  container.append(ui.note(t('Drag a point to move it.')));
+  actions(ui.button(t('Delete'),()=>remove('arterials',item.id,t('Delete a road')),{kind:'btn-ghost city-danger'}));
+ }
+
+ function wall(item,intent){
+  const era=intent.eras.find(e=>e.id===item.era);
+  heading(era?t('Wall of the {era} city',{era:era.name}):t('City wall'),item.circuit==='auto'?t('Laid round the city by the planner'):t('Drawn by hand'));
+  container.append(ui.field(t('Era'),ui.select([{id:'',label:t('No era')},...intent.eras.map(e=>({id:e.id,label:e.name}))],item.era||'',v=>set('walls',item.id,{era:v||null},t('Change a wall’s era')))));
+  container.append(ui.field(t('Towers every'),ui.number({min:0,max:500,step:5,value:item.towers_m??60,label:t('Towers every'),onChange:v=>set('walls',item.id,{towers_m:v},t('Change the towers'))}),{hint:t('metres; 0 for none')}));
+  container.append(ui.field(t('Gates'),ui.select([{id:'auto',label:t('Where the roads cross it')},{id:'placed',label:t('Where I place them')}],item.gates==='auto'?'auto':'placed',v=>set('walls',item.id,{gates:v==='auto'?'auto':[]},t('Change how gates are placed')))));
+  container.append(ui.check(t('Becomes a ring road when outgrown'),item.ringRoad!==false,v=>set('walls',item.id,{ringRoad:v},t('Change a wall’s ring road'))));
+  container.append(ui.check(t('Demolished: leave a boulevard on its line'),item.demolished,v=>set('walls',item.id,{demolished:v},v?t('Demolish a wall'):t('Rebuild a wall'))));
+  const s=wallStats(item);
+  figures([[t('Length'),s.length?metres(s.length):null],[t('Gates'),s.gates??t('Where the roads cross it')],[t('Towers'),s.towers]]);
+  if(Array.isArray(item.circuit))container.append(ui.note(t('With the wall tool, click the wall’s line to place a gate, or a gate to remove it.')));
+  actions(ui.button(t('Delete'),()=>remove('walls',item.id,t('Delete a wall')),{kind:'btn-ghost city-danger'}));
+ }
+
+ function plaza(item){
+  heading(item.name||t('Town square'),t('{side} m across',{side:item.side}));
+  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Square name'),onChange:v=>set('plazas',item.id,{name:v},t('Name a square'))})));
+  container.append(ui.field(t('Size'),ui.select(PLAZA_SIZES.map(s=>({id:String(s.side),label:t(s.label)})),String(item.side),v=>set('plazas',item.id,{side:Number(v)},t('Resize a square')))));
+  figures([[t('Area'),t('{m} m²',{m:people(item.shape==='round'?Math.PI*(item.side/2)**2:item.side**2)})]]);
+  actions(ui.button(t('Delete'),()=>remove('plazas',item.id,t('Delete a square')),{kind:'btn-ghost city-danger'}));
+ }
+
+ function landmark(item){
+  const kind=LANDMARK_KINDS.find(k=>k.id===item.kind);
+  heading(item.name||t(kind?.label||'Landmark'),kind?t(kind.label):null);
+  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Landmark name'),onChange:v=>set('landmarks',item.id,{name:v},t('Name a landmark'))})));
+  container.append(ui.field(t('Landmark'),ui.select(LANDMARK_KINDS.map(k=>({id:k.id,label:t(k.label)})),item.kind,v=>set('landmarks',item.id,{kind:v},t('Change a landmark')))));
+  actions(ui.button(t('Delete'),()=>remove('landmarks',item.id,t('Delete a landmark')),{kind:'btn-ghost city-danger'}));
+ }
+
+ function terrain(item){
+  const op=TERRAIN_OP[item.op];
+  heading(t(op?.label||'Terrain'),t('A change to the ground'));
+  const rows=[];
+  if(item.polygon)rows.push([t('Area'),km2(ringArea(item.polygon))]);
+  if(item.points)rows.push([t('Length'),metres(lineLength(item.points))]);
+  if(item.width)rows.push([t('Width'),metres(item.width)]);
+  if(item.radius)rows.push([t('Radius'),metres(item.radius)]);
+  if(item.height!==undefined)rows.push([t('Height'),metres(item.height)]);
+  if(item.level!==undefined)rows.push([t('Level'),metres(item.level)]);
+  if(item.cols)rows.push([t('Image'),t('{cols} × {rows} pixels',{cols:item.cols,rows:item.rows})]);
+  figures(rows);
+  container.append(ui.note(t('The ground changes when the city is replanned.')));
+  actions(ui.button(t('Delete'),()=>remove('terrainEdits',item.id,t('Delete a terrain change')),{kind:'btn-ghost city-danger'}));
+ }
+
+ function feature(sel,intent){
+  const info=ctx.featureDetails(sel.id);
+  if(!info){heading(t('Nothing here'));return;}
+  heading(info.title,sel.id);
+  figures(info.rows);
+  const name=ctx.names()?.[sel.id]||'';
+  container.append(ui.field(t('Name'),ui.text({value:name,label:t('Name'),onChange:v=>editor.run({type:'feature.name',id:sel.id,name:v},t('Name a feature'))})));
+  if(info.lockable){
+   const locked=intent.locks.features.includes(sel.id);
+   container.append(ui.check(info.cls==='streets'?t('Locked: keep this street when its district is planned again'):t('Locked: keep this building when its district is planned again'),locked,
+    v=>editor.run({type:'feature.lock',ids:[sel.id],locked:v},v?t('Lock a feature'):t('Unlock a feature'))));
+  }
+  actions(ui.button(t('Select its district'),()=>{
+   const id=info.district,authored=intent.districts.some(d=>d.id===id);
+   editor.select({kind:authored?'districts':'planned',id});
+  }));
+ }
+
+ function render(){
+  container.replaceChildren();
+  const doc=editor.doc,sel=editor.selection;
+  if(!doc){container.append(ui.note(t('Open or generate a city to edit it.')));return;}
+  if(!sel){
+   container.append(ui.note(t('Click anything on the map to see it here: a district, a road, a building, a wall. Pick a tool above to add to the plan.')));
+   return;
+  }
+  const header=doc.header,intent=fullIntent(header.intent);
+  const item=editor.selected();
+  if(!item){container.append(ui.note(t('That is no longer in the city.')));return;}
+  if(sel.kind==='planned'||sel.kind==='districts')district(header,intent,sel);
+  else if(sel.kind==='arterials')arterial(item);
+  else if(sel.kind==='walls')wall(item,intent);
+  else if(sel.kind==='plazas')plaza(item);
+  else if(sel.kind==='landmarks')landmark(item);
+  else if(sel.kind==='terrainEdits')terrain(item);
+  else if(sel.kind==='feature')feature(sel,intent);
+  if(sel.point){
+   const ground=ctx.groundAt(sel.point);
+   if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:(ground.slope*100).toFixed(1)})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);
+  }
+ }
+ editor.addEventListener('select',render);
+ editor.addEventListener('change',render);
+ return {render};
+}

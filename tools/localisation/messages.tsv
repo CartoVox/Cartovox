@@ -12861,3 +12861,273 @@ This city was saved from another window. Open it again to see that version.	Dies
 {name} · {people} people	{name} · {people} Menschen	{name} · {people} habitants	{name} · {people} personas	{name} · {people} pessoas	{name} · {people} mieszkańców
 {seconds} s	{seconds} s	{seconds} s	{seconds} s	{seconds} s	{seconds} s
 {size} MB	{size} MB	{size} Mo	{size} MB	{size} MB	{size} MB
+Building	Gebäude	Bâtiment	Edificio	Edifício	Budynek
+Storeys	Geschosse	Étages	Plantas	Pisos	Kondygnacje
+Roof	Dach	Toit	Tejado	Telhado	Dach
+{m} m²	{m} m²	{m} m²	{m} m²	{m} m²	{m} m²
+Street	Straße	Rue	Calle	Rua	Ulica
+Class	Klasse	Classe	Clase	Classe	Klasa
+{m} m	{m} m	{m} m	{m} m	{m} m	{m} m
+Stepped	Mit Stufen	En escalier	Escalonada	Em degraus	Schodkowa
+Plot	Grundstück	Parcelle	Parcela	Lote	Działka
+Street front	Straßenfront	Sur rue	Frente a la calle	Frente para a rua	Front od ulicy
+Block	Baublock	Îlot	Manzana	Quarteirão	Kwartał
+Ward	Bezirk	Secteur	Barrio	Zona	Rejon
+District	Viertel	Quartier	Distrito	Bairro	Dzielnica
+Arterials	Hauptstraßen	Artères	Arterias	Artérias	Arterie
+Walls	Mauern	Remparts	Murallas	Muralhas	Mury
+Click anything to inspect it. Drag a square, a landmark or a selected point to move it.	Klicken Sie auf etwas, um es anzusehen. Ziehen Sie einen Platz, ein Wahrzeichen oder einen ausgewählten Punkt, um ihn zu verschieben.	Cliquez sur un élément pour l’inspecter. Faites glisser une place, un monument ou un point sélectionné pour le déplacer.	Haz clic en cualquier cosa para inspeccionarla. Arrastra una plaza, un hito o un punto seleccionado para moverlo.	Clique em qualquer coisa para a inspecionar. Arraste uma praça, um marco ou um ponto selecionado para o mover.	Kliknij dowolny element, aby go obejrzeć. Przeciągnij plac, punkt orientacyjny lub zaznaczony punkt, aby go przesunąć.
+{change}. Replan the city to see it built.	{change}. Planen Sie die Stadt neu, um es gebaut zu sehen.	{change}. Replanifiez la ville pour le voir construit.	{change}. Vuelve a planificar la ciudad para verlo construido.	{change}. Replaneie a cidade para o ver construído.	{change}. Zaplanuj miasto ponownie, aby zobaczyć to zbudowane.
+{change}.	{change}.	{change}.	{change}.	{change}.	{change}.
+That change could not be made: {error}	Diese Änderung war nicht möglich: {error}	Cette modification n’a pas pu être faite : {error}	No se pudo hacer ese cambio: {error}	Não foi possível fazer essa alteração: {error}	Nie udało się wprowadzić tej zmiany: {error}
+Undid: {change}	Rückgängig gemacht: {change}	Annulé : {change}	Deshecho: {change}	Desfeito: {change}	Cofnięto: {change}
+That change could not be undone: {error}	Diese Änderung ließ sich nicht rückgängig machen: {error}	Cette modification n’a pas pu être annulée : {error}	No se pudo deshacer ese cambio: {error}	Não foi possível desfazer essa alteração: {error}	Nie udało się cofnąć tej zmiany: {error}
+Redid: {change}	Wiederholt: {change}	Rétabli : {change}	Rehecho: {change}	Refeito: {change}	Ponowiono: {change}
+That change could not be redone: {error}	Diese Änderung ließ sich nicht wiederholen: {error}	Cette modification n’a pas pu être rétablie : {error}	No se pudo rehacer ese cambio: {error}	Não foi possível refazer essa alteração: {error}	Nie udało się ponowić tej zmiany: {error}
+Planning district {id} again…	Viertel {id} wird neu geplant…	Nouvelle planification du quartier {id}…	Planificando de nuevo el distrito {id}…	A planear de novo o bairro {id}…	Ponowne planowanie dzielnicy {id}…
+Regenerate district {id}	Viertel {id} neu erzeugen	Régénérer le quartier {id}	Regenerar el distrito {id}	Regenerar o bairro {id}	Wygeneruj ponownie dzielnicę {id}
+Planned district {id} again in {seconds} s; the rest of the city is unchanged.	Viertel {id} in {seconds} s neu geplant; der Rest der Stadt ist unverändert.	Quartier {id} replanifié en {seconds} s ; le reste de la ville est inchangé.	Distrito {id} planificado de nuevo en {seconds} s; el resto de la ciudad no cambia.	Bairro {id} planeado de novo em {seconds} s; o resto da cidade ficou igual.	Dzielnica {id} zaplanowana ponownie w {seconds} s; reszta miasta bez zmian.
+One district waits for a replan to show your changes.	Ein Viertel wartet auf eine Neuplanung, um Ihre Änderungen zu zeigen.	Un quartier attend une replanification pour montrer vos modifications.	Un distrito espera una nueva planificación para mostrar tus cambios.	Um bairro aguarda um novo planeamento para mostrar as suas alterações.	Jedna dzielnica czeka na ponowne planowanie, aby pokazać twoje zmiany.
+{count} districts wait for a replan to show your changes.	{count} Viertel warten auf eine Neuplanung, um Ihre Änderungen zu zeigen.	{count} quartiers attendent une replanification pour montrer vos modifications.	{count} distritos esperan una nueva planificación para mostrar tus cambios.	{count} bairros aguardam um novo planeamento para mostrar as suas alterações.	Dzielnice czekające na ponowne planowanie, aby pokazać twoje zmiany: {count}.
+Everything you changed is built.	Alles, was Sie geändert haben, ist gebaut.	Tout ce que vous avez modifié est construit.	Todo lo que cambiaste está construido.	Tudo o que alterou está construído.	Wszystko, co zmieniono, jest zbudowane.
+Nothing changed yet.	Noch nichts geändert.	Rien n’a encore changé.	Todavía no hay cambios.	Ainda nada foi alterado.	Jeszcze nic nie zmieniono.
+Move a square	Platz verschieben	Déplacer une place	Mover una plaza	Mover uma praça	Przesuń plac
+Move a landmark	Wahrzeichen verschieben	Déplacer un monument	Mover un hito	Mover um marco	Przesuń punkt orientacyjny
+Move a point	Punkt verschieben	Déplacer un point	Mover un punto	Mover um ponto	Przesuń punkt
+Bridges	Brücken	Ponts	Puentes	Pontes	Mosty
+Arterial roads	Hauptstraßen	Artères	Arterias	Artérias	Arterie
+{count} · {km} km	{count} · {km} km	{count} · {km} km	{count} · {km} km	{count} · {km} km	{count} · {km} km
+Wall circuits	Mauerringe	Enceintes	Recintos amurallados	Cercas de muralha	Pierścienie murów
+Gates	Tore	Portes	Puertas	Portas	Bramy
+Water needed	Wasserbedarf	Besoin en eau	Agua necesaria	Água necessária	Zapotrzebowanie na wodę
+{m3} m³ a day	{m3} m³ am Tag	{m3} m³ par jour	{m3} m³ al día	{m3} m³ por dia	{m3} m³ dziennie
+District {id}	Viertel {id}	Quartier {id}	Distrito {id}	Bairro {id}	Dzielnica {id}
+{people} people · {area} km²	{people} Einwohner · {area} km²	{people} habitants · {area} km²	{people} habitantes · {area} km²	{people} habitantes · {area} km²	Mieszkańcy: {people} · {area} km²
+Painted · {area} km²	Gemalt · {area} km²	Peint · {area} km²	Pintado · {area} km²	Pintado · {area} km²	Namalowana · {area} km²
+{people} people	{people} Einwohner	{people} habitants	{people} habitantes	{people} habitantes	Mieszkańcy: {people}
+Fewer tools	Weniger Werkzeuge	Moins d’outils	Menos herramientas	Menos ferramentas	Mniej narzędzi
+{count} more tools	{count} weitere Werkzeuge	{count} outils de plus	{count} herramientas más	Mais {count} ferramentas	Więcej narzędzi: {count}
+Planning the city again from your plan…	Die Stadt wird nach Ihrem Plan neu geplant…	Replanification de la ville d’après votre plan…	Planificando de nuevo la ciudad según tu plan…	A planear de novo a cidade segundo o seu plano…	Ponowne planowanie miasta według twojego planu…
+Replan the city	Stadt neu planen	Replanifier la ville	Volver a planificar la ciudad	Replanear a cidade	Zaplanuj miasto ponownie
+Replanned {people} people in {seconds} s.	{people} Einwohner in {seconds} s neu geplant.	{people} habitants replanifiés en {seconds} s.	{people} habitantes planificados de nuevo en {seconds} s.	{people} habitantes replaneados em {seconds} s.	Ponownie zaplanowano mieszkańców: {people} w {seconds} s.
+Planning every unlocked district again…	Alle nicht gesperrten Viertel werden neu geplant…	Replanification de tous les quartiers non verrouillés…	Planificando de nuevo todos los distritos no bloqueados…	A planear de novo todos os bairros desbloqueados…	Ponowne planowanie wszystkich niezablokowanych dzielnic…
+Regenerate everything unlocked	Alles nicht Gesperrte neu erzeugen	Régénérer tout ce qui n’est pas verrouillé	Regenerar todo lo no bloqueado	Regenerar tudo o que não está bloqueado	Wygeneruj ponownie wszystko, co niezablokowane
+Planned {count} districts again.	{count} Viertel neu geplant.	{count} quartiers replanifiés.	{count} distritos planificados de nuevo.	{count} bairros planeados de novo.	Ponownie zaplanowane dzielnice: {count}.
+Plan for {people} people	Für {people} Einwohner planen	Planifier pour {people} habitants	Planificar para {people} habitantes	Planear para {people} habitantes	Zaplanuj dla mieszkańców: {people}
+Old town	Altstadt	Vieille ville	Casco antiguo	Cidade velha	Stare miasto
+Residential	Wohnviertel	Résidentiel	Residencial	Residencial	Mieszkalna
+Craft quarter	Handwerkerviertel	Quartier des artisans	Barrio artesano	Bairro dos artesãos	Dzielnica rzemieślnicza
+Docks	Hafenanlagen	Docks	Muelles	Docas	Doki
+Warehouses	Lagerhäuser	Entrepôts	Almacenes	Armazéns	Magazyny
+Industry	Gewerbe	Industrie	Industria	Indústria	Przemysł
+Slums	Elendsviertel	Taudis	Arrabales	Bairros pobres	Slumsy
+Wealthy quarter	Reichenviertel	Quartier aisé	Barrio rico	Bairro abastado	Bogata dzielnica
+Temple and civic	Tempel und Ämter	Temples et institutions	Templos e instituciones	Templos e instituições	Świątynie i urzędy
+University	Universität	Université	Universidad	Universidade	Uniwersytet
+Park	Park	Parc	Parque	Parque	Park
+Cemetery	Friedhof	Cimetière	Cementerio	Cemitério	Cmentarz
+Suburbs	Vorstädte	Faubourgs	Arrabales exteriores	Subúrbios	Przedmieścia
+Farms	Höfe	Fermes	Granjas	Quintas	Gospodarstwa
+Let the city decide	Die Stadt entscheiden lassen	Laisser la ville décider	Que decida la ciudad	Deixar a cidade decidir	Niech miasto zdecyduje
+Organic	Organisch	Organique	Orgánico	Orgânico	Organiczny
+Radial	Radial	Radial	Radial	Radial	Promienisty
+Along a high street	Entlang einer Hauptstraße	Le long d’une grand-rue	A lo largo de una calle mayor	Ao longo de uma rua principal	Wzdłuż głównej ulicy
+Courtyard blocks	Hofblöcke	Îlots à cour	Manzanas con patio	Quarteirões com pátio	Kwartały z dziedzińcami
+Frontage plots	Straßenparzellen	Parcelles en bord de rue	Parcelas a la calle	Lotes com frente para a rua	Działki przy drodze
+Along the contours	Entlang der Höhenlinien	Le long des courbes de niveau	Siguiendo las curvas de nivel	Ao longo das curvas de nível	Wzdłuż poziomic
+High road	Landstraße	Grand-route	Camino real	Estrada real	Gościniec
+Avenue	Allee	Avenue	Avenida	Avenida	Aleja
+On the ground	Ebenerdig	Au sol	A nivel del suelo	Ao nível do solo	Na ziemi
+Cathedral	Kathedrale	Cathédrale	Catedral	Catedral	Katedra
+Temple	Tempel	Temple	Templo	Templo	Świątynia
+Palace	Palast	Palais	Palacio	Palácio	Pałac
+Arena	Arena	Arène	Arena	Arena	Arena
+Harbour fort	Hafenfestung	Fort portuaire	Fuerte del puerto	Forte do porto	Fort portowy
+Aqueduct	Aquädukt	Aqueduc	Acueducto	Aqueduto	Akwedukt
+Market hall	Markthalle	Halle de marché	Mercado cubierto	Mercado coberto	Hala targowa
+Guildhall	Gildehaus	Maison des guildes	Casa gremial	Casa das guildas	Dom cechowy
+Lighthouse	Leuchtturm	Phare	Faro	Farol	Latarnia morska
+Monument	Denkmal	Monument	Monumento	Monumento	Pomnik
+Small square	Kleiner Platz	Petite place	Plaza pequeña	Praça pequena	Mały plac
+Large square	Großer Platz	Grande place	Plaza grande	Praça grande	Duży plac
+Grand plaza	Prachtplatz	Place d’apparat	Plaza mayor	Praça monumental	Wielki plac
+Add land	Land hinzufügen	Ajouter des terres	Añadir tierra	Acrescentar terra	Dodaj ląd
+Canal	Kanal	Canal	Canal	Canal	Kanał
+Hill	Hügel	Colline	Colina	Colina	Wzgórze
+Contour line	Höhenlinie	Courbe de niveau	Curva de nivel	Curva de nível	Poziomica
+Heightmap import	Höhenkarte importieren	Importer une carte des hauteurs	Importar mapa de alturas	Importar mapa de alturas	Import mapy wysokości
+Great city	Großstadt	Grande ville	Gran ciudad	Grande cidade	Wielkie miasto
+Metropolis	Metropole	Métropole	Metrópolis	Metrópole	Metropolia
+Two million	Zwei Millionen	Deux millions	Dos millones	Dois milhões	Dwa miliony
+Draw round a larger area to make a district.	Umfahren Sie eine größere Fläche, um ein Viertel anzulegen.	Entourez une zone plus grande pour créer un quartier.	Rodea un área más grande para crear un distrito.	Contorne uma área maior para criar um bairro.	Obrysuj większy obszar, aby utworzyć dzielnicę.
+Paint {type} district	Viertel malen: {type}	Peindre un quartier : {type}	Pintar distrito: {type}	Pintar bairro: {type}	Namaluj dzielnicę: {type}
+Click inside a district to give it this type.	Klicken Sie in ein Viertel, um ihm diesen Typ zu geben.	Cliquez dans un quartier pour lui donner ce type.	Haz clic dentro de un distrito para darle este tipo.	Clique dentro de um bairro para lhe dar este tipo.	Kliknij wewnątrz dzielnicy, aby nadać jej ten typ.
+Make it {type}	Typ ändern: {type}	Changer en : {type}	Convertir en: {type}	Mudar para: {type}	Zmień na: {type}
+Press and drag round the area to paint it.	Drücken und um die Fläche ziehen, um sie zu malen.	Appuyez et faites glisser autour de la zone pour la peindre.	Pulsa y arrastra alrededor del área para pintarla.	Prima e arraste à volta da área para a pintar.	Naciśnij i przeciągnij wokół obszaru, aby go namalować.
+Press and drag round the area	Drücken und um die Fläche ziehen	Appuyez et faites glisser autour de la zone	Pulsa y arrastra alrededor del área	Prima e arraste à volta da área	Naciśnij i przeciągnij wokół obszaru
+Click each corner; double-click or Enter to finish	Jede Ecke anklicken; Doppelklick oder Eingabe zum Abschließen	Cliquez chaque coin ; double-clic ou Entrée pour terminer	Haz clic en cada esquina; doble clic o Intro para terminar	Clique em cada canto; duplo clique ou Enter para terminar	Kliknij każdy narożnik; dwuklik lub Enter, aby zakończyć
+Fill	Füllen	Remplir	Rellenar	Preencher	Wypełnij
+Click a district to give it this type	Ein Viertel anklicken, um ihm diesen Typ zu geben	Cliquez un quartier pour lui donner ce type	Haz clic en un distrito para darle este tipo	Clique num bairro para lhe dar este tipo	Kliknij dzielnicę, aby nadać jej ten typ
+District type	Vierteltyp	Type de quartier	Tipo de distrito	Tipo de bairro	Typ dzielnicy
+Street pattern	Straßenmuster	Trame des rues	Trazado de calles	Traçado das ruas	Układ ulic
+Any era	Jede Epoche	Toute époque	Cualquier época	Qualquer época	Dowolna epoka
+Draw {road}	Zeichnen: {road}	Tracer : {road}	Dibujar: {road}	Desenhar: {road}	Narysuj: {road}
+Road class	Straßenklasse	Classe de voie	Clase de vía	Classe de via	Klasa drogi
+Crossing	Querung	Franchissement	Cruce	Travessia	Przeprawa
+Lock it as drawn	So gezeichnet sperren	Verrouiller tel que tracé	Bloquear tal como se dibujó	Bloquear tal como foi desenhada	Zablokuj tak, jak narysowano
+Click points along the road; double-click or press Enter to finish. Points snap to gates, bridges and other roads.	Klicken Sie Punkte entlang der Straße; Doppelklick oder Eingabe beendet sie. Punkte rasten an Toren, Brücken und anderen Straßen ein.	Cliquez des points le long de la route ; double-cliquez ou appuyez sur Entrée pour terminer. Les points s’accrochent aux portes, aux ponts et aux autres routes.	Haz clic en puntos a lo largo de la vía; doble clic o Intro para terminar. Los puntos se ajustan a puertas, puentes y otras vías.	Clique em pontos ao longo da via; duplo clique ou Enter para terminar. Os pontos ajustam-se a portas, pontes e outras vias.	Klikaj punkty wzdłuż drogi; dwuklik lub Enter kończy. Punkty przyciągają się do bram, mostów i innych dróg.
+Wall of the {era} city	Mauer der Stadt ({era})	Rempart de la ville ({era})	Muralla de la ciudad ({era})	Muralha da cidade ({era})	Mur miasta ({era})
+City wall	Stadtmauer	Rempart	Muralla	Muralha	Mur miejski
+Plan a wall circuit	Mauerring planen	Planifier une enceinte	Planificar un recinto amurallado	Planear uma cerca de muralha	Zaplanuj pierścień murów
+Draw a wall circuit	Mauerring zeichnen	Tracer une enceinte	Dibujar un recinto amurallado	Desenhar uma cerca de muralha	Narysuj pierścień murów
+Remove a gate	Tor entfernen	Retirer une porte	Quitar una puerta	Remover uma porta	Usuń bramę
+Place a gate	Tor setzen	Placer une porte	Colocar una puerta	Colocar uma porta	Umieść bramę
+No era	Keine Epoche	Aucune époque	Sin época	Sem época	Bez epoki
+Towers every	Türme alle	Tours tous les	Torres cada	Torres a cada	Wieże co
+metres; 0 for none	Meter; 0 für keine	mètres ; 0 pour aucune	metros; 0 para ninguna	metros; 0 para nenhuma	metrów; 0 – bez wież
+Plan a circuit for me	Ring für mich planen	Planifier l’enceinte pour moi	Planifica el recinto por mí	Planear a cerca por mim	Zaplanuj pierścień za mnie
+Or click the corners of the wall; click the first corner or press Enter to close it. Select a drawn wall, then click its line to place a gate.	Oder klicken Sie die Ecken der Mauer; ein Klick auf die erste Ecke oder Eingabe schließt sie. Wählen Sie eine gezeichnete Mauer und klicken Sie auf ihre Linie, um ein Tor zu setzen.	Ou cliquez les coins du rempart ; cliquez le premier coin ou appuyez sur Entrée pour le fermer. Sélectionnez un rempart tracé, puis cliquez sa ligne pour placer une porte.	O haz clic en las esquinas de la muralla; haz clic en la primera esquina o pulsa Intro para cerrarla. Selecciona una muralla dibujada y haz clic en su línea para colocar una puerta.	Ou clique nos cantos da muralha; clique no primeiro canto ou prima Enter para a fechar. Selecione uma muralha desenhada e clique na sua linha para colocar uma porta.	Albo klikaj narożniki muru; kliknij pierwszy narożnik lub naciśnij Enter, aby go zamknąć. Zaznacz narysowany mur i kliknij jego linię, aby umieścić bramę.
+Place {square}	Setzen: {square}	Placer : {square}	Colocar: {square}	Colocar: {square}	Umieść: {square}
+{side} m across	{side} m breit	{side} m de large	{side} m de ancho	{side} m de largura	{side} m szerokości
+Click where the square goes. Drag it with the select tool to move it.	Klicken Sie dorthin, wo der Platz hin soll. Mit dem Auswahlwerkzeug ziehen Sie ihn woandershin.	Cliquez là où va la place. Faites-la glisser avec l’outil de sélection pour la déplacer.	Haz clic donde va la plaza. Arrástrala con la herramienta de selección para moverla.	Clique onde fica a praça. Arraste-a com a ferramenta de seleção para a mover.	Kliknij tam, gdzie ma być plac. Przeciągnij go narzędziem zaznaczania, aby go przesunąć.
+Place {landmark}	Setzen: {landmark}	Placer : {landmark}	Colocar: {landmark}	Colocar: {landmark}	Umieść: {landmark}
+That file is not an image CartoVox can read.	Diese Datei ist kein Bild, das CartoVox lesen kann.	Ce fichier n’est pas une image que CartoVox sait lire.	Ese archivo no es una imagen que CartoVox pueda leer.	Esse ficheiro não é uma imagem que o CartoVox consiga ler.	Ten plik nie jest obrazem, który CartoVox potrafi odczytać.
+Terrain tool	Geländewerkzeug	Outil de terrain	Herramienta de terreno	Ferramenta de terreno	Narzędzie terenu
+metres	Meter	mètres	metros	metros	metry
+metres; the high side is on your left as you draw	Meter; die hohe Seite liegt beim Zeichnen links	mètres ; le côté haut est à votre gauche quand vous tracez	metros; el lado alto queda a tu izquierda al dibujar	metros; o lado alto fica à sua esquerda ao desenhar	metry; wyższa strona jest po lewej podczas rysowania
+Level	Höhe	Niveau	Nivel	Nível	Poziom
+metres above the sea	Meter über dem Meer	mètres au-dessus de la mer	metros sobre el mar	metros acima do mar	metry nad morzem
+Lowest	Niedrigste	Le plus bas	Mínima	Mínima	Najniższa
+metres, for black	Meter, für Schwarz	mètres, pour le noir	metros, para el negro	metros, para o preto	metry, dla czerni
+Highest	Höchste	Le plus haut	Máxima	Máxima	Najwyższa
+metres, for white	Meter, für Weiß	mètres, pour le blanc	metros, para el blanco	metros, para o branco	metry, dla bieli
+Image	Bild	Image	Imagen	Imagem	Obraz
+It covers the whole sheet.	Es bedeckt das ganze Blatt.	Elle couvre toute la feuille.	Cubre toda la hoja.	Cobre a folha inteira.	Obejmuje cały arkusz.
+Click where it goes.	Klicken Sie dorthin, wo es hin soll.	Cliquez là où il doit aller.	Haz clic donde debe ir.	Clique onde deve ficar.	Kliknij tam, gdzie ma się znaleźć.
+Click the corners; click the first corner or press Enter to close it.	Klicken Sie die Ecken; ein Klick auf die erste Ecke oder Eingabe schließt die Form.	Cliquez les coins ; cliquez le premier coin ou appuyez sur Entrée pour fermer.	Haz clic en las esquinas; haz clic en la primera o pulsa Intro para cerrar.	Clique nos cantos; clique no primeiro ou prima Enter para fechar.	Klikaj narożniki; kliknij pierwszy lub naciśnij Enter, aby zamknąć.
+Click points along it; double-click or press Enter to finish.	Klicken Sie Punkte entlang; Doppelklick oder Eingabe beendet.	Cliquez des points le long ; double-cliquez ou appuyez sur Entrée pour terminer.	Haz clic en puntos a lo largo; doble clic o Intro para terminar.	Clique em pontos ao longo; duplo clique ou Enter para terminar.	Klikaj punkty wzdłuż; dwuklik lub Enter kończy.
+{area} km²	{area} km²	{area} km²	{area} km²	{area} km²	{area} km²
+{km} km	{km} km	{km} km	{km} km	{km} km	{km} km
+A district of the plan	Ein Viertel des Plans	Un quartier du plan	Un distrito del plan	Um bairro do plano	Dzielnica z planu
+A painted district	Ein gemaltes Viertel	Un quartier peint	Un distrito pintado	Um bairro pintado	Namalowana dzielnica
+District name	Name des Viertels	Nom du quartier	Nombre del distrito	Nome do bairro	Nazwa dzielnicy
+Name a district	Viertel benennen	Nommer un quartier	Nombrar un distrito	Dar nome a um bairro	Nazwij dzielnicę
+Type	Typ	Type	Tipo	Tipo	Typ
+As planned	Wie geplant	Comme prévu	Según el plan	Como planeado	Jak w planie
+Change the street pattern	Straßenmuster ändern	Changer la trame des rues	Cambiar el trazado de calles	Mudar o traçado das ruas	Zmień układ ulic
+About {people} people	Etwa {people} Einwohner	Environ {people} habitants	Unos {people} habitantes	Cerca de {people} habitantes	Około {people} mieszkańców
+Change a district’s density	Dichte eines Viertels ändern	Changer la densité d’un quartier	Cambiar la densidad de un distrito	Mudar a densidade de um bairro	Zmień gęstość dzielnicy
+Change a district’s era	Epoche eines Viertels ändern	Changer l’époque d’un quartier	Cambiar la época de un distrito	Mudar a época de um bairro	Zmień epokę dzielnicy
+Locked: keep it as it is when the city is replanned	Gesperrt: bei einer Neuplanung so lassen, wie es ist	Verrouillé : le garder tel quel quand la ville est replanifiée	Bloqueado: dejarlo como está al volver a planificar la ciudad	Bloqueado: mantê-lo como está quando a cidade for replaneada	Zablokowana: zostaw ją bez zmian przy ponownym planowaniu miasta
+Lock a district	Viertel sperren	Verrouiller un quartier	Bloquear un distrito	Bloquear um bairro	Zablokuj dzielnicę
+Unlock a district	Viertel entsperren	Déverrouiller un quartier	Desbloquear un distrito	Desbloquear um bairro	Odblokuj dzielnicę
+{people} a km²	{people} pro km²	{people} par km²	{people} por km²	{people} por km²	{people} na km²
+{times} times	{times}-mal	{times} fois	{times} veces	{times} vezes	Razy: {times}
+Changed since it was planned: replan to see it.	Seit der Planung geändert: neu planen, um es zu sehen.	Modifié depuis la planification : replanifiez pour le voir.	Cambiado desde que se planificó: vuelve a planificar para verlo.	Alterado desde o planeamento: replaneie para o ver.	Zmieniona od zaplanowania: zaplanuj ponownie, aby to zobaczyć.
+Regenerate district	Viertel neu erzeugen	Régénérer le quartier	Regenerar el distrito	Regenerar o bairro	Wygeneruj dzielnicę ponownie
+Plan this district again with a new seed; the rest of the city stays as it is	Dieses Viertel mit neuem Startwert neu planen; der Rest der Stadt bleibt, wie er ist	Replanifier ce quartier avec une nouvelle graine ; le reste de la ville ne change pas	Planificar de nuevo este distrito con una semilla nueva; el resto de la ciudad no cambia	Planear de novo este bairro com uma nova semente; o resto da cidade fica igual	Zaplanuj tę dzielnicę ponownie z nowym ziarnem; reszta miasta pozostaje bez zmian
+Delete a district	Viertel löschen	Supprimer un quartier	Eliminar un distrito	Eliminar um bairro	Usuń dzielnicę
+Back to as planned	Zurück zum Plan	Revenir au plan	Volver a lo planificado	Voltar ao planeado	Wróć do planu
+Undo a district’s changes	Änderungen eines Viertels zurücknehmen	Annuler les modifications d’un quartier	Deshacer los cambios de un distrito	Desfazer as alterações de um bairro	Cofnij zmiany dzielnicy
+Arterial road	Hauptstraße	Artère	Arteria	Artéria	Arteria
+Change a road’s class	Straßenklasse ändern	Changer la classe d’une voie	Cambiar la clase de una vía	Mudar a classe de uma via	Zmień klasę drogi
+Change a road’s crossing	Querung einer Straße ändern	Changer le franchissement d’une voie	Cambiar el cruce de una vía	Mudar a travessia de uma via	Zmień przeprawę drogi
+Road name	Straßenname	Nom de la voie	Nombre de la vía	Nome da via	Nazwa drogi
+Name a road	Straße benennen	Nommer une voie	Nombrar una vía	Dar nome a uma via	Nazwij drogę
+Locked: keep it as drawn	Gesperrt: so lassen, wie gezeichnet	Verrouillée : la garder telle que tracée	Bloqueada: dejarla tal como se dibujó	Bloqueada: mantê-la como foi desenhada	Zablokowana: zostaw tak, jak narysowano
+Lock a road	Straße sperren	Verrouiller une voie	Bloquear una vía	Bloquear uma via	Zablokuj drogę
+Unlock a road	Straße entsperren	Déverrouiller une voie	Desbloquear una vía	Desbloquear uma via	Odblokuj drogę
+Points	Punkte	Points	Puntos	Pontos	Punkty
+Drag a point to move it.	Ziehen Sie einen Punkt, um ihn zu verschieben.	Faites glisser un point pour le déplacer.	Arrastra un punto para moverlo.	Arraste um ponto para o mover.	Przeciągnij punkt, aby go przesunąć.
+Delete a road	Straße löschen	Supprimer une voie	Eliminar una vía	Eliminar uma via	Usuń drogę
+Laid round the city by the planner	Vom Planer um die Stadt gelegt	Tracé autour de la ville par le planificateur	Trazada alrededor de la ciudad por el planificador	Traçada à volta da cidade pelo planeador	Poprowadzony wokół miasta przez planistę
+Drawn by hand	Von Hand gezeichnet	Tracé à la main	Dibujada a mano	Desenhada à mão	Narysowany ręcznie
+Change a wall’s era	Epoche einer Mauer ändern	Changer l’époque d’un rempart	Cambiar la época de una muralla	Mudar a época de uma muralha	Zmień epokę muru
+Change the towers	Türme ändern	Changer les tours	Cambiar las torres	Mudar as torres	Zmień wieże
+Where the roads cross it	Wo Straßen sie kreuzen	Là où les routes le croisent	Donde la cruzan las vías	Onde as vias a cruzam	Tam, gdzie przecinają go drogi
+Where I place them	Wo ich sie setze	Là où je les place	Donde yo las coloque	Onde eu as colocar	Tam, gdzie je umieszczę
+Change how gates are placed	Torplatzierung ändern	Changer le placement des portes	Cambiar cómo se colocan las puertas	Mudar como as portas são colocadas	Zmień sposób rozmieszczania bram
+Becomes a ring road when outgrown	Wird zur Ringstraße, wenn die Stadt darüber hinauswächst	Devient un boulevard circulaire quand la ville le dépasse	Se convierte en ronda cuando la ciudad la supera	Torna-se uma circular quando a cidade a ultrapassa	Staje się obwodnicą, gdy miasto go przerośnie
+Change a wall’s ring road	Ringstraße einer Mauer ändern	Changer le boulevard circulaire d’un rempart	Cambiar la ronda de una muralla	Mudar a circular de uma muralha	Zmień obwodnicę muru
+Demolished: leave a boulevard on its line	Abgerissen: auf ihrer Linie einen Boulevard lassen	Démoli : laisser un boulevard sur son tracé	Derribada: dejar un bulevar en su trazado	Demolida: deixar uma avenida no seu traçado	Rozebrany: zostaw bulwar na jego linii
+Demolish a wall	Mauer abreißen	Démolir un rempart	Derribar una muralla	Demolir uma muralha	Rozbierz mur
+Rebuild a wall	Mauer wieder aufbauen	Reconstruire un rempart	Reconstruir una muralla	Reconstruir uma muralha	Odbuduj mur
+Towers	Türme	Tours	Torres	Torres	Wieże
+With the wall tool, click the wall’s line to place a gate, or a gate to remove it.	Klicken Sie mit dem Mauerwerkzeug auf die Linie der Mauer, um ein Tor zu setzen, oder auf ein Tor, um es zu entfernen.	Avec l’outil rempart, cliquez la ligne du rempart pour placer une porte, ou une porte pour la retirer.	Con la herramienta de muralla, haz clic en su línea para colocar una puerta, o en una puerta para quitarla.	Com a ferramenta de muralha, clique na linha da muralha para colocar uma porta, ou numa porta para a remover.	Narzędziem murów kliknij linię muru, aby umieścić bramę, lub bramę, aby ją usunąć.
+Delete a wall	Mauer löschen	Supprimer un rempart	Eliminar una muralla	Eliminar uma muralha	Usuń mur
+Square name	Name des Platzes	Nom de la place	Nombre de la plaza	Nome da praça	Nazwa placu
+Name a square	Platz benennen	Nommer une place	Nombrar una plaza	Dar nome a uma praça	Nazwij plac
+Resize a square	Platzgröße ändern	Redimensionner une place	Cambiar el tamaño de una plaza	Redimensionar uma praça	Zmień rozmiar placu
+Delete a square	Platz löschen	Supprimer une place	Eliminar una plaza	Eliminar uma praça	Usuń plac
+Landmark name	Name des Wahrzeichens	Nom du monument	Nombre del hito	Nome do marco	Nazwa punktu orientacyjnego
+Name a landmark	Wahrzeichen benennen	Nommer un monument	Nombrar un hito	Dar nome a um marco	Nazwij punkt orientacyjny
+Change a landmark	Wahrzeichen ändern	Changer un monument	Cambiar un hito	Mudar um marco	Zmień punkt orientacyjny
+Delete a landmark	Wahrzeichen löschen	Supprimer un monument	Eliminar un hito	Eliminar um marco	Usuń punkt orientacyjny
+A change to the ground	Eine Änderung am Gelände	Une modification du terrain	Un cambio en el terreno	Uma alteração ao terreno	Zmiana terenu
+{cols} × {rows} pixels	{cols} × {rows} Pixel	{cols} × {rows} pixels	{cols} × {rows} píxeles	{cols} × {rows} píxeis	{cols} × {rows} pikseli
+The ground changes when the city is replanned.	Das Gelände ändert sich, wenn die Stadt neu geplant wird.	Le terrain change quand la ville est replanifiée.	El terreno cambia al volver a planificar la ciudad.	O terreno muda quando a cidade for replaneada.	Teren zmieni się przy ponownym planowaniu miasta.
+Delete a terrain change	Geländeänderung löschen	Supprimer une modification du terrain	Eliminar un cambio de terreno	Eliminar uma alteração ao terreno	Usuń zmianę terenu
+Nothing here	Hier ist nichts	Rien ici	Aquí no hay nada	Nada aqui	Nic tu nie ma
+Name a feature	Objekt benennen	Nommer un élément	Nombrar un elemento	Dar nome a um elemento	Nazwij obiekt
+Locked: keep this street when its district is planned again	Gesperrt: diese Straße behalten, wenn ihr Viertel neu geplant wird	Verrouillée : garder cette rue quand son quartier est replanifié	Bloqueada: conservar esta calle al volver a planificar su distrito	Bloqueada: manter esta rua quando o seu bairro for planeado de novo	Zablokowana: zachowaj tę ulicę przy ponownym planowaniu jej dzielnicy
+Locked: keep this building when its district is planned again	Gesperrt: dieses Gebäude behalten, wenn sein Viertel neu geplant wird	Verrouillé : garder ce bâtiment quand son quartier est replanifié	Bloqueado: conservar este edificio al volver a planificar su distrito	Bloqueado: manter este edifício quando o seu bairro for planeado de novo	Zablokowany: zachowaj ten budynek przy ponownym planowaniu jego dzielnicy
+Lock a feature	Objekt sperren	Verrouiller un élément	Bloquear un elemento	Bloquear um elemento	Zablokuj obiekt
+Unlock a feature	Objekt entsperren	Déverrouiller un élément	Desbloquear un elemento	Desbloquear um elemento	Odblokuj obiekt
+Select its district	Sein Viertel auswählen	Sélectionner son quartier	Seleccionar su distrito	Selecionar o seu bairro	Zaznacz jego dzielnicę
+Open or generate a city to edit it.	Öffnen oder erzeugen Sie eine Stadt, um sie zu bearbeiten.	Ouvrez ou générez une ville pour la modifier.	Abre o genera una ciudad para editarla.	Abra ou gere uma cidade para a editar.	Otwórz lub wygeneruj miasto, aby je edytować.
+Click anything on the map to see it here: a district, a road, a building, a wall. Pick a tool above to add to the plan.	Klicken Sie auf etwas in der Karte, um es hier zu sehen: ein Viertel, eine Straße, ein Gebäude, eine Mauer. Wählen Sie oben ein Werkzeug, um den Plan zu ergänzen.	Cliquez un élément de la carte pour le voir ici : un quartier, une route, un bâtiment, un rempart. Choisissez un outil ci-dessus pour compléter le plan.	Haz clic en cualquier cosa del mapa para verla aquí: un distrito, una vía, un edificio, una muralla. Elige una herramienta arriba para ampliar el plan.	Clique em qualquer coisa no mapa para a ver aqui: um bairro, uma via, um edifício, uma muralha. Escolha uma ferramenta acima para acrescentar ao plano.	Kliknij dowolny element mapy, aby zobaczyć go tutaj: dzielnicę, drogę, budynek, mur. Wybierz narzędzie powyżej, aby uzupełnić plan.
+That is no longer in the city.	Das ist nicht mehr in der Stadt.	Cet élément n’est plus dans la ville.	Eso ya no está en la ciudad.	Isso já não está na cidade.	Tego już nie ma w mieście.
+Slope	Neigung	Pente	Pendiente	Declive	Nachylenie
+{grade}%	{grade} %	{grade} %	{grade} %	{grade}%	{grade}%
+Buildable	Bebaubar	Constructible	Edificable	Edificável	Nadaje się pod zabudowę
+Eras	Epochen	Époques	Épocas	Épocas	Epoki
+Start with three eras	Mit drei Epochen beginnen	Commencer avec trois époques	Empezar con tres épocas	Começar com três épocas	Zacznij od trzech epok
+Add eras	Epochen hinzufügen	Ajouter des époques	Añadir épocas	Acrescentar épocas	Dodaj epoki
+Add an era	Epoche hinzufügen	Ajouter une époque	Añadir una época	Acrescentar uma época	Dodaj epokę
+Era {n}	Epoche {n}	Époque {n}	Época {n}	Época {n}	Epoka {n}
+{share}% · {people} people	{share} % · {people} Einwohner	{share} % · {people} habitants	{share} % · {people} habitantes	{share}% · {people} habitantes	{share}% · mieszkańcy: {people}
+walled	ummauert	fortifiée	amurallada	amuralhada	otoczona murem
+Show the city then	Stadt zu dieser Zeit zeigen	Montrer la ville à cette époque	Mostrar la ciudad entonces	Mostrar a cidade nessa época	Pokaż miasto w tym czasie
+Era name	Name der Epoche	Nom de l’époque	Nombre de la época	Nome da época	Nazwa epoki
+Rename an era	Epoche umbenennen	Renommer une époque	Renombrar una época	Mudar o nome de uma época	Zmień nazwę epoki
+Share of the people	Anteil der Einwohner	Part des habitants	Parte de los habitantes	Parte dos habitantes	Udział mieszkańców
+Change an era’s share	Anteil einer Epoche ändern	Changer la part d’une époque	Cambiar la parte de una época	Mudar a parte de uma época	Zmień udział epoki
+per cent, against the other eras	Prozent, im Verhältnis zu den anderen Epochen	pour cent, par rapport aux autres époques	por ciento, respecto a las otras épocas	por cento, face às outras épocas	procent, względem innych epok
+Walled	Ummauert	Fortifiée	Amurallada	Amuralhada	Otoczona murem
+Wall an era	Epoche ummauern	Fortifier une époque	Amurallar una época	Amuralhar uma época	Otocz epokę murem
+Take down an era’s wall	Mauer einer Epoche abtragen	Abattre le rempart d’une époque	Derribar la muralla de una época	Derrubar a muralha de uma época	Rozbierz mur epoki
+Its wall becomes a ring road when the city outgrows it	Ihre Mauer wird zur Ringstraße, wenn die Stadt darüber hinauswächst	Son rempart devient un boulevard circulaire quand la ville le dépasse	Su muralla se convierte en ronda cuando la ciudad la supera	A sua muralha torna-se uma circular quando a cidade a ultrapassa	Jej mur staje się obwodnicą, gdy miasto go przerośnie
+Change an era’s ring road	Ringstraße einer Epoche ändern	Changer le boulevard circulaire d’une époque	Cambiar la ronda de una época	Mudar a circular de uma época	Zmień obwodnicę epoki
+Remove this era	Diese Epoche entfernen	Retirer cette époque	Quitar esta época	Remover esta época	Usuń tę epokę
+Remove an era	Epoche entfernen	Retirer une époque	Quitar una época	Remover uma época	Usuń epokę
+Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.	Planen Sie eine Stadt mit bis zu zwei Millionen Einwohnern, gestalten Sie ihre Viertel, Straßen und Mauern und erkunden Sie sie Straße für Straße.	Planifiez une ville jusqu’à deux millions d’habitants, façonnez ses quartiers, ses routes et ses remparts, et explorez-la rue par rue.	Planifica una ciudad de hasta dos millones de habitantes, da forma a sus distritos, vías y murallas, y explórala calle a calle.	Planeie uma cidade de até dois milhões de habitantes, molde os seus bairros, vias e muralhas e explore-a rua a rua.	Zaplanuj miasto do dwóch milionów mieszkańców, kształtuj jego dzielnice, drogi i mury i zwiedzaj je ulica po ulicy.
+Blank ground	Leeres Gelände	Terrain vierge	Terreno vacío	Terreno vazio	Pusty teren
+A settlement in a world	Eine Siedlung in einer Welt	Une localité d’un monde	Un asentamiento de un mundo	Um povoado de um mundo	Osada w świecie
+To plan a world’s settlement, open it from that world’s gazetteer.	Um die Siedlung einer Welt zu planen, öffnen Sie sie aus dem Ortsverzeichnis dieser Welt.	Pour planifier une localité d’un monde, ouvrez-la depuis le répertoire de ce monde.	Para planificar un asentamiento de un mundo, ábrelo desde el nomenclátor de ese mundo.	Para planear um povoado de um mundo, abra-o a partir do índice geográfico desse mundo.	Aby zaplanować osadę ze świata, otwórz ją ze spisu miejsc tego świata.
+People in this city	Einwohner dieser Stadt	Habitants de cette ville	Habitantes de esta ciudad	Habitantes desta cidade	Mieszkańcy tego miasta
+Use	Übernehmen	Utiliser	Usar	Usar	Użyj
+Paint districts; fill one the city has	Viertel malen; ein vorhandenes füllen	Peindre des quartiers ; remplir un quartier existant	Pintar distritos; rellenar uno existente	Pintar bairros; preencher um existente	Maluj dzielnice; wypełnij istniejącą
+Draw arterial roads	Hauptstraßen zeichnen	Tracer des artères	Dibujar arterias	Desenhar artérias	Rysuj arterie
+Wall circuits and gates	Mauerringe und Tore	Enceintes et portes	Recintos amurallados y puertas	Cercas de muralha e portas	Pierścienie murów i bramy
+Place squares and landmarks	Plätze und Wahrzeichen setzen	Placer des places et des monuments	Colocar plazas e hitos	Colocar praças e marcos	Umieszczaj place i punkty orientacyjne
+Finish the shape you are drawing	Die gezeichnete Form abschließen	Terminer la forme en cours	Terminar la forma que dibujas	Terminar a forma que está a desenhar	Zakończ rysowany kształt
+Take back the last point	Letzten Punkt zurücknehmen	Retirer le dernier point	Quitar el último punto	Retirar o último ponto	Cofnij ostatni punkt
+Stop drawing, then go back to selecting	Zeichnen beenden, dann zurück zur Auswahl	Arrêter de tracer, puis revenir à la sélection	Dejar de dibujar y volver a seleccionar	Parar de desenhar e voltar a selecionar	Przerwij rysowanie, potem wróć do zaznaczania
+Delete what is selected	Auswahl löschen	Supprimer la sélection	Eliminar lo seleccionado	Eliminar o que está selecionado	Usuń zaznaczenie
+Move, zoom and fit the map (when it has focus)	Karte verschieben, zoomen und einpassen (wenn sie den Fokus hat)	Déplacer, zoomer et ajuster la carte (quand elle a le focus)	Mover, ampliar y encajar el mapa (cuando tiene el foco)	Mover, ampliar e ajustar o mapa (quando tem o foco)	Przesuwaj, powiększaj i dopasuj mapę (gdy ma fokus)
+Show these shortcuts	Diese Tastenkürzel zeigen	Afficher ces raccourcis	Mostrar estos atajos	Mostrar estes atalhos	Pokaż te skróty
+Start from	Beginnen mit	Partir de	Empezar desde	Começar a partir de	Zacznij od
+Population, on a sliding scale	Einwohnerzahl, stufenlos	Population, sur une échelle continue	Población, en escala deslizante	População, numa escala deslizante	Liczba mieszkańców na suwaku
+Population presets	Einwohner-Vorgaben	Populations prédéfinies	Poblaciones predefinidas	Populações predefinidas	Gotowe liczby mieszkańców
+Plan every district that is not locked again, with new seeds	Jedes nicht gesperrte Viertel mit neuen Startwerten neu planen	Replanifier chaque quartier non verrouillé, avec de nouvelles graines	Planificar de nuevo cada distrito no bloqueado, con semillas nuevas	Planear de novo cada bairro não bloqueado, com novas sementes	Zaplanuj ponownie każdą niezablokowaną dzielnicę z nowymi ziarnami
+Select and move (V)	Auswählen und verschieben (V)	Sélectionner et déplacer (V)	Seleccionar y mover (V)	Selecionar e mover (V)	Zaznacz i przesuń (V)
+Paint districts (D; F to fill)	Viertel malen (D; F zum Füllen)	Peindre des quartiers (D ; F pour remplir)	Pintar distritos (D; F para rellenar)	Pintar bairros (D; F para preencher)	Maluj dzielnice (D; F – wypełnij)
+Draw arterial roads (A)	Hauptstraßen zeichnen (A)	Tracer des artères (A)	Dibujar arterias (A)	Desenhar artérias (A)	Rysuj arterie (A)
+Wall circuits and gates (W)	Mauerringe und Tore (W)	Enceintes et portes (W)	Recintos amurallados y puertas (W)	Cercas de muralha e portas (W)	Pierścienie murów i bramy (W)
+Place squares (P)	Plätze setzen (P)	Placer des places (P)	Colocar plazas (P)	Colocar praças (P)	Umieszczaj place (P)
+Place landmarks (L)	Wahrzeichen setzen (L)	Placer des monuments (L)	Colocar hitos (L)	Colocar marcos (L)	Umieszczaj punkty orientacyjne (L)
+Shape the ground (T)	Gelände formen (T)	Modeler le terrain (T)	Moldear el terreno (T)	Moldar o terreno (T)	Kształtuj teren (T)
+Undo (Ctrl+Z)	Rückgängig (Strg+Z)	Annuler (Ctrl+Z)	Deshacer (Ctrl+Z)	Desfazer (Ctrl+Z)	Cofnij (Ctrl+Z)
+Redo (Ctrl+Shift+Z)	Wiederholen (Strg+Umschalt+Z)	Rétablir (Ctrl+Maj+Z)	Rehacer (Ctrl+Mayús+Z)	Refazer (Ctrl+Shift+Z)	Ponów (Ctrl+Shift+Z)
+Corner by corner	Ecke für Ecke	Coin par coin	Esquina a esquina	Canto a canto	Narożnik po narożniku
+Town square	Marktplatz	Place	Plaza	Praça	Plac

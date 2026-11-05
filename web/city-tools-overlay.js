@@ -1,0 +1,471 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder overlay (Delta V15): the author's plan drawn over the city view,
+ * and the pointer routing every drawing tool shares.
+ *
+ * The overlay is one SVG over the tile canvas (city-view.js). Its shapes are in frame
+ * metres inside one group whose transform follows the view, so a pan or a zoom changes
+ * one attribute, however big the city: a million-person city and a village cost the
+ * same per frame. Only intent (tens of shapes) and the selection are drawn here; the
+ * city itself stays in the tiles. Markers that keep their size on screen (landmark
+ * glyphs, labels) are re-scaled per frame, which is a loop over the few the author placed.
+ *
+ * Pointer routing: with the select tool the SVG lets the pointer through to the view
+ * (drag pans, a click picks), except over the author's own shapes, which select and can
+ * be dragged. With a drawing tool the SVG takes the pointer: a tap is the tool's, a drag
+ * pans the view (unless the tool draws by dragging, as the lasso does), the wheel zooms.
+ */
+import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,districtRing,insideRing,nearestOnLine} from './city-editor.js';
+
+const SVG='http://www.w3.org/2000/svg';
+const TAP_PX=4;
+
+function el(name,attrs={},parent=null){
+ const node=document.createElementNS(SVG,name);
+ for(const [k,v] of Object.entries(attrs))if(v!==undefined&&v!==null)node.setAttribute(k,String(v));
+ if(parent)parent.appendChild(node);
+ return node;
+}
+const pathOf=(points,closed)=>points.length?'M'+points.map(p=>`${+p[0].toFixed(2)} ${+p[1].toFixed(2)}`).join('L')+(closed?'Z':''):'';
+
+/* Map colours for what is not a district type (content, not chrome). */
+const INK={wall:'#3b2f2a',gate:'#f3e7c9',arterial:'#f3e7c9',arterialCase:'#3b2f2a',plaza:'#e8d8a8',lock:'#e0a530',select:'#4fb3d9',land:'#7fa860',water:'#4a8fc0',hill:'#b0884f',cliff:'#5a4636',draft:'#4fb3d9'};
+
+export class CityOverlay extends EventTarget{
+ /**
+  * host: the view's element; view: a CityView; editor: a CityEditor;
+  * featureShape(id) → {cls, ring} | null, the geometry of a chunk feature (for locks and the selection).
+  */
+ constructor(host,{view,editor,featureShape}){
+  super();
+  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;
+  this.svg=el('svg',{class:'city-overlay','aria-hidden':'true'});
+  host.appendChild(this.svg);
+  this.world=el('g',{class:'city-overlay-world'},this.svg);
+  this.layers={};
+  for(const name of ['planned','districts','terrain','walls','arterials','plazas','locks','landmarks','selection','draft'])this.layers[name]=el('g',{'data-layer':name},this.world);
+  this.markers=[];// [node, point] kept a constant size on screen
+  this.tool=null;this.drag=null;this.preview=null;
+  view.addEventListener('viewport',()=>this.place());
+  this._listen();
+ }
+
+ /** The tool that owns the pointer, or null for selecting. */
+ setTool(tool){
+  this.tool=tool;
+  this.svg.classList.toggle('is-drawing',!!tool);
+  this.drawDraft();
+ }
+
+ /* ---- drawing ---------------------------------------------------------- */
+
+ place(){
+  const {mpp}=this.view,[cw,ch]=this.view.size,[cx,cy]=this.view.centre,s=1/mpp;
+  this.world.setAttribute('transform',`matrix(${s} 0 0 ${s} ${cw/2-cx*s} ${ch/2-cy*s})`);
+  for(const [node,p] of this.markers)node.setAttribute('transform',`translate(${p[0]} ${p[1]}) scale(${mpp})`);
+ }
+
+ /** Redraw the plan. Called after every change; it walks the intent, never the city. */
+ draw(){
+  const doc=this.editor.doc;
+  for(const layer of Object.values(this.layers))if(layer!==this.layers.draft)layer.replaceChildren();
+  this.markers=[];
+  if(!doc){this.place();return;}
+  const header=doc.header,intent=fullIntent(header.intent),pending=this.editor.pending;
+  const later=this._laterEras(intent);
+  const sel=this.editor.selection;
+  const faded=item=>item&&item.era&&later.has(item.era);
+
+  // Planned districts: the engine's outlines, quiet, with their names.
+  const authoredById=new Map(intent.districts.map(d=>[d.id,d]));
+  for(const d of header.plan.districts){
+   const authored=authoredById.get(d.id),type=DISTRICT_TYPE[authored?.type];
+   const ring=districtRing(d);
+   el('path',{d:pathOf(ring,true),class:'city-ov-planned'+(pending.has(d.id)?' is-pending':''),
+    fill:type?type.colour:'none','fill-opacity':type?.18:0,stroke:type?type.colour:'currentColor'},this.layers.planned);
+  }
+  for(const d of intent.districts){
+   if(!Array.isArray(d.polygon)||d.polygon.length<3)continue;
+   const type=DISTRICT_TYPE[d.type]||DISTRICT_TYPE.residential;
+   const density=Math.max(0,Math.min(2,this.preview?.id===d.id?this.preview.density:(d.density??type.density)));
+   el('path',{d:pathOf(d.polygon,true),class:'city-ov-district'+(d.locked?' is-locked':''),'data-pick':`districts:${d.id}`,
+    fill:type.colour,'fill-opacity':(.12+.16*Math.min(1,density)).toFixed(3),stroke:type.colour,opacity:faded(d)?.2:1},this.layers.districts);
+   if(d.name)this._label(centroid(d.polygon),d.name,'city-ov-label',this.layers.districts);
+  }
+  for(const edit of intent.terrainEdits)this._terrain(edit);
+  // Walls: drawn circuits, and the engine's circuits once it plans them.
+  for(const wall of intent.walls){
+   if(later.has(wall.era))continue;
+   const ring=Array.isArray(wall.circuit)?wall.circuit:header.plan.walls?.find(w=>w.id===wall.id)?.ring;
+   if(!ring)continue;
+   el('path',{d:pathOf(ring,true),class:'city-ov-wall'+(wall.demolished?' is-demolished':''),stroke:INK.wall},this.layers.walls);
+   el('path',{d:pathOf(ring,true),class:'city-ov-hit','data-pick':`walls:${wall.id}`},this.layers.walls);
+   for(const gate of Array.isArray(wall.gates)?wall.gates:[])el('rect',{x:-5,y:-5,width:10,height:10,fill:INK.gate,stroke:INK.wall},this._marker(gate,'city-ov-gate',this.layers.walls));
+  }
+  for(const road of intent.arterials){
+   if(road.points.length<2)continue;
+   const cls=ROAD_CLASS[road.class]||ROAD_CLASS.street;
+   const d=pathOf(road.points,false);
+   el('path',{d,class:`city-ov-road-case is-${cls.id}`,stroke:INK.arterialCase},this.layers.arterials);
+   el('path',{d,class:`city-ov-road is-${cls.id}`+(road.crossing&&road.crossing!=='none'?' is-crossing':''),stroke:INK.arterial},this.layers.arterials);
+   if(road.locked)el('path',{d,class:'city-ov-lockline',stroke:INK.lock},this.layers.arterials);
+   el('path',{d,class:'city-ov-hit','data-pick':`arterials:${road.id}`},this.layers.arterials);
+  }
+  for(const plaza of intent.plazas){
+   const half=(plaza.side||70)/2,[x,y]=plaza.point;
+   const shape=plaza.shape==='round'
+    ?el('circle',{cx:x,cy:y,r:half},this.layers.plazas)
+    :el('rect',{x:x-half,y:y-half,width:2*half,height:2*half},this.layers.plazas);
+   shape.setAttribute('class','city-ov-plaza');shape.setAttribute('data-pick',`plazas:${plaza.id}`);shape.setAttribute('fill',INK.plaza);shape.setAttribute('stroke',INK.wall);
+   if(faded(plaza))shape.setAttribute('opacity','.2');
+   if(plaza.name)this._label([x,y+half],plaza.name,'city-ov-label',this.layers.plazas,14);
+  }
+  for(const mark of intent.landmarks){
+   const kind=LANDMARK_KIND[mark.kind]||LANDMARK_KIND.monument;
+   const g=this._marker(mark.point,'city-ov-landmark',this.layers.landmarks);
+   g.setAttribute('data-pick',`landmarks:${mark.id}`);
+   if(faded(mark))g.setAttribute('opacity','.2');
+   el('circle',{r:11},g);
+   const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=kind.glyph;
+   if(mark.name){const name=el('text',{y:27,'text-anchor':'middle',class:'city-ov-name'},g);name.textContent=mark.name;}
+  }
+  // Locked streets and buildings, from their chunks.
+  for(const id of intent.locks.features){
+   const shape=this.featureShape(id);
+   if(shape)el('path',{d:pathOf(shape.ring,shape.cls!=='streets'),class:'city-ov-locked',stroke:INK.lock,fill:'none'},this.layers.locks);
+  }
+  this._selection(header,intent,sel);
+  this.drawDraft();
+  this.place();
+ }
+
+ _laterEras(intent){
+  const k=this.editor.eraView;
+  if(k===null||k===undefined)return new Set();
+  return new Set(intent.eras.slice(k+1).map(e=>e.id));
+ }
+
+ _terrain(edit){
+  const op=TERRAIN_OP[edit.op],layer=this.layers.terrain,pick=`terrainEdits:${edit.id}`;
+  if(!op)return;
+  if(edit.polygon){
+   const colour=edit.op==='land_cut'?INK.water:edit.op==='flatten'?INK.hill:INK.land;
+   el('path',{d:pathOf(edit.polygon,true),class:`city-ov-terrain is-${edit.op}`,fill:colour,stroke:colour,'data-pick':pick},layer);
+  }else if(edit.points){
+   const d=pathOf(edit.points,false);
+   if(edit.op==='river'||edit.op==='canal')el('path',{d,class:`city-ov-water is-${edit.op}`,stroke:INK.water,'stroke-width':edit.width||op.width},layer);
+   else el('path',{d,class:`city-ov-terrain-line is-${edit.op}`,stroke:edit.op==='cliff'?INK.cliff:INK.hill},layer);
+   el('path',{d,class:'city-ov-hit','data-pick':pick},layer);
+  }else if(edit.point){
+   el('circle',{cx:edit.point[0],cy:edit.point[1],r:edit.radius||op.radius,class:`city-ov-terrain is-${edit.op}`,fill:INK.hill,stroke:INK.hill,'data-pick':pick},layer);
+   const g=this._marker(edit.point,'city-ov-landmark',layer);
+   const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=(edit.height??op.height)>=0?'+':'−';
+  }else if(edit.op==='heightmap'&&edit.extent){
+   const [x,y,w,h]=edit.extent;
+   el('rect',{x,y,width:w,height:h,class:'city-ov-terrain is-heightmap',fill:'none',stroke:INK.hill,'data-pick':pick},layer);
+  }
+ }
+
+ _selection(header,intent,sel){
+  const layer=this.layers.selection;
+  if(!sel)return;
+  const outline=(points,closed)=>el('path',{d:pathOf(points,closed),class:'city-ov-selected',stroke:INK.select},layer);
+  if(sel.kind==='feature'){
+   const shape=this.featureShape(sel.id);
+   if(shape)outline(shape.ring,shape.cls!=='streets');
+   return;
+  }
+  if(sel.kind==='planned'){
+   const d=header.plan.districts.find(x=>x.id===sel.id);
+   if(d)outline(districtRing(d),true);
+   return;
+  }
+  const item=(intent[sel.kind]||[]).find(x=>x.id===sel.id);
+  if(!item)return;
+  const ring=item.polygon||item.points||(Array.isArray(item.circuit)?item.circuit:null);
+  if(sel.kind==='districts'&&!item.polygon){
+   const d=header.plan.districts.find(x=>x.id===item.id);
+   if(d)outline(districtRing(d),true);
+   return;
+  }
+  if(ring){
+   const closed=sel.kind!=='arterials'&&!(sel.kind==='terrainEdits'&&item.points);
+   outline(ring,closed);
+   // Handles: drag one to move that point.
+   ring.forEach((p,i)=>{
+    const g=this._marker(p,'city-ov-handle',layer);
+    g.setAttribute('data-handle',`${sel.kind}:${item.id}:${i}`);
+    el('circle',{r:6},g);
+   });
+  }else if(item.point){
+   const g=this._marker(item.point,'city-ov-handle',layer);
+   el('circle',{r:16,class:'city-ov-ring'},g);
+  }
+ }
+
+ _marker(point,cls,parent){
+  const g=el('g',{class:cls},parent);
+  this.markers.push([g,point]);
+  return g;
+ }
+ _label(point,text,cls,parent,dy=0){
+  const g=this._marker(point,cls,parent);
+  const node=el('text',{y:dy,'text-anchor':'middle'},g);
+  node.textContent=text;
+  return g;
+ }
+
+ /** The tool's half-drawn shape. */
+ drawDraft(){
+  const layer=this.layers.draft;
+  layer.replaceChildren();
+  const draft=this.tool?.draft?.();
+  if(!draft)return;
+  const pts=draft.hover?[...draft.points,draft.hover]:draft.points;
+  if(pts.length>1)el('path',{d:pathOf(pts,draft.closed&&pts.length>2),class:'city-ov-draft',stroke:INK.draft,fill:draft.closed?INK.draft:'none','fill-opacity':draft.closed?.12:0,'stroke-width':draft.width||null},layer);
+  for(const p of draft.points){
+   const g=el('g',{class:'city-ov-handle'},layer);
+   g.setAttribute('transform',`translate(${p[0]} ${p[1]}) scale(${this.view.mpp})`);
+   el('circle',{r:4},g);
+  }
+  if(draft.radius&&draft.hover)el('circle',{cx:draft.hover[0],cy:draft.hover[1],r:draft.radius,class:'city-ov-draft',stroke:INK.draft,fill:'none'},layer);
+  if(draft.snapped){
+   const g=el('g',{class:'city-ov-snap'},layer);
+   g.setAttribute('transform',`translate(${draft.snapped[0]} ${draft.snapped[1]}) scale(${this.view.mpp})`);
+   el('circle',{r:9},g);
+  }
+ }
+
+ /** Show a district's density while its slider moves, before the change is kept. */
+ setPreview(preview){this.preview=preview;this.draw();}
+
+ /* ---- pointer ---------------------------------------------------------- */
+
+ _point(event){
+  const r=this.host.getBoundingClientRect();
+  return {sx:event.clientX-r.left,sy:event.clientY-r.top};
+ }
+ _listen(){
+  const svg=this.svg;
+  svg.addEventListener('pointerdown',event=>{
+   if(event.button!==0&&event.pointerType==='mouse')return;
+   const {sx,sy}=this._point(event),p=this.view.toFrame(sx,sy);
+   const handle=event.target.closest?.('[data-handle]')?.getAttribute('data-handle');
+   const pick=event.target.closest?.('[data-pick]')?.getAttribute('data-pick');
+   if(!this.tool&&!handle&&!pick)return;
+   event.preventDefault();
+   svg.setPointerCapture(event.pointerId);
+   this.drag={id:event.pointerId,sx,sy,lastX:sx,lastY:sy,moved:0,start:p,handle,pick,tool:!!this.tool};
+   if(this.tool&&this.tool.dragDraws?.(event))this.drag.drawing=this.tool.dragStart(p)!==false;
+  });
+  svg.addEventListener('pointermove',event=>{
+   const {sx,sy}=this._point(event),p=this.view.toFrame(sx,sy),drag=this.drag;
+   if(!drag||drag.id!==event.pointerId){
+    if(this.tool?.hover){this.tool.hover(p);this.drawDraft();}
+    return;
+   }
+   drag.moved+=Math.abs(sx-drag.lastX)+Math.abs(sy-drag.lastY);
+   const dx=sx-drag.lastX,dy=sy-drag.lastY;
+   drag.lastX=sx;drag.lastY=sy;
+   if(drag.drawing){this.tool.dragMove(p);this.drawDraft();return;}
+   if(drag.moved<=TAP_PX)return;
+   if(drag.handle||(!drag.tool&&drag.pick&&this._movable(drag.pick))){
+    drag.moving=true;
+    this.dispatchEvent(new CustomEvent('moving',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:p}}));
+    return;
+   }
+   this.view.panBy(dx,dy);
+  });
+  const end=event=>{
+   const drag=this.drag;
+   if(!drag||drag.id!==event.pointerId)return;
+   this.drag=null;
+   const {sx,sy}=this._point(event),p=this.view.toFrame(sx,sy);
+   if(event.type==='pointercancel'){if(drag.drawing)this.tool.dragCancel?.();this.draw();return;}
+   if(drag.drawing){this.tool.dragEnd(p);this.drawDraft();return;}
+   if(drag.moving){
+    this.dispatchEvent(new CustomEvent('moved',{detail:{target:drag.handle?{handle:drag.handle}:{pick:drag.pick},from:drag.start,to:p}}));
+    return;
+   }
+   if(drag.moved>TAP_PX)return;
+   if(this.tool){this.tool.tap(p,event);this.drawDraft();return;}
+   if(drag.pick)this.dispatchEvent(new CustomEvent('choose',{detail:{pick:drag.pick,point:p}}));
+  };
+  svg.addEventListener('pointerup',end);
+  svg.addEventListener('pointercancel',end);
+  svg.addEventListener('dblclick',event=>{if(this.tool?.finish){event.preventDefault();this.tool.finish();this.drawDraft();}});
+  svg.addEventListener('wheel',event=>{
+   if(!this.tool)return;
+   event.preventDefault();
+   const {sx,sy}=this._point(event);
+   const k=event.ctrlKey?.01:.0015,unit=event.deltaMode===1?16:1;
+   this.view.zoomAt(Math.exp(-event.deltaY*unit*k),sx,sy);
+  },{passive:false});
+ }
+ _movable(pick){return /^(plazas|landmarks):/.test(pick);}
+
+ /** Move a dragged marker on screen before the move is kept (no command yet). */
+ showMove(target,to){
+  if(target.handle){
+   const node=this.svg.querySelector(`[data-handle="${CSS.escape(target.handle)}"]`);
+   if(node)node.setAttribute('transform',`translate(${to[0]} ${to[1]}) scale(${this.view.mpp})`);
+   return;
+  }
+  const node=this.svg.querySelector(`[data-pick="${CSS.escape(target.pick)}"]`);
+  if(!node)return;
+  const entry=this.markers.find(([n])=>n===node);
+  if(entry){entry[1]=to;node.setAttribute('transform',`translate(${to[0]} ${to[1]}) scale(${this.view.mpp})`);}
+  else if(node.tagName==='rect'){const w=Number(node.getAttribute('width'));node.setAttribute('x',to[0]-w/2);node.setAttribute('y',to[1]-w/2);}
+  else if(node.tagName==='circle'){node.setAttribute('cx',to[0]);node.setAttribute('cy',to[1]);}
+ }
+
+ /** What of the author's plan lies under a frame point: an authored district first, then a planned one. */
+ districtAt(p){
+  const header=this.editor.doc?.header;
+  if(!header)return null;
+  const intent=fullIntent(header.intent);
+  for(let i=intent.districts.length-1;i>=0;i--){
+   const d=intent.districts[i];
+   if(Array.isArray(d.polygon)&&d.polygon.length>=3&&insideRing(p,d.polygon))return {kind:'districts',id:d.id};
+  }
+  for(const d of header.plan.districts)if(insideRing(p,districtRing(d))){
+   return intent.districts.some(x=>x.id===d.id)?{kind:'districts',id:d.id}:{kind:'planned',id:d.id};
+  }
+  return null;
+ }
+ /** The nearest point on a wall's drawn circuit, within `reach` metres. */
+ wallPointNear(wall,p,reach){
+  if(!Array.isArray(wall.circuit))return null;
+  const near=nearestOnLine(p,wall.circuit,true);
+  return near.distance<=reach?near.point:null;
+ }
+}
+
+function centroid(ring){
+ let x=0,y=0;
+ for(const p of ring){x+=p[0];y+=p[1];}
+ return [x/ring.length,y/ring.length];
+}
+
+/* ---- what every drawing tool shares ------------------------------------ */
+
+/**
+ * A pen: points placed by taps, a rubber band to the pointer, Backspace takes the last
+ * point back. `closed` pens make polygons (a tap on the first point closes them).
+ */
+export class Pen{
+ constructor({closed=false,min=closed?3:2,snap=null}={}){
+  this.closed=closed;this.min=min;this.snap=snap;
+  this.points=[];this.hover=null;this.snapped=null;
+ }
+ _snap(p){
+  if(!this.snap){this.snapped=null;return p;}
+  const hit=this.snap(p);
+  this.snapped=hit.kind?hit.point:null;
+  return hit.point;
+ }
+ /** Returns true when the tap closed the shape. */
+ tap(p,closeReach){
+  if(this.closed&&this.points.length>=this.min&&Math.hypot(p[0]-this.points[0][0],p[1]-this.points[0][1])<=closeReach)return true;
+  this.points.push(this._snap(p));
+  return false;
+ }
+ move(p){this.hover=this._snap(p);}
+ back(){this.points.pop();}
+ clear(){this.points=[];this.hover=null;this.snapped=null;}
+ get ready(){return this.points.length>=this.min;}
+ draft(extra={}){return this.points.length?{points:this.points,hover:this.hover,closed:this.closed,snapped:this.snapped,...extra}:null;}
+}
+
+/* ---- small form builders, shared by the tool options and the inspector --- */
+
+export const ui={
+ /** A labelled control. */
+ field(label,control,{depth=null,hint=null}={}){
+  const wrap=document.createElement('label');
+  wrap.className='city-field';
+  if(depth)wrap.dataset.depth=depth;
+  const text=document.createElement('span');
+  text.textContent=label;
+  wrap.append(text,control);
+  if(hint){const small=document.createElement('small');small.textContent=hint;wrap.append(small);}
+  return wrap;
+ },
+ select(options,value,onChange,{name=null}={}){
+  const node=document.createElement('select');
+  if(name)node.name=name;
+  for(const option of options){
+   const o=document.createElement('option');
+   o.value=option.id;o.textContent=option.label;
+   if(option.advanced)o.dataset.depth='advanced';
+   node.append(o);
+  }
+  node.value=value;
+  node.addEventListener('change',()=>onChange(node.value));
+  return node;
+ },
+ range({min,max,step,value,onInput,onChange,label}){
+  const node=document.createElement('input');
+  Object.assign(node,{type:'range',min,max,step,value});
+  if(label)node.setAttribute('aria-label',label);
+  node.addEventListener('input',()=>onInput?.(Number(node.value)));
+  node.addEventListener('change',()=>onChange?.(Number(node.value)));
+  return node;
+ },
+ number({min,max,step,value,onChange,label}){
+  const node=document.createElement('input');
+  Object.assign(node,{type:'number',min,max,step,value});
+  if(label)node.setAttribute('aria-label',label);
+  node.addEventListener('change',()=>{const v=Number(node.value);if(Number.isFinite(v))onChange(Math.max(min,Math.min(max,v)));});
+  return node;
+ },
+ text({value,maxLength=80,onChange,label,placeholder=''}){
+  const node=document.createElement('input');
+  Object.assign(node,{type:'text',value:value||'',maxLength,placeholder});
+  if(label)node.setAttribute('aria-label',label);
+  node.addEventListener('change',()=>onChange(node.value.trim()));
+  return node;
+ },
+ check(label,checked,onChange,{depth=null}={}){
+  const wrap=document.createElement('label');
+  wrap.className='city-check';
+  if(depth)wrap.dataset.depth=depth;
+  const box=document.createElement('input');
+  box.type='checkbox';box.checked=!!checked;
+  box.addEventListener('change',()=>onChange(box.checked));
+  const text=document.createElement('span');text.textContent=label;
+  wrap.append(box,text);
+  return wrap;
+ },
+ button(label,onClick,{kind='btn-ghost',title=null,depth=null}={}){
+  const node=document.createElement('button');
+  node.type='button';node.className=`btn ${kind}`;node.textContent=label;
+  if(title)node.title=title;
+  if(depth)node.dataset.depth=depth;
+  node.addEventListener('click',onClick);
+  return node;
+ },
+ /** A row of toggle buttons, one pressed. options: [{id, label, swatch?, advanced?}]. */
+ choices(options,value,onChange,{label,cls='city-choices'}={}){
+  const group=document.createElement('div');
+  group.className=cls;group.setAttribute('role','group');
+  if(label)group.setAttribute('aria-label',label);
+  for(const option of options){
+   const node=document.createElement('button');
+   node.type='button';node.className='city-choice';node.dataset.value=option.id;
+   node.setAttribute('aria-pressed',String(option.id===value));
+   if(option.advanced)node.dataset.depth='advanced';
+   if(option.swatch){const dot=document.createElement('span');dot.className='city-swatch';dot.style.background=option.swatch;node.append(dot);}
+   const text=document.createElement('span');text.textContent=option.label;node.append(text);
+   if(option.title)node.title=option.title;
+   node.addEventListener('click',()=>{
+    for(const other of group.children)other.setAttribute('aria-pressed',String(other===node));
+    onChange(option.id);
+   });
+   group.append(node);
+  }
+  return group;
+ },
+ note(text,cls='city-note'){
+  const p=document.createElement('p');p.className=cls;p.textContent=text;return p;
+ },
+};
