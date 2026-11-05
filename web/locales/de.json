@@ -3984,6 +3984,7 @@
     "Important · 2×": "Wichtig · 2×",
     "Imported": "Importiert",
     "Imported and drawn maps are read again by this version, so their coastlines can change too.": "Importierte und gezeichnete Karten werden von dieser Version neu gelesen, daher können sich auch ihre Küstenlinien ändern.",
+    "Imported coastlines stand on rolling ground everywhere, so rivers wander; rebuilding imported worlds may change heights, rivers and lakes.": "Importierte Küstenlinien stehen überall auf welligem Gelände, sodass Flüsse mäandern; ein Neuaufbau importierter Welten kann Höhen, Flüsse und Seen ändern.",
     "Imported note": "Importierte Notiz",
     "Imported scene: choose a world to reconnect its saved context": "Importierte Szene: Welt wählen, um den gespeicherten Kontext wieder zu verbinden",
     "Imported, drawn or saved-world inputs are excluded from procedural timings.": "Importierte, gezeichnete oder aus gespeicherten Welten stammende Eingaben zählen nicht zu prozeduralen Messungen.",

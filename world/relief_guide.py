@@ -296,7 +296,12 @@ def guided_land(cfg, grid, relief: np.ndarray, land: np.ndarray,
     # land, or the height curve ranks it by the finest texture and mottles it.
     from .hypsometry import LAND_SHARE, RANKS
     mixed = generated_share(strength)
-    rank = _ranked(np.asarray(reference, dtype=np.float64), land)
+    # Where the author's land lies over the seed's sea, the seed's relief is
+    # sea floor, combed straight; it is read as land relief instead, as a
+    # coastline mask's is (terrain_import.land_over_sea).
+    from .terrain_import import land_over_sea
+    on_land, _ = land_over_sea(reference, land, grid, int(getattr(cfg, "seed", 1) or 1))
+    rank = _ranked(on_land, land)
     seed_relief = np.interp(rank, RANKS, LAND_SHARE) + 0.5 * rank
     crossover = SEED_CROSSOVER * km
     seed_relief = seed_relief - (1.0 - SEED_BROAD_KEEP) * _low_pass(

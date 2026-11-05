@@ -452,6 +452,72 @@ def side_sources(cfg, field: np.ndarray, land: np.ndarray,
     return out
 
 
+#: Ground raised where an author's land lies over the generated world's sea:
+#: how high it rises inland and over what distance from the author's coast,
+#: the relief laid over that rise (rolling ground and a finer grain of ridges
+#: and valleys), and how far from the generated world's own land it takes to
+#: come in fully, so its shore meets that land without a step.
+SEA_FLOOR_RISE_M = 600.0
+SEA_FLOOR_RISE_KM = 700.0
+SEA_FLOOR_ROLLING_M = 600.0
+SEA_FLOOR_GRAIN_M = 150.0
+SEA_FLOOR_FADE_KM = 400.0
+#: The coarsest wave of that relief (a wavelength near 2R/f, about 1,600 km)
+#: and the fewest cells its finest wave may span.
+SEA_FLOOR_FREQUENCY = 8.0
+SEA_FLOOR_CELLS_PER_WAVE = 4.0
+
+
+def land_over_sea(reference: np.ndarray, land: np.ndarray, grid, seed: int
+                  ) -> tuple[np.ndarray, dict[str, Any]]:
+    """Generated relief under the author's land, with no sea floor in it.
+
+    A coastline mask borrows the generated world's relief, but the generated
+    world has its own continents, and the author's land often lies over its
+    sea. Ranked as land, that sea floor is smooth abyssal plain combed by
+    ridge-parallel hills and cut by straight fracture zones: a tester's
+    continent built on it drained in ruled lines, several side by side, with
+    lakes strung along the troughs. Generated land has none of that fabric.
+
+    So land over the generated sea stands on ground of its own: a rise from
+    the author's coast inland, which gives every river a way to the sea, with
+    rolling relief and a grain of ridges laid over it, so the rivers wander
+    as they do on generated land. It comes in gradually from the generated
+    world's own land, which keeps its relief, so the two meet without a step.
+    Only heights inside the author's land change.
+    """
+    from .sphere import Noise3D
+    reference = np.asarray(reference, dtype=np.float64)
+    land = np.asarray(land, dtype=bool)
+    over_sea = land & (reference <= 0.0)
+    report: dict[str, Any] = {"land_share": round(float(over_sea.sum() / max(int(land.sum()), 1)), 4)}
+    if not over_sea.any():
+        return reference, report
+    km_per_cell = 2.0 * np.pi * float(grid.radius_km) / float(grid.w)
+    inland_km = coast_distance_cells(
+        land, int(np.ceil(4.0 * SEA_FLOOR_RISE_KM / km_per_cell)) + 1) * km_per_cell
+    # Measured from the generated shore itself, half a cell before the
+    # first cell of sea.
+    from_land_km = (coast_distance_cells(
+        reference <= 0.0, int(np.ceil(SEA_FLOOR_FADE_KM / km_per_cell)) + 2) - 0.5) * km_per_cell
+    # The finest wave this grid draws as landform rather than speckle: a
+    # frequency f spans about 2h / (pi f) rows.
+    finest = 2.0 * float(grid.h) / (np.pi * SEA_FLOOR_CELLS_PER_WAVE)
+    octaves, frequency = 1, SEA_FLOOR_FREQUENCY
+    while octaves < 6 and frequency * 2.0 <= finest:
+        frequency *= 2.0
+        octaves += 1
+    noise = Noise3D(int(seed) + 7919)
+    rolling = noise.fbm(grid.xyz, octaves, SEA_FLOOR_FREQUENCY, 2.0, 0.55, offset=211.0)
+    grain = noise.ridged(grid.xyz, octaves, 2.0 * SEA_FLOOR_FREQUENCY, 2.0, 0.5, offset=97.0)
+    ground = (SEA_FLOOR_RISE_M * (1.0 - np.exp(-inland_km / SEA_FLOOR_RISE_KM))
+              + SEA_FLOOR_ROLLING_M * rolling + SEA_FLOOR_GRAIN_M * grain)
+    fade = np.clip(from_land_km / SEA_FLOOR_FADE_KM, 0.0, 1.0)
+    fade = fade * fade * (3.0 - 2.0 * fade)
+    report["octaves"] = int(octaves)
+    return np.where(land, np.maximum(reference, 0.0) + fade * ground, reference), report
+
+
 def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
                   ) -> tuple[np.ndarray, dict[str, Any]]:
     """The generated relief as one 0..1 tone field inside the author's coast.
@@ -463,6 +529,10 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
     reference = np.asarray(reference_elevation, dtype=np.float64)
     if reference.shape != land.shape:
         reference = _resize_float(reference, grid.w, grid.h)
+    # The author's land over the generated sea gets land relief, not the
+    # sea floor's straight fabric; the sea side keeps the floor it reads.
+    land_reference, over_sea_report = land_over_sea(
+        reference, land, grid, int(getattr(cfg, "seed", 1) or 1))
 
     def scaled(values, mask, reverse=False):
         sample = values[mask]
@@ -474,7 +544,7 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
         unit = np.clip((values - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
         return 1.0 - unit if reverse else unit
 
-    land_shape = scaled(reference, land)
+    land_shape = scaled(land_reference, land)
     # Where that borrowed relief gathers is the author's to say: a
     # silhouette cannot, and the interview asks.
     land_shape, placement_report = place_relief(
@@ -492,6 +562,7 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
     # One tone field for both sides of the shore, so the calibration reads a
     # mask exactly the way it reads a heightfield.
     tone = np.where(land, 0.5 + 0.5 * land_shape, 0.5 - 0.5 * ocean_shape)
+    placement_report["land_over_generated_sea"] = over_sea_report
     return tone, placement_report
 
 
