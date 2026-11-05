@@ -517,6 +517,18 @@ class MapEditor {
       this.updateToolControls();
     });
 
+    // An island's shape and whether its coast is the shape exactly
+    // (world/crisp_coasts.py).
+    this.listen(document.getElementById('editor-island-shape'), 'change', () => {
+      if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the shape'));
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    });
+    this.listen(document.getElementById('editor-island-crisp'), 'change', () => {
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    });
+
     // A polygon dragged out from its centre: how many sides, and whether
     // they are all the same length.
     const sides = document.getElementById('editor-polygon-sides');
@@ -1227,6 +1239,11 @@ class MapEditor {
     // control a tester reports as broken.
     if (!this.penSeen) controls.delete('pressure');
     if (profile.kind === 'paint') controls.add('stroke-shape');
+    if (this.islandDrawsOutline()) {
+      // A drawn outline has no stretch, turn or coast detail of its own.
+      ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
+      if (this.islandShape() === 'sided') controls.add('polygon-sides');
+    }
     if ((profile.kind === 'paint' && this.brushShape() === 'sided')
         || (controls.has('region')
           && document.getElementById('editor-region-shape')?.value === 'sided')) {
@@ -1315,7 +1332,13 @@ class MapEditor {
           ? editorText('Drag out from the centre · release to fill it · Shift snaps the angle')
           : editorText('Drag out from the centre · release to fill it · Shift keeps it in proportion')),
       })[this.brushShape()]?.() || '' : '';
-      hint.textContent = narration || shaped
+      const island = this.islandDrawsOutline() ? ({
+        polygon: () => editorText('Click each corner · click the first or press Enter to fill it · Shift snaps bearing to 15° · Backspace takes one back'),
+        sided: () => (this.polygonEquilateral()
+          ? editorText('Drag out from the centre · release to fill it · Shift snaps the angle')
+          : editorText('Drag out from the centre · release to fill it · Shift keeps it in proportion')),
+      })[this.islandShape()]() : '';
+      hint.textContent = narration || shaped || island
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
@@ -1411,7 +1434,25 @@ class MapEditor {
       this.activeTool, this.brushRadiusKm, this.brushIntensityM,
       this.brushBearingDeg, this.brushStrength, this.brushAspect,
       this.brushIrregularity, { blend_km: this.brushBlendKm,
-        crater: this.craterSettings() }) || null;
+        crater: this.craterSettings(),
+        island: { shape: this.islandShape(), crisp: this.islandCrisp() } }) || null;
+  }
+
+  /** The Add island tool's shape: round, ring, a polygon dragged out from
+      its centre ('sided') or one clicked corner by corner ('polygon'). */
+  islandShape() {
+    const value = document.getElementById('editor-island-shape')?.value;
+    return ['ring', 'sided', 'polygon'].includes(value) ? value : 'round';
+  }
+
+  /** True when the island's coast is to be the drawn shape exactly. */
+  islandCrisp() {
+    return document.getElementById('editor-island-crisp')?.checked === true;
+  }
+
+  /** True when the Add island tool draws its outline, as a brush polygon is. */
+  islandDrawsOutline() {
+    return this.activeTool === 'land' && ['sided', 'polygon'].includes(this.islandShape());
   }
 
   /** The Crater tool's kind, a caldera's depth and whether it keeps a lake,
@@ -1984,8 +2025,12 @@ class MapEditor {
 
   /** Close a brush polygon: one filled stroke of the tool it was begun with. */
   fillPolygon(gesture) {
-    if (!this.live?.ready) return;
     const corners = gesture.points.map(point => ({ lat: point.lat, lon: point.lon }));
+    if (gesture.tool === 'land') {
+      this.addDrawnIsland(corners);
+      return;
+    }
+    if (!this.live?.ready) return;
     if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
       this.flashFeedback(editorText('A filled polygon cannot go all the way round a pole'));
       return;
@@ -2005,6 +2050,29 @@ class MapEditor {
     this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: editorText(profile.name), count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
+  }
+
+  /** An island raised inside the corners the author drew, with its edge
+      crisp when Crisp edge is ticked (world/crisp_coasts.py). */
+  addDrawnIsland(corners) {
+    if (!window.AtlasSculptEngine?.polygonCorners?.(corners)) {
+      this.flashFeedback(editorText('A drawn island cannot go all the way round a pole'));
+      return null;
+    }
+    const record = window.AtlasSculptPreview.drawnIslandRecord(corners, {
+      summitM: this.brushIntensityM, crisp: this.islandCrisp(),
+      planetRadiusKm: this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371,
+    });
+    if (!record) {
+      this.flashFeedback(editorText('A drawn polygon needs at least three corners'));
+      return null;
+    }
+    const prepared = this.recordOperation('elevation_nudges', record);
+    this.flashFeedback(record.crisp
+      ? editorText('Island · {count} corners · crisp edge', { count: record.polygon.length })
+      : editorText('Island · {count} corners', { count: record.polygon.length }));
+    this.updateToolControls();
+    return prepared;
   }
 
   /* ----- built islands (world/built_islands.py) ------------------------
@@ -2951,7 +3019,7 @@ class MapEditor {
       if (brush && !this.liveReadyForBrush()) return;
       // A brush polygon keeps the tool it was begun with (Alt inverts it).
       this.gesture = { tool: brush ? this.effectiveBrushTool()
-        : this.activeTool === 'realm' ? 'realm' : 'region',
+        : ['realm', 'land'].includes(this.activeTool) ? this.activeTool : 'region',
         phase: 'polygon', shape: 'polygon',
         points: [corner], current: corner, firstClient: { x: event.clientX, y: event.clientY } };
     } else {
@@ -3033,7 +3101,7 @@ class MapEditor {
     const focused = document.activeElement;
     if (focused?.closest?.('input, textarea, select')) focused.blur();
     this.gesture = {
-      tool: brush ? this.effectiveBrushTool() : 'region',
+      tool: brush ? this.effectiveBrushTool() : this.activeTool === 'land' ? 'land' : 'region',
       phase: 'shape', shape: 'polygon',
       sides: this.polygonSides(), equilateral: this.polygonEquilateral(),
       anchor: { lat: point.lat, lon: point.lon },
@@ -3337,6 +3405,17 @@ class MapEditor {
       }
       this.capturePointer(event);
       this.beginRegionDrag(event, point);
+      return;
+    }
+    if (this.islandDrawsOutline()) {
+      // An island drawn as a polygon, as a brush polygon is drawn.
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      if (this.islandShape() === 'polygon') this.addPolygonCorner(event, point);
+      else this.beginShapeDrag(event, point);
       return;
     }
     const gesture = this.activeGesture();
@@ -4159,7 +4238,7 @@ class MapEditor {
           : editorText('{sides}-sided polygon', { sides: gesture.sides }),
         reach >= 1 ? editorText('{distance} centre to corner', {
           distance: editorDisplayUnit('distance-km', reach, 0) }) : '',
-        brush && gesture.tool !== 'built-island' ? this.polygonFadeFact() : '',
+        brush && !['built-island', 'land'].includes(gesture.tool) ? this.polygonFadeFact() : '',
         brush ? this.groundLimitFact() : '',
       ], next);
     }
@@ -7070,6 +7149,8 @@ class MapEditor {
         const irregularity = Number(operation.irregularity || 0);
         const elevationText = operation.mode === 'island'
           ? ` · ${editorText('summit {height}', { height: editorDisplayUnit('length-m', delta, 0) })}`
+            + (operation.shape === 'ring' ? ` · ${editorText('ring')}` : '')
+            + (operation.crisp === true ? ` · ${editorText('crisp edge')}` : '')
           : delta ? ` · ${editorDisplayUnit(
             'length-m', delta, 0, { sign: true })}` : '';
         const blend = Number(operation.blend_km || 0);

@@ -281,7 +281,7 @@
     },
     land: {
       name: 'Add island', kind: 'shape',
-      controls: ['radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
+      controls: ['island-shape', 'radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
       description: 'Builds a shaped landmass to the chosen summit, even over deep seabed.',
       instruction: 'Set the coast detail, then click to place — or hold and drag to lay out the island along the direction you drag.',
       intensityLabel: 'Summit',
@@ -597,14 +597,20 @@
             ? Math.max(0.05, Math.min(0.9, share)) : 0.3 } : {}),
           keep_lake: Boolean(crater.keepLake), label: 'crater' };
       }
-      case 'land':
+      case 'land': {
+        // A ring and a crisp edge (world/crisp_coasts.py) are written only
+        // when chosen, so a plain island's record is as it always was.
+        const island = (extra && extra.island) || {};
         return { ...common, mode: 'island', delta_m: intensity,
           aspect: Number.isFinite(suppliedAspect)
             ? Math.max(1, Math.min(4, suppliedAspect)) : 1,
           bearing_deg: bearing,
           irregularity: Number.isFinite(suppliedIrregularity)
             ? Math.max(0, Math.min(1, suppliedIrregularity)) : 0,
+          ...(island.shape === 'ring' ? { shape: 'ring', inner_share: ISLAND_RING_INNER } : {}),
+          ...(island.crisp ? { crisp: true } : {}),
           label: 'island' };
+      }
       default:
         return null;
     }
@@ -647,6 +653,32 @@
     if (operation?.mode === 'mountain_guide') return 'G';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
+  }
+
+  /* ----- drawn islands (world/crisp_coasts.py) --------------------------- */
+
+  const ISLAND_RING_INNER = 0.5;
+
+  /** An Add island record from the corners the author drew: raised inside
+      them to the summit, its reach the farthest corner from its middle. */
+  function drawnIslandRecord(corners, options = {}) {
+    const polygon = (corners || []).map(roundCorner);
+    const centre = shapeCentre(polygon);
+    if (!centre || polygon.length < 3) return null;
+    const planet = Number(options.planetRadiusKm) > 0 ? Number(options.planetRadiusKm) : 6371;
+    let reach = 10;
+    for (const corner of polygon) {
+      reach = Math.max(reach, Number(geometry?.greatCircleDistanceKm(centre, corner, planet)) || 0);
+    }
+    return {
+      mode: 'island', shape: 'polygon', polygon,
+      lat: Math.round(centre.lat * 10000) / 10000,
+      lon: Math.round(centre.lon * 10000) / 10000,
+      radius_km: Math.round(reach * 10) / 10,
+      delta_m: Math.max(50, Math.abs(Number(options.summitM) || 1200)),
+      ...(options.crisp ? { crisp: true } : {}),
+      label: 'island',
+    };
   }
 
   /* ----- built islands (world/built_islands.py) -------------------------- */
@@ -1089,6 +1121,7 @@
     builtIslandHeight,
     builtIslandRecord,
     islandMoveRecord,
+    drawnIslandRecord,
     moveBuiltIsland,
     scaleBuiltIsland,
     shapeCentre,

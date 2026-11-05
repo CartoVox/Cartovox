@@ -3058,6 +3058,18 @@
                         </select>
                         <output id="editor-stroke-shape-hint"></output>
                       </label>
+                      <div class="slider sculpt-target-control" data-sculpt-control="island-shape" hidden>
+                        <label for="editor-island-shape" title="Round and Ring are placed with a click or a drag; Polygon is dragged out from its centre; Freeform polygon is drawn by clicking its corners" data-i18n="Shape" data-i18n-attrs="title">Shape</label>
+                        <select id="editor-island-shape">
+                          <option value="round" data-i18n="Round">Round</option>
+                          <option value="ring" data-i18n="Ring">Ring</option>
+                          <option value="sided" data-i18n="Polygon">Polygon</option>
+                          <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
+                        </select>
+                        <label class="sculpt-inline-check" title="The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands" data-i18n-attrs="title">
+                          <input type="checkbox" id="editor-island-crisp"> <span data-i18n="Crisp edge">Crisp edge</span>
+                        </label>
+                      </div>
                       <div class="slider sculpt-target-control" data-sculpt-control="polygon-sides" hidden>
                         <label for="editor-polygon-sides" title="How many sides the polygon has, 3 to 64" data-i18n="Sides" data-i18n-attrs="title">Sides</label>
                         <input type="number" id="editor-polygon-sides" min="3" max="64" step="1" value="6">

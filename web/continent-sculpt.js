@@ -67,6 +67,15 @@
     { id: 'river', label: 'River', min: 2, max: 400 },
     { id: 'pin', label: 'Story pin', min: 1, max: 1 },
   ]);
+  /* The island's shapes (world/crisp_coasts.py) and how many points each
+     takes: a round island or a ring is one click, a rectangle two opposite
+     corners, a polygon its corners. */
+  const ISLAND_SHAPES = Object.freeze({
+    round: { label: 'Round', min: 1, max: 1 },
+    ring: { label: 'Ring', min: 1, max: 1 },
+    rectangle: { label: 'Rectangle', min: 2, max: 2 },
+    polygon: { label: 'Freeform polygon', min: 3, max: 64 },
+  });
   /* Move island (world/continent_island_moves.py, region_island_moves.py):
      click an island to pick it up, drag it, turn it by its handle. */
   const MOVE_TOOL = Object.freeze({ id: 'move_island', label: 'Move island' });
@@ -172,9 +181,25 @@
       } };
     }
     if (tool === 'island') {
+      const shape = ISLAND_SHAPES[settings.islandShape] ? settings.islandShape : 'round';
+      const summit = Math.max(50, Math.abs(settings.height));
+      if (shape === 'rectangle' || shape === 'polygon') {
+        // Its corners: two opposite ones make a rectangle straight in
+        // latitude and longitude, as the World map draws it.
+        const [a, b] = points;
+        const corners = shape === 'rectangle'
+          ? [{ lat: a.lat, lon: a.lon }, { lat: a.lat, lon: b.lon }, { lat: b.lat, lon: b.lon },
+            { lat: b.lat, lon: a.lon }]
+          : points.map(p => ({ lat: p.lat, lon: p.lon }));
+        const record = globalThis.AtlasSculptPreview?.drawnIslandRecord?.(corners, {
+          summitM: summit, crisp: settings.crisp, planetRadiusKm: settings.planetRadiusKm });
+        if (record) return { bucket: 'elevation_nudges', record };
+      }
       return { bucket: 'elevation_nudges', record: {
         mode: 'island', lat: points[0].lat, lon: points[0].lon,
-        radius_km: Math.max(10, size), delta_m: Math.max(50, Math.abs(settings.height)), strength: 1,
+        radius_km: Math.max(10, size), delta_m: summit, strength: 1,
+        ...(shape === 'ring' ? { shape: 'ring', inner_share: 0.5 } : {}),
+        ...(settings.crisp ? { crisp: true } : {}),
       } };
     }
     if (tool === 'built_island') {
@@ -212,7 +237,8 @@
     let panel = null;
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
-      craterKind: 'caldera', depthShare: 0.3, keepLake: true };
+      craterKind: 'caldera', depthShare: 0.3, keepLake: true,
+      islandShape: 'round', crisp: false, planetRadiusKm: 6371 };
     // Pending edits, in the order made: { bucket, record, preview?, picture?, contours?, summary? }.
     let pending = [];
     let gesture = null;
@@ -343,6 +369,12 @@
             <output id="continent-sculpt-depth-value"></output></label>
           <label class="sculpt-inline-check" id="continent-sculpt-lake-field" hidden>
             <input type="checkbox" id="continent-sculpt-keep-lake" checked> <span>${escapeHtml(t('Keep a lake'))}</span></label>
+          <label class="continent-field" id="continent-sculpt-island-field" hidden><span>${escapeHtml(t('Shape'))}</span>
+            <select id="continent-sculpt-island-shape">${Object.entries(ISLAND_SHAPES).map(([id, shape]) =>
+              `<option value="${id}">${escapeHtml(t(shape.label))}</option>`).join('')}</select></label>
+          <label class="sculpt-inline-check" id="continent-sculpt-crisp-field" hidden
+                 title="${escapeHtml(t("The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands"))}">
+            <input type="checkbox" id="continent-sculpt-crisp"> <span>${escapeHtml(t('Crisp edge'))}</span></label>
         </div>
         <p class="continent-sculpt-hint" id="continent-sculpt-hint"></p>
         <div class="continent-sculpt-shape" id="continent-sculpt-shape" hidden>
@@ -374,6 +406,12 @@
       return DRAW_TOOLS.some(row => row.id === id);
     }
 
+    /* How many points a drawn tool takes: an island's by its shape. */
+    function drawLimits(id = tool) {
+      return id === 'island' ? ISLAND_SHAPES[settings.islandShape] || ISLAND_SHAPES.round
+        : toolSpec(id);
+    }
+
     function isMove(id = tool) {
       return id === MOVE_TOOL.id;
     }
@@ -401,7 +439,12 @@
       el('continent-sculpt-depth').value = String(Math.round(settings.depthShare * 100));
       el('continent-sculpt-depth-value').textContent = `${Math.round(settings.depthShare * 100)}%`;
       el('continent-sculpt-keep-lake').checked = settings.keepLake;
-      el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool);
+      el('continent-sculpt-island-field').hidden = tool !== 'island';
+      el('continent-sculpt-crisp-field').hidden = tool !== 'island';
+      el('continent-sculpt-island-shape').value = settings.islandShape;
+      el('continent-sculpt-crisp').checked = settings.crisp;
+      el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool)
+        || (tool === 'island' && ['rectangle', 'polygon'].includes(settings.islandShape));
       el('continent-sculpt-size').min = String(minRadius(open));
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
@@ -421,7 +464,9 @@
       el('continent-sculpt-hint').textContent = isMove()
         ? t('Click an island to pick it up, then drag it; drag its round handle to turn it (hold Shift for 15° steps).')
         : isDraw()
-        ? (toolSpec().max === 1 ? t('Click the map to place it.') : t('Click the points, then Finish (or press Enter).'))
+        ? (drawLimits().max === 1 ? t('Click the map to place it.')
+          : drawLimits().max === 2 ? t('Click two opposite corners.')
+            : t('Click the points, then Finish (or press Enter).'))
         : spec?.crater
         ? t('Click the centre; Size is the rim’s radius. A caldera moves onto the highest ground within its rim.')
         : t('Drag to paint; a click is one dab. Shift-drag moves the map.');
@@ -471,6 +516,14 @@
         return;
       }
       if (id === 'continent-sculpt-keep-lake') { settings.keepLake = event.target.checked; return; }
+      if (id === 'continent-sculpt-island-shape') {
+        settings.islandShape = ISLAND_SHAPES[event.target.value] ? event.target.value : 'round';
+        gesture = null;
+        sync();
+        viewer.draw();
+        return;
+      }
+      if (id === 'continent-sculpt-crisp') { settings.crisp = event.target.checked; return; }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
       if (id === 'continent-sculpt-depth') {
@@ -516,6 +569,8 @@
           ? clamp(Math.ceil(simulatedCellKm(open.info) * 40) / 10, MIN_REGION_RADIUS_KM, MAX_RADIUS_KM)
           : clamp(Math.round(open.info.frame.cell_km * 4), MIN_RADIUS_KM, MAX_RADIUS_KM);
       }
+      // A drawn island's reach is measured on this planet.
+      settings.planetRadiusKm = Number(open.info?.frame?.radius_km) || 6371;
       panel.hidden = false;
       el('continent-sculpt-toggle')?.setAttribute('aria-pressed', 'true');
       viewer.stage()?.setAttribute('data-sculpt', 'on');
@@ -570,7 +625,7 @@
       if (isDraw()) {
         if (!gesture?.draw) gesture = { draw: true, tool, points: [] };
         gesture.points.push(at);
-        if (gesture.points.length >= toolSpec().max) finishDrawing();
+        if (gesture.points.length >= drawLimits().max) finishDrawing();
         else { sync(); viewer.draw(); }
         return true;
       }
@@ -973,7 +1028,7 @@
 
     async function finishDrawing() {
       if (!gesture?.draw) return;
-      const spec = toolSpec(gesture.tool);
+      const spec = drawLimits(gesture.tool);
       const points = gesture.points;
       if (points.length < spec.min) {
         say(t('Click at least {count} points first.', { count: spec.min }));

@@ -125,7 +125,7 @@ def test_tool_profiles_explain_intent_and_only_show_relevant_controls():
     assert result["pin"]["controls"] == []
     assert result["mountain"]["controls"] == ["radius", "intensity"]
     assert result["land"]["controls"] == [
-        "radius", "intensity", "aspect", "bearing", "irregularity"]
+        "island-shape", "radius", "intensity", "aspect", "bearing", "irregularity"]
     assert "bearing" in result["ridge"]["controls"]
     assert result["roughen"]["intensityLabel"] == "Relief"
     assert "recalculated after Apply" in result["river"]["description"]

@@ -359,6 +359,26 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         page.locator("#editor-river-line-list .river-line-item").first.wait_for(state="attached")
         sweep.scan("sculptor-river-line")
         page.evaluate("() => window.mapEditor.undo()")
+        # Add island's Shape and Crisp edge (world/crisp_coasts.py), drawn as
+        # a polygon with its sides, and a staged crisp ring in Edits.
+        page.locator("#sculpt-tool-select").select_option("land")
+        page.locator("#editor-island-shape").select_option("sided")
+        page.locator("#editor-island-crisp").check()
+        sweep.scan("sculptor-crisp-island")
+        page.locator("#editor-island-shape").select_option("round")
+        page.locator("#editor-island-crisp").uncheck()
+        page.evaluate("""() => {
+          window.mapEditor.recordOperation('elevation_nudges', {
+            mode: 'island', shape: 'ring', inner_share: 0.5, crisp: true, lat: 10, lon: 10,
+            radius_km: 400, delta_m: 1200, aspect: 1, bearing_deg: 0, irregularity: 0,
+            label: 'island' });
+          window.mapEditor.updateEditsBadge();
+        }""")
+        page.locator("#sculpt-open-edits").click()
+        page.locator("#sculpt-pending-list li").first.wait_for(state="attached")
+        sweep.scan("sculptor-crisp-island-edits")
+        page.evaluate("() => window.mapEditor.undo()")
+        page.locator("#sculpt-open-settings").click()
         # The Built island tool's height and name, and a staged island with
         # a long name, with its Move / Larger / Smaller buttons in Edits.
         page.locator("#sculpt-tool-select").select_option("built-island")

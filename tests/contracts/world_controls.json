@@ -356,6 +356,8 @@
     "editor-hardness-slider": "MODE:sculpt",
     "editor-intensity-slider": "MODE:sculpt",
     "editor-irregularity-slider": "MODE:sculpt",
+    "editor-island-crisp": "MODE:sculpt",
+    "editor-island-shape": "MODE:sculpt",
     "editor-keep-coast": "MODE:sculpt",
     "editor-mountain-guide-own": "MODE:sculpt",
     "editor-mountain-guide-width": "MODE:sculpt",
