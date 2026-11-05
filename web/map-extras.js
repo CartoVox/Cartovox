@@ -138,12 +138,13 @@
 
   /* The spacing the square grid is drawn at: the chosen one, or the
      nearest wider one whose lines stand GRID_MIN_GAP_PX apart at this zoom,
-     so a 1° grid zoomed out is a grid and not a grey wash. */
-  function fittedSpacing(chosen, pixelsPerDegree) {
-    const wanted = GRID_SPACINGS.includes(Number(chosen)) ? Number(chosen) : 10;
+     so a 1° grid zoomed out is a grid and not a grey wash. `spacings` are
+     the grid's own, finest first (a region's go finer than a degree). */
+  function fittedSpacing(chosen, pixelsPerDegree, spacings = GRID_SPACINGS) {
+    const wanted = spacings.includes(Number(chosen)) ? Number(chosen) : 10;
     const gap = Number(pixelsPerDegree) || 0;
-    const fits = GRID_SPACINGS.find(step => step >= wanted && step * gap >= GRID_MIN_GAP_PX);
-    const step = fits || GRID_SPACINGS[GRID_SPACINGS.length - 1];
+    const fits = spacings.find(step => step >= wanted && step * gap >= GRID_MIN_GAP_PX);
+    const step = fits || spacings[spacings.length - 1];
     return { step: Math.max(step, wanted), thinned: Math.max(step, wanted) !== wanted };
   }
 
@@ -157,7 +158,9 @@
      as stand GRID_LABEL_GAP_PX apart. */
   function labelSpacing(step, pixelsPerDegree) {
     const gap = Number(pixelsPerDegree) || 0;
-    const candidates = [1, 2, 5, 10, 15, 30, 60, 90].filter(every => every >= step && every % step === 0);
+    // Whole multiples of the step, a tenth or a quarter of a degree too.
+    const multiple = every => Math.abs(every / step - Math.round(every / step)) < 1e-6;
+    const candidates = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 90].filter(every => every >= step && multiple(every));
     return candidates.find(every => every * gap >= GRID_LABEL_GAP_PX) || candidates[candidates.length - 1] || 0;
   }
 
@@ -421,6 +424,204 @@
     return points.join(' ');
   }
 
+  function makeNode(doc, tag, className, attrs = {}) {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    Object.entries(attrs).forEach(([key, value]) => {
+      if (value == null) return;
+      if (key === 'text') node.textContent = value;
+      else node.setAttribute(key, value);
+    });
+    return node;
+  }
+
+  /* "45° N · Mid-latitudes", or the degrees alone. */
+  function lineTitle(line) {
+    const where = degreesText(line.axis, line.value);
+    return line.name ? `${where} · ${line.name}` : where;
+  }
+
+  /* A grid card's Lines toggle and popover: the world's parallels, the
+     author's own lines, and the way to Measure for "i cant measure this
+     island". The lines are the world's, kept in its presentation, so the
+     World map's grid and a continent's or region's (continent-grid.js) show
+     and change one list. `presentation()` is the world's presentation as
+     the page holds it, `changed()` redraws the grid the card belongs to and
+     `measure()` starts measuring on the map shown. */
+  function createLinesPanel({ doc, win, t, id, worldId, presentation, changed, measure }) {
+    const make = (tag, className, attrs) => makeNode(doc, tag, className, attrs);
+    const own = { saving: false, listed: '' };
+    const n = {};
+    const toggle = make('button', 'map-grid-mode map-grid-lines-toggle', { type: 'button', text: t('Lines'),
+      'aria-expanded': 'false', 'aria-controls': id,
+      'data-tip': 'Mark the tropics and polar circles, or lines of latitude and longitude of your own.' });
+    const panel = make('div', 'map-grid-lines-panel', { id, hidden: '' });
+    const parallels = make('label', 'map-grid-check');
+    n.parallels = make('input', null, { type: 'checkbox' });
+    parallels.append(n.parallels, make('span', null, { text: t('Tropics and polar circles') }));
+    n.parallelsNote = make('p', 'map-grid-hint');
+    n.ownTitle = make('strong', 'map-grid-lines-title', { text: t('Your lines') });
+    n.list = make('ul', 'map-grid-line-list');
+    const form = make('form', 'map-grid-line-form');
+    n.axis = make('select', 'map-grid-pick', { 'aria-label': t('Line of') });
+    n.axis.append(make('option', null, { value: 'lat', text: t('Latitude') }),
+      make('option', null, { value: 'lon', text: t('Longitude') }));
+    n.value = make('input', 'map-grid-field map-grid-degrees', { type: 'number', step: 'any', min: '-90', max: '90',
+      required: '', inputmode: 'decimal', placeholder: '66.5', 'aria-label': t('Degrees') });
+    n.name = make('input', 'map-grid-field map-grid-name', { type: 'text', maxlength: '60',
+      placeholder: t('Name (optional)'), 'aria-label': t('Line name') });
+    n.colour = make('select', 'map-grid-pick', { 'aria-label': t('Line colour') });
+    LINE_COLOURS.forEach(([value, label]) => n.colour.appendChild(make('option', null, { value, text: t(label) })));
+    n.add = make('button', 'map-grid-mode', { type: 'submit', text: t('Add line') });
+    form.append(n.axis, n.value, n.colour, n.name, n.add);
+    n.status = make('p', 'map-grid-hint map-grid-line-status', { role: 'status' });
+    const measureRow = make('p', 'map-grid-hint map-grid-measure');
+    n.measure = make('button', 'map-grid-link', { type: 'button', text: t('Measure distance') });
+    measureRow.append(make('span', null, { text: t('To measure an island or a voyage:') }), ' ', n.measure);
+    panel.append(parallels, n.parallelsNote, n.ownTitle, n.list, form, n.status, measureRow);
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    n.parallels.addEventListener('change', () => save({ ...saved(), parallels: n.parallels.checked }));
+    n.axis.addEventListener('change', () => {
+      const lat = n.axis.value === 'lat';
+      n.value.min = lat ? '-90' : '-180';
+      n.value.max = lat ? '90' : '180';
+      n.value.placeholder = lat ? '66.5' : '-45';
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      addLine();
+    });
+    n.measure.addEventListener('click', () => {
+      setOpen(false);
+      measure?.();
+    });
+
+    function setOpen(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(Boolean(open)));
+      if (open) sync();
+    }
+
+    /* The world's saved marked lines, as the presentation holds them. */
+    function saved() {
+      const graticule = presentation()?.graticule || {};
+      return { parallels: Boolean(graticule.parallels), lines: (graticule.lines || []).map(line => ({ ...line })) };
+    }
+
+    function sync() {
+      if (panel.hidden) return;
+      const shown = presentation() || {};
+      const current = saved();
+      const sky = shown.parallels || null;
+      const tilt = Number(sky?.tilt_deg);
+      n.parallels.checked = current.parallels;
+      n.parallels.disabled = own.saving || !worldId();
+      if (!sky) n.parallelsNote.textContent = '';
+      else if (!(tilt >= 0.05)) {
+        n.parallelsNote.textContent = t('This world has no axial tilt, so it has no tropics or polar circles: only its equator.');
+      } else {
+        n.parallelsNote.textContent = t('Tilt {tilt}°: the tropics at {tropic}, the polar circles at {polar}.', {
+          tilt: formatDegrees(tilt, 1), tropic: `${formatDegrees(tilt, 1)}°`, polar: `${formatDegrees(90 - tilt, 1)}°` });
+      }
+      n.list.hidden = !current.lines.length;
+      n.add.disabled = own.saving || !worldId() || current.lines.length >= MAX_OWN_LINES;
+      // The list is built again only when the lines change, so a redraw
+      // of the grid never takes the focus from a row.
+      const listed = `${worldId()}|${own.saving}|${JSON.stringify(current.lines)}`;
+      if (listed === own.listed) return;
+      own.listed = listed;
+      n.list.replaceChildren();
+      current.lines.forEach(line => {
+        const row = make('li', 'map-grid-line-row');
+        const box = make('input', null, { type: 'checkbox',
+          'aria-label': t('Show {line}', { line: lineTitle(line) }) });
+        box.checked = line.shown !== false;
+        const swatch = make('span', 'map-grid-swatch');
+        swatch.style.background = GRATICULE_INKS[line.colour] || GRATICULE_INKS.red;
+        const text = make('span', 'map-grid-line-name', { text: lineTitle(line) });
+        const remove = make('button', 'map-grid-link', { type: 'button', text: t('Remove'),
+          'aria-label': t('Remove {line}', { line: lineTitle(line) }) });
+        box.addEventListener('change', () => {
+          const next = saved();
+          next.lines = next.lines.map(other => (other.id === line.id ? { ...other, shown: box.checked } : other));
+          save(next);
+        });
+        remove.addEventListener('click', () => {
+          const next = saved();
+          next.lines = next.lines.filter(other => other.id !== line.id);
+          save(next);
+        });
+        box.disabled = own.saving;
+        remove.disabled = own.saving;
+        row.append(box, swatch, text, remove);
+        n.list.appendChild(row);
+      });
+    }
+
+    function addLine() {
+      const axis = n.axis.value === 'lon' ? 'lon' : 'lat';
+      const value = Number(String(n.value.value).replace(',', '.'));
+      const limit = axis === 'lat' ? 90 : 180;
+      if (String(n.value.value).trim() === '' || !Number.isFinite(value) || Math.abs(value) > limit
+          || (axis === 'lat' && Math.abs(value) > 89.99)) {
+        n.status.textContent = axis === 'lat'
+          ? t('A latitude is between -90 and 90 degrees: 66.5 is north, -66.5 south.')
+          : t('A longitude is between -180 and 180 degrees: 45 is east, -45 west.');
+        n.value.focus?.();
+        return;
+      }
+      const next = saved();
+      if (next.lines.length >= MAX_OWN_LINES) return;
+      const lineId = `line-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+      next.lines.push({ id: lineId, axis, value: Math.round(value * 100) / 100, name: n.name.value.trim().slice(0, 60),
+        colour: n.colour.value, shown: true });
+      save(next).then(done => {
+        if (!done) return;
+        n.value.value = '';
+        n.name.value = '';
+      });
+    }
+
+    /* Keep the world's marked lines: the whole set, in its presentation.
+       The maps themselves are not redrawn; only the grid is. */
+    async function save(value) {
+      const world = worldId();
+      if (!world || own.saving) return false;
+      // Shown at once, and put back if the world will not keep it.
+      const held = presentation();
+      const before = held?.graticule;
+      if (held) held.graticule = value;
+      own.saving = true;
+      n.status.textContent = t('Saving…');
+      sync();
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(world)}/presentation`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ graticule: value }) });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);
+        if (worldId() !== world) return false;
+        if (held) {
+          if (body.graticule) held.graticule = body.graticule; else delete held.graticule;
+        }
+        n.status.textContent = '';
+        return true;
+      } catch (error) {
+        if (held) {
+          if (before) held.graticule = before; else delete held.graticule;
+        }
+        n.status.textContent = t('The lines could not be saved. {error}', { error: error.message });
+        return false;
+      } finally {
+        own.saving = false;
+        changed?.();
+        sync();
+      }
+    }
+
+    return { toggle, panel, setOpen, sync, isOpen: () => !panel.hidden };
+  }
+
   function createApi(doc, win) {
     let active = false;
     let observer = null;
@@ -439,14 +640,7 @@
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function make(tag, className, attrs = {}) {
-      const node = doc.createElement(tag);
-      if (className) node.className = className;
-      Object.entries(attrs).forEach(([key, value]) => {
-        if (value == null) return;
-        if (key === 'text') node.textContent = value;
-        else node.setAttribute(key, value);
-      });
-      return node;
+      return makeNode(doc, tag, className, attrs);
     }
 
     /* Where the picture is really drawn inside the stage: the image's own
@@ -1869,7 +2063,7 @@
       hex: [['250', '250 km'], ['500', '500 km'], ['1000', '1,000 km'], ['2000', '2,000 km']],
     });
     const grid = { mode: 'off', size: { square: '10', hex: '1000' }, svg: null, card: null, nodes: {},
-      drawn: '', labels: null, labelPool: [], panel: null, saving: false };
+      drawn: '', labels: null, labelPool: [], lines: null };
 
     function planetRadiusKm() {
       const world = appState().activeWorldData || {};
@@ -1902,13 +2096,24 @@
         'data-tip': 'Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.' });
       grid.nodes.mode = make('button', 'map-grid-mode', { type: 'button', text: t('Hex'),
         'data-tip': 'Switch between a square graticule and a hex grid.' });
-      grid.nodes.lines = make('button', 'map-grid-mode map-grid-lines-toggle', { type: 'button', text: t('Lines'),
-        'aria-expanded': 'false', 'aria-controls': 'map-grid-lines-panel',
-        'data-tip': 'Mark the tropics and polar circles, or lines of latitude and longitude of your own.' });
+      // The Lines popover, shared with the continent and region maps' grid.
+      grid.lines = createLinesPanel({
+        doc, win, t, id: 'map-grid-lines-panel', worldId,
+        presentation: () => appState().mapPresentation,
+        changed: () => {
+          grid.drawn = '';
+          renderGrid();
+        },
+        measure: () => {
+          const button = el('btn-map-measure');
+          if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
+        },
+      });
+      grid.nodes.lines = grid.lines.toggle;
       grid.nodes.off = make('button', 'map-grid-off', { type: 'button', text: t('Off') });
       grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
       grid.card.append(grid.nodes.title, grid.nodes.size, grid.nodes.mode, grid.nodes.lines, grid.nodes.off,
-        grid.nodes.note, buildLinesPanel());
+        grid.nodes.note, grid.lines.panel);
       host.appendChild(grid.card);
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick', 'keydown'].forEach(type => {
         grid.card.addEventListener(type, event => event.stopPropagation());
@@ -1919,190 +2124,8 @@
         rememberGrid();
       });
       grid.nodes.mode.addEventListener('click', () => setGrid(grid.mode === 'hex' ? 'square' : 'hex'));
-      grid.nodes.lines.addEventListener('click', () => setLinesPanel(grid.panel.hidden));
       grid.nodes.off.addEventListener('click', () => setGrid('off'));
       return grid.card;
-    }
-
-    /* The Lines panel: the world's parallels, the author's own lines, and
-       the way to Measure for "i cant measure this island". */
-    function buildLinesPanel() {
-      const panel = make('div', 'map-grid-lines-panel', { id: 'map-grid-lines-panel', hidden: '' });
-      grid.panel = panel;
-      const n = grid.nodes;
-      const parallels = make('label', 'map-grid-check');
-      n.parallels = make('input', null, { type: 'checkbox' });
-      parallels.append(n.parallels, make('span', null, { text: t('Tropics and polar circles') }));
-      n.parallelsNote = make('p', 'map-grid-hint');
-      n.ownTitle = make('strong', 'map-grid-lines-title', { text: t('Your lines') });
-      n.list = make('ul', 'map-grid-line-list');
-      const form = make('form', 'map-grid-line-form');
-      n.axis = make('select', 'map-grid-pick', { 'aria-label': t('Line of') });
-      n.axis.append(make('option', null, { value: 'lat', text: t('Latitude') }),
-        make('option', null, { value: 'lon', text: t('Longitude') }));
-      n.value = make('input', 'map-grid-field map-grid-degrees', { type: 'number', step: 'any', min: '-90', max: '90',
-        required: '', inputmode: 'decimal', placeholder: '66.5', 'aria-label': t('Degrees') });
-      n.name = make('input', 'map-grid-field map-grid-name', { type: 'text', maxlength: '60',
-        placeholder: t('Name (optional)'), 'aria-label': t('Line name') });
-      n.colour = make('select', 'map-grid-pick', { 'aria-label': t('Line colour') });
-      LINE_COLOURS.forEach(([value, label]) => n.colour.appendChild(make('option', null, { value, text: t(label) })));
-      n.add = make('button', 'map-grid-mode', { type: 'submit', text: t('Add line') });
-      form.append(n.axis, n.value, n.colour, n.name, n.add);
-      n.status = make('p', 'map-grid-hint map-grid-line-status', { role: 'status' });
-      const measure = make('p', 'map-grid-hint map-grid-measure');
-      n.measure = make('button', 'map-grid-link', { type: 'button', text: t('Measure distance') });
-      measure.append(make('span', null, { text: t('To measure an island or a voyage:') }), ' ', n.measure);
-      panel.append(parallels, n.parallelsNote, n.ownTitle, n.list, form, n.status, measure);
-      n.parallels.addEventListener('change', () => saveGraticule({ ...ownGraticule(), parallels: n.parallels.checked }));
-      n.axis.addEventListener('change', () => {
-        const lat = n.axis.value === 'lat';
-        n.value.min = lat ? '-90' : '-180';
-        n.value.max = lat ? '90' : '180';
-        n.value.placeholder = lat ? '66.5' : '-45';
-      });
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        addOwnLine();
-      });
-      n.measure.addEventListener('click', () => {
-        setLinesPanel(false);
-        const button = el('btn-map-measure');
-        if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
-      });
-      return panel;
-    }
-
-    function setLinesPanel(open) {
-      if (!grid.panel) return;
-      grid.panel.hidden = !open;
-      grid.nodes.lines.setAttribute('aria-expanded', String(Boolean(open)));
-      if (open) syncLinesPanel();
-    }
-
-    /* The world's saved marked lines, as the presentation holds them. */
-    function ownGraticule() {
-      const saved = appState().mapPresentation?.graticule || {};
-      return { parallels: Boolean(saved.parallels), lines: (saved.lines || []).map(line => ({ ...line })) };
-    }
-
-    function syncLinesPanel() {
-      if (!grid.panel || grid.panel.hidden) return;
-      const n = grid.nodes;
-      const presentation = appState().mapPresentation || {};
-      const saved = ownGraticule();
-      const sky = presentation.parallels || null;
-      const tilt = Number(sky?.tilt_deg);
-      n.parallels.checked = saved.parallels;
-      n.parallels.disabled = grid.saving || !appState().activeWorldId;
-      if (!sky) n.parallelsNote.textContent = '';
-      else if (!(tilt >= 0.05)) {
-        n.parallelsNote.textContent = t('This world has no axial tilt, so it has no tropics or polar circles: only its equator.');
-      } else {
-        n.parallelsNote.textContent = t('Tilt {tilt}°: the tropics at {tropic}, the polar circles at {polar}.', {
-          tilt: formatDegrees(tilt, 1), tropic: `${formatDegrees(tilt, 1)}°`, polar: `${formatDegrees(90 - tilt, 1)}°` });
-      }
-      n.list.hidden = !saved.lines.length;
-      n.add.disabled = grid.saving || !appState().activeWorldId || saved.lines.length >= MAX_OWN_LINES;
-      // The list is built again only when the lines change, so a redraw
-      // of the grid never takes the focus from a row.
-      const listed = `${worldId()}|${grid.saving}|${JSON.stringify(saved.lines)}`;
-      if (listed === grid.listed) return;
-      grid.listed = listed;
-      n.list.replaceChildren();
-      saved.lines.forEach(line => {
-        const row = make('li', 'map-grid-line-row');
-        const shown = make('input', null, { type: 'checkbox',
-          'aria-label': t('Show {line}', { line: lineTitle(line) }) });
-        shown.checked = line.shown !== false;
-        const swatch = make('span', 'map-grid-swatch');
-        swatch.style.background = GRATICULE_INKS[line.colour] || GRATICULE_INKS.red;
-        const text = make('span', 'map-grid-line-name', { text: lineTitle(line) });
-        const remove = make('button', 'map-grid-link', { type: 'button', text: t('Remove'),
-          'aria-label': t('Remove {line}', { line: lineTitle(line) }) });
-        shown.addEventListener('change', () => {
-          const next = ownGraticule();
-          next.lines = next.lines.map(row => (row.id === line.id ? { ...row, shown: shown.checked } : row));
-          saveGraticule(next);
-        });
-        remove.addEventListener('click', () => {
-          const next = ownGraticule();
-          next.lines = next.lines.filter(row => row.id !== line.id);
-          saveGraticule(next);
-        });
-        shown.disabled = grid.saving;
-        remove.disabled = grid.saving;
-        row.append(shown, swatch, text, remove);
-        n.list.appendChild(row);
-      });
-    }
-
-    /* "45° N · Mid-latitudes", or the degrees alone. */
-    function lineTitle(line) {
-      const where = degreesText(line.axis, line.value);
-      return line.name ? `${where} · ${line.name}` : where;
-    }
-
-    function addOwnLine() {
-      const n = grid.nodes;
-      const axis = n.axis.value === 'lon' ? 'lon' : 'lat';
-      const value = Number(String(n.value.value).replace(',', '.'));
-      const limit = axis === 'lat' ? 90 : 180;
-      if (String(n.value.value).trim() === '' || !Number.isFinite(value) || Math.abs(value) > limit
-          || (axis === 'lat' && Math.abs(value) > 89.99)) {
-        n.status.textContent = axis === 'lat'
-          ? t('A latitude is between -90 and 90 degrees: 66.5 is north, -66.5 south.')
-          : t('A longitude is between -180 and 180 degrees: 45 is east, -45 west.');
-        n.value.focus?.();
-        return;
-      }
-      const next = ownGraticule();
-      if (next.lines.length >= MAX_OWN_LINES) return;
-      const id = `line-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
-      next.lines.push({ id, axis, value: Math.round(value * 100) / 100, name: n.name.value.trim().slice(0, 60),
-        colour: n.colour.value, shown: true });
-      saveGraticule(next).then(saved => {
-        if (!saved) return;
-        n.value.value = '';
-        n.name.value = '';
-      });
-    }
-
-    /* Keep the world's marked lines: the whole set, in its presentation.
-       The maps themselves are not redrawn; only the grid is. */
-    async function saveGraticule(value) {
-      const id = worldId();
-      if (!id || grid.saving) return false;
-      // Shown at once, and put back if the world will not keep it.
-      const presentation = appState().mapPresentation;
-      const before = presentation?.graticule;
-      if (presentation) presentation.graticule = value;
-      grid.saving = true;
-      grid.nodes.status.textContent = t('Saving…');
-      syncLinesPanel();
-      try {
-        const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/presentation`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ graticule: value }) });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.error || `The server answered ${response.status}.`);
-        if (worldId() !== id) return false;
-        if (presentation) {
-          if (body.graticule) presentation.graticule = body.graticule; else delete presentation.graticule;
-        }
-        grid.nodes.status.textContent = '';
-        return true;
-      } catch (error) {
-        if (presentation) {
-          if (before) presentation.graticule = before; else delete presentation.graticule;
-        }
-        grid.nodes.status.textContent = t('The lines could not be saved. {error}', { error: error.message });
-        return false;
-      } finally {
-        grid.saving = false;
-        grid.drawn = '';
-        renderGrid();
-        syncLinesPanel();
-      }
     }
 
     /* A composite or illustrated sheet (four globes, an atlas plate) is not
@@ -2200,7 +2223,7 @@
       grid.nodes.title.textContent = grid.mode === 'hex' ? t('Hex grid') : t('Square grid');
       grid.nodes.mode.textContent = grid.mode === 'hex' ? t('Squares') : t('Hexes');
       scheduleGridLabels();
-      syncLinesPanel();
+      grid.lines?.sync();
     }
 
     /* The labels follow a pan at the next frame, once however many stage
@@ -2291,7 +2314,7 @@
       if (!grid.card) return;
       grid.mode = GRID_MODES.includes(mode) ? mode : 'off';
       grid.card.hidden = grid.mode === 'off';
-      if (grid.mode === 'off') setLinesPanel(false);
+      if (grid.mode === 'off') grid.lines?.setOpen(false);
       el('btn-map-grid')?.setAttribute('aria-pressed', String(grid.mode !== 'off'));
       renderGrid();
       rememberGrid();
@@ -2488,7 +2511,8 @@
 
   const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup,
     projectedGraticule, projectedOutline, gridLines, fittedSpacing, majorSpacing, labelSpacing, markedLines,
-    sheetLine, plainMajor, degreesText, visibleSpan, lineEntry, GRID_SPACINGS, GRATICULE_INKS };
+    sheetLine, plainMajor, degreesText, visibleSpan, lineEntry, createLinesPanel, GRID_SPACINGS,
+    GRATICULE_INKS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

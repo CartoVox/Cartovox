@@ -271,6 +271,10 @@
     let sculptor = null;
     // The weather year, clouds and night over the map (continent-weather.js).
     let livingLayer = null;
+    // The grid and its marked lines (continent-grid.js), and Measure
+    // distance (continent-measure.js), made with the stage.
+    let gridLayer = null;
+    let measurer = null;
 
     function announce(text) {
       const status = el('continents-status');
@@ -484,6 +488,62 @@
       return livingLayer;
     }
 
+    /* The screen as the open map shows it, for the grid and Measure: its
+       size, and latitude and longitude to and from its pixels through the
+       map's own frame. */
+    function screenView() {
+      const { width, height } = size();
+      const frame = open.info.frame;
+      const camera = open.camera;
+      const box = canvas.getBoundingClientRect();
+      const relative = node => {
+        const rect = node?.offsetParent ? node.getBoundingClientRect() : null;
+        return rect ? { x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height } : null;
+      };
+      return {
+        width, height,
+        // The map's own rectangle on screen, and what floats over it.
+        frame: { x: (0 - camera.cx) * camera.scale + width / 2, y: (0 - camera.cy) * camera.scale + height / 2,
+          width: frame.width * camera.scale, height: frame.height * camera.scale },
+        avoid: [el('continent-bar'), el('world-task-rail')].map(relative).filter(Boolean),
+        project(lon, lat) {
+          const at = laea()?.toFraction(frame, lat, lon);
+          if (!at) return null;
+          return [(at.fx * frame.width - camera.cx) * camera.scale + width / 2,
+            (at.fy * frame.height - camera.cy) * camera.scale + height / 2];
+        },
+        unproject(x, y) {
+          const place = laea()?.fromFraction(frame, (camera.cx + (x - width / 2) / camera.scale) / frame.width,
+            (camera.cy + (y - height / 2) / camera.scale) / frame.height);
+          return place && Number.isFinite(place.lat) ? place : null;
+        },
+      };
+    }
+
+    function viewerFor() {
+      return Object.freeze({
+        current: () => open,
+        stage: () => stage,
+        view: screenView,
+        redraw: () => draw(),
+        measure: () => measuring()?.setOn(true),
+      });
+    }
+
+    function grid() {
+      if (!gridLayer && win.AtlasContinentGrid && stage) {
+        gridLayer = win.AtlasContinentGrid.create({ doc, win, viewer: viewerFor() });
+      }
+      return gridLayer;
+    }
+
+    function measuring() {
+      if (!measurer && win.AtlasContinentMeasure && stage) {
+        measurer = win.AtlasContinentMeasure.create({ doc, win, viewer: viewerFor() });
+      }
+      return measurer;
+    }
+
     /* What continent-sculpt.js reads of the viewer and asks of it. */
     function sculpt() {
       if (!sculptor && win.AtlasContinentSculpt) {
@@ -592,7 +652,9 @@
     /* A reprojected sheet of the open view (world/continent_projections.py),
        fetched once per view, season and projection. */
     function sheet() {
-      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}`;
+      // The grid's spacing and marked lines are drawn into the sheet.
+      const lines = grid()?.sheetQuery() || '';
+      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}|${lines}`;
       if (open.sheet?.key === key) return open.sheet;
       const picture = new win.Image();
       const entry = { key, picture, ready: false, failed: false };
@@ -606,7 +668,7 @@
       };
       picture.src = `${subjectRoute(open, 'tile')}&kind=projection&projection=${encodeURIComponent(open.projection)}`
         + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}${choicesQuery()}`
-        + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}`;
+        + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}${lines}`;
       open.sheet = entry;
       return entry;
     }
@@ -700,6 +762,8 @@
       el('continent-sculpt-toggle').hidden = !win.AtlasContinentSculpt;
       stage.setAttribute('data-revision', String(body.revision || ''));
       for (const box of stage.querySelectorAll('[data-overlay]')) box.checked = true;
+      measuring()?.reset();
+      grid()?.sync();
       fit();
       distanceScale()?.useMeasurer(measureScale);
       syncBar();
@@ -767,8 +831,17 @@
       layer().reset(null);
       sculptor?.reset();
       livingLayer?.reset();
+      measurer?.reset();
       const wasHome = open.home;
       open = null;
+      gridLayer?.sync();
+      // The World map's Grid and Measure buttons say the World map's again,
+      // and its grid is drawn again with any line marked meanwhile.
+      const extras = win.AtlasMapExtras?.instance;
+      const worldGrid = extras?.captureGrid?.().mode || 'off';
+      if (worldGrid !== 'off') extras.setGrid(worldGrid);
+      el('btn-map-grid')?.setAttribute('aria-pressed', String(worldGrid !== 'off'));
+      el('btn-map-measure')?.setAttribute('aria-pressed', String(Boolean(appState().mapMeasureEnabled)));
       distanceScale()?.useMeasurer(null);
       if (wasHome) showHomeChip();
       if (worldLayer && appState().activeLayer !== worldLayer) win.selectMapView?.(worldLayer);
@@ -1138,10 +1211,13 @@
       sculptor?.paint(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
       if (open.region) paintPlaces(ctx, toScreen, width, height);
+      // The grid and its marked lines over the ground, under the names.
+      grid()?.paintOver(ctx, look());
       const names = layer().paint(ctx, {
         frame: info.frame, scale: camera.scale, base: info.base_pixels_per_cell, width, height, toScreen,
         rect: { left, top, right, bottom },
       }, { hidden: !open.overlays.labels, places: open.overlays.places, look: look(), chosen: open.chosen });
+      measurer?.paintOver(ctx);
       placeBar();
       distanceScale()?.schedule();
       if (stage) stage.setAttribute('aria-busy', waiting ? 'true' : 'false');
@@ -1783,6 +1859,9 @@
         view: open.view, season: open.season,
         // The key's choices, for an export of the view on screen.
         choices: choices(),
+        // The grid at its spacing, with the world's marked lines, while it
+        // is on.
+        grid: grid()?.exportGrid() || null,
       });
     }
 
@@ -1979,7 +2058,9 @@
           const rect = canvas.getBoundingClientRect();
           const x = event.clientX - rect.left;
           const y = event.clientY - rect.top;
-          // A name, or a place's mark, opens its card; elsewhere, a reading.
+          // Measuring takes the click as a point; else a name, or a
+          // place's mark, opens its card; elsewhere, a reading.
+          if (measurer?.click(x, y)) return;
           const label = open && open.overlays.labels ? layer().hit(x, y) : null;
           if (label) openCard(label.feature || label.place || label.id);
           else readAt(x, y);
@@ -2049,6 +2130,17 @@
       if (typeof win.ResizeObserver === 'function') new win.ResizeObserver(() => draw()).observe(stage);
     }
 
+    /* The World map's Grid and Measure buttons work on the map that is
+       open: its grid, and measuring on its own frame. */
+    function onMapAidButton(event) {
+      if (!open) return;
+      const id = event.target.closest?.('button')?.id;
+      if (id !== 'btn-map-grid' && id !== 'btn-map-measure') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (id === 'btn-map-grid') grid()?.toggle(); else measuring()?.toggle();
+    }
+
     /* The map's own zoom buttons zoom the continent while it is open. */
     function onZoomButton(event) {
       if (!open) return;
@@ -2068,7 +2160,9 @@
       // Sculpt panel, the export menu and panel, the focus, the card, the
       // continent.
       if (sculptor?.key(event)) return;
-      if (sculptor?.active()) sculptor.hide();
+      if (gridLayer?.closeLines()) return;
+      if (measurer?.isOn()) measurer.setOn(false);
+      else if (sculptor?.active()) sculptor.hide();
       else if (!el('continent-export-items')?.hidden) closeExportMenu();
       else if (exporter?.isOpen()) exporter.close();
       else if (open.focus) leaveFocus();
@@ -2167,6 +2261,7 @@
         host.addEventListener(type, event => event.stopPropagation());
       });
       doc.addEventListener('click', onZoomButton, true);
+      doc.addEventListener('click', onMapAidButton, true);
       doc.addEventListener('click', onLibraryClick, true);
       doc.addEventListener('keydown', onKey);
       // A continent's dossier, or any other door, opens its map.

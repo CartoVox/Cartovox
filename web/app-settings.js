@@ -607,6 +607,7 @@
       'cartovox.mapMinimap',
       'cartovox.mapRealDetailAuto',
       'cartovox.mapGrid',
+      'cartovox.continentGrid',
       'cartovox.satellite.clouds',
       'cartovox.sculptChangeHeat',
       'cartovox.mapToolbar',

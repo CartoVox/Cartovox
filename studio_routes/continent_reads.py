@@ -110,7 +110,8 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
         body = render(subject, view, query_value(query, "projection", "") or "",
                       long_px=_integer_query(query, "px", "1600"), season=season,
                       labels=query_value(query, "labels", "1") not in ("0", "false"),
-                      code=interface_language(query_value(query, "lang")))
+                      code=interface_language(query_value(query, "lang")),
+                      grid=query_value(query, "grid") or None)
         return BinaryResponse(body, "image/png", cache_control=cache)
     body = render_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
                        variant=variant, choices=choices)

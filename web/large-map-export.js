@@ -159,14 +159,22 @@
       };
     }
 
+    /* The graticule at the viewer's grid spacing, while its grid is on
+       and the Graticule layer is ticked (continent-grid.js). */
+    function graticuleStep(picked) {
+      return current?.grid?.step && picked.layers.includes('graticule') ? current.grid.step : null;
+    }
+
     function render() {
       const { views, seasons } = current;
       const viewOptions = views.map(view => ({ value: view.id, label: view.title }));
       // The whole world: drawn in one of the World map's projections, with
       // the layers a whole world draws (no names, symbols or roads).
       const world = current.subject.kind === 'world';
+      // The graticule starts ticked while the viewer's grid is on.
       const layers = LAYERS.filter(layer => !current.layers || current.layers.includes(layer.value))
-        .map(layer => (world && layer.value === 'furniture' ? { ...layer, label: 'Title' } : layer));
+        .map(layer => (world && layer.value === 'furniture' ? { ...layer, label: 'Title' } : layer))
+        .map(layer => (layer.value === 'graticule' && current.grid ? { ...layer, on: true } : layer));
       const projectionField = world ? `<label class="continent-export-field"><span>${escapeHtml(t('Projection'))}</span>
             <select id="large-map-projection">${options(current.projections || [], current.subject.projection)}</select></label>` : '';
       const intro = world
@@ -264,6 +272,7 @@
       const body = {
         subject, size: picked.size, view: picked.view, season: picked.season || null,
         format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
+        ...(graticuleStep(picked) ? { graticule_step: graticuleStep(picked) } : {}),
       };
       const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

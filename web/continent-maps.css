@@ -291,6 +291,41 @@
     mask-image: linear-gradient(to top, transparent, black var(--space-5));
   }
 }
+
+/* The grid (continent-grid.js): the World map's grid card, set in the bar
+   under the overlays, its Lines popover opening in the bar's flow so a
+   phone's scrolling bar never cuts it off. */
+#app .continent-bar .continent-grid {
+  position: static; transform: none; flex: 1 1 100%;
+  max-width: 100%; padding: 0; border: 0;
+  background: none; box-shadow: none; backdrop-filter: none;
+}
+#app .continent-bar .continent-grid[hidden] { display: none; }
+#app .continent-bar .continent-grid .map-grid-lines-panel {
+  position: static; transform: none; flex: 1 1 100%;
+  width: min(360px, 100%);
+}
+/* With a continent open the World map's own grid card and degrees are
+   behind it: the bar's grid is the one shown. */
+body.continent-map-open #app #map-viewport > .map-grid-card,
+body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
+
+/* Measure distance (continent-measure.js): one line at the foot of the
+   map, over the note. */
+#app .continent-measure {
+  position: absolute; left: 50%; bottom: var(--space-2); z-index: 3;
+  transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  max-width: calc(100% - var(--space-4) * 2); box-sizing: border-box;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--dock-line-strong);
+  background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument);
+}
+#app .continent-measure[hidden] { display: none; }
+#app .continent-measure strong { font: 650 var(--text-sm)/1 var(--sans); color: var(--dock-accent-hi); }
+#app .continent-measure-total { font: 500 var(--text-sm)/1.3 var(--sans); overflow-wrap: anywhere; }
+#app .continent-stage[data-measure="on"] .continent-canvas { cursor: crosshair; }
 }
 
 /* The layer browser while a continent is open: in the overrides layer, so

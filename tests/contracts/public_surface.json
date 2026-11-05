@@ -2332,6 +2332,7 @@
     "cartovox.cellInspectorGroups.v1",
     "cartovox.collapsedPanels.v1",
     "cartovox.commandRecent.v1",
+    "cartovox.continentGrid",
     "cartovox.createBriefSection.v1",
     "cartovox.createRoute",
     "cartovox.createSession.v1",

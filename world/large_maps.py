@@ -194,6 +194,14 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
            "season": str(season) if season else None,
            "layers": [name for name in LAYERS if name in {str(v) for v in layers}],
            "text_scale": scale, "title": title}
+    # The graticule at the viewer's grid spacing, while its grid is on
+    # (web/continent-grid.js); the export picks one for its size otherwise.
+    if body.get("graticule_step") not in (None, ""):
+        from .continent_projections import grid_step
+        try:
+            out["graticule_step"] = grid_step(body["graticule_step"])
+        except ValueError as exc:
+            raise LargeMapError(str(exc)) from exc
     # The World map key's choices for the view, as on screen
     # (world/continent_catalog.py ``Choices``).
     if body.get("variant"):
@@ -846,9 +854,14 @@ def coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> L
     return out
 
 
-def graticule(layout: Layout) -> Tuple[List[np.ndarray], List[Tuple[str, float, float, str]]]:
-    """Parallels and meridians over the frame at a round interval, and
-    their degree labels where they meet the left and bottom edges."""
+#: The graticule's spacings in degrees, finest first: a region can be under
+#: a degree across.
+GRATICULE_STEPS = (0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30)
+
+
+def _frame_bounds(layout: Layout) -> Tuple[float, float, float, float]:
+    """The latitudes and longitudes a frame reaches: (lat_lo, lat_hi,
+    lon_lo, lon_hi), the whole circle of longitude when a pole is on it."""
     f = layout.frame
     edge = np.linspace(0.0, 1.0, 41)
     xs = np.r_[edge * f.w, np.full(41, f.w), edge * f.w, np.zeros(41)]
@@ -867,27 +880,80 @@ def graticule(layout: Layout) -> Tuple[List[np.ndarray], List[Tuple[str, float, 
     else:
         offset = (lon - f.lon0 + 180.0) % 360.0 - 180.0
         lon_lo, lon_hi = f.lon0 + float(offset.min()), f.lon0 + float(offset.max())
+    return lat_lo, lat_hi, lon_lo, lon_hi
+
+
+def _steps(low: float, high: float, step: float) -> List[float]:
+    """The multiples of ``step`` from ``low`` to ``high``, counted whole so
+    a tenth of a degree does not drift."""
+    first, last = math.ceil(low / step - 1e-9), math.floor(high / step + 1e-9)
+    return [round(k * step, 6) for k in range(first, last + 1)]
+
+
+def graticule(layout: Layout, step: Optional[float] = None
+              ) -> Tuple[List[np.ndarray], List[Tuple[str, float, float, str]]]:
+    """Parallels and meridians over the frame every ``step`` degrees (the
+    viewer's grid spacing), or at a round interval for its size, and their
+    degree labels where they meet the left and bottom edges."""
+    f = layout.frame
+    lat_lo, lat_hi, lon_lo, lon_hi = _frame_bounds(layout)
     span = max(lat_hi - lat_lo, (lon_hi - lon_lo) * math.cos(math.radians((lat_lo + lat_hi) / 2)))
-    step = next((s for s in (1, 2, 5, 10, 15, 30) if span / s <= 9), 30)
+    if not step:
+        step = next((s for s in GRATICULE_STEPS if span / s <= 9), 30)
     lines, labels = [], []
-    for value in np.arange(math.ceil(lat_lo / step) * step, lat_hi + 1e-9, step):
+    for value in _steps(lat_lo, lat_hi, step):
         if abs(value) >= 90:
             continue
         lons = np.linspace(lon_lo, lon_hi, 721)
         for part in _split_finite(layout.px(_plane(f, np.full_like(lons, value), lons))):
             lines.append(part)
-            left = part[np.argmin(part[:, 0])]
+            # Named where it meets the left edge: its leftmost point on the
+            # picture, not one beyond it.
+            shown = part[(part[:, 0] >= 0) & (part[:, 1] >= 0) & (part[:, 1] <= layout.height)]
+            if not len(shown):
+                continue
+            left = shown[np.argmin(shown[:, 0])]
             if left[0] < layout.width * 0.05 and 0 < left[1] < layout.height:
                 labels.append((_degrees(value, "N", "S"), max(left[0], 0.0), left[1], "lat"))
-    for value in np.arange(math.ceil(lon_lo / step) * step, lon_hi + 1e-9, step):
+    for value in _steps(lon_lo, lon_hi, step):
         lats = np.linspace(max(lat_lo, -89.5), min(lat_hi, 89.5), 721)
-        meridian = ((value + 180.0) % 360.0) - 180.0
+        meridian = round(((value + 180.0) % 360.0) - 180.0, 6)
         for part in _split_finite(layout.px(_plane(f, lats, np.full_like(lats, meridian)))):
             lines.append(part)
-            low = part[np.argmax(part[:, 1])]
+            shown = part[(part[:, 1] <= layout.height) & (part[:, 0] >= 0) & (part[:, 0] <= layout.width)]
+            if not len(shown):
+                continue
+            low = shown[np.argmax(shown[:, 1])]
             if low[1] > layout.height * 0.95 and 0 < low[0] < layout.width:
                 labels.append((_degrees(meridian, "E", "W"), low[0], min(low[1], layout.height), "lon"))
     return lines, labels
+
+
+def frame_marked_lines(subject: Subject, layout: Layout) -> List[Tuple[List[np.ndarray], str, str]]:
+    """The lines marked on the world's grid (world/presentation.py
+    ``marked_lines``: its tropics and polar circles, the author's own)
+    across a continent's or region's frame, each as its pieces in picture
+    pixels, its ink and its name."""
+    from .presentation import marked_lines
+    f = layout.frame
+    lat_lo, lat_hi, lon_lo, lon_hi = _frame_bounds(layout)
+    out = []
+    for row in marked_lines(subject.world_dir):
+        value = float(row["value"])
+        if row["axis"] == "lat":
+            if not (lat_lo <= value <= lat_hi):
+                continue
+            lons = np.linspace(lon_lo, lon_hi, 721)
+            points = _plane(f, np.full_like(lons, value), lons)
+        else:
+            if (value - lon_lo) % 360.0 > (lon_hi - lon_lo):
+                continue
+            lats = np.linspace(max(lat_lo, -89.5), min(lat_hi, 89.5), 721)
+            points = _plane(f, lats, np.full_like(lats, value))
+        pieces = _split_finite(layout.px(points))
+        if pieces:
+            out.append((pieces, row["ink"], row["name"]))
+    return out
 
 
 def _degrees(value: float, positive: str, negative: str) -> str:
@@ -1375,9 +1441,25 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         if names:
             scene.add("graticule-labels", names)
     elif "graticule" in layers:
-        lines, labels = graticule(layout)
+        lines, labels = graticule(layout, request.get("graticule_step"))
         ink = rgba(GRATICULE_INK)
         scene.add("graticule", [Line(line, ink, 0.9 * k) for line in lines])
+        # The lines marked on the world's grid, as the viewer draws them,
+        # named where they enter the picture.
+        marked, names = [], []
+        for pieces, mark_ink, name in frame_marked_lines(subject, layout):
+            marked += [Line(part, rgba(mark_ink, 0.9), 1.6 * k) for part in pieces]
+            inside = [point for part in pieces for point in part
+                      if 0 <= point[0] <= layout.width and 0 <= point[1] <= layout.height]
+            if name and inside:
+                letter = _text_line(name, "sans", 9.0 * k, inside[0][0] + 4 * k, inside[0][1] - 7 * k,
+                                    rgba(mark_ink))
+                letter.halo, letter.halo_width = rgba(HALO), 2.0 * k
+                names.append(letter)
+        if marked:
+            scene.add("graticule-marked", marked)
+        if names:
+            scene.add("graticule-marked-labels", names)
         size = 9.0 * k
         letters = []
         for text, x, y, kind in labels:

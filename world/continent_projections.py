@@ -14,8 +14,10 @@ picture reprojected from that frame:
 Every pixel is read back to latitude and longitude, then to its place on the
 frame's picture (``large_maps.raster_tiles``, the export's own pixels) and
 sampled between pixels. Past the frame the world's own land and sea show,
-plainly; past the globe's edge the sheet is clear. A graticule every ten
-degrees helps read it.
+plainly; past the globe's edge the sheet is clear. While the viewer's grid
+is on (web/continent-grid.js) the sheet carries it: parallels and meridians
+at its spacing and the lines marked on the world's grid, its tropics, polar
+circles and the author's own; with the grid off it has none.
 
 Nothing here writes: the sheet is returned as PNG bytes.
 """
@@ -35,8 +37,12 @@ MAX_PX = 4096
 #: The frame's picture is drawn this much finer than the sheet, so the
 #: reprojection samples between pixels without blurring.
 OVERSAMPLE = 1.25
-GRATICULE_DEG = 10.0
+#: The grid's spacings in degrees, as the continent and region grid offers
+#: them (web/continent-grid.js SPACINGS).
+GRID_STEPS = (0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0)
 GRATICULE_INK = np.array((40.0, 52.0, 64.0))
+#: Lines closer than this on the sheet are a grey wash, not a grid.
+GRID_MIN_GAP_PX = 6.0
 SPACE = (0, 0, 0, 0)
 
 
@@ -208,14 +214,40 @@ def sheet_point(subject, projection: str, sx: float, sy: float) -> Optional[Tupl
     return fx, fy
 
 
+def grid_step(value: Any) -> Optional[float]:
+    """The grid spacing a sheet is asked for: None for no grid; a
+    ValueError for one the grid does not offer."""
+    if value in (None, ""):
+        return None
+    try:
+        step = float(value)
+    except (TypeError, ValueError):
+        step = -1.0
+    if step not in GRID_STEPS:
+        raise ValueError("The grid is drawn every 0.1, 0.25, 0.5, 1, 2, 5, 10, 15 or 30 degrees.")
+    return step
+
+
+def thinned_step(step: float, degrees_per_px: float) -> float:
+    """The grid spacing a sheet draws: ``step``, or the nearest wider one
+    whose lines stand GRID_MIN_GAP_PX apart (web/map-extras.js
+    ``fittedSpacing``)."""
+    if degrees_per_px <= 0:
+        return step
+    return next((s for s in GRID_STEPS if s >= step and s / degrees_per_px >= GRID_MIN_GAP_PX), GRID_STEPS[-1])
+
+
 def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
-           season: Optional[str] = None, labels: bool = True, code: str = "en") -> bytes:
+           season: Optional[str] = None, labels: bool = True, code: str = "en",
+           grid: Optional[float] = None) -> bytes:
     """One view of a continent or region map (a large-map ``subject``) as a
     PNG sheet in ``projection``: the map's names at its whole-map zoom
-    (``labels``) and a caption naming the projection, in interface
-    language ``code``."""
+    (``labels``), a caption naming the projection, in interface language
+    ``code``, and while the viewer's grid is on its lines every ``grid``
+    degrees with the world's marked lines."""
     from PIL import Image
     long_px = int(min(max(int(long_px), 256), MAX_PX))
+    grid = grid_step(grid)
     frame = subject.frame
     proj, (x0, x1, y0, y1), width, height = _sheet(subject, projection, long_px)
     xs = x0 + (np.arange(width) + 0.5) / width * (x1 - x0)
@@ -235,17 +267,22 @@ def render(subject, view: str, projection: str, *, long_px: int = DEFAULT_PX,
         drawn = _bilinear(picture, np.nan_to_num(fx) * layout.width - 0.5,
                           np.nan_to_num(fy) * layout.height - 0.5)
         rgb = np.where(on_map[..., None], drawn, rgb)
-    # The graticule, one pixel wide wherever a line of ten degrees passes.
-    per_px_lat = np.abs(np.gradient(np.nan_to_num(lat), axis=0)) + np.abs(np.gradient(np.nan_to_num(lat), axis=1))
-    per_px_lon = np.abs(np.gradient(np.nan_to_num(lon), axis=1)) + np.abs(np.gradient(np.nan_to_num(lon), axis=0))
-    per_px_lon = np.minimum(per_px_lon, 5.0)
-    near_lat = np.abs((lat + 90.0) % GRATICULE_DEG - GRATICULE_DEG / 2.0) >= GRATICULE_DEG / 2.0 - per_px_lat / 2.0
-    near_lon = np.abs((lon + 180.0) % GRATICULE_DEG - GRATICULE_DEG / 2.0) >= GRATICULE_DEG / 2.0 - per_px_lon / 2.0
-    lines = reached & (near_lat | near_lon)
-    rgb = np.where(lines[..., None], rgb * 0.62 + GRATICULE_INK * 0.38, rgb)
+    if grid:
+        # The grid, one pixel wide wherever a line of its spacing passes,
+        # thinned as the viewer thins it where its lines would crowd.
+        per_px_lat = np.abs(np.gradient(np.nan_to_num(lat), axis=0)) + np.abs(np.gradient(np.nan_to_num(lat), axis=1))
+        per_px_lon = np.abs(np.gradient(np.nan_to_num(lon), axis=1)) + np.abs(np.gradient(np.nan_to_num(lon), axis=0))
+        per_px_lon = np.minimum(per_px_lon, 5.0)
+        grid = thinned_step(grid, float(np.median(per_px_lat[reached])) if reached.any() else 0.0)
+        near_lat = np.abs((lat + 90.0) % grid - grid / 2.0) >= grid / 2.0 - per_px_lat / 2.0
+        near_lon = np.abs((lon + 180.0) % grid - grid / 2.0) >= grid / 2.0 - per_px_lon / 2.0
+        lines = reached & (near_lat | near_lon)
+        rgb = np.where(lines[..., None], rgb * 0.62 + GRATICULE_INK * 0.38, rgb)
     alpha = np.where(reached, 255, 0).astype(np.uint8)
     image = Image.fromarray(np.dstack([np.clip(rgb + 0.5, 0, 255).astype(np.uint8), alpha]), "RGBA")
     to_px = _to_sheet(proj, (x0, x1, y0, y1), width, height)
+    if grid:
+        _draw_marked_lines(image, subject, proj, to_px)
     if labels:
         _draw_names(image, subject, to_px)
     _draw_caption(image, subject, proj, view, code)
@@ -270,6 +307,50 @@ def _to_sheet(proj: Projection, box, width: int, height: int):
         return ((np.asarray(x) - x0) / (x1 - x0) * width,
                 (y1 - np.asarray(y)) / (y1 - y0) * height)
     return to_px
+
+
+def _draw_marked_lines(image, subject, proj: Projection, to_px) -> None:
+    """The lines marked on the world's grid (world/presentation.py
+    ``marked_lines``) across the sheet, each in its ink."""
+    from PIL import ImageDraw
+    from .presentation import marked_lines
+    draw = ImageDraw.Draw(image)
+    unit = max(image.width, image.height) / 1600.0
+    lat0, lon0 = math.degrees(proj.lat0), math.degrees(proj.lon0)
+    for row in marked_lines(subject.world_dir):
+        if row["axis"] == "lat":
+            lons = lon0 + np.linspace(-180.0, 180.0, 1441)
+            lats = np.full_like(lons, row["value"])
+        else:
+            lats = np.linspace(-89.5, 89.5, 717)
+            lons = np.full_like(lats, row["value"])
+        x, y = to_px(lats, lons)
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        # On the sheet and on the projection's near side: a globe's far side
+        # comes back from forward() as if it were near.
+        near = np.isfinite(x) & np.isfinite(y)
+        if proj.kind == "orthographic":
+            phi, d = np.radians(lats), np.radians(lons - lon0)
+            near &= (math.sin(math.radians(lat0)) * np.sin(phi)
+                     + math.cos(math.radians(lat0)) * np.cos(phi) * np.cos(d)) > 0
+        ink = tuple(int(row["ink"][k:k + 2], 16) for k in (1, 3, 5)) + (240,)
+        # Named where it first stands on the sheet, as the viewer names it.
+        first = next((k for k in range(len(x)) if near[k] and 0 <= x[k] < image.width - 40
+                      and 14 <= y[k] < image.height), None)
+        if row["name"] and first is not None:
+            draw.text((float(x[first]) + 3 * unit, float(y[first]) - 3 * unit), row["name"],
+                      font=_font(11 * unit), fill=ink, anchor="ls", stroke_width=2, stroke_fill=HALO)
+        run = []
+        for k in range(len(x)):
+            jump = run and abs(x[k] - run[-1][0]) > image.width / 2
+            if not near[k] or jump:
+                if len(run) > 1:
+                    draw.line(run, fill=ink, width=max(2, int(round(2 * unit))), joint="curve")
+                run = []
+            if near[k]:
+                run.append((float(x[k]), float(y[k])))
+        if len(run) > 1:
+            draw.line(run, fill=ink, width=max(2, int(round(2 * unit))), joint="curve")
 
 
 def _font(size: int, bold: bool = False):

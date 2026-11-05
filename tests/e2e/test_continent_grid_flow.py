@@ -1,0 +1,165 @@
+"""The grid on a continent map (the owner, 5 November 2026: "add grid lines
+to continent and region maps too").
+
+A line marked on the World map's grid is the world's: opened on one of its
+continents, the World map's Grid button turns on the continent's own grid,
+traced through its frame, at 1° when asked; the Lines popover there is the
+same list, with the world's tropics and polar circles; Measure distance
+measures on the continent; and the Large map starts with its graticule.
+"""
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from test_continent_map_flow import _nothing_clipped
+
+pytestmark = pytest.mark.e2e
+
+WORLD_ID = "world_continent_grid_journey"
+WORLD_NAME = "Continent Grid Journey"
+
+
+def _build_world():
+    """A Sketch world with its smallest continent generated."""
+    import dataclasses
+    from generate import build_world
+    from world.continent_generation import generate
+    from world.continent_views import _frame
+    from world.continents import list_continents
+    from world.generation_quality import enforce_studio_quality
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+    from world.presets import get_preset_config
+
+    world_dir = Path(worlds_root()) / WORLD_ID
+    if not (world_dir / "world_data.npz").exists():
+        cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
+        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(world_dir))
+        build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11,
+                        name=WORLD_NAME, project_status="completed")
+        record_revision(str(world_dir), kind="generate", label="Sketch",
+                        resolved_config=read_json(str(world_dir / "world_config.json"), {}))
+    rows = list_continents(str(world_dir))["continents"]
+    smallest = min(rows, key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))
+    if smallest["status"] != "generated":
+        generate(str(world_dir), smallest["number"])
+    rebuild_index()
+    return world_dir, smallest["number"], _frame(str(world_dir), smallest["number"]).lat0
+
+
+def _drawn(page):
+    page.wait_for_function(
+        """() => {
+          const stage = document.getElementById('continent-stage');
+          return stage && !stage.hidden && stage.getAttribute('aria-busy') === 'false';
+        }""", timeout=60_000)
+
+
+@pytest.mark.viewports('desktop', 'compact', reason='a real continent build; the bar is checked at a phone width too')
+def test_a_world_line_and_a_1_degree_grid_on_a_continent(atlas_page):
+    world_dir, number, lat0 = _build_world()
+    try:
+        _journey(atlas_page, world_dir, number, round(lat0, 1))
+    finally:
+        atlas_page.reload()
+        from world.manager import rebuild_index
+        shutil.rmtree(world_dir, ignore_errors=True)
+        rebuild_index()
+
+
+def _journey(atlas_page, world_dir, number, latitude):
+    page = atlas_page.page
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{WORLD_ID}"]').click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    page.wait_for_function("() => Boolean(state.mapPresentation?.parallels)")
+
+    # The World map's grid: a line of the author's own across the continent.
+    page.evaluate("document.getElementById('btn-map-grid').click()")
+    page.locator("#map-viewport > .map-grid-card .map-grid-lines-toggle").click()
+    world_panel = page.locator("#map-grid-lines-panel")
+    world_panel.locator("input.map-grid-degrees").fill(str(latitude))
+    world_panel.locator("input.map-grid-name").fill("Home parallel")
+    world_panel.get_by_role("button", name="Add line").click()
+    world_panel.locator(".map-grid-line-name", has_text="Home parallel").wait_for(state="visible")
+
+    # The continent: the World map's grid card steps aside for its own.
+    page.wait_for_function("() => window.AtlasContinentMaps?.instance")
+    page.evaluate(f"AtlasContinentMaps.instance.openContinent({number})")
+    _drawn(page)
+    assert page.locator("#map-viewport > .map-grid-card").is_hidden()
+    page.evaluate("document.getElementById('btn-map-grid').click()")
+    card = page.locator("#continent-grid")
+    card.wait_for(state="visible")
+    assert page.locator("#continent-grid-toggle").is_checked()
+    assert page.locator("#btn-map-grid").get_attribute("aria-pressed") == "true"
+    offered = page.locator("#continent-grid-size option").evaluate_all("nodes => nodes.map(n => n.value)")
+    assert "1" in offered
+    page.locator("#continent-grid-size").select_option("1")
+    # Drawn at 1°, or thinned to a readable spacing and said so.
+    page.wait_for_function("""() => {
+      const stage = document.getElementById('continent-stage');
+      const note = document.querySelector('#continent-grid .map-grid-note')?.textContent || '';
+      return stage.dataset.gridStep === '1' || /zoom in for 1°/.test(note);
+    }""")
+    page.locator("#btn-zoom-in").click()
+    page.locator("#btn-zoom-in").click()
+    page.wait_for_function("() => document.getElementById('continent-stage').dataset.gridStep === '1'")
+    assert int(page.locator("#continent-stage").get_attribute("data-grid-lines")) > 4
+
+    # The Lines popover is the world's: the World map's line, and the tropics.
+    card.locator(".map-grid-lines-toggle").click()
+    panel = page.locator("#continent-grid-lines-panel")
+    panel.wait_for(state="visible")
+    panel.locator(".map-grid-line-name", has_text="Home parallel").wait_for(state="visible")
+    page.wait_for_function("() => Number(document.getElementById('continent-stage').dataset.gridMarks) >= 1")
+    panel.get_by_label("Tropics and polar circles").check()
+    page.wait_for_function(
+        """id => fetch(`/api/worlds/${id}/presentation`).then(r => r.json())
+          .then(body => body.graticule?.parallels === true)""", arg=WORLD_ID)
+    saved = json.loads((world_dir / "presentation.json").read_text())
+    assert saved["graticule"]["parallels"] is True
+    assert [line["name"] for line in saved["graticule"]["lines"]] == ["Home parallel"]
+    _nothing_clipped(page, "#continent-bar")
+    box = panel.bounding_box()
+    width = page.evaluate("window.innerWidth")
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width + 0.5, (box, width)
+
+    # Measure distance from the popover measures on the continent.
+    panel.get_by_role("button", name="Measure distance").click()
+    page.locator("#continent-measure").wait_for(state="visible")
+    # Two points of the map itself, clear of the bar (a phone's bar spans it).
+    spots = page.evaluate("""() => {
+      const canvas = document.getElementById('continent-canvas');
+      const box = canvas.getBoundingClientRect();
+      const out = [];
+      for (let fy = 0.9; fy > 0.1 && out.length < 2; fy -= 0.05) {
+        for (let fx = 0.3; fx < 0.8 && out.length < 2; fx += 0.2) {
+          const x = box.left + box.width * fx, y = box.top + box.height * fy;
+          if (document.elementFromPoint(x, y) === canvas) out.push([x, y]);
+        }
+      }
+      return out;
+    }""")
+    assert len(spots) == 2, spots
+    for x, y in spots:
+        page.mouse.click(x, y)
+    page.wait_for_function("() => Number(document.getElementById('continent-stage').dataset.measureKm) > 0")
+    assert "over 2 points" in page.locator("#continent-measure-total").inner_text()
+    _nothing_clipped(page, "#continent-measure")
+    page.locator("#continent-measure").get_by_role("button", name="Done").click()
+    page.locator("#continent-measure").wait_for(state="hidden")
+
+    # The Large map starts with the graticule while the grid is on.
+    page.evaluate("AtlasContinentMaps.instance.openLargeMap()")
+    page.locator('#continent-export input[data-large-map-layer][value="graticule"]').wait_for(state="attached")
+    assert page.locator('#continent-export input[data-large-map-layer][value="graticule"]').is_checked()
+
+    # Back on the World map its own Grid button says its own grid's state.
+    page.keyboard.press("Escape")
+    page.evaluate("AtlasContinentMaps.instance.close()")
+    assert page.locator("#btn-map-grid").get_attribute("aria-pressed") == "true"
