@@ -5,10 +5,13 @@ planet, built at the detail the author chose through R1's region maps
 (world/region_maps.py, region_generation.py):
 
 1. **Describe.** The author gives the region's size (in miles or km, or a
-   preset from 50 x 50 miles to a continent), its detail level, a latitude
-   band or none, and a brief. :func:`plan` answers live with each level's
-   cell size and R1's estimate for this machine, the host planet's tier and
-   build time, and what the brief was read as (:func:`read_aim`).
+   preset from 50 x 50 miles to a continent), its detail level, and what it
+   is like: Create's menus (:data:`REGION_CHOICES`: climate, wetness,
+   terrain, coast, water, polity; a latitude band; the planet's look), each
+   read as the words it stands for, and optional words of its own.
+   :func:`plan` answers live with each level's cell size and R1's estimate
+   for this machine, the host planet's tier and build time, and what the
+   choices and words were read as (:func:`read_aim`).
 2. **The host planet** is an ordinary Sketch world (Quick for a region of
    :data:`QUICK_FROM_KM` or more) built from the same brief
    (:func:`host_brief`, the thesis reading's own brief cues). Its manifest
@@ -145,7 +148,8 @@ WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("far from the sea", "coast", "interior"), ("away from the sea", "coast", "interior"),
     ("inland sea", "coast", "coast"), ("archipelago", "coast", "islands"),
     ("island chain", "coast", "islands"), ("islands", "coast", "islands"),
-    ("island", "coast", "islands"), ("coastal", "coast", "coast"), ("coast", "coast", "coast"),
+    ("island", "coast", "island"), ("isle", "coast", "island"),
+    ("coastal", "coast", "coast"), ("coast", "coast", "coast"),
     ("fjords", "coast", "coast"), ("fjord", "coast", "coast"), ("shore", "coast", "coast"),
     ("harbour", "coast", "coast"), ("harbor", "coast", "coast"), ("bay", "coast", "coast"),
     ("gulf", "coast", "coast"), ("peninsula", "coast", "coast"), ("cliffs", "coast", "coast"),
@@ -156,11 +160,15 @@ WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("peaks", "relief", "rugged"), ("highlands", "relief", "rugged"),
     ("alpine", "relief", "rugged"), ("volcanic", "relief", "rugged"),
     ("crags", "relief", "rugged"), ("plateau", "relief", "high"),
+    ("rolling hills", "relief", "hilly"), ("hills", "relief", "hilly"),
+    ("hilly", "relief", "hilly"), ("uplands", "relief", "hilly"), ("downs", "relief", "hilly"),
+    ("mixed terrain", "relief", "mixed"), ("varied terrain", "relief", "mixed"),
     ("plains", "relief", "low"), ("lowlands", "relief", "low"), ("lowland", "relief", "low"),
     ("flat", "relief", "low"), ("steppe", "relief", "low"), ("prairie", "relief", "low"),
     ("delta", "relief", "low"), ("marshes", "relief", "low"), ("fens", "relief", "low"),
     ("river valley", "river", "river"), ("rivers", "river", "river"),
     ("river", "river", "river"),
+    ("lake district", "lake", "lakes"), ("lakes", "lake", "lakes"), ("lake", "lake", "lakes"),
     ("far north", "latitude", "subpolar"), ("arctic", "latitude", "polar"),
     ("antarctic", "latitude", "polar"), ("polar", "latitude", "polar"),
     ("tundra", "latitude", "polar"), ("glaciers", "latitude", "polar"),
@@ -171,7 +179,8 @@ WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("equatorial", "latitude", "tropical"), ("temperate", "latitude", "temperate"),
     ("desert", "wetness", "arid"), ("dry", "wetness", "arid"), ("arid", "wetness", "arid"),
     ("wet", "wetness", "wet"), ("rainy", "wetness", "wet"), ("lush", "wetness", "wet"),
-    ("swamp", "wetness", "wet"), ("cold", "temperature", "cold"),
+    ("swamp", "wetness", "wet"), ("moderate rainfall", "wetness", "moderate"),
+    ("moderate rain", "wetness", "moderate"), ("cold", "temperature", "cold"),
     ("frozen", "temperature", "cold"), ("icy", "temperature", "cold"),
     ("warm", "temperature", "warm"), ("hot", "temperature", "warm"),
     ("northern", "hemisphere", "north"), ("southern", "hemisphere", "south"),
@@ -180,18 +189,22 @@ WINDOW_WORDS: Tuple[Tuple[str, str, str], ...] = (
 
 #: Words that ask for more than their own kind: a fjord is a glacial
 #: valley the sea has drowned, so a coast of fjords is a mountainous one (a
-#: tester's "kingdom of fjords" found lowland coasts 20 m high).
+#: tester's "kingdom of fjords" found lowland coasts 20 m high); a delta is
+#: low ground where a river meets the sea.
 IMPLIED_WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
     "fjords": (("relief", "rugged"),), "fjord": (("relief", "rugged"),),
+    "delta": (("coast", "coast"),),
 }
 
 #: What each aim says, for the reading Create shows.
 AIM_SAYS = {
     ("coast", "coast"): "on a coast", ("coast", "islands"): "islands and sea",
-    ("coast", "interior"): "far from the sea",
+    ("coast", "island"): "an island", ("coast", "interior"): "far from the sea",
     ("relief", "rugged"): "mountains", ("relief", "high"): "high ground",
-    ("relief", "low"): "low, gentle ground", ("river", "river"): "a river",
-    ("wetness", "arid"): "dry", ("wetness", "wet"): "wet",
+    ("relief", "low"): "low, gentle ground", ("relief", "hilly"): "hills",
+    ("relief", "mixed"): "mountains and lowland", ("river", "river"): "a river",
+    ("lake", "lakes"): "lakes",
+    ("wetness", "arid"): "dry", ("wetness", "wet"): "wet", ("wetness", "moderate"): "moderate rain",
     ("temperature", "cold"): "cold", ("temperature", "warm"): "warm",
     ("hemisphere", "north"): "in the north", ("hemisphere", "south"): "in the south",
 }
@@ -199,17 +212,71 @@ BAND_SAYS = {"tropical": "tropical latitudes", "subtropical": "subtropical latit
              "temperate": "temperate latitudes", "subpolar": "subpolar latitudes",
              "polar": "polar latitudes"}
 
+#: Create's choices for a region (Describe, web/region-create.js): each
+#: option's name on the sheet and the words it stands for, read by the same
+#: brief reader as the author's own words (the thesis reading's cues for the
+#: host planet, :data:`WINDOW_WORDS` for the window search), so a choice and
+#: a word mean the same thing. "Any" is no choice. Polity is read by the
+#: region's crowning (world/region_peoples.py ``polity_of``), not the search.
+REGION_CHOICES: Dict[str, Dict[str, Tuple[str, str]]] = {
+    "climate": {"polar": ("Polar", "polar"), "cold": ("Cold", "cold"),
+                "temperate": ("Temperate", "temperate"), "warm": ("Warm", "warm"),
+                "tropical": ("Tropical", "tropical"), "arid": ("Arid", "arid")},
+    "wetness": {"dry": ("Dry", "dry lands"), "moderate": ("Moderate", "moderate rainfall"),
+                "wet": ("Wet", "wet and lush")},
+    "terrain": {"flat": ("Flat", "flat plains"), "hills": ("Hills", "rolling hills"),
+                "mountains": ("Mountains", "towering mountains"),
+                "mixed": ("Mixed", "mixed terrain")},
+    "coast": {"inland": ("Inland", "landlocked"), "coastal": ("Coastal", "coastal"),
+              "island": ("Island(s)", "island"), "archipelago": ("Archipelago", "archipelago")},
+    "water": {"rivers": ("Rivers", "many rivers"), "lakes": ("Lakes", "lakes"),
+              "fjords": ("Fjords", "fjords"), "delta": ("Delta", "river delta")},
+    "polity": {"kingdom": ("Kingdom", "kingdom"), "duchy": ("Duchy", "duchy"),
+               "republic": ("Republic", "republic"), "free_cities": ("Free cities", "free cities"),
+               "tribes": ("Tribes", "tribes"), "wild": ("None/wild", "")},
+}
+#: Each choice's name on the sheet, for the checks a place card lists.
+CHOICE_GROUPS = {"climate": "Climate", "wetness": "Wetness", "terrain": "Terrain",
+                 "coast": "Coast", "water": "Water", "polity": "Polity"}
+#: The order the window choices are read in: a later one wins a kind an
+#: earlier one set, so a chosen coast or terrain wins over what a fjord or a
+#: delta implies, and a chosen wetness over a climate's rain.
+CHOICE_ORDER = ("climate", "water", "wetness", "terrain", "coast")
+#: The order a place card lists them in.
+CHOICE_SHOWN = ("climate", "wetness", "terrain", "coast", "water")
 
-def read_aim(text: Any, latitude_band: Optional[str] = None) -> Dict[str, Any]:
-    """What the brief asks of a window, read by the thesis reading
-    (world/brief.py ``read_thesis``) and the words in :data:`WINDOW_WORDS`.
 
-    ``latitude_band`` is the author's choice, or ``None``/``"auto"`` to let
-    the description decide. Returns the aim (one value per kind of ask), the
-    phrases each came from, and the thesis reading's own brief cues.
-    """
+def clean_choices(raw: Any) -> Dict[str, str]:
+    """The choices a request made, without the ones left on Any; an option
+    this sheet does not offer is refused."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, Mapping):
+        raise RegionWorldError("The region's choices must be a set of options")
+    out: Dict[str, str] = {}
+    for key, value in raw.items():
+        if key == "planet" or value in (None, "", "any"):
+            continue
+        if key not in REGION_CHOICES or value not in REGION_CHOICES[key]:
+            raise RegionWorldError(f"Choose one of the offered options for {key}")
+        out[key] = str(value)
+    return out
+
+
+def choice_words(choices: Any) -> str:
+    """The words the choices stand for, one phrase each, in reading order:
+    what a blank canvas's brief carries when a chosen region is drawn."""
+    chosen = clean_choices(choices)
+    order = (*CHOICE_ORDER, "polity")
+    return ", ".join(REGION_CHOICES[key][chosen[key]][1] for key in order
+                     if key in chosen and REGION_CHOICES[key][chosen[key]][1])
+
+
+def _read_words(text: str) -> Tuple[Dict[str, str], List[Dict[str, str]], List[Dict[str, Any]]]:
+    """What words ask of a window: the thesis reading's brief cues first,
+    then :data:`WINDOW_WORDS`. Returns the aim, the phrases read and the
+    cues."""
     from .brief import read_thesis
-    text = str(text or "").strip()
     lowered = re.sub(r"\s+", " ", text.lower())
     aim: Dict[str, str] = {}
     read: List[Dict[str, str]] = []
@@ -225,6 +292,10 @@ def read_aim(text: Any, latitude_band: Optional[str] = None) -> Dict[str, Any]:
             aim.setdefault("coast", "coast")
         elif field == "geology.mountains" and value == "towering":
             aim.setdefault("relief", "rugged")
+        elif field == "geology.mountains" and value == "subtle" \
+                and re.search(r"hill|upland", str(cue.get("evidence") or "").lower()):
+            # "Rolling hills", "gentle uplands": hills, not a plain.
+            aim.setdefault("relief", "hilly")
         elif field == "geology.mountains" and value in ("flat", "subtle"):
             aim.setdefault("relief", "low")
         elif field == "topology.archetype" and value == "archipelago":
@@ -243,37 +314,100 @@ def read_aim(text: Any, latitude_band: Optional[str] = None) -> Dict[str, Any]:
             break
     if re.search(r"\bfar north\b", lowered):
         aim.setdefault("hemisphere", "north")
+    return aim, read, cues
+
+
+def read_aim(text: Any, latitude_band: Optional[str] = None,
+             choices: Any = None) -> Dict[str, Any]:
+    """What the brief and the choices ask of a window, read by the thesis
+    reading (world/brief.py ``read_thesis``) and the words in
+    :data:`WINDOW_WORDS`.
+
+    ``latitude_band`` is the author's choice, or ``None``/``"auto"`` for
+    any. ``choices`` are Create's options (:data:`REGION_CHOICES`), each
+    read as the words it stands for and winning over the author's own words
+    kind by kind. Returns the aim (one value per kind of ask), the phrases
+    each came from, the thesis reading's own brief cues and the asks a
+    place card checks: one per chosen option, then one per kind the words
+    alone asked for.
+    """
+    text = str(text or "").strip()
+    chosen = clean_choices(choices)
+    aim, read, cues = _read_words(text)
+    owner: Dict[str, str] = {}
+    for key in CHOICE_ORDER:
+        if key not in chosen:
+            continue
+        for kind, value in _read_words(REGION_CHOICES[key][chosen[key]][1])[0].items():
+            aim[kind] = value
+            owner[kind] = key
     band = str(latitude_band or "auto")
-    chosen = band in LATITUDE_BANDS
-    if chosen:
+    picked = band in LATITUDE_BANDS
+    if picked:
         aim["latitude"] = band
+        owner.pop("latitude", None)
     elif band != "auto":
         raise RegionWorldError("Choose a latitude band, or let the description decide")
-    asks = [{"kind": "latitude", "says": BAND_SAYS[aim["latitude"]]}] if "latitude" in aim else []
+    asks = [{"kind": "latitude", "says": BAND_SAYS[aim["latitude"]]}] \
+        if "latitude" in aim and "latitude" not in owner else []
+    shown = []
+    for key in CHOICE_SHOWN:
+        kinds = [kind for kind, by in owner.items() if by == key]
+        if kinds:
+            shown.append({"kind": f"choice.{key}", "says": REGION_CHOICES[key][chosen[key]][0],
+                          "group": CHOICE_GROUPS[key], "kinds": kinds})
+    asks = shown + asks
     asks += [{"kind": kind, "says": AIM_SAYS[(kind, aim[kind])]}
-             for kind in ("temperature", "wetness", "coast", "relief", "river", "hemisphere")
-             if (kind, aim.get(kind)) in AIM_SAYS]
+             for kind in ("temperature", "wetness", "coast", "relief", "river", "lake", "hemisphere")
+             if (kind, aim.get(kind)) in AIM_SAYS and kind not in owner]
     if "coast" not in aim:
         asks.append({"kind": "land", "says": "mostly land"})
     says = [row["says"] for row in asks if row["kind"] != "land"]
-    return {"aim": aim, "latitude_chosen": chosen, "phrases": read, "says": says, "asks": asks,
+    return {"aim": aim, "latitude_chosen": picked, "phrases": read, "says": says, "asks": asks,
+            "choices": chosen, "polity": chosen.get("polity"),
+            "words": ", ".join(part for part in (choice_words(chosen), text) if part),
             "cues": [{"field": c.get("field"), "value": c.get("value"),
                       "label": c.get("label"), "evidence": c.get("evidence")} for c in cues]}
 
 
-def host_brief(text: Any) -> Dict[str, Any]:
+def host_brief(text: Any, choices: Any = None) -> Dict[str, Any]:
     """The host planet's brief: the default brief, the region's description
     as its thesis, and every brief cue the thesis reading finds applied, so
-    the planet is built from the same brief as the region."""
+    the planet is built from the same brief as the region; then the cues of
+    the words each choice stands for, so a choice wins over a word."""
     from .brief import _default_brief, _put, read_thesis
     brief = _default_brief()
     text = str(text or "").strip()[:4000]
     brief["thesis"] = text
-    if text:
-        for cue in read_thesis(text).get("cues") or []:
+    chosen = clean_choices(choices)
+    phrases = [text] + [REGION_CHOICES[key][chosen[key]][1] for key in CHOICE_ORDER
+                        if key in chosen]
+    for phrase in phrases:
+        if not phrase:
+            continue
+        for cue in read_thesis(phrase).get("cues") or []:
             if cue.get("kind") == "brief" and isinstance(cue.get("field"), str):
                 _put(brief, cue["field"], cue.get("value"))
     return brief
+
+
+def planet_choices() -> List[Dict[str, str]]:
+    """The host planet's looks Create offers: Earth-like, and each of
+    Generate's planet profiles (world/planet_classes.py) a preset stands
+    behind."""
+    from .planet_classes import PLANET_PROFILES
+    return [{"id": entry["profile_id"], "name": entry["name"]} for entry in PLANET_PROFILES
+            if entry["profile_id"] == "earthlike" or entry.get("preset")]
+
+
+def clean_planet(raw: Any) -> Optional[str]:
+    """The host planet's profile a request chose: ``None`` for Earth-like."""
+    choices = raw.get("planet") if isinstance(raw, Mapping) else None
+    if choices in (None, "", "any", "earthlike"):
+        return None
+    if choices not in {row["id"] for row in planet_choices()}:
+        raise RegionWorldError("Choose one of the offered planets")
+    return str(choices)
 
 
 # ---------------------------------------------------------------------------
@@ -362,8 +496,9 @@ def read_host(world_dir: str) -> Dict[str, np.ndarray]:
     with np.load(path, allow_pickle=False) as data:
         for name in WINDOW_FIELDS:
             out[name] = np.asarray(data[name], dtype=np.float32)
-        if "is_river" in data.files:
-            out["is_river"] = np.asarray(data["is_river"], dtype=np.float32)
+        for name in ("is_river", "lake"):
+            if name in data.files:
+                out[name] = np.asarray(data[name], dtype=np.float32)
     return out
 
 
@@ -385,7 +520,8 @@ def window_stats(fields: Mapping[str, np.ndarray], lat, lon, width_km: float,
                  height_km: float, samples: int) -> Dict[str, np.ndarray]:
     """What a window of the host planet holds, for windows centred on each
     (lat, lon): its land share, the land's mean temperature and rainfall,
-    its mean and greatest height and relief, whether a river crosses it, and
+    its mean and greatest height and relief, whether a river crosses it or a
+    lake lies in it, and
     the land share of a ring as wide again round it."""
     lat = np.asarray(lat, dtype=float)[:, None]
     lon = np.asarray(lon, dtype=float)[:, None]
@@ -416,6 +552,10 @@ def window_stats(fields: Mapping[str, np.ndarray], lat, lon, width_km: float,
         out["river"] = (river > 0.35).any(axis=1)
     else:
         out["river"] = np.zeros(share.shape, dtype=bool)
+    if "lake" in fields:
+        out["lake"] = (sample_global(fields["lake"], pl, po) > 0.35).any(axis=1)
+    else:
+        out["lake"] = np.zeros(share.shape, dtype=bool)
     # A ring as wide again round the window: is the sea near?
     edge = t * 2.0
     rx = np.r_[edge * width_km, np.full(samples, width_km),
@@ -459,11 +599,19 @@ def penalties(stats: Mapping[str, np.ndarray], lat: np.ndarray,
         out["wetness"] = (1.5, _ramp(stats["rain"], 350.0, 1000.0))
     elif wetness == "wet":
         out["wetness"] = (1.5, _ramp(stats["rain"], 1300.0, 500.0))
+    elif wetness == "moderate":
+        out["wetness"] = (1.5, np.maximum(_ramp(stats["rain"], 500.0, 250.0),
+                                          _ramp(stats["rain"], 1300.0, 2000.0)))
     coast = aim.get("coast")
     if coast == "coast":
         out["coast"] = (1.5, np.maximum(_ramp(share, 0.4, 0.05), _ramp(share, 0.8, 0.99)))
     elif coast == "islands":
         out["coast"] = (1.5, np.maximum(_ramp(share, 0.15, 0.02), _ramp(share, 0.5, 0.9)))
+    elif coast == "island":
+        # Land the sea goes round: most of the window's own ground, almost
+        # none of the ring round it (a continent's cape keeps a quarter).
+        out["coast"] = (1.5, np.maximum.reduce([_ramp(share, 0.3, 0.08), _ramp(share, 0.85, 0.98),
+                                                _ramp(stats["ring_land_share"], 0.15, 0.5)]))
     elif coast == "interior":
         nearest = np.minimum(share, stats["ring_land_share"])
         out["coast"] = (1.5, _ramp(nearest, 0.995, 0.7))
@@ -479,8 +627,18 @@ def penalties(stats: Mapping[str, np.ndarray], lat: np.ndarray,
     elif relief == "low":
         out["relief"] = (1.0, np.maximum(_ramp(stats["mean_elevation"], 350.0, 1200.0),
                                          _ramp(stats["relief"], 500.0, 1500.0)))
+    elif relief == "hilly":
+        # Broken ground, but no great range.
+        out["relief"] = (1.0, np.maximum(_ramp(stats["relief"], 350.0, 100.0),
+                                         _ramp(stats["highest"], 1800.0, 3000.0)))
+    elif relief == "mixed":
+        # A range and the lowland at its foot in the one window.
+        out["relief"] = (1.0, np.maximum(_ramp(stats["relief"], 1500.0, 500.0),
+                                         _ramp(stats["mean_elevation"], 900.0, 1600.0)))
     if aim.get("river") == "river":
         out["river"] = (0.6, (~stats["river"]).astype(float))
+    if aim.get("lake") == "lakes":
+        out["lake"] = (0.8, (~stats["lake"]).astype(float))
     return out
 
 
@@ -516,7 +674,7 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
     score = np.where(usable, 100.0 * (1.0 - miss), -1.0)
     # Ties go to the window nearest the share of land the brief implies: a
     # coast's middle, islands' scatter, or else the most ground to work on.
-    middle = {"coast": 0.6, "islands": 0.3}.get(aim.get("coast"))
+    middle = {"coast": 0.6, "islands": 0.3, "island": 0.55}.get(aim.get("coast"))
     tie = (-np.abs(stats["land_share"] - middle) if middle is not None
            else stats["land_share"])
     order = np.argsort(-(score + 0.5 * tie), kind="stable")
@@ -535,6 +693,10 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
     out = []
     for rank, index in enumerate(chosen):
         meets = {kind: bool(p[index] < 0.25) for kind, (_w, p) in asks.items()}
+        # A chosen option is met when every ask it stands for is.
+        for ask in aim_reading.get("asks") or []:
+            if ask.get("kinds"):
+                meets[ask["kind"]] = all(meets.get(kind, True) for kind in ask["kinds"])
         out.append({
             "rank": rank + 1, "lat": round(float(lat[index]), 4), "lon": round(float(lon[index]), 4),
             "score": round(float(score[index]), 1),
@@ -796,11 +958,11 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
 
 
 def search(world_dir: str, size: Mapping[str, Any], text: Any,
-           latitude_band: Optional[str] = None, *, count: int = DEFAULT_CANDIDATES
-           ) -> Dict[str, Any]:
+           latitude_band: Optional[str] = None, *, count: int = DEFAULT_CANDIDATES,
+           choices: Any = None) -> Dict[str, Any]:
     """Candidate regions on a saved host planet, best first, each with a
     preview of its ground refined in the window (a data URL)."""
-    reading = read_aim(text, latitude_band)
+    reading = read_aim(text, latitude_band, choices)
     fields = read_host(world_dir)
     found = search_fields(fields, size, reading, count=count)
     for row, picture in zip(found, _previews(world_dir, fields, found, size)):
@@ -816,14 +978,20 @@ def search(world_dir: str, size: Mapping[str, Any], text: Any,
 # ---------------------------------------------------------------------------
 
 def host_record(size: Mapping[str, Any], level: str, text: Any,
-                latitude_band: Optional[str]) -> Dict[str, Any]:
-    """What a host planet's manifest says before its region is chosen."""
+                latitude_band: Optional[str], choices: Any = None) -> Dict[str, Any]:
+    """What a host planet's manifest says before its region is chosen: its
+    choices too, the planet's look among them, which the region's crowning
+    reads its polity from."""
     if level not in rm.DETAIL_LEVELS:
         raise RegionWorldError("Choose Standard, High or Ultra")
+    chosen = clean_choices(choices)
+    planet = clean_planet(choices)
+    if planet:
+        chosen["planet"] = planet
     return {"schema_version": SCHEMA_VERSION, "stage": "host",
             "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
             "level": level, "brief": str(text or "").strip()[:4000],
-            "latitude_band": str(latitude_band or "auto"), "region": None}
+            "latitude_band": str(latitude_band or "auto"), "choices": chosen, "region": None}
 
 
 #: A host planet no region was chosen on for this long is one the author
@@ -907,11 +1075,18 @@ def discard_hosts(worlds_root: str, *, replaces: Optional[str] = None,
 
 def record_choice(world_dir: str, rid: str, lat: float, lon: float,
                   size: Mapping[str, Any], level: str,
-                  drawn: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                  drawn: Optional[Mapping[str, Any]] = None,
+                  choices: Any = None) -> Dict[str, Any]:
     """Keep the chosen region as the world's home map; ``drawn`` names the
-    author's map it was built from (world/region_drawing.py)."""
+    author's map it was built from (world/region_drawing.py). ``choices``,
+    when given, are the ones it is built with (a polity changed after the
+    planet was built is the region's)."""
     from .manifest import load_manifest, update_manifest
     current = dict((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {})
+    if choices is not None:
+        chosen = clean_choices(choices)
+        planet = (current.get("choices") or {}).get("planet")
+        current["choices"] = {**chosen, **({"planet": planet} if planet else {})}
     record = {**current, "schema_version": SCHEMA_VERSION, "stage": "region", "region": rid,
               "level": level, "centre": [round(float(lat), 6), round(float(lon), 6)],
               "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},

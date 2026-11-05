@@ -623,6 +623,7 @@
       'cartovox.tectonicIntentDraft',
       'fantasymap.candidateWorkspace',
       'cartovox.worldCanvasDraft',
+      'cartovox.regionChoices.v1',
     ];
 
     const controller = {

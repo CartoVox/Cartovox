@@ -13,7 +13,7 @@ CREATE_KEYS = [
     'fantasymap.worldBrief', 'fantasymap.worldBriefTouched', 'cartovox.nationBrief',
     'cartovox.generationOptions', 'fantasymap.planetProfile', 'cartovox.settingsDraft.v1',
     'cartovox.tectonicIntent', 'cartovox.tectonicIntentDraft', 'fantasymap.candidateWorkspace',
-    'cartovox.worldCanvasDraft']
+    'cartovox.worldCanvasDraft', 'cartovox.regionChoices.v1']
 
 
 def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():

@@ -129,6 +129,141 @@ def test_the_host_brief_carries_the_brief_cues():
 
 
 # ---------------------------------------------------------------------------
+# Create's choices: a region with no words
+# ---------------------------------------------------------------------------
+
+WINDOW_CHOICES = ("climate", "wetness", "terrain", "coast", "water")
+
+
+def _choice_planet():
+    """:func:`_planet` with a small island at 10° N, 160° W, rivers along
+    the northern continent's 50th parallel and a lake at 62° N, 10° E."""
+    fields = _planet()
+    rows, cols = fields["land"].shape
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    lon = -180.0 + (np.arange(cols) + 0.5) * 360.0 / cols
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    island = (np.abs(la - 10.0) < 1.0) & (np.abs(lo + 160.0) < 1.0)
+    fields["land"] = np.maximum(fields["land"], island.astype(np.float32))
+    fields["elevation"] = np.where(island, 300.0, fields["elevation"]).astype(np.float32)
+    # The island is in the rains.
+    rainy = np.abs(la - 10.0) < 5.0
+    fields["precip_annual"] = np.where(rainy, 1800.0, fields["precip_annual"]).astype(np.float32)
+    north = fields["land"] > 0.5
+    fields["is_river"] = (north & (np.abs(la - 50.0) < 0.6)).astype(np.float32)
+    fields["lake"] = (north & (np.abs(la - 62.0) < 0.6) & (np.abs(lo - 10.0) < 0.6)).astype(np.float32)
+    return fields
+
+
+def test_every_choice_is_read_as_the_words_it_stands_for():
+    """A choice and a word mean the same thing: each option asks exactly
+    what its own words ask, and is listed on the cards by its name."""
+    for key in WINDOW_CHOICES:
+        for option, (label, words) in rw.REGION_CHOICES[key].items():
+            chosen = rw.read_aim("", None, {key: option})
+            assert chosen["aim"] == rw.read_aim(words)["aim"], (key, option)
+            assert chosen["aim"], (key, option)
+            ask = next(a for a in chosen["asks"] if a["kind"] == f"choice.{key}")
+            assert ask["says"] == label and ask["group"] == rw.CHOICE_GROUPS[key]
+            assert set(ask["kinds"]) == set(chosen["aim"])
+
+
+def test_every_choice_reaches_the_ranking():
+    """Each option is weighed by the window search: its asks are among the
+    search's penalties and tells the planet's windows apart, and a card
+    says whether it meets the chosen option."""
+    fields = _choice_planet()
+    lat, lon = rw._centres(SIZE_100["width_km"])
+    stats = rw.window_stats(fields, lat, lon, SIZE_100["width_km"], SIZE_100["height_km"],
+                            rw.window_samples(fields, SIZE_100))
+    land = stats["land_share"] >= 0.08
+    for key in WINDOW_CHOICES:
+        for option in rw.REGION_CHOICES[key]:
+            reading = rw.read_aim("", None, {key: option})
+            ask = next(a for a in reading["asks"] if a["kind"] == f"choice.{key}")
+            weighed = rw.penalties(stats, lat, reading["aim"], reading["latitude_chosen"])
+            for kind in ask["kinds"]:
+                miss = weighed[kind][1][land]
+                assert miss.min() < 0.25 < miss.max(), (key, option, kind)
+            rows = rw.search_fields(fields, SIZE_100, reading, count=6)
+            assert rows and all(ask["kind"] in row["meets"] for row in rows), (key, option)
+            assert rows[0]["score"] > 50, (key, option)
+
+
+def test_choices_find_the_ground_they_name():
+    fields = _choice_planet()
+
+    def best(**choices):
+        return rw.search_fields(fields, SIZE_100, rw.read_aim("", None, choices), count=6)[0]
+
+    assert best(climate="cold")["temperature_c"] < 3.0
+    assert best(climate="tropical")["lat"] < 23.5
+    assert best(climate="arid")["precipitation_mm"] < 400
+    assert best(terrain="mountains")["highest_m"] > 2000
+    assert best(coast="inland")["land_share"] > 0.99
+    island = best(coast="island")
+    assert abs(island["lat"] - 10.0) < 3 and abs(island["lon"] + 160.0) < 3, island
+    assert best(water="lakes")["meets"]["choice.water"]
+    assert best(water="rivers")["river"]
+    both = best(climate="cold", coast="coastal")
+    assert both["meets"]["choice.climate"] and both["meets"]["choice.coast"] and both["coast"]
+
+
+def test_a_choice_wins_over_the_words_and_steers_the_host_planet():
+    reading = rw.read_aim("a warm land far from the sea", None,
+                          {"climate": "cold", "coast": "coastal"})
+    assert reading["aim"]["temperature"] == "cold" and reading["aim"]["coast"] == "coast"
+    # Words the choices left alone still count, and are listed as read.
+    reading = rw.read_aim("high mountains", None, {"climate": "cold"})
+    assert reading["aim"]["relief"] == "rugged"
+    assert [a["kind"] for a in reading["asks"]] == ["choice.climate", "relief", "land"]
+    # A chosen coast wins over what a fjord implies; its mountains stay.
+    reading = rw.read_aim("", None, {"water": "fjords", "coast": "inland"})
+    assert reading["aim"]["coast"] == "interior" and reading["aim"]["relief"] == "rugged"
+    brief = rw.host_brief("a warm land", {"climate": "cold", "terrain": "mountains",
+                                          "coast": "archipelago", "wetness": "dry"})
+    assert brief["thesis"] == "a warm land"
+    assert brief["climate"]["temperature"] == "cold"
+    assert brief["climate"]["wetness"] == "arid"
+    assert brief["geology"]["mountains"] == "towering"
+    assert brief["topology"]["archetype"] == "archipelago"
+    assert rw.host_brief("", {"water": "fjords"})["geology"]["coasts"] == "fjorded"
+    # Nothing chosen and nothing written is a plain search for good land.
+    empty = rw.read_aim("", None, {key: "any" for key in rw.REGION_CHOICES})
+    assert empty["aim"] == {} and [a["kind"] for a in empty["asks"]] == ["land"]
+    assert empty["words"] == ""
+
+
+def test_choices_are_checked_kept_and_the_planet_chosen():
+    with pytest.raises(rw.RegionWorldError):
+        rw.clean_choices({"climate": "boiling"})
+    with pytest.raises(rw.RegionWorldError):
+        rw.clean_planet({"planet": "gas_giant"})
+    assert rw.clean_planet({"planet": "earthlike"}) is None
+    assert rw.clean_planet({"planet": "glaciated"}) == "glaciated"
+    record = rw.host_record(SIZE_100, "standard", "", "auto",
+                            {"climate": "cold", "polity": "republic", "planet": "glaciated",
+                             "coast": "any"})
+    assert record["choices"] == {"climate": "cold", "polity": "republic", "planet": "glaciated"}
+    assert rw.choice_words({"polity": "kingdom", "coast": "coastal", "water": "fjords"}) \
+        == "fjords, coastal, kingdom"
+
+
+def test_the_sheet_offers_exactly_the_choices_the_reader_knows():
+    """web/index.html's menus are REGION_CHOICES and planet_choices()."""
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
+    for key in (*rw.REGION_CHOICES, "planet"):
+        block = re.search(rf'data-region-choice="{key}">(.*?)</select>', html, re.S)
+        assert block, key
+        values = re.findall(r'<option value="([^"]+)"', block.group(1))
+        want = [row["id"] for row in rw.planet_choices()] if key == "planet" \
+            else ["any", *rw.REGION_CHOICES[key]]
+        assert values == want, key
+
+
+# ---------------------------------------------------------------------------
 # A built region on a small saved world
 # ---------------------------------------------------------------------------
 

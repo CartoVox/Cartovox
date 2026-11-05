@@ -4,13 +4,16 @@
    1. Describe. The size (a preset from 50 × 50 miles to a continent, or the
       author's own width and height in miles or km), the detail (Standard,
       High or Ultra, each with this machine's estimate from
-      POST /api/region-world/plan, refused when it will not fit), a latitude
-      band or "let the description decide", and the brief, read back as the
-      window search reads it.
+      POST /api/region-world/plan, refused when it will not fit), and what it
+      is like: one menu each for its climate, wetness, terrain, coast, water,
+      polity, latitude band and planet, every one Any to begin with
+      (world/region_worlds.py REGION_CHOICES), and the author's own words,
+      optional, folded beneath them. Read back as the window search reads
+      them, and remembered for the next visit.
    2. Choose a place. POST /api/region-world/host builds the host planet (a
-      Sketch world, Quick for a large region) from the same brief, followed
-      in the build dock; then POST …/region-world/candidates shows the places
-      on it that fit, each a preview cut from the planet.
+      Sketch world, Quick for a large region) from the same choices and
+      words, followed on this sheet; then POST …/region-world/candidates
+      shows the places on it that fit, each a preview cut from the planet.
    3. Build. POST …/region-world frames the chosen place as a region map and
       builds it at the chosen detail through the region map job; the world
       then opens on the region (continent-maps.js openHome).
@@ -32,6 +35,8 @@
   const TIER_NAMES = Object.freeze({ sketch: 'Sketch', quick: 'Quick' });
   const POLL_MS = 1000;
   const PLAN_DELAY_MS = 260;
+  // What the sheet remembers between visits, as the rest of Create does.
+  const STORE_KEY = 'cartovox.regionChoices.v1';
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -96,6 +101,12 @@
     };
   }
 
+  /* What an ask says: a chosen option by its menu and name ("Climate:
+     Cold"), a word by what it was read as. */
+  function askLabel(ask) {
+    return ask.group ? `${t(ask.group)}: ${t(ask.says)}` : t(ask.says);
+  }
+
   /* What a candidate's card says. Its fit is said as the asks it meets,
      not a percentage: most places that meet every ask score the same, and
      nine cards all saying "100% match" told the author nothing. */
@@ -108,7 +119,7 @@
       t('up to {height} m', { height: grouped(row.highest_m) }),
     ];
     const meets = (asks || []).filter(ask => ask.kind in (row.meets || {}))
-      .map(ask => ({ label: t(ask.says), met: Boolean(row.meets[ask.kind]) }));
+      .map(ask => ({ label: askLabel(ask), met: Boolean(row.meets[ask.kind]) }));
     const met = meets.filter(item => item.met).length;
     const fit = !meets.length ? '' : met === meets.length ? t('Meets all you asked')
       : t('Meets {met} of {count}', { met, count: meets.length });
@@ -147,13 +158,73 @@
       return section()?.querySelector('input[name="region-level"]:checked')?.value || 'standard';
     }
 
+    /* The menus' choices, without the ones on Any. */
+    function choices() {
+      const out = {};
+      for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
+        if (select.value && select.value !== 'any') out[select.dataset.regionChoice] = select.value;
+      }
+      return out;
+    }
+
     function inputs() {
       return {
         ...sizeBody(),
         level: level(),
+        choices: choices(),
         brief: String(el('region-brief')?.value || '').trim(),
         latitude_band: el('region-latitude')?.value || 'auto',
       };
+    }
+
+    function storage() {
+      try { return win.localStorage || null; } catch (_error) { return null; }
+    }
+
+    function remember() {
+      const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
+      const kept = {
+        size: picked, level: level(), choices: choices(),
+        latitude_band: el('region-latitude')?.value || 'auto',
+        brief: String(el('region-brief')?.value || ''),
+        width: el('region-width')?.value, height: el('region-height')?.value,
+        unit: el('region-unit')?.value,
+      };
+      const store = storage();
+      try { store?.setItem(STORE_KEY, JSON.stringify(kept)); } catch (_error) { /* not kept */ }
+    }
+
+    /* The last visit's size, detail and choices, put back on the sheet. A
+       remembered option the sheet no longer offers is left on its default;
+       remembered words open their fold, so nothing rides along unseen. */
+    function restore() {
+      const store = storage();
+      let kept = null;
+      try { kept = JSON.parse(store?.getItem(STORE_KEY) || 'null'); } catch (_error) { kept = null; }
+      if (!kept || typeof kept !== 'object') return;
+      const pick = (name, value) => {
+        const input = [...(section()?.querySelectorAll(`input[name="${name}"]`) || [])]
+          .find(item => item.value === value);
+        if (input) input.checked = true;
+      };
+      const set = (select, value) => {
+        if (select && [...select.options].some(option => option.value === value)) select.value = value;
+      };
+      pick('region-size', kept.size);
+      pick('region-level', kept.level);
+      for (const [id, key] of [['region-width', 'width'], ['region-height', 'height']]) {
+        if (el(id) && kept[key]) el(id).value = kept[key];
+      }
+      set(el('region-unit'), kept.unit);
+      set(el('region-latitude'), kept.latitude_band);
+      for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
+        set(select, (kept.choices || {})[select.dataset.regionChoice]);
+      }
+      const words = el('region-brief');
+      if (words && typeof kept.brief === 'string') words.value = kept.brief;
+      if (words?.value.trim() && el('region-words')) el('region-words').open = true;
+      const box = el('region-custom');
+      if (box) box.hidden = section()?.querySelector('input[name="region-size"]:checked')?.value !== 'custom';
     }
 
     async function postJson(url, body) {
@@ -242,9 +313,9 @@
       }
       const reading = el('region-reading');
       if (reading) {
-        const says = plan?.reading?.says || [];
-        reading.innerHTML = !plan ? '' : says.length
-          ? `${escapeHtml(t('Read as:'))} <b>${says.map(text => escapeHtml(t(text))).join(' · ')}</b>`
+        const asks = (plan?.reading?.asks || []).filter(ask => ask.kind !== 'land');
+        reading.innerHTML = !plan ? '' : asks.length
+          ? `${escapeHtml(t('Read as:'))} <b>${asks.map(ask => escapeHtml(askLabel(ask))).join(' · ')}</b>`
           : escapeHtml(t('Nothing here says where it lies yet: CartoVox will look for good land anywhere.'));
       }
     }
@@ -258,8 +329,11 @@
 
     // -- Choose a place ------------------------------------------------------
 
+    /* What the host planet is built from: the polity is the region's
+       own, read when it is built, so a change to it keeps the planet. */
     function hostKey(values) {
-      return JSON.stringify([values.brief, plan?.host?.tier || '']);
+      const { polity: _polity, ...steering } = values.choices || {};
+      return JSON.stringify([values.brief, plan?.host?.tier || '', steering]);
     }
 
     function progress(barId, stepId, data) {
@@ -324,7 +398,7 @@
       el('region-candidates').innerHTML = '';
       try {
         if (!host || host.key !== hostKey(values)) {
-          // The planet searched for the last brief goes with it.
+          // The planet searched for the last choices goes with them.
           const replaces = host?.worldId;
           host = null;
           const name = String(el('region-name')?.value || '').trim();
@@ -340,7 +414,7 @@
           const cancel = el('btn-region-host-cancel');
           if (cancel) cancel.disabled = false;
           el('region-host-progress').hidden = false;
-          el('region-candidates-note').textContent = t('Building a {tier} planet from your brief. The places that fit appear here when it is ready.', {
+          el('region-candidates-note').textContent = t('Building a {tier} planet to match your choices. The places that fit appear here when it is ready.', {
             tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
           const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step',
             { dock: false });
@@ -407,7 +481,7 @@
       el('region-candidates-note').textContent = rows.length
         ? t('{count} places of {size} on its planet, best first. The square on each is the region; the ground round it is a quick preview refined from the planet.', {
           count: rows.length, size: candidates.label })
-        : t('No land on this planet fits a region of this size. Try a smaller size or another brief.');
+        : t('No land on this planet fits a region of this size. Try a smaller size or other choices.');
       list.innerHTML = rows.map((row, index) => {
         const model = candidateModel(row, asks);
         return `<li><button type="button" class="region-candidate" data-region-candidate="${index}" aria-pressed="false">
@@ -483,8 +557,8 @@
     // -- Draw it -----------------------------------------------------------
 
     /* Described, the sheet finds places on a planet; drawn, its size,
-       latitude and brief carry to the blank canvas (import-workshop.js
-       "A region at its true size"). */
+       latitude, and the words its choices and brief stand for, carry to
+       the blank canvas (import-workshop.js "A region at its true size"). */
     function setWay(way) {
       const host_ = section();
       if (!host_) return;
@@ -505,13 +579,17 @@
       return { size: 'custom', width: values.width, height: values.height, unit: values.unit };
     }
 
-    function draw() {
+    async function draw() {
       const values = inputs();
+      // The words the choices stand for, read with the sheet as it is now.
+      const chosen = Object.keys(values.choices).length > 0;
+      if (chosen) await readPlan();
+      const words = chosen ? (plan?.reading?.words || values.brief) : values.brief;
       drawStarted = true;
       doc.dispatchEvent(new win.CustomEvent('atlas:region-draw', {
         detail: { ...drawnSize(values), latitude_band: values.latitude_band } }));
       const own = el('import-region-brief');
-      if (own && values.brief) own.value = values.brief;
+      if (own && words) own.value = words;
       win.AtlasCreateWorkspaceController?.chooseSegment?.('draw');
       // The canvas door is bound with the workshop; it opens once the route
       // has changed under it.
@@ -550,11 +628,17 @@
       host_.addEventListener('click', onClick);
       host_.addEventListener('change', event => {
         if (event.target.name === 'region-size') onSizeChange();
-        else if (['region-level', 'region-unit', 'region-latitude'].includes(event.target.name || event.target.id)) schedulePlan();
+        else if (['region-level', 'region-unit', 'region-latitude'].includes(event.target.name || event.target.id)
+          || event.target.dataset?.regionChoice) schedulePlan();
+        remember();
       });
       host_.addEventListener('input', event => {
-        if (['region-width', 'region-height', 'region-brief'].includes(event.target.id)) schedulePlan();
+        if (['region-width', 'region-height', 'region-brief'].includes(event.target.id)) {
+          schedulePlan();
+          remember();
+        }
       });
+      restore();
       if (win.MutationObserver) {
         new win.MutationObserver(() => { sync(); syncDraw(); }).observe(view, {
           attributes: true, attributeFilter: ['data-create-path', 'data-create-route-state'] });
@@ -569,7 +653,7 @@
     });
   }
 
-  const api = { create, levelModel, candidateModel, timeText, cellText };
+  const api = { create, levelModel, candidateModel, askLabel, timeText, cellText, STORE_KEY };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

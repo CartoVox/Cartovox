@@ -1,7 +1,8 @@
 """A region world, from Create to its home map and its Library card
 (docs/region-worlds.md, R2).
 
-Create › A region: 50 × 50 miles at Standard detail, with a short brief.
+Create › A region: 50 × 50 miles at Standard detail, made from the sheet's
+menus alone (cold, coastal, fjords, a kingdom), with no words typed.
 Find places builds the host planet (a Sketch world) and shows the places on
 it that fit, each a preview cut from the planet. Building the first one makes
 it the world's home map: the world opens on the region in the continent
@@ -15,7 +16,9 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 pytestmark = pytest.mark.e2e
 
-BRIEF = "a cold coastal kingdom of fjords and pine forest"
+#: The menus the region is made from, and nothing typed.
+CHOICES = {"region-climate": "cold", "region-coast": "coastal", "region-water": "fjords",
+           "region-polity": "kingdom"}
 
 
 def _nothing_clipped(page, selector):
@@ -111,7 +114,8 @@ def _cancel_the_planet_and_describe_again(atlas_page):
     page.locator('[data-region-stage="describe"]').wait_for(state="visible", timeout=120_000)
     page.locator("#region-describe-status").filter(
         has_text="The planet was cancelled.").wait_for(state="visible")
-    assert page.locator("#region-brief").input_value() == BRIEF
+    for select, value in CHOICES.items():
+        assert page.locator(f"#{select}").input_value() == value
     assert page.evaluate("() => AtlasRegionCreate.instance.state().host") is None
     assert not (worlds / host_id).exists()
     trash = page.request.get(f"{atlas_page.server.url}/api/trash").json()
@@ -138,9 +142,20 @@ def _journey(atlas_page):
     assert page.locator("#create-workspace").is_hidden()
     page.locator('#region-size-options input[value="50mi"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)
-    page.locator("#region-brief").fill(BRIEF)
-    page.locator("#region-reading").filter(has_text="cold").wait_for(state="visible")
-    assert "on a coast" in page.locator("#region-reading").inner_text()
+    # What it is like, from the menus alone: every one starts on Any, the
+    # words stay folded away and empty.
+    for select in CHOICES:
+        assert page.locator(f"#{select}").input_value() == "any"
+    for select, value in CHOICES.items():
+        page.locator(f"#{select}").select_option(value)
+    assert page.locator("#region-words").get_attribute("open") is None
+    assert page.locator("#region-brief").input_value() == ""
+    page.locator("#region-reading").filter(has_text="Climate: Cold").wait_for(state="visible")
+    reading = page.locator("#region-reading").inner_text()
+    assert "Coast: Coastal" in reading and "Water: Fjords" in reading, reading
+    # Remembered for the next visit, as the rest of Create is.
+    kept = page.evaluate("() => JSON.parse(localStorage.getItem('cartovox.regionChoices.v1'))")
+    assert kept["choices"]["climate"] == "cold" and kept["choices"]["polity"] == "kingdom"
     standard = page.locator('#region-level-options [data-level="standard"]')
     standard.locator(".region-level-estimate").filter(has_text="on disk").wait_for()
     assert "40 m cells" in standard.inner_text()
@@ -149,7 +164,7 @@ def _journey(atlas_page):
 
     # The planet's build can be cancelled from the sheet: its half-built
     # folder is deleted, not put in the Trash, and the sheet is back on
-    # Describe with the brief as it was.
+    # Describe with the choices as they were.
     _cancel_the_planet_and_describe_again(atlas_page)
 
     # Choose a place: the host planet is built, then the places that fit.
@@ -160,7 +175,9 @@ def _journey(atlas_page):
     page.wait_for_function("""() => [...document.querySelectorAll('#region-candidates img')]
       .every(img => img.complete && img.naturalWidth > 0)""")
     first = cards.first
-    assert "Meets" in first.inner_text() and "cold" in first.inner_text()
+    # The checks list the chosen options.
+    said = first.inner_text()
+    assert "Meets" in said and "Climate: Cold" in said and "Coast: Coastal" in said, said
     assert "% match" not in page.locator("#region-candidates").inner_text()
     _nothing_clipped(page, "#region-candidates")
 

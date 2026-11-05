@@ -719,15 +719,16 @@
 
         <!-- A region (region-create.js, world/region_worlds.py): a county,
              a kingdom or a continent as the world's home map. Describe its
-             size, detail and brief; choose one of the places CartoVox finds
-             for it on a host planet made from the same brief; build it. -->
+             size, detail and character (choices, and words if the author
+             wants them); choose one of the places CartoVox finds for it on a
+             host planet made to match; build it. -->
         <section id="create-region" class="create-region" hidden data-region-step="describe"
                  aria-labelledby="create-region-title">
           <header class="create-region-head">
             <div class="create-region-intro">
               <span class="eyebrow" data-i18n="A region">A region</span>
               <h1 id="create-region-title" tabindex="-1" data-i18n="A region of your own">A region of your own</h1>
-              <p data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet from the same brief and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet from the same brief and finds the places on it that fit.</p>
+              <p data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.</p>
             </div>
             <ol class="create-region-steps" aria-label="Region steps" data-i18n-attrs="aria-label">
               <li><button type="button" class="create-region-step" id="region-step-describe" data-region-go="describe"><span class="create-step-num">1</span><span data-i18n="Describe">Describe</span></button></li>
@@ -739,8 +740,8 @@
           <div class="create-region-stage" data-region-stage="describe">
             <div class="region-ways" role="group" aria-label="How to make the region" data-i18n-attrs="aria-label">
               <button type="button" class="region-way" id="btn-region-way-describe" aria-pressed="true">
-                <strong data-i18n="Describe it">Describe it</strong>
-                <span data-i18n="Say what it is like; CartoVox finds the places that fit on a planet it builds from your words.">Say what it is like; CartoVox finds the places that fit on a planet it builds from your words.</span></button>
+                <strong data-i18n="Choose what it is like">Choose what it is like</strong>
+                <span data-i18n="Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.">Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.</span></button>
               <button type="button" class="region-way" id="btn-region-way-draw" aria-pressed="false">
                 <strong data-i18n="Draw it">Draw it</strong>
                 <span data-i18n="Draw its coast, rivers and towns on the blank canvas, at the size you choose here.">Draw its coast, rivers and towns on the blank canvas, at the size you choose here.</span></button>
@@ -789,21 +790,96 @@
               </div>
 
               <div class="create-region-side">
-                <label class="region-field region-brief"><span class="region-label" data-i18n="Describe the region">Describe the region</span>
-                  <textarea id="region-brief" rows="5" maxlength="4000"
-                            placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
+                <fieldset class="region-field region-choices" id="region-choices">
+                  <legend data-i18n="What is it like?">What is it like?</legend>
+                  <div class="region-choice-grid">
+                    <label class="region-select"><span data-i18n="Climate">Climate</span>
+                      <select id="region-climate" data-region-choice="climate">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="polar" data-i18n="Polar">Polar</option>
+                        <option value="cold" data-i18n="Cold">Cold</option>
+                        <option value="temperate" data-i18n="Temperate">Temperate</option>
+                        <option value="warm" data-i18n="Warm">Warm</option>
+                        <option value="tropical" data-i18n="Tropical">Tropical</option>
+                        <option value="arid" data-i18n="Arid">Arid</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Wetness">Wetness</span>
+                      <select id="region-wetness" data-region-choice="wetness">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="dry" data-i18n="Dry">Dry</option>
+                        <option value="moderate" data-i18n="Moderate">Moderate</option>
+                        <option value="wet" data-i18n="Wet">Wet</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Terrain">Terrain</span>
+                      <select id="region-terrain" data-region-choice="terrain">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="flat" data-i18n="Flat">Flat</option>
+                        <option value="hills" data-i18n="Hills">Hills</option>
+                        <option value="mountains" data-i18n="Mountains">Mountains</option>
+                        <option value="mixed" data-i18n="Mixed">Mixed</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Coast">Coast</span>
+                      <select id="region-coast" data-region-choice="coast">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="inland" data-i18n="Inland">Inland</option>
+                        <option value="coastal" data-i18n="Coastal">Coastal</option>
+                        <option value="island" data-i18n="Island(s)">Island(s)</option>
+                        <option value="archipelago" data-i18n="Archipelago">Archipelago</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Water">Water</span>
+                      <select id="region-water" data-region-choice="water">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="rivers" data-i18n="Rivers">Rivers</option>
+                        <option value="lakes" data-i18n="Lakes">Lakes</option>
+                        <option value="fjords" data-i18n="Fjords">Fjords</option>
+                        <option value="delta" data-i18n="Delta">Delta</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Polity">Polity</span>
+                      <select id="region-polity" data-region-choice="polity">
+                        <option value="any" data-i18n="Any">Any</option>
+                        <option value="kingdom" data-i18n="Kingdom">Kingdom</option>
+                        <option value="duchy" data-i18n="Duchy">Duchy</option>
+                        <option value="republic" data-i18n="Republic">Republic</option>
+                        <option value="free_cities" data-i18n="Free cities">Free cities</option>
+                        <option value="tribes" data-i18n="Tribes">Tribes</option>
+                        <option value="wild" data-i18n="None/wild">None/wild</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="Latitude band">Latitude band</span>
+                      <select id="region-latitude">
+                        <option value="auto" data-i18n="Any">Any</option>
+                        <option value="tropical" data-i18n="Tropical (0–23°)">Tropical (0–23°)</option>
+                        <option value="subtropical" data-i18n="Subtropical (23–35°)">Subtropical (23–35°)</option>
+                        <option value="temperate" data-i18n="Temperate (35–55°)">Temperate (35–55°)</option>
+                        <option value="subpolar" data-i18n="Subpolar (55–66°)">Subpolar (55–66°)</option>
+                        <option value="polar" data-i18n="Polar (66–85°)">Polar (66–85°)</option>
+                      </select></label>
+                    <!-- Generate's planet profiles (world/planet_classes.py,
+                         region_worlds.planet_choices). -->
+                    <label class="region-select"><span data-i18n="Planet">Planet</span>
+                      <select id="region-planet" data-region-choice="planet">
+                        <option value="earthlike" data-i18n="Earth-like">Earth-like</option>
+                        <option value="glaciated" data-i18n="Ice age">Ice age</option>
+                        <option value="tropical" data-i18n="Lush and warm">Lush and warm</option>
+                        <option value="high_obliquity" data-i18n="Tilted world">Tilted world</option>
+                        <option value="slow_rotator" data-i18n="The long day">The long day</option>
+                        <option value="eccentric" data-i18n="The long winter">The long winter</option>
+                        <option value="macrotidal" data-i18n="Great moon">Great moon</option>
+                        <option value="young_violent" data-i18n="Young and violent">Young and violent</option>
+                        <option value="greenhouse" data-i18n="Greenhouse ocean">Greenhouse ocean</option>
+                        <option value="thin_cold" data-i18n="Thin air, cold desert">Thin air, cold desert</option>
+                        <option value="dim_star" data-i18n="Dim star">Dim star</option>
+                      </select></label>
+                  </div>
+                </fieldset>
+                <details class="region-words" id="region-words">
+                  <summary data-i18n="Add your own words">Add your own words</summary>
+                  <label class="region-field region-brief"><span class="region-label" data-i18n="Anything else it should have (optional)">Anything else it should have (optional)</span>
+                    <textarea id="region-brief" rows="4" maxlength="4000"
+                              placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
+                </details>
                 <p class="region-reading" id="region-reading" aria-live="polite"></p>
                 <label class="region-field"><span class="region-label" data-i18n="Name">Name</span>
                   <input type="text" id="region-name" maxlength="120" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
-                <label class="region-field"><span class="region-label" data-i18n="Latitude">Latitude</span>
-                  <select id="region-latitude">
-                    <option value="auto" data-i18n="Let the description decide">Let the description decide</option>
-                    <option value="tropical" data-i18n="Tropical (0–23°)">Tropical (0–23°)</option>
-                    <option value="subtropical" data-i18n="Subtropical (23–35°)">Subtropical (23–35°)</option>
-                    <option value="temperate" data-i18n="Temperate (35–55°)">Temperate (35–55°)</option>
-                    <option value="subpolar" data-i18n="Subpolar (55–66°)">Subpolar (55–66°)</option>
-                    <option value="polar" data-i18n="Polar (66–85°)">Polar (66–85°)</option>
-                  </select></label>
                 <p class="region-host-note" id="region-host-note"></p>
                 <button type="button" class="btn btn-primary" id="btn-region-find" data-i18n="Find places for it">Find places for it</button>
                 <button type="button" class="btn btn-primary" id="btn-region-draw" data-i18n="Open the blank canvas">Open the blank canvas</button>

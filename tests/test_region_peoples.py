@@ -214,15 +214,16 @@ def test_the_routes_serve_places_roads_labels_cards_and_plans(tmp_path, small_le
         assert context.body["recipe"]["settlement"]["biome"] in ("tundra", "desert")
 
 
-def _unruled_region_world(root, brief):
+def _unruled_region_world(root, brief, choices=None):
     """The R1 test world with no realm anywhere, made a region world of
-    ``brief`` on its region."""
+    ``brief`` and Create's ``choices`` on its region."""
     from world.manifest import update_manifest
     from world.region_worlds import MANIFEST_KEY, clean_size, host_record, record_choice
     world, rid = _settled_world(root)
     _no_realms(world)
     size = clean_size({"width": EXTENT["width"], "height": EXTENT["height"], "unit": "km"})
-    update_manifest(str(world), {MANIFEST_KEY: host_record(size, "standard", brief, "auto")})
+    update_manifest(str(world), {MANIFEST_KEY: host_record(size, "standard", brief, "auto",
+                                                           choices)})
     record_choice(str(world), rid, EXTENT["lat"], EXTENT["lon"], size, "standard")
     rg.generate(str(world), rid, "standard", workers=1, room=_room())
     return world, rid
@@ -282,6 +283,28 @@ def test_the_brief_names_the_crowned_realms_kind(tmp_path, small_levels):  # noq
     assert record["ruler"]["kind"] == "duchy"
     assert record["ruler"]["name"].startswith("Duchy of ")
     assert record["ruler"]["ruler"]["title"] == "Duke"
+
+
+def test_the_polity_choice_names_the_crowned_realm_or_leaves_it_wild(  # noqa: F811
+        tmp_path, small_levels):
+    """Create's Polity menu wins over the brief's words, and None/wild
+    crowns no realm at all."""
+    from world.manifest import load_manifest, update_manifest
+    from world.region_worlds import MANIFEST_KEY
+    assert rp.polity_of("a kingdom of fells", 80.0, "tribes") == ("tribes", True)
+    assert rp.polity_of("", 80.0, "free_cities") == ("free_cities", True)
+    world, rid = _unruled_region_world(tmp_path, "a kingdom of fells", {"polity": "tribes"})
+    record = rp.build(str(world), rid, "standard")
+    assert record["ruler"]["kind"] == "tribes" and record["ruler"]["from_brief"]
+    assert record["ruler"]["name"].startswith("Tribes of ")
+    assert record["ruler"]["ruler"]["title"] == "High Chief"
+    kept = dict(load_manifest(str(world))[MANIFEST_KEY], choices={"polity": "wild"})
+    update_manifest(str(world), {MANIFEST_KEY: kept})
+    os.remove(rp.peoples_path(str(world), rid, "standard"))
+    rp._CACHE.clear()
+    wild = rp.build(str(world), rid, "standard")
+    assert wild["ruler"] is None and wild["realms"] == []
+    assert not any(p["class"] == "capital" for p in wild["places"])
 
 
 def test_a_region_map_on_wild_land_of_an_ordinary_world_is_not_crowned(  # noqa: F811

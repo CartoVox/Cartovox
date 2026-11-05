@@ -83,6 +83,7 @@ STATE_OWNERSHIP = {
         "create-generation-controls.js", CLEAR, ""),
     "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
+    "cartovox.regionChoices.v1": ("region-create.js", CLEAR, ""),
     "cartovox.capabilityTourDismissed.v1": ("app-help.js", CLEAR, ""),
     "cartovox.untriedTools.v1": (
         "untried-tools.js", CLEAR,

@@ -12512,3 +12512,38 @@ A plate's motion changes	Die Bewegung einer Platte ändert sich	Le mouvement d�
 a plate's new motion reshapes the land along every boundary of that plate, so the world is rebuilt from its plates up	die neue Bewegung einer Platte formt das Land an jeder Grenze dieser Platte um, daher wird die Welt von ihren Platten an neu aufgebaut	le nouveau mouvement d’une plaque remodèle les terres le long de chacune de ses frontières, donc le monde est reconstruit à partir de ses plaques	el nuevo movimiento de una placa remodela la tierra a lo largo de cada límite de esa placa, así que el mundo se reconstruye desde sus placas	o novo movimento de uma placa remodela a terra ao longo de cada limite dessa placa, por isso o mundo é reconstruído a partir das suas placas	nowy ruch płyty przekształca ląd wzdłuż każdej granicy tej płyty, więc świat jest przebudowywany od jego płyt
 A plate's new motion reshapes the land along every boundary of that plate, so the world is rebuilt from its plates up.	Die neue Bewegung einer Platte formt das Land an jeder Grenze dieser Platte um, daher wird die Welt von ihren Platten an neu aufgebaut.	Le nouveau mouvement d’une plaque remodèle les terres le long de chacune de ses frontières, donc le monde est reconstruit à partir de ses plaques.	El nuevo movimiento de una placa remodela la tierra a lo largo de cada límite de esa placa, así que el mundo se reconstruye desde sus placas.	O novo movimento de uma placa remodela a terra ao longo de cada limite dessa placa, por isso o mundo é reconstruído a partir das suas placas.	Nowy ruch płyty przekształca ląd wzdłuż każdej granicy tej płyty, więc świat jest przebudowywany od jego płyt.
 Reading the tectonic plates…	Die tektonischen Platten werden gelesen …	Lecture des plaques tectoniques…	Leyendo las placas tectónicas…	A ler as placas tectónicas…	Odczytywanie płyt tektonicznych…
+A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.	Eine Grafschaft, ein Königreich oder ein Kontinent, simuliert und gezeichnet in der Detailstufe deiner Wahl. CartoVox baut einen Planeten passend zu deiner Auswahl und findet die Orte darauf, die passen.	Un comté, un royaume ou un continent, simulé et dessiné au niveau de détail que vous choisissez. CartoVox construit une planète selon vos choix et y trouve les lieux qui conviennent.	Un condado, un reino o un continente, simulado y dibujado con el detalle que elijas. CartoVox construye un planeta según tus elecciones y encuentra en él los lugares que encajan.	Um condado, um reino ou um continente, simulado e desenhado no detalhe que você escolher. O CartoVox constrói um planeta de acordo com suas escolhas e encontra nele os lugares que combinam.	Hrabstwo, królestwo lub kontynent, symulowane i rysowane z wybraną szczegółowością. CartoVox buduje planetę zgodną z twoimi wyborami i znajduje na niej pasujące miejsca.
+Add your own words	Eigene Worte hinzufügen	Ajouter vos propres mots	Añadir tus propias palabras	Adicionar suas próprias palavras	Dodaj własne słowa
+Anything else it should have (optional)	Was sie sonst noch haben soll (optional)	Ce qu'elle doit avoir d'autre (facultatif)	Cualquier otra cosa que deba tener (opcional)	Qualquer outra coisa que ela deva ter (opcional)	Co jeszcze powinien mieć (opcjonalnie)
+Building a {tier} planet to match your choices. The places that fit appear here when it is ready.	Ein {tier}-Planet wird passend zu deiner Auswahl gebaut. Die passenden Orte erscheinen hier, sobald er fertig ist.	Construction d'une planète {tier} selon vos choix. Les lieux qui conviennent apparaîtront ici quand elle sera prête.	Construyendo un planeta {tier} según tus elecciones. Los lugares que encajan aparecerán aquí cuando esté listo.	Construindo um planeta {tier} de acordo com suas escolhas. Os lugares que combinam aparecem aqui quando ele estiver pronto.	Budowanie planety {tier} zgodnej z twoimi wyborami. Pasujące miejsca pojawią się tutaj, gdy będzie gotowa.
+Choose what it is like	Wähle, wie sie ist	Choisir à quoi elle ressemble	Elige cómo es	Escolha como ela é	Wybierz, jaki jest
+Coastal	An der Küste	Côtière	Costera	Costeira	Nadmorski
+Dim star	Schwacher Stern	Étoile pâle	Estrella tenue	Estrela fraca	Słaba gwiazda
+Duchy	Herzogtum	Duché	Ducado	Ducado	Księstwo
+Earth-like	Erdähnlich	Semblable à la Terre	Similar a la Tierra	Semelhante à Terra	Ziemiopodobna
+Fjords	Fjorde	Fjords	Fiordos	Fiordes	Fiordy
+Free cities	Freie Städte	Cités libres	Ciudades libres	Cidades livres	Wolne miasta
+Great moon	Großer Mond	Grande lune	Gran luna	Grande lua	Wielki księżyc
+Greenhouse ocean	Treibhausozean	Océan de serre	Océano invernadero	Oceano de estufa	Cieplarniany ocean
+Ice age	Eiszeit	Ère glaciaire	Edad de hielo	Era do gelo	Epoka lodowcowa
+Island(s)	Insel(n)	Île(s)	Isla(s)	Ilha(s)	Wyspa(y)
+Kingdom	Königreich	Royaume	Reino	Reino	Królestwo
+Latitude band	Breitengürtel	Bande de latitude	Franja de latitud	Faixa de latitude	Pas szerokości
+Lush and warm	Üppig und warm	Luxuriante et chaude	Exuberante y cálido	Exuberante e quente	Bujna i ciepła
+No land on this planet fits a region of this size. Try a smaller size or other choices.	Kein Land auf diesem Planeten passt zu einer Region dieser Größe. Versuche eine kleinere Größe oder eine andere Auswahl.	Aucune terre de cette planète ne convient à une région de cette taille. Essayez une taille plus petite ou d'autres choix.	Ninguna tierra de este planeta encaja con una región de este tamaño. Prueba un tamaño menor u otras elecciones.	Nenhuma terra deste planeta comporta uma região deste tamanho. Tente um tamanho menor ou outras escolhas.	Żaden ląd na tej planecie nie mieści regionu tej wielkości. Spróbuj mniejszego rozmiaru lub innych wyborów.
+None/wild	Keine/Wildnis	Aucun/sauvage	Ninguno/salvaje	Nenhum/selvagem	Brak/dzicz
+Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.	Wähle Klima, Land und Küste; CartoVox findet die passenden Orte auf einem Planeten, den es dazu baut.	Choisissez son climat, ses terres et sa côte ; CartoVox trouve les lieux qui conviennent sur une planète construite pour y correspondre.	Elige su clima, su tierra y su costa; CartoVox encuentra los lugares que encajan en un planeta que construye a medida.	Escolha o clima, a terra e a costa; o CartoVox encontra os lugares que combinam num planeta que constrói sob medida.	Wybierz klimat, ląd i wybrzeże; CartoVox znajdzie pasujące miejsca na planecie zbudowanej pod te wybory.
+Polar	Polar	Polaire	Polar	Polar	Polarny
+Polity	Staatsform	Régime	Forma de gobierno	Forma de governo	Ustrój
+Republic	Republik	République	República	República	Republika
+The long day	Der lange Tag	Le long jour	El largo día	O longo dia	Długi dzień
+The long winter	Der lange Winter	Le long hiver	El largo invierno	O longo inverno	Długa zima
+Thin air, cold desert	Dünne Luft, kalte Wüste	Air rare, désert froid	Aire tenue, desierto frío	Ar rarefeito, deserto frio	Rzadkie powietrze, zimna pustynia
+Tilted world	Gekippte Welt	Monde incliné	Mundo inclinado	Mundo inclinado	Przechylony świat
+Tribes	Stämme	Tribus	Tribus	Tribos	Plemiona
+Wetness	Feuchtigkeit	Humidité	Humedad	Umidade	Wilgotność
+What is it like?	Wie ist sie?	À quoi ressemble-t-elle ?	¿Cómo es?	Como ela é?	Jaki jest?
+an island	eine Insel	une île	una isla	uma ilha	wyspa
+lakes	Seen	des lacs	lagos	lagos	jeziora
+moderate rain	mäßiger Regen	pluie modérée	lluvia moderada	chuva moderada	umiarkowane opady
+mountains and lowland	Berge und Tiefland	montagnes et plaines	montañas y llanuras	montanhas e planícies	góry i niziny

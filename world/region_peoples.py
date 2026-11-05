@@ -177,10 +177,11 @@ DIVISION_TERMS = ((150.0, "barony", "Barony of {s}", "Baron"),
 #: A region world no realm of its planet covers is crowned: made one realm
 #: of its own, its capital the largest town ranked up (the lead's decision,
 #: Delta V13: a tester's "cold coastal kingdom" had 14 earls' shires, no
-#: king and a largest town of 664). The realm is the kind its brief names,
-#: else by the region's size as its divisions are: a county of baronies, a
-#: kingdom of shires, an empire of provinces. Each kind: its words in the
-#: brief, its name and its ruler's title.
+#: king and a largest town of 664). The realm is the kind Create's Polity
+#: menu chose (world/region_worlds.py REGION_CHOICES), else the kind its
+#: brief names, else by the region's size as its divisions are: a county
+#: of baronies, a kingdom of shires, an empire of provinces. Each kind: its
+#: words in the brief, its name and its ruler's title.
 POLITIES = {
     "kingdom": (("kingdom", "kingdoms", "realm"), "Kingdom of {s}", "King"),
     "queendom": (("queendom",), "Queendom of {s}", "Queen"),
@@ -198,7 +199,11 @@ POLITIES = {
     "confederacy": (("confederacy", "confederation"), "Confederacy of {s}", "High Speaker"),
     "khanate": (("khanate",), "Khanate of {s}", "Khan"),
     "sultanate": (("sultanate",), "Sultanate of {s}", "Sultan"),
+    "tribes": (("tribes", "tribal lands", "clans"), "Tribes of {s}", "High Chief"),
 }
+#: Create's polity choice that crowns no realm: the region is left wild, its
+#: peoples under no crown of their own (world/region_worlds.py REGION_CHOICES).
+WILD = "wild"
 #: The kind a crowned region is without a word for it, by its longer side
 #: (km), as :data:`DIVISION_TERMS` divides it.
 CROWN_BY_SIDE = ((150.0, "county"), (700.0, "kingdom"), (math.inf, "empire"))
@@ -1525,12 +1530,24 @@ def _brief(world_dir: str) -> str:
     return str(record.get("brief") or "") if isinstance(record, Mapping) else ""
 
 
-def polity_of(brief: Any, side_km: float) -> Tuple[str, bool]:
-    """The kind of realm a crowned region is: the earliest :data:`POLITIES`
-    word in its brief, the longer of two that start together (so "grand
-    duchy" is not a duchy), else by its size. Returns the kind and whether
-    the brief named it."""
+def _polity_choice(world_dir: str) -> Optional[str]:
+    """The polity Create's choices named for the region world, if any."""
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    choices = record.get("choices") if isinstance(record, Mapping) else None
+    value = choices.get("polity") if isinstance(choices, Mapping) else None
+    return str(value) if value else None
+
+
+def polity_of(brief: Any, side_km: float, chosen: Optional[str] = None) -> Tuple[str, bool]:
+    """The kind of realm a crowned region is: the polity Create's choices
+    named, else the earliest :data:`POLITIES` word in its brief, the longer
+    of two that start together (so "grand duchy" is not a duchy), else by
+    its size. Returns the kind and whether the author named it."""
     import re
+    if chosen in POLITIES:
+        return str(chosen), True
     text = re.sub(r"\s+", " ", str(brief or "").lower())
     found = []
     for kind, (words, _pattern, _title) in POLITIES.items():
@@ -1865,9 +1882,14 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
     # The reference's own bytes while the world's cells hold within it: a
     # world that moved past it reads as no settling made yet.
     measured = file_digest(reference) if held else "moved"
-    key = _key(PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX, tiles, files,
-               world["local"], measured)
-    return key, built
+    parts = [PEOPLES_ALGORITHM, SCHEMA_VERSION, rid, level, TILE_PX, tiles, files,
+             world["local"], measured]
+    # Create's polity choice decides the crowning; with none chosen the key
+    # is the one it always was.
+    polity = _polity_choice(world_dir)
+    if polity:
+        parts.append(polity)
+    return _key(*parts), built
 
 
 def status(world_dir: str, rid: str, level: str) -> str:
@@ -1976,7 +1998,8 @@ def build(world_dir: str, rid: str, level: str, *,
         if value >= 0:
             realms[value] = count
     capital = None
-    if not realms and wanted(world_dir, rid):
+    polity = _polity_choice(world_dir)
+    if not realms and wanted(world_dir, rid) and polity != WILD:
         capital = crown(places, suit, ground.side_km, people["people"])
     places = sorted(order, key=lambda p: (CLASSES.index(p["class"]), -p["population"], p["id"]))
     by_class: Dict[str, int] = {}
@@ -2018,7 +2041,7 @@ def build(world_dir: str, rid: str, level: str, *,
     # division is its own.
     crowned = None
     if capital is not None:
-        kind, named = polity_of(_brief(world_dir), ground.side_km)
+        kind, named = polity_of(_brief(world_dir), ground.side_km, polity)
         _words, realm_pattern, realm_title = POLITIES[kind]
         naming = namer.realm(realm_pattern)
         crowned = {"id": "crown", "index": None, "name": naming["name"], "share": 1.0,

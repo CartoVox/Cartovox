@@ -1223,8 +1223,8 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
                                  _context: Context) -> JsonResponse:
     """The best places on a region world's host planet for a region of its
     size and brief (world/region_worlds.py), each with a preview cut from
-    the planet. The request's size, brief and latitude band win over the
-    ones the host was built for."""
+    the planet. The request's size, choices, brief and latitude band win
+    over the ones the host was built for."""
     from world import region_worlds as rw
     from world.manifest import load_manifest
     record = (load_manifest(world_dir) or {}).get(rw.MANIFEST_KEY) or {}
@@ -1238,7 +1238,8 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
         band = body.get("latitude_band", record.get("latitude_band"))
         if body.get("terrain_import") is not None:
             return _drawn_region_candidates(world_dir, body, size, brief, band)
-        return JsonResponse(rw.search(world_dir, size, brief, band, count=count))
+        choices = body.get("choices", record.get("choices"))
+        return JsonResponse(rw.search(world_dir, size, brief, band, count=count, choices=choices))
     except rw.RegionWorldError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except (TypeError, ValueError) as exc:

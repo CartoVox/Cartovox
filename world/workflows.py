@@ -204,7 +204,7 @@ PATHS: tuple = (
         "tab": "explorer",
         "first_action": _action("Describe the region", "explorer",
                                 "Its size, its detail and what it is like",
-                                "region-brief"),
+                                "region-climate"),
     },
     {
         "id": "deep_time",
