@@ -48,9 +48,13 @@ def test_strength_scales_real_ground_changes_without_changing_default_recipe(tex
 def test_relief_amount_and_stroke_hardness_reach_the_existing_tools(text,sign):
     area=dict(AREA,text=text,terrain_amount_m=900,terrain_strength=.4,terrain_hardness=.2)
     if text in ('mountains','hills'):
-        # The plates build these (ec1ea55c): the amount picks the guide's
-        # nearest strength, and the stamped brush below is the fallback.
-        assert terrain_operations([area])[0]['mode']=='mountain_guide'
+        # The plates build these (ec1ea55c): the amount, scaled by the
+        # strength, picks the guide's nearest strength. 900 m at 40% is too
+        # low for even hills, so the stamped brush below carries it.
+        assert terrain_operations([area])[0]['mode']!='mountain_guide'
+        assert terrain_operations([dict(area,terrain_strength=1)])[0]['strokes'][0]['strength']=='hills'
+        assert terrain_operations([dict(area,terrain_amount_m=4000,terrain_strength=.65)])[0]['strokes'][0]['strength']=='mountains'
+        assert terrain_operations([dict(area,terrain_amount_m=4000,terrain_strength=1)])[0]['strokes'][0]['strength']=='high'
     operation=terrain_operations([area],mountain_guide=False)[0]
     assert operation['delta_m']==sign*(900 if operation['mode']=='stroke' else 360)
     if operation['mode']=='stroke':

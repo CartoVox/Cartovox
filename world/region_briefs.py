@@ -770,11 +770,21 @@ def explain(reading: Mapping[str, Any],
         terrain = reading.get("terrain")
         if terrain and terrain != "protect" and "terrain_strength" in region:
             said += f" Ground changes use {region['terrain_strength'] * 100:g}% of the described effect; climate and landmarks keep their own requests."
-        shape = normalise_region(region) if "terrain_amount_m" in region else None
+        scaled = "terrain_amount_m" in region or region.get("terrain_strength", 1.0) != 1.0
+        shape = normalise_region(region) if scaled else None
         guided = _guide_operation(shape, reading) if shape is not None else None
         if guided is not None:
-            said += (f" The plates build the strength nearest {region['terrain_amount_m']:g} m: "
-                     f"{guided['strokes'][0]['strength'].replace('high', 'high peaks')}.")
+            target = (float(region.get("terrain_amount_m", 0.0)) if "terrain_amount_m" in region
+                      else None)
+            built = guided['strokes'][0]['strength'].replace('high', 'high peaks')
+            if target is not None:
+                said += f" The plates build the strength nearest {target * float(region.get('terrain_strength', 1.0)):g} m: {built}."
+            else:
+                said += f" The plates build them as {built}."
+        elif shape is not None and _guide_operation(
+                {key: value for key, value in shape.items()
+                 if key not in {"terrain_strength", "terrain_amount_m"}}, reading) is not None:
+            said += " That is too low for the plates to build a range, so the ground is raised as a gentle rise instead."
         elif terrain in {"raise", "lower", "rough", "hills", "lake", "deep_lake"} and "terrain_amount_m" in region:
             said += f" Relief or basin cutting uses {region['terrain_amount_m']:g} m before strength and edge falloff."
         if terrain in _SHAPED - {"protect"} and "terrain_hardness" in region:
@@ -1037,12 +1047,19 @@ def _guide_operation(region: Mapping[str, Any],
             strength = None
     if strength is None:
         return None
-    from .mountain_guide import LEVELS, STRENGTHS, UPLIFT_M, WIDTH_KM
+    from .mountain_guide import LEVELS, UPLIFT_M, WIDTH_KM
     if strength == "mountains" and first.get("word") in GUIDED_HIGH_WORDS:
         strength = "high"
-    if "terrain_amount_m" in region:
-        amount = float(region["terrain_amount_m"])
-        strength = min(STRENGTHS, key=lambda key: abs(UPLIFT_M[LEVELS[key]] - amount))
+    factor = float(region.get("terrain_strength", 1.0))
+    if "terrain_amount_m" in region or factor != 1.0:
+        # An explicit height, scaled by the region's ground-change strength,
+        # picks the nearest strength the plates build. Too little to reach
+        # even hills is not a range: the stamped brushes carry it instead.
+        amount = float(region.get("terrain_amount_m", UPLIFT_M[LEVELS[strength]])) * factor
+        nearest = min(range(len(UPLIFT_M)), key=lambda level: abs(UPLIFT_M[level] - amount))
+        if nearest == 0:
+            return None
+        strength = next(key for key, level in LEVELS.items() if level == nearest)
     path, half_width = _axis(region, None, 1.0)
     width = max(WIDTH_KM[0], min(WIDTH_KM[1], 2.0 * half_width))
     stroke = {"points": [{"lat": round(lat, 6), "lon": round(lon, 6)} for lat, lon in path],
