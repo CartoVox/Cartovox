@@ -352,6 +352,7 @@
     "A year of weather as a radar loop": "A year of weather as a radar loop",
     "A year read from this world's solved climate. Steps between the solved seasons blend two real moments; nothing here was simulated anew, and nothing here is a forecast. Frames are {width} × {height} cells, finer display does not add climate detail.": "A year read from this world's solved climate. Steps between the solved seasons blend two real moments; nothing here was simulated anew, and nothing here is a forecast. Frames are {width} × {height} cells, finer display does not add climate detail.",
     "A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.": "A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.",
+    "A year's length sets how wide the seasons swing; precession moves the closest approach to the star.": "A year's length sets how wide the seasons swing; precession moves the closest approach to the star.",
     "A {cell} km cell of the continent map": "A {cell} km cell of the continent map",
     "A {cell} km cell of the region map": "A {cell} km cell of the region map",
     "A {cell} m cell of the region map": "A {cell} m cell of the region map",

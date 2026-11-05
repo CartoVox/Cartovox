@@ -4,6 +4,30 @@ Delta V15 is the fifteenth Delta release. Everything below is new or fixed
 since Delta V14, which was shared with invited testers on 5 November 2026.
 This note grows as the work lands.
 
+## Create
+
+- Create's Star & orbit panel now takes your own system's numbers in one
+  place, with units: star mass and luminosity, orbital distance,
+  eccentricity, year and day length, axial tilt, spin direction, where in
+  the year the closest approach falls, and axial precession. As you type it
+  shows what they make: the sunlight in W/m² and against Earth's, how much
+  warmer or colder that makes the world, the sunlight at the closest and
+  farthest points, which northern season the closest approach falls in, the
+  year Kepler's law gives (and the year now follows the orbit and star mass
+  here too, as it does in Advanced), and the star's type and temperature,
+  with one click to use the brightness a normal star of that mass would
+  have. Numbers that make a very hot or very cold world, pass the edge of a
+  star's habitable zone, or would likely lock one face to the star are kept
+  and come with a plain warning instead of being refused. Dim red dwarfs as
+  faint as 0.0001 Suns (TRAPPIST-1 is 0.00055) are no longer raised to
+  0.001, and Deep Time takes the same star and orbit ranges. The closest
+  approach and precession are specialist controls, held back in Essentials.
+- A precessing world is now an option: give the precession period in years
+  and which year of the cycle to build, and the closest approach moves round
+  the seasons accordingly. The world's calendar says how many years until
+  the closest approach falls at northern midwinter, the equinoxes and
+  midsummer.
+
 ## Imported and drawn worlds
 
 - Import or draw now takes a Photoshop .psd as your main file, chosen or
@@ -23,4 +47,17 @@ This note grows as the work lands.
   first; adjustment layers, blend modes and masks are not applied. 16- and
   32-bit files and large documents (.psb) are refused with a note on what to
   save instead, and CMYK and Lab files are converted to RGB.
+
+## The living world
+
+- The year's length now shapes the seasons: a longer year gives the seas
+  time to warm through summer and cool through winter, so its seasons swing
+  wider, and a short year evens them out. Worlds with the default year are
+  unchanged.
+- On an eccentric orbit, the calendar, the Weather year's dates, eclipse
+  seasons and the sky view now put the closest approach in the same season
+  the climate does. They had read it a quarter of a year early, so the
+  Eccentric Orbit world's calendar made summer and autumn short when its
+  climate gives a short spring and summer. Earth's numbers now give Earth's
+  own season lengths.
 

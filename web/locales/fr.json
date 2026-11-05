@@ -352,6 +352,7 @@
     "A year of weather as a radar loop": "Une année de météo en boucle radar",
     "A year read from this world's solved climate. Steps between the solved seasons blend two real moments; nothing here was simulated anew, and nothing here is a forecast. Frames are {width} × {height} cells, finer display does not add climate detail.": "Une année lue dans le climat calculé de ce monde. Les étapes entre les saisons calculées mêlent deux moments réels ; rien ici n’a été simulé à nouveau, et rien ici n’est une prévision. Les images font {width} × {height} cellules ; un affichage plus fin n’ajoute pas de détail climatique.",
     "A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.": "Une année sélectionne les localités, routes et frontières datées de cette histoire. Sans année, le monde actuel s’applique. La météo physique et le terrain restent des estimations du monde enregistré.",
+    "A year's length sets how wide the seasons swing; precession moves the closest approach to the star.": "La durée d’une année fixe l’amplitude des saisons ; la précession déplace le point le plus proche de l’étoile.",
     "A {cell} km cell of the continent map": "Une cellule de {cell} km de la carte du continent",
     "A {cell} km cell of the region map": "Une cellule de {cell} km de la carte de région",
     "A {cell} m cell of the region map": "Une cellule de {cell} m de la carte de région",
