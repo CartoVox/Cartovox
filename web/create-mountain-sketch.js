@@ -188,12 +188,20 @@
       return String(brief()?.topology?.archetype || '');
     }
 
-    /* The chosen land shape's sample coast, read once per shape. */
+    /* The chosen land shape's sample coast, read once per shape. Only the
+       land shapes on the sheet's pills have a sample (web/shapes); a
+       recipe's own archetype ("recipe-1") has none to ask for. */
     function loadShape() {
       const key = archetype();
-      if (!key || key === shapeKey) return;
-      shapeKey = key;
+      if (key === shapeKey) return;
       shape = null;
+      const pills = node('preset-pills')?.querySelectorAll?.('.pill-btn[data-preset]') || [];
+      if (!key || !Array.from(pills).some(pill => pill.dataset.preset === key)) {
+        // Asked again on the next render, when the pills may be drawn.
+        shapeKey = '';
+        return;
+      }
+      shapeKey = key;
       const image = new win.Image();
       image.onload = () => {
         if (shapeKey !== key) return;
