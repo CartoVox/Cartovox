@@ -2695,7 +2695,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel continents-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-adjust-panel climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel world-facts-panel continents-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -2942,6 +2942,7 @@
                   <div class="btn-row">
                     <button type="button" class="text-btn" data-terrain-workshop="erosion" data-i18n="Tune erosion">Tune erosion</button>
                     <button type="button" class="text-btn" data-terrain-workshop="coasts" data-i18n="Tune coasts">Tune coasts</button>
+                    <button type="button" class="text-btn" data-terrain-workshop="climate" data-i18n="Rain and warmth">Rain and warmth</button>
                     <button type="button" id="btn-apply-plate-map" class="text-btn"
                             data-tip="Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept."
                             data-i18n="Apply a plate map">Apply a plate map</button>
@@ -4798,6 +4799,47 @@
                 </div>
               </section>
 
+              <!-- The whole planet's rain and warmth after a world is built
+                   (web/climate-adjust.js, world/climate_rebuild.py). -->
+              <section id="climate-adjust-panel" data-panel="floating" class="climate-lab-panel climate-adjust-panel hidden world-tool-drawer"
+                       aria-label="Climate" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Climate">Climate</span>
+                    <strong data-i18n="Rain and warmth">Rain and warmth</strong></div>
+                  <button id="btn-close-climate-adjust" class="icon-btn" type="button" data-panel-close
+                          aria-label="Close Climate" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div class="climate-lab-body world-drawer-body">
+                  <p class="side-note" data-keep-note data-i18n="Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.">Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.</p>
+                  <label class="climate-adjust-control" for="climate-adjust-rain">
+                    <span data-i18n="Rainfall">Rainfall</span>
+                    <output id="climate-adjust-rain-value" for="climate-adjust-rain">0%</output>
+                  </label>
+                  <input id="climate-adjust-rain" type="range" min="-50" max="100" step="5" value="0"
+                         aria-describedby="climate-adjust-rain-note">
+                  <p id="climate-adjust-rain-note" class="side-note" data-keep-note></p>
+                  <label class="climate-adjust-control" for="climate-adjust-temperature">
+                    <span data-i18n="Temperature">Temperature</span>
+                    <output id="climate-adjust-temperature-value" for="climate-adjust-temperature">0 °C</output>
+                  </label>
+                  <input id="climate-adjust-temperature" type="range" min="-10" max="10" step="0.5" value="0"
+                         aria-describedby="climate-adjust-temperature-note">
+                  <p id="climate-adjust-temperature-note" class="side-note" data-keep-note></p>
+                  <div class="btn-row">
+                    <button type="button" id="btn-climate-adjust-apply" class="btn btn-primary btn-sm" disabled
+                            data-i18n="Apply and rebuild">Apply and rebuild</button>
+                    <button type="button" id="btn-climate-adjust-reset" class="btn btn-ghost btn-sm" disabled
+                            data-i18n="Reset">Reset</button>
+                  </div>
+                  <p id="climate-adjust-status" class="side-note" role="status" aria-live="polite"></p>
+                  <div id="climate-adjust-review" class="climate-adjust-review" aria-live="polite" data-no-hints></div>
+                  <h5 data-i18n="One region only">One region only</h5>
+                  <p class="side-note" data-i18n="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.</p>
+                  <button type="button" id="btn-climate-adjust-region" class="btn btn-ghost btn-sm"
+                          data-i18n="Describe a region">Describe a region</button>
+                </div>
+              </section>
+
               <section id="weather-year-panel" data-panel="floating" class="weather-year-panel hidden world-tool-drawer"
                        aria-label="Weather year" data-i18n-attrs="aria-label">
                 <div class="explorer-panel-head">
@@ -5481,6 +5523,9 @@
                   <button id="btn-atlas-rectangle" class="hud-action" type="button" aria-pressed="false"
                           title="Create illustrated Atlas sheets for an area: click two opposite corners, then name and generate the region in Atlas. Esc cancels."
                           data-i18n="Atlas rectangle" data-i18n-attrs="title">Atlas rectangle</button>
+                  <button id="btn-climate-adjust" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="climate-adjust-panel"
+                          title="More or less rain and warmth over the whole planet; the terrain is kept" data-i18n="Climate" data-i18n-attrs="title">Climate</button>
                   <button id="btn-climate-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="climate-lab-panel"
                           title="Test the climate against a changed season, tilt or ocean" data-i18n="Climate Lab" data-i18n-attrs="title">Climate Lab</button>
@@ -9508,6 +9553,7 @@
   <script src="workspace-navigation.js" defer></script>
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
+  <script src="climate-adjust.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sky-observatory.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

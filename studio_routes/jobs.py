@@ -1489,10 +1489,13 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     """Rebuild a saved world with a change the Climate Lab compared.
 
     The Erosion Lab's accept: the change is written into the world's own
-    config and the whole cascade runs again, names following their places
-    and the author's edits re-applied, with a restore point named for the
-    change. ``preview`` says what it would do and roughly how long it takes,
-    for the confirmation before it starts, without running anything.
+    config and the cascade runs again, names following their places and the
+    author's edits re-applied, with a restore point named for the change. A
+    change of the global rainfall or temperature alone keeps the terrain and
+    starts at the climate (``keeps_terrain``), and the finished job carries
+    a before-and-after review (``outputs.climate_review``). ``preview`` says
+    what it would do and roughly how long it takes, for the confirmation
+    before it starts, without running anything.
     """
     from world.build_estimate import quote
     from world.build_history import load as load_build_history
@@ -1519,17 +1522,23 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     label = plan["label"]
+    # A change of the global rainfall or temperature alone keeps the terrain
+    # and starts at the climate (world/climate_rebuild.py).
+    from world.stage_checkpoint import would_resume_climate
+    keeps_terrain, _why = would_resume_climate(world_dir, plan["fields"])
     # A rebuild redraws the atlas plates a world already has
     # (world/override._rebuild_atlas_request), so the estimate counts them.
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
     try:
-        estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
+        estimate = sidecars(quote("climate_rebuild" if keeps_terrain else "rebuild",
+                                  width=int(saved.get("width") or 0),
                                   height=int(saved.get("height") or 0), atlas=atlas,
                                   history=load_build_history()))
     except (TypeError, ValueError):
         estimate = None
-    described = {"label": label, "changed": plan["changed"], "estimate": estimate}
+    described = {"label": label, "changed": plan["changed"], "estimate": estimate,
+                 "keeps_terrain": keeps_terrain}
     if body.get("preview"):
         return JsonResponse({**described,
                              "generator": world_generator_notice(world_dir)})
@@ -1542,7 +1551,7 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
         return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, plan["fields"], updated,
-        revision_kind="climate", subject="climate")
+        revision_kind="climate", subject="climate", review=True)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",

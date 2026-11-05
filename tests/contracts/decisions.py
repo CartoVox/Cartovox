@@ -256,6 +256,8 @@ WORLD = {
         "#render-studio": "MODE:render",
         # --- docked tools, each opened by its button in the Tools menu -------
         "#climate-lab-panel": "NESTED:btn-climate-lab",
+        # The whole planet's rain and warmth on a built world (climate-adjust.js).
+        "#climate-adjust-panel": "NESTED:btn-climate-adjust",
         "#deposits-panel": "NESTED:btn-deposits",
         "#director-audit-panel": "NESTED:btn-director-audit",
         "#erosion-lab-panel": "NESTED:btn-erosion-lab",

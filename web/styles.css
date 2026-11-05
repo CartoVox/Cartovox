@@ -8884,6 +8884,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .climate-lab-row .climate-lab-parameter { flex-basis: 100%; }
 .climate-lab-compare { margin-top: 6px; }
 .climate-lab-compare .cell-reading { padding: 2px 0; font-size: var(--text-base); }
+/* The Climate panel: each slider under its name and the value it asks for. */
+.climate-adjust-control {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2);
+  margin-top: var(--space-3); font-size: var(--text-base);
+}
+.climate-adjust-control output { font-variant-numeric: tabular-nums; font-weight: 600; }
+.climate-adjust-panel input[type="range"] { width: 100%; }
+.climate-adjust-review .cell-reading { padding: 2px 0; font-size: var(--text-base); }
 .climate-comparison-maps { margin: 10px 0; border: 1px solid var(--line); padding: var(--space-2); }
 .climate-comparison-maps summary { cursor: pointer; font-size: var(--text-base); font-weight: 600; }
 .climate-comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

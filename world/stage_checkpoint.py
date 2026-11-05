@@ -65,7 +65,10 @@ ground reads and nothing the peoples do (:func:`terrain_inputs`). A rebuild
 whose only changes are the Peoples settings, the realm roster, the drawn
 towns and borders or the settlement, road, realm and place-of-power edits
 starts at the civilisation phase (:func:`resume_terrain`). It is written by
-the same full rebuilds and kept by the rebuilds that stood on it.
+the same full rebuilds and kept by the rebuilds that stood on it. A rebuild
+whose only change is the planet's rainfall or temperature reads its terrain
+back and solves the climate on it again (:func:`resume_climate_ground`,
+world/climate_rebuild.py).
 """
 
 from __future__ import annotations
@@ -1623,10 +1626,24 @@ RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
                      ("drawn_canvas", "rivers_adopted"), ("map_rivers", "rivers_adopted"))
 
 
+#: Settings the ground reads only from the climate onward: the planet's
+#: water budget and its greenhouse warming. Tectonics, the sculpt edits and
+#: the coasts before the first climate solve read neither (tests/
+#: test_climate_rebuild.py records every setting read up to the climate), so
+#: a change to one alone can keep the saved ground's terrain and solve the
+#: climate, water, life and peoples on it again (world/climate_rebuild.py).
+#: They have a key component of their own for that reason.
+CLIMATE_ONWARD_FIELDS = frozenset({"global_mean_precip_mm", "atmospheric_greenhouse_c"})
+
+
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
     return {key: value for key, value in dataclasses.asdict(cfg).items()
             if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
-            and key not in LOCATION_FIELDS}
+            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS}
+
+
+def _climate_config(cfg: Any) -> Dict[str, Any]:
+    return {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
 
 
 def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1680,6 +1697,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
         "code": _grid_code_fingerprint(getattr(ctx, "grid", None)),
         "seed": int(ctx.seed),
         "config": _digest_bytes(_canonical(_terrain_config(cfg)).encode()),
+        "climate": _digest_bytes(_canonical(_climate_config(cfg)).encode()),
         "edits": _digest_bytes(_canonical(terrain_edits(overrides)).encode()),
         "protection": _protection_digest(protection),
         "files": {"world_brief.json": _brief_digest(ctx.out_dir),
@@ -1693,6 +1711,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
 _TERRAIN_REASONS = dict(
     _REASONS, edits="a terrain, river, lake or biome edit changed",
     config="a setting the ground reads changed",
+    climate="the planet's rainfall or temperature changed",
     files="the world brief's climate zones or the import recipe changed")
 
 
@@ -1821,8 +1840,14 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture) -> O
     return None
 
 
-def _open_terrain(ctx: SimpleNamespace) -> Tuple[Optional[zipfile.ZipFile], Dict[str, Any], str]:
-    """The signed saved ground and its record, if it answers this rebuild."""
+def _open_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
+                  ) -> Tuple[Optional[zipfile.ZipFile], Dict[str, Any], str]:
+    """The signed saved ground and its record, if it answers this rebuild.
+
+    ``allowed`` names key components that may differ: ``("climate",)`` opens
+    the ground for a rebuild that keeps its terrain and solves the climate on
+    it again (:func:`resume_climate_ground`).
+    """
     archive, reason = _read(ctx.out_dir, TERRAIN_DATA_NAME, TERRAIN_SIGNATURE_NAME)
     if archive is None:
         return None, {}, reason.replace("saved simulation", "saved ground")
@@ -1836,9 +1861,12 @@ def _open_terrain(ctx: SimpleNamespace) -> Tuple[Optional[zipfile.ZipFile], Dict
         return None, {}, _TERRAIN_REASONS["schema"]
     components = terrain_inputs(ctx)
     if _key(components) != meta.get("key"):
-        archive.close()
-        changed = _changed(meta.get("components") or {}, components)
-        return None, {}, "; ".join(_TERRAIN_REASONS.get(key, key) for key in changed) or "the ground changed"
+        changed = [key for key in _changed(meta.get("components") or {}, components)
+                   if key not in allowed]
+        if changed or not allowed:
+            archive.close()
+            return None, {}, ("; ".join(_TERRAIN_REASONS.get(key, key) for key in changed)
+                              or "the ground changed")
     if _terrain_outputs(ctx.out_dir) != meta.get("outputs"):
         archive.close()
         return None, {}, "a report of the ground changed on disk"
@@ -1857,8 +1885,55 @@ def resume_terrain(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str
         return None, f"the saved ground could not be read ({type(exc).__name__})"
 
 
-def _resume_terrain(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
-    archive, meta, reason = _open_terrain(ctx)
+#: Pipeline phases a rebuild that keeps the terrain and solves the climate on
+#: it again does not run (world/climate_rebuild.py); its water is routed
+#: inside the final climate's phase.
+CLIMATE_SKIPPED_PHASES = ("tectonics", "sculpt", "glaciation", "hydrology")
+
+
+def resume_climate_ground(ctx: SimpleNamespace) -> Tuple[Optional[SimpleNamespace], str]:
+    """The saved ground for a rebuild whose only change is the planet's
+    rainfall or temperature (:data:`CLIMATE_ONWARD_FIELDS`).
+
+    Its terrain, ice history, coasts and lake outlets are the world's as they
+    stand; world/climate_rebuild.py solves the climate and everything read
+    off it again. None, with the reason, when anything else changed.
+    """
+    try:
+        return _resume_terrain(ctx, allowed=("climate",))
+    except Exception as exc:  # noqa: BLE001 - a cache must never fail a rebuild
+        return None, f"the saved ground could not be read ({type(exc).__name__})"
+
+
+def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[bool, str]:
+    """Whether a rebuild with these climate settings would keep the terrain.
+
+    Answered the way :func:`world.override.resimulate_with_overrides` decides
+    it, for the estimate shown before a climate change is applied.
+    """
+    from .override import get_world_overrides
+    if any(key not in CLIMATE_ONWARD_FIELDS for key in settings or {}):
+        return False, "a setting the terrain reads would change"
+    if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):
+        return False, "there is no saved ground"
+    try:
+        ctx = _planning_ctx(world_dir, get_world_overrides(world_dir), settings)
+        if ctx is None:
+            return False, "the world does not record its seed"
+        if str(getattr(ctx.cfg, "terrain_heightmap_path", "") or "").strip():
+            return False, "an imported map is simulated again whole"
+        archive, _meta, reason = _open_terrain(ctx, allowed=("climate",))
+    except Exception as exc:  # noqa: BLE001 - a price is never worth an error page
+        return False, f"the world could not be read ({type(exc).__name__})"
+    if archive is None:
+        return False, reason
+    archive.close()
+    return True, ""
+
+
+def _resume_terrain(ctx: SimpleNamespace, *, allowed: Tuple[str, ...] = ()
+                    ) -> Tuple[Optional[SimpleNamespace], str]:
+    archive, meta, reason = _open_terrain(ctx, allowed=allowed)
     if archive is None:
         return None, reason
     with archive:

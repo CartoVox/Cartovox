@@ -165,6 +165,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "exomoon": "orbit",
     "climate": "climate",
     "climate_zones": "climate",
+    # The climate solved again on a saved world's kept terrain.
+    "climate_rebuild": "climate",
     # The height of the land ice the climate keeps, which its air reads.
     "ice_sheets": "climate",
     "world_update_job_runners": "climate",

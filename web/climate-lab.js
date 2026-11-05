@@ -9,6 +9,10 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // The Climate panel (whole-planet rain and warmth) shares this
+    // controller's requests, confirmation and build window.
+    const Adjust = typeof module !== 'undefined' && module.exports
+      ? require('./climate-adjust.js') : globalThis.AtlasClimateAdjust;
 
     // Global temperature leads: it is what an author looking to make the
     // planet warmer or colder asks for. It is a change in degrees from the
@@ -58,6 +62,7 @@
       let comparisonVersion = 0;
       let reviewVersion = 0;
       let applyVersion = 0;
+      const adjust = Adjust?.create?.(context) || null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -276,6 +281,7 @@
       // A reload can replace this world's saved climate without changing its
       // id. Invalidate in-flight readings as well as the visible old baseline.
       async function worldChanged(worldId) {
+        await adjust?.worldChanged(worldId);
         if (!initialized || worldId !== state.activeWorldId) return;
         seasonsVersion += 1;
         comparisonVersion += 1;
@@ -399,6 +405,7 @@
       }
 
       function init() {
+        adjust?.init();
         if (initialized) return controller;
         const panel = doc.getElementById?.('climate-lab-panel');
         const toggle = doc.getElementById?.('btn-climate-lab');
@@ -430,6 +437,7 @@
       }
 
       function dispose() {
+        adjust?.dispose();
         if (!initialized) return;
         initialized = false;
         seasonsVersion += 1;
@@ -460,6 +468,7 @@
         hasFrames: () => Boolean(climate.frames),
         compared: () => (climate.compared ? { ...climate.compared.changes } : null),
         isInitialized: () => initialized,
+        adjust: () => adjust,
       });
       return controller;
     }

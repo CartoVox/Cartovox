@@ -1,0 +1,294 @@
+/* The Climate panel: more or less rain and warmth over the whole planet of a
+   built world.
+
+   A tester asked for a way "to adjust climate post-build, like add in
+   rainfall onto the entire globe". Two sliders ask for a change from the
+   world as it is now: rainfall in per cent of the planet's water budget and
+   temperature in degrees (world/climate_lab.RAINFALL_CHANGE and
+   TEMPERATURE_CHANGE). Applying is the Climate Lab's apply: the settings are
+   written into the world and it is rebuilt, which for these two keeps the
+   terrain to the byte and starts at the climate (world/climate_rebuild.py).
+   The finished job brings a review of what changed, before and after.
+   Created by the Climate Lab's controller, which shares its plumbing. */
+(function attachAtlasClimateAdjust(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasClimateAdjust = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function climateAdjustModule() {
+    'use strict';
+    const RAINFALL = 'global_rainfall_change_pct';
+    const TEMPERATURE = 'global_temperature_change_c';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const signed = (value, digits = 0) => {
+      const number = Number(value) || 0;
+      const text = Math.abs(number).toLocaleString(undefined, { maximumFractionDigits: digits });
+      return number ? `${number < 0 ? '−' : '+'}${text}` : text;
+    };
+    // How a review row's number is written: a share as a percentage of land.
+    function reading(value, unit) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+      if (unit === 'share of land') {
+        return `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+      }
+      const text = value.toLocaleString(undefined, {
+        maximumFractionDigits: unit === 'mm/year' ? 0 : 1 });
+      if (unit === 'cells') return text;
+      return `${text} ${unit === 'mm/year' ? t('mm a year') : unit}`;
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const request = context.fetch;
+      const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+      const requestConfirmation = context.requestConfirmation || (async () => false);
+      const startJob = context.startJob || (() => false);
+      const el = id => doc.getElementById?.(id) || null;
+      const ownedListeners = [];
+      let initialized = false;
+      let settings = null;
+      let settingsVersion = 0;
+      let applyVersion = 0;
+      // The last review, for the world it was made on: a finished rebuild
+      // reopens the world, which would otherwise clear it.
+      let review = null;
+
+      function listen(target, type, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        ownedListeners.push({ target, type, handler, options });
+      }
+
+      function changes() {
+        const rain = Number(el('climate-adjust-rain')?.value || 0);
+        const warmth = Number(el('climate-adjust-temperature')?.value || 0);
+        const out = {};
+        if (rain) out[RAINFALL] = rain;
+        if (warmth) out[TEMPERATURE] = warmth;
+        return out;
+      }
+
+      /* The two readouts and their notes say what the sliders ask for, in
+         the world's own numbers once they are known. */
+      function sync() {
+        const rain = Number(el('climate-adjust-rain')?.value || 0);
+        const warmth = Number(el('climate-adjust-temperature')?.value || 0);
+        const rainValue = el('climate-adjust-rain-value');
+        const warmthValue = el('climate-adjust-temperature-value');
+        if (rainValue) rainValue.textContent = `${signed(rain)}%`;
+        if (warmthValue) warmthValue.textContent = `${signed(warmth, 1)} °C`;
+        const budget = Number(settings?.global_mean_precip_mm);
+        const greenhouse = Number(settings?.atmospheric_greenhouse_c);
+        const rainNote = el('climate-adjust-rain-note');
+        if (rainNote) {
+          rainNote.textContent = Number.isFinite(budget) && budget > 0
+            ? (rain ? t('{from} → {to} mm of rain a year over the planet', {
+              from: Math.round(budget).toLocaleString(),
+              to: Math.round(budget * (1 + rain / 100)).toLocaleString() })
+              : t('This world: {value} mm of rain a year over the planet', {
+                value: Math.round(budget).toLocaleString() }))
+            : '';
+        }
+        const warmthNote = el('climate-adjust-temperature-note');
+        if (warmthNote) {
+          warmthNote.textContent = !Number.isFinite(greenhouse) ? ''
+            : warmth ? t('Every temperature {change} °C (greenhouse warming {from} → {to} °C)', {
+              change: signed(warmth, 1), from: signed(greenhouse, 1), to: signed(greenhouse + warmth, 1) })
+              : t('This world: greenhouse warming {value} °C', { value: signed(greenhouse, 1) });
+        }
+        const asked = Object.keys(changes()).length > 0;
+        const apply = el('btn-climate-adjust-apply');
+        if (apply) apply.disabled = !asked || !state.activeWorldId;
+        const reset = el('btn-climate-adjust-reset');
+        if (reset) reset.disabled = !asked;
+      }
+
+      function reset() {
+        for (const id of ['climate-adjust-rain', 'climate-adjust-temperature']) {
+          const input = el(id);
+          if (input) input.value = '0';
+        }
+        sync();
+      }
+
+      /* The world's own rainfall budget and greenhouse warming, which the
+         notes write the change in. */
+      async function load() {
+        const worldId = state.activeWorldId;
+        if (!worldId || typeof request !== 'function') return;
+        const version = ++settingsVersion;
+        try {
+          const answer = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons?layer=temperature`);
+          const data = await answer.json();
+          if (!answer.ok || version !== settingsVersion || state.activeWorldId !== worldId) return;
+          settings = data.settings && typeof data.settings === 'object' ? data.settings : null;
+        } catch (_error) {
+          if (version === settingsVersion) settings = null;
+        }
+        sync();
+      }
+
+      function renderReview() {
+        const host = el('climate-adjust-review');
+        if (!host) return;
+        const shown = review && review.worldId === state.activeWorldId ? review.data : null;
+        if (!shown || !Array.isArray(shown.rows)) {
+          host.innerHTML = '';
+          return;
+        }
+        const rows = shown.rows.map(row => `
+          <div class="cell-reading"><span>${escapeHtml(t(row.label))}</span>
+            <strong>${escapeHtml(reading(row.before, row.unit))} → ${escapeHtml(reading(row.after, row.unit))}</strong></div>`).join('');
+        const terrain = shown.terrain_kept
+          ? t('The terrain is exactly as it was.')
+          : t('The whole world was simulated again, so the terrain was worn again under the new climate.');
+        host.innerHTML = `<h5>${escapeHtml(t('What changed'))}</h5>`
+          + `<p class="side-note">${escapeHtml(shown.label || '')}</p>${rows}`
+          + `<p class="side-note">${escapeHtml(terrain)}</p>`;
+      }
+
+      async function apply() {
+        const status = el('climate-adjust-status');
+        const button = el('btn-climate-adjust-apply');
+        const worldId = state.activeWorldId;
+        const asked = changes();
+        if (!worldId || !Object.keys(asked).length) return;
+        const version = ++applyVersion;
+        const current = () => initialized && version === applyVersion && state.activeWorldId === worldId;
+        const url = `/api/worlds/${encodeURIComponent(worldId)}/climate-apply`;
+        const post = body => request(url, { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (status) status.textContent = '';
+        if (button) button.disabled = true;
+        try {
+          const answer = await post({ changes: asked, preview: true });
+          const data = await answer.json();
+          if (!answer.ok) throw new Error(data.error || t('the rebuild could not be planned'));
+          if (!current()) return;
+          const description = [
+            `${data.label}.`,
+            data.keeps_terrain
+              ? t('The terrain stays exactly as it is. The climate, rivers, lakes, biomes, soils and towns are solved again on it; places keep their names where they are still there, and the world as it is now stays in its history as a restore point.')
+              : t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
+            globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
+              ?? (data.estimate?.text || ''),
+            data.generator?.title ? `${data.generator.title}. ${data.generator.detail || ''}` : '',
+          ].filter(Boolean).join(' ');
+          if (!await requestConfirmation({
+            eyebrow: t('Climate'),
+            title: t('Change the climate and rebuild the world?'),
+            description,
+            confirmLabel: t('Apply and rebuild'),
+          })) return;
+          if (!current()) return;
+          const started = await post({ changes: asked });
+          const result = await started.json();
+          if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
+          if (!current()) return;
+          if (status) status.textContent = t('Rebuilding: {label}.', { label: result.label });
+          review = null;
+          renderReview();
+          startJob(worldId, { kind: 'climate', startText: result.label,
+            subtitle: t('Climate · rebuild'),
+            doneText: t('{label}. A restore point is in this world’s history.', { label: result.label }),
+            onComplete: job => {
+              const made = job?.outputs?.climate_review;
+              if (made) review = { worldId, data: made };
+              if (state.activeWorldId === worldId && status) status.textContent = '';
+              renderReview();
+            },
+            onFailure: job => {
+              if (current() && status) {
+                status.textContent = job?.error || t('The rebuild failed. Check the build window for details.');
+              }
+            },
+            onCancel: () => {
+              if (current() && status) status.textContent = t('The rebuild was cancelled.');
+            } });
+        } catch (error) {
+          if (current() && status) status.textContent = error.message;
+        } finally {
+          sync();
+        }
+      }
+
+      /* Placed climates are drawn: the Sculptor's Describe a region tool. */
+      function describeRegion() {
+        const sculptor = el('editor-toolbar');
+        if (sculptor && !sculptor.open) el('btn-open-sculptor')?.click();
+        doc.querySelector?.('.editor-tool-btn[data-tool="region"]')?.click();
+      }
+
+      function isOpen() {
+        const panel = el('climate-adjust-panel');
+        return Boolean(panel) && !panel.classList.contains('hidden');
+      }
+
+      function close() {
+        el('climate-adjust-panel')?.classList.add('hidden');
+        el('btn-climate-adjust')?.setAttribute('aria-pressed', 'false');
+      }
+
+      /* Another world, or this one rebuilt: the sliders start again from the
+         world as it now is, and a review stays only on its own world. */
+      async function worldChanged(worldId) {
+        if (!initialized || worldId !== state.activeWorldId) return;
+        settingsVersion += 1;
+        applyVersion += 1;
+        settings = null;
+        reset();
+        renderReview();
+        if (isOpen()) await load();
+      }
+
+      function init() {
+        if (initialized) return controller;
+        const panel = el('climate-adjust-panel');
+        const toggle = el('btn-climate-adjust');
+        if (!panel || !toggle) return controller;
+        initialized = true;
+        listen(toggle, 'click', () => {
+          const opening = panel.classList.contains('hidden');
+          panel.classList.toggle('hidden', !opening);
+          toggle.setAttribute('aria-pressed', String(opening));
+          if (opening) {
+            renderReview();
+            load();
+          }
+        });
+        listen(el('btn-close-climate-adjust'), 'click', close);
+        listen(el('climate-adjust-rain'), 'input', sync);
+        listen(el('climate-adjust-temperature'), 'input', sync);
+        listen(el('btn-climate-adjust-apply'), 'click', apply);
+        listen(el('btn-climate-adjust-reset'), 'click', reset);
+        listen(el('btn-climate-adjust-region'), 'click', describeRegion);
+        sync();
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        initialized = false;
+        settingsVersion += 1;
+        applyVersion += 1;
+        while (ownedListeners.length) {
+          const listener = ownedListeners.pop();
+          listener.target.removeEventListener?.(listener.type, listener.handler, listener.options);
+        }
+      }
+
+      const controller = Object.freeze({
+        init, dispose, load, apply, reset, close, worldChanged,
+        changes, review: () => (review ? { ...review } : null),
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create };
+  }));

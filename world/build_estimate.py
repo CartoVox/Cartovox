@@ -23,13 +23,15 @@ from typing import Any, Dict, Mapping, Optional, Sequence
 from .progress import Prior
 
 #: The kinds of build whose phases are timed alike. A story-only rebuild
-#: (it starts at the names) and a peoples-only one run the later phases of a
-#: whole rebuild, so they read its figures for the phases they run.
+#: (it starts at the names), a peoples-only one and one that keeps the
+#: terrain and starts at the climate run the later phases of a whole rebuild,
+#: so they read its figures for the phases they run.
 FAMILY = {
     "generation": "generation",
     "rebuild": "rebuild",
     "names_rebuild": "rebuild",
     "peoples_rebuild": "rebuild",
+    "climate_rebuild": "rebuild",
     "local_rebuild": "local_rebuild",
 }
 
@@ -214,8 +216,10 @@ def _generation_band(cfg: Any, tier: str, request: Mapping[str, Any],
 def _rebuild_skips(kind: str) -> tuple:
     """The phases ``kind`` of rebuild does not run, as world/override.py skips them."""
     from .override import LOCAL_SKIPPED_PHASES
-    from .stage_checkpoint import SKIPPED_PHASES, TERRAIN_SKIPPED_PHASES
+    from .stage_checkpoint import (CLIMATE_SKIPPED_PHASES, SKIPPED_PHASES,
+                                   TERRAIN_SKIPPED_PHASES)
     return {"names_rebuild": SKIPPED_PHASES, "peoples_rebuild": TERRAIN_SKIPPED_PHASES,
+            "climate_rebuild": CLIMATE_SKIPPED_PHASES,
             "local_rebuild": LOCAL_SKIPPED_PHASES}.get(kind, ())
 
 

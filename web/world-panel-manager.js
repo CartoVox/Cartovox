@@ -30,6 +30,7 @@
         'lore-feature-card',
         'deposits-panel',
         'region-explorer',
+        'climate-adjust-panel',
         'climate-lab-panel',
         'weather-year-panel',
         'director-audit-panel',
@@ -45,6 +46,7 @@
     const WORLD_PANEL_CONTROLS = Object.freeze({
       'editor-toolbar': 'btn-open-sculptor',
       'render-studio': 'btn-open-render',
+      'climate-adjust-panel': 'btn-climate-adjust',
       'climate-lab-panel': 'btn-climate-lab',
       'weather-year-panel': 'btn-weather-year',
       'director-audit-panel': 'btn-director-audit',

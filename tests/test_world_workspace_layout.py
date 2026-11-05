@@ -251,9 +251,10 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
         "Inspect", "Geography", "Peoples", "Simulation", "Artwork"]
     assert columns[0][1] < columns[1][1] == columns[2][1] == columns[3][1] == columns[4][1]
     assert page.locator("#map-tools-menu > .map-dock-popover #btn-nations").count() == 1
-    # Sized to its grid, not to the viewport.
+    # Sized to its grid, not to the viewport (the second column's twelve
+    # tiles since Climate joined Simulation, Delta V15).
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
-    assert box["height"] < 560
+    assert box["height"] < 600
     assert box["x"] + box["width"] <= 1440 and box["y"] >= 0
     dock = _rect(page, '.map-dock')
     assert box['y'] + box['height'] <= dock['y']

@@ -134,6 +134,18 @@ class ErosionAcceptSpec:
     #: The health repair the settings carry out, for the rebuilt report to
     #: say what came of it (world/health_repair.py).
     repair: Mapping[str, Any] | None = None
+    #: Measure the world's climate and water before and after, for the
+    #: review a climate change shows when it finishes (world/climate_lab.py).
+    review: bool = False
+
+
+def _measured(world_dir: str) -> Mapping[str, Any] | None:
+    """A climate review's measures, or None: a review never fails a rebuild."""
+    from .climate_lab import climate_measures
+    try:
+        return climate_measures(world_dir)
+    except Exception:  # noqa: BLE001 - the rebuild is what was asked for
+        return None
 
 
 def _update_brief(world_dir: str, updates: Mapping[str, Any]) -> None:
@@ -188,9 +200,10 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             os.fsync(out.fileno())
         replace_file(temporary, config_path)
 
+    before = _measured(world_dir) if spec.review else None
     try:
         atomic_write_json(config_path, dict(spec.updated_config))
-        resimulate_with_overrides(
+        stats = resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel, commit_callback=_commit,
@@ -198,12 +211,20 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             repair_attempts=[spec.repair] if spec.repair else ())
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
+        extra: dict = {f"{spec.subject}_settings": dict(spec.settings)}
+        outputs = None
+        after = _measured(world_dir) if before is not None else None
+        if after is not None:
+            from .climate_lab import climate_review
+            review = climate_review(before, after, label=spec.label)
+            review["rebuilt"] = "climate" if (stats or {}).get("rebuilt") == "climate" else "whole"
+            extra[f"{spec.subject}_review"] = review
+            outputs = {f"{spec.subject}_review": review}
         record_revision(
             world_dir, kind=spec.revision_kind, label=spec.label,
-            resolved_config=_saved_config(world_dir),
-            extra={f"{spec.subject}_settings": dict(spec.settings)})
+            resolved_config=_saved_config(world_dir), extra=extra)
         _set_project_status(world_dir, "completed")
-        handle.complete(f"Finished in {time.time() - started:.1f}s",
+        handle.complete(f"Finished in {time.time() - started:.1f}s", outputs=outputs,
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
         if not committed:

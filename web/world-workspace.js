@@ -51,7 +51,8 @@
       ] },
       { title: 'Geography', ids: ['btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-continents'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy'] },
-      { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year', 'btn-planet-advisor'] },
+      { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
+        'btn-planet-advisor'] },
       { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     // Membership is explicit: inserting a command cannot shift later tools
@@ -78,6 +79,7 @@
       'deposits-panel': 'tools',
       'region-explorer': 'tools',
       'map-measure-panel': 'tools',
+      'climate-adjust-panel': 'tools',
       'climate-lab-panel': 'tools',
       'weather-year-panel': 'tools',
       'director-audit-panel': 'tools',
@@ -110,6 +112,8 @@
       'lore-feature-card': Object.freeze({ kind: 'view' }),
       'deposits-panel': Object.freeze({ kind: 'view' }),
       'region-explorer': Object.freeze({ kind: 'view' }),
+      // Applying rebuilds the world with the new climate at once.
+      'climate-adjust-panel': Object.freeze({ kind: 'world' }),
       'climate-lab-panel': Object.freeze({ kind: 'view' }),
       'weather-year-panel': Object.freeze({ kind: 'view' }),
       'director-audit-panel': Object.freeze({ kind: 'view' }),
@@ -935,6 +939,7 @@
           const shortcut = event.target.closest?.('[data-terrain-workshop]');
           if (!shortcut) return;
           const id = {erosion: 'erosion-lab-panel', coasts: 'coast-lab-panel',
+                      climate: 'climate-adjust-panel',
                       sculpt: 'editor-toolbar'}[shortcut.dataset.terrainWorkshop];
           if (!id || !active) return;
           event.preventDefault();

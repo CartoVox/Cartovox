@@ -850,6 +850,7 @@ COMPARABLE = {
     "solar_constant": "Stellar flux",
     "orbital_eccentricity": "Orbital eccentricity",
     "atmospheric_greenhouse_c": "Greenhouse warming",
+    "global_mean_precip_mm": "Planetary rainfall",
     "target_ice_fraction": "Ice target",
     "climate_samples_per_year": "Climate samples a year",
 }
@@ -862,11 +863,29 @@ COMPARABLE = {
 TEMPERATURE_CHANGE = "global_temperature_change_c"
 TEMPERATURE_FIELD = "atmospheric_greenhouse_c"
 
+#: And for more or less rain over the whole globe ("add in rainfall onto the
+#: entire globe", a Delta V14 tester): a change in per cent of the planet's
+#: water budget, the global mean rain the moisture transport is calibrated to
+#: (world/climate.py). It scales the year's evaporation from the sea, the
+#: water the land returns and the rain together, so the budget still closes;
+#: the rivers, lakes, biomes and peoples then follow the new rain.
+RAINFALL_CHANGE = "global_rainfall_change_pct"
+RAINFALL_FIELD = "global_mean_precip_mm"
+#: The change an author may ask for at once, in per cent.
+RAINFALL_CHANGE_LIMITS = (-50.0, 100.0)
+#: And of the global temperature, in degrees: the panel's slider.
+TEMPERATURE_CHANGE_LIMITS = (-10.0, 10.0)
+
+#: The changes that ask for a step from the world as it is, by the field
+#: each moves.
+CHANGES = {TEMPERATURE_CHANGE: TEMPERATURE_FIELD, RAINFALL_CHANGE: RAINFALL_FIELD}
+
 #: How a changed value is written in a label: after the number.
 UNITS = {
     "axial_tilt_deg": "°", "day_length_hours": " h", "year_length_days": " days",
     "surface_pressure_bar": " bar", "solar_constant": " W/m²",
     "atmospheric_greenhouse_c": " °C", TEMPERATURE_CHANGE: " °C",
+    "global_mean_precip_mm": " mm", RAINFALL_CHANGE: "%",
 }
 
 
@@ -897,32 +916,46 @@ def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
     Returns ``(fields, changed, rejected)``: ``fields`` maps config fields to
     their new values, ``changed`` describes each request as the author made
     it (``{"label", "field", "from", "to"}``, plus ``"change"`` for the
-    global temperature), and ``rejected`` says why anything else was refused.
+    global temperature and rainfall), and ``rejected`` says why anything else
+    was refused.
     """
     fields: Dict[str, Any] = {}
     changed: Dict[str, Any] = {}
     rejected: Dict[str, str] = {}
     for name, value in (changes or {}).items():
-        field = TEMPERATURE_FIELD if name == TEMPERATURE_CHANGE else name
+        field = CHANGES.get(name, name)
         if field not in COMPARABLE:
             rejected[name] = ("not a parameter the climate model reads; a "
                               "difference map for it would have no mechanism "
                               "behind it")
             continue
         if field in fields:
-            rejected[name] = ("the global temperature and the greenhouse "
-                              "warming are one setting; change one of them")
+            rejected[name] = ("the global temperature and the greenhouse warming are one "
+                              "setting; change one of them" if field == TEMPERATURE_FIELD else
+                              "the global rainfall and the planetary rainfall are one "
+                              "setting; change one of them")
             continue
         current = getattr(base_cfg, field, None)
         try:
-            if name == TEMPERATURE_CHANGE:
+            if name in CHANGES:
                 try:
                     step = None if isinstance(value, bool) else float(value)
                 except (TypeError, ValueError):
                     step = None
-                if step is None or not math.isfinite(step):
-                    raise ValueError("global temperature must be a number of degrees")
-                wanted = _value_for(field, float(current or 0.0) + step)
+                if name == TEMPERATURE_CHANGE:
+                    if step is None or not math.isfinite(step):
+                        raise ValueError("global temperature must be a number of degrees")
+                    wanted = _value_for(field, float(current or 0.0) + step)
+                else:
+                    if step is None or not math.isfinite(step):
+                        raise ValueError("global rainfall must be a number of per cent")
+                    low, high = RAINFALL_CHANGE_LIMITS
+                    if not low <= step <= high:
+                        raise ValueError(f"global rainfall can change by {low:g}% to "
+                                         f"+{high:g}% at once")
+                    if not float(current or 0.0) > 0.0:
+                        raise ValueError("this world has no rain to change")
+                    wanted = _value_for(field, round(float(current) * (1.0 + step / 100.0), 1))
             else:
                 wanted = _value_for(field, value)
         except (TypeError, ValueError) as exc:
@@ -930,10 +963,13 @@ def requested_changes(base_cfg: Any, changes: Mapping[str, Any]):
             continue
         fields[field] = wanted
         changed[name] = {"label": ("Global temperature" if name == TEMPERATURE_CHANGE
+                                   else "Global rainfall" if name == RAINFALL_CHANGE
                                    else COMPARABLE[field]),
                          "field": field, "from": current, "to": wanted}
         if name == TEMPERATURE_CHANGE:
             changed[name]["change"] = round(float(wanted) - float(current or 0.0), 3)
+        elif name == RAINFALL_CHANGE:
+            changed[name]["change"] = round((float(wanted) / float(current) - 1.0) * 100.0, 3)
     return fields, changed, rejected
 
 
@@ -963,9 +999,12 @@ def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
     parts = []
     for name, row in changed.items():
         unit = UNITS.get(name, "")
-        if name == TEMPERATURE_CHANGE:
+        if name in CHANGES:
             step = float(row.get("change") or 0.0)
-            parts.append(f"global temperature {'+' if step >= 0 else '−'}"
+            if name == RAINFALL_CHANGE:
+                step = round(step, 1)
+            what = "global temperature" if name == TEMPERATURE_CHANGE else "global rainfall"
+            parts.append(f"{what} {'+' if step >= 0 else '−'}"
                          f"{_number(abs(step))}{unit}")
         else:
             parts.append(f"{str(row['label']).lower()} {_number(row['from'])}{unit} "
@@ -976,9 +1015,11 @@ def change_label(changed: Mapping[str, Mapping[str, Any]]) -> str:
 def apply_plan(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
     """What applying a compared change to this world writes, before it runs.
 
-    Applying is a whole rebuild with the changed settings in the world's own
+    Applying is a rebuild with the changed settings in the world's own
     config, the Erosion Lab's accept (world/world_update_job_runners.py), so
-    nothing here touches the world. ValueError when nothing would change.
+    nothing here touches the world; a change of the global rainfall or
+    temperature alone keeps the terrain and starts at the climate
+    (world/climate_rebuild.py). ValueError when nothing would change.
     """
     from .config import load_saved_config
     from .manifest import read_json
@@ -1157,3 +1198,96 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
                  f"Both are solved at {width}x{height}, which answers which "
                  "way and roughly how much — not a value to quote."),
     }
+
+
+# ---------------------------------------------------------------------------
+# What a climate change did
+# ---------------------------------------------------------------------------
+
+#: The biome classes a review counts together (world/biomes.py BIOMES).
+REVIEW_DESERT = ("hot_desert", "cold_desert", "sand_dunes")
+REVIEW_FOREST = ("taiga", "temperate_forest", "temperate_rain", "monsoon_forest",
+                 "tropical_rain", "swamp", "mangrove")
+REVIEW_WETLAND = ("marsh", "swamp", "bog", "salt_marsh", "mangrove", "flooded_grassland")
+
+#: The saved fields a review reads.
+REVIEW_FIELDS = ("elevation", "land", "precip_annual", "temp_annual", "biome_id",
+                 "is_river", "lake")
+
+
+def climate_measures(world_dir: str) -> Dict[str, Any]:
+    """The world's climate and water as a review compares them, read from
+    its saved fields: land rain and warmth, the shares of land under desert,
+    forest, wetland, ice and lakes, the river channels, and a digest of the
+    terrain so the review can say whether the ground moved."""
+    import hashlib
+
+    from .biomes import BIOME_INDEX
+
+    fields = _read_fields(world_dir, REVIEW_FIELDS)
+    elevation = np.asarray(fields["elevation"])
+    land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
+            else elevation > 0.0)
+    rows = np.arange(elevation.shape[0])
+    latitude = np.deg2rad(90.0 - (rows + 0.5) * 180.0 / elevation.shape[0])
+    area = np.broadcast_to(np.cos(latitude)[:, None], elevation.shape)
+    land_area = float(area[land].sum())
+
+    def share(mask) -> Optional[float]:
+        if land_area <= 0.0:
+            return None
+        return round(float(area[np.asarray(mask, dtype=bool) & land].sum()) / land_area, 4)
+
+    def land_mean(name) -> Optional[float]:
+        if name not in fields or land_area <= 0.0:
+            return None
+        return round(float(np.average(np.asarray(fields[name], dtype=float)[land],
+                                      weights=area[land])), 1)
+
+    empty = np.zeros(elevation.shape, dtype=bool)
+    biome = np.asarray(fields.get("biome_id", np.full(elevation.shape, -1)))
+
+    def biomes(names) -> np.ndarray:
+        return np.isin(biome, [BIOME_INDEX[name] for name in names if name in BIOME_INDEX])
+
+    rain = fields.get("precip_annual")
+    return {
+        "planet_rain_mm": (None if rain is None else round(float(np.average(
+            np.asarray(rain, dtype=float), weights=area)), 1)),
+        "land_rain_mm": land_mean("precip_annual"),
+        "land_temperature_c": land_mean("temp_annual"),
+        "desert_share": share(biomes(REVIEW_DESERT)),
+        "forest_share": share(biomes(REVIEW_FOREST)),
+        "wetland_share": share(biomes(REVIEW_WETLAND)),
+        "ice_share": share(biomes(("ice_cap",))),
+        "lake_share": share(np.asarray(fields.get("lake", empty), dtype=bool)),
+        "river_cells": int(np.count_nonzero(
+            np.asarray(fields.get("is_river", empty), dtype=bool) & land)),
+        "terrain": hashlib.sha256(np.ascontiguousarray(elevation).tobytes()).hexdigest(),
+    }
+
+
+#: The rows a review shows, in order: (key, label, unit).
+REVIEW_ROWS = (
+    ("planet_rain_mm", "Mean rainfall over the planet", "mm/year"),
+    ("land_rain_mm", "Mean rainfall over land", "mm/year"),
+    ("land_temperature_c", "Mean temperature over land", "°C"),
+    ("desert_share", "Desert", "share of land"),
+    ("forest_share", "Forest", "share of land"),
+    ("wetland_share", "Wetland", "share of land"),
+    ("ice_share", "Ice cap", "share of land"),
+    ("lake_share", "Lakes", "share of land"),
+    ("river_cells", "River channels", "cells"),
+)
+
+
+def climate_review(before: Mapping[str, Any], after: Mapping[str, Any], *,
+                   label: str = "") -> Dict[str, Any]:
+    """Before and after of a climate change, row by row, and whether the
+    terrain stood still (``terrain_kept``)."""
+    rows = [{"key": key, "label": text, "unit": unit,
+             "before": before.get(key), "after": after.get(key)}
+            for key, text, unit in REVIEW_ROWS
+            if before.get(key) is not None and after.get(key) is not None]
+    kept = bool(before.get("terrain")) and before.get("terrain") == after.get("terrain")
+    return {"schema_version": 1, "label": label, "rows": rows, "terrain_kept": kept}

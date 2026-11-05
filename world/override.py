@@ -1059,11 +1059,18 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # realm, a cleared or removed one -- starts at the civilisation phase.
     terrain, terrain_reason = ((None, "") if resumed is not None or not reuse_checkpoint
                                else stage_checkpoint.resume_terrain(ctx))
+    # A rebuild whose only change is the planet's rainfall or temperature
+    # keeps the terrain and solves the climate on it again
+    # (world/climate_rebuild.py).
+    climate_ground = None
+    if (resumed is None and terrain is None and reuse_checkpoint and datum_migration is None
+            and not str(cfg.terrain_heightmap_path or "").strip()):
+        climate_ground, _climate_reason = stage_checkpoint.resume_climate_ground(ctx)
     # A terrain, river or built-ground edit that reaches a small part of the
     # world solves that part again (world/edit_influence.py).
     influence, influence_note = None, ""
-    if (local and resumed is None and terrain is None and reuse_checkpoint
-            and datum_migration is None):
+    if (local and resumed is None and terrain is None and climate_ground is None
+            and reuse_checkpoint and datum_migration is None):
         from .edit_influence import analyse
         try:
             influence = analyse(out_dir, stored_overrides, overrides_data)
@@ -1075,11 +1082,13 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 influence = None
     skip = (stage_checkpoint.SKIPPED_PHASES if resumed is not None
             else stage_checkpoint.TERRAIN_SKIPPED_PHASES if terrain is not None
+            else stage_checkpoint.CLIMATE_SKIPPED_PHASES if climate_ground is not None
             else LOCAL_SKIPPED_PHASES if influence is not None else ())
     skip = rebuild_skips(skip, ctx.atlas_request, cfg)
     # What this rebuild is, for its estimate and for the timing it records.
     ctx.build_kind = ("names_rebuild" if resumed is not None
                       else "peoples_rebuild" if terrain is not None
+                      else "climate_rebuild" if climate_ground is not None
                       else "local_rebuild" if influence is not None else "rebuild")
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
@@ -1097,7 +1106,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step(recipe_roads.describe(adopted_roads))
     if adopted_rivers:
         step(recipe_rivers.describe(adopted_rivers))
-    if generator_line and resumed is None and terrain is None and influence is None:
+    if (generator_line and resumed is None and terrain is None and climate_ground is None
+            and influence is None):
         step(generator_line)
 
     if resumed is not None:
@@ -1118,6 +1128,21 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             stage_checkpoint.discard(out_dir)
             step(f"  the saved ground did not hold {exc}; simulating the whole world")
             ctx.build_kind = "rebuild"
+    elif climate_ground is not None:
+        from . import climate_rebuild
+        step("  only the planet's rainfall or temperature changed since the last rebuild, "
+             "so this one keeps the terrain and starts at the climate")
+        try:
+            ground = climate_rebuild.rebuild_ground(ctx, climate_ground)
+            climate_ground = None
+            stats = _publish_world(ctx, _simulate_peoples(ctx, _hold_terrain(ctx, ground)))
+        except (climate_rebuild.ClimateRebuildUnavailable, stage_checkpoint.CheckpointMiss) as exc:
+            stage_checkpoint.discard(out_dir)
+            step(f"  the terrain could not be kept ({exc}); simulating the whole world")
+            ctx.build_kind = "rebuild"
+        else:
+            stats["rebuilt"] = "climate"
+            return stats
     elif influence is not None:
         from . import local_rebuild
         report = influence.report
@@ -1193,6 +1218,56 @@ def _kept_ground(elev: np.ndarray, coverage, terrain_protection):
     if terrain_protection is not None:
         mask |= terrain_protection.mask
     return TerrainProtection(mask, np.asarray(elev[mask], dtype=np.float64).copy())
+
+
+def placed_climates(grid: Grid, cfg: PlanetConfig, region_briefs, *, seam_shift: int,
+                    from_card: bool) -> SimpleNamespace:
+    """The climates the author placed, ready for :func:`steer_climate`.
+
+    In the World Brief ("a large desert in the centre of the continent") and
+    in the words of a described region ("desert" written inside a drawn
+    circle). Where each brief zone sits is resolved on the structure its card
+    was drawn from and turned into this world's frame, so a card and its build
+    lay the zone in one place (world/climate_zones.py); imported and
+    deep-time land was never a card (``from_card`` False), and its zones are
+    resolved on its own land.
+    """
+    from .climate_zones import load_zones
+    from .region_briefs import climate_masks
+    masks, mask_climates = climate_masks(grid, region_briefs)
+    zones = load_zones(cfg.out_dir)
+    anchors = None
+    if zones and from_card:
+        from .climate_zones import reference_anchors, rotate_anchors
+        anchors = rotate_anchors(reference_anchors(cfg, zones, seed=cfg.seed),
+                                 seam_shift * 360.0 / grid.w)
+    return SimpleNamespace(zones=zones, masks=masks, mask_climates=mask_climates,
+                           anchors=anchors)
+
+
+def steer_climate(clim, grid: Grid, cfg: PlanetConfig, land: np.ndarray, height: np.ndarray,
+                  placed: SimpleNamespace, region_briefs, step):
+    """Lay the author's placed climates and described sand on a solved climate.
+
+    Returns the two reports, ``(climate_zones, sand_air)``.
+    """
+    from .climate_zones import apply_zones
+    from .desert_ground import apply_air_temperature
+    zone_report = apply_zones(
+        clim, grid, land, placed.zones, cfg=cfg, masks=placed.masks,
+        mask_climates=placed.mask_climates, seed=cfg.seed,
+        anchors=placed.anchors, elevation=height)
+    if zone_report:
+        step(f"  climate placed by the author on "
+             f"{zone_report['steered_land_share']:.0%} of land")
+    # The ground a described region is made of ("white gypsum sand", "black
+    # volcanic sand") moves the air over it a little, as White Sands does.
+    sand_report = apply_air_temperature(clim, grid, cfg, land, region_briefs)
+    if sand_report and sand_report["applied"]:
+        low, high = sand_report["summer_air_shift_c"]
+        step(f"  described sand on {sand_report['cells']} cells: summer air "
+             f"{low:+.1f} to {high:+.1f} °C")
+    return zone_report, sand_report
 
 
 def _simulate_world(ctx: SimpleNamespace) -> SimpleNamespace:
@@ -1488,24 +1563,11 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if tec.foundation is not None:
         selected_orbit = (tec.foundation.manifest.get("metrics") or {}).get(
             "orbital_state")
-    from .climate_zones import apply_zones, load_zones
-    from .region_briefs import climate_masks as _region_climates
-    from .desert_ground import apply_air_temperature as _sand_air
-    _masks, _mask_climates = _region_climates(grid, region_briefs)
-    authored_climate_zones = load_zones(cfg.out_dir)
+    placed = placed_climates(grid, cfg, region_briefs, seam_shift=seam_shift,
+                             from_card=terrain_import is None and tec.foundation is None)
     # Built ground: described "manmade city" regions and built islands.
     from .built_islands import sealed_ground as _sealed_ground
     sealed_ground = _sealed_ground(grid, region_briefs, nudges)
-    # Where each placed climate sits: resolved on the structure its card was
-    # drawn from and turned into this world's frame, so a card and its build
-    # lay the zone in one place (world/climate_zones.py). Imported and
-    # deep-time land was never a card; its zones are resolved on its own land.
-    authored_zone_anchors = None
-    if authored_climate_zones and terrain_import is None and tec.foundation is None:
-        from .climate_zones import reference_anchors, rotate_anchors
-        authored_zone_anchors = rotate_anchors(
-            reference_anchors(cfg, authored_climate_zones, seed=cfg.seed),
-            seam_shift * 360.0 / grid.w)
 
     from . import transport_kernel
     transport_logged = []
@@ -1529,23 +1591,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 clim, tec, land, cfg)
             atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
                               terrain_import.report)
-        # Climates the author placed: in the World Brief ("a large desert in the
-        # centre of the continent") and in the words of a described region
-        # ("desert" written inside a drawn circle).
-        climate_zone_report = apply_zones(
-            clim, grid, land, authored_climate_zones, cfg=cfg, masks=_masks,
-            mask_climates=_mask_climates, seed=cfg.seed,
-            anchors=authored_zone_anchors, elevation=height)
-        if climate_zone_report:
-            step(f"  climate placed by the author on "
-                 f"{climate_zone_report['steered_land_share']:.0%} of land")
-        # The ground a described region is made of ("white gypsum sand", "black
-        # volcanic sand") moves the air over it a little, as White Sands does.
-        sand_air_report = _sand_air(clim, grid, cfg, land, region_briefs)
-        if sand_air_report and sand_air_report["applied"]:
-            low, high = sand_air_report["summer_air_shift_c"]
-            step(f"  described sand on {sand_air_report['cells']} cells: summer air "
-                 f"{low:+.1f} to {high:+.1f} °C")
+        climate_zone_report, sand_air_report = steer_climate(
+            clim, grid, cfg, land, height, placed, region_briefs, step)
         return clim, climate_zone_report, sand_air_report
 
     clim, climate_zone_report, sand_air_report = solve_climate(elev)
@@ -2822,6 +2869,9 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # What a local rebuild solved again, and what it held (world/local_rebuild.py).
     if published.get("local_rebuild"):
         stats["local_rebuild"] = published["local_rebuild"]
+    # The climate solved again on the kept terrain (world/climate_rebuild.py).
+    if published.get("climate_rebuild"):
+        stats["climate_rebuild"] = published["climate_rebuild"]
     stats["ridge_skeleton"] = published["ridge_skeleton"]
     stats["frame"] = frame_record
     stats["names"] = named
