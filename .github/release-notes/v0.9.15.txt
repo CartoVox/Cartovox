@@ -29,6 +29,20 @@ This note grows as the work lands.
   after the rebuild the tool says how much of the marked land stands above
   1,500 m and names any marked stretch it could not honour, and why (over
   the sea, worn down, or too narrow for the world's grid).
+- A region with Polity set to None/wild is now truly wild land. No realm
+  rules it, even where a realm of its planet covers the place, and nothing
+  divides it into baronies or shires. None of the planet's towns or cities
+  stand in it: at most a few scattered hamlets of herders and hunters,
+  joined by tracks. Its overview, Library card, gazetteer, atlas and Travel
+  all say it is wild land with no towns, and Travel plans journeys between
+  its hamlets, or says plainly when there is nowhere to travel between.
+- When two choices on a region's sheet contradict each other, a short note
+  under them now says which one wins and why, as you pick: "Water: Fjords
+  needs a coast, so Coast: Inland is read as Coastal", "Wetness: Wet sets
+  the rain, so Climate: Arid does not", or a latitude band against a
+  climate's latitudes. A menu that overrides your own words says so too.
+  Find places still works with any mix of choices. Fjords and Delta now win
+  over Inland, since both need a coast.
 
 ## Imported and drawn worlds
 
