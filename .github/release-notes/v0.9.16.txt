@@ -3,3 +3,24 @@ CartoVox Delta V15 — in development
 Delta V15 is the fifteenth Delta release. Everything below is new or fixed
 since Delta V14, which was shared with invited testers on 5 November 2026.
 This note grows as the work lands.
+
+## Imported and drawn worlds
+
+- Import or draw now takes a Photoshop .psd as your main file, chosen or
+  dropped like any picture, so you no longer export each layer to PNG by
+  hand. CartoVox lists the file's layers by name, each with a small picture,
+  and suggests a part for each from its name: land or coast becomes the main
+  map, and height, mountain, river, biome, Köppen and plate layers become
+  the matching guides (English, German, French, Spanish, Portuguese and
+  Polish names are recognised). Labels, frames, text and hidden layers are
+  left out. Every suggestion is a menu you can change; a group can be used
+  whole or layer by layer, and when no layer is named as land the whole
+  flattened picture is the main map. The chosen layers line up exactly as
+  they do in Photoshop, and from there the import is the same as one built
+  from PNG files: the same coastline and guide reviews, and the world saves,
+  rebuilds and backs up the same way. A .psd without layers imports as one
+  flat picture. Pixels are read as painted, so rasterize layers with effects
+  first; adjustment layers, blend modes and masks are not applied. 16- and
+  32-bit files and large documents (.psb) are refused with a note on what to
+  save instead, and CMYK and Lab files are converted to RGB.
+
