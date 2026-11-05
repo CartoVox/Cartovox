@@ -20,6 +20,12 @@ This note grows as the work lands.
   warns plainly when two plates are pulled apart where your own map draws
   mountains, since the plates will open a rift there rather than raise that
   range.
+- A whole-world map with polar land along its top or bottom edge keeps that
+  land when its coastline is read; before, a pale polar landmass was
+  mistaken for a ruler or page strip and turned into sea.
+- A map inside a plain grey or light frame now has the frame cut away when
+  its coastline is read, instead of the frame being read as sea and the
+  whole map inside it as land.
 
 ## Editing a built world
 
