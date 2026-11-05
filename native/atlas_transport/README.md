@@ -24,7 +24,7 @@ against one.
 
 ## What it does
 
-`cvx_substep_by_receiver` performs the same recurrence with each cell's
+`cvx_substeps_packed_threads` performs the same recurrence with each cell's
 *incoming* edges in one contiguous run, which turns the scattered
 read-modify-write into a forward stream. `starts[]`, the reordered `donor[]` and
 the reordered `volume[]` are built once per projected flow
@@ -34,8 +34,7 @@ is still summed in the order `np.bincount` sums it.
 
 The kernel reads `source` and writes `target` as separate planes: a cell's
 incoming donors may already have been updated earlier in the same sweep, so
-every cell must read the substep's starting humidity. The caller swaps the two
-planes between substeps.
+every cell must read the substep's starting humidity.
 
 ## Measured
 
@@ -57,19 +56,83 @@ spends time in fixed costs outside the transport: a proxy budget measured
 **1.47x** for a complete `Climate.run()` with four workers, where the transport
 dominates less than it does at the shipped 260 iterations.
 
-## Two more entry points (16 October 2026)
+## The entry points
 
-- `cvx_substep2_by_receiver` carries two tracers through one substep, each with
-  exactly the single-tracer arithmetic (`projected_sampler(...).many`).
-- `cvx_exchange_offset` is one offset of `exchange_mix`, the symmetric pair
-  exchange the eddy mixing, grid smoothing and land-recycling spread run on
-  every moisture step. Its grid-only planes (the conductances and the retained
-  share) are built once per grid in NumPy; the kernel adds the incoming terms in
-  the NumPy expression's own order, leading zero included, so it is bit for bit
-  the NumPy result.
+All of them are required at load: a library built from older source is not
+used at all, and the run takes the NumPy path.
 
-Both are required at load: a library built from an older source is not used at
-all. Measured in `docs/scientific-evidence/climate-algorithms-2026-10-16`.
+- `cvx_substeps_packed_threads` carries up to eight tracers through up to
+  `PASS_STEPS` substeps of one flow. The tracers are packed cell by cell, so
+  each donor's tracers arrive in one cache line and every edge is read once for
+  all of them; each tracer keeps exactly the single-tracer arithmetic.
+- `cvx_gather_packed_threads` and `cvx_scatter_packed_threads` are the
+  sampler's move between the grid and the carrier,
+  `np.bincount(cells, weights=field * area) / carrier_area` and `q[cells]`. The
+  grid cells of each carrier cell are summed in ascending order
+  (`transport_kernel.gather_layout`), which is `np.bincount`'s order.
+- `cvx_exchange_offset_threads` is one offset of `exchange_mix`, the symmetric
+  pair exchange the eddy mixing, grid smoothing and land-recycling spread run on
+  every moisture step, for up to eight fields at once. Its grid-only planes (the
+  conductances and the retained share) are built once per grid in NumPy; the
+  kernel adds the incoming terms in the NumPy expression's own order, leading
+  zero included, so it is bit for bit the NumPy result.
+
+## Threads (November 2026)
+
+Every entry point writes each output cell from read-only inputs alone, so a
+call splits its cells (or grid rows) into contiguous bands, one per thread, and
+each cell is computed by the same instructions in the same order whatever the
+count: one thread and many give the same bytes, and nothing is ever reduced
+across threads. Threads are pthreads on macOS and Linux and Win32 threads on
+Windows (no OpenMP, which Apple's clang does not ship). They live for one call
+only, so Cancel, which the caller checks between calls, stops a solve as
+promptly as before; a thread that cannot be started has its band run on the
+calling thread, which only costs time.
+
+How many threads a call uses is `transport_kernel.threads()`:
+`ATLAS_TRANSPORT_THREADS` if set, else what the run handed the season worker
+(`transport_kernel.thread_scope`), else
+`generation_performance.kernel_threads`: the machine's cores shared between
+the seasons in flight, at most `MAX_KERNEL_THREADS` (8). A Low memory run, and
+any run held to one season at a time, keeps the kernel on one thread.
+
+A substep pass carries several substeps over each band. One substep only moves
+anything `reach` cells along the carrier (the largest |donor - receiver|, one
+grid row), so substep *s* of a pass is computed on the band widened by
+(passes left) x reach; the widened cells are computed again by the neighbouring
+band from the same inputs, and only the band itself is written out. Inside the
+pass the substeps run as a wavefront a few hundred cells apart, so what each
+reads was written moments earlier and is still in cache. This is what makes the
+threads pay off with four seasons in flight, when one substep a call would wait
+on memory instead of arithmetic.
+
+### Measured (4 November 2026)
+
+Seed 20260914 on the M5 Pro (18 cores), each build in a fresh process, back to
+back against main's kernel, four seasons in flight:
+
+| | main | one kernel thread | threaded (4 a season) |
+|---|---:|---:|---:|
+| Full `climate` phase | 45.9 s | 33.9 s | **25.7 s (1.79x)** |
+| Full final climate solve | 28.3 s | 22.1 s | **17.9 s (1.58x)** |
+| Full build, world ready | 169.1 s | 151.9 s | **142.5 s** |
+| Quick `climate` phase | 6.5 s | 6.5 s | **4.7 s** |
+
+One Full advection of four tracers (42 substeps), four seasons at once: the
+October kernel 0.33 s, packed tracers 0.17 s, with four threads each and the
+in-cache passes about 0.05 to 0.08 s depending on the machine's other load.
+Every one of the 284 Full and 291 Quick output fingerprints (every saved array
+and every image) is identical between main and the threaded kernel at 1, 4 and
+16 threads.
+
+Sampling the season threads of a Full build, the kernel's substeps were 70% of
+their time and its exchange mixing 12% before; after, 32% and 12%. What is
+left of a season is NumPy outside the kernel, on one core per season: the
+evaporation, rain and recycling arithmetic and the area-weighted totals every
+moisture step takes, and building each wind's carrier flow. The work before the
+seasons (currents, pressure, winds) is untouched. That is why the climate
+phases gain less than the kernel does; the next step would be moving that
+per-step arithmetic into the kernel too.
 
 ## The exactness boundary
 
@@ -114,7 +177,7 @@ That runs the same commands as a release build:
 
 ```sh
 cc -O3 -fPIC -dynamiclib -ffp-contract=off -mmacosx-version-min=14.0 -o libcartovox_transport.dylib atlas_transport.c   # macOS
-cc -O3 -fPIC -shared    -ffp-contract=off -o libcartovox_transport.so  atlas_transport.c      # Linux
+cc -O3 -fPIC -shared -pthread -ffp-contract=off -o libcartovox_transport.so atlas_transport.c   # Linux
 ```
 
 On Windows it does not call `cl` from PATH, which an ordinary PowerShell does not
@@ -124,6 +187,28 @@ keeps the object file, import library and `.exp` in a temporary folder so the
 checkout stays clean. The source marks every entry point `CVX_EXPORT`
 (`__declspec(dllexport)` on Windows): without it the DLL exports nothing and
 cannot be used.
+
+By hand on Windows, from a **Developer PowerShell for VS 2022** (or after
+`vcvarsall.bat x64`) in this folder, the same compile is:
+
+```bat
+cl /nologo /c /O2 /fp:precise /W3 /Fo%TEMP%\atlas_transport.obj atlas_transport.c
+link /nologo /DLL /OUT:cartovox_transport.dll /IMPLIB:%TEMP%\cartovox_transport.lib %TEMP%\atlas_transport.obj
+```
+
+then check it from the checkout root with
+`python -m pytest -q tests/test_moisture_transport_kernel.py` and
+`python -c "from world.transport_kernel import self_check; print(self_check())"`,
+which must print `'ok': True, ... 'threads': 4`. The threads are Win32 threads
+from `kernel32`, which every DLL links, so no extra library or flag is needed.
+Do not add `/arch:AVX2` or `/fp:fast`: AVX2 brings FMA instructions the
+compiler may contract into, and `/fp:fast` reorders sums. The source is plain
+C99 with `<windows.h>` on Windows and `<pthread.h>` elsewhere. It builds
+warning-free with `-std=c99 -Wall -Wextra -pedantic -Werror` under Apple clang
+and GCC, and as a Windows DLL with MinGW-w64 GCC 12 against the Windows headers,
+exporting all seven entry points (checked in Docker on 4 November 2026). It
+has not yet been compiled by MSVC itself: run the kernel tests on the Windows
+host after building.
 
 `-ffp-contract=off` (MSVC: `/fp:precise`) is required: contraction introduces
 FMA rounding the reference does not have. On macOS the build passes

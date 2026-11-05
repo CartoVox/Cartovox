@@ -13,6 +13,10 @@ import os
 import threading
 
 MAX_WORKERS = 4
+#: The most threads one compiled transport call splits into. Measured on an
+#: Apple M5 Pro (18 cores): a lone Full season gains little beyond eight,
+#: where it is waiting on memory rather than arithmetic.
+MAX_KERNEL_THREADS = 8
 EXTRA_BYTES_PER_CELL = 768  # scratch planes and source tracers per additional season
 # The compiled transport kernel keeps a receiver-grouped copy of each cached
 # flow (starts, donors, volumes): about 32 MB per Full flow, and a season
@@ -42,6 +46,21 @@ def current_limit() -> int:
     """The most seasons this thread's run may solve at once."""
     limit = getattr(_SCOPE, 'limit', None)
     return MAX_WORKERS if limit is None else limit
+
+
+def kernel_threads(seasons: int = 1, *, cpus=None) -> int:
+    """Threads each compiled transport call may use while ``seasons`` solve at once.
+
+    The machine's cores are shared out between the seasons in flight, so a
+    run never asks for more threads than it has cores. Low memory (and any
+    run held to one season at a time) keeps the kernel on one thread, as it
+    keeps everything else serial. The count never changes a number
+    (world/transport_kernel.py), only how long a season takes.
+    """
+    if current_limit() == 1:
+        return 1
+    cpus = cpus or os.cpu_count() or 1
+    return max(1, min(MAX_KERNEL_THREADS, int(cpus) // max(1, int(seasons))))
 
 
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:

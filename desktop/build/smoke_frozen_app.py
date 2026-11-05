@@ -280,6 +280,10 @@ def verify_transport_kernel_loaded(executable: Path, log_dir: Path) -> str | Non
     if not reports[-1].startswith("loaded"):
         raise RuntimeError(
             f"The frozen app carries {library.name} but did not load it: {reports[-1]}")
+    if "threaded" not in reports[-1]:
+        raise RuntimeError(
+            f"The frozen app carries {library.name} but did not load its threaded "
+            f"entry points: {reports[-1]}")
     return reports[-1]
 
 

@@ -8,7 +8,9 @@ performs the same arithmetic with the carrier's incoming edges grouped by
 receiver, which turns each cell's bin into one sequential run. It reproduces
 the NumPy reference **bit for bit** (tests/test_moisture_transport_kernel.py) and
 releases the interpreter lock, so an ordinary run keeps its numbers and gains
-the machine's cores.
+the machine's cores. Each call also splits its cells into bands over several
+threads (``threads()``); every cell is computed by the same instructions in the
+same order whatever the count, so one thread and many give the same bytes.
 
 Absence is never an error. A source checkout without the compiled library, a
 platform the library was not built for, a grid below the covered size, or any
@@ -18,10 +20,12 @@ override exists for measurement and support:
     ATLAS_TRANSPORT=0        force the NumPy reference path
     ATLAS_TRANSPORT=1        use the kernel wherever it applies (default)
     ATLAS_TRANSPORT_LIBRARY  load this library instead of the bundled one
+    ATLAS_TRANSPORT_THREADS  split each call into exactly this many threads
 """
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 import sys
@@ -33,6 +37,7 @@ import numpy as np
 
 ENV = "ATLAS_TRANSPORT"
 LIBRARY_ENV = "ATLAS_TRANSPORT_LIBRARY"
+THREADS_ENV = "ATLAS_TRANSPORT_THREADS"
 
 #: Every committed tier is covered. Measured on an Apple M5 Pro at each tier's
 #: own solver budget, one whole climate solve, bit-identical both ways: Full
@@ -40,6 +45,15 @@ LIBRARY_ENV = "ATLAS_TRANSPORT_LIBRARY"
 #: (48,698) 2.2 s -> 1.7 s. Previews and test fixtures on smaller grids stay on
 #: the reference path, where the kernel has not been measured.
 MIN_CELLS = 40_000
+
+#: The most threads one call splits into (``CVX_MAX_THREADS`` in the source).
+MAX_THREADS = 64
+#: The most tracers one call carries (``CVX_MAX_TRACERS``).
+MAX_TRACERS = 8
+#: Substeps the kernel carries per pass over the edges. More passes in cache
+#: per read from memory, at the cost of a little arithmetic done twice where
+#: the threads' bands meet, and of Cancel waiting for the pass to land.
+PASS_STEPS = 8
 
 _NAMES = {"darwin": "libcartovox_transport.dylib",
           "win32": "cartovox_transport.dll"}
@@ -51,6 +65,7 @@ _looked = False
 _reason = "not looked for yet"
 _path: Optional[str] = None
 _applied = 0  # whole transports the kernel completed in this process
+_scope = threading.local()  # this thread's kernel thread count, when a run set one
 
 
 def _cancelled_class() -> type:
@@ -95,25 +110,43 @@ def _load() -> Any:
             long_p = np.ctypeslib.ndpointer(dtype=np.int64, flags="C_CONTIGUOUS")
             double_p = np.ctypeslib.ndpointer(dtype=np.float64,
                                               flags="C_CONTIGUOUS")
-            library.cvx_substep_by_receiver.restype = None
-            library.cvx_substep_by_receiver.argtypes = [
+            # Only the threaded entry points are used; a library built from
+            # older source lacks them and is not used at all.
+            library.cvx_transport_max_threads.restype = ctypes.c_int
+            library.cvx_transport_max_threads.argtypes = []
+            library.cvx_transport_max_tracers.restype = ctypes.c_int
+            library.cvx_transport_max_tracers.argtypes = []
+            library.cvx_substeps_packed_threads.restype = ctypes.c_int
+            library.cvx_substeps_packed_threads.argtypes = [
                 long_p, double_p, double_p, double_p, long_p,
-                double_p, double_p, ctypes.c_int64,
+                double_p, double_p, ctypes.c_int64, ctypes.c_int64,
+                ctypes.c_int64, ctypes.c_int64, ctypes.c_int,
             ]
-            library.cvx_transport_parallel.restype = ctypes.c_int
-            library.cvx_transport_parallel.argtypes = []
-            library.cvx_substep2_by_receiver.restype = None
-            library.cvx_substep2_by_receiver.argtypes = [
-                long_p, double_p, double_p, double_p, long_p,
-                double_p, double_p, double_p, double_p, ctypes.c_int64,
+            planes_p = ctypes.POINTER(ctypes.c_void_p)
+            library.cvx_gather_packed_threads.restype = ctypes.c_int
+            library.cvx_gather_packed_threads.argtypes = [
+                planes_p, double_p, long_p, long_p, double_p, double_p,
+                ctypes.c_int64, ctypes.c_int64, ctypes.c_int,
             ]
-            library.cvx_exchange_offset.restype = None
-            library.cvx_exchange_offset.argtypes = [
-                double_p, double_p, double_p, ctypes.c_void_p, double_p,
-                double_p, ctypes.c_int64, ctypes.c_int64, ctypes.c_int64,
+            library.cvx_scatter_packed_threads.restype = ctypes.c_int
+            library.cvx_scatter_packed_threads.argtypes = [
+                double_p, long_p, planes_p, ctypes.c_int64, ctypes.c_int64,
+                ctypes.c_int,
             ]
+            library.cvx_exchange_offset_threads.restype = ctypes.c_int
+            library.cvx_exchange_offset_threads.argtypes = [
+                planes_p, planes_p, ctypes.c_int64, double_p, ctypes.c_void_p,
+                double_p, double_p, ctypes.c_int64, ctypes.c_int64,
+                ctypes.c_int64, ctypes.c_int,
+            ]
+            limits = (library.cvx_transport_max_threads(),
+                      library.cvx_transport_max_tracers())
         except (OSError, AttributeError, ValueError, TypeError) as exc:
             _reason = f"could not be loaded: {exc}"
+            return None
+        if limits != (MAX_THREADS, MAX_TRACERS):
+            _reason = (f"could not be loaded: it was built from other source "
+                       f"(limits {limits})")
             return None
         _library = library
         _reason = "loaded"
@@ -143,6 +176,42 @@ def usable(cells: int) -> bool:
     return int(cells) >= MIN_CELLS and available()
 
 
+@contextlib.contextmanager
+def thread_scope(count: int):
+    """Split this thread's kernel calls into ``count`` threads.
+
+    A climate season solved on a worker thread sees none of the run's
+    thread-local settings, so the run works out the count where it can see
+    them (``generation_performance.kernel_threads``) and hands it on here.
+    """
+    previous = getattr(_scope, "threads", None)
+    _scope.threads = max(1, int(count))
+    try:
+        yield
+    finally:
+        _scope.threads = previous
+
+
+def threads() -> int:
+    """How many threads this thread's next kernel call splits into.
+
+    ``ATLAS_TRANSPORT_THREADS`` wins (for measurement and support), then a
+    ``thread_scope`` the run set, then the run's own policy. The count never
+    changes a number, only how long a call takes.
+    """
+    value = os.environ.get(THREADS_ENV, "").strip()
+    if value:
+        try:
+            return max(1, min(MAX_THREADS, int(value)))
+        except ValueError:
+            pass
+    scoped = getattr(_scope, "threads", None)
+    if scoped is not None:
+        return scoped
+    from .generation_performance import kernel_threads
+    return kernel_threads(1)
+
+
 def status() -> dict[str, Any]:
     """What the kernel is doing here, for provenance and support."""
     if enabled():
@@ -151,6 +220,7 @@ def status() -> dict[str, Any]:
             "usable": usable(MIN_CELLS) if _library is not None else False,
             "precision": "float64, identical to the NumPy reference",
             "minimum_cells": MIN_CELLS,
+            "threads": threads(),
             "environment_override": ENV in os.environ,
             "path": _path, "reason": _reason}
 
@@ -161,7 +231,8 @@ def summary() -> str:
     if not state["requested"]:
         return f"off ({ENV}=0); the NumPy path runs"
     if state["available"]:
-        return f"loaded from {state['path']}"
+        return (f"loaded from {state['path']} (threaded, up to "
+                f"{state['threads']} threads a call)")
     return f"not loaded ({state['reason']}); the NumPy path runs"
 
 
@@ -188,6 +259,8 @@ def self_check() -> dict[str, Any]:
 
     For the build and the installed-app checks: a library that loads without
     its entry points, or computes anything else, must not ship as the kernel.
+    A passing library has also given the same bytes split over
+    ``CHECK_THREADS`` threads as on one, which the result's ``threads`` says.
     """
     library = _load() if enabled() else None
     if library is None:
@@ -201,16 +274,9 @@ def self_check() -> dict[str, Any]:
     q = np.array([0.3, 1.7, 0.9])
     expected = keep * q + np.bincount(receiver, weights=volume * q[donor], minlength=3) / area
     starts, grouped_donor, grouped_volume = receiver_groups(receiver, donor, volume, 3)
-    got = np.empty(3)
-    try:
-        library.cvx_substep_by_receiver(grouped_donor, grouped_volume, keep, area,
-                                        starts, q, got, 3)
-    except (OSError, RuntimeError, ValueError, TypeError, ctypes.ArgumentError) as exc:
-        return {"ok": False, "path": _path, "reason": f"a call failed ({exc})"}
-    if not np.array_equal(got, expected):
-        return {"ok": False, "path": _path,
-                "reason": "it does not reproduce the NumPy reference"}
-    pair = (np.empty(3), np.empty(3))
+    reversed_q = q[::-1].copy()
+    expected_reversed = keep * reversed_q + np.bincount(
+        receiver, weights=volume * reversed_q[donor], minlength=3) / area
     exchange_area = np.array([[1.0, 2.0, 3.0], [2.5, 1.5, 0.5]])
     exchange_field = np.array([[0.3, 1.7, 0.9], [0.0, 2.2, 0.4]])
     cx = 0.1 * np.minimum(exchange_area, np.roll(exchange_area, -1, axis=1))
@@ -223,25 +289,109 @@ def self_check() -> dict[str, Any]:
     incoming[:-1] += cy * exchange_field[1:]
     incoming[1:] += cy * exchange_field[:-1]
     retain = 1 - outgoing / exchange_area
+    one = np.empty((3, 1))
+    pair = np.empty((3, 2))
     mixed = np.empty_like(exchange_field)
     try:
-        library.cvx_substep2_by_receiver(grouped_donor, grouped_volume, keep,
-                                         area, starts, q, q[::-1].copy(),
-                                         pair[0], pair[1], 3)
-        library.cvx_exchange_offset(exchange_field, mixed, cx,
-                                    cy.ctypes.data_as(ctypes.c_void_p),
-                                    retain, exchange_area, 2, 3, 1)
+        refused = library.cvx_substeps_packed_threads(
+            grouped_donor, grouped_volume, keep, area, starts,
+            q.reshape(3, 1).copy(), one, 3, 1, 1, 2, 1)
+        refused |= library.cvx_substeps_packed_threads(
+            grouped_donor, grouped_volume, keep, area, starts,
+            np.stack([q, reversed_q], axis=1), pair, 3, 2, 1, 2, 1)
+        refused |= library.cvx_exchange_offset_threads(
+            _addresses([exchange_field]), _addresses([mixed]), 1, cx,
+            cy.ctypes.data_as(ctypes.c_void_p), retain, exchange_area,
+            2, 3, 1, 1)
     except (OSError, RuntimeError, ValueError, TypeError, ctypes.ArgumentError) as exc:
         return {"ok": False, "path": _path, "reason": f"a call failed ({exc})"}
-    reversed_q = q[::-1].copy()
-    if not (np.array_equal(pair[0], expected) and np.array_equal(
-            pair[1], keep * reversed_q + np.bincount(
-                receiver, weights=volume * reversed_q[donor], minlength=3) / area)
-            and np.array_equal(mixed, exchange_field * retain
-                               + incoming / exchange_area)):
+    if refused or not (np.array_equal(one[:, 0], expected)
+                       and np.array_equal(pair[:, 0], expected)
+                       and np.array_equal(pair[:, 1], expected_reversed)
+                       and np.array_equal(mixed, exchange_field * retain
+                                          + incoming / exchange_area)):
         return {"ok": False, "path": _path,
                 "reason": "it does not reproduce the NumPy reference"}
-    return {"ok": True, "path": _path, "reason": "loaded"}
+    try:
+        banded = _banded_check(library)
+    except (OSError, RuntimeError, ValueError, TypeError, ctypes.ArgumentError) as exc:
+        return {"ok": False, "path": _path, "reason": f"a threaded call failed ({exc})"}
+    if banded is not None:
+        return {"ok": False, "path": _path, "reason": banded}
+    return {"ok": True, "path": _path, "reason": "loaded", "threads": CHECK_THREADS}
+
+
+#: Threads the self-check splits its calls into; its carrier and grid are
+#: big enough that every call really runs in that many bands.
+CHECK_THREADS = 4
+
+
+def _banded_check(library: Any) -> Optional[str]:
+    """Split calls must give one thread's bytes, and those the NumPy ones.
+
+    The tiny cases above never split (a band has thousands of cells), so
+    this runs each entry point on a carrier and a grid that do. Returns why
+    the library fails, or None.
+    """
+    rng = np.random.default_rng(20260914)
+    cells = 40_000
+    edges = 3 * cells
+    # A local graph like a carrier's: every donor within `reach` cells.
+    reach = 300
+    receiver = rng.integers(0, cells, edges).astype(np.int64)
+    donor = np.clip(receiver + rng.integers(-reach, reach + 1, edges),
+                    0, cells - 1).astype(np.int64)
+    volume = rng.random(edges) * 0.2
+    area = 1.0 + rng.random(cells)
+    keep = 1.0 - np.bincount(donor, weights=volume, minlength=cells) / area
+    tracers = rng.random((3, cells))
+    starts, grouped_donor, grouped_volume = receiver_groups(receiver, donor,
+                                                            volume, cells)
+    steps = 5
+    expected = []
+    for q in tracers:
+        for _ in range(steps):
+            q = keep * q + np.bincount(receiver, weights=volume * q[donor],
+                                       minlength=cells) / area
+        expected.append(q)
+    h, w = 48, 1024
+    field = rng.random((h, w))
+    grid_area = 1.0 + rng.random((h, w))
+    cx = 0.1 * np.minimum(grid_area, np.roll(grid_area, -1, axis=1))
+    cy = np.ascontiguousarray(0.1 * np.minimum(grid_area[:-1], grid_area[1:]))
+    outgoing = cx + np.roll(cx, 1, axis=1)
+    outgoing[:-1] += cy
+    outgoing[1:] += cy
+    retain = 1 - outgoing / grid_area
+    incoming = 0 + (cx * np.roll(field, -1, axis=1) + np.roll(cx * field, 1, axis=1))
+    incoming[:-1] += cy * field[1:]
+    incoming[1:] += cy * field[:-1]
+    mixed_expected = field * retain + incoming / grid_area
+    packed = np.ascontiguousarray(tracers.T)
+    results = []
+    for count in (1, CHECK_THREADS):
+        moved = np.empty_like(packed)
+        mixed = np.empty_like(field)
+        if library.cvx_substeps_packed_threads(
+                grouped_donor, grouped_volume, keep, area, starts, packed,
+                moved, cells, packed.shape[1], steps,
+                edge_reach(receiver, donor), count):
+            return "it refused a three-tracer pass"
+        mixed_too = np.empty_like(field)
+        if library.cvx_exchange_offset_threads(
+                _addresses([field, field[::-1].copy()]),
+                _addresses([mixed, mixed_too]), 2, cx,
+                cy.ctypes.data_as(ctypes.c_void_p), retain, grid_area,
+                h, w, 1, count):
+            return "it refused a two-field exchange"
+        results.append((moved, mixed, mixed_too))
+    if not all(a.tobytes() == b.tobytes() for a, b in zip(*results)):
+        return f"{CHECK_THREADS} threads do not give one thread's numbers"
+    moved, mixed, _mixed_too = results[0]
+    if not (all(moved[:, t].tobytes() == expected[t].tobytes() for t in range(3))
+            and mixed.tobytes() == mixed_expected.tobytes()):
+        return "it does not reproduce the NumPy reference"
+    return None
 
 
 def receiver_groups(receiver: np.ndarray, donor: np.ndarray,
@@ -264,9 +414,37 @@ def receiver_groups(receiver: np.ndarray, donor: np.ndarray,
             np.ascontiguousarray(volume[order]))
 
 
+def gather_layout(cells: np.ndarray, carriers: int
+                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """How grid cells sum onto carrier cells, for the kernel's gather.
+
+    ``order[members[c]:members[c+1]]`` are carrier cell ``c``'s grid cells in
+    ascending order, the order ``np.bincount(cells, ...)`` adds them in.
+    Returns ``(flat cells, order, members)``; it depends only on the grid.
+    """
+    flat = np.ascontiguousarray(np.asarray(cells, dtype=np.int64).ravel())
+    order = np.ascontiguousarray(np.argsort(flat, kind="stable"), dtype=np.int64)
+    members = np.zeros(int(carriers) + 1, dtype=np.int64)
+    np.cumsum(np.bincount(flat, minlength=int(carriers)), out=members[1:])
+    return flat, order, members
+
+
+def edge_reach(receiver: np.ndarray, donor: np.ndarray) -> int:
+    """The largest |donor - receiver| of any edge, in carrier cells.
+
+    How far one substep can move anything along the carrier's cell order;
+    the kernel carries several substeps per pass within that bound.
+    """
+    if len(receiver) == 0:
+        return 0
+    return int(np.max(np.abs(np.asarray(receiver, dtype=np.int64)
+                             - np.asarray(donor, dtype=np.int64))))
+
+
 def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
                  area: np.ndarray, starts: np.ndarray, q: np.ndarray,
-                 substeps: int, pace=None) -> Optional[np.ndarray]:
+                 substeps: int, pace=None, reach: Optional[int] = None
+                 ) -> Optional[np.ndarray]:
     """Advance humidity by ``substeps`` of the conservative recurrence.
 
     Returns the advanced humidity on the carrier grid, or ``None`` when the
@@ -276,61 +454,104 @@ def run_substeps(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
     Its failures are swallowed: reporting must never be able to stop a solve.
     """
     advanced = run_substeps_many(donor, volume, keep, area, starts, (q,),
-                                 substeps, pace=pace)
+                                 substeps, pace=pace, reach=reach)
     return None if advanced is None else advanced[0]
 
 
 def run_substeps_many(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
                       area: np.ndarray, starts: np.ndarray, fields,
-                      substeps: int, pace=None, minimum: Optional[int] = None
-                      ) -> Optional[list]:
+                      substeps: int, pace=None, minimum: Optional[int] = None,
+                      reach: Optional[int] = None, grid=None) -> Optional[list]:
     """``run_substeps`` for several tracers carried by the same flow.
 
-    Pairs go through the two-tracer kernel, which reads each edge once for
-    both; every tracer's arithmetic is the single-tracer recurrence exactly.
+    The tracers are packed cell by cell into one plane, so every edge is read
+    once for all of them and each donor's tracers arrive in one cache line;
+    every tracer's arithmetic is the single-tracer recurrence exactly, and
+    the thread count (``threads()``) changes nothing but the time.
     Returns the advanced tracers in order, or ``None`` for the NumPy path.
     ``minimum`` replaces ``MIN_CELLS`` for a carrier that is part of a
     larger one (a window of the planet), whose own size says nothing.
+    ``reach`` is ``edge_reach`` of the flow, worked out once per flow by the
+    caller; without it it is worked out here, on every call.
+
+    The kernel carries up to ``PASS_STEPS`` substeps per call, so the edges
+    are read once per pass rather than once per substep; ``pace`` still hears
+    of every substep, as each pass lands.
+
+    ``grid``, ``(gather_layout(...), grid cell areas)``, makes ``fields`` grid
+    planes instead: the kernel sums them onto the carrier and puts the results
+    back on the grid itself, exactly as ``np.bincount(cells, weights=field *
+    grid_area) / area`` and ``q[cells]`` would, and returns grid planes.
     """
     global _applied
     fields = list(fields)
-    if substeps < 1 or not fields or not available() or fields[0].shape[0] < (
+    cells = len(area)
+    if substeps < 1 or not fields or not available() or cells < (
             MIN_CELLS if minimum is None else int(minimum)):
         return None
     library = _load()
     if library is None:
         return None
+    count = threads()
     try:
-        sources = [np.ascontiguousarray(q, dtype=np.float64).copy()
-                   for q in fields]
-        targets = [np.empty_like(source) for source in sources]
-    except (ValueError, MemoryError, TypeError):
+        groups = []
+        for first in range(0, len(fields), MAX_TRACERS):
+            group = fields[first:first + MAX_TRACERS]
+            source = np.empty((cells, len(group)))
+            if grid is None:
+                for index, q in enumerate(group):
+                    source[:, index] = q
+            else:
+                (flat, order, members), grid_area = grid
+                planes = [np.ascontiguousarray(q, dtype=np.float64) for q in group]
+                if library.cvx_gather_packed_threads(
+                        _addresses(planes), grid_area, order, members, area, source,
+                        cells, len(planes), count):
+                    raise RuntimeError("the kernel refused the gather")
+            groups.append([source, np.empty_like(source)])
+    except _CANCELLED as exc:
+        raise exc
+    except (OSError, RuntimeError, ValueError, MemoryError, TypeError,
+            ctypes.ArgumentError, OverflowError) as exc:
+        _discard(f"a call failed, using the reference path ({exc})")
         return None
-    cells = sources[0].shape[0]
+    if reach is None:
+        receiver = np.repeat(np.arange(cells, dtype=np.int64), np.diff(starts))
+        reach = edge_reach(receiver, donor)
     try:
-        for step in range(int(substeps)):
-            first = 0
-            while first < len(sources):
-                if first + 1 < len(sources):
-                    library.cvx_substep2_by_receiver(
-                        donor, volume, keep, area, starts,
-                        sources[first], sources[first + 1],
-                        targets[first], targets[first + 1], cells)
-                    first += 2
-                else:
-                    library.cvx_substep_by_receiver(
-                        donor, volume, keep, area, starts,
-                        sources[first], targets[first], cells)
-                    first += 1
-            sources, targets = targets, sources
-            if pace is not None:
-                # An author's cancellation travels out through `pace` and must
-                # keep travelling; only the caller's own reporting failures are
-                # its business to swallow.
-                pace((step + 1) / substeps)
+        done = 0
+        while done < substeps:
+            steps = min(PASS_STEPS, substeps - done)
+            for group in groups:
+                status = library.cvx_substeps_packed_threads(
+                    donor, volume, keep, area, starts, group[0], group[1],
+                    cells, group[0].shape[1], steps, int(reach), count)
+                if status:
+                    raise RuntimeError(f"the kernel stopped (status {status})")
+                group.reverse()
+            for step in range(done, done + steps):
+                if pace is not None:
+                    # An author's cancellation travels out through `pace` and
+                    # must keep travelling; only the caller's own reporting
+                    # failures are its business to swallow.
+                    pace((step + 1) / substeps)
+            done += steps
+        if grid is None:
+            advanced = [np.ascontiguousarray(group[0][:, index])
+                        for group in groups for index in range(group[0].shape[1])]
+        else:
+            (flat, _order, _members), _area = grid
+            shape = np.shape(fields[0])
+            advanced = []
+            for group in groups:
+                outs = [np.empty(shape) for _ in range(group[0].shape[1])]
+                if library.cvx_scatter_packed_threads(
+                        group[0], flat, _addresses(outs), flat.size, len(outs), count):
+                    raise RuntimeError("the kernel refused the scatter")
+                advanced += outs
         with _lock:
-            _applied += len(sources)
-        return sources
+            _applied += len(advanced)
+        return advanced
     except _CANCELLED as exc:
         raise exc
     except (OSError, RuntimeError, ValueError, MemoryError, TypeError,
@@ -339,6 +560,11 @@ def run_substeps_many(donor: np.ndarray, volume: np.ndarray, keep: np.ndarray,
         # produces exactly the numbers it always did.
         _discard(f"a call failed, using the reference path ({exc})")
         return None
+
+
+def _addresses(planes) -> Any:
+    """A C array of the planes' data pointers; the planes must outlive it."""
+    return (ctypes.c_void_p * len(planes))(*[plane.ctypes.data for plane in planes])
 
 
 def exchange_offset(source: np.ndarray, cx: np.ndarray, cy: Optional[np.ndarray],
@@ -350,20 +576,39 @@ def exchange_offset(source: np.ndarray, cx: np.ndarray, cy: Optional[np.ndarray]
     rebuilds on every call (``moisture_transport._exchange_terms``); the
     result is bit for bit that form's. ``None`` means the caller's NumPy path.
     """
-    if source.ndim != 2 or not usable(source.size):
+    mixed = exchange_offset_many([source], cx, cy, retain, area, offset)
+    return None if mixed is None else mixed[0]
+
+
+def exchange_offset_many(sources, cx: np.ndarray, cy: Optional[np.ndarray],
+                         retain: np.ndarray, area: np.ndarray, offset: int
+                         ) -> Optional[list]:
+    """``exchange_offset`` for several fields on one grid, in one pass.
+
+    The grid's terms are read once for all of them; each result is bit for
+    bit its own ``exchange_offset``. ``None`` means the caller's NumPy path.
+    """
+    sources = list(sources)
+    if (not sources or sources[0].ndim != 2 or not usable(sources[0].size)
+            or any(source.shape != sources[0].shape for source in sources)):
         return None
     library = _load()
     if library is None:
         return None
-    h, w = source.shape
+    h, w = sources[0].shape
     try:
-        source = np.ascontiguousarray(source, dtype=np.float64)
-        target = np.empty_like(source)
-        library.cvx_exchange_offset(
-            source, target, cx,
-            None if cy is None else cy.ctypes.data_as(ctypes.c_void_p),
-            retain, area, h, w, int(offset))
-        return target
+        sources = [np.ascontiguousarray(source, dtype=np.float64) for source in sources]
+        targets = [np.empty_like(source) for source in sources]
+        count = threads()
+        for first in range(0, len(sources), MAX_TRACERS):
+            if library.cvx_exchange_offset_threads(
+                    _addresses(sources[first:first + MAX_TRACERS]),
+                    _addresses(targets[first:first + MAX_TRACERS]),
+                    len(sources[first:first + MAX_TRACERS]), cx,
+                    None if cy is None else cy.ctypes.data_as(ctypes.c_void_p),
+                    retain, area, h, w, int(offset), count):
+                raise RuntimeError("the kernel refused the exchange")
+        return targets
     except _CANCELLED as exc:
         raise exc
     except (OSError, RuntimeError, ValueError, MemoryError, TypeError,

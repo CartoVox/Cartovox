@@ -1527,7 +1527,8 @@ def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, mo
                           lambda compiler=None: FakeMSVC() if compiler == "msvc" else None)
     monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32", executable=sys.executable))
     monkeypatch.setattr(transport_kernel, "sys", SimpleNamespace(platform="win32"))
-    monkeypatch.setattr(desktop_build, "_check_transport_kernel", lambda library: {"ok": True})
+    monkeypatch.setattr(desktop_build, "_check_transport_kernel",
+                        lambda library: {"ok": True, "threads": 4})
     monkeypatch.setattr(desktop_build.shutil, "which", lambda name: pytest.fail(f"looked for {name} on PATH"))
 
     library = desktop_build.build_transport_kernel(out)
@@ -1547,11 +1548,47 @@ def test_the_windows_kernel_is_built_with_the_msvc_setuptools_finds(tmp_path, mo
         "atlas_transport.c", "cartovox_transport.dll"]
 
 
-def test_the_kernel_source_exports_both_entry_points_on_windows():
+def test_the_kernel_source_exports_every_entry_point_on_windows():
     source = (ROOT / "native" / "atlas_transport" / "atlas_transport.c").read_text()
     assert "#define CVX_EXPORT __declspec(dllexport)" in source
-    assert "CVX_EXPORT int cvx_transport_parallel(void)" in source
-    assert "CVX_EXPORT void cvx_substep_by_receiver(" in source
+    for entry in ("int cvx_transport_parallel(void)", "int cvx_transport_max_threads(void)",
+                  "int cvx_transport_max_tracers(void)", "int cvx_substeps_packed_threads(",
+                  "int cvx_gather_packed_threads(", "int cvx_scatter_packed_threads(",
+                  "int cvx_exchange_offset_threads("):
+        assert f"CVX_EXPORT {entry}" in source
+    # Win32 threads on Windows, pthreads elsewhere; never OpenMP, which
+    # Apple's clang does not ship.
+    assert "CreateThread(" in source and "pthread_create(" in source
+    assert "omp.h" not in source and "#pragma omp" not in source
+
+
+@pytest.mark.parametrize("check", [{"ok": True}, {"ok": True, "threads": 1}])
+def test_a_kernel_not_checked_over_threads_is_left_out(tmp_path, monkeypatch, check):
+    """The self-check must have split the kernel over threads and matched one thread."""
+    _kernel_checkout(tmp_path, monkeypatch)
+    for name in ("TRANSPORT_KERNEL_NOTE", "TRANSPORT_KERNEL_THREADS"):
+        monkeypatch.setattr(desktop_build, name, getattr(desktop_build, name))
+    out = tmp_path / "out"
+    monkeypatch.setattr(desktop_build, "_compile_transport_kernel_cc",
+                        lambda source, library: library.write_bytes(b"kernel") and None)
+    monkeypatch.setattr(desktop_build, "_compile_transport_kernel_msvc",
+                        lambda source, library: library.write_bytes(b"kernel") and None)
+    monkeypatch.setattr(desktop_build, "_check_transport_kernel", lambda library: check)
+    assert desktop_build.build_transport_kernel(out) is None
+    assert "threads" in desktop_build.TRANSPORT_KERNEL_NOTE
+
+
+@pytest.mark.skipif(shutil.which("cc") is None and sys.platform != "win32",
+                    reason="compiles the transport kernel")
+def test_the_compiled_kernel_is_recorded_as_checked_over_threads(tmp_path, monkeypatch):
+    _kernel_checkout(tmp_path, monkeypatch)
+    for name in ("TRANSPORT_KERNEL_NOTE", "TRANSPORT_KERNEL_THREADS"):
+        monkeypatch.setattr(desktop_build, name, getattr(desktop_build, name))
+    library = desktop_build.build_transport_kernel(tmp_path / "out")
+    if library is None:
+        pytest.skip(desktop_build.TRANSPORT_KERNEL_NOTE)
+    from world.transport_kernel import CHECK_THREADS
+    assert desktop_build.transport_kernel_record(library)["threads_checked"] == CHECK_THREADS
 
 
 @pytest.mark.parametrize("failure", ["no compiler", "compile error", "self-check"])
@@ -1602,12 +1639,13 @@ def test_the_spec_bundles_only_the_kernel_this_build_compiled():
     assert "transport_kernel=transport_kernel_record(transport_kernel)" in source
 
 
-def test_the_bundle_is_held_to_its_build_records_kernel(tmp_path):
+def test_the_bundle_is_held_to_its_build_records_kernel(tmp_path, monkeypatch):
     from world.transport_kernel import library_name
     name = library_name()
     executable = tmp_path / "CartoVox"
     library = tmp_path / "_internal" / "native" / "atlas_transport" / name
-    built = {"bundled": True, "file": name, "sha256": "0" * 64}
+    built = {"bundled": True, "file": name, "sha256": "0" * 64, "threads_checked": 4}
+    unthreaded = {"bundled": True, "file": name, "sha256": "0" * 64}
     absent = {"bundled": False, "reason": "no cc on this host"}
     with pytest.raises(RuntimeError, match="does not say"):
         desktop_build.verify_frozen_transport_kernel(executable, None)
@@ -1617,12 +1655,15 @@ def test_the_bundle_is_held_to_its_build_records_kernel(tmp_path):
     library.parent.mkdir(parents=True)
     library.write_bytes(b"kernel")
     assert desktop_build.verify_frozen_transport_kernel(executable, built) == library
+    with pytest.raises(RuntimeError, match="checked split over threads"):
+        desktop_build.verify_frozen_transport_kernel(executable, unthreaded)
     with pytest.raises(RuntimeError, match="compiled no transport kernel"):
         desktop_build.verify_frozen_transport_kernel(executable, absent)
     import hashlib
+    monkeypatch.setattr(desktop_build, "TRANSPORT_KERNEL_THREADS", 4)
     assert desktop_build.transport_kernel_record(library) == {
         "bundled": True, "file": name, "bytes": 6,
-        "sha256": hashlib.sha256(b"kernel").hexdigest()}
+        "sha256": hashlib.sha256(b"kernel").hexdigest(), "threads_checked": 4}
 
 
 def test_the_build_record_says_whether_the_kernel_is_bundled(tmp_path):
@@ -1654,7 +1695,13 @@ def test_the_packaged_smoke_requires_a_carried_kernel_to_load(tmp_path):
                           "function 'cvx_substep_by_receiver' not found); the NumPy path runs\n")
     with pytest.raises(RuntimeError, match="did not load it"):
         smoke.verify_transport_kernel_loaded(executable, logs)
+    # A library from before the threaded kernel would not load at all; a line
+    # without the word is an app that no longer says what it loaded.
     server_log.write_text("x Moisture transport kernel: loaded from C:/CartoVox/_internal/native\n")
+    with pytest.raises(RuntimeError, match="threaded"):
+        smoke.verify_transport_kernel_loaded(executable, logs)
+    server_log.write_text("x Moisture transport kernel: loaded from C:/CartoVox/_internal/native "
+                          "(threaded, up to 8 threads a call)\n")
     assert smoke.verify_transport_kernel_loaded(executable, logs).startswith("loaded")
     # The worker writes that line at startup, from the loader's own summary.
     assert ('logger.info("Moisture transport kernel: %s", transport_kernel.summary())'

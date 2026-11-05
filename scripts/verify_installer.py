@@ -547,7 +547,9 @@ def verify_payload(report: Report, output: Path) -> Path:
                     "slower NumPy path")
     else:
         report.passed("the installed runtime carries the moisture transport kernel "
-                      "its build record names; the packaged smoke proves it loads")
+                      "its build record names, checked split over "
+                      f"{kernel_record['threads_checked']} threads against one; "
+                      "the packaged smoke proves it loads threaded")
 
     with _as_verification_failure():
         verify_frozen_web_assets(output)

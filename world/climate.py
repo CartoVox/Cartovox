@@ -30,7 +30,7 @@ import time
 import numpy as np
 
 from .moisture_transport import (projected_sampler, exchange_mix, eddy_offsets,
-                                 weighted_exchange)
+                                 exchange_many, weighted_exchange)
 from .progress import active_check, cancel_scope, checkpoint
 from .config import rotation_sign
 from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
@@ -2025,6 +2025,11 @@ class Climate:
         eddy_mix = weighted_exchange(domain, cfg.eddy_mixing, mixing_offsets,
                                      eddy_weight)
 
+        def grid_smooth(field):
+            return exchange_mix(domain, field, 0.10)
+        # The tracers are smoothed together, each exactly as alone.
+        grid_smooth.many = lambda fields: exchange_many(domain, fields, 0.10)
+
         dt = 3.0e4
         prepared_flows = {}  # At most the six seeded wander states per call.
         report_step = _guarded_pace(_pace)
@@ -2157,7 +2162,7 @@ class Climate:
             budget["recycled_evapotranspiration"] += total(returned)
 
             transport(eddy_mix, "eddy_mix")
-            transport(lambda field: exchange_mix(domain, field, 0.10), "grid_smooth")
+            transport(grid_smooth, "grid_smooth")
             steps = it + 1
             if crop is not None:
                 # Around the window the air is the saved world's, every step.
@@ -2878,8 +2883,14 @@ class Climate:
         if workers > 1:
             from concurrent.futures import ThreadPoolExecutor
             from .allocator import allocation_scope
+            from .generation_performance import kernel_threads
+            from .transport_kernel import thread_scope
+            # Worked out here, where this run's limits are visible: the
+            # season threads see none of this thread's settings.
+            season_threads = kernel_threads(workers)
             def scoped_season(si):
-                with allocation_scope(), cancel_scope(run_check):
+                with allocation_scope(), cancel_scope(run_check), \
+                        thread_scope(season_threads):
                     return solve_season(si)
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='climate-season') as pool:
                 for si, (season, diagnostic) in enumerate(pool.map(scoped_season, range(len(cfg.seasons)))):

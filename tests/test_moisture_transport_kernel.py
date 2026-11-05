@@ -193,11 +193,13 @@ def test_a_kernel_failure_falls_back_instead_of_failing_the_world(monkeypatch):
     calls = []
 
     class Broken:
-        """A library that loads and then fails inside its first call."""
+        """A library that loads and then fails inside whichever call comes first."""
 
-        def cvx_substep_by_receiver(self, *args):
-            calls.append(len(args))
-            raise OSError('exception: access violation reading 0x0000000000000000')
+        def __getattr__(self, name):
+            def fail(*args):
+                calls.append((name, len(args)))
+                raise OSError('exception: access violation reading 0x0000000000000000')
+            return fail
 
     monkeypatch.setenv('ATLAS_TRANSPORT', '1')
     monkeypatch.setattr(native_transport, 'MIN_CELLS', 1)
@@ -234,8 +236,10 @@ def test_a_library_without_the_kernels_entry_points_is_not_used(monkeypatch):
 
 
 def test_the_compiled_kernel_passes_its_self_check_and_reports_it(kernel):
-    assert kernel.self_check() == {'ok': True, 'path': kernel.status()['path'], 'reason': 'loaded'}
+    assert kernel.self_check() == {'ok': True, 'path': kernel.status()['path'],
+                                   'reason': 'loaded', 'threads': kernel.CHECK_THREADS}
     assert kernel.summary().startswith('loaded from ')
+    assert '(threaded, up to ' in kernel.summary()
     assert kernel.build_line(True).startswith('climate transport: compiled kernel')
 
 
@@ -321,3 +325,128 @@ def test_a_window_carrier_runs_on_the_kernel_exactly(kernel, monkeypatch):
     for key in boundary:
         assert got[key].tobytes() == expected[key].tobytes()
         assert not np.array_equal(got[key], planes[key])
+
+
+#: A carrier and grid big enough that a call really splits into bands (the
+#: kernel will not give a thread fewer than 8,192 cells).
+BANDED = (180, 360)
+
+
+@pytest.mark.parametrize('count', ['3', '7'])
+def test_split_calls_give_one_threads_bytes_and_the_numpy_ones(kernel, monkeypatch, count):
+    """Every thread count gives the same bytes: no cell's sum is ever split."""
+    from world.moisture_transport import exchange_mix
+    grid, u, v = _flow(shape=BANDED, seed=41, speed=30.0)
+    rng = np.random.default_rng(43)
+    fields = [rng.random(BANDED) + 0.05 for _ in range(3)]
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    reference = projected_sampler(grid, u, v, 30000.0)
+    assert len(reference.flow['area']) >= 4 * 8192
+    expected = [reference(field) for field in fields]
+    expected_mix = exchange_mix(grid, fields[0], 0.45, (16, 8, 4, 2))
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    for threads in ('1', count):
+        monkeypatch.setenv('ATLAS_TRANSPORT_THREADS', threads)
+        assert kernel.threads() == int(threads)
+        got = projected_sampler(grid, u, v, 30000.0).many(fields)
+        for moved, want in zip(got, expected):
+            assert moved.tobytes() == want.tobytes()
+        assert exchange_mix(grid, fields[0], 0.45,
+                            (16, 8, 4, 2)).tobytes() == expected_mix.tobytes()
+
+
+def test_a_cancellation_inside_a_threaded_transport_stops_it(kernel, monkeypatch):
+    """The threads live for one call; Cancel between substeps still stops it."""
+    from world.jobs import GenerationCancelled
+    grid, u, v = _flow(shape=BANDED, seed=47, speed=30.0)
+    field = np.random.default_rng(53).random(BANDED) + 0.05
+    monkeypatch.setenv('ATLAS_TRANSPORT_THREADS', '4')
+    seen = []
+
+    def pace(fraction):
+        seen.append(fraction)
+        if len(seen) == 2:
+            raise GenerationCancelled('stop')
+
+    sampler = projected_sampler(grid, u, v, 30000.0, pace=pace)
+    assert sampler.diagnostics['cfl_substeps'] > 2
+    with pytest.raises(GenerationCancelled):
+        sampler(field)
+    assert len(seen) == 2
+    # Cancelling is not a kernel failure: the next solve still uses it.
+    assert kernel.available()
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    expected = projected_sampler(grid, u, v, 30000.0)(field)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    before = kernel.applied()
+    assert projected_sampler(grid, u, v, 30000.0)(field).tobytes() == expected.tobytes()
+    assert kernel.applied() == before + 1
+
+
+def test_the_kernel_thread_count_follows_the_runs_limits(monkeypatch):
+    from world import generation_performance as performance
+    monkeypatch.delenv('ATLAS_TRANSPORT_THREADS', raising=False)
+    # The cores are shared out between the seasons in flight, within the cap.
+    assert performance.kernel_threads(4, cpus=18) == 4
+    assert performance.kernel_threads(1, cpus=18) == performance.MAX_KERNEL_THREADS
+    assert performance.kernel_threads(4, cpus=2) == 1
+    # Low memory, and any run held to one season at a time, stays on one.
+    with performance.worker_limit(1):
+        assert performance.kernel_threads(1, cpus=18) == 1
+        assert native_transport.threads() == 1
+    with native_transport.thread_scope(3):
+        assert native_transport.threads() == 3
+        monkeypatch.setenv('ATLAS_TRANSPORT_THREADS', '5')
+        assert native_transport.threads() == 5
+        monkeypatch.setenv('ATLAS_TRANSPORT_THREADS', '1000')
+        assert native_transport.threads() == native_transport.MAX_THREADS
+
+
+def test_seasons_on_worker_threads_get_the_runs_share_of_threads(monkeypatch):
+    """A season worker sees none of the run's thread-locals; it is handed them."""
+    import threading
+    from dataclasses import replace
+    import world.generation_performance as performance
+    from world.climate import Climate
+
+    monkeypatch.delenv('ATLAS_TRANSPORT_THREADS', raising=False)
+    monkeypatch.setattr(performance, 'workers_for', lambda *_a, **_k: 2)
+    monkeypatch.setattr(performance, 'kernel_threads',
+                        lambda seasons=1, **_k: 10 + seasons)
+    seen = []
+    original = Climate.precipitation
+
+    def recorded(self, *args, **kwargs):
+        seen.append((threading.current_thread().name, native_transport.threads()))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Climate, 'precipitation', recorded)
+    w, h = 144, 72
+    grid = Grid(w, h, CONFIG.radius_km)
+    elevation = np.random.default_rng(11).random((h, w)) * 3000.0 - 500.0
+    cfg = replace(CONFIG, width=w, height=h, seed=60613, moisture_iterations=4,
+                  current_iterations=10)
+    Climate(grid, cfg, elevation, elevation > 0.0).run()
+    seasons = [threads for name, threads in seen if name.startswith('climate-season')]
+    assert seasons and set(seasons) == {12}
+
+
+def test_fields_mixed_together_match_each_mixed_alone(kernel, monkeypatch):
+    """Eddy mixing and grid smoothing carry the tracers in one pass per offset."""
+    from world.moisture_transport import exchange_many, exchange_mix, weighted_exchange
+    h, w = BANDED
+    grid = Grid(w, h, CONFIG.radius_km)
+    rng = np.random.default_rng(59)
+    fields = [rng.random(BANDED) * 2.0 for _ in range(3)]
+    weight = 1.0 + rng.random(BANDED)
+    monkeypatch.setenv('ATLAS_TRANSPORT', '0')
+    smooth = [exchange_mix(grid, field, 0.10) for field in fields]
+    eddy = weighted_exchange(grid, 0.45, (16, 8, 4, 2), weight)
+    eddied = [eddy(field) for field in fields]
+    monkeypatch.setenv('ATLAS_TRANSPORT', '1')
+    monkeypatch.setenv('ATLAS_TRANSPORT_THREADS', '5')
+    compiled = weighted_exchange(grid, 0.45, (16, 8, 4, 2), weight)
+    for got, want in zip(exchange_many(grid, fields, 0.10), smooth):
+        assert got.tobytes() == want.tobytes()
+    for got, want in zip(compiled.many(fields), eddied):
+        assert got.tobytes() == want.tobytes()

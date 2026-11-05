@@ -48,6 +48,31 @@ def exchange_mix(grid, field, strength, offsets=(1,)):
     return out
 
 
+def exchange_many(grid, fields, strength, offsets=(1,)):
+    """``exchange_mix`` of each field, the compiled kernel mixing them together.
+
+    Every result is bit for bit its own ``exchange_mix``: the kernel reads the
+    grid's conductances once per offset for all the fields instead of once
+    per field.
+    """
+    fields = list(fields)
+    if not 0 <= strength <= 1:
+        raise ValueError('moisture mixing strength must lie in [0, 1]')
+    outs = [np.asarray(field, dtype=float).copy() for field in fields]
+    if len(outs) < 2 or outs[0].ndim != 2 or not transport_kernel.usable(outs[0].size):
+        return [exchange_mix(grid, field, strength, offsets) for field in fields]
+    s = 1 - (1-strength)**(1/len(offsets))
+    area = grid.cell_area_km2
+    for offset in offsets:
+        o = max(1, int(offset))
+        cx, cy, retain = _exchange_terms(grid, s, o)
+        mixed = transport_kernel.exchange_offset_many(outs, cx, cy, retain, area, o)
+        if mixed is None:
+            return [exchange_mix(grid, field, strength, offsets) for field in fields]
+        outs = mixed
+    return outs
+
+
 def weighted_exchange(grid, strength, offsets, weight):
     """``exchange_mix`` with each link's conductance scaled by its cells' weight.
 
@@ -100,6 +125,21 @@ def weighted_exchange(grid, strength, offsets, weight):
             out = out*retain + incoming/area
         return out
 
+    def mix_many(fields):
+        """``mix`` of each field; the kernel mixes them in one pass per offset."""
+        fields = list(fields)
+        outs = [np.asarray(field, dtype=float).copy() for field in fields]
+        if len(outs) > 1 and outs[0].ndim == 2 and transport_kernel.usable(outs[0].size):
+            for o, cx, cy, retain in terms:
+                mixed = transport_kernel.exchange_offset_many(outs, cx, cy,
+                                                              retain, area, o)
+                if mixed is None:
+                    return [mix(field) for field in fields]
+                outs = mixed
+            return outs
+        return [mix(field) for field in fields]
+
+    mix.many = mix_many
     return mix
 
 
@@ -241,6 +281,16 @@ def _project_face_flow(grid, u, v, dt):
     return projected_x, projected_y, diagnostics
 
 
+def _kernel_gather(grid, cells, carriers):
+    """The grid-to-carrier layout the kernel's gather reads, built once per grid."""
+    cached = getattr(grid, '_moisture_kernel_gather', None)
+    if cached is None:
+        cached = (transport_kernel.gather_layout(cells, carriers),
+                  np.ascontiguousarray(grid.cell_area_km2, dtype=np.float64))
+        grid._moisture_kernel_gather = cached
+    return cached
+
+
 def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     """Positive fixed-column transport; one scatter per directed donor edge.
 
@@ -289,7 +339,9 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     if whole and transport_kernel.usable(len(area)):
         starts, donor_grouped, volume_grouped = transport_kernel.receiver_groups(
             receiver, donor, volume, len(area))
-        grouped = (starts, donor_grouped, volume_grouped)
+        grouped = (starts, donor_grouped, volume_grouped,
+                   transport_kernel.edge_reach(receiver, donor),
+                   _kernel_gather(grid, cells, len(area)))
 
     def gather(field):
         return np.bincount(cells.ravel(),
@@ -299,15 +351,16 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
     def apply(field):
         if not np.any(field):
             return np.zeros_like(field, dtype=float)
-        q = gather(field)
         if grouped is not None:
-            advanced = transport_kernel.run_substeps(
-                grouped[1], grouped[2], keep, area, grouped[0], q, substeps,
-                pace=pace)
+            # The kernel gathers onto the carrier, steps and puts the result
+            # back on the grid, reproducing this function exactly; the
+            # fallback below is kept for every machine it was not built for.
+            advanced = transport_kernel.run_substeps_many(
+                grouped[1], grouped[2], keep, area, grouped[0], [field],
+                substeps, pace=pace, reach=grouped[3], grid=grouped[4])
             if advanced is not None:
-                # The kernel reproduces this loop exactly; the fallback below
-                # is kept for every machine the library was not built for.
-                return advanced[cells]
+                return advanced[0]
+        q = gather(field)
         for step in range(substeps):
             mass = np.bincount(receiver, weights=volume*q[donor], minlength=len(area))
             q = keep*q+mass/area
@@ -319,7 +372,7 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
         """``apply`` to each field; tracers go through the kernel together.
 
         Every field's result is bit for bit its own ``apply``: the kernel
-        carries a pair with one read of each edge, and the substeps report
+        carries the set with one read of each edge, and the substeps report
         once for the set rather than once per field.
         """
         fields = list(fields)
@@ -327,11 +380,12 @@ def projected_sampler(grid, u, v, dt, pace=None, whole=True):
         if grouped is not None and len(live) > 1:
             advanced = transport_kernel.run_substeps_many(
                 grouped[1], grouped[2], keep, area, grouped[0],
-                [gather(fields[index]) for index in live], substeps, pace=pace)
+                [fields[index] for index in live], substeps, pace=pace,
+                reach=grouped[3], grid=grouped[4])
             if advanced is not None:
                 out = [np.zeros_like(field, dtype=float) for field in fields]
-                for index, q in zip(live, advanced):
-                    out[index] = q[cells]
+                for index, moved in zip(live, advanced):
+                    out[index] = moved
                 return out
         return [apply(field) for field in fields]
     apply.diagnostics = diagnostics

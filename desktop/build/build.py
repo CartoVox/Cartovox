@@ -76,6 +76,9 @@ TRANSPORT_BUILD_DIR = BUILD_ROOT / "transport-kernel"
 #: Why the last build_transport_kernel() call produced no library, for the
 #: build record ("" when it produced one).
 TRANSPORT_KERNEL_NOTE = ""
+#: How many threads the last library's self-check split its calls into and
+#: still matched one thread byte for byte (0 when there is no library).
+TRANSPORT_KERNEL_THREADS = 0
 
 
 def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
@@ -94,7 +97,7 @@ def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
     ``output_dir`` defaults to the source folder, where a source run looks for
     the library; freeze() builds into TRANSPORT_BUILD_DIR.
     """
-    global TRANSPORT_KERNEL_NOTE
+    global TRANSPORT_KERNEL_NOTE, TRANSPORT_KERNEL_THREADS
     from world.transport_kernel import library_name
     source = ROOT / "native" / "atlas_transport" / "atlas_transport.c"
     output_dir = Path(output_dir) if output_dir is not None else source.parent
@@ -110,17 +113,22 @@ def build_transport_kernel(output_dir: Path | None = None) -> Path | None:
             check = _check_transport_kernel(library)
             if not check.get("ok"):
                 failure = f"the compiled library failed its check: {check.get('reason')}"
+            elif int(check.get("threads") or 0) < 2:
+                failure = ("the compiled library was not checked split over "
+                           "threads")
     except Exception as exc:  # noqa: BLE001 - a compile error must not stop the build
         failure = f"compiling it failed: {exc}"
     if failure is not None:
         library.unlink(missing_ok=True)
         TRANSPORT_KERNEL_NOTE = failure
+        TRANSPORT_KERNEL_THREADS = 0
         banner = "!" * 72
         print(f"{banner}\nWITHOUT THE TRANSPORT KERNEL: {failure}.\nThis build "
               "ships the NumPy path, which gives the same worlds more slowly.\n"
               f"{banner}", flush=True)
         return None
     TRANSPORT_KERNEL_NOTE = ""
+    TRANSPORT_KERNEL_THREADS = int(check["threads"])
     return library
 
 
@@ -133,7 +141,9 @@ def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
                    f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
                    "-o", str(library), str(source)]
     else:
-        command = ["cc", "-O3", "-fPIC", "-shared", "-ffp-contract=off",
+        # -pthread: the kernel starts its own threads, and before glibc 2.34
+        # pthread_create lived in a library of its own.
+        command = ["cc", "-O3", "-fPIC", "-shared", "-pthread", "-ffp-contract=off",
                    "-o", str(library), str(source)]
     if shutil.which(command[0]) is None:
         return f"no {command[0]} on this host"
@@ -202,7 +212,8 @@ def transport_kernel_record(library: Path | None) -> dict:
                 "reason": TRANSPORT_KERNEL_NOTE or "it was not built"}
     data = Path(library).read_bytes()
     return {"bundled": True, "file": Path(library).name,
-            "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
+            "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+            "threads_checked": TRANSPORT_KERNEL_THREADS}
 
 
 def validate_release_tag(tag: str) -> None:
@@ -373,6 +384,12 @@ def verify_frozen_transport_kernel(output: Path, record: dict | None) -> Path | 
         raise RuntimeError(
             f"The build record names the transport kernel {record['file']}, "
             "but the bundle does not carry it")
+    if int(record.get("threads_checked") or 0) < 2:
+        # Every build's self-check splits the kernel over several threads and
+        # holds it to one thread's bytes; a record without that never ran it.
+        raise RuntimeError(
+            f"The build record names the transport kernel {record['file']}, "
+            "but does not say it was checked split over threads")
     # The record's digest is the compiled file's. Signing rewrites a macOS
     # copy, so the bundle is held to the name and the smoke to the loading.
     return found

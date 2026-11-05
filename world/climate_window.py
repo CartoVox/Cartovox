@@ -212,6 +212,7 @@ class MoistureCrop:
         donor_local, receiver_local = local[donor], local[receiver]
         grouped = transport_kernel.receiver_groups(
             receiver_local, donor_local, volume, count)
+        reach = transport_kernel.edge_reach(receiver_local, donor_local)
         substeps, pace = flow['substeps'], flow['pace']
         crop_local = local[crop_cells]
         owned = np.zeros(crop_local.shape, dtype=bool)
@@ -231,7 +232,7 @@ class MoistureCrop:
             qs = [gather(key, np.asarray(planes[key], dtype=float)) for key in keys]
             advanced = transport_kernel.run_substeps_many(
                 grouped[1], grouped[2], keep, carrier_area, grouped[0], qs,
-                substeps, pace=pace, minimum=1)
+                substeps, pace=pace, minimum=1, reach=reach)
             if advanced is None:
                 advanced = []
                 for q in qs:
