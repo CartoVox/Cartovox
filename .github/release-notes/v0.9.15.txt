@@ -4,6 +4,24 @@ Delta V14 is the fourteenth Delta release. Everything below is new or fixed
 since Delta V13, which was shared with invited testers on 30 October 2026.
 This note grows as the work lands.
 
+## Create
+
+- A region no longer needs a description. Its first step is now a set of
+  menus with sensible defaults: climate, wetness, terrain, coast, water, how
+  it is ruled, latitude band and the planet's look, each starting on Any
+  (Earth-like for the planet). Pressing Find places with nothing chosen
+  looks for good land anywhere. Your own words are still welcome, in a
+  folded "Add your own words" box, and a menu wins where it and your words
+  disagree. The sheet remembers your choices for next time, and the place
+  cards' "Meets all you asked" checks list the options you picked, such as
+  "Climate: Cold" and "Coast: Coastal".
+- The region's ruler follows the Polity menu: Kingdom, Duchy, Republic, Free
+  cities or Tribes crowns a realm of that kind, and None/wild leaves the
+  land without a crown of its own.
+- New words a region's description understands: hills, mixed terrain,
+  moderate rain, lakes, and "island" for a single island ringed by sea (as
+  against an archipelago). "Delta" now also asks for a coast.
+
 ## Imported and drawn worlds
 
 - An imported plate map can now say which way its plates move. Under the
