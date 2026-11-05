@@ -63,7 +63,7 @@
   /* A region world's own towns and divisions lead: they are the places a
      writer of that region names, not the host planet's. */
   const GAZETTEER_RANK = Object.freeze({
-    regionplaces: -1, regiondivisions: -1,
+    regionplaces: -1, regiondivisions: -1, cityplaces: 3,
     cities: 0, realms: 1, continents: 2, ranges: 2, rivers: 2, powers: 2, built: 2,
     cultures: 3, tongues: 3, deserts: 3, lakes: 3, oceans: 3, waters: 3,
     biomes: 4, lands: 5, world: 1,
@@ -740,6 +740,38 @@
       return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene" data-i18n="Plan this settlement" data-i18n-attrs="title">Plan this settlement</a></div>`;
     }
 
+    /* A settlement whose city read its ground before the map was rebuilt, or
+       before the town moved, offers to read it again; never done on its own
+       (world/city_world.py refresh_ground). */
+    function cityGroundHtml(dossier) {
+      const ground = dossier.city?.ground;
+      if (!ground?.stale) return '';
+      return `<div class="place-actions gazetteer-city-ground" role="group" aria-label="${escapeHtml(t('City ground'))}">
+        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="city-ground" title="${escapeHtml(t('Read this city’s ground, rivers and coast from the map as it is now; its quarters and names stay'))}">${escapeHtml(t('Refresh ground from the map'))}</button>
+        <span class="ms-note" role="status" data-gazetteer-city-ground-status></span></div>`;
+    }
+
+    async function refreshCityGround(button) {
+      const worldId = forWorld();
+      const city = view.dossier?.city;
+      if (!worldId || !city) return;
+      const line = host()?.querySelector?.('[data-gazetteer-city-ground-status]');
+      button.disabled = true;
+      if (line) line.textContent = t('Reading the ground at this place…');
+      try {
+        const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/city-ground`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ place_id: city.place_id, region: city.region_id || null }),
+        });
+        const body = await answer.json().catch(() => ({}));
+        if (!answer.ok) throw new Error(body.error || t('The ground could not be read.'));
+        open(view.entryId);
+      } catch (error) {
+        button.disabled = false;
+        if (line) line.textContent = error.message;
+      }
+    }
+
     function render() {
       if (!active()) return;
       const target = host();
@@ -786,6 +818,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>
             </div>
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
+            ${view.worldId ? cityGroundHtml(dossier) : ''}
           </header>
           <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
           <div id="gazetteer-page"></div>
@@ -844,6 +877,8 @@
           editEntry(view.dossier.edit, view.dossier);
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
+        } else if (kind === 'city-ground') {
+          refreshCityGround(action);
         } else if (kind === 'back') back();
         return true;
       }

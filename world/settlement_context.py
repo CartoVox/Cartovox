@@ -29,6 +29,8 @@ SETTLEMENT_READING_VERSION = 2
 #: (a design estimate, not a census); the Satellite look's town lights read it too.
 DESIGN_POPULATION = {'Capital': 12000, 'Regional centre': 3000, 'Town': 800, 'Village': 250, 'Fort': 120}
 DESIGN_POPULATION_DEFAULT = 600
+#: The most people a plan holds (owner decision D2 for the city builder).
+MAX_POPULATION = 2_000_000
 
 
 def _json(folder, name, fallback):
@@ -506,7 +508,28 @@ def _refined_ground(folder, region_id, settlement_id):
             'transport': (project.get('refinement') or {}).get('roads') or []}
 
 
-def settlement_context(folder, world_id, settlement_id, season='annual', region=None):
+def _named_rivers(around, named):
+    """The world's river at the town, by its name, as the city builder lays it.
+
+    Named whether or not the sheet is built beside it: a river 18 km off is
+    still the river the town's roads cross on their way out."""
+    river = around.get('river')
+    if not river:
+        return []
+    return [{'name': (named or {}).get('name'), 'feature_id': (named or {}).get('id'),
+             'distance_km': river.get('distance_km'), 'bearing_deg': river.get('bearing_deg'),
+             'flow_bearing_deg': river.get('flow_bearing_deg'), 'discharge_m3s': river.get('discharge_m3s'),
+             'on_sheet': bool(river.get('on_sheet'))}]
+
+
+def settlement_context(folder, world_id, settlement_id, season='annual', region=None, *, for_city=False):
+    """The recipe a settlement plans from, with the evidence it was read from.
+
+    ``for_city`` is the city builder's reading (world/city_site.py): a fort
+    opens as its garrison town, walled round its citadel, because the city
+    engine plans streets and districts and leaves a castle alone to
+    Settlement Studio.
+    """
     if season not in SEASONS:
         raise ValueError('Choose an available season')
     snapshot=_snapshot(folder)
@@ -717,8 +740,8 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                          'design estimate for a realm capital' if capital else 'design estimate from settlement tier')
     if population is None or population<=0:
         population = DESIGN_POPULATION.get('Capital' if capital else site['tier'], DESIGN_POPULATION_DEFAULT)
-    if population>200000:population_source += '; capped at the 200,000-person local planner limit'
-    population = max(1,min(200000,int(population)))
+    if population>MAX_POPULATION:population_source += '; capped at the 2,000,000-person planner limit'
+    population = max(1,min(MAX_POPULATION,int(population)))
     # Where the world's water and roads run, measured from the town's recorded centre
     # (world/settlement_surroundings.py). The sheet is built beside water only where the
     # world draws it within the sheet's reach; the rest is reported at its true distance.
@@ -910,11 +933,24 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     if recipe['settlement']['port']:recipe['settlement']['harbourSize']='large' if capital or site['tier'] in ('Capital','Regional centre') else 'small'
     # A fort, castle or keep in the world is drawn by the castle planner: the castle alone,
     # on its spur where the ground is steep, its household and garrison the population.
-    if site['tier'] == 'Fort':
+    if site['tier'] == 'Fort' and for_city:
+        recipe['settlement'].update(walls=True, citadel=True, plaza=True, trade=False)
+    elif site['tier'] == 'Fort':
         recipe['engine'] = 'castle'
         recipe['castle'] = {'style': 'spur' if relief > 300 else 'auto', 'moat': 'auto', 'town': False}
         recipe['settlement'].update(walls=False, temple=False, plaza=False, trade=False, capital=False, citadel=False, port=False)
         recipe['settlement'].pop('harbourSize', None)
+    # Who lives here and what they speak, so the city's streets, quarters and gates
+    # are named in the town's own tongue (world/city_names.py), and its world rivers
+    # by the names the world gives them.
+    from .city_names import place_culture
+    culture = place_culture(folder, settlement_id, region=region, site=site)
+    context['culture'] = culture
+    if culture.get('people'):
+        recipe['settlement']['culture'] = culture['people'][:80]
+    named_river = (_river_name(summary, features, lat, lon, math.hypot(north_km, east_km) * .75, start=river.get('reach'))
+                   if river else None)
+    context['rivers'] = _named_rivers(around, named_river)
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

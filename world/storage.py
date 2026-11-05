@@ -71,7 +71,10 @@ AUTHORED_FILES = frozenset({
     "lexicon.json", "history_pins.json", "historical_map.json",
     "map_measurements.json",
 })
-AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved"})
+# ``cities`` holds the author's city documents (world/city_document.py), one
+# folder per place; they travel in the world's backup.
+AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved",
+                           "cities"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
@@ -618,6 +621,10 @@ def backup_excludes(relative: str, *, include_cache: bool = False) -> bool:
     """Whether a world file stays out of a portable project backup."""
 
     if relative in {'.cartovox-edit-session.json', '.cartovox-documents.lock'}:
+        return True
+    # A city moved to the Trash is recoverable on this computer; a backup
+    # carries the cities the world keeps.
+    if relative.startswith('cities/.trash/'):
         return True
     if include_cache:
         return False

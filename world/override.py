@@ -3011,6 +3011,18 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     if author_carry is not None:
         _continuity.write_released(out_dir, author_carry, named)
         _continuity.remap_scene_links(author_carry["scenes"])
+        from .city_world import apply_moves as _follow_cities
+        try:
+            cities = _follow_cities(out_dir, author_carry.get("cities") or [], named.get("cities") or {})
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            step(f"  your cities were not moved to their towns' numbers: {type(exc).__name__}: {exc}")
+        else:
+            for line, rows in (("cities followed their towns to new numbers", cities["moved"]),
+                               ("cities were renamed with their towns", cities["renamed"]),
+                               ("cities stand on towns this rebuild did not find; kept in cities/.released",
+                                cities["released"])):
+                if rows:
+                    step(f"  {len(rows)} of your {line}: {', '.join(rows[:8])}" + (" …" if len(rows) > 8 else ""))
     if not resumed:
         # The world's files are about to be replaced; so is its checkpoint.
         # A rebuild that started at the peoples stands on the saved ground,

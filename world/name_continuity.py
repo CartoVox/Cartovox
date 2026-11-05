@@ -875,6 +875,16 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
             write(name, data)
 
     report["scenes"] = _scene_moves(world_dir, fates, released_entry, moved)
+    # A town's city follows its number (world/city_world.py); planned here,
+    # its folder moved after the commit, as the scene links are.
+    from .city_world import plan_moves
+    report["cities"] = plan_moves(world_dir, lambda ident: fates.of("cities", ident),
+                                  lambda ident: fates.name("cities", ident))
+    for move in report["cities"]:
+        if move["fate"] == "move":
+            moved("cities", move["was"], move["now"])
+        elif move["fate"] == "release":
+            released_entry("city", "cities", move["was"])
     return report
 
 

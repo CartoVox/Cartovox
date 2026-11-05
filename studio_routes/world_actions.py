@@ -1248,7 +1248,12 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": f"The host planet could not be read: {exc}"}, 409)
 
 
+from studio_routes.city_world import post_city_ground, post_city_names  # noqa: E402
+
 WORLD_ACTION_ROUTES = (
+    # A city's names in its place's tongue, and its ground read again (world/city_world.py).
+    _world_route("/api/worlds/{world_id}/city-names", "city-names", post_city_names),
+    _world_route("/api/worlds/{world_id}/city-ground", "city-ground", post_city_ground),
     _world_route("/api/worlds/{world_id}/map-views", "map-views", post_map_views),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', post_place_shortlists),
     _world_route('/api/worlds/{world_id}/cave-scene', 'cave-scene', post_cave_scene),

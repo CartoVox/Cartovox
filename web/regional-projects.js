@@ -740,9 +740,9 @@ function regionalSculptMarkup(project) {
     : `<circle class="regional-sculpt-stroke is-${escapeHtml(stroke.brush.tool)}" cx="${points[0].x.toFixed(2)}" cy="${points[0].y.toFixed(2)}" r="${(width / 2).toFixed(1)}"></circle>`;
 }
 
-/* A town on this child map opens in Settlement Studio; on a fresh
-   refinement it is planned on its refined site and ground
-   (world/settlement_context.py, region=). */
+/* A town on this child map opens in Settlement Studio, or as its city in
+   the city builder; on a fresh refinement either is planned on its refined
+   site and ground (world/settlement_context.py, region=). */
 function townPlanLink(project, feature) {
   const actions = globalThis.AtlasPlaceActions;
   const id = String(feature.id || '');
@@ -750,7 +750,9 @@ function townPlanLink(project, feature) {
   let href = actions.planHref({ id, name: feature.name }, state.activeWorldId);
   const refined = Boolean(freshRefinement(project) && feature.refined_site);
   if (refined) href += `&region=${encodeURIComponent(project.id)}`;
-  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}" data-i18n="Plan">Plan</a>`;
+  const city = actions.cityHref ? actions.cityHref({ id, name: feature.name }, state.activeWorldId, refined ? project.id : null) : '';
+  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}" data-i18n="Plan">Plan</a>`
+    + (city ? `<a class="btn btn-ghost btn-sm regional-town-city" data-regional-town-city="${escapeHtml(id)}" href="${escapeHtml(city)}" title="${refined ? 'Open this town as a city on its refined ground' : 'Open this town as a city at its true site'}" data-i18n="Open city">Open city</a>` : '');
 }
 
 function renderRegionalProjectLedger(project) {
@@ -768,7 +770,7 @@ function renderRegionalProjectLedger(project) {
       const plan = plans.get(feature.id);
       const link = plan ? `<a class="btn btn-ghost btn-sm regional-city-plan" data-regional-city-plan="${escapeHtml(feature.id)}" href="${escapeHtml(regionalCityPlanUrl(project, feature.id))}" target="_blank" rel="noopener" title="${escapeHtml(`The plan of ${plan.name} on its refined site: ${plan.why}`)}">City plan</a>` : '';
       const sceneAction = globalThis.AtlasPlaceActions?.rowHtml(feature, {
-        worldId:state.activeWorldId, omit:['inspect','journey-from','journey-to','write','plan']}) || '';
+        worldId:state.activeWorldId, omit:['inspect','journey-from','journey-to','write','plan','city']}) || '';
       return `<div><button type="button" data-regional-open-parent="${escapeHtml(feature.id)}"><strong>${escapeHtml(feature.name)}</strong><span>${escapeHtml(feature.kind || feature.category)}${feature.refined_site ? ' · on its refined site' : ''}</span></button>${link}${townPlanLink(project, feature)}${sceneAction}</div>`;
     }).join('')
     : '<p class="side-note">No parent-world features fall inside this lens.</p>';

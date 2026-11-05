@@ -197,6 +197,9 @@ SERVICE_OWNER_RULES = (
     ("/meaning", "world.world_meaning"),
     ("/facts", "world.world_facts"),
     ("/city-site", "world.city_site"),
+    ("/city-names", "world.city_names"),
+    ("/city-ground", "world.city_world"),
+    ("/places/{place_id}/city", "world.city_world"),
     ("/api/cities", "world.city_document"),
     ("/settlement-catalog", "world.settlement_context"),
     ("/settlement-context", "world.settlement_context"),
@@ -441,7 +444,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/world-canvas/export",
 })
 READ_COMPUTE_SUFFIXES = (
-    "/campaign-battle", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview",
+    "/campaign-battle", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview", "/city-names",
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",

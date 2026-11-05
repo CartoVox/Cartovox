@@ -97,7 +97,7 @@ def dispatch_scene_route(
                 for row in listed['scenes']:
                     row.update(scenes.saved_state(scenes.root() / row['id']))
                 return JsonResponse(listed)
-            if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''), settlement_source=body.get('settlement_source'), image=body.get('image'), request_id=body.get('request_id'), link=body.get('link'), grid=body.get('grid'))}, 201)
+            if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''), settlement_source=body.get('settlement_source'), image=body.get('image'), request_id=body.get('request_id'), link=body.get('link'), grid=body.get('grid'), city=body.get('city'))}, 201)
         if path == '/api/scenes/import-tree' and method == 'POST':
             return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)
         if path == '/api/scenes/import' and method == 'POST':

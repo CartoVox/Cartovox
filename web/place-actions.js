@@ -6,7 +6,7 @@
    subset under its own words (design audit, 2026-10-02). This row is the
    one set, in one order, under one set of names:
 
-     Inspect · Journey from here · Journey to here · Write lore · Write a scene here · Plan this settlement
+     Inspect · Journey from here · Journey to here · Write lore · Write a scene here · Plan this settlement · Open city
 
    Every action is a shortcut to something the app already does -- the cell
    inspector, the Travel tab's endpoints, the place-canon drawer, Settlement
@@ -44,6 +44,10 @@
       title: 'Choose a manuscript destination and keep this place on the scene card; creates no prose' }),
     Object.freeze({ id: 'plan', label: 'Plan this settlement',
       title: 'Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene' }),
+    // The city builder (Delta V15): the place at its true site, its people,
+    // tongue, roads and rivers, up to two million people; kept in the world.
+    Object.freeze({ id: 'city', label: 'Open city',
+      title: 'Open this place as a city at its true site, with its ground, rivers, roads, people and tongue; kept with the world' }),
   ]);
 
   function escapeHtml(value) {
@@ -85,7 +89,7 @@
       if (action.id === 'write') return row.settlement || can.write === true;
       if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers|regionplaces):[^:]+$/.test(row.gazetteerId);
       // A region map's own places are planned on its ground.
-      if (action.id === 'plan' && options.region && REGION_PLACE_ID.test(row.id)) return true;
+      if ((action.id === 'plan' || action.id === 'city') && options.region && REGION_PLACE_ID.test(row.id)) return true;
       // Journeys, plans and settlement lore are for settlements only.
       return row.settlement;
     }).map(action => action.id);
@@ -96,6 +100,16 @@
   function planHref(place, worldId, region = null) {
     const row = normalise(place);
     const query = { world_id: String(worldId || ''), site: row.id, place: row.name };
+    if (region) query.region = String(region);
+    return `/settlement-import.html?${new URLSearchParams(query).toString()}`;
+  }
+
+  /* The city builder's door for a place. It opens in Settlement Studio's
+     frame, which hands it on to the city builder (web/settlement-world.js),
+     so the world behind stays open; the place's saved city when it has one. */
+  function cityHref(place, worldId, region = null) {
+    const row = normalise(place);
+    const query = { world_id: String(worldId || ''), site: row.id, place: row.name, open: 'city' };
     if (region) query.region = String(region);
     return `/settlement-import.html?${new URLSearchParams(query).toString()}`;
   }
@@ -117,6 +131,9 @@
       const action = ACTIONS.find(entry => entry.id === id);
       if (id === 'plan') {
         return `<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="${escapeHtml(planHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
+      }
+      if (id === 'city') {
+        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="${escapeHtml(cityHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
       }
       return `<button type="button" class="btn btn-ghost btn-sm place-action" data-place-action="${id}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</button>`;
     }).join('');
@@ -161,5 +178,5 @@
     return () => doc.removeEventListener('click', onClick);
   }
 
-  return { ACTIONS, SETTLEMENT_ID, normalise, available, planHref, rowHtml, placeFrom, install };
+  return { ACTIONS, SETTLEMENT_ID, normalise, available, planHref, cityHref, rowHtml, placeFrom, install };
 }));

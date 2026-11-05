@@ -66,6 +66,8 @@ def metadata(folder):
     for key in ('link', 'source_link'):
         if value.get(key) is not None:
             value[key] = clean(value[key])
+    if value.get('city') is not None:
+        value['city'] = clean_city(value['city'])
     return value
 
 
@@ -124,11 +126,43 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
 
 @library_transaction
 @documents.synchronized
+def clean_city(value):
+    """A scene's city: the city document it shows and the view of it.
+
+    ``{viewport: {centre: [x, y], mpp}}`` for a world's city: the city of
+    the place the scene is linked to, so a rebuild that renumbers the town,
+    or a backup brought into another library, moves both at once
+    (world/name_continuity.py, the scene link). ``{city_id, viewport}`` for
+    a blank city. The view is in the city's frame metres (x east, y south of
+    the town) at metres per screen pixel.
+    """
+    from .city_document import CITY_ID
+    if not isinstance(value, dict) or set(value) - {'city_id', 'viewport'}:
+        raise ValueError('A scene city names its saved city, or its place by the link, and a view')
+    out = {}
+    if value.get('city_id') is not None:
+        if not (isinstance(value['city_id'], str) and CITY_ID.fullmatch(value['city_id'])):
+            raise ValueError('Invalid city id for the scene')
+        out['city_id'] = value['city_id']
+    view = value.get('viewport')
+    if view is not None:
+        view = view if isinstance(view, dict) else {}
+        centre, mpp = view.get('centre'), view.get('mpp')
+        if not (isinstance(centre, list) and len(centre) == 2
+                and all(type(v) in (int, float) and math.isfinite(v) and abs(v) <= 100_000 for v in centre)
+                and type(mpp) in (int, float) and math.isfinite(mpp) and 0.005 <= mpp <= 1000):
+            raise ValueError('A scene city view is a centre in metres and metres per pixel')
+        out['viewport'] = {'centre': [round(float(v), 2) for v in centre], 'mpp': round(float(mpp), 4)}
+    return out
+
+
 def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
-           atlas_source=None, imported_appearance=None, grid=None, table=None):
+           atlas_source=None, imported_appearance=None, grid=None, table=None, city=None):
     """A new scene. ``table`` is a region world's campaign table
     (world/region_table.py): its picture as the reference filling the sheet,
-    and its grid as the scene's, in miles or kilometres."""
+    and its grid as the scene's, in miles or kilometres. ``city`` makes it
+    a scene of a city document (:func:`clean_city`): it references the city
+    and a view of it, and embeds nothing of it."""
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
@@ -139,6 +173,9 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
     if link is not None:
         from .scene_links import choose
         chosen_link = choose(link)
+    city = clean_city(city) if city is not None else None
+    if city is not None and not city.get('city_id') and not (chosen_link or {}).get('feature_id'):
+        raise ValueError("A world city's scene is linked to its place")
     if image is not None and settlement_source is None:
         from .scene_image_import import background
         reference, canvas = background(name, image)
@@ -199,6 +236,8 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
             inherited = scene_inherit.appearance_from(parent_folder)
         if chosen_link:
             item.update(link=chosen_link, link_revision=1)
+        if city:
+            item['city'] = city
         if reference and not source:
             item['imported_map'] = True
         if atlas_source is not None:

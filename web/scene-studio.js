@@ -276,6 +276,46 @@ let renderStudioDomain;
     node('render-textures').previousElementSibling.hidden = true;
   }
   let workspace, isometric;
+  /* A scene of a city: the city document it shows, and where in it
+     (world/scene_projects.py ``city``: a world's city is its linked
+     place's), or a plan made with the earlier
+     settlement maker, which the city builder plans again from its place
+     (owner decision D1): said in one line, since its hand edits stay here. */
+  function cityHref(scene) {
+    const city = scene.city || null, link = scene.link || {};
+    const view = city?.viewport ? { view: [...city.viewport.centre, city.viewport.mpp].join(',') } : {};
+    if (link.world_id && link.feature_id) {
+      return '/settlement-import.html?' + new URLSearchParams({ world_id: link.world_id, site: link.feature_id,
+        place: link.feature_name || '', open: 'city', ...view });
+    }
+    if (city?.city_id) return '/city-builder.html?' + new URLSearchParams({ city: city.city_id, ...view });
+    return null;
+  }
+  function showCityRow(scene) {
+    let row = node('scene-city-row');
+    if (!row) {
+      row = document.createElement('p');
+      row.id = 'scene-city-row';
+      row.className = 'scene-city-row';
+      node('scene-settlement-source').parentElement.after(row);
+    }
+    const href = (scene.city || scene.settlement_source) ? cityHref(scene) : null;
+    row.replaceChildren();
+    row.hidden = !href;
+    if (!href) return;
+    const said = (key, values) => window.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+    const open = document.createElement('a');
+    open.className = 'btn btn-ghost';
+    open.href = href;
+    open.textContent = said('Open city');
+    row.append(open);
+    if (scene.settlement_source && !scene.city) {
+      const note = document.createElement('span');
+      note.className = 'side-note';
+      note.textContent = said('Made with the earlier settlement maker. Open city plans this place again in the city builder; hand edits made here stay in this scene.');
+      row.append(' ', note);
+    }
+  }
   async function openScene(scene) {
     if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
     navigationBusy=true;syncSceneTransferControls();
@@ -285,6 +325,7 @@ let renderStudioDomain;
       node('scene-title').textContent = scene.name;
       node('scene-settlement-source').hidden=!scene.settlement_source;
       node('scene-settlement-source').href='/settlement-import.html?scene='+encodeURIComponent(scene.id);
+      showCityRow(scene);
       node('scene-atlas-source').hidden = !scene.atlas_vtt_source;
       node('scene-atlas-notes').replaceChildren(); atlasOriginal = null;
       node('scene-library').hidden = true; node('scene-editor').hidden = false;

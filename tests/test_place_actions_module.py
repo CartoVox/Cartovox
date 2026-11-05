@@ -48,13 +48,13 @@ def test_a_settlement_offers_the_whole_row_in_one_order():
         labels: places.ACTIONS.map(action => action.label),
       };
     """)
-    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "plan"]
-    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "plan"]
-    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "plan"]
+    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "plan", "city"]
+    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "plan", "city"]
+    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "plan", "city"]
     # Without a location there is nothing to inspect.
-    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "plan"]
+    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "plan", "city"]
     assert result["labels"] == ["Inspect", "Journey from here", "Journey to here",
-                                "Write lore", "Write a scene here", "Plan this settlement"]
+                                "Write lore", "Write a scene here", "Plan this settlement", "Open city"]
 
 
 def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
@@ -69,7 +69,7 @@ def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
     """)
     assert result["bare"] == ["inspect"]
     assert result["canon"] == ["inspect", "write"]
-    assert result["held"] == ["inspect", "write", "write-scene"]
+    assert result["held"] == ["inspect", "write", "write-scene", "city"]
 
 
 def test_the_row_escapes_names_and_keeps_the_plan_a_link():

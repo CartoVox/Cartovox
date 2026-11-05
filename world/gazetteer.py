@@ -97,6 +97,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     # baronies, shires or provinces (world/region_peoples.py).
     ("regionplaces", "Town, village or castle", "places"),
     ("regiondivisions", "Barony, shire or province", "lands"),
+    # The quarters, landmarks, gates and bridges an author's city names
+    # (world/city_world.py), under the settlement they stand in.
+    ("cityplaces", "Quarter, landmark, gate or bridge", "places"),
     ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
@@ -109,6 +112,7 @@ KIND_RANK = {
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
     "springs": 4, "vents": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
+    "cityplaces": 3,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -929,6 +933,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
                                "codex/characters", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", *([_region_peoples_file(*home)] if home else [])))
+    from .city_world import index_stamp as _city_stamp
+    stamp = (stamp, _city_stamp(root))
     cached = _INDEX_CACHE.get(root)
     if cached and cached[0] == stamp:
         return cached[1]
@@ -1135,6 +1141,8 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
 
     # A region world's own places and divisions (world/region_peoples.py).
     entries.extend(_region_entries(root))
+    # What the author's cities name, under their settlements.
+    entries.extend(_city_entries(world))
 
     # Author-made characters: their pages in codex/characters.
     try:
@@ -2892,6 +2900,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if handbook:
             dossier["pages"].append(handbook)
     dossier["figures"] = _figures_for(world, fid, name)
+    _city_part(world, dossier, fid)
     return _finish(world, dossier)
 
 
@@ -4991,6 +5000,7 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
             "tier": _said(REGION_CLASS_LABELS.get(row.get("class"), "")),
             "distance_km": row.get("distance_km"), "bearing": row.get("direction") or ""})
     dossier["caveats"].append(_region_caveat(record))
+    _city_part(world, dossier, fid)
     return _finish(world, dossier)
 
 
@@ -5040,6 +5050,135 @@ def _region_division_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                    "kind": "regionplaces",
                                    "relation": _said(REGION_CLASS_LABELS.get(row.get("class"), "").lower())})
     dossier["caveats"].append(_region_caveat(record))
+    return _finish(world, dossier)
+
+
+# ---------------------------------------------------------------------------
+# An author's cities (world/city_world.py)
+# ---------------------------------------------------------------------------
+
+#: What a city's named feature is, as the dossier says it.
+CITY_FEATURE_LABELS = {
+    "district": Text("Quarter"), "landmark": Text("Landmark"), "gate": Text("Gate"),
+    "bridge": Text("Bridge"), "square": Text("Square"), "quay": Text("Quay"),
+    "street": Text("Street"), "wall": Text("Wall"),
+}
+#: Named city features that become gazetteer entries; streets stay in their city.
+CITY_ENTRY_KINDS = ("district", "landmark", "gate", "bridge", "square", "quay")
+#: The most entries one city adds to the gazetteer.
+CITY_ENTRY_CAP = 400
+
+
+def _city_home(world: _World, place_id: str) -> Tuple[str, Optional[float], Optional[float]]:
+    """The gazetteer id of the settlement a city stands in, and where it is."""
+    settlement = world.settlements_by_id.get(place_id)
+    if settlement:
+        return f"cities:{place_id}", settlement["lat"], settlement["lon"]
+    return f"regionplaces:{place_id}", None, None
+
+
+def _city_entries(world: _World) -> List[Dict[str, Any]]:
+    from .city_world import cities_index, place_city
+    out: List[Dict[str, Any]] = []
+    try:
+        cities = cities_index(world.dir)
+    except (OSError, ValueError):
+        return out
+    for row in cities:
+        try:
+            city = place_city(world.dir, row["place_id"])
+        except (OSError, ValueError):
+            continue
+        if not city:
+            continue
+        _home, lat, lon = _city_home(world, row["place_id"])
+        if lat is None and row.get("lonlat"):
+            lon, lat = row["lonlat"][0], row["lonlat"][1]
+        named = [item for item in city["named"] if item["kind"] in CITY_ENTRY_KINDS][:CITY_ENTRY_CAP]
+        for item in named:
+            label = CITY_FEATURE_LABELS.get(item["kind"], CITY_FEATURE_LABELS["landmark"])
+            entry = _entry("cityplaces", f"{row['place_id']}~{item['id']}", item["name"],
+                           Text("{kind} in {city}", kind=label, city=city["name"]), lat, lon,
+                           aliases=[city["name"]])
+            entry["kind_label"] = label
+            out.append(entry)
+    return out
+
+
+def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
+    """A settlement's city, when the author has one: its figures, quarters and named places."""
+    from .city_world import place_city
+    try:
+        city = place_city(world.dir, place_id)
+    except (OSError, ValueError):
+        return
+    if not city:
+        return
+    figures = city["stats"]
+    dossier["city"] = city
+    walls = figures["walls"]
+    facts = [
+        _fact(Text("People"), Text("{placed} of {target} planned", placed=_fmt(figures["population"]["placed"]),
+                                   target=_fmt(figures["population"]["target"])), AUTHORED),
+        _fact(Text("Quarters"), _fmt(len(figures["districts"])), AUTHORED),
+        _fact(Text("Built area"), _km2(figures["area_km2"]) if figures["area_km2"] else "—", AUTHORED),
+        _fact(Text("Walls"), (Text("{count} circuits, {length}", count=walls["circuits"],
+                                   length=_km(walls["length_km"]))
+                              if walls["circuits"] else Text("none")), AUTHORED),
+        _fact(Text("Gates"), _fmt(figures["gates"]), AUTHORED),
+        _fact(Text("Bridges"), _fmt(figures["bridges"]), AUTHORED),
+        _fact(Text("Buildings"), _fmt(figures["buildings"]), AUTHORED),
+    ]
+    items = []
+    for district in figures["districts"]:
+        people = (Text("about {count} people", count=_fmt(district["people"])) if district["people_estimated"]
+                  else Text("{count} people", count=_fmt(district["people"])))
+        name = district.get("name") or district["id"]
+        if district.get("area_km2"):
+            items.append(Text("{name}: {people}, {area}", name=name, people=people,
+                              area=_km2(district["area_km2"])))
+        else:
+            items.append(Text("{name}: {people}", name=name, people=people))
+    section = _section("city", Text("The city"), facts, items=items if len(items) > 1 else ())
+    if section:
+        dossier["sections"].append(section)
+    for item in city["named"]:
+        if item["kind"] in CITY_ENTRY_KINDS:
+            dossier["related"].append({"id": f"cityplaces:{place_id}~{item['id']}", "name": item["name"],
+                                       "kind": "cityplaces",
+                                       "relation": CITY_FEATURE_LABELS.get(item["kind"],
+                                                                           CITY_FEATURE_LABELS["landmark"])})
+    if city["ground"]["stale"]:
+        dossier["caveats"].append(Text("The map changed after this city read its ground. Choose Refresh ground "
+                                       "from the map to read it again."))
+
+
+def _city_feature_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A quarter, landmark, gate or bridge of an author's city."""
+    from .city_world import place_city
+    place_id, _sep, feature_id = fid.partition("~")
+    city = place_city(world.dir, place_id) if place_id and feature_id else None
+    item = next((row for row in (city or {}).get("named") or [] if row["id"] == feature_id), None)
+    if not city or not item:
+        raise KeyError(f"No named place {fid!r} in this world's cities")
+    home, lat, lon = _city_home(world, place_id)
+    label = CITY_FEATURE_LABELS.get(item["kind"], CITY_FEATURE_LABELS["landmark"])
+    dossier = _base("cityplaces", fid, item["name"], Text("{kind} in {city}", kind=label, city=city["name"]),
+                    lat, lon)
+    dossier["kind_label"] = label
+    facts = [_fact(Text("Kind"), label, AUTHORED), _fact(Text("City"), city["name"], AUTHORED)]
+    district = next((row for row in city["stats"]["districts"] if row["id"] == feature_id), None)
+    if district:
+        facts.append(_fact(Text("People"), (Text("about {count}", count=_fmt(district["people"]))
+                                            if district["people_estimated"] else _fmt(district["people"])),
+                           AUTHORED))
+        facts.append(_fact(Text("Buildings"), _fmt(district["buildings"]), AUTHORED))
+        if district.get("area_km2"):
+            facts.append(_fact(Text("Area"), _km2(district["area_km2"]), AUTHORED))
+    dossier["sections"].append(_section("place", Text("The place"), facts))
+    dossier["related"].append({"id": home, "name": city["name"], "kind": home.split(":", 1)[0],
+                               "relation": Text("stands in")})
+    dossier["city_feature"] = {"place_id": place_id, "feature_id": feature_id}
     return _finish(world, dossier)
 
 
@@ -5103,6 +5242,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _region_place_dossier(world, fid)
     if kind == "regiondivisions":
         return _region_division_dossier(world, fid)
+    if kind == "cityplaces":
+        return _city_feature_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")
 
 

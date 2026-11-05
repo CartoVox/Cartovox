@@ -16,6 +16,10 @@ listed; this module never generates one.
 - Settlement Studio plans the author made from one of this world's places and
   saved as a scene (:mod:`world.scene_projects` links such a scene to its
   world and place). They are local metres already, centred on the place.
+- City documents the author made in the city builder (Delta V15), kept in the
+  world at ``cities/<place_id>/`` (:mod:`world.city_document`). The map draws
+  these from the document's own tiles (web/city-map-tiles.js), so its index
+  row and drawing carry the frame, not the geometry.
 
 Both come out in one drawing format: local metres, x east and y south of the
 settlement's recorded site, flat coordinate lists rounded to a decimetre.
@@ -425,6 +429,24 @@ def plans_index(world_dir: str) -> dict:
             "revision": item.get("settlement_fingerprint") or folder.name,
         }
     _summary, rows = settlement_records(world_dir)
+    # An author's city document of a place stands in for every other plan of
+    # it, and is drawn where the place stands now: a rebuild that moved the
+    # town moved its city with it (its ground waits for the author).
+    from .city_world import cities_index
+    standing = {str(row.get("id")): row for row in rows}
+    for city in cities_index(world_dir):
+        place = standing.get(city["place_id"]) or {}
+        lat = place.get("lat") if _finite(place.get("lat")) else (city.get("lonlat") or [None, None])[1]
+        lon = place.get("lon") if _finite(place.get("lon")) else (city.get("lonlat") or [None, None])[0]
+        if not (_finite(lat) and _finite(lon)):
+            continue
+        x, y, w, h = city["extent"]
+        plans[city["place_id"]] = {
+            "id": city["place_id"], "name": city["name"], "lat": float(lat), "lon": float(lon),
+            "source": "city_document", "plan": f"city:{city['place_id']}",
+            "radius_m": round(max(w, h) / 2, 1),
+            "revision": f"{city['revision']}:" + ",".join(f"{d['id']}@{d['revision']}" for d in city["districts"]),
+        }
     without = []
     for row in rows:
         identifier = str(row.get("id") or "")
@@ -447,4 +469,28 @@ def plan_drawing(world_dir: str, plan: str) -> dict:
     """One plan's drawing, by the ``plan`` its index row names."""
     if plan.startswith("scene_"):
         return scene_plan(world_dir, plan)
+    if plan.startswith("city:"):
+        return city_document_plan(world_dir, plan[len("city:"):])
     return city_plan(world_dir, plan)
+
+
+def city_document_plan(world_dir: str, place_id: str) -> dict:
+    """An author's city: its frame, for the map to draw it from the document's tiles."""
+    from . import city_document
+    from .city_world import city_folder
+    folder = city_folder(world_dir, place_id)
+    if folder is None:
+        raise FileNotFoundError("This place has no city document")
+    header = city_document.read_header(folder)
+    x, y, w, h = header["frame"]["extent"]
+    # How wide the built town is, which the map fades the plan in by: its
+    # footprint's box, or the sheet when it has none.
+    points = [p for ring in header["plan"].get("footprint") or [] for p in ring]
+    built = (max(max(p[0] for p in points) - min(p[0] for p in points),
+                 max(p[1] for p in points) - min(p[1] for p in points)) if points else max(w, h))
+    return {
+        "format": DRAWING_FORMAT, "version": DRAWING_VERSION, "source": "city_document",
+        "id": place_id, "city_id": header["id"], "name": header["name"], "revision": header["revision"],
+        "extent": {"x": x, "y": y, "width": w, "height": h}, "footprint_m": round(float(built), 1),
+        "population": header["population"]["placed"], "note": NOTE, "layers": {},
+    }

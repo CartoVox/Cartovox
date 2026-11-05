@@ -19,9 +19,12 @@
    else.
 
    Only plans that already exist are drawn (world/town_plans.py): the city
-   plans the world drew for its capitals and seats, and any plan the author
-   made in Settlement Studio from one of its places. A town without one is
-   offered to Settlement Studio, never planned here on its own. */
+   plans the world drew for its capitals and seats, any plan the author
+   made in Settlement Studio from one of its places, and the author's own
+   city documents (Delta V15), drawn from the document's districts through
+   the city's paint layer in a worker (city-map-tiles.js, loaded the first
+   time one is near). A town without one is offered to Settlement Studio and
+   the city builder, never planned here on its own. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -531,7 +534,37 @@
       return Boolean(overlay.querySelector(`[data-lore-feature="${CSS.escape(id)}"] .lore-place-name`));
     }
 
-    function render(plan, scale) {
+    /* An author's city: its districts drawn by its own paint layer, off the
+       page's thread, then laid on the map like any plan. */
+    async function renderCity(plan, scale) {
+      if (plan.cityScale === scale) return;
+      plan.cityScale = scale;
+      const id = worldId;
+      try {
+        const cities = await import('./city-map-tiles.js');
+        const side = Math.ceil(Math.max(plan.drawing.extent.width, plan.drawing.extent.height) * scale);
+        const { bitmap, extent } = await cities.drawCity({ worldId: id, placeId: plan.row.id,
+          revision: plan.row.revision, side });
+        if (worldId !== id || plans.get(plan.row.id) !== plan || plan.cityScale !== scale) {
+          bitmap.close?.();
+          return;
+        }
+        plan.drawing.extent = extent;
+        render(plan, bitmap.width / extent.width, bitmap);
+        // Drawn after the map settled: show it now, as settle() shows a plan it draws.
+        sync();
+      } catch (_error) {
+        // A city that cannot be drawn stays its marker.
+        plan.failed = true;
+        plan.cityScale = null;
+      }
+    }
+
+    function render(plan, scale, bitmap = null) {
+      if (plan.row.source === 'city_document' && !bitmap) {
+        renderCity(plan, scale);
+        return;
+      }
       const extent = plan.drawing.extent;
       const canvas = doc.createElement('canvas');
       canvas.className = 'map-town-plan-canvas';
@@ -540,8 +573,13 @@
       canvas.setAttribute('aria-hidden', 'true');
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.setTransform(scale, 0, 0, scale, -extent.x * scale, -extent.y * scale);
-      drawPlan(ctx, plan.drawing, scale);
+      if (bitmap) {
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+      } else {
+        ctx.setTransform(scale, 0, 0, scale, -extent.x * scale, -extent.y * scale);
+        drawPlan(ctx, plan.drawing, scale);
+      }
       if (!plan.node) {
         plan.node = doc.createElement('div');
         plan.node.className = 'map-town-plan';
@@ -671,6 +709,8 @@
         const link = offer.querySelector('.map-town-offer-draw');
         link.href = win.AtlasPlaceActions?.planHref?.({ id: best.id, name: best.name }, worldId)
           || `/settlement-import.html?${new URLSearchParams({ world_id: worldId, site: best.id, place: best.name })}`;
+        offer.querySelector('.map-town-offer-city').href = win.AtlasPlaceActions?.cityHref?.({ id: best.id, name: best.name }, worldId)
+          || `/settlement-import.html?${new URLSearchParams({ world_id: worldId, site: best.id, place: best.name, open: 'city' })}`;
         offer.dataset.townPlace = best.id;
       }
       placeOffer();
@@ -707,7 +747,12 @@
       link.textContent = t('Draw this town’s plan');
       link.dataset.tip = t('Plan it in Settlement Studio. Saved there as a scene, the plan is drawn here at its true size.');
       link.addEventListener('click', () => { indexAt = 0; });
-      card.append(name, note, link);
+      const city = doc.createElement('a');
+      city.className = 'map-town-offer-city';
+      city.textContent = t('Open city');
+      city.dataset.tip = t('Open this place as a city at its true site in the city builder. Saved with the world, it is drawn here at its true size.');
+      city.addEventListener('click', () => { indexAt = 0; });
+      card.append(name, note, link, city);
       offer.append(pin, card);
       ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
         offer.addEventListener(type, event => { if (type !== 'wheel') event.stopPropagation(); });

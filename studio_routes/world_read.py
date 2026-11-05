@@ -8,6 +8,7 @@ import re
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
 from studio_routes.cities import get_city_site
+from studio_routes.city_world import get_place_city
 from studio_routes.region_world_reads import (
     get_region_atlas,
     get_region_atlas_plate,
@@ -208,6 +209,9 @@ WORLD_READ_ROUTES = (
     # The ground a place offers a city (world/city_site.py).
     _world_route("/api/worlds/{world_id}/places/{place_id}/city-site",
                  r"places/(?P<place_id>[^/]+)/city-site", get_city_site),
+    # A place's city as the dossier and the maps show it (world/city_world.py).
+    _world_route("/api/worlds/{world_id}/places/{place_id}/city",
+                 r"places/(?P<place_id>[^/]+)/city", get_place_city),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),
     # Town plans at their true size, which the World map draws zoomed in.
     _world_route("/api/worlds/{world_id}/town-plans", "town-plans", get_town_plans),

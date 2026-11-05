@@ -23,6 +23,7 @@ from studio_routes.structures import get_structures, post_structures, get_struct
 from studio_routes.styles import get_styles, post_styles
 from studio_routes.government import get_government_catalog, post_government_preview
 from studio_routes.parsers import JsonResponse
+from studio_routes.city_world import post_blank_city_names
 
 
 def post_usage(body: Mapping[str, Any]) -> JsonResponse:
@@ -156,6 +157,7 @@ EXACT_ROUTES = (
                post_storage_cleanup_preview, "body"),
     ExactRoute("POST", "/api/storage/cleanup", post_storage_cleanup, "body"),
     ExactRoute("POST", "/api/usage", post_usage, "body"),
+    ExactRoute("POST", "/api/city-names", post_blank_city_names, "body"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 
