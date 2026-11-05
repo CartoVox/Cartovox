@@ -878,6 +878,16 @@
                     <textarea id="region-brief" rows="4" maxlength="4000"
                               placeholder="A cold coastal kingdom of fjords and pine forest" data-i18n-attrs="placeholder"></textarea></label>
                 </details>
+                <!-- The host planet's star and orbit: Create's own Star &
+                     orbit group (celestial-settings.js), folded until opened;
+                     left alone, the planet is built as without it. -->
+                <details class="region-words region-orbit" id="region-orbit">
+                  <summary><span data-i18n="Star and orbit (optional)">Star and orbit (optional)</span>
+                    <span id="region-celestial-chip" class="side-note" aria-live="polite"></span></summary>
+                  <div id="region-celestial-controls" class="celestial-controls"></div>
+                  <div id="region-celestial-consequences" class="celestial-consequences"
+                       role="status" aria-live="polite"></div>
+                </details>
                 <p class="region-reading" id="region-reading" aria-live="polite"></p>
                 <!-- Two choices that contradict each other: which wins, and why
                      (world/region_worlds.py read_aim conflicts). -->

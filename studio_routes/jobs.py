@@ -435,16 +435,18 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
 def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     """Build a region world's host planet (world/region_worlds.py): a Sketch
     world, or Quick for a large region, from the region's own choices and
-    brief, on the planet chosen, with the atlas off. Its manifest says it is a region world from the start; the
+    brief, on the planet chosen, with the star and orbit the author set, with
+    the atlas off. Its manifest says it is a region world from the start; the
     region is chosen once it is built."""
     from world import region_worlds as rw
     try:
         size = rw.clean_size(body)
         level = str(body.get("level") or "standard")
         record = rw.host_record(size, level, body.get("brief"), body.get("latitude_band"),
-                                body.get("choices"))
+                                body.get("choices"), body.get("orbit"))
         rw.read_aim(body.get("brief"), body.get("latitude_band"), body.get("choices"))
         planet = rw.clean_planet(body.get("choices"))
+        orbit = rw.clean_orbit(body.get("orbit"))
     except rw.RegionWorldError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     # The planet searched before the brief changed, and any the author left,
@@ -462,6 +464,10 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
                "tier": rw.host_tier(size),
                "brief": rw.host_brief(body.get("brief"), body.get("choices")),
                "planet_profile": planet}
+    # The author's own star and orbit win last, as Create's Advanced
+    # changes do; none set leaves the request as it always was.
+    if orbit:
+        request["overrides"] = dict(orbit)
     name = body.get("name")
     if isinstance(name, str) and name.strip():
         request["name"] = name

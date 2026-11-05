@@ -152,6 +152,20 @@
     let pollTimer = 0;
     // The host planet being built now (its current id), so Cancel can stop it.
     let building = null;
+    /* The host planet's star and orbit: Create's own Star & orbit panel
+       (celestial-settings.js) on settings of this sheet's own, whose
+       baseline is the chosen planet's values. Loaded when its fold first
+       opens; until then, and while nothing in it is moved, the planet is
+       built exactly as without it. */
+    const orbit = { settingsSchema: [], settingsValues: {}, settingsBaseline: {} };
+    let orbitPanel = null;
+    let orbitPlanet;
+    let orbitVersion = 0;
+    // Remembered changes, put back once the panel has loaded.
+    let orbitPending = {};
+    // The year follows Kepler's law until the author types one, as Create's
+    // "Keep the year in step" does.
+    let yearLinked = true;
 
     function sizeBody() {
       const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
@@ -177,13 +191,95 @@
     }
 
     function inputs() {
+      const own = orbitChanges();
       return {
         ...sizeBody(),
         level: level(),
         choices: choices(),
         brief: String(el('region-brief')?.value || '').trim(),
         latitude_band: el('region-latitude')?.value || 'auto',
+        ...(Object.keys(own).length ? { orbit: own } : {}),
       };
+    }
+
+    // -- Star and orbit ------------------------------------------------------
+
+    function orbitNames() {
+      return (win.AtlasCelestialSettings?.GROUPS || []).find(group => group.id === 'star')
+        ?.fields.map(field => field.name) || [];
+    }
+
+    /* The settings the author moved from the planet's own: what the host
+       planet is built with on top of its planet (world/region_worlds.py
+       clean_orbit). */
+    function orbitChanges() {
+      if (!orbit.settingsSchema.length) return { ...orbitPending };
+      const out = {};
+      for (const name of orbitNames()) {
+        const value = orbit.settingsValues[name];
+        if (value !== undefined && String(value) !== String(orbit.settingsBaseline[name])) out[name] = value;
+      }
+      return out;
+    }
+
+    function keepYearInStep(name) {
+      if (name === 'year_length_days') {
+        yearLinked = false;
+        return;
+      }
+      if (!yearLinked || !['orbital_distance_au', 'star_mass_solar', 'day_length_hours'].includes(name)) return;
+      const days = win.AtlasCelestialSettings?.keplerLocalDays(orbit.settingsValues);
+      if (days === null || days === undefined) return;
+      const field = orbit.settingsSchema.flatMap(group => group.fields || [])
+        .find(row => row.name === 'year_length_days') || {};
+      let next = Math.round(days * 10) / 10;
+      if (Number.isFinite(field.min)) next = Math.max(field.min, next);
+      if (Number.isFinite(field.max)) next = Math.min(field.max, next);
+      orbit.settingsValues.year_length_days = next;
+    }
+
+    /* The chosen planet's settings as the panel's baseline (the values the
+       host planet starts from), the author's moved values kept over them;
+       loaded again when the planet changes. */
+    async function loadOrbit() {
+      const planet = el('region-planet')?.value;
+      const profile = planet && planet !== 'earthlike' ? planet : null;
+      if (orbit.settingsSchema.length && orbitPlanet === profile) return;
+      const version = ++orbitVersion;
+      const moved = orbitChanges();
+      const { ok, body } = await postJson('/api/config', { preset: 'balanced', planet_profile: profile })
+        .catch(() => ({ ok: false, body: {} }));
+      if (!ok || version !== orbitVersion) return;
+      orbit.settingsSchema = body.groups || [];
+      orbit.settingsBaseline = {};
+      orbit.settingsValues = {};
+      for (const group of orbit.settingsSchema) {
+        for (const field of group.fields || []) {
+          orbit.settingsBaseline[field.name] = field.value;
+          orbit.settingsValues[field.name] = field.value;
+        }
+      }
+      for (const [name, value] of Object.entries(moved)) {
+        if (name in orbit.settingsBaseline) orbit.settingsValues[name] = value;
+      }
+      orbitPending = {};
+      orbitPlanet = profile;
+      if (!orbitPanel && win.AtlasCelestialSettings) {
+        orbitPanel = win.AtlasCelestialSettings.create({
+          document: doc, state: orbit, escapeHtml,
+          fetch: (...args) => win.fetch(...args),
+          setTimeout: (callback, delay) => win.setTimeout(callback, delay),
+          clearTimeout: timer => win.clearTimeout(timer),
+          ids: { controls: 'region-celestial-controls', consequences: 'region-celestial-consequences',
+            chip: 'region-celestial-chip', lighting: null, actions: null },
+          groups: ['star'],
+          noteSettingChange: () => remember(),
+          keepYearInStep,
+        });
+        orbitPanel.init();
+      } else {
+        orbitPanel?.render();
+      }
     }
 
     function storage() {
@@ -197,7 +293,7 @@
         latitude_band: el('region-latitude')?.value || 'auto',
         brief: String(el('region-brief')?.value || ''),
         width: el('region-width')?.value, height: el('region-height')?.value,
-        unit: el('region-unit')?.value,
+        unit: el('region-unit')?.value, orbit: orbitChanges(),
       };
       const store = storage();
       try { store?.setItem(STORE_KEY, JSON.stringify(kept)); } catch (_error) { /* not kept */ }
@@ -232,6 +328,11 @@
       const words = el('region-brief');
       if (words && typeof kept.brief === 'string') words.value = kept.brief;
       if (words?.value.trim() && el('region-words')) el('region-words').open = true;
+      // A remembered star and orbit opens its fold too, and loads with it.
+      if (kept.orbit && typeof kept.orbit === 'object' && !Array.isArray(kept.orbit)) {
+        orbitPending = { ...kept.orbit };
+        if (Object.keys(orbitPending).length && el('region-orbit')) el('region-orbit').open = true;
+      }
       const box = el('region-custom');
       if (box) box.hidden = section()?.querySelector('input[name="region-size"]:checked')?.value !== 'custom';
     }
@@ -345,10 +446,11 @@
     // -- Choose a place ------------------------------------------------------
 
     /* What the host planet is built from: the polity is the region's
-       own, read when it is built, so a change to it keeps the planet. */
+       own, read when it is built, so a change to it keeps the planet; a
+       new star or orbit builds it again. */
     function hostKey(values) {
       const { polity: _polity, ...steering } = values.choices || {};
-      return JSON.stringify([values.brief, plan?.host?.tier || '', steering]);
+      return JSON.stringify([values.brief, plan?.host?.tier || '', steering, values.orbit || {}]);
     }
 
     function progress(barId, stepId, data) {
@@ -645,7 +747,12 @@
         if (event.target.name === 'region-size') onSizeChange();
         else if (['region-level', 'region-unit', 'region-latitude'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice) schedulePlan();
+        // The Star and orbit's baseline is the chosen planet's.
+        if (event.target.id === 'region-planet' && orbit.settingsSchema.length) loadOrbit();
         remember();
+      });
+      el('region-orbit')?.addEventListener('toggle', () => {
+        if (el('region-orbit').open) loadOrbit();
       });
       host_.addEventListener('input', event => {
         if (['region-width', 'region-height', 'region-brief'].includes(event.target.id)) {
@@ -663,8 +770,8 @@
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, cancelHost, choose, build, setWay, draw,
-      state: () => ({ plan, host, candidates, chosen, busy, building }),
+      init, sync, show, readPlan, find, cancelHost, choose, build, setWay, draw, loadOrbit,
+      state: () => ({ plan, host, candidates, chosen, busy, building, orbit: orbitChanges() }),
     });
   }
 

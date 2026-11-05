@@ -53,8 +53,11 @@ def test_the_sheet_searches_explains_and_keeps_the_year_in_step():
     assert "help?.hint" in script
     assert "function settingTooltip(" not in script
     assert "Works with" in script
-    # Kepler in local days, the same constant world/celestial.py uses.
-    assert "365.2568983" in script
-    assert "Math.sqrt(distance ** 3 / mass) * 24 / day" in script
+    # Kepler in local days, the same constant world/celestial.py uses, in
+    # the one formula every Star and orbit panel shares.
+    celestial = (ROOT / "web" / "celestial-settings.js").read_text(encoding="utf-8")
+    assert "Celestial.keplerLocalDays(values)" in script
+    assert "365.2568983" in celestial
+    assert "Math.sqrt(distance ** 3 / mass) * 24 / day" in celestial
     # Typing a year yourself hands it back to you.
     assert "Year length is yours now" in script

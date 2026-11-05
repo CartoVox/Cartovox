@@ -497,6 +497,46 @@ def clean_planet(raw: Any) -> Optional[str]:
     return str(choices)
 
 
+#: The host planet's star and orbit the sheet offers, folded beneath its
+#: menus: Create's own Star & orbit group (web/celestial-settings.js GROUPS
+#: "star"), so a region world's planet can be the author's own system.
+ORBIT_SETTINGS = ("star_mass_solar", "star_luminosity_solar", "orbital_distance_au",
+                  "orbital_eccentricity", "year_length_days", "day_length_hours",
+                  "axial_tilt_deg", "rotation_direction", "periapsis_phase_deg",
+                  "precession_period_years", "precession_year")
+
+
+def clean_orbit(raw: Any) -> Dict[str, Any]:
+    """The star and orbit settings a request changed, each read as its
+    setting reads it and held to its range (world/config.py LIMITS); ``{}``
+    when none, so the planet is built exactly as without them. A setting
+    outside :data:`ORBIT_SETTINGS`, or one that is not a value it can take,
+    is refused."""
+    from .config import SETTING_CHOICES, PlanetConfig, _coerce_config_value, clamp_field
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, Mapping):
+        raise RegionWorldError("The star and orbit must be a set of settings")
+    unknown = sorted(set(raw) - set(ORBIT_SETTINGS))
+    if unknown:
+        raise RegionWorldError(f"Not a star or orbit setting: {', '.join(unknown)}")
+    defaults = PlanetConfig()
+    out: Dict[str, Any] = {}
+    for name in ORBIT_SETTINGS:
+        if name not in raw:
+            continue
+        try:
+            value = _coerce_config_value(name, raw[name], getattr(defaults, name))
+            value, _clamped = clamp_field(name, value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RegionWorldError(f"Check the star and orbit: {exc}") from exc
+        offered = SETTING_CHOICES.get(name)
+        if offered and value not in {key for key, _label in offered}:
+            raise RegionWorldError(f"Choose one of the offered options for {name}")
+        out[name] = value
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The plan: every level's cell size and estimate before there is a world
 # ---------------------------------------------------------------------------
@@ -1065,20 +1105,26 @@ def search(world_dir: str, size: Mapping[str, Any], text: Any,
 # ---------------------------------------------------------------------------
 
 def host_record(size: Mapping[str, Any], level: str, text: Any,
-                latitude_band: Optional[str], choices: Any = None) -> Dict[str, Any]:
+                latitude_band: Optional[str], choices: Any = None,
+                orbit: Any = None) -> Dict[str, Any]:
     """What a host planet's manifest says before its region is chosen: its
     choices too, the planet's look among them, which the region's crowning
-    reads its polity from."""
+    reads its polity from, and the star and orbit the author set
+    (:func:`clean_orbit`), only when they set one."""
     if level not in rm.DETAIL_LEVELS:
         raise RegionWorldError("Choose Standard, High or Ultra")
     chosen = clean_choices(choices)
     planet = clean_planet(choices)
     if planet:
         chosen["planet"] = planet
-    return {"schema_version": SCHEMA_VERSION, "stage": "host",
-            "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
-            "level": level, "brief": str(text or "").strip()[:4000],
-            "latitude_band": str(latitude_band or "auto"), "choices": chosen, "region": None}
+    record = {"schema_version": SCHEMA_VERSION, "stage": "host",
+              "size": {k: size[k] for k in ("width", "height", "unit", "width_km", "height_km")},
+              "level": level, "brief": str(text or "").strip()[:4000],
+              "latitude_band": str(latitude_band or "auto"), "choices": chosen, "region": None}
+    own_orbit = clean_orbit(orbit)
+    if own_orbit:
+        record["orbit"] = own_orbit
+    return record
 
 
 #: A host planet no region was chosen on for this long is one the author
@@ -1324,6 +1370,10 @@ def library_summary(world_id: str, world_dir: str,
                     current = False
         if current:
             out["facts"] = dict(facts)
+            # The star and orbit its planet was built with, said beside the
+            # region (web/shared-helpers.js regionFacts).
+            if isinstance(record.get("orbit"), Mapping) and record["orbit"]:
+                out["facts"]["orbit"] = dict(record["orbit"])
         if out["built"] or os.path.isfile(picture_path):
             out["picture"] = f"/api/worlds/{world_id}/region-world/picture"
     return out

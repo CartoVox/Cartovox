@@ -72,6 +72,29 @@
     const HOST_FIELDS = Object.freeze(GROUPS.find(group => group.id === 'host').fields
       .map(field => field.name).filter(name => name !== 'exomoon_enabled'));
 
+    /* The year Kepler's law gives the orbit, in local days: the year
+       "Keep the year in step" follows (advanced-settings.js, and Create ›
+       A region's own Star and orbit, region-create.js). */
+    const EARTH_ORBIT_DAYS = 365.2568983;
+    function keplerLocalDays(values) {
+      const distance = Number(values?.orbital_distance_au);
+      const mass = Number(values?.star_mass_solar);
+      const day = Number(values?.day_length_hours);
+      if (!(distance > 0 && mass > 0 && day > 0)) return null;
+      return EARTH_ORBIT_DAYS * Math.sqrt(distance ** 3 / mass) * 24 / day;
+    }
+
+    /* The elements the panel draws in. Create's planet settings use these;
+       another sheet (Create › A region) names its own with `context.ids`
+       and shows only some groups with `context.groups`. */
+    const ELEMENT_IDS = Object.freeze({
+      controls: 'celestial-controls',
+      consequences: 'celestial-consequences',
+      chip: 'celestial-summary-chip',
+      lighting: 'permanent-light',
+      actions: 'celestial-actions',
+    });
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -79,10 +102,13 @@
       const escapeHtml = context.escapeHtml || (value => String(value));
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
-      const host = doc.getElementById?.('celestial-controls');
-      const consequences = doc.getElementById?.('celestial-consequences');
-      const chip = doc.getElementById?.('celestial-summary-chip');
-      const lighting = doc.getElementById?.('permanent-light');
+      const ids = {...ELEMENT_IDS, ...(context.ids || {})};
+      const groups = context.groups
+        ? GROUPS.filter(group => context.groups.includes(group.id)) : GROUPS;
+      const host = doc.getElementById?.(ids.controls);
+      const consequences = doc.getElementById?.(ids.consequences);
+      const chip = doc.getElementById?.(ids.chip);
+      const lighting = ids.lighting ? doc.getElementById?.(ids.lighting) : null;
       const listeners = [];
       let initialized = false;
       let timer = null;
@@ -162,7 +188,7 @@
         }
         /* The host's settings are specialist: Essentials keeps them back
            (web/surface-depth.js). */
-        host.innerHTML = GROUPS.map(group => `
+        host.innerHTML = groups.map(group => `
           <fieldset class="celestial-group" data-celestial-group="${group.id}"${
             group.id === 'host' ? ' data-depth="advanced"' : ''}>
             <legend data-i18n="${escapeHtml(group.title)}">${escapeHtml(group.title)}</legend>
@@ -545,9 +571,9 @@
         initialized = true;
         listen(host, 'change', onChange);
         listen(consequences, 'click', onClick);
-        listen(doc.getElementById?.('celestial-actions'), 'click', onClick);
+        if (ids.actions) listen(doc.getElementById?.(ids.actions), 'click', onClick);
         listen(lighting, 'change', onLightingChange);
-        listen(doc.getElementById?.('permanent-light-map'), 'click', onLightingMap);
+        if (lighting) listen(doc.getElementById?.('permanent-light-map'), 'click', onLightingMap);
         render();
         return controller;
       }
@@ -569,12 +595,12 @@
         refresh,
         syncFromState,
         applyControl,
-        groups: GROUPS,
+        groups,
         isInitialized: () => initialized,
         listenerCount: () => listeners.length,
       });
       return controller;
     }
 
-    return {create, GROUPS};
+    return {create, GROUPS, keplerLocalDays};
   }));

@@ -400,6 +400,25 @@
     shire: ['{count} shire', '{count} shires'],
     province: ['{count} province', '{count} provinces'],
   });
+  /* The star and orbit a region world's planet was built with, where the
+     author set one (world/region_worlds.py clean_orbit), in the Star &
+     orbit panel's own names and units (celestial-settings.js GROUPS, read
+     when said: it loads after this module). */
+  const SPIN_SAID = Object.freeze({ prograde: 'Prograde', retrograde: 'Retrograde' });
+  function orbitSaid(orbit, say) {
+    if (!orbit || typeof orbit !== 'object') return '';
+    const Celestial = typeof module !== 'undefined' && module.exports
+      ? require('./celestial-settings.js') : globalThis.AtlasCelestialSettings;
+    const fields = (Celestial?.GROUPS || []).find(group => group.id === 'star')?.fields || [];
+    return fields.filter(field => orbit[field.name] !== undefined).map(field => {
+      const raw = orbit[field.name];
+      if (typeof raw !== 'number') return `${say(field.label)}: ${say(SPIN_SAID[raw] || String(raw))}`;
+      const shown = Math.abs(raw) >= 100 ? raw.toLocaleString('en-US', { maximumFractionDigits: 1 })
+        : String(Number(raw.toFixed(4)));
+      return `${say(field.label)}: ${shown}${field.unit === '°' ? '°' : field.unit ? ` ${field.unit}` : ''}`;
+    }).join(' · ');
+  }
+
   function regionFacts(facts, { say, unit, number }) {
     if (!facts) return { rows: [], card: [] };
     const counted = ([one, many], value) => say(Number(value) === 1 ? one : many,
@@ -432,6 +451,7 @@
       ['Rivers and lakes', facts.rivers == null && facts.lakes == null ? ''
         : `${counted(['{count} river', '{count} rivers'], facts.rivers)} · ${counted(['{count} lake', '{count} lakes'], facts.lakes)}`],
       ['Climate', [feel, year].filter(Boolean).join(' · ')],
+      ['Star & orbit', orbitSaid(facts.orbit, say)],
     ].filter(([, value]) => value);
     const card = [detail,
       wild || kinds.filter(([kind]) => kind === 'town' || kind === 'village')

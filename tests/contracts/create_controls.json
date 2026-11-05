@@ -251,6 +251,7 @@
       "region-level-standard": "MODE:region",
       "region-level-ultra": "MODE:region",
       "region-name": "MODE:region",
+      "region-orbit": "MODE:region",
       "region-planet": "MODE:region",
       "region-polity": "MODE:region",
       "region-size-1000mi": "MODE:region",

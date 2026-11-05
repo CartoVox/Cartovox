@@ -1002,13 +1002,12 @@
          the day length used to leave a calendar the orbit could not have.
          While "Keep the year in step" is on (the default) the year follows
          Kepler's law in local days; typing a year yourself turns it off. */
-      const EARTH_ORBIT_DAYS = 365.2568983;
+      // Kepler's year, one formula for every Star and orbit panel
+      // (celestial-settings.js; loaded after this module, read when used).
       function keplerLocalDays(values) {
-        const distance = Number(values.orbital_distance_au);
-        const mass = Number(values.star_mass_solar);
-        const day = Number(values.day_length_hours);
-        if (!(distance > 0 && mass > 0 && day > 0)) return null;
-        return EARTH_ORBIT_DAYS * Math.sqrt(distance ** 3 / mass) * 24 / day;
+        const Celestial = typeof module !== 'undefined' && module.exports
+          ? require('./celestial-settings.js') : globalThis.AtlasCelestialSettings;
+        return Celestial.keplerLocalDays(values);
       }
 
       function yearLinked() {
