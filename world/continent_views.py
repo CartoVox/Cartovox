@@ -562,6 +562,14 @@ def colour(view: str, values: Mapping[str, np.ndarray], land: np.ndarray, shade:
         base = np.where(land[..., None], LAND_RGB * (0.78 + 0.3 * shade[..., None]), sea)
         return np.where(tinted[..., None], _class_rgb(classes, table)
                         * (0.82 + 0.22 * shade[..., None]), base)
+    elif view == "resources":
+        # Offshore oil and gas is the one family under the sea: its class
+        # tints the shelf as the World map's does (world/dynamic_map_paint.py).
+        from .resources import OFFSHORE_KEYS, RESOURCE_INDEX
+        classes = np.asarray(values[name], dtype=np.int64)
+        rgb = _class_rgb(classes, resource_table())
+        offshore = (~land) & np.isin(classes, [RESOURCE_INDEX[key] for key in OFFSHORE_KEYS])
+        sea = np.where(offshore[..., None], sea * 0.45 + rgb * 0.55, sea)
     elif view in CLASS_TABLES:
         rgb = _class_rgb(values[name], CLASS_TABLES[view]())
     elif view in SCALAR_RAMPS:
@@ -950,8 +958,10 @@ def native_key(view: str, season: Optional[str], values: Mapping[str, np.ndarray
         # A short table whole (a hazard's grades say what is absent too), a
         # long one as far as the map holds it.
         rows = _class_rows(view)
+        # Offshore oil and gas is the resources' one class at sea.
+        where = np.ones(land.shape, dtype=bool) if view == "resources" else land
         shown = (sorted(rows) if len(rows) <= SHORT_TABLE
-                 else _present(values[class_field(view)], land))
+                 else _present(values[class_field(view)], where))
         out["entries"] = [list(rows[value]) for value in shown if value in rows]
     return out
 

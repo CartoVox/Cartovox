@@ -167,7 +167,9 @@ def test_the_models_best_hearths_carry_briefed_names():
             np.zeros(shape), np.full(shape, 1.0), surface=surface,
             resources=SimpleNamespace(development_potential=np.zeros(shape),
                                       prospectivity=np.zeros(shape),
-                                      primary_id=np.zeros(shape, np.int16)),
+                                      primary_id=np.zeros(shape, np.int16),
+                                      early_prospectivity=np.zeros(shape),
+                                      early_primary_id=np.zeros(shape, np.int16)),
             adopt=[{"id": "r1", "realm": "Aldmark"}, {"id": "r2", "realm": "Brennvar"}]).run()
 
     full = run(n_cradles=3, n_secondary=2, n_towns=0)

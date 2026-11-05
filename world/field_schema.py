@@ -209,6 +209,14 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "resource_evaporites": {"title": "Salt and evaporite prospectivity", "units": "0 to 1"},
     "resource_strategic": {"title": "Strategic-mineral prospectivity", "units": "0 to 1"},
     "resource_geothermal": {"title": "Geothermal prospectivity", "units": "0 to 1"},
+    "resource_uranium": {"title": "Uranium prospectivity", "units": "0 to 1"},
+    "resource_lithium": {"title": "Lithium brine and pegmatite prospectivity", "units": "0 to 1"},
+    "resource_rare_earths": {"title": "Rare-earth prospectivity", "units": "0 to 1"},
+    "resource_bauxite": {"title": "Bauxite laterite prospectivity", "units": "0 to 1"},
+    "resource_phosphate": {"title": "Phosphate prospectivity", "units": "0 to 1"},
+    "resource_diamonds": {"title": "Diamond (kimberlite) prospectivity", "units": "0 to 1"},
+    "resource_offshore_hydrocarbons": {"title": "Offshore oil and gas prospectivity (shelf sea)",
+                                       "units": "0 to 1"},
     "suitability": {"title": "Settlement suitability", "units": "0 to 1"},
     "realm": {"title": "Realm assignment", "units": "category, negative is wilderness"},
     "realm_growth_km": {"title": "How far its realm had grown to take this ground (-1 outside every realm)",
@@ -346,7 +354,10 @@ OPTIONAL_FIELDS = GEOLOGIC_FIELDS | DUNE_FIELDS | DUNE_SIZE_FIELDS | set(MOISTUR
     "ice_thickness_m", "coastal_wear_m", "coastal_deposit_m", "coastal_deposit_kind",
     "barrier_density", "spit_density", "reef_kind", "reef_density", "cay_density",
     # Saved from Delta V13 on; a world made before it updates to get it.
-    "landmass_id"}
+    "landmass_id",
+    # The modern resource families, saved from Delta V14 on.
+    "resource_uranium", "resource_lithium", "resource_rare_earths", "resource_bauxite",
+    "resource_phosphate", "resource_diamonds", "resource_offshore_hydrocarbons"}
 # Frozen for v1. Adding a new optional export must not invalidate older v1
 # worlds. A changed required set needs a new archive version and reader branch.
 REQUIRED_V1_FIELDS = frozenset("""

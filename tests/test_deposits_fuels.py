@@ -16,6 +16,8 @@ import test_deposits as base
 from world import deposits, markets
 
 FUELS = ("petroleum", "natural_gas")
+#: The minerals added after (Delta V14), additive in the same way.
+MODERN = ("uranium", "lithium", "rare_earths", "bauxite", "geothermal")
 
 #: sha256 (first 16) of the synthetic world's deposits under the rules before
 #: oil and gas existed (main at 65810e50), by seed; pinned again at rules 7,
@@ -50,7 +52,8 @@ def _shelf_fields():
 def test_the_minerals_placed_before_oil_and_gas_did_not_move():
     for seed, (count, digest) in BEFORE_FUELS.items():
         records = [row for row in deposits.place(base._fields(), seed=seed)
-                   if row["mineral"] not in FUELS + ("phosphate", "potash", "limestone", "mica")]
+                   if row["mineral"] not in FUELS + ("phosphate", "potash", "limestone", "mica")
+                   + MODERN]
         assert (len(records), _digest(records)) == (count, digest), seed
 
 
@@ -103,5 +106,6 @@ def test_an_offshore_field_belongs_to_the_shore_it_lies_off():
 
 
 def test_a_worked_oil_field_sells_pitch_and_gas_sells_nothing():
-    assert markets.DEPOSIT_GOODS == {"petroleum": "pitch", "natural_gas": None}
+    assert {key: markets.DEPOSIT_GOODS[key] for key in FUELS} == {"petroleum": "pitch",
+                                                                  "natural_gas": None}
     assert "pitch" in markets.GOODS

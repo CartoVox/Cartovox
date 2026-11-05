@@ -1576,6 +1576,20 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         data, "resource_strategic", row, col, shape), 3),
                     "geothermal": _round(_cell(
                         data, "resource_geothermal", row, col, shape), 3),
+                    "uranium": _round(_cell(
+                        data, "resource_uranium", row, col, shape), 3),
+                    "lithium": _round(_cell(
+                        data, "resource_lithium", row, col, shape), 3),
+                    "rare_earths": _round(_cell(
+                        data, "resource_rare_earths", row, col, shape), 3),
+                    "bauxite": _round(_cell(
+                        data, "resource_bauxite", row, col, shape), 3),
+                    "phosphate": _round(_cell(
+                        data, "resource_phosphate", row, col, shape), 3),
+                    "diamonds": _round(_cell(
+                        data, "resource_diamonds", row, col, shape), 3),
+                    "offshore_oil_and_gas": _round(_cell(
+                        data, "resource_offshore_hydrocarbons", row, col, shape), 3),
                 },
                 "interpretation": Text("prospectivity, not proven reserves"),
             },

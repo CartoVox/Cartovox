@@ -4021,6 +4021,14 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             resource_evaporites=resources.evaporites_potential.astype(np.float32),
             resource_strategic=resources.strategic_potential.astype(np.float32),
             resource_geothermal=resources.geothermal_potential.astype(np.float32),
+            resource_uranium=resources.uranium_potential.astype(np.float32),
+            resource_lithium=resources.lithium_potential.astype(np.float32),
+            resource_rare_earths=resources.rare_earths_potential.astype(np.float32),
+            resource_bauxite=resources.bauxite_potential.astype(np.float32),
+            resource_phosphate=resources.phosphate_potential.astype(np.float32),
+            resource_diamonds=resources.diamonds_potential.astype(np.float32),
+            resource_offshore_hydrocarbons=(
+                resources.offshore_hydrocarbons_potential.astype(np.float32)),
             suitability=civ.suitability.astype(np.float32),
             realm=settle.realm,
             realm_growth_km=np.asarray(getattr(settle, "realm_growth_km", np.full(

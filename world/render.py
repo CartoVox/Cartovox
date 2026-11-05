@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
 from .surface import SOIL_COLORS
-from .resources import RESOURCE_COLORS
+from .resources import OFFSHORE_KEYS, RESOURCE_COLORS, RESOURCE_INDEX
 from .route_kinds import MPL_STYLE as ROAD_MPL_STYLE, kinds_of
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
@@ -1059,10 +1059,11 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     rgb *= np.where(land, 0.68 + 0.48 * sh, 1.0)[..., None]
 
     ocean = ~land
-    rgb = np.where(
-        ocean[..., None],
-        SEA_RAMP(np.minimum(elev, 0.0)) * (0.88 + 0.18 * sh[..., None]),
-        rgb)
+    sea = SEA_RAMP(np.minimum(elev, 0.0)) * (0.88 + 0.18 * sh[..., None])
+    # Offshore oil and gas tints the shelf sea it lies under.
+    offshore = ocean & np.isin(primary, [RESOURCE_INDEX[key] for key in OFFSHORE_KEYS])
+    sea = np.where(offshore[..., None], sea * 0.45 + colour * 0.55, sea)
+    rgb = np.where(ocean[..., None], sea, rgb)
     rgb = np.where(
         hydro.lake[..., None],
         np.array([65, 120, 176], dtype=float) * (0.72 + 0.42 * sh[..., None]),

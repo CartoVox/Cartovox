@@ -1627,9 +1627,14 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
                 "{resource} ({share} prospectivity; {reading})", resource=resources["primary"],
                 share=_pct(resources.get("prospectivity")),
                 reading=resources.get("interpretation") or Text("not proven reserves"))))
-        others = [f"{k.replace('_', ' ')} {_pct(v)}" for k, v in ranked[1:4] if v >= 0.25]
+        others = [f"{k.replace('_', ' ')} {_pct(v)}" for k, v in ranked[1:4]
+                  if v >= 0.25 and k not in MODERN_PROSPECTS]
         if others:
             facts.append(_fact(Text("Also possible"), ", ".join(others), DERIVED))
+    for key, line in MODERN_PROSPECTS.items():
+        share = _num((resources.get("potentials") or {}).get(key))
+        if share is not None and share >= MODERN_PROSPECT_SHARE:
+            facts.append(_fact(Text("Modern prospect"), Text(line, share=_pct(share)), DERIVED))
     fantasy = (cell or {}).get("fantasy") or {}
     if fantasy.get("classification") and _num(fantasy.get("intensity")):
         facts.append(_fact(Text("Magical region"), Text("{kind} at {share} intensity", kind=fantasy["classification"],
@@ -1638,6 +1643,21 @@ def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
     if section:
         out.append(section)
     return out
+
+
+#: The families a modern-day reader looks for (world/resources.py, the last
+#: seven), each with the line its dossier gives where its potential reaches
+#: :data:`MODERN_PROSPECT_SHARE`, keyed as the cell inspector names them.
+MODERN_PROSPECTS = {
+    "uranium": "uranium at {share}: fertile granite, or sandstone and basins its uplands drained into",
+    "lithium": "lithium at {share}: brine under dry salt flats, or pegmatite in old granite",
+    "rare_earths": "rare earths at {share}: carbonatite and alkaline rock of a rift or mantle plume",
+    "bauxite": "bauxite at {share}: aluminium ore in a deep tropical weathering crust",
+    "phosphate": "phosphate at {share}: marine beds laid off a cold upwelling coast",
+    "diamonds": "diamonds at {share}: kimberlite country on an ancient craton",
+    "offshore_oil_and_gas": "offshore oil and gas at {share}: shelf sediment over continental crust",
+}
+MODERN_PROSPECT_SHARE = 0.35
 
 
 def _seasonal_wind_speeds(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[float]:

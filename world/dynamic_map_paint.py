@@ -183,7 +183,11 @@ def ImageColor_getrgb(color: str) -> tuple[int, int, int]:
 def _paint_resources(rgb: np.ndarray, shade: np.ndarray,
                      data: np.lib.npyio.NpzFile, categories: list[dict],
                      selected: set[str], land: np.ndarray) -> np.ndarray:
-    chosen = [row for row in categories if row["key"] in selected]
+    from .resources import OFFSHORE_KEYS
+    # A world saved before a family existed has no field for it to paint.
+    present = set(data.files) if hasattr(data, "files") else set(data)
+    chosen = [row for row in categories if row["key"] in selected
+              and f"resource_{row['key']}" in present]
     if not chosen:
         return rgb
     potentials = np.stack([
@@ -193,7 +197,9 @@ def _paint_resources(rgb: np.ndarray, shade: np.ndarray,
     known_potentials = np.where(np.isfinite(potentials), potentials, -np.inf)
     winner = np.argmax(known_potentials, axis=0)
     strength = np.max(known_potentials, axis=0)
-    visible = land & np.isfinite(strength) & (strength >= 0.22)
+    # Offshore oil and gas is the one family drawn on the (shelf) sea.
+    at_sea = np.asarray([row["key"] in OFFSHORE_KEYS for row in chosen])[winner]
+    visible = np.where(at_sea, ~land, land) & np.isfinite(strength) & (strength >= 0.22)
     color_stack = np.asarray([
         ImageColor_getrgb(row["color"]) for row in chosen
     ], dtype=float)

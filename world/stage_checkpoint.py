@@ -222,9 +222,13 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "rock_family_id", "surface_cover_id", "present_ice_cover"}),
     "GeologicalResources": frozenset({
         "banded_iron_potential", "coal_potential", "copper_potential",
-        "development_potential", "diversity", "evaporites_potential",
+        "development_potential", "diversity", "early_primary_id", "early_prospectivity",
+        "evaporites_potential",
         "geothermal_potential", "hydrocarbons_potential", "iron_potential",
-        "precious_potential", "primary_id", "prospectivity", "strategic_potential"}),
+        "precious_potential", "primary_id", "prospectivity", "strategic_potential",
+        "uranium_potential", "lithium_potential", "rare_earths_potential",
+        "bauxite_potential", "phosphate_potential", "diamonds_potential",
+        "offshore_hydrocarbons_potential"}),
 }
 
 #: What the peoples and the publishing half read of each season: the season

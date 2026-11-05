@@ -50,14 +50,17 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 #: Names the rules a tile's surface is classified by; a change to them
 #: classifies every tile's surface again on the ground and water already built.
-SURFACE_ALGORITHM = "continent-surface-1"
+#: continent-surface-2: the modern resource families, and offshore oil and
+#: gas on the fine shelf sea.
+SURFACE_ALGORITHM = "continent-surface-2"
 
 #: Where a level keeps its tiles' surface archives.
 SURFACE_DIR = "surface"
 
 #: The world's resource potentials, in its archive's names.
 RESOURCE_KEYS = ("hydrocarbons", "coal", "iron", "banded_iron", "copper", "precious",
-                 "evaporites", "strategic", "geothermal")
+                 "evaporites", "strategic", "geothermal", "uranium", "lithium",
+                 "rare_earths", "bauxite", "phosphate", "diamonds", "offshore_hydrocarbons")
 
 #: The world's fields the surface reads, cell by cell.
 FIELDS = ("biome_id", "salt_pan", "coastal_tidal_range_m", "ice_fraction",
@@ -462,7 +465,9 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                       land_smooth, row))
 
     # -- resources: the world's potentials, its rule for the primary class ----
-    out.update(_resources(cfg, land, land_smooth, out["soil_rockiness"]))
+    from .resources import SHELF_DEPTH_M
+    out.update(_resources(cfg, land, land_smooth, out["soil_rockiness"], sea_smooth=smooth,
+                          shelf=(~land) & (z < 0.0) & (z > -SHELF_DEPTH_M)))
 
     # -- dunes: the world's sand seas on fine ground still dry and open --------
     from .dune_fields import SNOWBOUND_WARMEST_C, STEPPE_ARIDITY, VEGETATED_CANOPY
@@ -531,29 +536,34 @@ def _soils(window, crop, cfg, z, land, slope, lake, biome, aridity, climate, gro
             "soil_drainage": profile.drainage, "soil_organic_carbon": profile.organic_carbon}
 
 
-def _resources(cfg, land, smooth, rockiness) -> Dict[str, np.ndarray]:
+def _resources(cfg, land, smooth, rockiness, *, sea_smooth=None,
+               shelf=None) -> Dict[str, np.ndarray]:
     """The world's deposit potentials between its cells, and its rule for
-    the readable class (world/resources.py ``_derive``) on the fine land."""
-    from .resources import RESOURCE_INDEX
-    from .resources import RESOURCE_KEYS as WORLD_KEYS
+    the readable class (world/resources.py ``primary_classes``) on the fine
+    ground: the land families on the fine land, offshore oil and gas on the
+    fine shelf sea."""
+    from .resources import OFFSHORE_KEYS, PREINDUSTRIAL_KEYS, primary_classes
     out = {}
     potentials = {}
     for key in RESOURCE_KEYS:
-        value = np.where(land, np.clip(smooth(f"resource_{key}"), 0.0, 1.0), 0.0)
+        if key in OFFSHORE_KEYS:
+            where = shelf if shelf is not None else np.zeros(land.shape, dtype=bool)
+            read = sea_smooth or smooth
+        else:
+            where, read = land, smooth
+        value = np.where(where, np.clip(read(f"resource_{key}"), 0.0, 1.0), 0.0)
         potentials[key] = value
         out[f"resource_{key}"] = value
-    stack = np.stack([potentials[key] for key in WORLD_KEYS])
-    prospectivity = stack.max(axis=0)
-    primary = np.argmax(stack, axis=0).astype(np.int16) + 1
     # The world's resource switch (world/resources.py): off, no deposits.
     enabled = bool(getattr(cfg, "resource_model_enabled", True))
     floor = float(cfg.resource_min_prospectivity) if enabled else np.inf
-    primary[(~land) | (prospectivity < floor)] = RESOURCE_INDEX["none"]
+    primary, prospectivity, diversity = primary_classes(potentials, land, floor)
     out["resource_primary_id"] = primary
-    out["resource_prospectivity"] = np.where(land, prospectivity, 0.0)
-    out["resource_diversity"] = np.where(land, (stack >= 0.42).sum(axis=0), 0).astype(np.int16)
+    out["resource_prospectivity"] = prospectivity
+    out["resource_diversity"] = diversity
+    early = np.stack([potentials[key] for key in PREINDUSTRIAL_KEYS]).max(axis=0)
     out["resource_development_potential"] = np.where(
-        land, prospectivity * (0.72 + 0.28 * (1.0 - rockiness)), 0.0)
+        land, early * (0.72 + 0.28 * (1.0 - rockiness)), 0.0)
     return out
 
 

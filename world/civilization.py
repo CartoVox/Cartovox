@@ -1335,11 +1335,13 @@ class Civilization:
                                 if self.surface is not None else None),
             "soil_rockiness": (float(self.surface.rockiness[j, i])
                                 if self.surface is not None else None),
+            # The families that drew people before industry: a town's early
+            # market trades what they knew (world/resources.py).
             "resource_prospectivity": (
-                float(self.resources.prospectivity[j, i])
+                float(self.resources.early_prospectivity[j, i])
                 if self.resources is not None else None),
             "primary_resource_id": (
-                int(self.resources.primary_id[j, i])
+                int(self.resources.early_primary_id[j, i])
                 if self.resources is not None else None),
         }
 

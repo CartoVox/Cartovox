@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from .sphere import Noise3D, jump_flood_distance, smoothstep
-from .surface import BEDROCK_INDEX
+from .surface import BEDROCK_INDEX, SOIL_INDEX
 from .tectonics import ARC, COLLIDE, RIFT, SUBDUCT
 
 
@@ -41,6 +41,23 @@ RESOURCES = [
     # readers compare two nearly identical orange-brown swatches.
     ("geothermal", "Geothermal province", (210, 70, 157),
      "Young volcanic or rift heat source near permeable ground."),
+    # The families a modern-day map is read for. They were added after the
+    # nine above, at the end, so every older class keeps its number and its
+    # own potential field to the byte; only which family leads a cell moves.
+    ("uranium", "Uranium province", (184, 214, 52),
+     "Fertile granite, sandstone fed by granite uplands, or a basin laid on old shield."),
+    ("lithium", "Lithium brine and pegmatite", (110, 196, 222),
+     "Closed dry salt basins beside volcanic uplands, and pegmatite in old granite crust."),
+    ("rare_earths", "Rare-earth province", (54, 84, 178),
+     "Carbonatite and alkaline intrusions of rifts and mantle plumes in thick old crust."),
+    ("bauxite", "Bauxite laterite", (226, 150, 120),
+     "Aluminium ore left by deep tropical weathering of stable, well-drained ground."),
+    ("phosphate", "Phosphate province", (96, 140, 36),
+     "Marine sediment on a coast where cold, nutrient-rich water wells up."),
+    ("diamonds", "Diamond province", (200, 232, 244),
+     "Kimberlite country: cratons older than about 2.4 billion years, far from active margins."),
+    ("offshore_hydrocarbons", "Offshore oil and gas", (232, 120, 30),
+     "Shelf sea over continental crust fed by a sedimentary basin, a rift or a great delta."),
 ]
 
 RESOURCE_INDEX = {row[0]: index for index, row in enumerate(RESOURCES)}
@@ -52,6 +69,22 @@ RESOURCE_KEYS = [row[0] for row in RESOURCES[1:]]
 #: enriches. Banded iron is not one of them: it is a marine sediment of the
 #: early oxygenating ocean, not a mountain-belt ore.
 MOUNTAIN_METALS = ("iron", "copper", "precious", "strategic")
+#: The families that drew people before industry. Settlement placement reads
+#: ``development_potential`` from these alone: nobody founded a town for
+#: uranium or bauxite before they had a use for it, and the modern families
+#: must not move a world's towns.
+PREINDUSTRIAL_KEYS = ("hydrocarbons", "coal", "iron", "banded_iron", "copper", "precious",
+                      "evaporites", "strategic", "geothermal")
+#: The one family that lies under the sea: the continental shelf, shallower
+#: than this over continental crust (world/deposits.py ``SHELF_DEPTH_M``).
+OFFSHORE_KEYS = ("offshore_hydrocarbons",)
+SHELF_DEPTH_M = 350.0
+#: Rare-earth carbonatites follow continental rifts and mantle plumes
+#: (Bayan Obo, Mountain Pass, the Kola alkaline province, Mount Weld) within
+#: a few hundred kilometres.
+ALKALINE_REACH_KM = 450.0
+#: The modern families' reaches are measured on a grid at most this wide.
+REACH_WIDTH = 720
 #: How far from a convergent plate boundary the enrichment reaches. The ore
 #: belts of mountains (porphyry copper, orogenic gold, tin granites) follow
 #: subduction and collision belts and their fold-and-thrust country, within a
@@ -72,6 +105,29 @@ def orogen_enrichment(bias, convergent_km, orogen):
     belt = np.maximum(smoothstep(OROGEN_REACH_KM, 0.15 * OROGEN_REACH_KM, convergent_km),
                       np.asarray(orogen, dtype=float))
     return 1.0 + float(np.clip(bias, 0.0, 2.0)) * belt
+
+
+def primary_classes(potentials, land, minimum, keys=None):
+    """The readable class, the strongest land potential and the land
+    family count, from every family's potential (or only ``keys``').
+
+    On land the class is the strongest land family; on the shelf sea it is
+    offshore oil and gas where that clears ``minimum``. Ties go to the
+    earlier family, so an older class keeps every cell no new family beats.
+    """
+    land = np.asarray(land, dtype=bool)
+    keys = RESOURCE_KEYS if keys is None else keys
+    onshore = [key for key in keys if key not in OFFSHORE_KEYS]
+    stack = np.stack([np.asarray(potentials[key], dtype=float) for key in onshore])
+    prospectivity = stack.max(axis=0)
+    primary = np.asarray([RESOURCE_INDEX[key] for key in onshore],
+                         dtype=np.int16)[np.argmax(stack, axis=0)]
+    primary[(~land) | (prospectivity < minimum)] = RESOURCE_INDEX["none"]
+    for key in (key for key in OFFSHORE_KEYS if key in keys):
+        sea = np.asarray(potentials[key], dtype=float)
+        primary[(~land) & (sea >= minimum)] = RESOURCE_INDEX[key]
+    diversity = np.where(land, (stack >= 0.42).sum(axis=0), 0).astype(np.int16)
+    return primary, np.where(land, prospectivity, 0.0), diversity
 
 
 class GeologicalResources:
@@ -121,6 +177,160 @@ class GeologicalResources:
                 continue
         return influence
 
+    def _plume_cells(self):
+        """Cells over a mantle plume: each hotspot's root and the young end
+        of its chain (the older links have drifted off the plume)."""
+        mask = np.zeros(self.land.shape, dtype=bool)
+        flat = self.g.xyz.reshape(-1, 3)
+        for hotspot in getattr(self.tectonics, "hotspots", []) or []:
+            points = [hotspot.get("root")]
+            points += [pos for pos, age in hotspot.get("chain", []) if float(age) <= 0.35]
+            for point in points:
+                try:
+                    vector = np.asarray(point, dtype=float).reshape(3)
+                except (TypeError, ValueError):
+                    continue
+                mask.flat[int(np.argmax(flat @ vector))] = True
+        return mask
+
+    def _reach(self, mask, km):
+        """1 on ``mask``, fading to 0 by ``km`` from it (0 everywhere when
+        the mask is empty)."""
+        return smoothstep(km, 0.15 * km, self._coarse_distance(mask))
+
+    def _coarse_distance(self, mask):
+        """Km to the nearest True cell, measured on a grid at most
+        :data:`REACH_WIDTH` wide: the reaches are hundreds of kilometres,
+        and a 2880-wide world would spend seconds on each at full size."""
+        mask = np.asarray(mask, dtype=bool)
+        if not mask.any():
+            return np.full(mask.shape, np.pi * float(self.g.radius_km))
+        if mask.shape[1] <= REACH_WIDTH:
+            return self._distance(mask)
+        from .deposits import distance_km
+        return distance_km(mask, float(self.g.radius_km), REACH_WIDTH)
+
+    def _modern(self, *, sedimentary, carbonate, shield, orogen, volcanic, rift,
+                palaeo_basin, btype, active_distance, stable_basin, age, precip,
+                temperature, drainage, dry, enclosed, lowland, hydrocarbons):
+        """The families a modern-day map is read for (the last seven classes).
+
+        Each is a setting a geologist would name, built from the same saved
+        ground as the nine above; none of them reads or changes those.
+        """
+        L = self.land
+        continental = L & (np.asarray(self.surface.bedrock_id, dtype=np.int16)
+                           == BEDROCK_INDEX["continental"])
+        felsic = np.clip(1.0 * shield + 0.85 * continental + 0.7 * orogen, 0.0, 1.0)
+        old_crust = smoothstep(500.0, 1800.0, age)
+
+        # Uranium. Granite that fractionated far enough to hold it (Erzgebirge,
+        # Rossing); sandstone the granite uplands drained into, where oxidised
+        # groundwater dropped it at a roll front (Colorado Plateau, Chu-Sarysu);
+        # and a basin laid straight on old shield, where it gathers at the
+        # unconformity (Athabasca, Alligator Rivers).
+        felsic_source = self._reach(L & (shield | orogen | continental), 380.0)
+        shield_near = self._reach(L & shield, 260.0)
+        basin = np.clip(sedimentary + 0.7 * palaeo_basin, 0.0, 1.0)
+        # Fertile granite is the late, fractionated kind: a collision belt's
+        # or the old crust beside a mountain front, not every granite.
+        collision_reach = self._reach(np.isin(btype, (COLLIDE,)), 600.0)
+        granite = felsic * old_crust * np.maximum(orogen, collision_reach)
+        sandstone = basin * felsic_source * (0.4 + 0.6 * dry) * lowland
+        unconformity = basin * shield_near * smoothstep(1200.0, 2200.0, age)
+        uranium = np.maximum.reduce([0.6 * granite, 0.75 * sandstone, 0.95 * unconformity]) \
+            * self._texture(211.0, 7.4)
+
+        # Lithium. Brine under the salt flats of closed dry basins with young
+        # felsic volcanoes upstream (the Atacama, Uyuni, Hombre Muerto), and
+        # spodumene pegmatite in old granite crust (Greenbushes, Pilgangoora).
+        volcanic_upland = self._reach(np.isin(btype, (ARC, SUBDUCT)) | (L & volcanic), 750.0)
+        pan = np.clip(np.asarray(enclosed, dtype=float), 0.0, 1.0)
+        # Beside volcanic uplands a salar's brine is lithium's first; the
+        # salt crust is the evaporite family's.
+        salar = np.maximum(pan, 0.6 * self._reach(L & (pan > 0.2), 120.0)) \
+            * dry * (0.55 + 0.65 * volcanic_upland)
+        pegmatite = np.clip(0.34 * shield * smoothstep(1800.0, 2700.0, age)
+                            + 0.3 * orogen * old_crust * collision_reach, 0.0, 1.0)
+        lithium = np.maximum(salar, pegmatite) * self._texture(227.0, 8.6)
+
+        # Rare earths: carbonatite and alkaline intrusions. They rise where a
+        # continent is stretched or a plume heats its base, and are biggest in
+        # thick old crust.
+        rift_reach = self._reach(L & ((btype == RIFT) | rift), ALKALINE_REACH_KM)
+        plume_reach = self._reach(self._plume_cells(), ALKALINE_REACH_KM)
+        flood = np.clip(np.asarray(getattr(self.tectonics, "igneous_province_intensity",
+                                           np.zeros(L.shape)), dtype=float) / 0.6, 0.0, 1.0)
+        alkaline = np.maximum.reduce([rift_reach, 0.9 * plume_reach, 0.7 * flood])
+        thick_old = np.clip(shield + 0.75 * continental, 0.0, 1.0) * (0.45 + 0.55 * old_crust)
+        rare_earths = alkaline * thick_old * (0.6 + 0.4 * stable_basin) \
+            * self._texture(239.0, 9.2)
+
+        # Bauxite: what is left when deep tropical weathering has carried off
+        # everything but aluminium and iron. It needs hot, wet, well-drained
+        # ground that has lain still for millions of years (the Guinea and
+        # Darling Range plateaus, Weipa); young or steep ground never lets it
+        # form.
+        tropical = smoothstep(19.0, 25.0, temperature) * smoothstep(1000.0, 1800.0, precip)
+        soil = getattr(self.surface, "soil_id", None)
+        laterite = (np.asarray(soil, dtype=np.int16) == SOIL_INDEX["laterite"]) \
+            if soil is not None else np.zeros(L.shape, dtype=bool)
+        bauxite = tropical * (0.6 + 0.4 * laterite) * smoothstep(40.0, 250.0, age) \
+            * smoothstep(150.0, 550.0, active_distance) \
+            * smoothstep(1700.0, 500.0, self.elevation) \
+            * np.clip(0.6 + 0.4 * drainage, 0.0, 1.0) \
+            * np.clip(felsic + 0.8 * rift + 0.6 * sedimentary, 0.0, 1.0) \
+            * self._texture(251.0, 7.8) / 0.9
+
+        # Phosphate: marine sediment laid where cold upwelling water fed the
+        # shelf with phosphorus (Morocco's Khouribga, the Phosphoria, Peru's
+        # Sechura). The saved upwelling coast (the cooling world/marine.py
+        # classes as upwelled) stands in for the old one.
+        sst_anomaly = getattr(self.climate, "sst_anomaly", None)
+        sst_anomaly = (np.asarray(sst_anomaly, dtype=float) if sst_anomaly is not None
+                       else np.zeros(L.shape))
+        upwelling_sea = (~L) & (self._coarse_distance(L) <= 260.0) & (sst_anomaly <= -1.5) \
+            & (self.elevation > -3000.0)
+        marine_sediment = np.clip(0.75 * sedimentary + 0.9 * carbonate + 0.45 * palaeo_basin,
+                                  0.0, 1.0)
+        phosphate = 0.85 * marine_sediment * self._reach(upwelling_sea, 160.0) \
+            * smoothstep(700.0, 60.0, self.elevation) * self._texture(263.0, 6.6)
+
+        # Diamonds: kimberlite pipes punch through only the oldest, coldest,
+        # thickest keels of cratons (Clifford's rule: Kimberley, Jwaneng,
+        # Mir, Ekati), far from any active plate edge.
+        diamonds = 0.8 * smoothstep(2300.0, 2800.0, age) \
+            * np.clip(shield + 0.5 * continental, 0.0, 1.0) \
+            * smoothstep(350.0, 1100.0, active_distance) * self._texture(277.0, 8.8)
+
+        # Offshore oil and gas: the shelf sea over continental crust, filled
+        # by sediment shed from a basin on the land beside it or laid in a
+        # rift beneath it (Campos, the North Sea), or by a great delta (the
+        # Niger, the Mississippi).
+        crust = getattr(self.tectonics, "continental_mask", None)
+        crust = np.asarray(crust, dtype=bool) if crust is not None \
+            else np.ones(L.shape, dtype=bool)
+        shelf = (~L) & (self.elevation < 0.0) & (self.elevation > -SHELF_DEPTH_M) & crust
+        fed = self._reach(L & (hydrocarbons >= 0.25), 320.0)
+        passive = smoothstep(200.0, 700.0, active_distance)
+        coast_land = L & (self.g.neighbors8(L.astype(np.int8)).min(axis=0) == 0)
+        great_rivers = coast_land & (np.asarray(self.hydrology.drainage_km2, dtype=float)
+                                     >= 4.0 * float(self.cfg.major_river_threshold_km2))
+        offshore = shelf * np.maximum.reduce([
+            fed * (0.55 + 0.45 * passive),
+            0.8 * self._reach(btype == RIFT, 320.0),
+            0.85 * self._reach(great_rivers, 380.0)]) * self._texture(289.0, 5.6)
+
+        return {
+            "uranium": uranium,
+            "lithium": lithium,
+            "rare_earths": rare_earths,
+            "bauxite": bauxite,
+            "phosphate": phosphate,
+            "diamonds": diamonds,
+            "offshore_hydrocarbons": offshore,
+        }
+
     def _empty(self):
         shape = self.land.shape
         self.potentials = {
@@ -129,6 +339,8 @@ class GeologicalResources:
             setattr(self, f"{key}_potential", value)
         self.primary_id = np.zeros(shape, dtype=np.int16)
         self.prospectivity = np.zeros(shape, dtype=float)
+        self.early_primary_id = self.primary_id
+        self.early_prospectivity = self.prospectivity
         self.diversity = np.zeros(shape, dtype=np.int16)
         self.development_potential = np.zeros(shape, dtype=float)
         self.summary = {
@@ -291,6 +503,12 @@ class GeologicalResources:
             "strategic": strategic,
             "geothermal": geothermal,
         }
+        values.update(self._modern(
+            sedimentary=sedimentary, carbonate=carbonate, shield=shield, orogen=orogen,
+            volcanic=volcanic, rift=rift, palaeo_basin=palaeo_basin, btype=btype,
+            active_distance=active_distance, stable_basin=stable_basin, age=age,
+            precip=precip, temperature=temperature, drainage=drainage, dry=dry,
+            enclosed=enclosed, lowland=lowland, hydrocarbons=hydrocarbons))
         bias = float(self.cfg.resource_mountain_bias)
         if bias > 0:
             enrichment = orogen_enrichment(
@@ -298,25 +516,26 @@ class GeologicalResources:
             for key in MOUNTAIN_METALS:
                 values[key] = values[key] * enrichment
         self.potentials = {
-            key: np.where(L, np.clip(value * abundance, 0.0, 1.0), 0.0)
+            key: np.where(~L if key in OFFSHORE_KEYS else L,
+                          np.clip(value * abundance, 0.0, 1.0), 0.0)
             for key, value in values.items()
         }
         for key, value in self.potentials.items():
             setattr(self, f"{key}_potential", value)
-
-        stack = np.stack([self.potentials[key] for key in RESOURCE_KEYS])
-        prospectivity = stack.max(axis=0)
-        primary = np.argmax(stack, axis=0).astype(np.int16) + 1
         minimum = float(self.cfg.resource_min_prospectivity)
-        primary[(~L) | (prospectivity < minimum)] = RESOURCE_INDEX["none"]
-        self.primary_id = primary
-        self.prospectivity = np.where(L, prospectivity, 0.0)
-        self.diversity = np.where(L, (stack >= 0.42).sum(axis=0), 0).astype(np.int16)
+        self.primary_id, self.prospectivity, self.diversity = primary_classes(
+            self.potentials, L, minimum)
+        # What a town's early market knew of the ground under it
+        # (world/markets.py reads it from the settlement record).
+        self.early_primary_id, self.early_prospectivity, _ = primary_classes(
+            self.potentials, L, minimum, PREINDUSTRIAL_KEYS)
         # A modest extractability proxy for settlement: a rich deposit in
         # nearly bare high mountains is less development-ready than the same
-        # geology in reachable ground.
+        # geology in reachable ground. Read from the families that drew
+        # people before industry (:data:`PREINDUSTRIAL_KEYS`).
+        early = np.stack([self.potentials[key] for key in PREINDUSTRIAL_KEYS]).max(axis=0)
         self.development_potential = np.where(
-            L, self.prospectivity * (0.72 + 0.28 * (1.0 - rockiness)), 0.0)
+            L, early * (0.72 + 0.28 * (1.0 - rockiness)), 0.0)
 
     def _summarize(self):
         area = np.asarray(self.g.cell_area_km2, dtype=float)
@@ -333,6 +552,8 @@ class GeologicalResources:
                 area[self.land & (self.prospectivity >= 0.62)].sum()
                 / max(land_area, 1.0)), 5),
             "primary_land_shares": shares,
+            "offshore_prospect_km2": round(float(area[
+                ~self.land & (self.primary_id == RESOURCE_INDEX["offshore_hydrocarbons"])].sum())),
         }
 
     def run(self):

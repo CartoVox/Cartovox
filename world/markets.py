@@ -242,6 +242,8 @@ _ROCK = {
     "Precious-metal province": ("bullion",), "Salt and evaporite basin": ("salt",),
     "Strategic-mineral province": ("rare_minerals",), "Geothermal province": ("sulphur",),
 }
+# The modern families are not here: a settlement's record names the early
+# families' leader (world/resources.py ``early_primary_id``).
 PROSPECT = 0.3             # the prospectivity at which a rock is worked
 TIER_WEIGHT = (3, 2, 1)    # a capital, a regional centre and a town bring this much
 SEA = 0.5                  # a sea passage between two ports counts half its length
@@ -356,7 +358,10 @@ def _staple_sources():
 _DEPOSITS_DECIDE = frozenset({"iron", "copper", "bullion", "salt", "coal", "sulphur", "rare_minerals"})
 #: A worked deposit whose good is not called by its mineral's id. Natural gas
 #: is none: a burning spring is a wonder, not something carried to market.
-DEPOSIT_GOODS = {"petroleum": "pitch", "natural_gas": None}
+DEPOSIT_GOODS = {"petroleum": "pitch", "natural_gas": None,
+                 # The modern minerals had no use and no market before industry.
+                 "uranium": None, "lithium": None, "rare_earths": None, "bauxite": None,
+                 "geothermal": None}
 _FIBRES = ("wool", "cotton", "linen", "flax", "silk")
 _DYES = ("dyes", "purple_dye", "saffron")
 #: What wood is cooked to cellulose pulp with: sulphur for a sulphite liquor,

@@ -106,7 +106,24 @@ oil        the saved hydrocarbon basin (Baku, Kirkuk, Pennsylvania); folds at
 gas        the deep, over-cooked part of an old basin (Hugoton); gas from
            buried coal seams (Groningen); gas sealed under rock salt (the
            Zechstein); and the same shelf and delta settings offshore
+uranium    fertile granite (Rossing, Erzgebirge); sandstone fed from granite
+           uplands (Colorado Plateau, Chu-Sarysu); the base of a basin laid on
+           old shield (Athabasca)
+lithium    brine under the salt flats of closed dry basins below volcanoes
+           (Atacama, Uyuni); pegmatite in old granite (Greenbushes)
+rare       carbonatite of rifts (Bayan Obo, Mountain Pass) and alkaline rock
+earths     above plumes (Kola); ion-adsorption clay of weathered tropical
+           granite (South China)
+bauxite    the deep weathering crust of stable tropical ground (Guinea,
+           Weipa); hollows in warm limestone (Provence, Jamaica)
+geothermal steam and hot water at young volcanoes (Larderello, The Geysers),
+           rifts (Olkaria) and plumes (Iceland)
 =========  =====================================================================
+
+Since rules version 10 coal is also found in the basins at the foot of
+mountain belts (the Ruhr, Appalachia) and as peat in waterlogged lowlands, oil
+in rift basins (Sirte, the Gulf of Suez), phosphate off cold upwelling coasts
+(Khouribga) and potash in the brines of closed dry basins (the Dead Sea).
 
 Oil and gas are the only kinds placed at sea as well as on land: on the
 continental shelf, shallower than ``SHELF_DEPTH_M`` over continental crust.
@@ -159,7 +176,10 @@ SCHEMA_VERSION = 1
 #: 8: authored region deposits and the metal-rich mountains brief setting.
 #: 9: metal-rich mountains follow convergent boundaries and fold belts, not
 #:    height.
-RULES_VERSION = 9
+#: 10: uranium, lithium, rare earths, bauxite and geothermal fields; coal in
+#:     foreland basins and peat country, oil in rift basins, phosphate off
+#:     upwelling coasts, potash in closed dry basins.
+RULES_VERSION = 10
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -367,9 +387,11 @@ MINERALS: tuple = (
      },
      "generics": ("Sulphur Pits", "Brimstone Vents", "Sulphur Works")},
     {"id": "coal", "name": "Coal", "group": "other", "rarity": "common", "colour": "#3b3632",
-     "note": "Seams of old swamp forest in lowland basins.",
+     "note": "Seams of old swamp forest in lowland basins and mountain-front basins, and peat.",
      "settings": {
          "seam": "coal seams of old swamp forests",
+         "foreland": "coal measures in the basin at the foot of a mountain belt",
+         "peat": "peat and young brown coal of a waterlogged lowland",
      },
      "generics": ("Coal Pits", "Collieries", "Coal Measures")},
     {"id": "alum", "name": "Alum", "group": "other", "rarity": "uncommon", "colour": "#c7c1d8",
@@ -392,13 +414,14 @@ MINERALS: tuple = (
     # id as a good, and "oil" there is olive oil.
     {"id": "petroleum", "name": "Oil", "group": "fuels", "rarity": "uncommon", "colour": "#2f2a24",
      "offshore": True,
-     "note": "Sedimentary basins, mountain-front folds, salt domes, and the shelf sea.",
+     "note": "Sedimentary and rift basins, mountain-front folds, salt domes, and the shelf sea.",
      "settings": {
          "basin": "oil trapped in the folded rock of a sedimentary basin",
          "foreland": "oil in the folds at the foot of a young mountain belt",
          "salt_dome": "oil pooled against a buried salt dome",
          "shelf": "oil under the shelf sea, in sediment shed from the land",
          "delta": "oil in the buried mud of a great river's delta",
+         "rift": "oil in the sediment of a rift basin",
      },
      "generics": ("Pitch Wells", "Naphtha Springs", "Oil Fields"),
      "offshore_generics": ("Oil Fields", "Oil Shoals", "Pitch Shoals")},
@@ -418,12 +441,14 @@ MINERALS: tuple = (
 # Append: the existing mineral streams and deposit IDs remain stable.
 MINERALS += (
     {"id": "phosphate", "name": "Phosphate rock", "group": "other", "rarity": "uncommon", "colour": "#9baa68",
-     "note": "Broad sedimentary phosphate prospect; enrichment chemistry is not simulated.",
-     "settings": {"sedimentary": "phosphatic beds in a sedimentary basin"},
+     "note": "Sedimentary phosphate, richest off cold upwelling coasts; enrichment chemistry is not simulated.",
+     "settings": {"sedimentary": "phosphatic beds in a sedimentary basin",
+                  "upwelling": "phosphate beds laid off a cold upwelling coast"},
      "generics": ("Phosphate Beds", "Phosphate Quarry")},
     {"id": "potash", "name": "Potash salts", "group": "other", "rarity": "uncommon", "colour": "#d4acb1",
      "note": "Potassium-rich evaporite prospect; brine chemistry is not simulated.",
-     "settings": {"evaporite": "potash salts in an evaporite basin"},
+     "settings": {"evaporite": "potash salts in an evaporite basin",
+                  "closed_basin": "potash in the brines of a closed dry basin"},
      "generics": ("Potash Beds", "Saltworks")},
     {"id": "limestone", "name": "Limestone", "group": "other", "rarity": "common", "colour": "#d5ccad",
      "note": "Carbonate building stone and lime feedstock.",
@@ -433,6 +458,55 @@ MINERALS += (
      "note": "Sheet-mica prospect in felsic and metamorphic country; an insulating material.",
      "settings": {"pegmatite": "mica in felsic pegmatite", "metamorphic": "mica in metamorphic country"},
      "generics": ("Mica Quarry", "Mica Hills")},
+)
+# The minerals a modern-day map is read for, appended so that every mineral
+# above keeps its stream, its sites and its ids. Each reads its saved
+# resource family (world/resources.py), and its setting says which host rock
+# the site is in. ``mountain`` False: metal-rich mountains do not enrich it,
+# as it is not a mountain-belt ore.
+MINERALS += (
+    {"id": "uranium", "name": "Uranium", "group": "metals", "rarity": "uncommon", "colour": "#b8d634",
+     "note": "Fertile granite, sandstone fed from granite uplands, and basins laid on old shield.",
+     "settings": {
+         "granite": "uranium in fertile granite of old continental crust",
+         "sandstone": "uranium where groundwater from granite uplands crossed sandstone",
+         "unconformity": "uranium at the base of a basin laid on an old shield",
+     },
+     "generics": ("Uranium Mine", "Pitchblende Mine", "Uranium Field")},
+    {"id": "lithium", "name": "Lithium", "group": "metals", "rarity": "uncommon", "colour": "#6ec4de",
+     "mountain": False,
+     "note": "Brine under the salt flats of closed dry basins, and pegmatite in old granite.",
+     "settings": {
+         "salar": "lithium brine under the salt flat of a closed dry basin",
+         "pegmatite": "lithium pegmatite in old granite crust",
+     },
+     "generics": ("Lithium Works", "Lithium Field", "Lithium Mine")},
+    {"id": "rare_earths", "name": "Rare earths", "group": "metals", "rarity": "rare", "colour": "#3654b2",
+     "mountain": False,
+     "note": "Carbonatite of rifts and plumes in thick old crust, and weathered granite clays in the wet tropics.",
+     "settings": {
+         "carbonatite": "rare earths in a carbonatite where a continent was stretched",
+         "alkaline": "rare earths in alkaline rock above a mantle plume",
+         "ionic_clay": "rare earths held in the weathered clay of tropical granite",
+     },
+     "generics": ("Rare Earth Mine", "Rare Earth Works", "Monazite Pits")},
+    {"id": "bauxite", "name": "Bauxite", "group": "metals", "rarity": "uncommon", "colour": "#e29678",
+     "mountain": False,
+     "note": "Aluminium ore of deep tropical weathering on stable ground, and pockets in warm limestone.",
+     "settings": {
+         "laterite": "bauxite in the deep weathering crust of stable tropical ground",
+         "karst": "bauxite filling hollows in warm limestone country",
+     },
+     "generics": ("Bauxite Mine", "Bauxite Pits", "Bauxite Quarry")},
+    {"id": "geothermal", "name": "Geothermal field", "group": "other", "rarity": "uncommon",
+     "colour": "#d2469d",
+     "note": "Steam and hot water near young volcanoes, rifts and mantle plumes.",
+     "settings": {
+         "volcanic": "steam and hot water rising beside young volcanoes",
+         "rift": "hot water rising along the faults of a rift",
+         "plume": "heat from a mantle plume under the ground",
+     },
+     "generics": ("Hot Springs", "Steam Field", "Geyser Field")},
 )
 MINERALS_BY_ID = {row["id"]: row for row in MINERALS}
 MINERAL_IDS = tuple(row["id"] for row in MINERALS)
@@ -447,6 +521,8 @@ FIELDS = (
     "resource_copper", "resource_precious", "resource_iron", "resource_banded_iron",
     "resource_coal", "resource_evaporites", "resource_geothermal",
     "resource_hydrocarbons", "resource_strategic", "discharge_mean_m3s",
+    "resource_uranium", "resource_lithium", "resource_rare_earths", "resource_bauxite",
+    "resource_phosphate",
 )
 #: Files whose change can move or rename a deposit.
 FINGERPRINT_FILES = (
@@ -631,6 +707,12 @@ class Ground:
         self.strategic = get("resource_strategic")
         if "resource_geothermal" not in self.has:
             self.geothermal = self.young_volcanic * 0.8
+        # The modern families (world/resources.py); zero where not saved.
+        self.uranium = get("resource_uranium")
+        self.lithium = get("resource_lithium")
+        self.rare_earths = get("resource_rare_earths")
+        self.bauxite = get("resource_bauxite")
+        self.phosphate = get("resource_phosphate")
         self.organic = np.clip(get("soil_organic_carbon", 0.3), 0.0, 1.0)
         self.canopy = np.clip(get("canopy", 0.3), 0.0, 1.0)
         self.salt_pan = _dilate(get("salt_pan", 0, bool), 1) & L
@@ -900,7 +982,71 @@ def _ground_settings(g: Ground) -> Dict[str, Dict[str, Any]]:
                  "metamorphic": 0.65 * orogen * folded if bedrock_saved else absent},
     })
     settings.update(_fuel_settings(g))
+    _modern_settings(g, settings, bedrock_saved)
     return settings
+
+
+def _modern_settings(g: Ground, settings: Dict[str, Dict[str, Any]], bedrock_saved: bool) -> None:
+    """The minerals a modern-day map is read for, and the settings added to
+    older minerals with them (``RULES_VERSION`` 10).
+
+    The new minerals read their saved resource family, which already weighs
+    the geology (world/resources.py); a site's setting is the host rock
+    under it. A world that did not save a family gets none of its sites.
+    """
+    near = g.near
+    sedimentary = g.sedimentary.astype(np.float64)
+    carbonate = g.carbonate.astype(np.float64)
+    shield = g.shield.astype(np.float64)
+    vol = g.volcanic.astype(np.float64)
+    absent = np.zeros(g.shape)
+    basin = np.maximum(sedimentary, 0.6 * carbonate)
+    shield_near = near(g.distance(g.shield), 260.0) if g.shield.any() else absent
+    # Wet tropics: hot all year with more rain than the air can take back.
+    humid_tropics = smoothstep(18.0, 24.0, g.temp) * smoothstep(0.9, 1.6, g.aridity)
+
+    settings["uranium"] = {
+        "granite": g.uranium * (1.0 - basin),
+        "sandstone": g.uranium * basin * (1.0 - 0.6 * shield_near),
+        "unconformity": g.uranium * basin * shield_near,
+    }
+    salar = np.maximum(g.salt_pan.astype(np.float64), g.dry * g.lowland * (1.0 - g.felsic))
+    settings["lithium"] = {
+        "salar": g.lithium * salar,
+        "pegmatite": g.lithium * g.felsic * (1.0 - salar),
+    }
+    settings["rare_earths"] = {
+        "carbonatite": g.rare_earths * np.maximum(g.rift, 0.3),
+        "alkaline": g.rare_earths * (1.0 - 0.7 * g.rift),
+        # South China's ion-adsorption clays: granite weathered in the wet
+        # tropics, on gentle ground where the clay stays put.
+        "ionic_clay": 0.3 * g.felsic * humid_tropics * (1.0 - g.upland) * g.old
+        if bedrock_saved and "resource_rare_earths" in g.has else absent,
+    }
+    settings["bauxite"] = {
+        "laterite": g.bauxite,
+        # Karst bauxite: weathered clay gathered in warm limestone hollows
+        # (Provence, Jamaica, the Urals' North).
+        "karst": 0.4 * carbonate * smoothstep(14.0, 22.0, g.temp)
+        * smoothstep(0.45, 1.1, g.aridity) * g.lowland
+        if bedrock_saved and "resource_bauxite" in g.has else absent,
+    }
+    heat = np.clip(g.geothermal, 0.0, 1.0)
+    settings["geothermal"] = {
+        "volcanic": heat * np.maximum(vol, g.young_volcanic),
+        "rift": heat * g.rift,
+        "plume": heat * np.maximum(g.flood, 0.5 * g.rift_basalt.astype(np.float64)),
+    }
+
+    # Settings added to older minerals.
+    settings["coal"]["foreland"] = (
+        0.75 * sedimentary * near(g.d_collide, 700.0) * smoothstep(50.0, 200.0, g.d_collide)
+        * (0.5 + 0.5 * g.organic) * g.lowland if bedrock_saved else absent)
+    settings["coal"]["peat"] = 0.3 * g.bog * g.lowland
+    settings["petroleum"]["rift"] = 0.8 * g.rift * sedimentary if bedrock_saved else absent
+    settings["phosphate"]["upwelling"] = np.clip(g.phosphate / 0.45, 0.0, 1.0)
+    settings["potash"]["closed_basin"] = (0.75 * g.salt_pan * g.dry
+                                          if "resource_evaporites" in g.has else absent)
 
 
 def _fuel_settings(g: Ground) -> Dict[str, Dict[str, np.ndarray]]:
@@ -1046,7 +1192,7 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
         parts = settings[mineral]
         names = list(parts)
         stack = np.stack([parts[name] for name in names])
-        if spec['group'] == 'metals' and mountain_bias > 0:
+        if spec['group'] == 'metals' and spec.get('mountain', True) and mountain_bias > 0:
             # Enrich existing hosts, never create suitable geology: zero stays zero.
             stack = np.clip(stack * enrichment, 0.0, 1.0)
         score = stack.max(axis=0)

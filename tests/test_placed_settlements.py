@@ -55,7 +55,9 @@ def run(anchors=(), **overrides):
         resources=SimpleNamespace(
             development_potential=np.zeros(shape),
             prospectivity=np.zeros(shape),
-            primary_id=np.zeros(shape, np.int16)),
+            primary_id=np.zeros(shape, np.int16),
+            early_prospectivity=np.zeros(shape),
+            early_primary_id=np.zeros(shape, np.int16)),
         anchors=list(anchors))
     return civilization.run()
 
@@ -198,7 +200,9 @@ def test_with_nothing_placed_only_mine_is_nothing_and_none_is_nothing():
         resources=SimpleNamespace(
             development_potential=np.zeros(shape),
             prospectivity=np.zeros(shape),
-            primary_id=np.zeros(shape, np.int16)),
+            primary_id=np.zeros(shape, np.int16),
+            early_prospectivity=np.zeros(shape),
+            early_primary_id=np.zeros(shape, np.int16)),
         adopt=[{"id": "realm_ash", "realm": "Ash"}]).run()
     assert settlements(named) == (1, 0, 0)
     assert named.cradles[0]["nation_realm_name"] == "Ash"

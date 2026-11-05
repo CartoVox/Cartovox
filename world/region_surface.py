@@ -56,7 +56,8 @@ from .region_steps import LevelCrop
 #: classifies every step's surface again on the ground and water already built.
 #: region-surface-2: a finer simulated step's own ground shades the grade its
 #: classes read (:data:`GRADE_TEXTURE`).
-ALGORITHM = "region-surface-2"
+#: region-surface-3: the modern resource families (continent-surface-2).
+ALGORITHM = "region-surface-3"
 
 #: The step above's ground a finer step's surface reads at each of its cells
 #: (where no tile of the step stores a cell, and the folded deserts' aridity).

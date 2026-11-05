@@ -24,6 +24,10 @@
         ['#438f7d', 'Copper / base metals'],
         ['#cda741', 'Precious metals'], ['#dfcdaa', 'Salt / evaporites'],
         ['#755997', 'Strategic minerals'], ['#d2469d', 'Geothermal'],
+        ['#b8d634', 'Uranium'], ['#6ec4de', 'Lithium'],
+        ['#3654b2', 'Rare earths'], ['#e29678', 'Bauxite'],
+        ['#608c24', 'Phosphate'], ['#c8e8f4', 'Diamonds'],
+        ['#e8781e', 'Offshore oil and gas'],
       ]),
     });
 
