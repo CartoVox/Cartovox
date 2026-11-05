@@ -909,8 +909,9 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     if view not in VIEWS:
         raise ValueError("interactive tiles support relief and biomes")
     bounds = tile_bounds(level, x, y)
-    from .presentation import PROJECTIONS
-    if projection not in PROJECTIONS:
+    from .presentation import PROJECTIONS, normalise_projection
+    if projection not in PROJECTIONS and normalise_projection(projection) != projection:
+        # A turned icosahedron names its turn in its id (world/icosahedral.py).
         raise ValueError('unknown map projection')
     from .biomes import BIOME_INDEX
     if include is not None and (not isinstance(include, (tuple, list))

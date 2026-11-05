@@ -436,8 +436,11 @@ def _gott_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.n
 
 def reproject_compromise_image(image: Image.Image, projection: str, *,
                                width: Optional[int] = None) -> Image.Image:
-    """Render a full-world Equal Earth, Mollweide, Robinson, Gott double-disk or butterfly PNG."""
-    spec = projection_spec(projection)
+    """Render a full-world Equal Earth, Mollweide, Robinson, Gott double-disk,
+    butterfly or icosahedron PNG (pole up, or turned: world/icosahedral.py)."""
+    from .icosahedral import is_turn_id
+    turned = projection if is_turn_id(projection) else None
+    spec = projection_spec("icosahedron" if turned else projection)
     if spec["id"] == "mercator":
         return reproject_equirectangular_image(image, width=width, max_latitude=SHEET_MERCATOR_MAX_LAT)
     if image.width < 2 or image.height < 2:
@@ -458,7 +461,7 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
     if spec["id"] in ("cahill", "waterman", "icosahedron"):
         from .presentation import polyhedral_shape
-        shape = polyhedral_shape(spec["id"])
+        shape = polyhedral_shape(turned or spec["id"])
         output_height = max(2, int(round(output_width / shape.aspect)))
         output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
         fx = (np.arange(output_width, dtype=np.float64) + 0.5) / output_width

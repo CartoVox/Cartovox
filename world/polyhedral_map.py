@@ -134,8 +134,15 @@ class _Builder(vm._Builder):
         super().__init__(world_dir, base)
         self.picture_path = picture if land == "picture" else None
         if options["orientation"] == "fewest-cuts":
-            from .sea_basins import land_heights
-            self.solid = ico.Icosahedron(ico.fewest_cuts_rotation(land_heights(self.source) > 0.0))
+            # The world's own turn, as the World map draws it (kept beside
+            # its fields and found again when the land changes).
+            from .presentation import fewest_cuts_turn
+            record = fewest_cuts_turn(world_dir)
+            if record:
+                self.solid = ico.turned(record["projection"])
+            else:
+                from .sea_basins import land_heights
+                self.solid = ico.Icosahedron(ico.fewest_cuts_rotation(land_heights(self.source) > 0.0))
         else:
             self.solid = ico.Icosahedron()
         # The sheet: a title band on top, the band names down the left, the

@@ -105,10 +105,21 @@ _ROBINSON_LATITUDES = np.arange(0.0, 95.0, 5.0)
 
 def normalise_projection(value: Any) -> str:
     key = str(value or DEFAULT_PROJECTION).strip().lower().replace("_", "-")
+    from .icosahedral import is_turn_id
+    if is_turn_id(key):
+        # A turned icosahedron: the id carries its turn (world/icosahedral.py).
+        return key
     aliases = {"plate-carree": "equirectangular", "stretched": "equirectangular",
                "grid": "equirectangular", "equalearth": "equal-earth"}
     key = aliases.get(key, key)
     return key if key in PROJECTIONS else DEFAULT_PROJECTION
+
+
+def projection_base(value: Any) -> str:
+    """The projection a (possibly turned) projection id is: a turned
+    icosahedron is the icosahedron."""
+    projection = normalise_projection(value)
+    return "icosahedron" if projection.startswith("icosahedron-turn-") else projection
 
 
 def projection_options() -> list:
@@ -116,10 +127,14 @@ def projection_options() -> list:
 
 
 def polyhedral_shape(projection: str):
-    """The butterfly or the pole-up icosahedron: forward, inverse and aspect."""
+    """The butterfly or the icosahedron, pole up or turned: forward,
+    inverse and aspect."""
     if projection == "icosahedron":
         from .icosahedral import pole_up
         return pole_up()
+    if str(projection).startswith("icosahedron-turn-"):
+        from .icosahedral import turned
+        return turned(projection)
     from .polyhedral import butterfly
     return butterfly(projection)
 
@@ -132,7 +147,7 @@ def sheet_aspect(projection: str) -> float:
     if projection == "mercator":
         # The world sheet, not the Web Mercator export's square.
         return math.pi / SHEET_MERCATOR_Y
-    if projection in POLYHEDRAL_IDS:
+    if projection_base(projection) in POLYHEDRAL_IDS:
         return polyhedral_shape(projection).aspect
     return float(PROJECTION_SPECS[projection]["aspect"])
 
@@ -144,6 +159,14 @@ def sheet_aspect(projection: str) -> float:
 #: Maps a world may open on instead of its relief: the author's own imported
 #: picture, when they chose to keep it as the map.
 HOME_VIEWS = ("imported_map",)
+#: How the polyhedral (icosahedron) World map is turned: a corner on each
+#: pole (the Traveller sheet), or Fuller's turn, whose cut edges cross the
+#: least of this world's land.
+POLYHEDRAL_TURNS = ("pole", "fewest-cuts")
+#: The world's own fewest-cuts turn, kept beside its fields and keyed on its
+#: land: rebuildable, and found again whenever the land changes.
+TURN_FILE = "icosahedron_turn.json"
+TURN_SCHEMA = 1
 
 
 def load_presentation(world_dir: str) -> Dict[str, Any]:
@@ -159,6 +182,8 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     # file it always wrote.
     if data.get("home_view") in HOME_VIEWS:
         out["home_view"] = data["home_view"]
+    if data.get("polyhedral_turn") in POLYHEDRAL_TURNS[1:]:
+        out["polyhedral_turn"] = data["polyhedral_turn"]
     return out
 
 
@@ -231,6 +256,10 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         current["shallows"] = normalise_shallows(updates["shallows"])
     if "rivers" in updates:
         current["rivers"] = normalise_rivers(updates["rivers"])
+    if "polyhedral_turn" in updates:
+        current.pop("polyhedral_turn", None)
+        if updates["polyhedral_turn"] in POLYHEDRAL_TURNS[1:]:
+            current["polyhedral_turn"] = updates["polyhedral_turn"]
     if "home_view" in updates:
         current.pop("home_view", None)
         if updates["home_view"] in HOME_VIEWS:
@@ -241,9 +270,80 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     return current
 
 
+def _land_digest(land: np.ndarray) -> str:
+    import hashlib
+    land = np.asarray(land, dtype=bool)
+    digest = hashlib.sha256(repr(land.shape).encode())
+    digest.update(np.packbits(land).tobytes())
+    return digest.hexdigest()
+
+
+def fewest_cuts_turn(world_dir: str) -> Optional[Dict[str, Any]]:
+    """The world's fewest-cuts turn of the icosahedron: its projection id
+    and the share of the cut edges over land, pole up and turned.
+
+    Found once and kept in :data:`TURN_FILE`. A file whose stamp matches
+    the saved fields is trusted; when the fields were written again (a
+    rebuild, a sculpt) the land's digest decides: the same land keeps its
+    turn, new land is searched again. None for a world without saved land.
+    """
+    from .icosahedral import (Icosahedron, fewest_cuts_rotation, is_turn_id, land_on_cuts,
+                              pole_up, rotation_of, turn_id)
+    data_path = os.path.join(world_dir, "world_data.npz")
+    try:
+        stat = os.stat(data_path)
+    except OSError:
+        return None
+    stamp = [stat.st_mtime_ns, stat.st_size]
+    path = os.path.join(world_dir, TURN_FILE)
+    kept = read_json(path, {}) or {}
+    if not (isinstance(kept, Mapping) and kept.get("schema") == TURN_SCHEMA
+            and is_turn_id(kept.get("projection"))):
+        kept = {}
+    if kept and kept.get("stamp") == stamp:
+        return dict(kept)
+    try:
+        with np.load(data_path, allow_pickle=False) as data:
+            land = np.asarray(data["land"], dtype=bool)
+    except (OSError, KeyError, ValueError):
+        return None
+    digest = _land_digest(land)
+    if kept and kept.get("land") == digest:
+        record = {**kept, "stamp": stamp}
+    else:
+        turn = turn_id(fewest_cuts_rotation(land))
+        record = {"schema": TURN_SCHEMA, "projection": turn, "land": digest, "stamp": stamp,
+                  "land_on_cuts": {"pole": round(land_on_cuts(pole_up(), land), 4),
+                                   "fewest-cuts": round(land_on_cuts(
+                                       Icosahedron(rotation_of(turn)), land), 4)}}
+    if kept.get("projection") and kept["projection"] != record["projection"]:
+        # The old turn's warped sheets are a cache of a turn no map uses now.
+        import shutil
+        shutil.rmtree(os.path.join(world_dir, "projections", kept["projection"]),
+                      ignore_errors=True)
+    try:
+        atomic_write_json(path, record)
+    except OSError:
+        pass
+    return record
+
+
+def viewing_projection(world_dir: str, presentation: Optional[Mapping[str, Any]] = None) -> str:
+    """The projection id the World map is drawn in: the presentation's
+    projection, with the world's own turn when it is the icosahedron turned
+    to keep its land whole."""
+    presentation = presentation if presentation is not None else load_presentation(world_dir)
+    projection = presentation["projection"]
+    if projection == "icosahedron" and presentation.get("polyhedral_turn") == "fewest-cuts":
+        record = fewest_cuts_turn(world_dir)
+        if record:
+            return record["projection"]
+    return projection
+
+
 def describe(projection: str) -> Dict[str, Any]:
     projection = normalise_projection(projection)
-    return {"id": projection, **PROJECTIONS[projection],
+    return {"id": projection, **PROJECTIONS[projection_base(projection)],
             "aspect": round(sheet_aspect(projection), 5)}
 
 
@@ -343,7 +443,7 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     lat = np.radians(np.clip(np.asarray(lat_deg, dtype=np.float64), -90.0, 90.0))
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
-    if projection in POLYHEDRAL_IDS:
+    if projection_base(projection) in POLYHEDRAL_IDS:
         shape = np.broadcast(lon, lat).shape
         fx, fy = polyhedral_shape(projection).forward(np.degrees(lon), np.degrees(lat))
         return fx.reshape(shape), fy.reshape(shape)
@@ -363,7 +463,7 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
     if projection == "equirectangular":
         inside = (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
         return fx * 360.0 - 180.0, 90.0 - fy * 180.0, inside
-    if projection in POLYHEDRAL_IDS:
+    if projection_base(projection) in POLYHEDRAL_IDS:
         fx, fy = np.broadcast_arrays(fx, fy)
         return polyhedral_shape(projection).inverse(fx, fy)
     x_max, y_max = _extent(projection)
@@ -613,7 +713,7 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     top = int(round((90.0 - lat_north) / 180.0 * full_height))
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
-    if projection in ("gott", "icosahedron"):
+    if projection_base(projection) in ("gott", "icosahedron"):
         # A latitude band is a ring on each disk (or a zigzag across the
         # icosahedron's triangles), not a run of rows, so the whole sheet
         # is fitted into the plate instead of cropped.

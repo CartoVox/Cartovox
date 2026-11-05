@@ -330,6 +330,7 @@
           'change', handleProjectionChange);
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
+        node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
         // The Rivers aid is made by map-extras.js and moved into the View
         // menu by the dock, so it is heard wherever it ends up.
         doc.addEventListener?.('click', handleRiversClick);
@@ -370,6 +371,7 @@
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
+        node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
         doc.removeEventListener?.('click', handleRiversClick);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
@@ -1602,6 +1604,7 @@
           select.disabled = disabled;
           if (presentation?.projection) select.value = presentation.projection;
         }
+        syncPolyhedralTurnControl(disabled);
         const styleSelect = node('map-style-select');
         const options = presentation?.style_options || [];
         if (styleSelect) {
@@ -1644,6 +1647,8 @@
             const detail = panel.querySelector?.('small');
             if (title) title.textContent = updates.projection
               ? t('Redrawing the map in the new projection')
+              : updates.polyhedral_turn
+                ? t('Turning the polyhedral map')
               : 'rivers' in updates
                 ? (updates.rivers ? t('Drawing the rivers back in') : t('Redrawing the map without its rivers'))
                 : t('Repainting the map in the new look');
@@ -1655,7 +1660,7 @@
           panel.classList?.toggle('hidden', !busy);
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
-        for (const id of ['map-projection-select', 'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
+        for (const id of ['map-projection-select', 'map-polyhedral-turn-select', 'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -1733,6 +1738,7 @@
           setPresentationBusy(false);
           const select = elements.mapProjectionSelect;
           if (select) select.disabled = !state.mapPresentation || !state.activeWorldId;
+          syncPolyhedralTurnControl(!state.mapPresentation || !state.activeWorldId);
           const styleSelect = node('map-style-select');
           if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
           const shallowsSelect = node('map-shallows-select');
@@ -1749,6 +1755,28 @@
 
       function changeProjection(projection) {
         return changePresentation({ projection: String(projection || 'equirectangular') });
+      }
+
+      /* The polyhedral World map's turn: a corner on each pole, or the turn
+         whose cut edges cross the least of this world's land (found once on
+         the server, kept with the world and found again when the land
+         changes). Shown only while the World map is polyhedral. */
+      function syncPolyhedralTurnControl(disabled) {
+        const presentation = state.mapPresentation;
+        const control = node('map-polyhedral-turn-control');
+        const select = node('map-polyhedral-turn-select');
+        if (!control || !select) return;
+        control.hidden = presentation?.projection !== 'icosahedron';
+        select.disabled = Boolean(disabled);
+        select.value = presentation?.polyhedral_turn === 'fewest-cuts' ? 'fewest-cuts' : 'pole';
+      }
+
+      function changePolyhedralTurn(turn) {
+        return changePresentation({ polyhedral_turn: turn === 'fewest-cuts' ? 'fewest-cuts' : 'pole' });
+      }
+
+      function handlePolyhedralTurnChange(event) {
+        changePolyhedralTurn(event.target?.value);
       }
 
       function changeMapStyle(style) {
@@ -1947,7 +1975,7 @@
 
       const controller = Object.freeze({
         forgetView,
-        changeProjection, changeMapStyle, changeShallows, changeRivers, riversShown,
+        changeProjection, changePolyhedralTurn, changeMapStyle, changeShallows, changeRivers, riversShown,
         syncProjectionControl,
         init,
         dispose,

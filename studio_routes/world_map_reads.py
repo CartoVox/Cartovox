@@ -695,10 +695,10 @@ def _requested_projection(query: Query, world_dir: str = "") -> str:
     ``projection=world`` means the world's own saved presentation, for a
     caller that does not carry the catalogue (a library thumbnail).
     """
-    from world.presentation import load_presentation, normalise_projection
+    from world.presentation import normalise_projection, viewing_projection
     raw = (query_value(query, "projection", "") or "").strip().lower()
     if raw == "world" and world_dir:
-        return load_presentation(world_dir)["projection"]
+        return viewing_projection(world_dir)
     return normalise_projection(raw) if raw and raw != "world" else "equirectangular"
 
 
@@ -780,10 +780,12 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
 
 def get_presentation(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
-    from world.presentation import describe, load_presentation, projection_options
+    from world.presentation import (describe, load_presentation, projection_options,
+                                    viewing_projection)
     from world.map_appearance import shallows_options, style_options
     current = load_presentation(world_dir)
-    return JsonResponse({**current, "projection_detail": describe(current["projection"]),
+    return JsonResponse({**current,
+                         "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
                          "shallows_options": shallows_options()})
 

@@ -351,7 +351,9 @@
       const id = view?.projection?.id;
       if (!id || (view.layout && view.layout !== 'world-map')) return '';
       const select = node('map-projection-select');
-      const option = [...(select?.options || [])].find(row => row.value === id);
+      // A turned icosahedron is the Polyhedral option, turned.
+      const plain = projection()?.base?.(id) || id;
+      const option = [...(select?.options || [])].find(row => row.value === plain);
       return option?.textContent?.trim() || view.projection.label || '';
     }
 

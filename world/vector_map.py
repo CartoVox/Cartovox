@@ -41,7 +41,7 @@ from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, R
                           WALL_KIND_LABELS, WALL_KINDS, rail_kind, wall_kind, wall_symbol,
                           wall_ticks)
 from .sea_basins import land_heights
-from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction,
+from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction, projection_base,
                            load_presentation, normalise_projection, sheet_aspect)
 from .windows_safe import replace_file
 
@@ -399,9 +399,9 @@ class Lens:
         # clipped to each face on the globe and drawn through that face
         # alone (world/icosahedral.py), so nothing is drawn across a cut.
         self.solid = None
-        if projection == "icosahedron":
-            from .icosahedral import pole_up
-            self.solid = solid if solid is not None else pole_up()
+        if projection_base(projection) == "icosahedron":
+            from .presentation import polyhedral_shape
+            self.solid = solid if solid is not None else polyhedral_shape(projection)
         if projection == "mercator":
             from .projection import SHEET_MERCATOR_MAX_LAT
             self.lat_limit = float(SHEET_MERCATOR_MAX_LAT)
@@ -731,7 +731,9 @@ class _Builder:
         self.source = Source(world_dir)
         self.shape = self.source.elevation.shape
         presentation = load_presentation(world_dir)
-        requested = normalise_projection(options.get("projection") or presentation["projection"])
+        from .presentation import viewing_projection
+        requested = normalise_projection(options.get("projection")
+                                         or viewing_projection(world_dir, presentation))
         self.requested = requested
         self.fallback = requested in FALLBACK_PROJECTIONS
         self.projection = "equirectangular" if self.fallback else requested
@@ -2065,7 +2067,7 @@ class _Builder:
                 if not layer.empty():
                     layers.append(layer)
         self.lay_out_legends()
-        spec = PROJECTIONS[self.projection]
+        spec = PROJECTIONS[projection_base(self.projection)]
         world_name = str(self.names.get("world") or "").strip() or "Untitled world"
         turn = ""
         if self.centre:
@@ -2077,7 +2079,7 @@ class _Builder:
         ]
         if self.fallback:
             description.append(
-                f"This world is shown in the {PROJECTIONS[self.requested]['short']} projection, "
+                f"This world is shown in the {PROJECTIONS[projection_base(self.requested)]['short']} projection, "
                 "whose cut faces a vector path cannot follow here, so this file is drawn "
                 "equirectangular instead.")
         description.append(

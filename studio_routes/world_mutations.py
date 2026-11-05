@@ -595,8 +595,9 @@ def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Save independent projection, map-color and river choices for this world."""
-    from world.presentation import (PROJECTIONS, describe, projection_options,
-                                    save_presentation)
+    from world.presentation import (POLYHEDRAL_TURNS, PROJECTIONS, describe,
+                                    projection_options, save_presentation,
+                                    viewing_projection)
     from world.map_appearance import MAP_STYLES, style_options
     updates = {}
     if "map_style" in body:
@@ -622,12 +623,20 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                              "options": projection_options()}, 400)
     if "projection" in body:
         updates["projection"] = requested
+    if "polyhedral_turn" in body:
+        # How the polyhedral map is turned: a corner on each pole, or the
+        # turn whose cuts cross the least of this world's land.
+        turn = str(body["polyhedral_turn"] or "").strip().lower()
+        if turn not in POLYHEDRAL_TURNS:
+            return JsonResponse({"error": "The polyhedral map is turned pole up or for the fewest cuts"}, 400)
+        updates["polyhedral_turn"] = turn
     try:
         current = save_presentation(world_dir, updates)
     except OSError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     from world.map_appearance import shallows_options
-    return JsonResponse({**current, "projection_detail": describe(current["projection"]),
+    return JsonResponse({**current,
+                         "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
                          "shallows_options": shallows_options()})
 

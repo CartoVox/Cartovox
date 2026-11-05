@@ -289,8 +289,9 @@ def preview_world(
         projection: str = "equirectangular",
 ) -> Dict[str, Any]:
     """Build a bounded preview response without changing project state."""
-    from .presentation import PROJECTIONS, sheet_aspect
-    if not isinstance(projection, str) or projection not in PROJECTIONS:
+    from .presentation import PROJECTIONS, normalise_projection, sheet_aspect
+    if not isinstance(projection, str) or (projection not in PROJECTIONS
+                                           and normalise_projection(projection) != projection):
         raise ValueError("Unknown sculpt preview projection")
     edits = _validated_operations(operations)
     identity: Any = edits

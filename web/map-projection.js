@@ -56,12 +56,50 @@
      read back from the export bundle's own sheets. */
   const IDS = Object.freeze(Object.keys(PROJECTIONS).filter(id => !PROJECTIONS[id].hidden));
 
+  /* A turned icosahedron's id carries its turn: the unit quaternion
+     (w, x, y, z) in millionths, each signed p or m (world/icosahedral.py
+     turn_id). The World map's "Fewest cuts" is this world's own turn. */
+  const TURN_ID = /^icosahedron-turn-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})$/;
+  const isTurned = id => TURN_ID.test(String(id || ''));
+
   function normalise(value) {
     const key = String(value || 'equirectangular').trim().toLowerCase().replace(/_/g, '-');
+    if (isTurned(key)) return key;
     const aliases = { 'plate-carree': 'equirectangular', stretched: 'equirectangular', grid: 'equirectangular', equalearth: 'equal-earth' };
     const resolved = aliases[key] || key;
     return PROJECTIONS[resolved] ? resolved : 'equirectangular';
   }
+
+  /* The projection a (possibly turned) id is drawn with. */
+  function base(id) {
+    const projection = normalise(id);
+    return isTurned(projection) ? 'icosahedron' : projection;
+  }
+
+  /* The rotation a turn id names, as world/icosahedral.py rotation_of
+     builds it: the same digits made unit again, the same matrix. */
+  const ROTATIONS = {};
+  function rotationOf(id) {
+    if (ROTATIONS[id]) return ROTATIONS[id];
+    const match = TURN_ID.exec(String(id || ''));
+    if (!match) return null;
+    const q = match.slice(1).map(part => (part[0] === 'm' ? -1 : 1) * Number(part.slice(1)) / 1e6);
+    const norm = Math.hypot(q[0], q[1], q[2], q[3]);
+    if (norm < 1e-6) return null;
+    const [w, x, y, z] = q.map(value => value / norm);
+    ROTATIONS[id] = [
+      [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+      [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ];
+    return ROTATIONS[id];
+  }
+  /* The world to the solid's frame (R p), and back (R^T p). */
+  const turnPoint = (m, p) => [dot(m[0], p), dot(m[1], p), dot(m[2], p)];
+  const unturnPoint = (m, p) => [
+    m[0][0] * p[0] + m[1][0] * p[1] + m[2][0] * p[2],
+    m[0][1] * p[0] + m[1][1] * p[1] + m[2][1] * p[2],
+    m[0][2] * p[0] + m[1][2] * p[1] + m[2][2] * p[2]];
 
   function interp(x, xs, ys) {
     if (x <= xs[0]) return ys[0];
@@ -331,9 +369,9 @@
     return add(scaled(face.centre, Math.cos(z)), scaled(direction, Math.sin(z)));
   }
 
-  function icoForward(lonDeg, latDeg) {
+  function icoForward(lonDeg, latDeg, rotation = null) {
     const { faces } = icosahedron();
-    const p = cartesianOf(lonDeg, latDeg);
+    const p = rotation ? turnPoint(rotation, cartesianOf(lonDeg, latDeg)) : cartesianOf(lonDeg, latDeg);
     let face = faces[0];
     let best = -Infinity;
     for (const candidate of faces) {
@@ -344,19 +382,20 @@
     return { x: (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), y: (ICO_TOP - y) / ICO_TOP };
   }
 
-  function icoInverse(fx, fy) {
+  function icoInverse(fx, fy, rotation = null) {
     const { faces } = icosahedron();
     const x = ICO_LEFT + fx * (ICO_RIGHT - ICO_LEFT);
     const y = ICO_TOP - fy * ICO_TOP;
     const face = faces.find(f => inConvex(x, y, f.net));
     if (!face) return null;
-    const p = icoUnflat(face, cdiv(csub([x, y], face.shift), face.scale));
+    const flat = icoUnflat(face, cdiv(csub([x, y], face.shift), face.scale));
+    const p = rotation ? unturnPoint(rotation, flat) : flat;
     return { lon: Math.atan2(p[1], p[0]) * 180 / Math.PI, lat: Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI };
   }
 
   /* A polyhedral sheet's faces, in sheet fractions, for clipping. */
   function outlines(id) {
-    const projection = normalise(id);
+    const projection = base(id);
     if (projection === 'icosahedron') {
       return icosahedron().faces.map(face => face.net.map(([x, y]) => [
         (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP]));
@@ -378,6 +417,11 @@
 
   /* Forward: degrees to sheet fractions. */
   function toFraction(id, lonDeg, latDeg) {
+    if (isTurned(id)) {
+      let turnedLon = Number(lonDeg);
+      turnedLon = ((turnedLon + 180) % 360 + 360) % 360 - 180;
+      return icoForward(turnedLon, Math.max(-90, Math.min(90, Number(latDeg))), rotationOf(id));
+    }
     const projection = normalise(id);
     let lon = Number(lonDeg);
     lon = ((lon + 180) % 360 + 360) % 360 - 180;
@@ -437,6 +481,7 @@
     const px = Number(fx);
     const py = Number(fy);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+    if (isTurned(projection)) return icoInverse(px, py, rotationOf(projection));
     if (projection === 'equirectangular') {
       if (px < 0 || px > 1 || py < 0 || py > 1) return null;
       return { lon: px * 360 - 180, lat: 90 - py * 180 };
@@ -553,11 +598,11 @@
   }
   function describe(id) {
     const projection = normalise(id);
-    return { id: projection, ...PROJECTIONS[projection] };
+    return { id: projection, ...PROJECTIONS[base(projection)], ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}) };
   }
 
   return {
-    PROJECTIONS, IDS, normalise, toFraction, fromFraction, describe,
+    PROJECTIONS, IDS, normalise, base, isTurned, toFraction, fromFraction, describe,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
     outlines, activeOutlines,

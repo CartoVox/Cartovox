@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import functools
 import math
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -512,6 +513,69 @@ def fewest_cuts_rotation(land: np.ndarray, *, poles: int = 400, spins: int = 12,
         if not improved:
             delta /= 2.0
     return rotation
+
+
+#: A turned icosahedron as a projection id: the prefix, then the turn's unit
+#: quaternion (w, x, y, z) in millionths, each signed p or m. The id carries
+#: the turn itself, so every request, cache key and file name that names a
+#: projection names the turn too, and the browser (web/map-projection.js)
+#: rebuilds the very same rotation from the same digits.
+TURN_PREFIX = "icosahedron-turn-"
+_TURN_ID = re.compile(r"icosahedron-turn-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})")
+
+
+def is_turn_id(value: object) -> bool:
+    return isinstance(value, str) and _TURN_ID.fullmatch(value) is not None
+
+
+def _quaternion(rotation: np.ndarray) -> np.ndarray:
+    """The unit quaternion (w, x, y, z) of a rotation matrix, w >= 0."""
+    m = np.asarray(rotation, dtype=np.float64)
+    trace = float(m[0, 0] + m[1, 1] + m[2, 2])
+    if trace > 0:
+        s = 2.0 * math.sqrt(trace + 1.0)
+        q = [0.25 * s, (m[2, 1] - m[1, 2]) / s, (m[0, 2] - m[2, 0]) / s, (m[1, 0] - m[0, 1]) / s]
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])
+        q = [(m[2, 1] - m[1, 2]) / s, 0.25 * s, (m[0, 1] + m[1, 0]) / s, (m[0, 2] + m[2, 0]) / s]
+    elif m[1, 1] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])
+        q = [(m[0, 2] - m[2, 0]) / s, (m[0, 1] + m[1, 0]) / s, 0.25 * s, (m[1, 2] + m[2, 1]) / s]
+    else:
+        s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])
+        q = [(m[1, 0] - m[0, 1]) / s, (m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s]
+    q = np.asarray(q, dtype=np.float64)
+    q /= np.linalg.norm(q)
+    return -q if q[0] < 0 else q
+
+
+def turn_id(rotation: np.ndarray) -> str:
+    """The projection id of the icosahedron turned by ``rotation``."""
+    digits = np.round(_quaternion(rotation) * 1e6).astype(np.int64)
+    return TURN_PREFIX + "-".join(f"{'m' if d < 0 else 'p'}{abs(int(d)):07d}" for d in digits)
+
+
+def rotation_of(turn: str) -> np.ndarray:
+    """The rotation a turn id names (the quaternion's digits, made unit
+    again); raises ValueError for anything else."""
+    match = _TURN_ID.fullmatch(str(turn or ""))
+    if match is None:
+        raise ValueError("not a turned icosahedron")
+    q = np.array([(-1.0 if part[0] == "m" else 1.0) * int(part[1:]) / 1e6
+                  for part in match.groups()])
+    norm = float(np.linalg.norm(q))
+    if norm < 1e-6:
+        raise ValueError("not a turned icosahedron")
+    w, x, y, z = q / norm
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+@functools.lru_cache(maxsize=8)
+def turned(turn: str) -> Icosahedron:
+    """The icosahedron a turn id names."""
+    return Icosahedron(rotation_of(turn))
 
 
 def _axis_turn(axis: int, angle: float) -> np.ndarray:

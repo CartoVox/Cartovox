@@ -2674,6 +2674,8 @@ body.cmdk-open .ui-tip { display: none; }
 #app .build-record-interview { margin: var(--space-2) 0; }
 #app .build-record-interview ul { margin: var(--space-1) 0 0; padding-left: 18px; color: var(--ink-2); font: 450 var(--text-xs)/1.4 var(--sans); }
 #app .map-projection-control select { max-width: 104px; }
+/* The polyhedral turn shows only while the World map is polyhedral. */
+#app #map-polyhedral-turn-control[hidden] { display: none; }
 /* The projection control reads by its value; the word itself stays for screen readers. */
 #app #tab-studio .map-hud-view .map-projection-control > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #app #tab-studio .map-hud-view .map-projection-control { padding-left: 6px; }

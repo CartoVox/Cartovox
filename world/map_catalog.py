@@ -1939,8 +1939,15 @@ def _projection_contract(view: dict) -> dict:
             and view.get("kind") in {"continent", "region"}):
         projection_id = "local-atlas-frame"
     projection_id = projection_id or "equirectangular"
+    from .icosahedral import is_turn_id
     row = dict(PROJECTION_PRESENTATIONS.get(
-        projection_id, PROJECTION_PRESENTATIONS["equirectangular"]))
+        "icosahedron" if is_turn_id(projection_id) else projection_id,
+        PROJECTION_PRESENTATIONS["equirectangular"]))
+    if is_turn_id(projection_id):
+        # The icosahedron turned to keep this world's land whole: the id
+        # carries the turn, so the viewer draws every overlay through it.
+        row["id"] = projection_id
+        row["turn"] = "fewest-cuts"
     row["source_grid"] = "equirectangular spherical simulation cells"
     return row
 
@@ -2729,10 +2736,12 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     # overlays to match. Framed analytical figures, globes, atlas plates
     # and the vector sheet keep their own geometry.
     from .presentation import (describe as describe_projection, load_presentation,
-                               appearance_revision)
+                               appearance_revision, viewing_projection)
     presentation = load_presentation(world_dir)
     presentation["appearance_revision"] = appearance_revision(world_dir)
-    projection_id = presentation["projection"]
+    # The id the sheets are drawn in: the icosahedron's own turn when the
+    # author turned it to keep the land off its cuts.
+    projection_id = viewing_projection(world_dir, presentation)
     atlas_projections = {
         sheet_stem(os.path.basename(str(row.get("path") or row.get("file") or ""))):
         row["projection"]
@@ -2742,7 +2751,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         if view.get("layout") == "atlas-plate" and view.get("kind") == "world":
             filename = str(view.get("download_name") or "")
             view["_projection_id"] = atlas_projections.get(sheet_stem(filename)) or (
-                "equirectangular" if "world-rectangular" in filename else projection_id)
+                "equirectangular" if "world-rectangular" in filename else presentation["projection"])
         # A dynamic view is painted as a bare plate whatever the static
         # sheet behind it looked like, so only a static framed figure is left alone.
         framed = bool(view.get("_framed")) and not view.get("dynamic")
