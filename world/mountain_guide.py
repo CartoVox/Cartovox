@@ -45,14 +45,18 @@ import's height calibration (world/terrain_import.py); the calibrated ground
 under it is first quieted, so the rank calibration cannot raise ranges the
 guide did not ask for.
 
-Two doors lead here. On an import's guide page a picture -- a transparent PNG,
-marks on paper, or the page's own painted layer -- is read into strengths and
+Three doors lead here. On an import's guide page a picture -- a transparent
+PNG, marks on paper, or the page's own painted layer -- is read into strengths and
 kept beside the foundation (``<foundation>.mountains.npz``). On a built world
 the Sculptor's Mountain guide tool paints strokes; the whole layer is one
 ``elevation_nudges`` record, ``{"mode": "mountain_guide", "strokes": [...],
-"own_ranges": bool}``, listed, switched off and undone like any edit. Either
-way the rebuild reads it before a single boundary is classified, and the
-review measures the finished world against it (:func:`review`).
+"own_ranges": bool}``, listed, switched off and undone like any edit. A
+described region that asks for mountains or hills writes the same record for
+its shape (world/region_briefs.py). Every way the rebuild reads it before a
+single boundary is classified, and the review measures the finished world
+against it (:func:`review`). The import's guide travels with its foundation
+through upgrades and rebuild snapshots (:func:`carry_sidecar`,
+:func:`snapshot_arrays`).
 """
 from __future__ import annotations
 
@@ -178,8 +182,15 @@ def validate(operation: Mapping[str, Any]) -> List[Dict[str, Any]]:
         if not (math.isfinite(width) and WIDTH_KM[0] <= width <= WIDTH_KM[1]):
             raise ValueError(f"Mountain guide stroke {number + 1} needs a width of "
                              f"{WIDTH_KM[0]:g}-{WIDTH_KM[1]:g} km")
-        out.append({"points": [_point(raw, index, number) for index, raw in enumerate(points)],
-                    "width_km": width, "strength": strength})
+        row = {"points": [_point(raw, index, number) for index, raw in enumerate(points)],
+               "width_km": width, "strength": strength}
+        if stroke.get("fill") == "polygon":
+            # A drawn shape, marked exactly (a described region's polygon).
+            if len(points) < 3:
+                raise ValueError(f"Mountain guide stroke {number + 1}: a filled shape "
+                                 "needs at least three corners")
+            row["fill"] = "polygon"
+        out.append(row)
     return out
 
 
@@ -208,8 +219,16 @@ def stroke_levels(grid, strokes: Sequence[Mapping[str, Any]]) -> np.ndarray:
     # A stroke narrower than a cell still marks the cells it passes over.
     cell_km = np.pi * float(grid.radius_km) / max(grid.h, 1)
     for stroke in strokes:
-        half_km = max(float(stroke["width_km"]) * 0.5, 0.75 * cell_km)
         value = LEVELS[stroke["strength"]]
+        if stroke.get("fill") == "polygon":
+            from .terrain_protection import polygon_mask, protection_polygon
+            corners = protection_polygon(
+                {"polygon": [{"lat": lat, "lon": lon} for lat, lon in stroke["points"]]},
+                "A mountain guide shape")
+            np.maximum(level, np.where(polygon_mask(grid, corners), value, 0).astype(np.int8),
+                       out=level)
+            continue
+        half_km = max(float(stroke["width_km"]) * 0.5, 0.75 * cell_km)
         points = [_unit(lat, lon) for lat, lon in stroke["points"]]
         pairs = list(zip(points, points[1:])) or [(points[0], points[0])]
         lats = [lat for lat, _ in stroke["points"]]
@@ -372,6 +391,61 @@ def write_sidecar(path: str, level: np.ndarray, report: Mapping[str, Any]) -> No
                             metadata=np.array(json.dumps(meta, sort_keys=True)))
 
 
+def foundation_sidecar(world_dir: str, config: Optional[Mapping[str, Any]] = None) -> str:
+    """Where the guide of the foundation a saved world builds on lives, or ""
+    for a world with no foundation file."""
+    if config is None:
+        from .manifest import read_json
+        config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    named = str((config or {}).get("terrain_heightmap_path") or "").strip()
+    if not named:
+        return ""
+    path = named if os.path.isabs(named) else os.path.join(world_dir, named)
+    return sidecar_path(os.path.realpath(path))
+
+
+def carry_sidecar(source: str, target: str) -> bool:
+    """Put the guide beside ``source`` (a foundation) beside ``target``, the
+    foundation a copied or rebuilt world builds on; a guide already beside
+    ``target`` that ``source`` lacks is removed. True when one was carried."""
+    import shutil
+    if os.path.isfile(sidecar_path(source)):
+        shutil.copy2(sidecar_path(source), sidecar_path(target))
+        return True
+    try:
+        os.unlink(sidecar_path(target))
+    except FileNotFoundError:
+        pass
+    return False
+
+
+def snapshot_arrays(world_dir: str) -> Dict[str, np.ndarray]:
+    """The world's import guide as arrays a rebuild snapshot carries
+    (world/terrain_snapshot.py), or nothing when it has none."""
+    path = foundation_sidecar(world_dir)
+    if not path or not os.path.isfile(path):
+        return {}
+    with np.load(path, allow_pickle=False) as archive:
+        return {"mountain_level": np.asarray(archive["level"], dtype=np.int8),
+                "mountain_meta": np.asarray(archive["metadata"])}
+
+
+def write_snapshot_sidecar(path: str, arrays: Mapping[str, Any]) -> bool:
+    """Write the guide a rebuild snapshot carries (:func:`snapshot_arrays`)
+    beside its foundation; False when it has none. Refuses one no build
+    could read."""
+    if "mountain_level" not in arrays:
+        return False
+    level = np.asarray(arrays["mountain_level"])
+    meta = json.loads(str(np.asarray(arrays["mountain_meta"]).item())) \
+        if "mountain_meta" in arrays else {}
+    if (level.ndim != 2 or level.dtype.kind not in "iu" or not 0 < level.size <= 16_777_216
+            or not isinstance(meta, dict) or int(level.min()) < 0 or int(level.max()) > 3):
+        raise ValueError("Invalid mountain guide in the rebuild map")
+    write_sidecar(path, level, meta)
+    return True
+
+
 def load_sidecar(source: str, width: int, height: int) -> Optional[Dict[str, Any]]:
     """An import's mountain guide on the simulation grid, or None."""
     path = sidecar_path(source)
@@ -413,28 +487,42 @@ def build_guide(grid, nudges: Sequence[Any], *, source: Optional[str] = None,
 
     The editor paints on the published frame; the tectonics run before the
     seam is moved, so its strokes are rolled back by ``seam_shift``.
+
+    A described region's mountains (world/region_briefs.py) are marks like
+    any other, but a sentence about one region says nothing about the rest
+    of the world's ranges: only the import's guide and the painted layer say
+    whether the generator's own ranges stand, and with neither they do.
     """
     level = np.zeros((grid.h, grid.w), dtype=np.int8)
     own = False
+    asked = False
     sources: List[str] = []
     if source:
         loaded = load_sidecar(source, grid.w, grid.h)
         if loaded is not None:
             np.maximum(level, loaded["level"], out=level)
             own = own or loaded["own_ranges"]
+            asked = True
             sources.append("import")
     painted = np.zeros_like(level)
+    marked_by = []
     for record in from_edits(nudges):
-        np.maximum(painted, stroke_levels(grid, validate(record)), out=painted)
+        strokes = stroke_levels(grid, validate(record))
+        np.maximum(painted, strokes, out=painted)
+        if record.get("from_region_brief"):
+            marked_by.append("described")
+            continue
         own = own or bool(record.get("own_ranges"))
+        asked = True
+        marked_by.append("painted")
     if painted.any():
         if seam_shift:
             painted = np.roll(painted, -int(seam_shift), axis=1)
         np.maximum(level, painted, out=level)
-        sources.append("painted")
+        sources.extend(name for name in ("painted", "described") if name in marked_by)
     if not level.any():
         return None
-    return MountainGuide(level, own, sources)
+    return MountainGuide(level, own if asked else True, sources)
 
 
 # ---------------------------------------------------------------------------

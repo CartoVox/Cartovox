@@ -147,6 +147,28 @@ def _copy_configured_source(source_dir: str, target_dir: str,
     return filename
 
 
+def _carry_foundation_guides(source_dir: str, target_dir: str,
+                             configured_path: str, local_name: str) -> None:
+    """Copy the guides kept beside an imported foundation with it.
+
+    A build reads them from beside the file the config names: the plates the
+    import confirmed, the map's painted classes and the mountain guide. The
+    finer rebuild must read the same ones, or it rebuilds the world without
+    the author's plates, ranges and mountains.
+    """
+    from .map_intent import sidecar_path as class_sidecar
+    from .mountain_guide import carry_sidecar
+    from .tectonic_guide import sidecar_path as plate_sidecar
+    source = configured_path if os.path.isabs(configured_path) else os.path.join(
+        source_dir, configured_path)
+    source = os.path.realpath(source)
+    target = os.path.join(target_dir, local_name)
+    for companion in (plate_sidecar, class_sidecar):
+        if os.path.isfile(companion(source)):
+            shutil.copy2(companion(source), companion(target))
+    carry_sidecar(source, target)
+
+
 def _stamp_source_grid(target_dir: str, source: Dict[str, Any]) -> None:
     """Say on the copied records which grid they were counted on.
 
@@ -204,6 +226,10 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
         for field in SOURCE_FIELDS:
             path_updates[field] = ("" if terrain_snapshot is not None else _copy_configured_source(
                 source_dir, target_dir, getattr(cfg, field, "")))
+
+        if path_updates.get("terrain_heightmap_path"):
+            _carry_foundation_guides(source_dir, target_dir, cfg.terrain_heightmap_path,
+                                     path_updates["terrain_heightmap_path"])
 
         # A foundation manifest refers to its numeric companion.  Keep the
         # pair local even though only the manifest is named in the config.

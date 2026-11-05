@@ -235,10 +235,11 @@ VOCABULARY: Tuple[Dict[str, Any], ...] = (
     _term(("mountain", "mountains", "mountain range", "mountain ranges",
            "mountainous", "peaks", "highland", "highlands"),
           kind="Highland", terrain="raise",
-          says="high ground"),
+          says="a mountain belt the plates raise here, with its ranges, foothills "
+               "and valleys, keeping the coast"),
     _term(("rolling hills", "hill country", "hills", "hill", "hilly"),
           kind="Hills", terrain="hills",
-          says="modest hills added to the existing ground, keeping the coast"),
+          says="hill country the plates raise here, keeping the coast"),
     _term(("deep lake", "deep lakes"),
           kind="Lake", terrain="deep_lake",
           says="a deeper inland basin; its water still depends on rain, "
@@ -769,7 +770,12 @@ def explain(reading: Mapping[str, Any],
         terrain = reading.get("terrain")
         if terrain and terrain != "protect" and "terrain_strength" in region:
             said += f" Ground changes use {region['terrain_strength'] * 100:g}% of the described effect; climate and landmarks keep their own requests."
-        if terrain in {"raise", "lower", "rough", "hills", "lake", "deep_lake"} and "terrain_amount_m" in region:
+        shape = normalise_region(region) if "terrain_amount_m" in region else None
+        guided = _guide_operation(shape, reading) if shape is not None else None
+        if guided is not None:
+            said += (f" The plates build the strength nearest {region['terrain_amount_m']:g} m: "
+                     f"{guided['strokes'][0]['strength'].replace('high', 'high peaks')}.")
+        elif terrain in {"raise", "lower", "rough", "hills", "lake", "deep_lake"} and "terrain_amount_m" in region:
             said += f" Relief or basin cutting uses {region['terrain_amount_m']:g} m before strength and edge falloff."
         if terrain in _SHAPED - {"protect"} and "terrain_hardness" in region:
             said += f" The ground brush uses {region['terrain_hardness'] * 100:g}% edge hardness."
@@ -926,12 +932,17 @@ def _area_km2(grid, mask: np.ndarray) -> float:
     return float(np.asarray(area)[mask].sum())
 
 
-def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+def terrain_operations(regions: Iterable[Mapping[str, Any]], *,
+                       mountain_guide: bool = True) -> List[Dict[str, Any]]:
     """The elevation edits a set of described regions implies.
 
     Written as ordinary sculpt operations so they re-apply on regeneration
     like any other author edit, and so an author can see what their sentence
-    did to the ground beside the edits they made by hand.
+    did to the ground beside the edits they made by hand. Mountains and hills
+    are a mountain guide's marks (:func:`_guide_operation`), which the plates
+    build; ``mountain_guide=False`` asks for the brushes that stamp them
+    instead, for ground a guide cannot build on (an import whose map gives
+    its own heights) and for previews drawn before any plates exist.
     """
     out: List[Dict[str, Any]] = []
     for index, raw in enumerate(regions or ()):
@@ -944,6 +955,10 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
         reading = read_region(region)
         factor = region.get("terrain_strength", 1.0)
         if factor == 0 and reading["terrain"] != "protect":
+            continue
+        guided = _guide_operation(region, reading) if mountain_guide else None
+        if guided is not None:
+            out.append(guided)
             continue
         if reading["terrain"] in _SHAPED:
             operations = _shaped_operations(region, reading)
@@ -989,6 +1004,46 @@ def terrain_operations(regions: Iterable[Mapping[str, Any]]) -> List[Dict[str, A
             operation["delta_m"] = math.copysign(abs(amount) * factor, operation.get("delta_m", 1500.0))
         out.append(operation)
     return out
+
+
+#: The terrain words a mountain guide builds (world/mountain_guide.py), by the
+#: kind of term that named them, and the strength it builds them at. "Peaks"
+#: asks for the guide's high peaks.
+GUIDED_KINDS = {"Highland": "mountains", "Hills": "hills"}
+GUIDED_HIGH_WORDS = frozenset({"peaks"})
+
+
+def _guide_operation(region: Mapping[str, Any],
+                     reading: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """A region's mountains or hills as a mountain guide record: one stroke
+    along the shape's long side, as wide as the shape, that the plates build
+    as a belt of ranges, foothills and valleys rather than a stamped dome.
+
+    The record says the generator's own ranges stand: a sentence about one
+    region is not a request to lower every other range (only the author's own
+    guide asks that). An explicit height picks the nearest strength.
+    """
+    first = next((row for row in reading.get("understood", []) if row.get("terrain")), {})
+    strength = GUIDED_KINDS.get(str(first.get("kind") or ""))
+    if strength is None or reading.get("terrain") != first.get("terrain"):
+        return None
+    from .mountain_guide import LEVELS, STRENGTHS, UPLIFT_M, WIDTH_KM
+    if strength == "mountains" and first.get("word") in GUIDED_HIGH_WORDS:
+        strength = "high"
+    if "terrain_amount_m" in region:
+        amount = float(region["terrain_amount_m"])
+        strength = min(STRENGTHS, key=lambda key: abs(UPLIFT_M[LEVELS[key]] - amount))
+    path, half_width = _axis(region, None, 1.0)
+    width = max(WIDTH_KM[0], min(WIDTH_KM[1], 2.0 * half_width))
+    stroke = {"points": [{"lat": round(lat, 6), "lon": round(lon, 6)} for lat, lon in path],
+              "width_km": round(width, 3), "strength": strength}
+    if region.get("shape") == "polygon":
+        # A drawn polygon is marked exactly, concave corners and all.
+        stroke.update(points=[dict(point) for point in region["points"]], fill="polygon")
+    return {"id": f"edit_region_{region['id']}", "enabled": True,
+            "domain": "terrain", "action": "reshape", "from_region_brief": region["id"],
+            "mode": "mountain_guide", "own_ranges": True, "strokes": [stroke],
+            "lat": float(region["lat"]), "lon": _wrap(float(region["lon"]))}
 
 
 #: The crater words' terrains and the Crater tool's kind each places

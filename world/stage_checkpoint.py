@@ -528,6 +528,9 @@ def _referenced_files(cfg: Any) -> Dict[str, Optional[str]]:
             # Missing is a real state: deleting or adding the authored plate
             # archive must invalidate cached ground before its next build.
             out[f"{field}:tectonic_guide"] = _file_digest(plate_sidecar(path))
+            # So must the mountain guide beside it (world/mountain_guide.py).
+            from .mountain_guide import sidecar_path as mountain_sidecar
+            out[f"{field}:mountain_guide"] = _file_digest(mountain_sidecar(path))
         if field == "geologic_foundation_path" and os.path.isfile(path):
             # The manifest names its arrays beside it.
             try:

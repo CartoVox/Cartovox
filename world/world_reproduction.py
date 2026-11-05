@@ -34,7 +34,8 @@ DATA_FILES = {name for name in RECORD_FILES | set(AUTHORITATIVE_FILES)
     'tectonic_intent.json', 'presentation.json', 'map_presentation.json',
     'world_roster.json', 'biogeographic_realms.json', 'rock_overrides.json',
     'species_overrides.json', 'divisions_overrides.json', 'world_myths.json'}
-DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz', MARKER,
+DATA_FILES -= {'source_terrain_snapshot.npz', 'source_terrain_snapshot.npz.tectonics.npz',
+               'source_terrain_snapshot.npz.mountains.npz', MARKER,
                'campaigns.json', 'regional_projects.json'}
 DATA_FILES.update({'WORLDBOOK.md', 'vectors_bundle.zip', 'collection-card.json', 'map_views.json'})
 MAP_NAME = re.compile(r'\d{2}_[a-zA-Z0-9_.-]+\.png\Z')

@@ -313,3 +313,217 @@ def test_a_belt_stands_on_imported_land_over_the_generated_sea(tmp_path):
     raised = float(np.mean(guided[on_sea] >= 1500.0))
     assert raised >= 0.7
     assert raised > float(np.mean(plain[on_sea] >= 1500.0)) + 0.3
+
+
+# ---------------------------------------------------------------------------
+# The guide travels with its world
+# ---------------------------------------------------------------------------
+
+def _imported_world(directory, *, width=180, height=90):
+    """A saved imported world: a foundation, its mountain guide, saved ground."""
+    import dataclasses
+    import json
+    from world.manifest import ensure_manifest, update_manifest
+    directory.mkdir(parents=True)
+    (directory / "source_heightfield.png").write_bytes(_coast_png())
+    level = np.zeros((height, width), np.int8)
+    level[40:50, 60:130] = 2
+    mg.write_sidecar(mg.sidecar_path(str(directory / "source_heightfield.png")), level,
+                     {"own_ranges": True, "filename": "ranges.png", "strength": "mountains"})
+    elevation = np.tile(np.linspace(-3000, 4200, width, dtype=np.float32), (height, 1))
+    plates = np.zeros((height, width), np.int16)
+    plates[:, width // 2:] = 1
+    np.savez_compressed(directory / "world_data.npz", elevation=elevation, land=elevation > 0,
+                        plate_id=plates)
+    cfg = dataclasses.replace(CONFIG, seed=991, width=width, height=height, out_dir=str(directory),
+                              terrain_heightmap_path="source_heightfield.png",
+                              terrain_image_mode="land-water")
+    (directory / "world_config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    (directory / "world_summary.json").write_text(json.dumps({"cradles": []}))
+    ensure_manifest(str(directory), world_id=directory.name, seed=991, name="Guided",
+                    resolved_config=cfg, project_status="completed")
+    update_manifest(str(directory), {"active_revision": "r0003"})
+    return level
+
+
+def _guide_in(directory):
+    """The guide the world in ``directory`` builds with, found from its config."""
+    with np.load(mg.foundation_sidecar(str(directory)), allow_pickle=False) as archive:
+        return np.asarray(archive["level"])
+
+
+def _twofold(cfg, *, tier):
+    return replace(cfg, width=2 * cfg.width, height=2 * cfg.height), {}
+
+
+@pytest.mark.parametrize("terrain_mode", ["recipe", "keep_ground"])
+def test_a_resolution_upgrade_carries_the_guide(tmp_path, monkeypatch, terrain_mode):
+    from world import resolution_upgrade
+    monkeypatch.setattr(resolution_upgrade, "enforce_studio_quality", _twofold)
+    level = _imported_world(tmp_path / "source")
+    resolution_upgrade.prepare_resolution_upgrade(
+        str(tmp_path / "source"), str(tmp_path / "target"), "target", terrain_mode=terrain_mode)
+    assert np.array_equal(_guide_in(tmp_path / "target"), level)
+    # The finer world reads it fitted to its own grid.
+    foundation = mg.foundation_sidecar(str(tmp_path / "target"))[:-len(mg.SIDECAR_SUFFIX)]
+    loaded = mg.load_sidecar(foundation, 360, 180)
+    assert loaded["own_ranges"] and (loaded["level"] == 2).sum() == 4 * (level == 2).sum()
+
+
+def test_a_rebuild_snapshot_keeps_the_guide_and_its_undo_puts_it_back(tmp_path):
+    from world import terrain_snapshot as snapshot
+    world = tmp_path / "world"
+    level = _imported_world(world)
+    data = snapshot.capture(str(world))
+    with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+        assert np.array_equal(archive["mountain_level"], level)
+    before = snapshot.remember_files(str(world))
+    snapshot.install(str(world), data)
+    # The world now builds on the snapshot, and its guide sits beside it.
+    assert mg.foundation_sidecar(str(world)).endswith(snapshot.FILENAME + mg.SIDECAR_SUFFIX)
+    assert np.array_equal(_guide_in(world), level)
+    # Kept again from the snapshot world (or exported), it is still there.
+    with np.load(io.BytesIO(snapshot.capture(str(world))), allow_pickle=False) as archive:
+        assert np.array_equal(archive["mountain_level"], level)
+    snapshot.restore_files(str(world), before)
+    assert not (world / (snapshot.FILENAME + mg.SIDECAR_SUFFIX)).exists()
+    # A world with no guide installs none, and clears a stale one.
+    plain = tmp_path / "plain"
+    _imported_world(plain)
+    (plain / ("source_heightfield.png" + mg.SIDECAR_SUFFIX)).unlink()
+    (plain / (snapshot.FILENAME + mg.SIDECAR_SUFFIX)).write_bytes(b"stale")
+    snapshot.install(str(plain), snapshot.capture(str(plain)))
+    assert not (plain / (snapshot.FILENAME + mg.SIDECAR_SUFFIX)).exists()
+
+
+def test_revisions_keep_the_snapshot_guide():
+    from world.manifest import AUTHORITATIVE_FILES
+    from world.terrain_snapshot import FILENAME, FOUNDATION_FILES
+    from world.world_reproduction import DATA_FILES
+    name = FILENAME + mg.SIDECAR_SUFFIX
+    assert name in AUTHORITATIVE_FILES and name in FOUNDATION_FILES
+    # A saved-world bundle leaves it out: the snapshot carries it itself.
+    assert name not in DATA_FILES
+
+
+def test_a_kept_previous_version_and_a_project_backup_carry_the_guide(tmp_path):
+    from world.project_backup import export_project_backup, import_project_backup
+    from world.version_update import keep_previous_version
+    source = tmp_path / "worlds" / "guided"
+    level = _imported_world(source)
+    keep_previous_version(str(source), str(tmp_path / "worlds" / "kept"), "kept",
+                          "Guided (Delta V13)")
+    assert np.array_equal(_guide_in(tmp_path / "worlds" / "kept"), level)
+    backup = export_project_backup(str(source), output_path=str(tmp_path / "guided.zip"))
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    world_id = import_project_backup(str(backup), str(restored))["world_id"]
+    assert np.array_equal(_guide_in(restored / world_id), level)
+
+
+def test_a_rebuild_draft_and_the_copy_it_saves_carry_the_guide(tmp_path, monkeypatch):
+    from pathlib import Path
+    from tests.test_rebuild_drafts import Handle, submission
+    from world import rebuild_drafts as drafts
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    source = tmp_path / "worlds" / "guided"
+    level = _imported_world(source)
+    _folder, state, _new = drafts.reserve(source, submission(), "d" * 32)
+
+    def simulate(world_id, seed, preset, overrides, **kwargs):
+        target = Path(kwargs["output_dir"])
+        # The draft rebuilds with the guide.
+        assert np.array_equal(_guide_in(target), level)
+        with np.load(target / "world_data.npz") as data:
+            fields = {key: data[key] for key in data.files}
+        np.savez_compressed(target / "world_data.npz", **fields)
+    monkeypatch.setattr("world.override.resimulate_with_overrides", simulate)
+    handle = Handle()
+    drafts.run(handle, source, state["id"])
+    assert handle.done and not handle.error, handle.error
+    # Saved as a separate world (the duplicate), it keeps it.
+    accepted = drafts.act(source, state["id"], "accept")
+    assert np.array_equal(_guide_in(source.parent / accepted["target_id"]), level)
+
+
+def test_the_saved_simulation_is_not_reused_when_the_guide_changes(tmp_path):
+    from world.stage_checkpoint import _referenced_files
+    level = _imported_world(tmp_path / "world")
+    cfg = replace(CONFIG, out_dir=str(tmp_path / "world"),
+                  terrain_heightmap_path="source_heightfield.png")
+    before = _referenced_files(cfg)
+    mg.write_sidecar(mg.foundation_sidecar(str(tmp_path / "world")), np.minimum(level, 1), {})
+    assert _referenced_files(cfg) != before
+
+
+# ---------------------------------------------------------------------------
+# A region brief's mountains
+# ---------------------------------------------------------------------------
+
+def test_a_region_briefs_mountains_reach_the_guide():
+    from world.region_briefs import terrain_operations
+    from world.terrain_protection import polygon_mask, protection_polygon
+    grid = Grid(360, 180, 6371.0)
+    brief = {"id": "spine", "shape": "rect", "lat": 10.0, "lon": 20.0,
+             "lat_span_deg": 8.0, "lon_span_deg": 30.0, "text": "a spine of mountains"}
+    record, = terrain_operations([brief])
+    assert mg.is_guide(record) and record["from_region_brief"] == "spine"
+    stroke, = mg.validate(record)
+    assert stroke["strength"] == "mountains"
+    # Laid along the long side, as wide as the short one.
+    assert stroke["width_km"] == pytest.approx(8.0 * 111.0, rel=0.01)
+    guide = mg.build_guide(grid, [record])
+    assert guide.sources == ["described"]
+    # A sentence about one region keeps the world's own ranges standing; the
+    # author's own guide still decides when there is one.
+    assert guide.own_ranges
+    painted = _record(_stroke([(-30, 60)], 400.0))
+    both = mg.build_guide(grid, [painted, record])
+    assert not both.own_ranges and both.sources == ["painted", "described"]
+    lat, lon = grid.lat2d_deg, grid.lon2d_deg
+    marked = guide.level > 0
+    assert marked[(np.abs(lat - 10) < 3) & (np.abs(lon - 20) < 12)].all()
+    assert not marked[(np.abs(lat - 10) > 6) | (np.abs(lon - 20) > 17)].any()
+    # Hills and peaks are the guide's strengths too; a volcano still stamps.
+    for text, strength in (("rolling hills", "hills"), ("jagged peaks", "high")):
+        row, = terrain_operations([{**brief, "text": text}])
+        assert row["strokes"][0]["strength"] == strength
+    volcano, = terrain_operations([{**brief, "text": "a volcano"}])
+    assert volcano["mode"] == "delta"
+    # A polygon is marked exactly as drawn.
+    corners = [{"lat": 0.0, "lon": 0.0}, {"lat": 0.0, "lon": 30.0}, {"lat": 20.0, "lon": 15.0}]
+    shaped, = terrain_operations([{"id": "tri", "shape": "polygon", "lat": 0.0, "lon": 0.0,
+                                   "points": corners, "text": "mountains"}])
+    assert np.array_equal(mg.stroke_levels(grid, mg.validate(shaped)) > 0,
+                          polygon_mask(grid, protection_polygon({"polygon": corners})))
+
+
+def test_a_briefs_mountains_stamp_only_where_a_guide_cannot_build():
+    from world.region_briefs import terrain_operations
+    brief = {"id": "spine", "shape": "circle", "lat": 0.0, "lon": 0.0, "radius_km": 300.0,
+             "text": "mountains"}
+    stamp, = terrain_operations([brief], mountain_guide=False)
+    assert stamp["mode"] == "delta" and stamp["delta_m"] > 0
+    # An explicit height picks the nearest strength.
+    high, = terrain_operations([{**brief, "terrain_amount_m": 4000.0}])
+    assert high["strokes"][0]["strength"] == "high"
+
+
+def test_a_briefs_mountains_are_built_by_the_tectonics(built):
+    """The same belt asked for in words stands as the painted one does."""
+    from world.region_briefs import terrain_operations
+    grid, guide, plain, plain_elev, _guided, _guided_elev = built
+    rows, cols = np.nonzero(guide.level)
+    brief = {"id": "belt", "shape": "circle", "radius_km": 500.0, "text": "mountains",
+             "lat": float(np.median(grid.lat2d_deg[rows, cols])),
+             "lon": float(np.median(grid.lon2d_deg[rows, cols]))}
+    record, = terrain_operations([brief])
+    described = mg.build_guide(grid, [record])
+    cfg = replace(CONFIG, seed=SEED, width=360, height=180)
+    tec = Tectonics(grid, cfg, np.random.default_rng(SEED), mountain_guide=described)
+    elevation = tec.run()
+    review = mg.review(grid, described.level, elevation, tec.land)
+    before = mg.review(grid, described.level, plain_elev, plain.land)
+    assert review["mountain_share_above_1500m"] > before["mountain_share_above_1500m"] + 0.2
+    # Its ranges elsewhere stand: the brief asked for one belt, not fewer.
+    assert review["outside_share_above_1500m"] >= 0.8 * before["outside_share_above_1500m"]

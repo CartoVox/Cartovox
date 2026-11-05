@@ -275,3 +275,13 @@ def test_a_plate_motion_refuses_a_local_rebuild_and_says_why(world):
     (blocker,) = [row for row in result.report["blockers"] if row["code"] == "plate_motion"]
     assert "every boundary of that plate" in blocker["reason"]
     assert not result.masks["height"].any()
+
+
+def test_a_described_mountain_range_is_built_from_the_plates_up(world):
+    """A region brief's mountains are a mountain guide's marks
+    (world/region_briefs.py): the tectonics build them, never a local rebuild."""
+    result = _influence(world, {"region_briefs": [{
+        "id": "spine", "shape": "circle", "lat": _lat(27), "lon": _lon(50),
+        "radius_km": 300.0, "text": "a range of mountains"}]})
+    assert result.report["decision"] == "full"
+    assert "mountain_guide" in {row["code"] for row in result.report["blockers"]}

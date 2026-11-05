@@ -1243,9 +1243,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     from .plate_motion import from_edits as plate_motions
     # Where the author marked mountains: an import's picture beside its
     # foundation and the Sculptor's painted layer (world/mountain_guide.py).
-    from .mountain_guide import build_guide, published_shift
+    # A described region's mountains and hills are marks of it too
+    # (world/region_briefs.py).
+    from .mountain_guide import build_guide, is_guide, published_shift
+    described_mountains = [op for op in _region_terrain(overrides_data.get("region_briefs", []))
+                           if is_guide(op)]
     mountain_guide = build_guide(
-        grid, overrides_data.get("elevation_nudges", []),
+        grid, list(overrides_data.get("elevation_nudges", [])) + described_mountains,
         source=plate_source if cfg.terrain_heightmap_path else None,
         seam_shift=published_shift(grid, cfg, previous_summary.get("frame")))
     tec = Tectonics(grid, cfg, rng, plate_guide=plate_guide,
@@ -1405,7 +1409,12 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # regeneration and an author sees what their sentence did beside the
     # edits they made by hand.
     region_briefs = overrides_data.get("region_briefs", [])
-    region_terrain = _region_terrain(region_briefs)
+    # Where an import's own heights place the ground, the guide has no ground
+    # of CartoVox's to build on, so a region's mountains are raised by the
+    # brushes that stamp them instead.
+    guide_built = not (terrain_import is not None and not (
+        terrain_import.report.get("mapping", {}).get("mountain_guide") or {}).get("applied", True))
+    region_terrain = _region_terrain(region_briefs, mountain_guide=guide_built)
     if region_terrain:
         step(f"applying {len(region_terrain)} terrain change"
              f"{'' if len(region_terrain) == 1 else 's'} asked for by drawn "

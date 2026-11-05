@@ -112,6 +112,10 @@ def capture(world_dir, guide=None, *, preserve_world=False):
     if plates is not None:
         validate_saved_plates(plates)
         arrays['plate_id'] = plates
+    # Where the author marked mountains on the map the world was imported
+    # from (world/mountain_guide.py): it travels with the ground it shaped.
+    from .mountain_guide import snapshot_arrays
+    arrays.update(snapshot_arrays(world_dir))
     if preserve_world:
         if guide is not None:
             raise ValueError('Apply plate changes before keeping the full world.')
@@ -152,8 +156,8 @@ def export(world_dir, *, preserve_world=False):
 # All files changed before a rebuild commits. The caller restores these on
 # cancellation/failure; revisions also capture them for the author's Undo.
 FOUNDATION_FILES = ('world_config.json', 'overrides.json', FILENAME,
-                    FILENAME + '.tectonics.npz', 'terrain_import_recipe.json', 'world_reproduction.json',
-                    'atlas_source.json')
+                    FILENAME + '.tectonics.npz', FILENAME + '.mountains.npz',
+                    'terrain_import_recipe.json', 'world_reproduction.json', 'atlas_source.json')
 
 
 STAGE = '.terrain-install'
@@ -178,6 +182,8 @@ def install(world_dir, data, *, hold=False):
         if meta is None:
             raise ValueError('A saved terrain snapshot is required')
         guide = plate_guide(archive['plate_id'], archive['authored_land']) if 'plate_id' in archive.files else None
+        mountains = {name: np.asarray(archive[name]) for name in ('mountain_level', 'mountain_meta')
+                     if name in archive.files}
     cfg = read_json(os.path.join(world_dir, 'world_config.json'), {})
     if not cfg:
         raise ValueError('This world has no saved configuration')
@@ -193,6 +199,8 @@ def install(world_dir, data, *, hold=False):
         atomic_write_bytes(str(stage / FILENAME), data)
         if guide:
             write_sidecar(str(stage / (FILENAME + '.tectonics.npz')), guide)
+        from .mountain_guide import sidecar_path as mountain_sidecar, write_snapshot_sidecar
+        kept_mountains = write_snapshot_sidecar(mountain_sidecar(str(stage / FILENAME)), mountains)
         atomic_write_json(str(stage / 'world_config.json'), cfg)
         atomic_write_json(str(stage / 'overrides.json'), meta['author_edits'])
         atomic_write_json(str(stage / 'terrain_import_recipe.json'), {
@@ -212,7 +220,8 @@ def install(world_dir, data, *, hold=False):
         written = sorted(entry.name for entry in stage.iterdir() if not entry.name.startswith('.'))
         atomic_write_json(str(stage / PLAN), {
             'schema_version': 1, 'write': written,
-            'remove': [] if guide else [FILENAME + '.tectonics.npz']})
+            'remove': ([] if guide else [FILENAME + '.tectonics.npz'])
+                      + ([] if kept_mountains else [FILENAME + '.mountains.npz'])})
     except BaseException:
         if not (stage / PLAN).is_file():
             remove_tree(stage)

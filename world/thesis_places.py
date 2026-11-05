@@ -304,7 +304,9 @@ def preview_places(cfg, grid, elevation, land, regions):
     from .card_climate import solve, aridity, TINTS
     from .climate_zones import apply_zones, climate_holds
     regions = [region for region in normalise_places(regions) if region["enabled"]]
-    operations = terrain_operations(regions)
+    # A card has no plates to build a mountain guide on: its mountains are
+    # stamped, as a world whose map gives its own heights stamps them.
+    operations = terrain_operations(regions, mountain_guide=False)
     ground = (apply_elevation_nudges(grid, elevation.copy(), operations,
                                      gravity_ms2=getattr(cfg, "gravity", None))
               if operations else elevation)

@@ -37,7 +37,9 @@ def test_new_landforms_preserve_the_sea_coast_and_ground_outside_the_shape(text)
     grid = Grid(360, 180, 6371.)
     before = np.where(grid.lon2d_deg < 20., -1200., 2000.)
     brief = region(text)
-    operations = terrain_operations([brief])
+    # Hills are a mountain guide's marks; the brush that stamps them, for
+    # ground a guide cannot build on, keeps the coast too.
+    operations = terrain_operations([brief], mountain_guide=False)
     after = apply_elevation_nudges(grid, before, operations)
     inside = region_mask(grid, brief)
     np.testing.assert_array_equal(after[~inside], before[~inside])
@@ -70,7 +72,7 @@ def test_polygon_landforms_follow_concave_corners_across_the_seam(text):
               {"lat": -8., "lon": 180.}, {"lat": -8., "lon": 170.}]
     brief = dict(id="seam", shape="polygon", lat=0., lon=180., points=points, text=text)
     before = np.full((grid.h, grid.w), 2000.)
-    after = apply_elevation_nudges(grid, before, terrain_operations([brief]))
+    after = apply_elevation_nudges(grid, before, terrain_operations([brief], mountain_guide=False))
     inside = region_mask(grid, brief)
     assert inside[:, :10].any() and inside[:, -10:].any()
     np.testing.assert_array_equal(after[~inside], before[~inside])
@@ -97,7 +99,7 @@ def test_disabled_regions_and_unrecognised_words_do_not_move_ground():
     assert not reading["understood"] and "lakewood" in reading["unread"]
 
 
-@pytest.mark.parametrize("text,tool", [("hills", "mountains"), ("deep lake", "canyon"),
+@pytest.mark.parametrize("text,tool", [("hills", "mountain_guide"), ("deep lake", "canyon"),
                                        ("great inland sea", "canyon"), ("delta", "flatten")])
 def test_the_reading_endpoint_returns_the_same_edits_the_rebuild_will_apply(text, tool):
     from studio_routes.create import post_described_region_reading
@@ -105,14 +107,15 @@ def test_the_reading_endpoint_returns_the_same_edits_the_rebuild_will_apply(text
     result = post_described_region_reading({"text": text, "region": brief})
     assert result.status == 200
     assert result.body["terrain_operations"] == terrain_operations([brief])
-    assert result.body["terrain_operations"][0]["tool"] == tool
+    operation = result.body["terrain_operations"][0]
+    assert operation.get("tool", operation["mode"]) == tool
     assert result.body["reading"] == explain(read_description(text), brief)
 
 
 @pytest.mark.parametrize("text,tool,unused_promise", [
-    ("hills around a deep lake", "mountains", "a deeper inland basin"),
-    ("a lake among hills", "canyon", "modest hills added"),
-    ("a mountain lake", "raise", "an inland basin"),
+    ("hills around a deep lake", "mountain_guide", "a deeper inland basin"),
+    ("a lake among hills", "canyon", "hill country the plates raise"),
+    ("a mountain lake", "mountain_guide", "an inland basin"),
 ])
 def test_competing_landforms_say_only_the_first_terrain_is_shaped(text, tool, unused_promise):
     reading = read_description(text)
@@ -120,7 +123,7 @@ def test_competing_landforms_say_only_the_first_terrain_is_shaped(text, tool, un
     assert "only the first terrain instruction" in said
     assert unused_promise not in said
     operation, = terrain_operations([region(text)])
-    assert operation.get("tool", reading["terrain"]) == tool
+    assert operation.get("tool", operation["mode"]) == tool
 
 
 def test_a_delta_polygon_keeps_its_corners_when_another_kind_is_named_first():
