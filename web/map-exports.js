@@ -363,6 +363,7 @@
         listen(node('btn-dl-icosahedron'), 'click', event =>
           exportProjection(event, 'icosahedron'));
         listen(node('btn-dl-polyhedral-map'), 'click', showPolyhedralSetup);
+        listen(node('btn-dl-large-map'), 'click', openWorldLargeMap);
         for (const id of ['polyhedral-map-format', 'polyhedral-map-land', 'polyhedral-map-hexes',
           'polyhedral-map-orientation', 'polyhedral-map-bands']) {
           listen(node(id), 'change', renderPolyhedralSetup);
@@ -1171,6 +1172,58 @@
           button.disabled = !source;
         }
         return { ...choices, source };
+      }
+
+      /* Export › Large map… for the whole world (world/world_large_map.py):
+         the continent viewer's panel (large-map-export.js), over the World
+         map, offering the World map's projections and opening on the one
+         on screen -- the polyhedral sheet turned for the fewest cuts too. */
+      let largeMap = null;
+      async function largeMapJson(url, options) {
+        const response = await request(url, options);
+        let body = {};
+        try { body = await response.json(); } catch (_error) { body = {}; }
+        return { ok: response.ok, status: response.status, body };
+      }
+
+      async function openWorldLargeMap(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A large map needs a saved world',
+          'Open or generate a committed world before exporting a large map.');
+        const host = node('map-viewport');
+        const exporter = globalThis.AtlasLargeMapExport;
+        if (!worldId || !host || !exporter) return null;
+        closeMenu();
+        if (!largeMap) {
+          largeMap = exporter.createPanel({
+            doc, win: globalThis, host, getJson: largeMapJson, id: 'world-large-map',
+            poll: (id, options) => context.pollGenerationLogs?.(id, options),
+            onLayout: () => {
+              const panel = largeMap?.element?.();
+              if (panel) Object.assign(panel.style, { top: '56px', maxHeight: 'calc(100% - 72px)' });
+            },
+          });
+        }
+        const lens = context.projection || globalThis.AtlasMapProjection;
+        const shown = lens?.activeId?.() || 'equirectangular';
+        const projections = (lens?.IDS || ['equirectangular']).map(id => ({
+          value: id, label: lens?.PROJECTIONS?.[id]?.short || id }));
+        if (lens?.isTurned?.(shown)) {
+          projections.push({ value: shown, label: t('Polyhedral, fewest cuts') });
+        }
+        // Views and layers come from the plan; the relief opens first.
+        const { ok, body } = await largeMapJson(
+          `/api/worlds/${encodeURIComponent(worldId)}/large-map/plan?scope=world&projection=${encodeURIComponent(shown)}&size=4k&view=relief&layers=none`);
+        if (!ok) {
+          context.announce?.(body.error || t('The large map could not be planned.'));
+          return null;
+        }
+        largeMap.open({
+          worldId, subject: { kind: 'world', projection: shown }, name: t('The whole world'),
+          views: (body.views || []).map(view => ({ ...view, title: t(view.title) })),
+          seasons: body.seasons || [], view: 'relief', projections, layers: body.layers,
+        });
+        return largeMap;
       }
 
       function showPolyhedralSetup(event) {

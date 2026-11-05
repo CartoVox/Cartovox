@@ -1,5 +1,7 @@
-"""Very large maps: a continent map or a region map exported whole, up to
-16,384 pixels on its long side (docs/region-worlds.md, phase R6).
+"""Very large maps: a continent map, a region map or the whole world
+exported whole, up to 16,384 pixels on its long side (docs/region-worlds.md,
+phase R6). The whole world is drawn in one of the World map's projections
+(world/world_large_map.py).
 
 Export › Large map… in the continent or region viewer asks for a size (4K, 8K, 16K or
 any long side from 1,024 to 16,384 pixels), a view the map can draw, the
@@ -167,8 +169,11 @@ def clean_request(body: Mapping[str, Any]) -> Dict[str, Any]:
         if not re.fullmatch(r"r[0-9a-f]{10,40}", rid):
             raise LargeMapError("A region is named by its id")
         clean_subject = {"kind": "region", "id": rid, "level": str(subject.get("level") or "standard")}
+    elif kind == "world":
+        from .world_large_map import clean_projection
+        clean_subject = {"kind": "world", "projection": clean_projection(subject.get("projection"))}
     else:
-        raise LargeMapError("A large map is of a continent or a region")
+        raise LargeMapError("A large map is of a continent, a region or the whole world")
     long_px = long_side(body.get("size", "4k"))
     fmt = str(body.get("format") or "png").lower()
     if fmt not in FORMATS:
@@ -582,6 +587,9 @@ class RegionSubject(Subject):
 def subject_for(world_dir: str, subject: Mapping[str, Any]) -> Subject:
     if subject["kind"] == "continent":
         return ContinentSubject(world_dir, subject["number"])
+    if subject["kind"] == "world":
+        from .world_large_map import WorldSubject
+        return WorldSubject(world_dir, subject["projection"])
     return RegionSubject(world_dir, subject["id"], subject["level"])
 
 
@@ -733,6 +741,12 @@ def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[s
     """The tiles of the band at pixel row ``y0``: each tile's left pixel and
     its RGB. Fields are read for a few tiles at a time."""
     style = subject.map_style
+    if hasattr(subject, "paint_pixels"):
+        # The whole world: each pixel goes back through its projection.
+        for tx in range(0, layout.width, TILE_PX):
+            yield tx, subject.paint_pixels(layout, view, season, names, y0, rows_px, tx,
+                                           min(TILE_PX, layout.width - tx))
+        return
     rows = _pixel_cells(y0, rows_px, layout.scale)
     if list(names) == CATALOGUE:
         target = subject.catalogue_target()
@@ -758,6 +772,8 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
     """Any block of the raster, drawn on its own (for seam tests and
     previews): the same pixels the tiles draw."""
     names = view_fields(subject, view, season)
+    if hasattr(subject, "paint_pixels"):
+        return subject.paint_pixels(layout, view, season, names, y0, height, x0, width)
     rows = _pixel_cells(y0, height, layout.scale)
     cols = _pixel_cells(x0, width, layout.scale)
     if names == CATALOGUE:
@@ -804,6 +820,9 @@ def coast_lines(subject: Subject, layout: Layout, stop: Callable[[], bool]) -> L
     """The coast in export pixels: the zero of the signed height, traced
     through samples :data:`COAST_STEP_PX` apart, band by band. Bands share
     their edge row of samples, so lines meet across them."""
+    if hasattr(subject, "coast"):
+        # The whole world's coast is traced on its grid and cut at the seams.
+        return [part for line in subject.coast() for part in _split_finite(layout.px(line))]
     import contourpy
     step = COAST_STEP_PX
     xs = np.arange(0, layout.width + step, step, dtype=float)
@@ -1166,6 +1185,8 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     margin = 12.0 * u
     f = layout.frame
     km_per_px = layout.km_per_px()
+    if subject.kind == "world":
+        return _world_furniture(layout, subject, title, subtitle, world=world, code=code)
     # Scale bars: true at the frame's centre (an equal-area plane).
     target = layout.width * 0.16
     km = _nice(target * km_per_px)
@@ -1250,6 +1271,45 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     return shapes, texts, boxes
 
 
+def _world_furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *,
+                     world: str, code: str
+                     ) -> Tuple[List[Shape], List[Lettering], List[Tuple[float, float, float, float]]]:
+    """The whole world's cartouche: its title and projection, bottom left.
+    A world sheet has no one scale and, cut into faces, no one north, so
+    it carries neither a scale bar nor a north arrow."""
+    u = layout.long_px / 1000.0
+    ink = rgba("rgb(42, 36, 30)")
+    paper = rgba("rgba(250, 247, 238, 0.94)")
+    margin = 12.0 * u
+    if getattr(subject, "turned", False):
+        projection = Text("{projection}, turned for the fewest cuts · the whole world",
+                          projection=say(Text(subject.projection_name), code))
+    else:
+        projection = Text("{projection} · the whole world",
+                          projection=say(Text(subject.projection_name), code))
+    lines = [(title, "caps", 13.0 * u, 0.12), (subtitle, "sans", 4.6 * u, 0.0),
+             (f"{world}", "sans", 3.6 * u, 0.0), (say(projection, code), "sans", 3.0 * u, 0.0)]
+    widths = [text_width(face, text, size, track) for text, face, size, track in lines]
+    pad = 6.0 * u
+    heights = [size * 1.45 for _t, _f, size, _k in lines]
+    box_w = max(widths) + 2 * pad
+    box_h = sum(heights) + 2 * pad
+    x0 = margin
+    y1 = layout.height - margin
+    y0 = y1 - box_h
+    vertices, codes = _rect(x0, y0, x0 + box_w, y1)
+    shapes = [Shape(vertices, codes, fill=paper, stroke=ink, width=0.6 * u)]
+    inset, inset_codes = _rect(x0 + 1.6 * u, y0 + 1.6 * u, x0 + box_w - 1.6 * u, y1 - 1.6 * u)
+    shapes.append(Shape(inset, inset_codes, stroke=ink, width=0.25 * u))
+    texts = []
+    y = y0 + pad
+    for (text, face, size, track), height in zip(lines, heights):
+        y += height / 2.0
+        texts.append(_text_line(text, face, size, x0 + pad, y, ink, tracking_em=track))
+        y += height / 2.0
+    return shapes, texts, [(x0, y0, x0 + box_w, y1)]
+
+
 # ---------------------------------------------------------------------------
 # The scene
 # ---------------------------------------------------------------------------
@@ -1294,7 +1354,12 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
                                             code=request.get("language") or "en",
                                             world_detail=_world_detail(subject, request, view))
         furniture_items = (shapes, texts)
-    if "graticule" in layers:
+    if "graticule" in layers and hasattr(subject, "graticule"):
+        # The whole world's parallels and meridians, cut at the seams.
+        scene.add("graticule", [Line(part, rgba(GRATICULE_INK), 0.9 * k)
+                                for line in subject.graticule()
+                                for part in _split_finite(layout.px(line))])
+    elif "graticule" in layers:
         lines, labels = graticule(layout)
         ink = rgba(GRATICULE_INK)
         scene.add("graticule", [Line(line, ink, 0.9 * k) for line in lines])
@@ -1408,6 +1473,8 @@ def _fields_bytes(subject: Subject, names: Sequence[str]) -> int:
     a coarser step."""
     if subject.kind == "continent":
         return int(subject.frame.w * subject.frame.h * CONTINENT_BYTES_PER_CELL)
+    if subject.kind == "world":
+        return subject.fields_bytes(names)
     step = subject._vector_step().frame
     return int(TILE_PX * CHUNK_PX * 4 * (len(names) + 4) * 4 + step.w * step.h * 100)
 
@@ -1445,15 +1512,20 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
         raise LargeMapError("This view has no seasons")
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     room = room if room is not None else machine_room(_export_root(world_dir))
-    return {"request": request, "subject": subject.describe(), "views": subject.views(),
+    out = {"request": request, "subject": subject.describe(), "views": subject.views(),
             "detail": detail(world_dir, subject, request["long_px"]),
-            "seasons": list(cv.SEASONS), "sizes": SIZES, "layers": list(LAYERS),
+            "seasons": list(cv.SEASONS), "sizes": SIZES,
+            "layers": list(getattr(subject, "LAYERS", LAYERS)),
             "formats": list(FORMATS), "text_scales": list(TEXT_SCALES),
             "width": layout.width, "height": layout.height,
             "km_per_px": round(layout.km_per_px(), 6), "tiles": layout.tiles(),
             "bands": len(layout.bands()),
             "estimate": estimate(layout, request["format"], room,
                                  fields_bytes=_fields_bytes(subject, names))}
+    if subject.kind == "world":
+        from .world_large_map import projections
+        out["projections"] = projections()
+    return out
 
 
 # ---------------------------------------------------------------------------

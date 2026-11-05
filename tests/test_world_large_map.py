@@ -1,0 +1,143 @@
+"""The whole world as a large map (world/world_large_map.py through
+world/large_maps.py): planned and exported in the World map's projections,
+the polyhedral sheet among them, pole up and turned.
+
+Held here: a whole-world PNG in the icosahedron is the size asked, paper off
+the twenty faces and the world's colours on them, each pixel the world's own
+cell at the place the projection sends it back to; its coast and borders are
+cut at the seams (no line jumps across the sheet); the plan offers the World
+map's projections and the layers a whole world can draw; the route takes
+``scope=world``; nothing of the world is written.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import icosahedral as ico
+from world import large_maps as lm
+from world import presentation as pr
+from world import world_large_map as wl
+
+from test_vector_map import _fields
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("world_large_map")
+    fields = _fields()
+    fields["land"] = fields["elevation"] > 0.0
+    np.savez_compressed(os.path.join(str(directory), "world_data.npz"), **fields)
+    (directory / "world_config.json").write_text(json.dumps({"seed": 5, "radius_km": 6100.0}))
+    (directory / "presentation.json").write_text(json.dumps(
+        {"schema_version": 2, "projection": "icosahedron", "map_style": "natural",
+         "polyhedral_turn": "fewest-cuts"}))
+    (directory / "manifest.json").write_text(json.dumps({"name": "Rockfall"}))
+    return directory
+
+
+def _request(projection, **choices):
+    body = {"subject": {"kind": "world", "projection": projection}, "size": 1024,
+            "format": "png", "view": "relief", "layers": []}
+    body.update(choices)
+    return lm.clean_request(body)
+
+
+def _hashes(directory):
+    out = {}
+    for root, _dirs, files in os.walk(directory):
+        for name in files:
+            path = os.path.join(root, name)
+            with open(path, "rb") as handle:
+                out[os.path.relpath(path, directory)] = hash(handle.read())
+    return out
+
+
+@pytest.mark.parametrize("turned", [False, True])
+def test_the_whole_world_in_the_icosahedron_is_drawn_through_the_projection(world, tmp_path, turned):
+    projection = pr.viewing_projection(str(world)) if turned else "icosahedron"
+    assert ico.is_turn_id(projection) == turned
+    request = _request(projection, layers=["coast", "borders", "graticule", "furniture"])
+    target = str(tmp_path / "world.png")
+    result = lm.export(str(world), request, target)
+    picture = np.asarray(Image.open(target).convert("RGB"))
+    assert picture.shape == (result["height"], result["width"], 3)
+    assert result["width"] == 1024
+    assert result["height"] == round(1024 / pr.sheet_aspect("icosahedron"))
+    # Paper off the faces; the world's land and sea on them, each pixel the
+    # world's own cell at the place the projection sends it back to.
+    subject = lm.subject_for(str(world), request["subject"])
+    rows, cols = np.mgrid[40:result["height"] - 40:37, 30:result["width"] - 30:41]
+    lon, lat, valid = pr.inverse_fraction(projection, (cols + 0.5) / result["width"],
+                                          (rows + 0.5) / result["height"])
+    off = picture[rows[~valid], cols[~valid]]
+    assert np.abs(off.astype(int) - wl.PAPER_RGB.astype(int)).max() <= 1
+    land = wl._sample(subject.field("land"), lon, lat, nearest=True)
+    green = picture[rows, cols].astype(int)
+    # Land is drawn warmer than the sea everywhere it is not under a line.
+    blue_sea = green[valid & ~land][:, 2] - green[valid & ~land][:, 0]
+    warm_land = green[valid & land][:, 0] - green[valid & land][:, 2]
+    assert np.median(blue_sea) > 10 and np.median(warm_land) > 0
+    assert result["counts"]["coast"] > 0 and result["counts"]["borders"] > 0
+
+
+def test_lines_are_cut_where_the_sheet_is_cut(world):
+    subject = wl.WorldSubject(str(world), "icosahedron")
+    width = subject.frame.w * subject.frame.cell_km
+    pieces = subject.coast() + subject.borders() + subject.graticule()
+    assert pieces
+    # A segment drawn across a cut joins two places far apart on the globe
+    # through a third unrelated to both: its middle, read back, is not
+    # between its ends.
+    from world.icosahedral import cartesian
+    frame = subject.frame
+    segments = np.concatenate([np.stack([piece[:-1], piece[1:]], axis=1) for piece in pieces])
+    ends = []
+    for points in (segments[:, 0], segments[:, 1], segments.mean(axis=1)):
+        lat, lon = frame.inverse_km(points[:, 0], points[:, 1])
+        ends.append(cartesian(lon, lat))
+    a, b, mid = ends
+    angle = lambda p, q: np.degrees(np.arccos(np.clip((p * q).sum(axis=1), -1.0, 1.0)))
+    span, around = angle(a, b), angle(a, mid) + angle(mid, b)
+    # (Points exactly on the sheet's outline may read back off it.)
+    read = np.isfinite(span) & np.isfinite(around)
+    assert read.mean() > 0.5 and width > 0
+    assert (around[read] <= 1.25 * span[read] + 3.0).all()
+
+
+def test_the_plan_offers_the_world_maps_projections(world):
+    from studio_routes.world_read import dispatch_world_read_route
+    before = _hashes(world)
+    planned = dispatch_world_read_route(
+        f"/api/worlds/{world.name}/large-map/plan",
+        query={"scope": ["world"], "projection": ["icosahedron"], "size": ["16k"],
+               "view": ["relief"], "layers": ["coast,rivers"]},
+        worlds_root=str(world.parent))
+    assert planned.status == 200, planned.body
+    body = json.loads(json.dumps(planned.body))
+    assert body["subject"]["kind"] == "world" and body["width"] == 16384
+    assert {row["id"] for row in body["projections"]} >= {"equirectangular", "icosahedron", "mollweide"}
+    assert body["layers"] == list(wl.WORLD_LAYERS)
+    assert any(view["id"] == "relief" for view in body["views"])
+    assert body["detail"]["enlarged"]
+    for bad in ({"subject": {"kind": "world", "projection": "orthographic"}},
+                {"subject": {"kind": "world", "projection": "icosahedron-turn-p1"}}):
+        with pytest.raises(lm.LargeMapError):
+            lm.clean_request(bad)
+    # The plan reads the world; it writes nothing of it.
+    assert _hashes(world) == before
+
+
+@pytest.mark.parametrize("projection", ["equirectangular", "robinson", "cahill"])
+def test_other_projections_draw_whole_sheets(world, tmp_path, projection):
+    request = _request(projection, size=1024, layers=["coast"], view="biomes")
+    result = lm.export(str(world), request, str(tmp_path / f"{projection}.png"))
+    assert result["width"] == 1024
+    assert result["height"] == round(1024 / pr.sheet_aspect(projection))
+    with Image.open(tmp_path / f"{projection}.png") as picture:
+        assert picture.size == (result["width"], result["height"])

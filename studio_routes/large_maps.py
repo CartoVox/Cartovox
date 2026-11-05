@@ -1,9 +1,10 @@
-"""Very large maps of a continent or a region (world/large_maps.py).
+"""Very large maps of a continent, a region or the whole world (world/large_maps.py).
 
 * ``GET …/large-map/plan?number=N&size=…&view=…&format=…&layers=…``: the
   picture's size and the export's estimate (time, disk, memory), with
   ``fits`` and the refusal when it will not fit this machine; a region is
-  ``region=<id>&level=<level>`` instead of ``number``.
+  ``region=<id>&level=<level>`` instead of ``number``, and the whole world
+  ``scope=world&projection=<id>``.
 * ``POST …/large-map/export`` (the same choices as JSON): the export as a
   background job; its outputs carry the download address.
 * ``GET …/large-map/download?id=<export id>``: the finished file, under a
@@ -27,6 +28,9 @@ def request_from_query(query: Query) -> dict[str, Any]:
                                 "level": query_value(query, "level", "standard")}
                                if region else {"kind": "continent",
                                                "number": query_value(query, "number", "")})
+    if query_value(query, "scope") == "world":
+        # The whole world, in one of the World map's projections.
+        subject = {"kind": "world", "projection": query_value(query, "projection", "")}
     body: dict[str, Any] = {"subject": subject}
     for key in ("size", "format", "view", "season", "text_scale", "title"):
         value = query_value(query, key)

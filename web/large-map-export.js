@@ -1,6 +1,7 @@
-/* Export › Large map… (world/large_maps.py): a continent map, and later a
-   region map, exported whole at 4K, 8K, 16K or any long side up to 16,384
-   pixels, as a PNG, or as a PDF or SVG with vectors over raster tiles.
+/* Export › Large map… (world/large_maps.py): a continent map, a region map
+   or the whole world (in one of the World map's projections), exported
+   whole at 4K, 8K, 16K or any long side up to 16,384 pixels, as a PNG, or
+   as a PDF or SVG with vectors over raster tiles.
 
    The panel asks for the size, the view, the format, the lettering size and
    the layers; every change asks the server for the plan (the picture's size
@@ -9,7 +10,8 @@
    build dock; when it finishes the panel offers the file to download.
 
    Markup and requests only: the viewer (continent-maps.js) opens it and
-   places it beside its other panels. */
+   places it beside its other panels; the World map's Export menu
+   (map-exports.js) opens it for the whole world. */
 (function attachLargeMapExport(root, factory) {
   'use strict';
   const api = factory();
@@ -97,7 +99,10 @@
   /* The choices as the plan's query string (studio_routes/large_maps.py). */
   function planQuery(subject, choice) {
     const params = new URLSearchParams();
-    if (subject.kind === 'region') {
+    if (subject.kind === 'world') {
+      params.set('scope', 'world');
+      params.set('projection', choice.projection || subject.projection || 'equirectangular');
+    } else if (subject.kind === 'region') {
       params.set('region', subject.id);
       params.set('level', subject.level || 'standard');
     } else {
@@ -112,7 +117,7 @@
     return params.toString();
   }
 
-  function createPanel({ doc, win, host, getJson, poll, onLayout }) {
+  function createPanel({ doc, win, host, getJson, poll, onLayout, id = 'continent-export' }) {
     let panel = null;
     let current = null;
     let planRequest = 0;
@@ -123,7 +128,7 @@
     function build() {
       if (panel) return panel;
       panel = doc.createElement('aside');
-      panel.id = 'continent-export';
+      panel.id = id;
       panel.className = 'continent-panel continent-export';
       panel.hidden = true;
       panel.setAttribute('aria-labelledby', 'continent-export-title');
@@ -149,6 +154,7 @@
         season: el('#large-map-season-field')?.hidden ? '' : (el('#large-map-season')?.value || ''),
         format: el('#large-map-format')?.value || 'png',
         text_scale: el('#large-map-lettering')?.value || '',
+        projection: el('#large-map-projection')?.value || current?.subject?.projection || '',
         layers: [...panel.querySelectorAll('[data-large-map-layer]')].filter(box => box.checked).map(box => box.value),
       };
     }
@@ -156,6 +162,16 @@
     function render() {
       const { views, seasons } = current;
       const viewOptions = views.map(view => ({ value: view.id, label: view.title }));
+      // The whole world: drawn in one of the World map's projections, with
+      // the layers a whole world draws (no names, symbols or roads).
+      const world = current.subject.kind === 'world';
+      const layers = LAYERS.filter(layer => !current.layers || current.layers.includes(layer.value))
+        .map(layer => (world && layer.value === 'furniture' ? { ...layer, label: 'Title' } : layer));
+      const projectionField = world ? `<label class="continent-export-field"><span>${escapeHtml(t('Projection'))}</span>
+            <select id="large-map-projection">${options(current.projections || [], current.subject.projection)}</select></label>` : '';
+      const intro = world
+        ? t('Drawn tile by tile at the size you choose, in the projection you choose. The whole world is exported.')
+        : t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' });
       panel.innerHTML = `<header class="continent-panel-head">
           <div class="continent-panel-title">
             <span class="continent-panel-kind">${escapeHtml(t('Export'))}</span>
@@ -164,7 +180,8 @@
           <button type="button" class="continent-panel-close" data-panel-close data-large-map-close aria-label="${escapeHtml(t('Close large map'))}">×</button>
         </header>
         <div class="continent-panel-body">
-          <p class="continent-export-intro">${escapeHtml(t('Drawn tile by tile at the size you choose, with its names and symbols set for that size. {name} is exported whole.', { name: current.name || '' }))}</p>
+          <p class="continent-export-intro">${escapeHtml(intro)}</p>
+          ${projectionField}
           <label class="continent-export-field"><span>${escapeHtml(t('Size'))}</span>
             <select id="large-map-size">${options(SIZES, current.size || '4k')}</select></label>
           <label class="continent-export-field" id="large-map-custom-field" hidden><span>${escapeHtml(t('Pixels on the long side'))}</span>
@@ -179,7 +196,7 @@
             <select id="large-map-lettering">${options(LETTERING, '')}</select></label>
           <fieldset class="continent-export-layers">
             <legend>${escapeHtml(t('Layers'))}</legend>
-            ${LAYERS.map(layer => `<label><input type="checkbox" data-large-map-layer value="${layer.value}"${layer.on ? ' checked' : ''}> ${escapeHtml(t(layer.label))}</label>`).join('')}
+            ${layers.map(layer => `<label><input type="checkbox" data-large-map-layer value="${layer.value}"${layer.on ? ' checked' : ''}> ${escapeHtml(t(layer.label))}</label>`).join('')}
           </fieldset>
           <p class="continent-export-estimate" id="large-map-estimate" role="status" aria-live="polite"></p>
           <p class="continent-export-estimate" id="large-map-detail" hidden></p>
@@ -242,8 +259,10 @@
       const button = el('#large-map-start');
       button.disabled = true;
       result.textContent = t('Starting the large map…');
+      const subject = asked.subject.kind === 'world'
+        ? { kind: 'world', projection: picked.projection || asked.subject.projection } : asked.subject;
       const body = {
-        subject: asked.subject, size: picked.size, view: picked.view, season: picked.season || null,
+        subject, size: picked.size, view: picked.view, season: picked.season || null,
         format: picked.format, layers: picked.layers, text_scale: picked.text_scale || null,
       };
       const { ok, body: answer } = await getJson(`/api/worlds/${encodeURIComponent(asked.worldId)}/large-map/export`, {

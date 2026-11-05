@@ -164,6 +164,8 @@
           requestConfirmation: actions.requestConfirmation,
           holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
           followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'resimulate' }),
+          // Export › Large map… follows its job in the build dock.
+          pollGenerationLogs: (worldId, options) => actions.pollGenerationLogs(worldId, options),
           flushDocuments: () => services.renderStudioDomain.flush(),
           document,
           state,

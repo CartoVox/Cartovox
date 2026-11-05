@@ -5144,6 +5144,13 @@
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
+                              <a href="#" id="btn-dl-large-map" class="export-item" role="menuitem"
+                                 data-tip="The whole world at up to 16K, drawn tile by tile in any of the World map's projections">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="Large map">Large map</span>
+                                </span>
+                                <span class="export-badge">PNG · SVG · PDF</span>
+                              </a>
                               <a href="#" id="btn-dl-polyhedral-map" class="export-item" role="menuitem"
                                  data-tip="The world on an icosahedron's twenty faces with a hex grid, to print, cut out and fold">
                                 <span class="export-item-text">
@@ -5374,6 +5381,15 @@
                       <option value="cahill" data-i18n="Cahill butterfly">Cahill butterfly</option>
                       <option value="waterman" data-i18n="Waterman butterfly">Waterman butterfly</option>
                       <option value="icosahedron" data-i18n="Polyhedral (icosahedron)">Polyhedral (icosahedron)</option>
+                    </select>
+                  </label>
+                  <!-- How the polyhedral sheet is turned (map-catalog.js): shown only in that projection. -->
+                  <label id="map-polyhedral-turn-control" class="map-detail-control map-projection-control" hidden
+                         title="Pole up puts a corner on each pole; Fewest cuts turns the icosahedron so its cut edges cross as little of this world's land as they can" data-i18n-attrs="title">
+                    <span data-i18n="Turn">Turn</span>
+                    <select id="map-polyhedral-turn-select" aria-label="Polyhedral map turn" disabled data-i18n-attrs="aria-label">
+                      <option value="pole" data-i18n="Pole up">Pole up</option>
+                      <option value="fewest-cuts" data-i18n="Fewest cuts">Fewest cuts</option>
                     </select>
                   </label>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields." data-i18n-attrs="title">

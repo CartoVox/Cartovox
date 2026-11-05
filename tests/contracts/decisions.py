@@ -37,6 +37,15 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V14 polyhedral turn and whole-world large map: the World map's View
+# menu gains #map-polyhedral-turn-select (Pole up / Fewest cuts, shown only
+# in the Polyhedral projection; PATCH presentation takes `polyhedral_turn`).
+# A turned icosahedron is the projection id `icosahedron-turn-…`, which the
+# tile, picture and overlay routes accept like any other projection.
+# Export › Vector and print gains #btn-dl-large-map, which opens the large
+# map panel for the whole world; GET large-map/plan and POST large-map/export
+# take `scope=world` / subject kind `world`. No route is added or removed.
+
 # Delta V14 polyhedral map: the World map, the projection chips and the atlas
 # plates gain the icosahedron (projection id `icosahedron`); the projection
 # chip #btn-dl-icosahedron sits beside Cahill and Waterman. Export › Vector
