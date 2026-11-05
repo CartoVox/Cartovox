@@ -89,6 +89,24 @@ This note grows as the work lands.
   continent and region maps and in exports, with no bays, headlands, spits
   or reefs worn into it, and it stays that way through every rebuild. Leave
   it unticked for the natural, wavy coast, which is still the default.
+- A new Climate panel (Tools → Simulation, or Sculpt → Terrain adjustments →
+  Rain and warmth) changes a finished world's whole climate: a Rainfall
+  slider from half as much rain to twice as much over the whole planet, and
+  a Temperature slider from 10 °C colder to 10 °C warmer. Apply rebuilds the
+  world from its climate on the terrain it already has, so mountains, coasts
+  and valleys stay exactly as they are while rivers, lakes, forests,
+  deserts, wetlands, ice and towns follow the new rain and warmth. When it
+  finishes, the panel shows what changed, before and after: rainfall over
+  the planet and over land, land temperature, the share of land under
+  desert, forest, wetland, ice cap and lakes, and the river channels. Each
+  change is a restore point in the world's history, and continent and region
+  maps of the world are rebuilt on the new climate as after any other edit.
+  For one area only, the panel's Describe a region button opens the
+  Sculptor's tool for writing "desert", "rainforest", "steppe" or "tundra"
+  into a drawn shape.
+- A global temperature change applied from the Climate Lab keeps the terrain
+  too: the world is rebuilt from its climate onward, a little quicker than a
+  whole rebuild.
 
 ## Maps and exports
 
