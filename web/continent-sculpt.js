@@ -1219,11 +1219,15 @@
         if (row.island) continue;
         if (row.picture) {
           // A region's preview is in the cells of the step it was painted
-          // at, each `cells` of the finest step the viewer draws.
+          // at, each `cells` of the finest step the viewer draws. One
+          // colour a cell, drawn as cells: smoothed, deep in the zoom it
+          // was a soft blur under its crisp outline.
           const span = Number(row.preview.cells) || 1;
           const [x, y] = toScreen(row.preview.col0, row.preview.row0);
           ctx.globalAlpha = 0.85;
+          ctx.imageSmoothingEnabled = false;
           ctx.drawImage(row.picture, x, y, row.preview.cols * span * scale, row.preview.rows * span * scale);
+          ctx.imageSmoothingEnabled = true;
           ctx.globalAlpha = 1;
           for (const contour of row.contours || []) {
             const path = new win.Path2D();

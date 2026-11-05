@@ -163,6 +163,7 @@
         // Stored in degrees, redrawn wherever the lens or the turn puts them.
         listen(doc, 'cartovox:projection-changed', handleLensChange);
         listen(doc, 'cartovox:map-turned', handleLensChange);
+        listen(doc, 'cartovox:map-moved', handleMapMoved);
         return controller;
       }
 
@@ -498,9 +499,9 @@
           const projected = middle
             ? geometry.latLonToPoint?.(local, middle.lat, middle.lon) : null;
           if (distance == null || !projected) return '';
-          return `<text class="measure-leg-label" text-anchor="middle" `
-            + `x="${projected.x.toFixed(3)}" y="${(projected.y - 7).toFixed(3)}">`
-            + `${escapeText(formatMapDistance(distance))}</text>`;
+          return `<g transform="translate(${projected.x.toFixed(3)} ${projected.y.toFixed(3)})">`
+            + '<g class="plate-mark"><text class="measure-leg-label" text-anchor="middle" y="-7">'
+            + `${escapeText(formatMapDistance(distance))}</text></g></g>`;
         }).join('');
       }
 
@@ -534,19 +535,20 @@
         const total = measurementTotalText(item, radius);
         const text = item.name ? `${item.name} · ${total}` : total;
         const width = Math.round(text.length * 6.7 + 24);
-        const x = projected.x;
-        const y = item.closed ? projected.y + 9 : projected.y - 9;
+        // Nine screen pixels off its anchor, at its size on screen.
+        const lift = item.closed ? 9 : -9;
         return `<g class="measure-tag${selected ? ' is-selected' : ''}" `
           + `data-measure-id="${escapeText(item.id)}" `
-          + `transform="translate(${x.toFixed(3)} ${y.toFixed(3)})" `
+          + `transform="translate(${projected.x.toFixed(3)} ${projected.y.toFixed(3)})" `
           + `style="--measure-colour:${PALETTE[item.colour]}">`
           + `<title>${escapeText(measurementName(item))}: ${escapeText(total)}</title>`
+          + `<g class="plate-mark"><g transform="translate(0 ${lift})">`
           + `<rect class="measure-tag-box" x="${(-width / 2).toFixed(1)}" y="-17" `
           + `width="${width}" height="17" rx="3"></rect>`
           + `<circle class="measure-tag-swatch" cx="${(-width / 2 + 9).toFixed(1)}" `
           + `cy="-8.5" r="3.5"></circle>`
           + `<text class="measure-tag-text" x="${(-width / 2 + 17).toFixed(1)}" y="-4.6">`
-          + `${escapeText(text)}</text></g>`;
+          + `${escapeText(text)}</text></g></g></g>`;
       }
 
       function savedMeasurementMarkup(item, plate, radius) {
@@ -618,16 +620,27 @@
               : 'Measured great-circle route') + others);
       }
 
+      /* Laid out at its size on screen, so the line and its labels are
+         drawn as sharp as the map at any zoom (map-geometry.js
+         fitPlateOverlay); a zoom refits it without drawing it again. */
+      function fitOverlay(plate) {
+        geometry.fitPlateOverlay?.(elements.measureMapOverlay, plate, state.mapZoom);
+      }
+
+      function handleMapMoved() {
+        const image = elements.activeMapImg;
+        if (!image || (!state.mapMeasureEnabled && !measurements().length)) return;
+        const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
+        if (plate && plate.width > 0 && plate.height > 0) fitOverlay(plate);
+      }
+
       function syncOverlay(options) {
         const svg = elements.measureMapOverlay;
         const image = elements.activeMapImg;
         if (!svg || !image) return;
         const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
         if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-        svg.style.left = `${plate.left}px`;
-        svg.style.top = `${plate.top}px`;
-        svg.style.width = `${plate.width}px`;
-        svg.style.height = `${plate.height}px`;
+        fitOverlay(plate);
         svg.setAttribute?.(
           'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
         renderOverlay(plate, options?.reuseSaved ? { reuseSaved: true } : {});

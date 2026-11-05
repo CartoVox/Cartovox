@@ -151,8 +151,10 @@
       }
       parts.push(`<g class="${classes}" data-plate-motion="${Number(plate.id)}">${line}`
         + `<circle class="plate-motion-anchor" cx="${start.x.toFixed(1)}" cy="${start.y.toFixed(1)}" r="4"></circle>`
-        + `${head}<text class="plate-motion-label" x="${(start.x + 7).toFixed(1)}" y="${(start.y - 7).toFixed(1)}">`
-        + `${Number(plate.id) + 1}</text></g>`);
+        // Its number, a few screen pixels off the anchor at any zoom
+        // (map-geometry.js plateMarkMarkup).
+        + `${head}<g transform="translate(${start.x.toFixed(1)} ${start.y.toFixed(1)})"><g class="plate-mark">`
+        + `<text class="plate-motion-label" x="7" y="-7">${Number(plate.id) + 1}</text></g></g></g>`);
     }
     return parts.join('');
   }

@@ -574,6 +574,7 @@ class MapEditor {
     // the map now is (app-world-maps.js scheduleAutoMapDetail).
     this.listen(document.getElementById('btn-sculpt-refine-here'), 'click', () => this.refineChildMapHere());
     this.listen(document, 'cartovox:map-moved', () => {
+      this.fitOverlays();
       if (this.liveVisible()) this.scheduleLiveDetail();
     });
     this.listen(document.getElementById('editor-target-auto'),
@@ -2453,8 +2454,7 @@ class MapEditor {
     if (!options.held) {
       return `<g class="sculpt-operation is-move${operation.enabled === false ? ' is-disabled' : ''}">`
         + this.pathMarkup(ring(moved), plate, 'sculpt-footprint is-nominal')
-        + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" cy="${centre.y.toFixed(2)}" r="7"></circle>`
-        + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" y="${centre.y.toFixed(2)}">M</text></g>`;
+        + this.markerMarkup(centre, 'M') + '</g>';
     }
     const still = operation.target.lat === operation.source.lat
       && operation.target.lon === operation.source.lon && !Number(operation.rotation_deg);
@@ -4703,10 +4703,7 @@ class MapEditor {
       svg.innerHTML = '';
       return;
     }
-    svg.style.left = `${plate.left}px`;
-    svg.style.top = `${plate.top}px`;
-    svg.style.width = `${plate.width}px`;
-    svg.style.height = `${plate.height}px`;
+    this.fitOverlay(svg, plate);
     svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
     const tool = this.effectiveBrushTool();
     const kind = preview.toolProfile(tool).stroke || 'raise';
@@ -4724,10 +4721,8 @@ class MapEditor {
     svg.innerHTML = `<g class="sculpt-brush is-${kind}">`
       + this.pathMarkup(outer, plate, 'sculpt-brush-ring')
       + this.pathMarkup(inner, plate, 'sculpt-brush-core')
-      + `<circle class="sculpt-brush-dot" cx="${point.x.toFixed(2)}" `
-      + `cy="${point.y.toFixed(2)}" r="1.6"></circle>`
-      + (label ? `<text class="sculpt-gesture-readout" x="${(point.x + 12).toFixed(2)}" `
-        + `y="${(point.y - 12).toFixed(2)}">${escaped}</text>` : '')
+      + this.pointMark(point, '<circle class="sculpt-brush-dot" r="1.6"></circle>'
+        + (label ? `<text class="sculpt-gesture-readout" x="12" y="-12">${escaped}</text>` : ''))
       + '</g>';
     svg.classList.remove('hidden');
   }
@@ -5992,6 +5987,39 @@ class MapEditor {
     return rect && plate ? rect.width / plate.width : 1;
   }
 
+  /* The Sculptor's overlays over the plate are laid out at their size on
+     screen, so they are drawn as sharp as the map under them at any zoom
+     and over an HD region (map-geometry.js fitPlateOverlay). */
+  fitOverlay(element, plate = this.plateRect()) {
+    if (!element || !plate) return;
+    const zoom = Number(editorAppBridge().state?.mapZoom) || this.mapScale();
+    window.AtlasMapGeometry?.fitPlateOverlay?.(element, plate, zoom);
+  }
+
+  /** Refit every overlay for a new zoom, without drawing it again. */
+  fitOverlays() {
+    const plate = this.plateRect();
+    if (!plate) return;
+    for (const id of ['sculpt-map-overlay', 'sculpt-delta-overlay', 'sculpt-result-overlay',
+      'feature-selection-overlay', 'settlement-fit-overlay', 'sculpt-landmark-overlay']) {
+      this.fitOverlay(document.getElementById(id), plate);
+    }
+    this.scheduleBrushCursor();
+  }
+
+  /** A mark drawn at a point, its size on screen at any zoom. */
+  pointMark(point, inner, className = '') {
+    return window.AtlasMapGeometry.plateMarkMarkup(point, inner, className);
+  }
+
+  /** An edit's numbered (or lettered) disc. */
+  markerMarkup(point, label, { node = '', radius = 7 } = {}) {
+    const disc = node
+      ? `<circle class="sculpt-node${node === 'authored' ? ' is-authored' : ''}" r="${radius}"></circle>`
+      : `<circle class="sculpt-marker" r="${radius}"></circle>`;
+    return this.pointMark(point, `${disc}<text class="sculpt-marker-label">${label}</text>`);
+  }
+
   /** The drawn markers that stand for something to edit, and the staged
       moves (a moved town can be dragged again). */
   landmarkTargets() {
@@ -6279,10 +6307,7 @@ class MapEditor {
       svg.innerHTML = '';
       return;
     }
-    svg.style.left = `${plate.left}px`;
-    svg.style.top = `${plate.top}px`;
-    svg.style.width = `${plate.width}px`;
-    svg.style.height = `${plate.height}px`;
+    this.fitOverlay(svg, plate);
     svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
     const project = (lat, lon) => {
       const fraction = geometry.latLonToFraction(lat, lon);
@@ -7162,10 +7187,7 @@ class MapEditor {
       const authored = preview.nodeHeight(node.height_m) !== null;
       const label = order === 0 && !options.prospective && index >= 0
         ? String(index + 1) : String(order + 1);
-      return `<circle class="sculpt-node${authored ? ' is-authored' : ''}" `
-        + `cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="6"></circle>`
-        + `<text class="sculpt-marker-label" x="${point.x.toFixed(2)}" `
-        + `y="${point.y.toFixed(2)}">${label}</text>`;
+      return this.markerMarkup(point, label, { node: authored ? 'authored' : 'plain', radius: 6 });
     }).join('');
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(preview.rangeSegments(operation, planet, 2), plate,
@@ -7221,10 +7243,7 @@ class MapEditor {
         'sculpt-footprint is-affected')
       + this.pathMarkup(preview.footprintSegments(rim, planet, 1), plate,
         'sculpt-footprint is-nominal')
-      + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" `
-      + `cy="${centre.y.toFixed(2)}" r="7"></circle>`
-      + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" `
-      + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
+      + this.markerMarkup(centre, label) + '</g>';
   }
 
   /** A crater's kind and size, in the Edits list's words. */
@@ -7321,8 +7340,8 @@ class MapEditor {
     const label = String(options.label || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
     return `<g class="sculpt-region${options.prospective ? ' is-prospective' : ''}">`
       + this.pathMarkup(segments, plate, 'sculpt-region-outline')
-      + (label ? `<text class="sculpt-marker-label sculpt-region-label" `
-        + `x="${centre.x.toFixed(2)}" y="${centre.y.toFixed(2)}">${label}</text>` : '')
+      + (label ? this.pointMark(centre,
+        `<text class="sculpt-marker-label sculpt-region-label">${label}</text>`) : '')
       + '</g>';
   }
 
@@ -7391,10 +7410,7 @@ class MapEditor {
     const opacity = (0.45 + strength * 0.55).toFixed(3);
     return `<g class="${classes.join(' ')}" style="--sculpt-opacity:${opacity}">`
       + `${affected}${nominal}${axis}`
-      + `<circle class="sculpt-marker" cx="${centre.x.toFixed(2)}" `
-      + `cy="${centre.y.toFixed(2)}" r="7"></circle>`
-      + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" `
-      + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
+      + this.markerMarkup(centre, label) + '</g>';
   }
 
   /** The numbers the gesture is stating, written next to the pointer. */
@@ -7405,8 +7421,9 @@ class MapEditor {
     const point = window.AtlasMapGeometry.latLonToPoint(
       { left: 0, top: 0, width: plate.width, height: plate.height },
       this.pointerCoordinate.lat, this.pointerCoordinate.lon);
-    const x = Math.min(Math.max(14, point.x + 14), plate.width - 14);
-    const y = Math.min(Math.max(16, point.y - 14), plate.height - 8);
+    // Written in screen pixels from the pointer, at the size it is read.
+    const x = 14;
+    const y = -14;
     // A polygon states its tool, its sides, its reach and its edge fade: on
     // one line that ran off the map and under the Planet card. The facts
     // are set a few to a line, the lines rising from the pointer.
@@ -7420,16 +7437,16 @@ class MapEditor {
       }
     });
     const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const spans = lines.map((line, index) => `<tspan x="${x.toFixed(2)}" dy="${index
+    const spans = lines.map((line, index) => `<tspan x="${x}" dy="${index
       ? GESTURE_READOUT_LINE_EM : -(lines.length - 1) * GESTURE_READOUT_LINE_EM}em">${escape(line)}</tspan>`).join('');
-    return `<text class="sculpt-gesture-readout" x="${x.toFixed(2)}" `
-      + `y="${y.toFixed(2)}" data-pointer-x="${point.x.toFixed(2)}">${spans}</text>`;
+    return this.pointMark(point,
+      `<text class="sculpt-gesture-readout" x="${x}" y="${y}">${spans}</text>`, 'sculpt-gesture-at');
   }
 
   /* The readout is written on the pointer's right. Where that runs past the
      map's edge or under a card standing on the map, it goes on the left. */
   fitGestureReadout(svg) {
-    const readout = svg.querySelector(':scope > .sculpt-gesture-readout');
+    const readout = svg.querySelector('.sculpt-gesture-at > .sculpt-gesture-readout');
     const view = document.getElementById('map-viewport')?.getBoundingClientRect();
     if (!readout || !view) return;
     const drawn = readout.getBoundingClientRect();
@@ -7439,7 +7456,7 @@ class MapEditor {
       .filter(card => !card.hidden && card.offsetParent)
       .map(card => card.getBoundingClientRect());
     if (drawn.right <= view.right && !cards.some(covers)) return;
-    const x = Math.max(14, Number(readout.dataset.pointerX) - 14).toFixed(2);
+    const x = '-14';
     readout.setAttribute('text-anchor', 'end');
     readout.setAttribute('x', x);
     readout.querySelectorAll('tspan').forEach(span => span.setAttribute('x', x));
@@ -7455,11 +7472,8 @@ class MapEditor {
       { left: 0, top: 0, width: plate.width, height: plate.height },
       latitude, longitude);
     return `<g class="feature-selection-marker" aria-label="Selected feature" data-i18n-attrs="aria-label">`
-      + `<circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="12"></circle>`
-      + `<path d="M ${(point.x - 18).toFixed(2)} ${point.y.toFixed(2)} H ${(point.x + 18).toFixed(2)} `
-      + `M ${point.x.toFixed(2)} ${(point.y - 18).toFixed(2)} V ${(point.y + 18).toFixed(2)}"></path>`
-      + `<circle class="feature-selection-core" cx="${point.x.toFixed(2)}" `
-      + `cy="${point.y.toFixed(2)}" r="3"></circle></g>`;
+      + this.pointMark(point, '<circle r="12"></circle><path d="M -18 0 H 18 M 0 -18 V 18"></path>'
+        + '<circle class="feature-selection-core" r="3"></circle>') + '</g>';
   }
 
   syncPreviewOverlay() {
@@ -7474,12 +7488,8 @@ class MapEditor {
     const frame = editorAppBridge().currentGeoFrame?.() || null;
     const plate = window.AtlasMapGeometry.geoRectInLayout(img, frame);
     if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-    [svg, delta, result, featureOverlay, fitOverlay].filter(Boolean).forEach(overlay => {
-      overlay.style.left = `${plate.left}px`;
-      overlay.style.top = `${plate.top}px`;
-      overlay.style.width = `${plate.width}px`;
-      overlay.style.height = `${plate.height}px`;
-    });
+    [svg, delta, result, featureOverlay, fitOverlay].filter(Boolean)
+      .forEach(overlay => this.fitOverlay(overlay, plate));
     svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
 
     const placed = this.previewVisible
@@ -8531,8 +8541,8 @@ class MapEditor {
     }).join('');
     const middle = path[Math.floor((path.length - 1) / 2)];
     const centre = options.label ? geometry.latLonToPoint(local, middle.lat, middle.lon) : null;
-    const label = centre ? `<text class="sculpt-marker-label sculpt-road-label" x="${centre.x.toFixed(2)}" `
-      + `y="${(centre.y - 8).toFixed(2)}">${String(options.label).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>` : '';
+    const label = centre ? this.pointMark(centre, '<text class="sculpt-marker-label sculpt-road-label" y="-8">'
+      + `${String(options.label).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`) : '';
     const classes = ['sculpt-road'];
     if (options.prospective) classes.push('is-prospective');
     if (options.disabled) classes.push('is-disabled');
@@ -9316,8 +9326,8 @@ class MapEditor {
       if (options.outcome) classes.push(`is-${options.outcome}`);
       const middle = path[Math.floor((path.length - 1) / 2)];
       const centre = options.label ? geometry.latLonToPoint(local, middle.lat, middle.lon) : null;
-      const label = centre ? `<text class="sculpt-marker-label sculpt-river-line-label" x="${centre.x.toFixed(2)}" `
-        + `y="${(centre.y - 8).toFixed(2)}">${editorEscapeHtml(options.label)}</text>` : '';
+      const label = centre ? this.pointMark(centre, '<text class="sculpt-marker-label sculpt-river-line-label" y="-8">'
+        + `${editorEscapeHtml(options.label)}</text>`) : '';
       return `<g class="${classes.join(' ')}">`
         + this.pathMarkup(segments, plate, 'sculpt-river-line-casing')
         + this.pathMarkup(segments, plate, 'sculpt-river-line-path')

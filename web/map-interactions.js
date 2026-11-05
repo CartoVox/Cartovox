@@ -874,10 +874,9 @@
         const stage = elements.mapContainer || node('map-container');
         if (stage) stage.style.transform = transform;
         wrap?.render?.();
+        // The measuring overlay keeps its own transform: it is laid out at
+        // its size on screen (map-measurement.js fitOverlay).
         if (elements.activeMapImg) elements.activeMapImg.style.transform = '';
-        if (elements.measureMapOverlay) {
-          elements.measureMapOverlay.style.transform = '';
-        }
         if (elements.loreMapOverlay) {
           elements.loreMapOverlay.style.transform = '';
         }

@@ -156,6 +156,7 @@
       // ground without them.
       this.listen(container, 'pointerdown', () => { if (this.before) { this.held = false; this.setBefore(false); } }, true);
       this.listen(doc, 'cartovox:map-moved', () => {
+        if (this.shown) this.fitOutline();
         this.scaleLines();
         this.settleLater();
       });
@@ -260,13 +261,12 @@
       if (this.fadeTimer) { root.clearTimeout(this.fadeTimer); this.fadeTimer = 0; }
       const plate = this.editor.plateRect?.();
       if (!plate) return;
-      for (const element of [this.layer, this.outline]) {
-        element.style.left = `${plate.left}px`;
-        element.style.top = `${plate.top}px`;
-        element.style.width = `${plate.width}px`;
-        element.style.height = `${plate.height}px`;
-        element.classList.remove('is-fading');
-      }
+      this.layer.style.left = `${plate.left}px`;
+      this.layer.style.top = `${plate.top}px`;
+      this.layer.style.width = `${plate.width}px`;
+      this.layer.style.height = `${plate.height}px`;
+      this.fitOutline(plate);
+      for (const element of [this.layer, this.outline]) element.classList.remove('is-fading');
       const { w, h } = live.grid;
       const field = live.current();
       const changed = this.patch.changedTiles(w, h, live.saved, field);
@@ -380,6 +380,14 @@
         left: Math.min(box2.left, point.x), right: Math.max(box2.right, point.x),
         top: Math.min(box2.top, point.y), bottom: Math.max(box2.bottom, point.y),
       }), { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }) : null;
+    }
+
+    /** The outline laid out at its size on screen, so its lines are drawn
+        at the screen's pixels at any zoom (map-geometry.js fitPlateOverlay). */
+    fitOutline(plate = this.editor?.plateRect?.()) {
+      if (!this.outline || !plate) return;
+      const zoom = Number(root.AtlasEditorBridge?.state?.mapZoom) || 1;
+      root.AtlasMapGeometry?.fitPlateOverlay?.(this.outline, plate, zoom);
     }
 
     /** Keep every line its width on screen at the map's zoom. */

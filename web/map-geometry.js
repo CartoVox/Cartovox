@@ -113,6 +113,60 @@
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 
+  /*
+   * A tool's overlay laid over the plate, drawn as sharp as the map under it.
+   *
+   * The plate's overlays sit in the map's stage, which the zoom scales. Laid
+   * out at the plate's size there, an SVG with a drop shadow (the Sculptor's
+   * footprints and markers, the brush ring, the measuring line) was drawn at
+   * the stage's pixels and magnified: at 8x a tester saw soft blobs over a
+   * crisp HD map (Delta V14). Laid out at its size on screen and scaled back
+   * down by the zoom, as the map's own tiles are (map-tiles.js fit), the
+   * browser draws it at the screen's pixels. Its viewBox stays the plate's,
+   * so what is drawn in it does not move. Placed by a translation, not left
+   * and top, so no rounded layout offset moves it off the plate deep in the
+   * zoom. `unzoom` is what a mark drawn at a point is scaled by to keep its
+   * size on screen (--plate-unzoom, styles.css).
+   */
+  const OVERLAY_LAYOUT_LIMIT = 16e6;
+
+  function plateOverlayLayout(plate, zoom) {
+    const seen = Math.max(0.05, Number(zoom) || 1);
+    const largest = Math.max(Number(plate?.width) || 0, Number(plate?.height) || 0, 1);
+    const scale = Math.max(1, Math.min(seen, OVERLAY_LAYOUT_LIMIT / largest));
+    return {
+      translate: `${Number(plate.left) || 0}px ${Number(plate.top) || 0}px`,
+      width: plate.width * scale,
+      height: plate.height * scale,
+      scale,
+      transform: scale > 1 ? `scale(${1 / scale})` : '',
+      unzoom: 1 / seen,
+    };
+  }
+
+  function fitPlateOverlay(element, plate, zoom) {
+    if (!element?.style || !plate) return null;
+    const layout = plateOverlayLayout(plate, zoom);
+    Object.assign(element.style, {
+      left: '0px', top: '0px', translate: layout.translate,
+      width: `${layout.width}px`, height: `${layout.height}px`,
+      transformOrigin: '0 0', transform: layout.transform,
+    });
+    element.style.setProperty('--plate-unzoom', String(layout.unzoom));
+    if (element.dataset) element.dataset.layoutScale = String(layout.scale);
+    return layout;
+  }
+
+  /* A mark drawn at a point of a fitted overlay: `inner` is drawn round
+     0,0 in screen pixels, and keeps that size at any zoom (.plate-mark is
+     scaled by --plate-unzoom about the point). A group, not a scale on the
+     circle or text itself: WebKit drew no text scaled about its own box. */
+  function plateMarkMarkup(point, inner, className = '') {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return '';
+    return `<g transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})">`
+      + `<g class="plate-mark${className ? ` ${className}` : ''}">${inner}</g></g>`;
+  }
+
   /**
    * Client point to degrees. Returns null outside the plate unless `clamp`.
    * `slack` is a tolerance in the rectangle's own units — the plate edge now
@@ -498,6 +552,9 @@
     geoRect,
     geoRectForImage,
     geoRectInLayout,
+    plateOverlayLayout,
+    fitPlateOverlay,
+    plateMarkMarkup,
     pointToLatLon,
     latLonToFraction,
     latLonToPoint,

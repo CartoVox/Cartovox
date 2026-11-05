@@ -16,8 +16,10 @@ NODE = shutil.which("node")
 
 def _run(script):
     module = (WEB / "map-measurement.js").as_posix()
+    geometry_module = (WEB / "map-geometry.js").as_posix()
     source = textwrap.dedent(f"""
         const mapMeasurement = require({json.dumps(module)});
+        const mapGeometry = require({json.dumps(geometry_module)});
         function control(id) {{
           const listeners=new Map(),classes=new Set(),attrs=new Map();
           return {{id,listeners,classes,attrs,style:{{}},dataset:{{}},
@@ -114,10 +116,13 @@ def test_enable_resolves_conflicting_tools_and_moves_to_a_world_map():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_overlay_uses_saved_radius_and_labels_the_measured_route():
     result = _run("""
-      const state={...baseState,mapMeasureEnabled:true,
+      const state={...baseState,mapMeasureEnabled:true,mapZoom:4,
         mapMeasurePoints:[{lat:1,lon:2},{lat:3,lon:4}],
         mapMeasureHover:{lat:5,lon:6}};
+      elements.measureMapOverlay.style.setProperty=(name,value)=>{
+        elements.measureMapOverlay.style[name]=value;};
       const geometry={geoRectInLayout:()=>({left:10,top:20,width:200,height:100}),
+        fitPlateOverlay:mapGeometry.fitPlateOverlay,
         latLonToPoint:(_plate,lat,lon)=>({x:lon+100,y:50-lat}),
         greatCircleSegments:points=>points.length>1?[points]:[],
         pathDistanceKm:()=>123.4,greatCircleDistanceKm:()=>10};
@@ -141,8 +146,12 @@ def test_overlay_uses_saved_radius_and_labels_the_measured_route():
     assert result["label"] == "Measured route, 123 km across 2 points"
     assert result["total"] == "133 km to pointer"
     assert "+10 km live" in result["detail"]
+    # Laid out at its size on screen at 4x and scaled back down, so the
+    # browser draws it at the screen's pixels, not magnified from the stage's.
     assert result["bounds"] == {
-        "left": "10px", "top": "20px", "width": "200px", "height": "100px",
+        "left": "0px", "top": "0px", "translate": "10px 20px",
+        "width": "800px", "height": "400px",
+        "transformOrigin": "0 0", "transform": "scale(0.25)", "--plate-unzoom": "0.25",
     }
 
 
@@ -298,7 +307,8 @@ def test_finish_keeps_the_route_on_the_map_and_starts_a_new_one():
         tags:(elements.measureMapOverlay.innerHTML.match(/class="measure-tag[ "]/g)||[]).length,
         routes:(elements.measureMapOverlay.innerHTML.match(/class="measure-saved[ "]/g)||[]).length,
         legs:[...elements.measureMapOverlay.innerHTML.matchAll(
-          /measure-leg-label[^>]*x="([\\d.]+)"[^>]*>([^<]*)</g)].map(m=>[m[1],m[2]])};
+          /translate\\(([\\d.]+) [\\d.]+\\)"><g class="plate-mark"><text class="measure-leg-label"[^>]*>([^<]*)</g)]
+          .map(m=>[m[1],m[2]])};
       key('Escape');
       process.stdout.write(JSON.stringify({early,open,finished,reopened,again,two,
         exited:{enabled:state.mapMeasureEnabled,draft:state.mapMeasurePoints.length,

@@ -3579,8 +3579,9 @@ input[type=range]::-moz-range-thumb {
   filter: saturate(1.12) contrast(1.04);
 }
 .settlement-fit-overlay { z-index: 2; object-fit: fill; image-rendering: pixelated; }
+/* One colour per world cell: drawn as cells, not blurred between them. */
 .feature-selection-overlay {
-  z-index: 3; object-fit: fill;
+  z-index: 3; object-fit: fill; image-rendering: pixelated;
   filter: drop-shadow(0 0 3px rgba(255, 222, 130, .7));
 }
 .sculpt-map-overlay { z-index: 4; filter: drop-shadow(0 1px 3px rgba(0,0,0,.9)); }
@@ -3764,6 +3765,21 @@ input[type=range]::-moz-range-thumb {
   fill: #fff; font: 700 var(--text-2xs)/1 var(--mono); text-anchor: middle;
   dominant-baseline: central; paint-order: stroke; stroke: rgba(8,9,11,.8);
   stroke-width: 2px; vector-effect: non-scaling-stroke;
+}
+/* Marks drawn at a point keep their size on screen at any zoom: a mark's
+   group (map-geometry.js plateMarkMarkup) is scaled about its point by the
+   inverse of the zoom its overlay is fitted for, and a lone dot about its
+   own middle. Left to the zoom, a numbered disc was 56 pixels across at 8x.
+   Scaled so, a stroke is already in screen pixels; a non-scaling stroke
+   under that scale drew the disc as a black block in WebKit, whose map
+   picture is a layer of its own. */
+.plate-mark { transform-origin: 0 0; scale: var(--plate-unzoom, 1); }
+g.plate-mark * { vector-effect: none; }
+:is(.sculpt-map-overlay, .measure-map-overlay) :is(.sculpt-road-node, .sculpt-river-line-node,
+  .sculpt-river-blocked, .sculpt-river-divide, .sculpt-turn-handle, .plate-motion-anchor,
+  .plate-motion-head, .measure-point) {
+  transform-box: fill-box; transform-origin: center; scale: var(--plate-unzoom, 1);
+  vector-effect: none;
 }
 .feature-selection-marker { color: var(--accent-hi); }
 .feature-selection-marker circle,
