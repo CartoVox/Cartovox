@@ -21,6 +21,14 @@ This note grows as the work lands.
 - New words a region's description understands: hills, mixed terrain,
   moderate rain, lakes, and "island" for a single island ringed by sea (as
   against an archipelago). "Delta" now also asks for a coast.
+- The Sculptor has a Mountain guide tool for any world you create: paint
+  where mountains go, as Hills, Mountains or High peaks at a width you
+  choose, and Apply rebuilds the world from its plates with real ranges
+  built along your marks and the plates' other ranges kept low. All your
+  strokes are one edit in the list, Undo takes back the last stroke, and
+  after the rebuild the tool says how much of the marked land stands above
+  1,500 m and names any marked stretch it could not honour, and why (over
+  the sea, worn down, or too narrow for the world's grid).
 
 ## Imported and drawn worlds
 
@@ -52,6 +60,19 @@ This note grows as the work lands.
   branch and wind to the sea as they do on generated land. Your coastline
   stays exactly as drawn. Rebuilding an imported world may change its
   heights, rivers and lakes.
+- A new Mountain guide on the import's guide page says where your mountains
+  go. Add a transparent picture with the mountains painted in (or dark marks
+  on a light one), or press Paint the mountains and paint them over your own
+  coastline, light strokes for hills, mid for mountains, dark for high
+  peaks. CartoVox then builds its own ranges along your marks the way it
+  builds its own mountain belts, with parallel ridges, foothills and valleys
+  that the rivers, ice and weather wear and that cast rain shadows, rather
+  than stamping a smooth hump. Elsewhere it keeps its own ranges low so they
+  do not compete with yours, unless you tick Let CartoVox raise its own
+  ranges elsewhere too. On a test coastline about nine tenths of the marked
+  land stood above 1,500 m, against a sixth before, and the rest of the land
+  above 1,500 m fell from about 15% to 5%. Your coastline never moves, and
+  marks over the sea raise nothing.
 
 ## Editing a built world
 
