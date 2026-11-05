@@ -253,10 +253,11 @@
              data-inspector-section="${escape(point.inspector_section || '')}"
              aria-pressed="false"
              aria-label="${escape(point.label)}. ${escape(point.detail || '')}. Open details">
-            <circle class="map-point-hit" r="20"></circle>
-            <circle class="map-point-affordance" r="12"></circle>
-            <text class="map-point-label" aria-hidden="true">${escape(
-              point.number == null ? '' : point.number)}</text>
+            <g class="plate-mark">
+              <circle class="map-point-hit" r="20"></circle>
+              <circle class="map-point-affordance" r="12"></circle>
+              <text class="map-point-label" aria-hidden="true">${escape(
+                point.number == null ? '' : point.number)}</text></g>
             <title>${escape(point.label)} — ${escape(point.detail || 'Open details')}</title>
           </g>`).join('') : '';
         if (visible) syncMapPointOverlay();
@@ -292,9 +293,10 @@
              data-inspector-section=""
              aria-pressed="true"
              aria-label="${escape(marker.label || 'Located point')}. ${escape(marker.detail || '')}. Open details">
-            <circle class="map-point-hit" r="20"></circle>
-            <circle class="map-point-affordance" r="12"></circle>
-            <text class="map-point-label" aria-hidden="true">${escape(marker.glyph || '')}</text>
+            <g class="plate-mark">
+              <circle class="map-point-hit" r="20"></circle>
+              <circle class="map-point-affordance" r="12"></circle>
+              <text class="map-point-label" aria-hidden="true">${escape(marker.glyph || '')}</text></g>
             <title>${escape(marker.label || 'Located point')}${marker.detail ? ` — ${escape(marker.detail)}` : ''}</title>
           </g>`);
         overlay.classList?.remove('hidden');
@@ -334,13 +336,11 @@
         if (!overlay || overlay.classList?.contains('hidden') || !image) return;
         const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
         if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-        // A translation, not left and top, as the landmarks overlay: a layout
-        // offset is rounded, and deep in the zoom that moves a pin off its place.
-        overlay.style.left = '0px';
-        overlay.style.top = '0px';
-        overlay.style.translate = `${plate.left}px ${plate.top}px`;
-        overlay.style.width = `${plate.width}px`;
-        overlay.style.height = `${plate.height}px`;
+        // Laid out at its size on screen, as the landmarks overlay, so it is
+        // as sharp as the map at any zoom; a marker keeps its size on screen
+        // (.plate-mark). Placed by a translation: a rounded layout offset
+        // moves a pin off its place deep in the zoom.
+        geometry.fitPlateOverlay?.(overlay, plate, state.mapZoom || 1);
         overlay.setAttribute?.(
           'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
         const area = globalThis.AtlasHealthRepairs?.areaMarkup;
@@ -877,12 +877,13 @@
         // The measuring overlay keeps its own transform: it is laid out at
         // its size on screen (map-measurement.js fitOverlay).
         if (elements.activeMapImg) elements.activeMapImg.style.transform = '';
-        if (elements.loreMapOverlay) {
-          elements.loreMapOverlay.style.transform = '';
-        }
+        // The landmarks and numbered points are laid out at their size on
+        // screen, and refitted when the zoom changes (deposits-layer.js
+        // refits on cartovox:map-moved).
         if (letteringZoom !== state.mapZoom) {
           letteringZoom = state.mapZoom;
           context.syncMapLettering?.();
+          syncMapPointOverlay();
         }
         if (detail) context.scheduleAutoMapDetail?.();
       }

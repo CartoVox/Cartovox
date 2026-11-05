@@ -19,9 +19,11 @@ def _run(script):
     module = (WEB / "map-interactions.js").as_posix()
     source = textwrap.dedent(f"""
         const mapInteractions = require({json.dumps(module)});
+        const MAP_GEOMETRY = {json.dumps((WEB / "map-geometry.js").as_posix())};
         function control(id) {{
           const listeners=new Map(),classes=new Set(),attrs=new Map();
           return {{id,listeners,classes,attrs,style:{{
+              setProperty(name,value){{this[name]=value;}},
               removeProperty(name){{delete this[name];}}}},dataset:{{}},
             innerHTML:'',markers:[],
             naturalWidth:100,naturalHeight:50,complete:true,clientWidth:800,
@@ -168,8 +170,10 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
         mapPointDetail:'Founder crops: wheat'};
       marker.closest=selector=>selector==='[data-map-point]'?marker:null;
       pointOverlay.markers=[marker];
+      const {fitPlateOverlay}=require(MAP_GEOMETRY);
       const geometry={geoRectInLayout:()=>({left:20,top:30,width:720,height:360}),
-        latLonToFraction:()=>({x:0.25,y:0.75})};
+        latLonToFraction:()=>({x:0.25,y:0.75}),fitPlateOverlay};
+      state.mapZoom=4;
       const controller=mapInteractions.create({document,window:windowTarget,state,
         elements,mapGeometry:geometry,inspectMapCell:(...args)=>calls.push(args)});
       controller.init();
@@ -182,6 +186,7 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
       process.stdout.write(JSON.stringify({hidden:pointOverlay.classes.has('hidden'),
         markup:pointOverlay.innerHTML,left:pointOverlay.style.left,
         top:pointOverlay.style.top,translate:pointOverlay.style.translate,width:pointOverlay.style.width,
+        scale:pointOverlay.style.transform,unzoom:pointOverlay.style['--plate-unzoom'],
         viewBox:pointOverlay.attrs.get('viewBox'),
         transform:marker.attrs.get('transform'),active:marker.classes.has('is-active'),
         pressed:marker.attrs.get('aria-pressed'),calls}));
@@ -191,12 +196,17 @@ def test_numbered_map_points_align_to_the_plate_and_open_farming_details():
     assert 'class="map-point-hit" r="20"' in result["markup"]
     assert 'class="map-point-affordance" r="12"' in result["markup"]
     assert 'class="map-point-label" aria-hidden="true">1</text>' in result["markup"]
+    # The disc is drawn at its size on screen at any zoom.
+    assert '<g class="plate-mark">' in result["markup"]
     # Placed by a translation, so deep in the zoom no rounded layout offset
-    # moves a pin off its place.
+    # moves a pin off its place; laid out at its size on screen (4x here) and
+    # scaled back, so the browser draws it as sharp as the map.
     assert result["left"] == "0px"
     assert result["top"] == "0px"
     assert result["translate"] == "20px 30px"
-    assert result["width"] == "720px"
+    assert result["width"] == "2880px"
+    assert result["scale"] == "scale(0.25)"
+    assert result["unzoom"] == "0.25"
     assert result["viewBox"] == "0 0 720.000 360.000"
     assert result["transform"] == "translate(180.000 270.000)"
     assert result["active"] is True

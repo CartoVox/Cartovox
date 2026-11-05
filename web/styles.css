@@ -12244,6 +12244,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   opacity: 1;
 }
 .deposits-panel { overflow: auto; }
+/* The landmarks, deposits and numbered points are laid out at their size on
+   screen (map-geometry.js fitPlateOverlay), so a non-scaling stroke would be
+   one screen pixel wide where it used to grow with the zoom. A plain stroke
+   in the plate's units draws exactly the width it drew before, only sharp,
+   and inside a mark kept at its size on screen (.plate-mark) its own width:
+   both engines measure a non-scaling stroke in the SVG's layout pixels. */
+:is(#lore-map-overlay, #deposit-map-overlay, #map-point-overlay)[data-layout-scale] * {
+  vector-effect: none;
+}
 .deposits-panel .deposits-body {
   padding: 10px var(--space-3) var(--space-3);
   display: grid;

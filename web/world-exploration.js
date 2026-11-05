@@ -505,14 +505,12 @@
       const plate = mapGeometry.geoRectInLayout?.(
         image, currentGeoFrame());
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      // Placed by a translation, not left and top: a layout offset is
-      // rounded to a fraction of a pixel, and past the deep zoom (town
-      // plans) that fraction put every marker a street or two off its town.
-      svg.style.left = '0px';
-      svg.style.top = '0px';
-      svg.style.translate = `${plate.left}px ${plate.top}px`;
-      svg.style.width = `${plate.width}px`;
-      svg.style.height = `${plate.height}px`;
+      // Laid out at its size on screen and placed by a translation
+      // (map-geometry.js fitPlateOverlay): drawn as sharp as the map at any
+      // zoom, where laid out at the plate's size its drop shadow made WebKit
+      // draw it at the plate's pixels and magnify it; and no rounded layout
+      // offset puts a marker a street off its town past the deep zoom.
+      fitLoreOverlay(plate);
       svg.setAttribute(
         'viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
       svg.setAttribute('preserveAspectRatio', 'none');
@@ -622,8 +620,15 @@
       syncEditorOverlay();
     }
 
+    function fitLoreOverlay(plate) {
+      mapGeometry.fitPlateOverlay?.(elements.loreMapOverlay, plate, state.mapZoom || 1);
+    }
+
     function syncLetteringZoom() {
       if (!elements.loreMapOverlay) return;
+      const image = elements.activeMapImg;
+      const plate = image && mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
+      if (plate && plate.width > 0 && plate.height > 0) fitLoreOverlay(plate);
       scaleLettering();
       declutterLater();
     }

@@ -216,8 +216,8 @@
             tabindex="0" role="button" aria-label="${escapeHtml(label)}"
             style="--deposit-colour:${escapeHtml(colour)}">
           <title>${escapeHtml(label)}</title>
-          <path class="deposit-pin-halo" d="${shape(row.group)}"/>
-          <path class="deposit-pin-shape" d="${shape(row.group)}"/>
+          <g class="plate-mark"><path class="deposit-pin-halo" d="${shape(row.group)}"/>
+          <path class="deposit-pin-shape" d="${shape(row.group)}"/></g>
         </g>`;
       }).join('');
       sync();
@@ -258,12 +258,10 @@
       if (!visible || !image) return;
       const plate = mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
-      // A translation, not left and top (world-exploration.js syncLoreOverlay).
-      svg.style.left = '0px';
-      svg.style.top = '0px';
-      svg.style.translate = `${plate.left}px ${plate.top}px`;
-      svg.style.width = `${plate.width}px`;
-      svg.style.height = `${plate.height}px`;
+      // Laid out at its size on screen and placed by a translation, as the
+      // landmarks (world-exploration.js syncLoreOverlay): as sharp as the map
+      // at any zoom, each pin its size on screen (.plate-mark).
+      fit(plate);
       svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.querySelectorAll('.deposit-pin').forEach(pin => {
@@ -276,6 +274,20 @@
         pin.setAttribute('transform',
           `translate(${(fraction.x * plate.width).toFixed(2)} ${(fraction.y * plate.height).toFixed(2)})`);
       });
+    }
+
+    function fit(plate) {
+      mapGeometry.fitPlateOverlay?.(node('deposit-map-overlay'), plate, state.mapZoom || 1);
+    }
+
+    /* A zoom or pan that comes to rest: refit for the new zoom without
+       placing the pins again. */
+    function refit() {
+      const svg = node('deposit-map-overlay');
+      const image = node('active-map-img');
+      if (!svg || !image || svg.classList.contains('hidden')) return;
+      const plate = mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
+      if (plate && plate.width > 0 && plate.height > 0) fit(plate);
     }
 
     function showPanel() {
@@ -468,6 +480,7 @@
       });
       listen(doc, 'cartovox:projection-changed', sync);
       listen(doc, 'cartovox:map-turned', sync);
+      listen(doc, 'cartovox:map-moved', refit);
       return controller;
     }
 
