@@ -16,7 +16,9 @@ could from it. Guide layers let the main map set the coastline while
   toward that zone's own warmth and rainfall, and
 * a **tectonic guide** draws the plates (world/tectonic_guide.py), and
 * a **river guide** draws the rivers, lakes and drainage basins
-  (world/river_guide.py): they become the world's river network.
+  (world/river_guide.py): they become the world's river network, and
+* a **mountain guide** marks where mountains go (world/mountain_guide.py):
+  the generator builds its own ranges there and keeps its own low elsewhere.
 
 A guide is fitted to the main map, not placed on its own: it is stretched to
 the main map's full sheet, then given the same crop, turns, flips and seam
@@ -32,10 +34,10 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-GUIDE_KINDS = ("height", "biome", "koppen", "tectonic", "rivers")
+GUIDE_KINDS = ("height", "biome", "koppen", "tectonic", "rivers", "mountains")
 GUIDE_LABELS = {"height": "Heightmap", "biome": "Biome or colour map",
                 "koppen": "Köppen climate map", "tectonic": "Tectonic plate map",
-                "rivers": "Rivers and lakes"}
+                "rivers": "Rivers and lakes", "mountains": "Mountain guide"}
 #: Guides whose colours say what grows where. Two would contradict each
 #: other, so only the first of these present is used.
 COVER_GUIDES = ("koppen", "biome")
@@ -71,6 +73,9 @@ def guide_settings(kind: str, entry: Mapping[str, Any]) -> Dict[str, Any]:
         return tectonic_settings(entry)
     if kind == "rivers":
         from .river_guide import options
+        return options(entry)
+    if kind == "mountains":
+        from .mountain_guide import options
         return options(entry)
     return {}
 
@@ -140,7 +145,11 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
         rgb = np.dstack([_fit(channels[..., c], height, width,
                               nearest=(kind in CATEGORICAL_GUIDES))
                          for c in range(3)])
-    fitted = {"field": field, "rgb": rgb, "alpha": None}
+    alpha = None
+    if kind == "mountains" and source.get("alpha") is not None:
+        # A transparent mountain guide's marks are its opaque pixels.
+        alpha = _fit(source["alpha"], height, width, nearest=False)
+    fitted = {"field": field, "rgb": rgb, "alpha": alpha}
     moved = [dict(step) for step in operations or []
              if str((step or {}).get("op") or "").lower() in GEOMETRIC_OPERATIONS]
     cleaned = apply_operations(fitted, moved)
@@ -157,7 +166,7 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
         "label": label,
         "field": cleaned["field"],
         "rgb": cleaned["rgb"],
-        "alpha": None,
+        "alpha": cleaned.get("alpha"),
         "source_kind": source.get("kind"),
         "detected": detected,
         "units": source.get("units"),
@@ -353,6 +362,9 @@ def guide_summary(reports: Mapping[str, Mapping[str, Any]], follow_biomes: bool)
     if "rivers" in reports:
         parts.append("rivers and lakes follow "
                      f"{reports['rivers'].get('filename') or 'the river guide'}")
+    if "mountains" in reports:
+        parts.append("mountain ranges are built where "
+                     f"{reports['mountains'].get('filename') or 'the mountain guide'} marks them")
     if not parts:
         return ""
     text = "; ".join(parts)

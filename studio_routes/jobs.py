@@ -2198,6 +2198,9 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             elif operation.get("mode") == "plate_motion":
                 from world.plate_motion import validate as validate_plate_motion
                 validate_plate_motion(operation)
+            elif operation.get("mode") == "mountain_guide":
+                from world.mountain_guide import validate as validate_mountain_guide
+                validate_mountain_guide(operation)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
     from world.world_reproduction import check_submission

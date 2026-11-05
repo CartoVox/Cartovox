@@ -143,6 +143,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "tectonic_intent": "tectonics",
     "tectonic_director": "tectonics",
     "tectonic_provenance": "tectonics",
+    # The author's mountain guide is built by the tectonics' own orogeny.
+    "mountain_guide": "tectonics",
     "geologic_history": "tectonics",
     "geologic_history_jobs": "tectonics",
     # Deep Time's saved continuation reads the grid it resumes on.

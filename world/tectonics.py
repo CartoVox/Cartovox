@@ -552,7 +552,7 @@ def repair_four_way_junctions(plate_id: np.ndarray, scores: np.ndarray,
 
 class Tectonics:
     def __init__(self, grid: Grid, cfg, rng: np.random.Generator, *, plate_guide=None,
-                 plate_motions=None):
+                 plate_motions=None, mountain_guide=None):
         self.grid = grid
         self.cfg = cfg
         self.rng = rng
@@ -582,6 +582,14 @@ class Tectonics:
         # plate id (world/plate_motion.py). Empty keeps the generated motion.
         self.plate_motions = dict(plate_motions or {})
         self.author_motion_report = None
+        # Where the author marked mountains (world/mountain_guide.py). None
+        # builds every belt from the plates alone, bit for bit as before. On
+        # an imported map the belts are built as their own field and laid on
+        # the author's ground after its heights are calibrated.
+        self.mountain_guide = mountain_guide
+        self.mountain_guide_standalone = bool(getattr(cfg, "terrain_heightmap_path", ""))
+        if mountain_guide is not None:
+            self.mountain_guide_level = np.asarray(mountain_guide.level, dtype=np.int8)
 
     def _check_guide_intent(self):
         """An imported plate map draws its plates; an intent beside it may
@@ -2627,8 +2635,30 @@ class Tectonics:
 
         collision = standing(col_mean, col_ranges, on_crust * belt * fabric)
         cordillera_m = standing(cord_mean, cord_ranges, arc_m * cordillera * fabric)
+        # The author's belts, built as an orogen is (world/mountain_guide.py);
+        # away from them the plates' own major ranges stand lower, so they do
+        # not compete with the ranges the author placed.
+        author_belts = None
+        kept = 1.0
+        if self.mountain_guide is not None:
+            from .mountain_guide import belt_relief, own_ranges_kept
+            author_belts = belt_relief(self, signed)
+            kept = own_ranges_kept(self.mountain_guide, author_belts["near"])
+            collision = collision * kept
+            cordillera_m = cordillera_m * kept
         elev += collision + cordillera_m
         orogen = collision + cordillera_m
+        if author_belts is not None:
+            belt_m = author_belts["mean"] + author_belts["ranges"]
+            self.mountain_guide_relief_m = belt_m
+            if not self.mountain_guide_standalone:
+                # On continental crust only: a guide raises ranges, it does
+                # not make land. Where the plates already raise a belt as
+                # high, the author's adds no second one on top of it.
+                added = (belt_m * smoothstep(-200.0, 60.0, signed)
+                         * (1.0 - smoothstep(800.0, 3000.0, orogen)))
+                elev += added
+                orogen = orogen + added
         trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
         outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
         sub_trench = np.where(~on_over & ocean, trench * sub_int, 0.0)
@@ -2721,6 +2751,9 @@ class Tectonics:
         shoulders = (cfg.rift_shoulder_m * (1.0 - 0.72 * failed)
                      * np.exp(-(((d_rift - 135.0) / 95.0) ** 2)))
         trough = np.where(signed > -260, rift_int * (floor + shoulders), 0.0)
+        if author_belts is not None:
+            # A rift does not open through the ranges an author placed.
+            trough = trough * (1.0 - 0.85 * author_belts["inside"])
         elev += trough
 
         # The ground between two grabens is an uplifted transfer zone, not
@@ -2769,6 +2802,8 @@ class Tectonics:
                            * smoothstep(PULL_APART_SHEAR[0], PULL_APART_SHEAR[1], tr_int)
                            * stepover * inland
                            * np.exp(-((d_tr / PULL_APART_HALF_WIDTH_KM) ** 2)))
+        if author_belts is not None:
+            self.pull_apart = self.pull_apart * (1.0 - author_belts["inside"])
         elev += self.pull_apart
 
         # --- hotspots: mantle plumes fixed while plates slide over them.
@@ -2781,6 +2816,8 @@ class Tectonics:
         shield = n.ridged(g.xyz, 5, 4.4, 2.0, 0.55, offset=91.1)
         old_belt = smoothstep(0.25, 0.75, n.fbm(g.xyz, 3, 2.6, 2.0, 0.5, offset=133.7))
         fold_belt = interior * old_belt * np.maximum(shield, 0) * 1250.0
+        if author_belts is not None:
+            fold_belt = fold_belt * kept
         elev += fold_belt
         orogen = orogen + fold_belt
         # Interior sedimentary basins: the broad, diffuse background sag.
@@ -2796,6 +2833,8 @@ class Tectonics:
         # a long tail, so most read as lowland, a few flood into gulfs, and
         # rarely one is deep and broad enough to become an inland sea.
         sag = sag + self._interior_basins(interior)
+        if author_belts is not None:
+            sag = sag * (1.0 - author_belts["inside"])
         elev -= sag
 
         # --- broad uplands: the swells a continent rides on ------------------
@@ -2889,6 +2928,13 @@ class Tectonics:
         # upland's mean stays where the tectonics put it.
         carve = carve - float(np.mean(carve))
         elev -= upland * cfg.dissection_m * cfg.relief_scale * carve
+        if author_belts is not None and self.mountain_guide_standalone:
+            # An imported map's belts are laid on its own ground later
+            # (world/terrain_import.py), cut into valleys here as any upland.
+            belt_m = self.mountain_guide_relief_m
+            self.mountain_guide_relief_m = np.maximum(
+                belt_m - smoothstep(260.0, 2100.0, belt_m) * cfg.dissection_m
+                * cfg.relief_scale * carve, 0.0).astype(np.float32)
 
         # A fast trench cut into old, deep floor would sound below any real
         # one; a soft floor keeps the deepest sounding in the same range as a

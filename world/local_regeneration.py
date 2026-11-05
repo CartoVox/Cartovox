@@ -161,6 +161,12 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
                                         & ~own]).tolist())
         return (own | np.isin(plates, list(touching)), "a plate and its neighbours", False)
 
+    if str(operation.get("mode") or "") == "mountain_guide":
+        # The marked ground, and the generator's own ranges anywhere it
+        # quiets them: in practice the whole land.
+        from .mountain_guide import stroke_levels, validate
+        return (stroke_levels(grid, validate(operation)) > 0, "the marked mountains", False)
+
     if str(operation.get("mode") or "") == "level":
         # Levelling reaches every piece of land the world has.
         from .flat_land import land_mask
@@ -286,6 +292,7 @@ FULL_REBUILD_TITLES = {
     "delta": "A described region asks for a delta",
     "island_move": "An island moves",
     "plate_motion": "A plate's motion changes",
+    "mountain_guide": "The mountain guide changes",
     "ice": "The edit reaches ice or lasting snow",
     "glacial_history": "The ground was worn by the ice age",
     "too_large": "The edit reaches too much of the land",

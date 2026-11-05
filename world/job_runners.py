@@ -195,6 +195,17 @@ def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
             os.unlink(plate_sidecar(terrain_path))
         except FileNotFoundError:
             pass
+    # Where the author marked mountains, beside the foundation the
+    # tectonics read it with (world/mountain_guide.py).
+    from .mountain_guide import sidecar_path as mountain_sidecar, write_sidecar as write_mountains
+    if terrain_preparation.get("mountain_guide") is not None:
+        guide = terrain_preparation["mountain_guide"]
+        write_mountains(mountain_sidecar(terrain_path), guide["level"], guide["report"])
+    else:
+        try:
+            os.unlink(mountain_sidecar(terrain_path))
+        except FileNotFoundError:
+            pass
     snapshot = terrain_preparation.get("rebuild_snapshot")
     if snapshot:
         atomic_write_json(os.path.join(out_dir, "overrides.json"), snapshot["author_edits"])

@@ -366,9 +366,20 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
         # Plates the author turned with the editor's Plate motion tool.
         **({"author_motions": tectonics.author_motion_report}
            if getattr(tectonics, "author_motion_report", None) else {}),
+        # Where the author marked mountains, and how the finished ground
+        # answered (world/mountain_guide.py).
+        **({"mountain_guide": _mountain_review(grid, tectonics, elev, land)}
+           if getattr(tectonics, "mountain_guide", None) is not None else {}),
         **({"tectonic_guide": guide_report} if guide_report is not None else {}),
         "checks": checks,
     }
+
+
+def _mountain_review(grid, tectonics, elevation, land) -> Dict[str, Any]:
+    from .mountain_guide import review
+    guide = tectonics.mountain_guide
+    return review(grid, tectonics.mountain_guide_level, elevation, land,
+                  own_ranges=guide.own_ranges, sources=guide.sources)
 
 
 def _author_intent(tectonics) -> Optional[Dict[str, Any]]:

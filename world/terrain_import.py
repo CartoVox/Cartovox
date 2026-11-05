@@ -566,8 +566,14 @@ def borrowed_tone(cfg, grid, land: np.ndarray, reference_elevation
     return tone, placement_report
 
 
-def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
-    """Load, map, archive, and describe an author-supplied heightfield."""
+def import_heightfield(cfg, grid, reference_elevation=None,
+                       mountain_guide=None) -> TerrainImport:
+    """Load, map, archive, and describe an author-supplied heightfield.
+
+    ``mountain_guide`` is ``(guide, belts_m)`` when the author marked where
+    mountains go (world/mountain_guide.py): the belts the tectonics built
+    there are laid on the land CartoVox raises inside the author's coast.
+    """
     from .terrain_datum import numeric_source_level
     source = _resolve_source(cfg)
     from .tectonic_guide import load_sidecar as load_plates
@@ -909,6 +915,17 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         }
         if water_line is not None:
             mapping["water_line"] = water_line
+        if mountain_guide is not None:
+            if borrowed_land and not as_supplied:
+                from .mountain_guide import lay_on_import
+                elevation, mapping["mountain_guide"] = lay_on_import(
+                    grid, elevation, land, mountain_guide[1], mountain_guide[0],
+                    within=coverage)
+            else:
+                mapping["mountain_guide"] = {
+                    "applied": False,
+                    "reason": ("your map's own heights place the ground, so the "
+                               "mountain guide has no ground of CartoVox's to build on")}
         if borrowed_land and not as_supplied:
             # Relief borrowed into the author's coast keeps the generated
             # world's hollows, and nothing the author drew put them there. No
@@ -1046,6 +1063,15 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 # authored plate geometry or coastline on its next rebuild.
                 try:
                     os.unlink(plate_sidecar(local_path))
+                except FileNotFoundError:
+                    pass
+            # Nor its mountain guide; one beside the new source travels.
+            from .mountain_guide import sidecar_path as mountain_sidecar
+            if os.path.exists(mountain_sidecar(source)):
+                shutil.copyfile(mountain_sidecar(source), mountain_sidecar(local_path))
+            else:
+                try:
+                    os.unlink(mountain_sidecar(local_path))
                 except FileNotFoundError:
                     pass
 

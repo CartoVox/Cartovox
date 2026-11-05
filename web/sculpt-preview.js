@@ -314,6 +314,15 @@
       instruction: 'Drag the round head of a plate\'s arrow; the arrow\'s length is its speed. Pick Slow, Typical or Fast, or Reverse its motion, for the plate you chose. Apply rebuilds the whole world.',
       defaults: {},
     },
+    // Where the author wants mountains (world/mountain_guide.py): one
+    // record holds every stroke of the layer; the rebuild's tectonics build
+    // their own ranges there.
+    'mountain-guide': {
+      name: 'Mountain guide', kind: 'guide', controls: ['mountain-guide'],
+      description: 'Marks where mountains should go, without drawing them. On the next rebuild the plates build their own ranges there, with parallel ridges, foothills, valleys and rain shadows, and keep their other ranges low so they do not compete with yours.',
+      instruction: 'Paint over the land where the mountains go. Pick Hills, Mountains or High peaks and a width first. Apply rebuilds the whole world.',
+      defaults: {},
+    },
     level: {
       name: 'Level all land', kind: 'world', controls: ['target', 'level'],
       description: 'Levels every piece of land to a low plain that rises from the shore to the Target height inland, so you can raise your own hills and ranges on it. The coastline and the sea stay, and a faint trace of the old relief keeps rivers draining.',
@@ -476,6 +485,9 @@
     if (toolProfile(tool).kind === 'plates') {
       return t('Click a plate\'s arrow to choose it · drag its round head to set the way and speed · Undo takes it back');
     }
+    if (toolProfile(tool).kind === 'guide') {
+      return t('Drag over the land to mark mountains · each stroke joins the guide · Undo takes the last one back');
+    }
     const gesture = toolGesture(tool);
     if (gesture.paint) {
       const profile = toolProfile(tool);
@@ -604,6 +616,7 @@
     if (mode === 'built_island') return 'flatten';
     if (mode === 'island_move') return 'move';
     if (mode === 'plate_motion') return 'plates';
+    if (mode === 'mountain_guide') return 'guide';
     if (isCrater(operation)) return 'lower';
     // A stroke painted on a continent map: drawn as its tool is.
     if (mode === 'fold') {
@@ -631,6 +644,7 @@
     if (operation?.mode === 'built_island') return 'B';
     if (operation?.mode === 'island_move') return 'M';
     if (operation?.mode === 'plate_motion') return 'T';
+    if (operation?.mode === 'mountain_guide') return 'G';
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
       smooth: 'S', roughen: 'R', protect: 'P', level: 'L' })[operationKind(operation)];
   }

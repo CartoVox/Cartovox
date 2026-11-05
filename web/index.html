@@ -390,6 +390,7 @@
     <symbol id="i-sc-crater" viewBox="0 0 24 24"><path d="M2 15h3l2-5 2 6h6l2-6 2 5h3"/><path d="M11 16l1-2 1 2"/></symbol>
     <symbol id="i-sc-island" viewBox="0 0 24 24"><path d="M5 14c1-4 3-6 7-6s6 3 7 6"/><path d="M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
     <symbol id="i-sc-move-island" viewBox="0 0 24 24"><path d="M3 17c1.5-2.5 4-3 6-1.5s4 1.5 5.5-.5"/><path d="M13 4h7v7M20 4l-8 8"/></symbol>
+    <symbol id="i-sc-mountain-guide" viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-4 5 8z"/><path d="M4 5c3 2 6-2 9 0s5 1 7-1" stroke-dasharray="2 2"/></symbol>
     <symbol id="i-sc-plate-motion" viewBox="0 0 24 24"><path d="M3 20l5-9 4 3 4-8 5 14"/><path d="M4 7h8M9 4l3 3-3 3"/></symbol>
     <symbol id="i-sc-built-island" viewBox="0 0 24 24"><path d="M5 15V8h14v7"/><path d="M5 11h14M9 8v3M15 8v3M12 11v4"/><path d="M3 19c3-2 5 2 8 0s5 2 8 0"/></symbol>
     <symbol id="i-sc-range" viewBox="0 0 24 24"><path d="M2 18l4-7 3 4 4-9 4 6 5 6"/><circle cx="6" cy="11" r="1.4"/><circle cx="13" cy="6" r="1.4"/></symbol>
@@ -2964,6 +2965,7 @@
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
                         <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
                         <button class="editor-tool-btn" data-tool="plate-motion" title="Turn a tectonic plate: drag its arrow to set where it drifts and how fast. Its mountains, rifts and volcanoes follow on the next rebuild." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-plate-motion"/></svg><span data-i18n="Plate motion">Plate motion</span></button>
+                        <button class="editor-tool-btn" data-tool="mountain-guide" title="Mark where mountains go and let the plates build them: parallel ridges, foothills, valleys and rain shadows, with their other ranges kept low." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-mountain-guide"/></svg><span data-i18n="Mountain guide">Mountain guide</span></button>
                         <button class="editor-tool-btn" data-tool="level" title="Level every piece of land to a low plain to sculpt on" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-flatten"/></svg><span data-i18n="Level land">Level land</span></button>
                       </div>
                     </div>
@@ -3261,6 +3263,22 @@
                       <div class="road-authoring-control move-island-authoring-control"
                            data-sculpt-control="move-island" hidden>
                         <p class="side-note" id="editor-move-island-note" data-i18n="Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.">Its old place becomes sea, and land it is set down on merges with it. A moved island reaches the whole planet's air and sea, so Apply rebuilds the whole world.</p>
+                      </div>
+                      <div class="road-authoring-control mountain-guide-authoring-control"
+                           data-sculpt-control="mountain-guide" hidden>
+                        <p id="editor-mountain-guide-status" class="plate-motion-status" aria-live="polite"></p>
+                        <div class="plate-motion-speeds" role="group" aria-label="Mountain strength" data-i18n-attrs="aria-label">
+                          <button type="button" class="btn btn-ghost btn-sm" data-mountain-guide-strength="hills" aria-pressed="false" title="Hill country, a few hundred metres to a kilometre" data-i18n-attrs="title" data-i18n="Hills">Hills</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-mountain-guide-strength="mountains" aria-pressed="true" title="A mountain belt, its ranges two to four kilometres high" data-i18n-attrs="title" data-i18n="Mountains">Mountains</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-mountain-guide-strength="high" aria-pressed="false" title="The highest ranges, with summits above five kilometres" data-i18n-attrs="title" data-i18n="High peaks">High peaks</button>
+                        </div>
+                        <label class="plate-motion-speed-field" for="editor-mountain-guide-width"><span data-i18n="Width">Width</span>
+                          <input type="range" id="editor-mountain-guide-width" min="20" max="1500" step="10" value="160">
+                          <output id="editor-mountain-guide-width-value" for="editor-mountain-guide-width">160 km</output>
+                        </label>
+                        <label class="sculpt-inline-check" for="editor-mountain-guide-own"><input type="checkbox" id="editor-mountain-guide-own"> <span data-i18n="Let the plates raise their own ranges elsewhere too">Let the plates raise their own ranges elsewhere too</span></label>
+                        <button type="button" id="btn-mountain-guide-clear" class="btn btn-secondary btn-sm" disabled data-i18n="Clear unapplied strokes">Clear unapplied strokes</button>
+                        <p class="side-note" id="editor-mountain-guide-note" data-keep-note data-i18n="Paint where the mountains go, not the mountains. Apply rebuilds the whole world from its plates: they build their own ranges along your marks, with parallel ridges, foothills and valleys, and keep their other ranges low unless you let them. Marks over the sea raise nothing.">Paint where the mountains go, not the mountains. Apply rebuilds the whole world from its plates: they build their own ranges along your marks, with parallel ridges, foothills and valleys, and keep their other ranges low unless you let them. Marks over the sea raise nothing.</p>
                       </div>
                       <div class="road-authoring-control plate-motion-authoring-control"
                            data-sculpt-control="plate-motion" hidden>
@@ -9614,6 +9632,7 @@
   <script src="sculpt-landmarks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-river-lines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-plate-motion.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="sculpt-mountain-guide.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sculpt-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="object-panel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

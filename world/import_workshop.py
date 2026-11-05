@@ -2238,7 +2238,8 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
             uncertain.append(row(f"{layer.get('label', 'Guide')} guide", note))
     for layer, reason in (guides.get("errors") or {}).items():
         label = {"height": "Heightmap", "biome": "Biome map", "koppen": "Köppen climate map",
-                 "tectonic": "Tectonic plate map"}.get(layer, "Guide")
+                 "tectonic": "Tectonic plate map", "rivers": "River map",
+                 "mountains": "Mountain guide"}.get(layer, "Guide")
         dropped.append(row(f"{label} guide", reason))
     if "biome" in layers:
         preserved.append(row("Biomes" if guides.get("follow_biomes") else "Climate leanings", (
@@ -2623,7 +2624,8 @@ SOURCE_KINDS = {
 }
 SUPPLIED_HEIGHT_KINDS = ("heightfield", "hypsometric-map", "elevation-metres")
 GUIDE_LABELS = {"height": "Heightmap", "koppen": "Köppen climate map", "biome": "Biome map",
-                "tectonic": "Tectonic plate map", "rivers": "Rivers and lakes"}
+                "tectonic": "Tectonic plate map", "rivers": "Rivers and lakes",
+                "mountains": "Mountain guide"}
 
 
 def terrain_provenance(recipe: Any) -> Optional[Dict[str, Any]]:
@@ -2643,7 +2645,7 @@ def terrain_provenance(recipe: Any) -> Optional[Dict[str, Any]]:
     traced = isinstance(recipe.get("traced_outline"), Mapping)
     supplied = "height" in layers or kind in SUPPLIED_HEIGHT_KINDS
     guides = []
-    for layer in ("height", "koppen", "biome", "tectonic", "rivers"):
+    for layer in ("height", "koppen", "biome", "tectonic", "rivers", "mountains"):
         read = layers.get(layer)
         if not isinstance(read, Mapping):
             continue
@@ -3095,11 +3097,25 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
     result: Dict[str, Any] = {"kind": resolved, "cleaned": cleaned,
                               "sea_level": float(sea_level), "reading": None,
                               "reports": {}, "files": [], "errors": {}}
-    for layer in ("height", "koppen", "biome", "tectonic", "rivers"):
+    for layer in ("height", "koppen", "biome", "tectonic", "rivers", "mountains"):
         if layer not in inputs:
             continue
         entry = inputs[layer]
         try:
+            if layer == "mountains":
+                # Where mountains go (world/mountain_guide.py): strengths on
+                # the sheet, placed with the map and kept beside the
+                # foundation; the tectonics build the ranges there.
+                from .mountain_guide import read_picture
+                mountains = read_picture(entry["data"], entry["filename"], source, operations,
+                                         land, entry, crop_frame=crop_frame,
+                                         max_source_bytes=max_source_bytes)
+                result["mountain_guide"] = {"level": mountains["level"],
+                                            "report": mountains["report"]}
+                result["reports"][layer] = {**mountains["report"],
+                                            "preview_data_url": mountains["preview"]}
+                result["files"].append((guide_filename(layer, entry["filename"]), entry["data"]))
+                continue
             if layer == "rivers":
                 # Rivers, lakes and basins as drawn geometry on the sheet
                 # (world/river_guide.py): placed with the map, held as the
@@ -3435,6 +3451,18 @@ def prepare_generation(data: bytes, filename: str = "",
         canvas_classes[top:bottom, left:right] = placed
         class_index = canvas_classes
 
+    mountain_guide = guided.get("mountain_guide")
+    if mountain_guide is not None and complete_world and completion:
+        # Placed exactly where the land was placed, as the class raster is.
+        canvas_h, canvas_w = completion["canvas_shape"]
+        top, left, bottom, right = completion["placed_bounds_pixels"]
+        placed = np.asarray(Image.fromarray(
+            np.asarray(_crop_to_box(mountain_guide["level"], trim), dtype=np.uint8),
+            mode="L").resize((right - left, bottom - top), Image.Resampling.NEAREST))
+        canvas_level = np.zeros((canvas_h, canvas_w), dtype=np.int8)
+        canvas_level[top:bottom, left:right] = placed
+        mountain_guide = {**mountain_guide, "level": canvas_level}
+
     tectonic_guide = guided.get("tectonic_guide")
     if tectonic_guide is None and source.get("snapshot_plates") is not None:
         from .terrain_snapshot import plate_guide
@@ -3481,6 +3509,7 @@ def prepare_generation(data: bytes, filename: str = "",
         # The guides' own files, kept in the world folder for recipes.
         "guide_files": guided["files"],
         **({"tectonic_guide": tectonic_guide} if tectonic_guide is not None else {}),
+        **({"mountain_guide": mountain_guide} if mountain_guide is not None else {}),
         "report": {
             "reading": reading,
             "guides": ({"layers": guided["reports"],

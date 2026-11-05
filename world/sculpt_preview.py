@@ -120,6 +120,12 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
                 validate_plate_motion(operation)
             except ValueError as exc:
                 raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
+        elif operation.get("mode") == "mountain_guide":
+            from .mountain_guide import validate as validate_mountain_guide
+            try:
+                validate_mountain_guide(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         operations.append(operation)
     # Prove the response can be keyed deterministically before doing the
     # expensive terrain pass. This also rejects values JSON cannot represent.

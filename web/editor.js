@@ -591,6 +591,15 @@ class MapEditor {
     });
     this.listen(document.getElementById('btn-plate-motion-reverse'),
       'click', () => this.reversePlateMotion());
+    document.querySelectorAll('[data-mountain-guide-strength]').forEach(button => {
+      this.listen(button, 'click', () => this.setMountainGuideStrength(button.dataset.mountainGuideStrength));
+    });
+    this.listen(document.getElementById('editor-mountain-guide-width'),
+      'input', event => this.setMountainGuideWidth(event.target.value));
+    this.listen(document.getElementById('editor-mountain-guide-own'),
+      'change', event => this.setMountainGuideOwnRanges(event.target.checked));
+    this.listen(document.getElementById('btn-mountain-guide-clear'),
+      'click', () => this.clearMountainGuide());
     this.listen(document.getElementById('editor-plate-motion-speed'),
       'change', event => this.speedPlateMotion(event.target.value));
     document.querySelectorAll('input[name="sculpt-affect"]').forEach(input => {
@@ -1070,6 +1079,7 @@ class MapEditor {
       this.loadRiverLineOutcomes();
     }
     if (tool === 'plate-motion') this.loadPlateMotions();
+    if (tool === 'mountain-guide') this.loadMountainGuide();
     else if (this.plateMotion) this.plateMotion.draft = null;
     this.landmarkHover = null;
     if (tool !== 'view') editorAppBridge().setMapMeasureEnabled?.(false);
@@ -2678,6 +2688,226 @@ class MapEditor {
     }
   }
 
+  /* ----- the Mountain guide tool (sculpt-mountain-guide.js) ----------- */
+
+  mountainGuideApi() {
+    return window.AtlasSculptMountainGuide || null;
+  }
+
+  /** The tool's settings, kept for the session. */
+  mountainGuideSettings() {
+    if (!this.mountainGuide) {
+      this.mountainGuide = { strength: 'mountains', widthKm: 160, own: false, draft: null,
+        worldId: null, revision: null, review: null, loading: false, error: '' };
+    }
+    return this.mountainGuide;
+  }
+
+  /** How the last build answered the guide, from the saved review. */
+  async loadMountainGuide() {
+    const worldId = this.currentWorldId;
+    const held = this.mountainGuideSettings();
+    if (!worldId) return;
+    const revision = this.currentRevision();
+    if (held.worldId === worldId && held.revision === revision && (held.loaded || held.loading)) {
+      this.renderMountainGuidePanel();
+      return;
+    }
+    Object.assign(held, { worldId, revision, review: null, imported: null, loading: true,
+      loaded: false, error: '' });
+    this.renderMountainGuidePanel();
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/mountain-guide`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || editorText('The mountain guide could not be read'));
+      if (held.worldId !== worldId) return;
+      held.review = data.review || null;
+      held.imported = data.imported || null;
+      held.loaded = true;
+    } catch (error) {
+      if (error?.name === 'AbortError' || held.worldId !== worldId) return;
+      held.error = String(error?.message || error);
+    }
+    held.loading = false;
+    this.renderMountainGuidePanel();
+    this.refreshImmediatePreview();
+  }
+
+  setMountainGuideStrength(value) {
+    const api = this.mountainGuideApi();
+    if (!api) return;
+    this.mountainGuideSettings().strength = api.strengthOf(value);
+    this.renderMountainGuidePanel();
+  }
+
+  setMountainGuideWidth(value) {
+    const api = this.mountainGuideApi();
+    if (!api) return;
+    this.mountainGuideSettings().widthKm = api.clampWidth(value);
+    this.renderMountainGuidePanel();
+  }
+
+  setMountainGuideOwnRanges(checked) {
+    const held = this.mountainGuideSettings();
+    held.own = Boolean(checked);
+    const index = this.pendingMountainGuideIndex();
+    if (index >= 0) {
+      const rows = this.pendingEdits.elevation_nudges;
+      const before = structuredClone(rows[index]);
+      const next = { ...before, own_ranges: held.own };
+      rows[index] = next;
+      this.history.push({ type: 'pending-replace', bucket: 'elevation_nudges',
+        id: before.id, before, after: structuredClone(next) });
+      this.redoStack = [];
+      this.updateEditsBadge();
+    }
+    this.renderMountainGuidePanel();
+  }
+
+  pendingMountainGuideIndex() {
+    const api = this.mountainGuideApi();
+    return api ? (this.pendingEdits.elevation_nudges || []).findIndex(row => api.isGuide(row)) : -1;
+  }
+
+  /** Every stroke the guide holds now: applied and switched on, then pending. */
+  mountainGuideStrokes() {
+    const api = this.mountainGuideApi();
+    if (!api) return [];
+    return api.strokesOf([
+      ...this.appliedEdits.filter(operation => operation.bucket === 'elevation_nudges'),
+      ...(this.pendingEdits.elevation_nudges || []),
+    ]);
+  }
+
+  mountainGuideMarkup(sheet) {
+    const api = this.mountainGuideApi();
+    if (!api || this.activeTool !== 'mountain-guide') return '';
+    const strokes = this.mountainGuideStrokes();
+    const draft = this.mountainGuide?.draft;
+    if (!strokes.length && !draft) return '';
+    const local = { left: 0, top: 0, width: sheet.width, height: sheet.height };
+    const project = point => window.AtlasMapGeometry.latLonToPoint(
+      local, Number(point.lat), Number(point.lon));
+    project.width = sheet.width;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    const kmPerPx = (2 * Math.PI * planet) / Math.max(sheet.width, 1);
+    return `<g class="mountain-guide-layer">${api.markup(strokes, project, kmPerPx, draft)}</g>`;
+  }
+
+  beginMountainGuideStroke(event, point) {
+    const held = this.mountainGuideSettings();
+    this.capturePointer(event);
+    held.draft = { points: [{ lat: point.lat, lon: point.lon }], width_km: held.widthKm,
+      strength: held.strength };
+    this.gesture = { tool: 'mountain-guide', last: point };
+    this.refreshImmediatePreview();
+  }
+
+  dragMountainGuideStroke(event) {
+    const held = this.mountainGuide;
+    const point = this.mapCoordinate(event, true);
+    if (!held?.draft || !point) return;
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    const distance = window.AtlasMapGeometry.greatCircleDistanceKm(this.gesture.last, point, planet);
+    if (!(distance >= this.mountainGuideApi().spacingKm(held.draft.width_km))) return;
+    if (held.draft.points.length >= this.mountainGuideApi().MAX_POINTS) return;
+    held.draft.points.push({ lat: point.lat, lon: point.lon });
+    this.gesture.last = point;
+    this.refreshImmediatePreview();
+  }
+
+  /** A finished stroke joins the pending guide record: the whole layer is
+      one edit, replaced while pending so Undo steps back a stroke at a time. */
+  finishMountainGuideStroke(cancelled = false, event = null) {
+    const api = this.mountainGuideApi();
+    const held = this.mountainGuide;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    const draft = held?.draft;
+    if (held) held.draft = null;
+    if (cancelled || !draft || !api) {
+      this.refreshImmediatePreview();
+      return;
+    }
+    const tail = event ? this.mapCoordinate(event, true) : null;
+    const last = draft.points[draft.points.length - 1];
+    if (tail && (Math.abs(tail.lat - last.lat) > 1e-3 || Math.abs(tail.lon - last.lon) > 1e-3)
+        && draft.points.length < api.MAX_POINTS) {
+      draft.points.push({ lat: tail.lat, lon: tail.lon });
+    }
+    const rows = this.pendingEdits.elevation_nudges || [];
+    const index = this.pendingMountainGuideIndex();
+    if (index >= 0) {
+      const before = structuredClone(rows[index]);
+      const next = api.withStroke(before, draft, held.own);
+      rows[index] = next;
+      this.history.push({ type: 'pending-replace', bucket: 'elevation_nudges',
+        id: before.id, before, after: structuredClone(next) });
+      this.redoStack = [];
+      this.updateEditsBadge();
+    } else {
+      this.recordOperation('elevation_nudges', api.withStroke(null, draft, held.own));
+    }
+    const count = this.mountainGuideStrokes().length;
+    this.flashFeedback(editorText('Mountain guide · {count} strokes · Apply rebuilds the world with ranges built there', { count }));
+    this.renderMountainGuidePanel();
+    this.refreshImmediatePreview();
+  }
+
+  /** Takes the strokes not yet applied off the guide. */
+  clearMountainGuide() {
+    const index = this.pendingMountainGuideIndex();
+    if (index < 0) return;
+    this.removePendingOperation('elevation_nudges', index);
+    this.renderMountainGuidePanel();
+    this.refreshImmediatePreview();
+  }
+
+  /** The panel's words: the brush, the strokes, and what the last build did. */
+  renderMountainGuidePanel() {
+    const status = document.getElementById('editor-mountain-guide-status');
+    const api = this.mountainGuideApi();
+    if (!status || !api) return;
+    const held = this.mountainGuideSettings();
+    document.querySelectorAll('[data-mountain-guide-strength]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.mountainGuideStrength === held.strength));
+    });
+    const width = document.getElementById('editor-mountain-guide-width');
+    if (width && document.activeElement !== width) width.value = String(held.widthKm);
+    const widthValue = document.getElementById('editor-mountain-guide-width-value');
+    if (widthValue) widthValue.textContent = editorDisplayUnit('distance-km', held.widthKm, 0);
+    const own = document.getElementById('editor-mountain-guide-own');
+    if (own) own.checked = held.own;
+    const clear = document.getElementById('btn-mountain-guide-clear');
+    if (clear) clear.disabled = this.pendingMountainGuideIndex() < 0;
+    const strokes = this.mountainGuideStrokes().length;
+    let text = strokes
+      ? editorText('{count} strokes in the guide.', { count: strokes })
+      : editorText('Nothing marked yet. Paint over the land where the mountains go.');
+    const facts = api.reviewFacts(held.review);
+    if (held.loading) text += ` ${editorText('Reading how the last build answered…')}`;
+    else if (held.error) text += ` ${held.error}`;
+    else if (facts) {
+      text += ` ${editorText('Last build: {honoured}% of the marked mountains stand above 1,500 m; {outside}% of the other land does.', {
+        honoured: facts.honoured ?? 0, outside: facts.outside ?? 0 })}`;
+      // world/mountain_guide.py REVIEW_REASONS, in the reader's language.
+      const reasons = {
+        sea: editorText('most of it lies over the sea: a mountain guide raises ranges on land and does not move the coast'),
+        worn: editorText('the hills were worn below 400 m by erosion and ice'),
+        narrow: editorText('too narrow to stand at height here: widen the stroke, or build the world at a finer grid'),
+      };
+      for (const missed of (held.review.unhonoured || []).slice(0, 3)) {
+        text += ` ${editorText('Not honoured near {lat}°, {lon}°: {reason}.', {
+          lat: Math.round(Number(missed.lat)), lon: Math.round(Number(missed.lon)),
+          reason: reasons[missed.reason_code] || missed.reason })}`;
+      }
+    } else if (held.imported) {
+      text += ` ${editorText('This world was imported with the mountain guide {name}.', { name: held.imported.filename })}`;
+    }
+    status.textContent = text;
+  }
+
   addPaintNodeForce(gesture, event, point) {
     this.gesture = gesture;
     this.addPaintNode(event, point, true);
@@ -3019,6 +3249,14 @@ class MapEditor {
       this.beginPlateMotion(event);
       return;
     }
+    if (this.activeTool === 'mountain-guide') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.beginMountainGuideStroke(event, point);
+      return;
+    }
     if (this.isBrushTool()) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -3234,6 +3472,10 @@ class MapEditor {
       this.dragPlateMotion(event);
       return;
     }
+    if (gesture.tool === 'mountain-guide') {
+      this.dragMountainGuideStroke(event);
+      return;
+    }
     if (gesture.phase === 'paint') {
       // Every sample the pointer reported since the last frame, so a quick
       // flick is a curve and not a straight line between two frames.
@@ -3389,6 +3631,10 @@ class MapEditor {
       this.finishPlateMotion(event?.type === 'pointercancel');
       return;
     }
+    if (gesture.tool === 'mountain-guide') {
+      this.finishMountainGuideStroke(event?.type === 'pointercancel', event);
+      return;
+    }
     if (gesture.phase === 'paint') {
       if (event?.type === 'pointercancel') this.cancelPaintStroke();
       else this.finishPaintStroke();
@@ -3500,6 +3746,11 @@ class MapEditor {
     if (this.gesture?.tool === 'plate-motion' && event.key === 'Escape') {
       event.preventDefault();
       this.finishPlateMotion(true);
+      return;
+    }
+    if (this.gesture?.tool === 'mountain-guide' && event.key === 'Escape') {
+      event.preventDefault();
+      this.finishMountainGuideStroke(true);
       return;
     }
     if (this.movingBuiltIsland && event.key === 'Escape') {
@@ -6696,6 +6947,10 @@ class MapEditor {
           + ` · ${editorText('{height} above the sea', {
             height: editorDisplayUnit('length-m', Number(operation.height_m ?? 4), 0) })}`;
         button.title = editorText('Show the built island');
+      } else if (operation.mode === 'mountain_guide') {
+        button.textContent = `${index + 1} · ${editorText('Mountain guide · {count} strokes', {
+          count: (operation.strokes || []).length })}`;
+        button.title = editorText('The plates build their own ranges where you marked mountains');
       } else if (operation.mode === 'plate_motion') {
         button.textContent = `${index + 1} · ${editorText('Plate {plate} drifts {bearing}° at {speed} cm/yr', {
           plate: Number(operation.plate) + 1, bearing: Math.round(Number(operation.bearing_deg)),
@@ -7088,6 +7343,8 @@ class MapEditor {
     if (operation.mode === 'level') return '';
     // A plate's motion is drawn by the Plate motion tool, as its arrow.
     if (operation.mode === 'plate_motion') return '';
+    // A mountain guide is drawn by its own tool, stroke by stroke.
+    if (operation.mode === 'mountain_guide') return '';
     if (operation.mode === 'island_move') {
       // The one being held is drawn with its handle instead.
       const held = this.islandMove?.target && String(this.islandMove.target.id) === String(operation.id);
@@ -7297,10 +7554,12 @@ class MapEditor {
       ? this.islandMoveMarkup(this.islandMove.record, plate, { held: true }) : '';
     // Every plate's arrow, while the Plate motion tool is in hand.
     const plates = this.plateMotionMarkup(plate);
+    // The mountain guide's strokes, while its tool is in hand.
+    const guides = this.mountainGuideMarkup(plate);
     svg.innerHTML = placed + regions + roads + prospective + dragging + applied + held
-      + plates + selectedFeature;
+      + plates + guides + selectedFeature;
     svg.classList.toggle('hidden', !(placed || regions || roads || prospective || dragging
-      || applied || held || plates || selectedFeature));
+      || applied || held || plates || guides || selectedFeature));
     this.fitGestureReadout(svg);
     // The live layer replaces the server's pictures; they remain only as the
     // fallback for a world whose saved terrain could not be loaded.
@@ -9262,6 +9521,8 @@ class MapEditor {
   }
 
   updateEditsBadge() {
+    // Undo, redo and the edit list change the guide's strokes too.
+    if (this.activeTool === 'mountain-guide') this.renderMountainGuidePanel();
     const badge = document.getElementById('pending-edits-count');
     const terrainCount = this.pendingEdits.elevation_nudges.length;
     const removalCount = this.pendingEdits.feature_removals.length;
@@ -9501,6 +9762,9 @@ class MapEditor {
       if ((review.local_rebuild?.blockers || []).some(row => row.code === 'plate_motion')) {
         lead += ` ${editorText('A plate\'s new motion reshapes the land along every boundary of that plate, so the world is rebuilt from its plates up.')}`;
       }
+      if ((review.local_rebuild?.blockers || []).some(row => row.code === 'mountain_guide')) {
+        lead += ` ${editorText('A mountain guide moves where the plates raise their ranges, so the world is rebuilt from its plates up.')}`;
+      }
     }
     const time = rebuildTimeText(review.plan?.estimate?.band);
     if (time) lead += ` ${editorText('About {time}.', { time })}`;
@@ -9519,7 +9783,8 @@ class MapEditor {
     const rows = [[editorText('Edits'), said.join(' · ') || '—']];
     // A turned plate moves ground the sculpt preview cannot measure: its
     // change is made by the tectonics, so no area or height is claimed.
-    const plateTurned = (review.local_rebuild?.blockers || []).some(row => row.code === 'plate_motion');
+    const plateTurned = (review.local_rebuild?.blockers || [])
+      .some(row => row.code === 'plate_motion' || row.code === 'mountain_guide');
     const value = review.terrain?.measured && !plateTurned ? review.terrain.summary : null;
     if (value) {
       rows.push([editorText('Area changed'), area(value.affected_area_km2)]);

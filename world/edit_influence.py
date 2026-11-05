@@ -413,6 +413,9 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     if any(str(op.get("mode") or "") == "plate_motion" for op in pending_nudges):
         block("plate_motion", Text("a plate's new motion reshapes the land along every boundary "
                                    "of that plate, so the world is rebuilt from its plates up"))
+    if any(str(op.get("mode") or "") == "mountain_guide" for op in pending_nudges):
+        block("mountain_guide", Text("a mountain guide moves where the plates raise their "
+                                     "ranges, so the world is rebuilt from its plates up"))
     for op in pending_nudges:
         if str(op.get("mode") or "") == "built_island":
             # Paved and sealed: the water and the ground cover change under it.

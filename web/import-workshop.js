@@ -16,7 +16,7 @@
     const MAX_SOURCE_BYTES = 24 * 1024 * 1024;
     const OUTCOME_IDS = ['reconstruct', 'as_supplied', 'picture', 'project'];
     // Guide layers an import may carry beside its main map (world/import_guides.py).
-    const GUIDE_KINDS = Object.freeze(['height', 'biome', 'koppen', 'tectonic', 'rivers']);
+    const GUIDE_KINDS = Object.freeze(['height', 'biome', 'koppen', 'tectonic', 'rivers', 'mountains']);
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -1074,6 +1074,10 @@
           changes: 'Draws your rivers, lakes and drainage basins: they become the world\'s rivers, and the ground is shaped so the water runs along them.',
           accept: '.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp,.gif',
           formats: 'A transparent PNG, or lines on white, showing the same area as your main map: rivers in one colour, lakes filled in another or drawn wide, and drainage-basin outlines in a third if you have them.' }),
+        Object.freeze({ kind: 'mountains', title: 'Mountain guide', action: 'Add a mountain guide',
+          changes: 'Marks where mountains go: CartoVox builds its own ranges there, with ridges, foothills and valleys, and keeps its other ranges low.',
+          accept: '.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp,.gif',
+          formats: 'A transparent PNG with the mountains painted in, or dark marks on a light picture, showing the same area as your main map. Or paint them here, over your coastline.' }),
       ]);
       const cardFor = kind => GUIDE_CARDS.find(card => card.kind === kind) || GUIDE_CARDS[0];
       // Guides that say what grows where: one at a time.
@@ -1113,10 +1117,107 @@
         return settings;
       }
 
+      /* How a mountain guide is read (world/mountain_guide.py): one strength
+         for every mark, or darker marks higher; whether CartoVox may raise
+         its own ranges too; and whether it was painted here, on the sheet
+         itself, so the main map's crop and turns are not applied twice. */
+      function mountainSettings(entry) {
+        return { strength: entry?.strength || 'mountains', own_ranges: Boolean(entry?.own_ranges),
+          ...(entry?.on_sheet ? { on_sheet: true } : {}) };
+      }
+
       function guideSettings(kind, entry) {
         if (kind === 'tectonic') return tectonicSettings(entry);
         if (kind === 'rivers') return riverSettings(entry);
+        if (kind === 'mountains') return mountainSettings(entry);
         return {};
+      }
+
+      /* Painting the mountain guide over the coastline, on this page. The
+         strokes are kept as shares of the sheet so a re-render redraws them
+         at any size; Use this painting turns them into a transparent PNG
+         whose greys say the strength (world/mountain_guide.py PAINT_GREY). */
+      const MOUNTAIN_GREY = Object.freeze({ hills: 175, mountains: 95, high: 15 });
+      const mountainPaint = { open: false, strength: 'mountains', size: 3, strokes: [], drawing: null };
+
+      function drawMountainStrokes(canvas, strokes) {
+        const pen = canvas?.getContext?.('2d');
+        if (!pen) return;
+        pen.clearRect(0, 0, canvas.width, canvas.height);
+        pen.lineCap = 'round';
+        pen.lineJoin = 'round';
+        for (const stroke of strokes) {
+          const grey = MOUNTAIN_GREY[stroke.strength] ?? MOUNTAIN_GREY.mountains;
+          pen.strokeStyle = `rgb(${grey}, ${grey}, ${grey})`;
+          pen.fillStyle = pen.strokeStyle;
+          pen.lineWidth = Math.max(1, stroke.size / 100 * canvas.width);
+          const [first, ...rest] = stroke.points;
+          pen.beginPath();
+          pen.moveTo(first[0] * canvas.width, first[1] * canvas.height);
+          if (!rest.length) pen.lineTo(first[0] * canvas.width + 0.01, first[1] * canvas.height);
+          rest.forEach(([x, y]) => pen.lineTo(x * canvas.width, y * canvas.height));
+          pen.stroke();
+        }
+      }
+
+      function refreshMountainPaint() {
+        const host = node('import-workshop');
+        const canvas = host?.querySelector?.('[data-import-mountain-canvas]');
+        const base = host?.querySelector?.('[data-import-mountain-base]');
+        if (!canvas) return;
+        if (base?.naturalWidth) {
+          const height = Math.max(1, Math.round(canvas.width * base.naturalHeight / base.naturalWidth));
+          if (canvas.height !== height) canvas.height = height;
+        }
+        const strokes = mountainPaint.drawing
+          ? [...mountainPaint.strokes, mountainPaint.drawing] : mountainPaint.strokes;
+        drawMountainStrokes(canvas, strokes);
+        host.querySelectorAll?.('[data-import-mountain-brush]').forEach(button => {
+          button.setAttribute('aria-pressed', String(button.dataset.importMountainBrush === mountainPaint.strength));
+        });
+        const use = host.querySelector?.('[data-import-mountain-use]');
+        if (use) use.disabled = !mountainPaint.strokes.length;
+      }
+
+      function renderMountainPaint() {
+        const preview = state.terrainImportUpload?.preview_data_url || '';
+        const brush = (name, label) => `<button type="button" class="btn btn-ghost btn-sm" data-import-mountain-brush="${name}" aria-pressed="${mountainPaint.strength === name}">${escapeHtml(t(label))}</button>`;
+        return `<div class="import-mountain-paint" data-import-mountain-paint>
+            <div class="import-mountain-paint-sheet">
+              <img src="${escapeHtml(preview)}" alt="${escapeHtml(t('Your coastline, to paint the mountains on'))}" data-import-mountain-base>
+              <canvas width="960" height="480" data-import-mountain-canvas aria-label="${escapeHtml(t('Paint the mountains here'))}"></canvas>
+            </div>
+            <div class="import-mountain-paint-tools">
+              <div class="plate-motion-speeds" role="group" aria-label="${escapeHtml(t('Mountain strength'))}">
+                ${brush('hills', 'Hills')}${brush('mountains', 'Mountains')}${brush('high', 'High peaks')}
+              </div>
+              <label class="import-mountain-size"><span data-i18n="Brush">Brush</span>
+                <input type="range" min="0.5" max="12" step="0.5" value="${mountainPaint.size}" data-import-mountain-size></label>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-mountain-clear data-i18n="Clear">Clear</button>
+              <button type="button" class="btn btn-primary btn-sm" data-import-mountain-use ${mountainPaint.strokes.length ? '' : 'disabled'} data-i18n="Use this painting">Use this painting</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-mountain-close data-i18n="Close">Close</button>
+            </div>
+            <p class="side-note" data-keep-note data-i18n="Paint where the mountains go, over your land. Light strokes are hills, mid strokes mountains, dark strokes high peaks. Paint over the sea raises nothing.">Paint where the mountains go, over your land. Light strokes are hills, mid strokes mountains, dark strokes high peaks. Paint over the sea raises nothing.</p>
+          </div>`;
+      }
+
+      function useMountainPainting() {
+        const upload = state.terrainImportUpload;
+        const base = node('import-workshop')?.querySelector?.('[data-import-mountain-base]');
+        if (!upload || !mountainPaint.strokes.length) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = base?.naturalWidth || 960;
+        canvas.height = base?.naturalHeight || 480;
+        drawMountainStrokes(canvas, mountainPaint.strokes);
+        const dataUrl = canvas.toDataURL('image/png');
+        upload.guides = { follow_biomes: true, ...(upload.guides || {}),
+          mountains: { name: 'painted mountain guide.png', size: Math.round(dataUrl.length * 0.75),
+            data_url: dataUrl, strength: 'by-tone', on_sheet: true,
+            own_ranges: Boolean(upload.guides?.mountains?.own_ranges) } };
+        mountainPaint.open = false;
+        delete guideNotes.mountains;
+        updateOverrideCount();
+        inspectImportSource();
       }
 
       function guidePayload(upload) {
@@ -1244,6 +1345,15 @@
             <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
+        if (kind === 'mountains') {
+          return `<ul class="import-guide-rule-list">
+            <li><strong data-i18n="Marks, not mountains:">Marks, not mountains:</strong> the opaque pixels of a transparent picture, or dark marks on a light one, say where mountains go. Strokes become ranges along their length; a round patch becomes a massif whose ridges follow the nearest plate edge.</li>
+            <li><strong data-i18n="Strength:">Strength:</strong> Hills, Mountains or High peaks for every mark, or Darker is higher, where light grey is hills, mid grey mountains and black high peaks. Paint the mountains here does the same.</li>
+            <li><strong data-i18n="Built, not stamped:">Built, not stamped:</strong> the plates raise the ranges the way they raise their own, with parallel ridges, foothills and valleys, and the rivers, ice and weather then wear them and cast their rain shadows.</li>
+            <li><strong data-i18n="Your other ground stays low:">Your other ground stays low:</strong> outside the marks CartoVox keeps its own ranges down so they do not compete with yours, unless you let it raise them too.</li>
+            <li>Marks over the sea raise nothing: your main map keeps the coastline. A heightmap's own heights are kept; the guide then adds nothing.</li>
+          </ul>`;
+        }
         if (kind === 'rivers') {
           return `<ul class="import-guide-rule-list">
             <li><strong data-i18n="Rivers:">Rivers:</strong> lines in one colour, found by themselves (a watery blue first, or black lines on a light picture) or picked by you. Thick strokes are thinned to their middles; an end that stops just short of another river, a lake or the coast is joined to it.</li>
@@ -1288,7 +1398,7 @@
           detail = `${escapeHtml(read.summary || '')}${zones ? `</p><p class="import-zone-chips">${zones}` : ''}`;
         } else if (kind === 'biome') {
           detail = escapeHtml(read.summary || 'Classes read.');
-        } else if (kind === 'rivers') {
+        } else if (kind === 'rivers' || kind === 'mountains') {
           detail = escapeHtml(read.summary || '');
         } else {
           detail = escapeHtml(`${read.plate_count || 0} plate regions, read as ${
@@ -1322,6 +1432,7 @@
             biome: 'As read: each class in its colour; checkered grey is plain land',
             tectonic: 'Plate regions · coastline in white · boundaries in dark ink',
             rivers: 'As read: rivers pale blue, lakes blue, joined gaps amber, basin outlines violet; a red ring marks a river that reaches no coast or lake',
+            mountains: 'As read: hills tan, mountains brown, high peaks white; marks over the sea dimmed',
           }[kind])}</figcaption></figure>`
           : `<div class="import-guide-picture is-empty" aria-hidden="true"><span>${chosen && !error ? 'Reading' : 'No file yet'}</span></div>`;
         const stateName = error ? 'error' : read ? 'read' : chosen ? 'reading' : 'empty';
@@ -1345,9 +1456,17 @@
                   </select></label>
                   <button type="button" class="btn btn-ghost btn-sm" data-import-tectonic-example data-i18n="Download example PNG">Download example PNG</button>
                   ${read?.world?.regions?.length ? `<button type="button" class="btn btn-ghost btn-sm" data-import-plate-motions data-i18n="Give the plates motions">Give the plates motions</button>` : ''}` : ''}
+                ${kind === 'mountains' ? `<button type="button" class="btn btn-ghost btn-sm" data-import-mountain-paint-open data-i18n="Paint the mountains">Paint the mountains</button>
+                  ${chosen ? `<label class="import-tectonic-format"><span data-i18n="Strength">Strength</span>
+                  <select data-import-mountain-strength>
+                    ${[['mountains', 'Mountains'], ['hills', 'Hills'], ['high', 'High peaks'], ['by-tone', 'Darker is higher']]
+                      .map(([value, label]) => `<option value="${value}" ${(chosen.strength || 'mountains') === value ? 'selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}
+                  </select></label>` : ''}
+                  <label class="import-mountain-own"><input type="checkbox" data-import-mountain-own ${guides.mountains?.own_ranges ? 'checked' : ''}> <span data-i18n="Let CartoVox raise its own ranges elsewhere too">Let CartoVox raise its own ranges elsewhere too</span></label>` : ''}
                 <button type="button" class="text-btn" data-import-guide-explain="${kind}" data-i18n="How it is read">How it is read</button>
               </div>
             </div>
+            ${kind === 'mountains' && mountainPaint.open ? renderMountainPaint() : ''}
             ${kind === 'tectonic' && chosen && chosen.format === 'painted-lines' ? renderPainted(chosen, read) : ''}
             ${kind === 'tectonic' && read?.world?.regions?.length ? renderPlateMotions(read.world) : ''}
             ${kind === 'rivers' && chosen ? renderRivers(chosen, read) : ''}
@@ -3156,6 +3275,22 @@
             inspectImportSource();
             return;
           }
+          if (event.target.dataset.importMountainStrength !== undefined
+              || event.target.dataset.importMountainOwn !== undefined) {
+            const upload = state.terrainImportUpload;
+            if (!upload) return;
+            const entry = { ...(upload.guides?.mountains || {}) };
+            if (event.target.dataset.importMountainStrength !== undefined) entry.strength = event.target.value;
+            else entry.own_ranges = Boolean(event.target.checked);
+            upload.guides = { ...(upload.guides || {}), mountains: entry };
+            // Only a guide that has a file is read again.
+            if (entry.data_url) inspectImportSource();
+            return;
+          }
+          if (event.target.dataset.importMountainSize !== undefined) {
+            mountainPaint.size = Number(event.target.value) || mountainPaint.size;
+            return;
+          }
           if (event.target.dataset.importTectonicFormat !== undefined) {
             const upload = state.terrainImportUpload;
             if (!upload) return;
@@ -3357,6 +3492,50 @@
             cleanup.legend_open = !!event.target.open;
           }
         }, true);
+        // The mountain guide painted here: press and drag over the coastline.
+        const mountainPoint = (canvas, event) => {
+          const box = canvas.getBoundingClientRect();
+          if (!box.width || !box.height) return null;
+          return [Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
+            Math.min(1, Math.max(0, (event.clientY - box.top) / box.height))];
+        };
+        listen(panel, 'pointerdown', event => {
+          const canvas = event.target.closest?.('[data-import-mountain-canvas]');
+          if (!canvas) return;
+          const point = mountainPoint(canvas, event);
+          if (!point) return;
+          event.preventDefault();
+          canvas.setPointerCapture?.(event.pointerId);
+          mountainPaint.drawing = { strength: mountainPaint.strength, size: mountainPaint.size,
+            points: [point], canvas };
+          refreshMountainPaint();
+        });
+        listen(panel, 'pointermove', event => {
+          const drawing = mountainPaint.drawing;
+          if (!drawing) return;
+          const point = mountainPoint(drawing.canvas, event);
+          const last = drawing.points[drawing.points.length - 1];
+          if (!point || Math.hypot(point[0] - last[0], point[1] - last[1]) < 0.002) return;
+          drawing.points.push(point);
+          refreshMountainPaint();
+        });
+        const finishMountainStroke = event => {
+          const drawing = mountainPaint.drawing;
+          if (!drawing) return;
+          mountainPaint.drawing = null;
+          drawing.canvas.releasePointerCapture?.(event.pointerId);
+          if (event.type !== 'pointercancel') {
+            mountainPaint.strokes.push({ strength: drawing.strength, size: drawing.size,
+              points: drawing.points });
+          }
+          refreshMountainPaint();
+        };
+        listen(panel, 'pointerup', finishMountainStroke);
+        listen(panel, 'pointercancel', finishMountainStroke);
+        // The coastline under the painting decides the canvas's proportions.
+        listen(panel, 'load', event => {
+          if (event.target?.dataset?.importMountainBase !== undefined) refreshMountainPaint();
+        }, true);
         // Plate motion: press on a region's dot (or its arrow's head) and
         // drag out the arrow; release to keep it.
         listen(panel, 'pointerdown', event => {
@@ -3494,6 +3673,31 @@
             link.href = canvas.toDataURL('image/png');
             link.download = `tectonic-${format}-example.png`;
             link.click();
+            return;
+          }
+          if (target.closest?.('[data-import-mountain-paint-open]')) {
+            mountainPaint.open = true;
+            inspectImportSource();
+            return;
+          }
+          const mountainBrush = target.closest?.('[data-import-mountain-brush]');
+          if (mountainBrush) {
+            mountainPaint.strength = mountainBrush.dataset.importMountainBrush;
+            refreshMountainPaint();
+            return;
+          }
+          if (target.closest?.('[data-import-mountain-clear]')) {
+            mountainPaint.strokes = [];
+            refreshMountainPaint();
+            return;
+          }
+          if (target.closest?.('[data-import-mountain-use]')) {
+            useMountainPainting();
+            return;
+          }
+          if (target.closest?.('[data-import-mountain-close]')) {
+            mountainPaint.open = false;
+            inspectImportSource();
             return;
           }
           const chooseGuide = target.closest?.('[data-import-guide-choose]');

@@ -349,9 +349,10 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     range_cut = None
     from .terrain_snapshot import baked
     for nudge in enabled_operations(nudges):
-        if baked(nudge) or nudge.get("mode") == "plate_motion":
-            # A plate's motion is read by the tectonics, before any ground
-            # exists to move (world/plate_motion.py).
+        if baked(nudge) or nudge.get("mode") in ("plate_motion", "mountain_guide"):
+            # A plate's motion and a mountain guide are read by the
+            # tectonics, before any ground exists to move
+            # (world/plate_motion.py, world/mountain_guide.py).
             continue
         if nudge.get("mode") == "protect":
             if protected is None:
@@ -1240,8 +1241,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # The plates the author turned with the Plate motion tool: their records
     # sit among the sculpt edits, but the tectonics read them.
     from .plate_motion import from_edits as plate_motions
+    # Where the author marked mountains: an import's picture beside its
+    # foundation and the Sculptor's painted layer (world/mountain_guide.py).
+    from .mountain_guide import build_guide, published_shift
+    mountain_guide = build_guide(
+        grid, overrides_data.get("elevation_nudges", []),
+        source=plate_source if cfg.terrain_heightmap_path else None,
+        seam_shift=published_shift(grid, cfg, previous_summary.get("frame")))
     tec = Tectonics(grid, cfg, rng, plate_guide=plate_guide,
-                    plate_motions=plate_motions(overrides_data.get("elevation_nudges", [])))
+                    plate_motions=plate_motions(overrides_data.get("elevation_nudges", [])),
+                    mountain_guide=mountain_guide)
     if generation and tec.intent is not None:
         from .tectonic_intent import describe
         step(f"  {describe(tec.intent)}")
@@ -1275,7 +1284,9 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                 "A world cannot use an imported heightfield and a deep-time foundation together")
         from .terrain_import import import_heightfield
         terrain_import = import_heightfield(
-            cfg, grid, reference_elevation=elev)
+            cfg, grid, reference_elevation=elev,
+            mountain_guide=(None if mountain_guide is None else
+                            (mountain_guide, tec.mountain_guide_relief_m)))
         # Where the author's sheet lies, for the health report to say which
         # findings are in it (world/health_places.author_ground).
         ctx.import_coverage = terrain_import.coverage

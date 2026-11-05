@@ -1999,6 +1999,8 @@
     // A plate's motion is read by the tectonics, before there is ground to
     // move (world/plate_motion.py); the rebuild is what shows it.
     if (mode === 'plate_motion') return null;
+    // A mountain guide is read by the tectonics too (world/mountain_guide.py).
+    if (mode === 'mountain_guide') return null;
     if (mode === 'protect') {
       for (const i of capCells(grid, op)) {
         if (sequence.protectedSet.has(i)) continue;
