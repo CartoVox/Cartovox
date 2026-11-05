@@ -57,6 +57,16 @@ This note grows as the work lands.
   lines with discs and labels that keep their size on screen.
 - On continent and region maps, a pending sculpt edit's change is drawn as
   clean cells under its outline when zoomed in, instead of a soft blur.
+- Add island has a Shape choice and a Crisp edge option. Besides the round
+  island it can now make a ring with a lagoon in the middle, a polygon
+  dragged out from its centre (untick Equilateral for a rectangle; four
+  equal sides make a square) or a shape you draw by clicking its corners,
+  with Shift snapping each side to 15°. Tick Crisp edge and the coast is
+  exactly the shape you drew: a circle stays a clean circle and a rectangle
+  keeps straight sides and sharp corners at every zoom, in HD regions, on
+  continent and region maps and in exports, with no bays, headlands, spits
+  or reefs worn into it, and it stays that way through every rebuild. Leave
+  it unticked for the natural, wavy coast, which is still the default.
 
 ## Maps and exports
 
@@ -74,6 +84,11 @@ This note grows as the work lands.
   also points to Measure distance for sizing an island.
 - The measuring line, its points and its distance labels stay sharp and keep
   their size on screen when you zoom in.
+- Landmarks and routes, Deposits pins and the numbered points on the map
+  (such as the world's highest and deepest points) are now as sharp as the
+  map at any zoom and over an HD region. Deposit pins and numbered points
+  keep their size as you zoom in, instead of growing until they hid the
+  ground they mark; roads, borders and landmarks keep the size they had.
 
 ## The living world
 
