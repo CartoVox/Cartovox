@@ -13,7 +13,12 @@ import {generateCity} from './cartovox-city.js';
 self.onmessage=async event=>{
  const {id,action,payload}=event.data||{};
  try{
-  if(action==='plan'){self.postMessage({id,result:planCity(payload)});return;}
+  if(action==='plan'){
+   const plan=planCity(payload);
+   // A city planned by districts carries its ground; the heights travel, not a copy.
+   self.postMessage({id,result:plan},plan.terrain?[plan.terrain.height.buffer]:[]);
+   return;
+  }
   if(action==='fill'){
    const result=await fillDistrictBytes(payload);
    self.postMessage({id,result},[result.bytes.buffer]);

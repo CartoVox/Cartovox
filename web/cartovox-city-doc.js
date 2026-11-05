@@ -25,9 +25,9 @@ const MAGIC=[0x43,0x56,0x44,0x31];// "CVD1"
 export const LIMITS={
  population:2000000,
  documentFeatures:2500000,
- // One district may hold the whole town until districts split it (Phase 1 lowers this
- // to 100,000 once fills are bounded by district polygons).
- chunkFeatures:2500000,
+ // A district is at most 1.5 km² and about 28,000 people (cartovox-city-districts.js);
+ // a town of up to 30,000 people planned whole is one district too.
+ chunkFeatures:100000,
  chunkBytes:64*1024*1024,
  districts:4096,
  name:80,
@@ -236,6 +236,15 @@ async function pipe(bytes,stream){
 /** gzip for storage and transfer. */
 export function gzip(bytes){return pipe(bytes,new CompressionStream('gzip'));}
 export function gunzip(bytes){return pipe(bytes,new DecompressionStream('gzip'));}
+
+/** JSON with its keys sorted, so the same value always writes the same text. */
+export function canonicalJSON(value){
+ if(Array.isArray(value))return '['+value.map(canonicalJSON).join(',')+']';
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonicalJSON(value[k])).join(',')+'}';
+ return JSON.stringify(value);
+}
+/** The digest of a fill spec: a district whose spec hashes the same need not be filled again. */
+export function specHash(spec){return sha256Hex(new TextEncoder().encode(canonicalJSON(spec)));}
 
 export async function sha256Hex(bytes){
  const digest=await crypto.subtle.digest('SHA-256',bytes);

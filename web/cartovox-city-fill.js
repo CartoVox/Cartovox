@@ -13,8 +13,16 @@ import {planTown} from './cartovox-settlement-town.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
-import {convexHull} from './cartovox-settlement-geom.js';
-import {emptyChunk,packRings,encodeChunk,sha256Hex,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
+import {convexHull,area,centroid,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
+import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
+import {simplifyLine} from './cartovox-city-footprint.js';
+import {planSeed} from './cartovox-settlement-plan.js';
+import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
+import {densifyBlocks,buildBlocks,assignWards,tunedWards} from './cartovox-settlement-blocks.js';
+import {subdivideBlock} from './cartovox-settlement-lots.js';
+import {buildingsFor} from './cartovox-settlement-buildings.js';
+import {isWetFace} from './cartovox-settlement-site.js';
+import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
    seed is the same axis here. */
@@ -118,6 +126,55 @@ function codeFor(chunk,key,value){
  return code;
 }
 
+/**
+ * A chunk from planned fabric: streets ({points, cls, role, width, flags}), blocks
+ * ({id, ring, ward}), lots ({id, ring, block, frontage}) and buildings ({ring, ranges,
+ * lot, roof, angle}). `kind(b)` and `storeys(b)` name each building's kind and height.
+ * Serials are given in this order, so the same fabric is always the same bytes.
+ */
+export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,storeys}){
+ const chunk=emptyChunk(district,origin);
+ const serials=n=>Uint32Array.from({length:n},(_,i)=>i);
+ {
+  const packed=packRings(streets.map(s=>s.points),origin),n=streets.length;
+  Object.assign(chunk.streets,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+   class:Uint8Array.from(streets,s=>codeFor(chunk,'streets.class',s.cls)),
+   role:Uint8Array.from(streets,s=>codeFor(chunk,'streets.role',s.role)),
+   flags:Uint8Array.from(streets,s=>s.flags),width:Float32Array.from(streets,s=>s.width)});
+ }
+ // Blocks, and the index each lot refers to.
+ const blockIndex=new Map(blocks.map((b,i)=>[b.id,i]));
+ {
+  const packed=packRings(blocks.map(b=>b.ring),origin),n=blocks.length;
+  Object.assign(chunk.blocks,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+   ward:Uint8Array.from(blocks,b=>codeFor(chunk,'blocks.ward',b.ward))});
+ }
+ const lotIndex=new Map(lots.map((l,i)=>[l.id,i]));
+ {
+  const packed=packRings(lots.map(l=>l.ring),origin),n=lots.length;
+  Object.assign(chunk.lots,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+   block:Uint32Array.from(lots,l=>blockIndex.get(l.block)??NONE),
+   flags:Uint8Array.from(lots,l=>l.frontage?LOT_FLAGS.frontage:0)});
+ }
+ {
+  const list=buildings,n=list.length,packed=packRings(list.map(b=>b.ring),origin);
+  const rangeOffsets=new Uint32Array(n+1);
+  let total=0;
+  list.forEach((b,i)=>{total+=(b.ranges||[]).length;rangeOffsets[i+1]=total;});
+  const ranges=new Float32Array(total*4);
+  let k=0;
+  for(const b of list)for(const r of b.ranges||[]){ranges[k++]=r.cx-origin[0];ranges[k++]=r.cy-origin[1];ranges[k++]=r.w;ranges[k++]=r.d;}
+  Object.assign(chunk.buildings,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+   lot:Uint32Array.from(list,b=>lotIndex.get(b.lot)??NONE),
+   kind:Uint8Array.from(list,b=>codeFor(chunk,'buildings.kind',kind(b))),
+   storeys:Uint8Array.from(list,b=>storeys(b)),
+   roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',b.roof||'gable')),
+   material:new Uint8Array(n),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
+ }
+ for(const cls of ['streets','blocks','lots','buildings','props'])chunk.next_serial[cls]=chunk[cls].count;
+ return chunk;
+}
+
 function boxOf(rings){
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
  for(const ring of rings)for(const p of ring){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
@@ -130,13 +187,19 @@ function boxOf(rings){
  *  - recipe: today's settlement recipe v1 (population up to the city cap);
  *  - seed: the district seed; the whole-town district uses the city seed, so Phase 0
  *    plans exactly the town today's engine plans;
- *  - boundary: null for the whole town (Phase 0); a polygon once districts split;
- *  - pattern: 'auto' or a planSeed archetype;
- *  - density, ports: reserved for bounded districts.
+ *  - boundary: null for the whole town; a district's outline in the metropolis engine;
+ *  - pattern: 'auto' or a planSeed archetype for the whole town; a district pattern
+ *    (cartovox-city-districts.js PATTERNS) for a bounded district;
+ *  - density, ports, people, type, era, edges, water, plazas, landmarks: a bounded
+ *    district's own (cartovox-city-plan.js).
+ * A spec with `network` (the arterial lines) fills the network chunk; one with a
+ * `boundary` is a district of the metropolis engine, filled by its pattern, density and
+ * ports (fillBounded below).
  * Returns {chunk, water, bridges, footprint, bbox, people, report}.
  */
 export function fillDistrict(spec){
- if(spec.boundary)throw Error('Filling a bounded district arrives with the district planner.');
+ if(spec.network)return fillNetwork(spec);
+ if(spec.boundary)return fillBounded(spec);
  const recipe={...spec.recipe,seed:spec.seed>>>0};
  if(spec.pattern&&spec.pattern!=='auto')recipe.layout=spec.pattern;
  // spec.density and spec.ports are read once districts carry their own density and
@@ -148,48 +211,8 @@ export function fillDistrict(spec){
  const fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
  const bbox=boxOf(fabric);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
- const chunk=emptyChunk(spec.district,origin);
- const serials=n=>Uint32Array.from({length:n},(_,i)=>i);
-
- // Streets.
- {
-  const packed=packRings(streets.map(s=>s.points),origin),n=streets.length;
-  const t=chunk.streets;
-  Object.assign(t,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
-   class:Uint8Array.from(streets,s=>codeFor(chunk,'streets.class',s.cls)),
-   role:Uint8Array.from(streets,s=>codeFor(chunk,'streets.role',s.role)),
-   flags:Uint8Array.from(streets,s=>s.flags),width:Float32Array.from(streets,s=>s.width)});
- }
- // Blocks, and the index each lot refers to.
- const blockIndex=new Map(town.blocks.map((b,i)=>[b.id,i]));
- {
-  const packed=packRings(town.blocks.map(b=>b.ring),origin),n=town.blocks.length;
-  Object.assign(chunk.blocks,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
-   ward:Uint8Array.from(town.blocks,b=>codeFor(chunk,'blocks.ward',b.ward))});
- }
- const lotIndex=new Map(town.lots.map((l,i)=>[l.id,i]));
- {
-  const packed=packRings(town.lots.map(l=>l.ring),origin),n=town.lots.length;
-  Object.assign(chunk.lots,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
-   block:Uint32Array.from(town.lots,l=>blockIndex.get(l.block)??NONE),
-   flags:Uint8Array.from(town.lots,l=>l.frontage?LOT_FLAGS.frontage:0)});
- }
- {
-  const list=town.buildings,n=list.length,packed=packRings(list.map(b=>b.ring),origin);
-  const rangeOffsets=new Uint32Array(n+1);
-  let total=0;
-  list.forEach((b,i)=>{total+=(b.ranges||[]).length;rangeOffsets[i+1]=total;});
-  const ranges=new Float32Array(total*4);
-  let k=0;
-  for(const b of list)for(const r of b.ranges||[]){ranges[k++]=r.cx-origin[0];ranges[k++]=r.cy-origin[1];ranges[k++]=r.w;ranges[k++]=r.d;}
-  Object.assign(chunk.buildings,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
-   lot:Uint32Array.from(list,b=>lotIndex.get(b.lot)??NONE),
-   kind:Uint8Array.from(list,b=>codeFor(chunk,'buildings.kind',b.church?'church':b.ward==='market'?'stall':'house')),
-   storeys:Uint8Array.from(list,b=>b.church?1:STOREYS[b.ward]||1),
-   roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',b.roof||'gable')),
-   material:new Uint8Array(n),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
- }
- for(const cls of ['streets','blocks','lots','buildings','props'])chunk.next_serial[cls]=chunk[cls].count;
+ const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings},
+  {kind:b=>b.church?'church':b.ward==='market'?'stall':'house',storeys:b=>b.church?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -210,11 +233,383 @@ export function fillDistrict(spec){
  };
 }
 
-/* JSON with its keys sorted, so the same spec always hashes the same. */
-function canonical(value){
- if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
- if(value&&typeof value==='object')return '{'+Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
- return JSON.stringify(value);
+/* ---- bounded districts (the metropolis engine) ---------------------------- */
+
+/* Ground a block of each kind of district is laid out on, in square metres. A denser
+   district has smaller blocks. */
+const BLOCK_M2={'old-town':1700,market:2000,residential:2600,town:2600,docks:3600,warehouse:3800,industry:9000,slums:1400,wealthy:5200,
+ temple:3000,civic:4600,university:7000,park:40000,cemetery:22000,farm:30000,suburb:6500,barracks:9000};
+/* Storeys a house of each kind of district stands, lowest and highest. */
+const STOREY_RANGE={'old-town':[3,5],market:[2,4],residential:[2,4],town:[2,3],docks:[2,3],warehouse:[2,4],industry:[1,2],slums:[2,4],
+ wealthy:[2,3],temple:[2,3],civic:[2,3],university:[2,3],park:[1,1],cemetery:[1,1],farm:[1,1],suburb:[1,2],barracks:[2,3]};
+/* How much of a building's floor people live on, by ward. */
+const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.5,park:0,cemetery:0};
+/* The fewest square metres of floor a person lives on, and the floor a district is
+   built up to before it is that crowded. */
+export const MIN_FLOOR_M2=8;
+const COMFORT_FLOOR_M2=14;
+const LOW_RISE=new Set(['suburb','farm','park','cemetery']);
+/* How built-up a district's blocks are, by era: the old town roofed over, the suburbs open. */
+const DENSE_BY_ERA=[1,.9,.7,.45,.35];
+/* A district's ward mix, by type: [ward, share] picked per block by its hash. Types left
+   out use the town planner's own ward assignment. */
+const WARD_MIX={
+ docks:[['docks',.7],['warehouse',.2],['craft',.1]],
+ warehouse:[['warehouse',.75],['docks',.1],['craft',.15]],
+ industry:[['industry',.75],['warehouse',.15],['slum',.1]],
+ slums:[['slum',.85],['craft',.15]],
+ wealthy:[['gentry',.7],['townhouse',.22],['manor',.08]],
+ university:[['university',.5],['townhouse',.35],['temple',.15]],
+ civic:[['civic',.45],['townhouse',.4],['temple',.15]],
+ park:[['park',1]],
+ cemetery:[['cemetery',1]],
+ farm:[['farm',.85],['toft',.15]],
+ suburb:[['suburb',.88],['residential',.12]],
+ barracks:[['barracks',.65],['residential',.35]],
+};
+const STREET_CLASS=['trail','trail','local','local','town','main','royal'];
+const LANDMARK_WARD={cathedral:'temple',temple:'temple',church:'temple',palace:'manor',castle:'manor',university:'university',arena:'civic',
+ 'harbour-fort':'barracks',fort:'barracks',barracks:'barracks',aqueduct:'civic',cemetery:'cemetery',park:'park',market:'market',hall:'civic'};
+
+const unit01=(seed,id)=>rngHash((seed^Math.imul(id>>>0,0x9e3779b1))>>>0)/4294967296;
+
+function ringBox(ring){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of ring){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
+ return {x0,y0,x1,y1};
+}
+
+/* The direction of the longest stretch of road along the outline, or of its longest side. */
+function frontAngle(boundary,edges){
+ let best=-1,angle=0;
+ for(let pass=0;pass<2&&best<0;pass++)for(let i=0;i<boundary.length;i++){
+  if(!pass&&!edges[i])continue;
+  const a=boundary[i],b=boundary[(i+1)%boundary.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(L>best){best=L;angle=Math.atan2(b[1]-a[1],b[0]-a[0]);}
+ }
+ return angle;
+}
+
+/* Two families of straight streets, `along` apart one way and `across` the other. */
+function gridLines(centre,angle,R,along,across,rng,{mainEvery=4}={}){
+ const u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]],out=[];
+ const family=(dir,normal,step,width)=>{
+  let k=0;
+  for(let t=-R+rng()*step;t<=R;t+=step,k++){
+   const j=t+(rng()-.5)*step*.08,main=k%mainEvery===0;
+   const p=[centre[0]+normal[0]*j,centre[1]+normal[1]*j];
+   out.push({pts:[[p[0]-dir[0]*R,p[1]-dir[1]*R],[p[0]+dir[0]*R,p[1]+dir[1]*R]],cls:main?CLASS.TOWN:CLASS.LOCAL,width:main?8:width,role:'street'});
+  }
+ };
+ family(u,v,across,6);
+ family(v,u,along,5);
+ return out;
+}
+
+/* A planSeed archetype's skeleton laid about the district's centre. */
+function seedLines(archetype,centre,angle,R,block,rng){
+ const {lines}=planSeed(archetype,R,rng,{block,axis:angle,lots:Math.round(R*R/400)});
+ return lines.map(line=>({...line,pts:line.pts.map(p=>[p[0]+centre[0],p[1]+centre[1]])}));
+}
+
+/** The street skeleton of a pattern over a district. */
+function patternLines(pattern,{centre,angle,R,blockM2,rng,uphill}){
+ const side=Math.sqrt(blockM2);
+ switch(pattern){
+  case 'organic':return seedLines('organic',centre,angle,R,side*.9,rng);
+  case 'radial':return seedLines('radial',centre,angle,R*.95,side*.9,rng);
+  case 'linear':return gridLines(centre,angle,R,side*4.2,side*.8,rng,{mainEvery:6});
+  case 'insulae':return gridLines(centre,angle,R,side*1.05,side*1.05,rng,{mainEvery:5});
+  case 'suburb':return gridLines(centre,angle,R,side*3.4,side*.95,rng,{mainEvery:5});
+  case 'contour':{
+   const a=Number.isFinite(uphill)?uphill+Math.PI/2:angle;
+   return gridLines(centre,a,R,side*2.6,side*.7,rng,{mainEvery:6});
+  }
+  case 'mixed':return [...seedLines('organic',centre,angle,R*.7,side*.9,rng),...gridLines(centre,angle+.18,R,side*2.4,side*1.5,rng,{mainEvery:3})];
+  default:return gridLines(centre,angle,R,side*1.3,side*.78,rng);
+ }
+}
+
+/* Segments of the roads along a district's outline, bucketed for distance queries. */
+function frontIndex(boundary,edges){
+ const segs=[];
+ for(let i=0;i<boundary.length;i++)if(edges[i])segs.push([boundary[i],boundary[(i+1)%boundary.length]]);
+ if(!segs.length)return null;
+ const box=ringBox(segs.flat()),grid=new UniformGrid(64,{x0:box.x0-200,y0:box.y0-200,x1:box.x1+200,y1:box.y1+200});
+ segs.forEach((s,i)=>grid.insert(i,ringBox(s)));
+ return {within(p,d){
+  for(const i of grid.query({x0:p[0]-d,y0:p[1]-d,x1:p[0]+d,y1:p[1]+d}))if(distToSegment(p,segs[i][0],segs[i][1])<d)return true;
+  return false;
+ }};
+}
+
+/* A line kept only where it stands at least `margin` from the roads along the outline,
+   and out of the water. */
+/* A piece run on 1.5 m at each end, so where it was cut at the outline it still crosses
+   it and the graph joins the two there. */
+function overhang(pts){
+ const ext=(a,b)=>{const L=Math.hypot(a[0]-b[0],a[1]-b[1])||1;return [a[0]+(a[0]-b[0])/L*1.5,a[1]+(a[1]-b[1])/L*1.5];};
+ return [ext(pts[0],pts[1]),...pts.slice(1,-1),ext(pts.at(-1),pts.at(-2))];
+}
+
+function trimLine(line,front,margin,wet,boundary){
+ let pieces=partitionPathByPolygons(line.pts,[boundary]).wet.filter(p=>pathLength(p)>=4).map(overhang);
+ if(wet.length)pieces=pieces.flatMap(p=>partitionPathByPolygons(p,wet).dry);
+ if(!front)return pieces.filter(p=>pathLength(p)>=4).map(pts=>({...line,pts}));
+ const out=[];
+ for(const pts of pieces){
+  let run=null;
+  for(let k=1;k<pts.length;k++){
+   const a=pts[k-1],b=pts[k],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/8));
+   for(let j=0;j<n;j++){
+    const p=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],q=[a[0]+(b[0]-a[0])*(j+1)/n,a[1]+(b[1]-a[1])*(j+1)/n];
+    const keep=!front.within([(p[0]+q[0])/2,(p[1]+q[1])/2],margin);
+    if(keep){if(!run)run=[p,q];else run.push(q);}
+    else if(run){out.push(run);run=null;}
+   }
+  }
+  if(run)out.push(run);
+ }
+ // The trimmed runs were walked in 8 m steps; their straight stretches go back to single
+ // segments, or the street graph cannot find where two of them cross near a step.
+ return out.filter(p=>pathLength(p)>=6).map(pts=>({...line,pts:simplifyLine(pts,.05)}));
+}
+
+/* Wards for a district's blocks: the town planner's own mix for the town-like types,
+   a fixed mix for the rest; then the author's plazas and landmarks. */
+function districtWards(blocks,spec,centre,water){
+ const type=spec.type;
+ const mix=WARD_MIX[type];
+ if(!mix){
+  const slum={'old-town':.05,residential:.08,market:.03,town:.12}[type]??0;
+  assignWards(blocks,{population:Math.max(1500,spec.people||0),anchors:[{kind:'market',pt:centre,importance:1,label:spec.district}],water,slumShare:slum,temple:true});
+  if(type==='temple'||type==='civic'){
+   const near=[...blocks].sort((p,q)=>Math.hypot(p.centroid[0]-centre[0],p.centroid[1]-centre[1])-Math.hypot(q.centroid[0]-centre[0],q.centroid[1]-centre[1])||p.id-q.id);
+   const pick=near.find(b=>b.ward!=='market'&&b.area>=600);
+   if(pick){pick.ward=type==='temple'?'temple':'civic';pick.principal=true;}
+  }
+ }else{
+  for(const b of blocks){
+   const r=unit01(spec.seed,b.id);
+   let acc=0,ward=mix[mix.length-1][0];
+   for(const [name,share] of mix){acc+=share;if(r<acc){ward=name;break;}}
+   b.ward=ward;
+   b.dCore=Math.min(1,Math.hypot(b.centroid[0]-centre[0],b.centroid[1]-centre[1])/600);
+  }
+  // Docks front the water; their back blocks are stores.
+  if(type==='docks'&&water.length)for(const b of blocks){
+   const d=Math.min(...water.map(w=>Math.hypot(w[0]-b.centroid[0],w[1]-b.centroid[1])));
+   b.ward=d<90?'docks':b.ward==='docks'?'warehouse':b.ward;
+  }
+ }
+ for(const plaza of spec.plazas||[]){
+  const h=plaza.size/2;
+  for(const b of blocks)if(Math.abs(b.centroid[0]-plaza.point[0])<=h&&Math.abs(b.centroid[1]-plaza.point[1])<=h)b.ward='market';
+ }
+ for(const mark of spec.landmarks||[]){
+  let best=null,bestD=Infinity;
+  for(const b of blocks){const d=pointInRing(mark.point,b.ring)?0:Math.hypot(b.centroid[0]-mark.point[0],b.centroid[1]-mark.point[1]);if(d<bestD){bestD=d;best=b;}}
+  if(best){best.ward=LANDMARK_WARD[mark.kind]||'civic';best.principal=true;best.landmark=mark.id;}
+ }
+}
+
+/* Each building's storeys and the people who live in it. The district's people are
+   shared over its dwelling floor; where the floor is too little, fewer are placed. */
+function housePeople(buildings,spec){
+ const [lo,hi]=STOREY_RANGE[spec.type]||[1,3];
+ const storeys=buildings.map(b=>{
+  if(b.church)return 1;
+  const r=rngHash((spec.seed^rngHash(Math.round(b.ring[0][0]*4)^Math.imul(Math.round(b.ring[0][1]*4),0x9e3779b1)))>>>0)%(hi-lo+1);
+  return Math.min(255,lo+r);
+ });
+ let floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
+ let total=floor.reduce((s,f)=>s+f,0);
+ // Too little floor for the district's people: its houses are built higher, up to the
+ // most its kind of district ever stands (a suburb stays low).
+ const want=(spec.people||0)*COMFORT_FLOOR_M2;
+ if(total>0&&total<want){
+  const cap=Math.max(hi,LOW_RISE.has(spec.type)?3:6),k=want/total;
+  for(let i=0;i<storeys.length;i++)if(!buildings[i].church)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));
+  floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
+  total=floor.reduce((s,f)=>s+f,0);
+ }
+ const placed=Math.min(spec.people||0,Math.floor(total/MIN_FLOOR_M2));
+ const people=new Uint16Array(buildings.length);
+ if(placed>0&&total>0){
+  // Largest remainder, so the shares add up to exactly the people placed.
+  const exact=floor.map(f=>f/total*placed),order=[];
+  let given=0;
+  exact.forEach((x,i)=>{const n=Math.min(65535,Math.floor(x));people[i]=n;given+=n;order.push(i);});
+  order.sort((p,q)=>(exact[q]-Math.floor(exact[q]))-(exact[p]-Math.floor(exact[p]))||p-q);
+  for(let k=0;given<placed&&k<order.length;k++){if(people[order[k]]<65535){people[order[k]]++;given++;}}
+ }
+ let sum=0;for(const n of people)sum+=n;
+ return {storeys,people,placed:sum};
+}
+
+const BUILDING_KIND={industry:'works',warehouse:'warehouse',civic:'hall',university:'hall',barracks:'hall',market:'stall'};
+
+/**
+ * Fill a district bounded by its outline (the metropolis engine). The pattern's streets
+ * stop short of the roads along the outline, which local streets meet only at the
+ * district's ports, so the district beside it meets the road at the same places; blocks
+ * then front the road directly. Returns what fillDistrict returns.
+ */
+function fillBounded(spec){
+ const s=streams(spec.seed>>>0);
+ const boundary=spec.boundary.map(p=>[p[0],p[1]]),edges=spec.edges||boundary.map(()=>0);
+ const density=Math.max(.2,Math.min(3,spec.density||1));
+ const blockM2=(BLOCK_M2[spec.type]||2600)/Math.sqrt(density);
+ const box=ringBox(boundary);
+ const plaza=(spec.plazas||[])[0];
+ const centre=plaza?plaza.point:spec.centre||centroid(boundary);
+ let R=0;for(const p of boundary)R=Math.max(R,Math.hypot(p[0]-centre[0],p[1]-centre[1]));
+ R*=1.05;
+ const angle=Number.isFinite(spec.angle)?spec.angle:frontAngle(boundary,edges);
+ const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
+ const front=frontIndex(boundary,edges);
+ const margin=Math.max(18,Math.min(45,.55*Math.sqrt(blockM2)));
+ const open=spec.type==='park'||spec.type==='cemetery';
+ const lines=[];
+ // The outline: along a road it is the road's edge (no street of its own); elsewhere a lane.
+ for(let i=0;i<boundary.length;i++){
+  const a=boundary[i],b=boundary[(i+1)%boundary.length];
+  // Held fixed (`locked_id`), as a locked street is: the graph neither snaps its corners
+  // nor drops a short side of it where a street meets it at a shallow angle.
+  lines.push(edges[i]?{pts:[a,b],cls:CLASS.LOCAL,width:1,role:'frontage',boundary:true,locked_id:'outline'}:{pts:[a,b],cls:CLASS.LOCAL,width:4,role:'lane',boundary:true,locked_id:'outline'});
+ }
+ let inset=null;
+ if(!open){
+  // A back lane behind the plots along each road, which the pattern's streets end on:
+  // the outline inset by the margin along the roads (and not at all elsewhere).
+  inset=front?insetVariable(boundary,edges.map(e=>e?margin:0),blockM2*.5):null;
+  if(inset){
+   let run=null;
+   const flush=()=>{if(run&&run.length>=2&&pathLength(run)>=20)lines.push({pts:run,cls:CLASS.LOCAL,width:4,role:'lane'});run=null;};
+   inset.source.forEach((k,j)=>{
+    const a=inset.ring[j],b=inset.ring[(j+1)%inset.ring.length];
+    if(!edges[k]){flush();return;}
+    if(run&&Math.hypot(run.at(-1)[0]-a[0],run.at(-1)[1]-a[1])<.01)run.push(b);
+    else{flush();run=[a,b];}
+   });
+   flush();
+  }
+  for(const line of patternLines(spec.pattern,{centre,angle,R,blockM2,rng:s.stream('district.pattern'),uphill:spec.uphill}))lines.push(...trimLine(line,inset?front:null,margin*(inset?.6:0),[],boundary));
+  // Ports: where the local streets meet the roads.
+  const depth=margin+.8*Math.sqrt(blockM2);
+  for(const port of spec.ports||[]){
+   const a=[port.point[0]-port.dir[0]*2,port.point[1]-port.dir[1]*2],b=[port.point[0]+port.dir[0]*depth,port.point[1]+port.dir[1]*depth];
+   const pts=wet.length?partitionPathByPolygons([a,b],wet).dry[0]:[a,b];
+   if(pts&&pathLength(pts)>8)lines.push({pts,cls:CLASS.TOWN,width:7,role:'street',port:port.id});
+  }
+ }
+ // The water's edge is a quay: it splits the ground from the water, so a block is dry or
+ // wet as a whole rather than built half into the river.
+ for(const ring of wet)lines.push({pts:[...ring,ring[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
+ for(const p of spec.plazas||[]){
+  const h=p.size/2,u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
+  const corner=(i,j)=>[p.point[0]+u[0]*h*i+v[0]*h*j,p.point[1]+u[1]*h*i+v[1]*h*j];
+  const ring=[corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)];
+  lines.push({pts:[...ring,ring[0]],cls:CLASS.TOWN,width:8,role:'street',plaza:p.id});
+ }
+ // Snap within a metre or two: the long pattern lines would otherwise set a snapping
+ // distance of tens of metres and fold the outline's short sides together.
+ const wetAt=p=>wet.some(ring=>pointInRing(p,ring));
+ const build=list=>keepEdges(buildStreetGraph(list,{eps:1.5}),(a,b,meta)=>{
+  const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  if(meta.boundary)return !wetAt(m);
+  return pointInRing(m,boundary)&&(meta.role==='quay'||!wetAt(m));
+ });
+ let graph=build(lines);
+ // A piece of the pattern the trimming left standing on its own is joined to the rest
+ // by a lane from its nearest corner: left apart, the graph keeps one part or the other.
+ const joins=connectors(pruneToCore(graph).graph);
+ if(joins.length)graph=build([...lines,...joins]);
+ const core=pruneToCore(graph);
+ graph=dropEnclosed(core.graph,core.spurs).graph;
+ const skip=wet.length?face=>isWetFace(face.ring,wet):null;
+ const {faces,diagnostics}=densifyBlocks(graph,blockM2,s.stream('street.densify'),open?2:9,{skip});
+ const blocks=buildBlocks(graph,faces,{skip}).blocks;
+ const shore=wet.flatMap(ring=>ring);
+ districtWards(blocks,spec,centre,shore);
+ const wards=tunedWards(spec.recipe?.townPlan||{});
+ const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
+ const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
+ const population=spec.recipe?.settlement?.population||spec.people||1000;
+ let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000))))});
+ buildings=buildings.filter(b=>{const c=centroid(b.ring);return pointInRing(c,boundary)&&!(wet.length&&wet.some(r=>pointInRing(c,r)));});
+ const keptLots=new Set(buildings.map(b=>b.lot));
+ // Streets: every edge of the graph but the road's edge along the outline.
+ const streets=[];
+ for(let e=0;e<graph.edgeCount;e++){
+  const meta=graph.emeta[e]||{};
+  if(meta.role==='frontage')continue;
+  streets.push({points:[graph.point(graph.ea[e]),graph.point(graph.eb[e])],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
+   role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:0});
+ }
+ const {storeys,people,placed}=housePeople(buildings,spec);
+ buildings.forEach((b,i)=>{b.storeys=storeys[i];});
+ const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
+ const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
+ const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings},
+  {kind:b=>b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.storeys});
+ chunk.extra.push(['buildings.people','u16',people]);
+ return {
+  chunk,water:[],bridges:[],footprint:boundary,bbox:fabricBox,people:placed,
+  report:{archetype:spec.pattern,type:spec.type,detail_band:'district',people_asked:spec.people||0,people_placed:placed,
+   lots_unbuilt:lots.length-keptLots.size,notes:diagnostics||[]},
+ };
+}
+
+/* Lanes joining every other part of a graph to its largest part, each from the pair of
+   corners nearest each other. */
+function connectors(graph){
+ const {label,count}=graph.components();
+ if(count<2)return [];
+ const size=new Int32Array(count);
+ for(let e=0;e<graph.edgeCount;e++)size[label[graph.ea[e]]]++;
+ let main=0;for(let c=1;c<count;c++)if(size[c]>size[main])main=c;
+ const mainNodes=[];for(let v=0;v<graph.nodeCount;v++)if(label[v]===main)mainNodes.push(v);
+ const out=[];
+ for(let c=0;c<count;c++){
+  if(c===main||size[c]<2)continue;
+  let best=null;
+  for(let v=0;v<graph.nodeCount;v++){
+   if(label[v]!==c)continue;
+   for(const u of mainNodes){
+    const d=Math.hypot(graph.x[v]-graph.x[u],graph.y[v]-graph.y[u]);
+    if(!best||d<best.d)best={d,a:graph.point(v),b:graph.point(u)};
+   }
+  }
+  if(!best||best.d<=.5)continue;
+  out.push({pts:[best.a,best.b],cls:CLASS.LOCAL,width:5,role:'lane'});
+  // A second lane from the part's far side, so neither lane is a bridge between two
+  // parts: a face that touches itself across one is not a block.
+  let far=null;
+  for(let v=0;v<graph.nodeCount;v++){
+   if(label[v]!==c)continue;
+   const d=Math.hypot(graph.x[v]-best.a[0],graph.y[v]-best.a[1]);
+   if(!far||d>far.d)far={d,v};
+  }
+  if(!far||far.d<20)continue;
+  let second=null;
+  for(const u of mainNodes){
+   const d=Math.hypot(graph.x[far.v]-graph.x[u],graph.y[far.v]-graph.y[u]);
+   if(!second||d<second.d)second={d,b:graph.point(u)};
+  }
+  if(second)out.push({pts:[graph.point(far.v),second.b],cls:CLASS.LOCAL,width:5,role:'lane'});
+ }
+ return out;
+}
+
+/** The network chunk: the arterials, ring roads and bridges every district is cut from. */
+function fillNetwork(spec){
+ const streets=spec.network.map(line=>({points:line.points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:0}));
+ const pts=streets.flatMap(s=>s.points);
+ const bbox=boxOf([pts]);
+ const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
+ const chunk=chunkFrom(spec.district,origin,{streets,blocks:[],lots:[],buildings:[]},{kind:()=>'house',storeys:()=>1});
+ return {chunk,water:[],bridges:[],footprint:[],bbox,people:0,report:{archetype:'network',type:'network',notes:[]}};
 }
 
 /**
@@ -227,5 +622,5 @@ export async function fillDistrictBytes(spec){
  const bytes=encodeChunk(result.chunk);
  const {chunk,...rest}=result;
  return {...rest,district:spec.district,bytes,sha256:await sha256Hex(bytes),
-  input_hash:await sha256Hex(new TextEncoder().encode(canonical(spec))),counts:chunkCounts(chunk)};
+  input_hash:await specHash(spec),counts:chunkCounts(chunk)};
 }

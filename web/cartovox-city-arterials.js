@@ -1,0 +1,251 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city arterials (Delta V15): the high roads, ring roads and bridges a city's
+ * districts are cut from.
+ *
+ * Roads come in from the country along the bearings the world gives the place (and, for
+ * a large city, from more directions besides), and each is routed to the centre along
+ * the cheapest way over the footprint's ground: round a hill rather than over it, across
+ * water only at a bridge. Where an earlier era was walled, its wall line carries a ring
+ * road. The author's own arterials are kept exactly where they were drawn.
+ */
+import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,simplifyRing,chaikin,lineLength,pointAlong} from './cartovox-city-footprint.js';
+
+/** Road classes, as the chunk's `streets.class` names them, and their widths in metres. */
+export const ARTERIAL_CLASS={high:{cls:'royal',width:16},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
+/** A wall's thickness, added to the ring road that runs along it. */
+export const WALL_M=5;
+
+function hash32(text){
+ let h=0x811c9dc5;
+ for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
+ return h>>>0;
+}
+export {hash32};
+
+/** A compass bearing (0 north, clockwise) as a unit vector in the frame (x east, y south). */
+const bearingVector=deg=>[Math.sin(deg*Math.PI/180),-Math.cos(deg*Math.PI/180)];
+
+/** How many high roads a city of this size has. */
+export function roadCount(population){return Math.max(4,Math.min(10,Math.round(4+2*Math.log2(Math.max(1,population/50000)))));}
+
+/* The footprint cell furthest out along a direction, staying near the line. */
+function entryCell(grid,inside,cells,centre,u){
+ let best=-1,score=-Infinity;
+ for(const i of cells){
+  const p=cellCentre(grid,i),dx=p[0]-centre[0],dy=p[1]-centre[1];
+  const along=dx*u[0]+dy*u[1],across=Math.abs(dx*u[1]-dy*u[0]);
+  if(along<=0)continue;
+  const s=along-1.5*across;
+  if(s>score){score=s;best=i;}
+ }
+ return best;
+}
+
+/* A path of cells from i back to the root of a travel tree. */
+function pathToRoot(pred,i){
+ const out=[i];
+ for(let guard=0;pred[out.at(-1)]>=0&&guard<1e6;guard++)out.push(pred[out.at(-1)]);
+ return out;
+}
+
+/* The last dry point before water on the way from a to b, so a bridge lands on its banks. */
+function shore(grid,a,b){
+ const steps=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(grid.cell/4)));
+ let last=a;
+ for(let k=1;k<=steps;k++){
+  const p=[a[0]+(b[0]-a[0])*k/steps,a[1]+(b[1]-a[1])*k/steps],i=cellOf(grid,p);
+  if(i<0||grid.water[i])return last;
+  last=p;
+ }
+ return last;
+}
+
+/**
+ * The network of a city. Returns {lines, nodes, walls, bridges, harbour, centreCell}:
+ *  - lines: [{id, points, class, width, kind: 'radial'|'ring'|'author'|'outline'|'bridge'|'avenue'}];
+ *  - walls: [{id, era, ring, gates: [{point, arterial}], length_m, demolished}];
+ *  - bridges: [{id, a, b, width, arterial}].
+ */
+export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent}){
+ const cells=[];
+ for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
+ const root=nearestBuildable(grid,centre);
+ const tree=travel(grid,[{cell:root}],{maxSpan:Infinity,allowed:i=>foot.inside[i]===1});
+ // The longest span the growth crossed is the longest a road may cross.
+ const lines=[],bridges=[],nodes=[{id:'centre',point:cellCentre(grid,root),kind:'centre'}];
+
+ // Where the roads come in: the world's bearings first, then evenly between them.
+ const asked=(Array.isArray(recipe.settlement.roadBearings)?recipe.settlement.roadBearings:[])
+  .map(r=>typeof r==='number'?r:Number(r?.bearing_deg)).filter(Number.isFinite);
+ const bearings=[...asked];
+ const want=Math.max(roadCount(population),asked.length);
+ const phase=(hash32(`${recipe.seed>>>0}:roads`)%360);
+ for(let k=0;bearings.length<want&&k<want*4;k++){
+  const b=(phase+k*360/want+(k>=want?180/want:0))%360;
+  if(bearings.every(o=>Math.abs(((o-b)%360+540)%360-180)>=360/want*.6))bearings.push(b);
+ }
+ const centrePoint=cellCentre(grid,root);
+ let reach=0;
+ for(const i of cells){const p=cellCentre(grid,i);reach=Math.max(reach,Math.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1]));}
+ const targets=[];
+ for(const b of bearings){
+  const i=entryCell(grid,foot.inside,cells,centrePoint,bearingVector(b));
+  if(i<0)continue;
+  const p=cellCentre(grid,i);
+  if(Math.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1])<reach*.3)continue;
+  if(targets.some(t=>Math.hypot(t.point[0]-p[0],t.point[1]-p[1])<reach*.22))continue;
+  targets.push({cell:i,point:p,kind:'gate'});
+ }
+ for(const s of satellites){const i=nearestBuildable(grid,s);if(i>=0&&foot.inside[i])targets.push({cell:i,point:cellCentre(grid,i),kind:'centre'});}
+ // A harbour: the navigable shore nearest the centre.
+ let harbour=null;
+ {
+  let best=Infinity;
+  for(const i of cells){
+   const c=i%grid.cols,r=(i-c)/grid.cols;
+   const wet=[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{const cc=c+dx,rr=r+dy;if(cc<0||rr<0||cc>=grid.cols||rr>=grid.rows)return false;const b=grid.water[rr*grid.cols+cc];return b&&['sea','lake'].includes(grid.bodies[b-1].kind);});
+   if(!wet)continue;
+   const d=tree.cost[i];
+   if(d<best){best=d;harbour=i;}
+  }
+  if(harbour!==null)targets.push({cell:harbour,point:cellCentre(grid,harbour),kind:'harbour'});
+ }
+
+ // Every piece of ground the city crossed water to (an island, the far bank) has a road
+ // to it, over the bridge the growth found: from its cell nearest the centre.
+ {
+  const seen=new Uint8Array(grid.n),{cols}=grid;
+  for(const s of cells){
+   if(seen[s])continue;
+   let best=s;
+   const queue=[s];seen[s]=1;
+   for(let k=0;k<queue.length;k++){
+    const i=queue[k],c=i%cols;
+    if(tree.cost[i]<tree.cost[best])best=i;
+    for(const j of [c>0?i-1:-1,c<cols-1?i+1:-1,i-cols,i+cols])if(j>=0&&j<grid.n&&!seen[j]&&foot.inside[j]){seen[j]=1;queue.push(j);}
+   }
+   if(best!==root&&queue.length*grid.cell*grid.cell>=20000&&Number.isFinite(tree.cost[best])&&!queue.includes(root))targets.push({cell:best,point:cellCentre(grid,best),kind:'landing'});
+  }
+ }
+ // Every road back to the centre over the cost tree; shared stretches are one road.
+ const used=new Map();// child cell → parent cell
+ const ends=new Set([root]);
+ for(const t of targets){
+  if(!Number.isFinite(tree.cost[t.cell]))continue;
+  const path=pathToRoot(tree.pred,t.cell);
+  ends.add(t.cell);
+  for(let k=0;k+1<path.length;k++)used.set(path[k],path[k+1]);
+  nodes.push({id:`${t.kind}-${t.cell.toString(36)}`,point:t.point,kind:t.kind});
+ }
+ const children=new Map();
+ for(const [child,parent] of used){const list=children.get(parent);if(list)list.push(child);else children.set(parent,[child]);}
+ // A step is a bridge when the cost tree crossed water to make it.
+ const isBridge=child=>used.has(child)&&tree.bridge.get(child)?.from===used.get(child);
+ const bridgeParents=new Set([...used.keys()].filter(isBridge).map(c=>used.get(c)));
+ // Roads break at the centre, their ends, junctions and bridge landings.
+ const stop=i=>i===root||ends.has(i)||(children.get(i)?.length||0)!==1||isBridge(i)||bridgeParents.has(i);
+ const landings=new Map();
+ for(const start of [...used.keys()].sort((p,q)=>p-q)){
+  if(!stop(start))continue;
+  if(isBridge(start)){
+   const from=used.get(start),a=cellCentre(grid,start),b=cellCentre(grid,from);
+   const id=`b${Math.min(start,from).toString(36)}-${Math.max(start,from).toString(36)}`;
+   const pa=shore(grid,a,b),pb=shore(grid,b,a);
+   lines.push({id,points:[pa,pb],class:'royal',width:ARTERIAL_CLASS.high.width,kind:'bridge',bridge:true});
+   bridges.push({id:`arterials:bridge:${bridges.length}`,a:pa,b:pb,width:ARTERIAL_CLASS.high.width,arterial:id});
+   landings.set(start,pa);landings.set(from,pb);
+   continue;
+  }
+  const chain=[start];
+  let at=start;
+  while(used.has(at)){
+   const next=used.get(at);
+   chain.push(next);at=next;
+   if(stop(next))break;
+  }
+  const points=chain.map(i=>cellCentre(grid,i));
+  const smooth=chaikin(simplifyLine(points,grid.cell*.45),{rounds:2});
+  const id=`r${Math.min(chain[0],chain.at(-1)).toString(36)}-${Math.max(chain[0],chain.at(-1)).toString(36)}`;
+  lines.push({id,points:smooth,class:'royal',width:ARTERIAL_CLASS.high.width,kind:'radial'});
+ }
+ // A road that ends at a bridge stops on the bank, where the bridge lands.
+ for(const line of lines){
+  if(line.kind!=='radial')continue;
+  for(const end of [0,line.points.length-1]){
+   const landing=landings.get(cellOf(grid,line.points[end]));
+   if(landing)line.points[end]=landing;
+  }
+ }
+
+ // Walls and the ring roads on their lines.
+ const walls=[];
+ const wallIntent=Array.isArray(intent.walls)&&intent.walls.length?intent.walls
+  :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
+ for(const wall of wallIntent){
+  const k=eras.findIndex(era=>era.id===wall.era);
+  let rings=[];
+  if(Array.isArray(wall.circuit)&&wall.circuit.length>=3)rings=[wall.circuit.map(p=>[p[0],p[1]])];
+  else if(k>=0){
+   const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
+   const union=cells.filter(member);
+   const loops=traceLoops(grid,member,union).filter(loop=>loopArea(loop)>=40000);
+   rings=loops.map(loop=>chaikin(simplifyRing(loop,grid.cell*1.6),{closed:true,rounds:3}));
+  }
+  rings.forEach((ring,n)=>{
+   const id=rings.length>1?`${wall.id}-${n+1}`:String(wall.id);
+   const roadId=`ring-${id}`;
+   lines.push({id:roadId,points:[...ring,ring[0]],class:'main',width:ARTERIAL_CLASS.avenue.width+WALL_M,kind:'ring',wall:id});
+   walls.push({id,era:wall.era,ring,gates:[],length_m:Math.round(lineLength([...ring,ring[0]])),demolished:!!wall.demolished,arterial:roadId});
+  });
+ }
+
+ // The author's arterials, fixed where they were drawn.
+ for(const a of intent.arterials||[]){
+  if(!Array.isArray(a.points)||a.points.length<2)continue;
+  const spec=ARTERIAL_CLASS[a.class]||ARTERIAL_CLASS.avenue;
+  lines.push({id:String(a.id),points:a.points.map(p=>[p[0],p[1]]),class:spec.cls,width:Number(a.width)||spec.width,kind:'author',locked:a.locked!==false});
+ }
+ // A district the author painted is set apart by a street along its outline.
+ for(const d of intent.districts||[]){
+  if(!Array.isArray(d.polygon)||d.polygon.length<3)continue;
+  const ring=d.polygon.map(p=>[p[0],p[1]]);
+  lines.push({id:`p-${d.id}`,points:[...ring,ring[0]],class:ARTERIAL_CLASS.lane.cls,width:ARTERIAL_CLASS.lane.width,kind:'outline',district:String(d.id)});
+ }
+
+ // Gates: where a road crosses a wall's line.
+ for(const wall of walls){
+  const ring=[...wall.ring,wall.ring[0]];
+  for(const line of lines){
+   if(line.kind==='ring'||line.kind==='outline')continue;
+   for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
+    const hit=crossing(line.points[i-1],line.points[i],ring[j-1],ring[j]);
+    if(hit&&!wall.gates.some(g=>Math.hypot(g.point[0]-hit[0],g.point[1]-hit[1])<30))wall.gates.push({point:hit,arterial:line.id});
+   }
+  }
+ }
+ return {lines,nodes,walls,bridges,harbour:harbour===null?null:cellCentre(grid,harbour),centreCell:root,tree};
+}
+
+function crossing(a,b,c,d){
+ const r=[b[0]-a[0],b[1]-a[1]],s=[d[0]-c[0],d[1]-c[1]],den=r[0]*s[1]-r[1]*s[0];
+ if(Math.abs(den)<1e-12)return null;
+ const t=((c[0]-a[0])*s[1]-(c[1]-a[1])*s[0])/den,u=((c[0]-a[0])*r[1]-(c[1]-a[1])*r[0])/den;
+ return t>=0&&t<=1&&u>=0&&u<=1?[a[0]+r[0]*t,a[1]+r[1]*t]:null;
+}
+
+/**
+ * Ports along an arterial: the places where local streets meet it, spaced 80 to 150 m
+ * apart at arc lengths hashed from (arterial id, position), so both districts beside a
+ * road join it at the same points. Returns [{id, s, point, tangent}].
+ */
+export function portsAlong(line){
+ if(line.kind==='bridge')return [];
+ const L=lineLength(line.points),out=[];
+ let s=40+hash32(line.id)%60,k=0;
+ while(s<L-30){
+  const {point,tangent}=pointAlong(line.points,s);
+  out.push({id:`${line.id}:p${k}`,s:Math.round(s*10)/10,point,tangent});
+  s+=80+hash32(`${line.id}:${k}`)%71;k++;
+ }
+ return out;
+}

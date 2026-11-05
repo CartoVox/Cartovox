@@ -27,13 +27,18 @@ function union(boxes){
  * Plan and fill a city. Resolves to a CityDocument:
  * {header, terrain: TerrainField, terrainFiles: {height, water}, chunks: Map(id → raw
  *  chunk bytes), names, report}.
- * onProgress({stage: 'plan'|'fill'|'assemble', done, total}).
+ * onProgress({stage: 'plan'|'fill'|'assemble', done, total}); once a city planned by
+ * districts is planned, one 'plan' event also carries `preview` ({extent, footprint,
+ * arterials, walls, districts: [{id, type, boundary, people}]}), the structure to show
+ * while the districts fill.
  */
 export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}={}){
  const started=performance.now();
  onProgress({stage:'plan',done:0,total:1});
  const plan=await runner.plan(input);
  const planned=performance.now();
+ if(plan.layout)onProgress({stage:'plan',done:1,total:1,preview:{extent:plan.layout.extent,footprint:plan.layout.footprint,arterials:plan.layout.arterials.edges,
+  walls:plan.layout.walls,districts:plan.districts.filter(d=>d.boundary).map(d=>({id:d.district,type:d.type,boundary:d.boundary,people:d.people}))}});
  const total=plan.districts.length;
  let done=0;
  onProgress({stage:'fill',done,total});
@@ -42,12 +47,14 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
  onProgress({stage:'assemble',done:0,total:1});
  const doc=assembleCity(plan,fills);
  doc.report.timings_ms={plan:Math.round(planned-started),fill:Math.round(filled-planned),assemble:Math.round(performance.now()-filled),total:Math.round(performance.now()-started)};
+ if(plan.layout)doc.report.timings_ms.plan_stage=plan.layout.plan_ms;
  onProgress({stage:'assemble',done:1,total:1});
  return doc;
 }
 
 /** Put the planned districts' fills together into one document. */
 export function assembleCity(plan,fills){
+ if(plan.layout)return assembleDistricts(plan,fills);
  const {input,intent}=plan,recipe=input.recipe,population=recipe.settlement.population;
  const fabric=union(fills.map(f=>f.bbox));
  // The sheet: the built fabric with a margin of countryside round it.
@@ -94,4 +101,63 @@ export function assembleCity(plan,fills){
  validateHeader(header);
  return {header,terrain,terrainFiles:{height:files.height,water:files.water},chunks,names:{version:1,names:{}},
   report:{districts:fills.map(f=>({district:f.district,...f.report}))}};
+}
+
+/* The header entry for one filled district. */
+export function districtEntry(spec,fill,{revision=0,layout=null}={}){
+ const entry={id:spec.district,type:spec.type||'town',pattern:spec.type==='network'?'network':fill.report.archetype,seed:spec.seed,input_hash:fill.input_hash,
+  chunk:`districts/${spec.district}.cvd.gz`,sha256:fill.sha256,bytes:fill.bytes.byteLength,revision,bbox:fill.bbox,counts:fill.counts,people:fill.people};
+ if(spec.boundary){
+  const extra=layout?.districts?.[spec.district]||{};
+  Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,boundary:spec.boundary,
+   ...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
+ }
+ return entry;
+}
+
+/* A city planned by districts: the plan's own sheet, network, walls and footprint, and
+   one chunk per district plus the network's. */
+function assembleDistricts(plan,fills){
+ const {input,intent,layout}=plan,recipe=input.recipe,population=recipe.settlement.population;
+ const terrain=fieldFromDocument(plan.terrain.meta,plan.terrain.height,plan.terrain.water);
+ const files=fieldToDocument(terrain);
+ const chunks=new Map(),districts=[];
+ let people=0;
+ plan.districts.forEach((spec,i)=>{
+  const fill=fills[i];
+  chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
+  people+=fill.people;
+  districts.push(districtEntry(spec,fill,{layout}));
+ });
+ return finishHeader({input,intent,layout,districts,people,population,terrainMeta:files.meta,chunks,
+  terrain,terrainFiles:{height:files.height,water:files.water},
+  report:{districts:fills.map(f=>({district:f.district,...f.report}))}});
+}
+
+/**
+ * The header of a city planned by districts, from its district entries. Used by the
+ * first plan and by every edit (cartovox-city-commands.js), so both write the same.
+ */
+export function finishHeader({input,intent,layout,districts,people,population,terrainMeta,chunks,terrain,terrainFiles,report,names=null,revision=0}){
+ const recipe=input.recipe;
+ const counts=districts.reduce((sum,d)=>{for(const [k,v] of Object.entries(d.counts))sum[k]=(sum[k]||0)+v;return sum;},{});
+ const placed=Math.min(population,people);
+ const header={
+  format:CITY_FORMAT,version:CITY_VERSION,id:input.id,name:input.name,seed:recipe.seed>>>0,engine:{...ENGINE},
+  population:{target:population,placed},
+  frame:{units:'m',axes:'x-east-y-south',extent:layout.extent,site:input.site},
+  culture:recipe.settlement.culture?{people:String(recipe.settlement.culture).slice(0,80)}:null,
+  style:input.style,
+  terrain:terrainMeta,
+  recipe,
+  intent,
+  plan:{footprint:layout.footprint,arterials:layout.arterials,districts,walls:layout.walls,bridges:layout.bridges,harbours:layout.harbours,
+   eras:layout.eras,centres:layout.centres,people_scale:layout.people_scale},
+  index:tileIndex(districts),
+  stats:{districts:districts.filter(d=>d.type!=='network').length,...counts,people:placed},
+  diagnostics:[...layout.diagnostics,...(report?.districts||[]).flatMap(r=>r.notes||[])],
+  revision,
+ };
+ validateHeader(header);
+ return {header,terrain,terrainFiles,chunks,names:names||{version:1,names:{}},report};
 }

@@ -48,7 +48,7 @@ MAGIC = b'CVD1'
 #: decision D2) always fits them.
 MAX_POPULATION = 2_000_000
 MAX_DOCUMENT_FEATURES = 2_500_000
-MAX_CHUNK_FEATURES = 2_500_000
+MAX_CHUNK_FEATURES = 100_000           # a district is at most 1.5 km² (web/cartovox-city-districts.js)
 MAX_CHUNK_BYTES = 64 * 1024 * 1024        # one gzipped chunk
 MAX_RAW_CHUNK_BYTES = 256 * 1024 * 1024   # the same chunk, uncompressed
 MAX_DISTRICTS = 4096

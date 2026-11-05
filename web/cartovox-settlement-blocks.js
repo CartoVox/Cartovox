@@ -33,6 +33,17 @@ export const WARDS={
  slum:      {lot:60,   sigma:.45, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:true,  jitter:.9},
  toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
  residential:{lot:165, sigma:.35, coverage:.56, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
+ // The city builder's own quarters (cartovox-city-fill.js). The town planner above
+ // never assigns them, so a town plans exactly as it did.
+ industry:  {lot:900,  sigma:.35, coverage:.55, setback:2,  strategy:'obb',  forms:['rect','L'],         align:true,  jitter:.2},
+ warehouse: {lot:420,  sigma:.30, coverage:.72, setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
+ university:{lot:1400, sigma:.2,  coverage:.34, setback:5,  strategy:'obb',  forms:['U','L','T'],        align:true,  jitter:0},
+ civic:     {lot:1200, sigma:.2,  coverage:.42, setback:3,  strategy:'obb',  forms:['U','T','rect'],     align:true,  jitter:0},
+ barracks:  {lot:2000, sigma:.15, coverage:.4,  setback:4,  strategy:'obb',  forms:['U','rect'],         align:true,  jitter:0},
+ suburb:    {lot:420,  sigma:.35, coverage:.28, setback:4,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.6},
+ farm:      {lot:2600, sigma:.4,  coverage:.05, setback:6,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
+ park:      {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
+ cemetery:  {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
 };
 
 /**
