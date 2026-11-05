@@ -232,7 +232,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # in Delta V11; the greyscale toggle is a checkbox item, the SVG chip
     # shows only on a view that has a vector layer and Under the ice only
     # on a world with ice sheets, which the fixture's summary does not record.
-    assert menu.get_by_role("menuitem").count() == 33
+    # 36 in Delta V14 with the Icosahedron chip and Polyhedral map (c6ab114b)
+    # and the whole-world Large map (9762b048).
+    assert menu.get_by_role("menuitem").count() == 36
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()

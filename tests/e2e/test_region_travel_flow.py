@@ -54,6 +54,8 @@ def _region_world(atlas_page, brief=BRIEF):
     page.locator("#create-region").wait_for(state="visible")
     page.locator('#region-size-options input[value="50mi"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)
+    # The author's own words are folded beneath the sheet's menus (9e46c646).
+    page.locator("#region-words summary").click()
     page.locator("#region-brief").fill(brief)
     page.locator("#btn-region-find").click()
     cards = page.locator("#region-candidates .region-candidate")
