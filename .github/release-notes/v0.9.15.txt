@@ -67,6 +67,24 @@ This note grows as the work lands.
   sculpting and drawn ranges are laid back on top, and kept areas, towns and
   roads hold as in any rebuild.
 
+## Maps and exports
+
+- A new Polyhedral (icosahedron) projection lays the world out on the twenty
+  triangles of an icosahedron, five round each pole and ten round the
+  equator: the classic hex-map world sheet of Traveller and other role-
+  playing games. Every face keeps areas true. Choose it on the World map,
+  where every look and overlay follows it, for atlas plates, or as a picture
+  from Export.
+- Export › Polyhedral world map draws that sheet ready to print: a hex grid
+  lined up with every triangle (5 to 30 hexes to an edge, with hex numbers
+  if you want them), the climate bands named down the side at your world's
+  own tilt, the names of continents, realms, seas and towns, a title, and
+  glue tabs so you can cut it out and fold it into a globe. Draw the land
+  from the map on screen or as vector fills, and save it as a PNG up to
+  8,192 pixels wide or as an SVG or PDF. Keep a corner on each pole, or turn
+  the solid so that as little land as possible falls on the cut edges, as
+  Fuller's Dymaxion map does.
+
 ## Speed and memory
 
 - CartoVox gives memory back. When a build, continent map, region map, large
