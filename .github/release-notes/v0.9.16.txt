@@ -48,6 +48,16 @@ This note grows as the work lands.
   32-bit files and large documents (.psb) are refused with a note on what to
   save instead, and CMYK and Lab files are converted to RGB.
 
+## Editing a built world
+
+- The Sculptor's marks on the map stay sharp at any zoom, including over an
+  HD region: pending-edit rings and numbered discs, the brush ring, Move
+  island, Plate motion and Mountain guide marks, roads, river lines and the
+  selected place were soft, oversized blobs when zoomed in and are now crisp
+  lines with discs and labels that keep their size on screen.
+- On continent and region maps, a pending sculpt edit's change is drawn as
+  clean cells under its outline when zoomed in, instead of a soft blur.
+
 ## Maps and exports
 
 - The World map grid now goes down to 1° and 2° squares, with a heavier line
@@ -62,6 +72,8 @@ This note grows as the work lands.
   show over an HD region, and appear in the vector SVG/PDF, the Large map
   and the map saved as shown whenever the grid or graticule is on. The menu
   also points to Measure distance for sizing an island.
+- The measuring line, its points and its distance labels stay sharp and keep
+  their size on screen when you zoom in.
 
 ## The living world
 
