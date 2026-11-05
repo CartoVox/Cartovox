@@ -89,6 +89,30 @@ This note grows as the work lands.
   map at any zoom and over an HD region. Deposit pins and numbered points
   keep their size as you zoom in, instead of growing until they hid the
   ground they mark; roads, borders and landmarks keep the size they had.
+- Continent and region maps now have a grid of their own: tick Grid in the
+  map's bar, or press the World map's Grid button while one is open. Its
+  lines follow the map's own projection, thin out when zoomed out and carry
+  degree labels where they enter the map, with a heavier line every 10°
+  (every 1° on fine grids). A region is often less than a degree across, so
+  it offers 0.1°, 0.25° and 0.5° squares and opens at a spacing that fits
+  it; a continent offers everything from a quarter of a degree to 15°. The
+  fixed 10° grid that used to be painted into the Albers, equirectangular
+  and globe views is gone: those views now show the grid only when it is on,
+  at the spacing you chose.
+- The Lines menu works on continent and region maps too, and the lines are
+  the world's: a latitude or longitude you add there is added to the world,
+  the lines you added on the World map show on its continents, and the
+  tropics and polar circles come from the planet's tilt. A region world
+  keeps its own lines.
+- Measure distance now works on continent and region maps. Click the map to
+  set points; the path follows the curve of the planet and its length
+  appears as you go. Undo, Clear and Done sit beside it, and Esc also stops.
+  A measured path is not saved.
+- A Large map exported from a continent or region map while its grid is on
+  now starts with the graticule ticked, uses your grid's spacing and draws
+  your marked lines with their names. Degree labels on these exports now sit
+  where the lines meet the edge of the picture, and a region with no grid
+  chosen still gets more than one line.
 
 ## The living world
 
