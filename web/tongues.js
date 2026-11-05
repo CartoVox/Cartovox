@@ -61,7 +61,22 @@
   const ROOT_CHOICES = Object.freeze([['1-1', '1'], ['1-2', '1 or 2'], ['2-2', '2'],
     ['1-3', '1 to 3'], ['2-3', '2 or 3']]);
   const STRESS_CHOICES = Object.freeze([['', 'As the flavours have it'],
-    ['initial', 'First syllable'], ['penultimate', 'Second to last'], ['final', 'Last syllable']]);
+    ['initial', 'First syllable'], ['second', 'Second syllable'], ['penultimate', 'Second to last'],
+    ['antepenultimate', 'Third to last'], ['final', 'Last syllable'],
+    ['weight', 'Weight-sensitive (Latin)'], ['free', 'Free (each word its own)']]);
+  /* One plain line per stress rule (world/names.py stress_index), shown
+     under the choice with a word from the tongue's own preview. */
+  const STRESS_LINES = Object.freeze({
+    initial: 'Stress falls on the first syllable.',
+    second: 'Stress falls on the second syllable.',
+    penultimate: 'Stress falls on the second-to-last syllable.',
+    antepenultimate: 'Stress falls on the third-to-last syllable; a two-syllable word stresses its first.',
+    final: 'Stress falls on the last syllable.',
+    weight: 'The second-to-last syllable when it is heavy (a long vowel or a closing consonant), otherwise the third-to-last.',
+    free: 'Each word has a stress of its own, the same wherever the word appears.',
+  });
+  /* Ready-made syllable shapes, offered as the shape field is typed in. */
+  const SHAPE_PRESETS = Object.freeze(['CV', 'CV CVC', '(C)V(C)', 'CV CCV CVC', '(C)(C)V(C)(C)']);
 
   function soundText(sounds, field) {
     const value = (sounds || {})[field];
@@ -83,6 +98,19 @@
   function hasSounds(tongue) {
     return ['consonants', 'vowels', 'syllables', 'groups']
       .some(field => soundText(tongue?.sounds, field).trim());
+  }
+
+  /* The stress line for a tongue: the rule it uses -- its own choice, or
+     the flavours' when it has none -- and an example word, kept only while
+     the last preview was built with that same rule. */
+  function stressLine(tongue, family, escapeHtml = value => String(value)) {
+    const rule = tongue?.sounds?.stress || family?.stress || 'penultimate';
+    const sentence = STRESS_LINES[rule] || STRESS_LINES.penultimate;
+    const example = family && family.stress === rule ? family.stress_example : null;
+    const word = example?.word
+      ? ` <span class="tongue-stress-example" data-i18n-ignore><strong>${escapeHtml(example.word)}</strong>${
+        example.say ? ` ${escapeHtml(example.say)}` : ''}</span>` : '';
+    return `<span data-i18n="${sentence}">${sentence}</span>${word}`;
   }
 
   function describeWeights(tongue, flavours) {
@@ -184,15 +212,15 @@
           <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('');
       const warnings = (preview.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
       const sounds = tongue.sounds || {};
-      const soundField = (field, label, placeholder, hint) => `
+      const soundField = (field, label, placeholder, hint, list = '') => `
             <label class="tongue-sound-field"><span title="${escapeHtml(hint)}">${label}</span>
-              <input data-tongue-sound="${field}" value="${escapeHtml(soundText(sounds, field))}"
+              <input data-tongue-sound="${field}" value="${escapeHtml(soundText(sounds, field))}"${list ? ` list="${list}"` : ''}
                      placeholder="${escapeHtml(placeholder)}" maxlength="400" autocomplete="off" spellcheck="false"
                      aria-label="${label} of this tongue"></label>`;
       const choice = (field, label, options, current) => `
-            <label class="tongue-sound-field"><span>${label}</span>
+            <label class="tongue-sound-field"><span data-i18n="${label}">${label}</span>
               <select data-tongue-sound="${field}" aria-label="${label} of this tongue">${options.map(([value, text]) =>
-                `<option value="${value}"${value === current ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
+                `<option value="${value}"${value === current ? ' selected' : ''} data-i18n="${text}">${text}</option>`).join('')}</select></label>`;
       return `
         <div class="tongue-card" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
           <div class="tongue-row">
@@ -209,15 +237,18 @@
             <input data-tongue-field="samples" placeholder="Sample words you like (optional)"
                    value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words" data-i18n-attrs="placeholder aria-label">
           </div>
-          <details class="tongue-sounds"${hasSounds(tongue) ? ' open' : ''}>
+          <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
             <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
             <div class="tongue-sounds-grid">
               ${soundField('consonants', 'Consonants', 'k t str sh r l n m', 'Separate letters with spaces; a letter may be several characters, like str')}
               ${soundField('vowels', 'Vowels', 'a e i o ei', 'Separate letters with spaces; ei can be one vowel')}
-              ${soundField('syllables', 'Syllable shapes', 'CV CVC (C)V(N)', 'C is a consonant, V a vowel, any other capital a group below; brackets make a part optional')}
+              ${soundField('syllables', 'Syllable shapes', 'CV CVC (C)V(N)', 'C is a consonant, V a vowel, any other capital a group below; brackets make a part optional; pick a ready-made set from the list', 'tongue-shape-presets')}
               ${soundField('groups', 'More groups', 'N = m n; L = l r', 'Name a group with one capital letter, then its letters; separate groups with ;')}
               ${choice('roots', 'Syllables per root', ROOT_CHOICES, rootsKey(sounds))}
               ${choice('stress', 'Stress', STRESS_CHOICES, sounds.stress || '')}
+              <label class="tongue-sound-check" title="Every name this tongue gives, on the map and in the text, carries the mark" data-i18n-attrs="title"><input type="checkbox" data-tongue-sound="accent"${sounds.accent ? ' checked' : ''}>
+                <span data-i18n="Show stress with an accent mark">Show stress with an accent mark</span></label>
+              <p class="tongue-stress-line side-note" data-keep-note data-tongue-stress-line>${stressLine(tongue, preview.family, escapeHtml)}</p>
             </div>
           </details>
           <div class="tongue-preview">
@@ -235,9 +266,10 @@
       const host = doc.getElementById?.('brief-tongues');
       if (!host) return;
       const rows = tongues();
-      host.innerHTML = rows.length
+      host.innerHTML = (rows.length
         ? rows.map(card).join('')
-        : '<p class="side-note tongue-empty" data-keep-note data-i18n="No tongues yet.">No tongues yet.</p>';
+        : '<p class="side-note tongue-empty" data-keep-note data-i18n="No tongues yet.">No tongues yet.</p>')
+        + `<datalist id="tongue-shape-presets">${SHAPE_PRESETS.map(shape => `<option value="${shape}"></option>`).join('')}</datalist>`;
       const add = doc.getElementById?.('btn-add-tongue');
       if (add) add.disabled = rows.length >= MAX_TONGUES;
       syncFamilySelects();
@@ -325,6 +357,14 @@
       const head = host.querySelector('.tongue-preview-head .side-note');
       const tongue = tongueById(id);
       if (head && tongue) head.textContent = describeWeights(tongue, flavours);
+      paintStressLine(id);
+    }
+
+    function paintStressLine(id) {
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id;
+      const line = doc.querySelector?.(`.tongue-card[data-tongue-id="${escaped}"] [data-tongue-stress-line]`);
+      const tongue = tongueById(id);
+      if (line && tongue) line.innerHTML = stressLine(tongue, (previews.get(id) || {}).family, escapeHtml);
     }
 
     function commit(tongue, { rerender = false } = {}) {
@@ -388,11 +428,14 @@
       const sounds = { ...(tongue.sounds || {}) };
       if (field === 'roots') {
         sounds.roots = String(target.value).split('-').map(Number);
+      } else if (field === 'accent') {
+        if (target.checked) sounds.accent = true; else delete sounds.accent;
       } else {
         sounds[field] = target.value;
       }
       tongue.sounds = sounds;
       commit(tongue);
+      if (field === 'stress') paintStressLine(tongue.id);
     }
 
     function onInput(event) {
@@ -494,5 +537,5 @@
   }
 
   return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, soundText,
-    hasSounds, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+    hasSounds, stressLine, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
 }));

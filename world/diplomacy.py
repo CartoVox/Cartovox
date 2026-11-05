@@ -128,14 +128,16 @@ def apply(lore: Dict[str, Any], overrides: Any) -> Dict[str, Any]:
                  for key, stance in table.items()}
     table.update(mine["pairs"])
     rank = {stance: index for index, stance in enumerate(STANCES)}
+    # A tongue that marks its stress (Ýrsona) still files under Y.
+    from .names import _unaccent
     for row in realms:
         own = str(row["id"])
         relations = []
-        for other in sorted(ids - {own}, key=lambda key: names[key].lower()):
+        for other in sorted(ids - {own}, key=lambda key: _unaccent(names[key]).lower()):
             key = pair_key(own, other)
             relations.append({"id": other, "name": names[other], "stance": table.get(key, "neutral"),
                               "authored": key in authored_pairs})
-        relations.sort(key=lambda item: (rank[item["stance"]], item["name"].lower()))
+        relations.sort(key=lambda item: (rank[item["stance"]], _unaccent(item["name"]).lower()))
         row["relations"] = relations
         row["allies"] = [item["name"] for item in relations if item["stance"] == "alliance"]
         row["rivals"] = [item["name"] for item in relations if item["stance"] in ("rivalry", "war")]

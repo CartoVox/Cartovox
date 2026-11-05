@@ -39,7 +39,19 @@ MAX_UNIT_CHARS = 4
 MAX_ROOT_SYLLABLES = 4
 DEFAULT_PATTERNS = ("CV", "CVC")
 DEFAULT_ROOTS = (1, 2)
-STRESS = ("initial", "penultimate", "final")
+#: The stress rules an author can choose, in the order the card lists them
+#: (world/names.py stress_index says what each does).
+STRESS = ("initial", "second", "penultimate", "antepenultimate", "final", "weight", "free")
+#: Each rule in a few plain words, for the Compendium and the gazetteer.
+STRESS_LABELS = {
+    "initial": "first syllable",
+    "second": "second syllable",
+    "penultimate": "second-to-last syllable",
+    "antepenultimate": "third-to-last syllable",
+    "final": "last syllable",
+    "weight": "second-to-last syllable when it is heavy, else third-to-last",
+    "free": "its own syllable in each word",
+}
 #: How steeply use falls off down a list: the first letter is used about
 #: three times as often as the tenth.
 DROPOFF = 0.5
@@ -195,17 +207,37 @@ def normalise_sounds(raw: Any) -> Tuple[Optional[Dict[str, Any]], List[str]]:
     vowels = _units(raw.get("vowels"), MAX_UNITS, "vowels", notes)
     groups = _groups(raw.get("groups"), notes)
     patterns = _patterns(raw.get("syllables"), notes)
-    if not any((consonants, vowels, groups, patterns)):
-        return None, notes
     stress = str(raw.get("stress") or "").strip().lower()
-    return {
+    stress = stress if stress in STRESS else ""
+    accent = raw.get("accent") is True
+    # Stress and its accent mark apply to a tongue spelled by its flavours
+    # too, so either alone is worth keeping.
+    if not any((consonants, vowels, groups, patterns, stress, accent)):
+        return None, notes
+    out = {
         "consonants": consonants,
         "vowels": vowels,
         "groups": groups,
         "syllables": patterns,
         "roots": list(_roots(raw.get("roots"))),
-        "stress": stress if stress in STRESS else "",
-    }, notes
+        "stress": stress,
+    }
+    if accent:
+        out["accent"] = True
+    return out, notes
+
+
+def has_letters(sounds: Optional[Mapping[str, Any]]) -> bool:
+    """Whether the author has given any letters or shapes, not only a stress."""
+    return bool(sounds and any(sounds.get(field) for field in
+                               ("consonants", "vowels", "groups", "syllables")))
+
+
+def writes_acute(sounds: Optional[Mapping[str, Any]]) -> bool:
+    """Whether the author's own letters already carry an acute accent, in
+    which case a stress mark could not be told from a letter."""
+    units = [unit for group in _members(sounds or {}).values() for unit in group]
+    return any("\u0301" in unicodedata.normalize("NFD", unit) for unit in units)
 
 
 def usable_patterns(sounds: Optional[Mapping[str, Any]]) -> List[str]:
@@ -226,7 +258,7 @@ def ready(sounds: Optional[Mapping[str, Any]]) -> bool:
 
 def readiness_notes(sounds: Optional[Mapping[str, Any]]) -> List[str]:
     """Why these sounds cannot spell a word yet, in the author's terms."""
-    if not sounds:
+    if not has_letters(sounds):
         return []
     notes: List[str] = []
     if not sounds.get("vowels"):

@@ -577,6 +577,14 @@ def _culture_link(display_name: str, target: str) -> str:
     return f"[[{target}|{display_name}]]"
 
 
+def _stress_words(stress: Any) -> str:
+    """A tongue's stress rule as the Tongues page prints it. The older rules
+    read as their own names (``penultimate``); the newer ones say what they
+    are."""
+    return {"second": "second syllable", "weight": "weight-sensitive (Latin-style)",
+            "free": "free, each word its own"}.get(stress, str(stress))
+
+
 def _fmt_number(value: Any) -> str:
     """Format an optional measurement without applying numeric syntax to '—'."""
     return f"{value:,}" if isinstance(value, (int, float)) else "—"
@@ -1513,7 +1521,7 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
             "",
             "**Spoken at**: " + (", ".join(hearths) if hearths
                                  else "no living hearth — the old tongue"),
-            f"**Stress**: {meta.get('stress', 'penultimate')}",
+            f"**Stress**: {_stress_words(meta.get('stress', 'penultimate'))}",
         ]
         if meta.get("sounds"):
             lines.append(f"**Sounds**: {meta['sounds']}")

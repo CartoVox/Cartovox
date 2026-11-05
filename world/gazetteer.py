@@ -3570,7 +3570,9 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if tongue.get("blurb"):
         facts.append(_fact(Text("Sound"), tongue["blurb"], DERIVED))
     if tongue.get("stress"):
-        facts.append(_fact(Text("Stress"), Text("{position} syllable", position=tongue["stress"]), DERIVED))
+        from .tongue_sounds import STRESS_LABELS
+        label = STRESS_LABELS.get(tongue["stress"], STRESS_LABELS["penultimate"])
+        facts.append(_fact(Text("Stress"), Text(label[0].upper() + label[1:]), DERIVED))
     if tongue.get("hearth_names"):
         facts.append(_fact(Text("Spoken from"), ", ".join(map(str, tongue["hearth_names"])), DERIVED))
     if tongue.get("loans"):

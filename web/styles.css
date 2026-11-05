@@ -8834,6 +8834,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .tongue-sound-field { display: grid; gap: 2px; font-size: var(--text-sm); color: var(--ink-3); }
 .tongue-sound-field input, .tongue-sound-field select { min-width: 0; font-family: var(--mono); }
 .tongue-sounds > .side-note { margin: 2px 0 0; font-size: var(--text-xs); }
+.tongue-sound-check { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--ink); }
+.tongue-stress-line { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); }
+.tongue-stress-example { white-space: nowrap; color: var(--ink); }
+.tongue-stress-example strong { font-family: var(--display); font-weight: 500; }
 .tongue-preview { border-top: 1px dashed var(--line); padding-top: 6px; }
 .tongue-preview-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
 .tongue-preview em { display: block; font-size: var(--text-sm); color: var(--warning, var(--ink-3)); margin: 2px 0; }

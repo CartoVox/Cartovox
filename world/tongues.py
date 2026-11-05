@@ -25,7 +25,8 @@ import numpy as np
 
 from .names import _parse_lex
 from .tongue_sounds import (describe as describe_sounds, normalise_sounds,
-                            readiness_notes, ready as sounds_ready, respell)
+                            readiness_notes, ready as sounds_ready, respell,
+                            writes_acute)
 
 #: A tongue's key in the family tables. Keys are ``tongue:<slug>`` so they
 #: can never collide with an installed family.
@@ -929,6 +930,12 @@ def build_family(tongue: Mapping[str, Any]) -> Dict[str, Any]:
     sounds = tongue.get("sounds")
     if sounds_ready(sounds):
         _spell_in_sounds(spec, tongue, sounds)
+    # The author's stress, and its accent mark, hold whether the words are
+    # spelled in the author's letters or the flavours'.
+    if sounds and sounds.get("stress"):
+        spec["stress"] = sounds["stress"]
+    if sounds and sounds.get("accent") and not writes_acute(sounds):
+        spec["accent"] = True
     return spec
 
 
@@ -961,8 +968,6 @@ def _spell_in_sounds(spec: Dict[str, Any], tongue: Mapping[str, Any],
     spec.pop("article_chance", None)
     spec["min_len"] = 3
     spec["max_len"] = 18
-    if sounds.get("stress"):
-        spec["stress"] = sounds["stress"]
     spec["blurb"] += " Spelled in its own sounds: " + describe_sounds(sounds) + "."
 
 
@@ -1021,6 +1026,7 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
                         if sounds_ready(normalised.get("sounds"))
                         else "No flavour chosen; Latin stands in until one is.")
     names: List[Dict[str, Any]] = []
+    example: Optional[Dict[str, Any]] = None
     with installed_tongues({key: spec}):
         language = Language(key, int(seed) * 7919 + 11)
         rng = np.random.default_rng(int(seed) * 104729 + 7)
@@ -1034,6 +1040,11 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
             if not stem or stem.lower() in seen:
                 continue
             seen.add(stem.lower())
+            # The card shows where the stress falls on one word long enough
+            # for every rule to fall somewhere different: three syllables.
+            count_syllables = len(language.syllables(stem))
+            if example is None or (example["syllables"] < 3 and count_syllables > example["syllables"]):
+                example = {"word": stem, "say": made.get("say"), "syllables": count_syllables}
             names.append({
                 "name": made.get("name"),
                 "kind": kind,
@@ -1048,6 +1059,8 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
             "label": spec["label"],
             "blurb": spec["blurb"],
             "stress": spec["stress"],
+            **({"stress_example": {"word": example["word"], "say": example["say"]}}
+               if example else {}),
             "morphemes": sum(len(spec[b]) for b in ("prefixes", "stems", "suffixes")),
             "sounds": describe_sounds(spec.get("sounds")),
         },

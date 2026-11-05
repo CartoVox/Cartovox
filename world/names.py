@@ -32,6 +32,7 @@ import json
 import contextlib
 import contextvars
 import re
+import unicodedata
 
 import numpy as np
 
@@ -402,7 +403,7 @@ _BANNED = {
 
 
 def _letters(w):
-    s = str(w).lower()
+    s = _unaccent(w).lower()
     if s.startswith("al-") or s.startswith("el-"):
         s = s[3:]
     return "".join(ch for ch in s if ch.isalpha())
@@ -685,6 +686,20 @@ _IPA = [
 ]
 
 
+def _unaccent(text):
+    """The text without the acute accents a tongue writes its stress with.
+
+    Only the acute is taken off, so the author's own lettered vowels (an
+    ``ö``, an ``ā``) keep their marks. Plain ASCII, which every name not
+    written with stress marks is, comes back as it went in.
+    """
+    text = str(text)
+    if text.isascii():
+        return text
+    decomposed = unicodedata.normalize("NFD", text).replace("\u0301", "")
+    return unicodedata.normalize("NFC", decomposed)
+
+
 def _is_vowel_char(ch, prev):
     if ch in "aeiou":
         return True
@@ -722,7 +737,7 @@ def _syllables(name):
         if not part:
             continue
         for chunk in [c for c in part.split("'") if c]:
-            s = re.sub(r"[^a-z]", "", chunk.lower())
+            s = re.sub(r"[^a-z]", "", _unaccent(chunk).lower())
             toks, i = [], 0
             while i < len(s):
                 two = s[i:i + 2]
@@ -794,6 +809,90 @@ def _to_ipa(syl):
     return out
 
 
+#: Where a tongue puts a word's stress. The first five count from one end of
+#: the word; ``weight`` is Latin's rule and ``free`` is a stress each word
+#: keeps as its own, the way English has REcord and reCORD.
+STRESS_RULES = ("initial", "second", "penultimate", "antepenultimate", "final",
+                "weight", "free")
+
+
+def _heavy(syllable):
+    """A heavy syllable has a long vowel or diphthong, or ends in a consonant."""
+    s = _unaccent(syllable).lower()
+    if not s:
+        return False
+    return s[-1] not in "aeiouy" or bool(re.search(r"[aeiouy]{2}", s))
+
+
+def stress_index(syllables, stress="penultimate"):
+    """Which of a word's syllables carries the stress.
+
+    A word too short for its rule takes the stress as far towards the rule as
+    it reaches: the third syllable from the end of a two-syllable word is the
+    first. Anything unknown is the second-to-last, as it always was.
+    """
+    n = len(syllables)
+    if n <= 1:
+        return 0
+    if stress == "initial":
+        return 0
+    if stress == "second":
+        return 1
+    if stress == "final":
+        return n - 1
+    if stress == "antepenultimate":
+        return max(0, n - 3)
+    if stress == "weight":
+        return n - 2 if n == 2 or _heavy(syllables[-2]) else n - 3
+    if stress == "free":
+        # Seeded by the word, so one word is always said the same way.
+        return _stable_hash(("stress", "".join(syllables).lower())) % n
+    return n - 2
+
+
+_ACUTE = {"a": "á", "e": "é", "i": "í", "o": "ó", "u": "ú", "y": "ý"}
+
+
+def mark_stress(word, stress="penultimate", syllables=None, vowels=None):
+    """The word with an acute accent on the vowel of its stressed syllable.
+
+    ``syllables`` is the word already split, as for :func:`pronounce`, and
+    ``vowels`` the letters that can carry the mark when a tongue's own
+    letters say which they are. A word of one syllable, or one whose stressed
+    vowel is not a plain a, e, i, o, u or y, comes back unmarked.
+    """
+    word = _unaccent(word)
+    syls = list(syllables) if syllables else _syllables(word)
+    if len(syls) < 2:
+        return word
+    idx = stress_index(syls, stress)
+    start = sum(len(part) for part in syls[:idx])
+    end = start + len(syls[idx])
+    flat = "".join(syls)
+    chars = list(word)
+    at = 0
+    for i, ch in enumerate(chars):
+        if at >= len(flat):
+            break
+        low = ch.lower()
+        if low != flat[at]:
+            continue            # a space, hyphen or apostrophe
+        if start <= at < end and low in _ACUTE and (
+                low in vowels if vowels is not None
+                else _is_vowel_char(low, flat[at - 1] if at else "")):
+            # An i or u before another vowel is a glide, and the mark goes
+            # on the vowel it leads into: Viána, not Víana.
+            nxt = i + 1
+            if (low in "iu" and at + 1 < end and nxt < len(chars)
+                    and chars[nxt].lower() == flat[at + 1]
+                    and flat[at + 1] in _ACUTE and flat[at + 1] not in ("y", low)):
+                i, ch, low = nxt, chars[nxt], flat[at + 1]
+            chars[i] = _ACUTE[low].upper() if ch.isupper() else _ACUTE[low]
+            return "".join(chars)
+        at += 1
+    return word
+
+
 def pronounce(name, stress="penultimate", syllables=None):
     """Readable stress plus IPA. The stressed syllable is upper-cased.
 
@@ -801,15 +900,7 @@ def pronounce(name, stress="penultimate", syllables=None):
     say where its syllables fall (world/tongue_sounds.split_syllables).
     """
     syls = list(syllables) if syllables else _syllables(name)
-    n = len(syls)
-    if n <= 1:
-        idx = 0
-    elif stress == "initial":
-        idx = 0
-    elif stress == "final":
-        idx = n - 1
-    else:
-        idx = max(0, n - 2)
+    idx = stress_index(syls, stress)
     readable = "-".join((_map_chunk(s, _READABLE).upper() if i == idx
                          else _map_chunk(s, _READABLE).lower())
                         for i, s in enumerate(syls))
@@ -837,7 +928,7 @@ def exonym(name):
     neighbour can already say comes back unchanged, and the callers that print
     this suppress it when it does.
     """
-    s = re.sub(r"['’]", "", _core_of(name))
+    s = re.sub(r"['’]", "", _core_of(_unaccent(name)))
     for pat, rep in _SOUND_SHIFTS:
         s = re.sub(pat, rep, s, flags=re.I)
     return _title(_tidy(s))
@@ -1606,6 +1697,9 @@ class Language:
 
         self.generic = spec["generic"]
         self.stress = spec.get("stress", "penultimate")
+        # A tongue that writes its stress puts an acute on the stressed vowel
+        # of every name it gives (world/tongues.py "accent").
+        self.accent = bool(spec.get("accent"))
         self._prepared_banks = {}
 
     # -- sound ---------------------------------------------------------
@@ -1616,6 +1710,8 @@ class Language:
         if sounds:
             from .tongue_sounds import split_syllables
             parts = []
+            if self.accent:
+                stem = _unaccent(stem)
             for chunk in re.split(r"[\s\-']+", str(stem)):
                 parts.extend(split_syllables(chunk, sounds))
             return parts or [str(stem).lower()]
@@ -1625,6 +1721,17 @@ class Language:
         if self.spec.get("sounds"):
             return pronounce(stem, self.stress, syllables=self.syllables(stem))
         return pronounce(stem, self.stress)
+
+    def mark(self, stem):
+        """The stem as this tongue writes it: with its stress marked, if it
+        marks stress, and exactly as it is if not."""
+        if not self.accent:
+            return stem
+        sounds = self.spec.get("sounds")
+        if sounds:
+            vowels = {ch for unit in sounds.get("vowels") or [] for ch in unit}
+            return mark_stress(stem, self.stress, self.syllables(stem), vowels)
+        return mark_stress(stem, self.stress)
 
     # -- assembly ------------------------------------------------------
 
@@ -1768,6 +1875,11 @@ class Language:
         stem, parts = self.stem(rng, base_kind)
         gloss = _compose_gloss(parts)
         name = self._decorate(rng, stem, gloss, kind)
+        if self.accent:
+            # Marked here, where every name begins, so a realm, a manor and
+            # a person drafted without a record are written the same way.
+            marked = self.mark(stem)
+            name, stem = name.replace(stem, marked), marked
         return name, stem, parts, gloss
 
     def record(self, kind, draft):
@@ -1790,7 +1902,7 @@ class Language:
             "say": readable,
             "ipa": ipa,
             "exonym": exonym(stem),
-            "review_warnings": _famous_name_warnings(stem, parts),
+            "review_warnings": _famous_name_warnings(_unaccent(stem), parts),
             **({"meaning_scope": "invented"} if self.spec.get("meaning_scope") == "invented"
                or any(p.get("meaning_scope") == "invented" for p in parts) else {}),
         }
@@ -2452,7 +2564,7 @@ class NameForge:
             # Ranked, worst term first: the author's readability policy, then
             # an outright repeat, a shared spine/opening, and an over-used root.
             score = (1 if policy_bad else 0,
-                     1 if rec["name"] in self._names else 0,
+                     1 if _unaccent(rec["name"]) in self._names else 0,
                      1 if spine in self._skeletons else 0,
                      1 if opening in self._openings else 0,
                      seen_heads)
@@ -2469,6 +2581,8 @@ class NameForge:
                               else _syllables(old_stem))
             if old_stem and len(stem_syllables) > max_syllables:
                 short_stem = _title("".join(stem_syllables[:max_syllables]))
+                if hasattr(lang, "mark"):
+                    short_stem = lang.mark(short_stem)
                 best["name"] = str(best.get("name") or old_stem).replace(
                     old_stem, short_stem)
                 best["stem"] = short_stem
@@ -2484,7 +2598,9 @@ class NameForge:
                 best["name"] = re.sub(r"['’]s\b", "", best["name"])
                 best["name"] = best["name"].replace("'", "").replace("’", "")
                 best["stem"] = str(best.get("stem") or "").replace("'", "").replace("’", "")
-            if best["name"] in self._names:
+            # Names are kept without their stress marks, so a tongue that
+            # writes them repeats no more than one that does not.
+            if _unaccent(best["name"]) in self._names:
                 # Repeated village names are realistic, but on a fantasy map
                 # they look like generator collisions. Keep the semantic name
                 # and add the kind of stable qualifier real settlements gain.
@@ -2494,7 +2610,7 @@ class NameForge:
                 for offset in range(len(qualifiers)):
                     qualifier = qualifiers[(start + offset) % len(qualifiers)]
                     candidate = f"{qualifier} {best['name']}"
-                    if candidate not in self._names:
+                    if _unaccent(candidate) not in self._names:
                         best["name"] = candidate
                         best["roots"] = ([{"form": qualifier,
                                           "meaning": qualifier.lower()}]
@@ -2504,7 +2620,7 @@ class NameForge:
                                 best["stem"], getattr(lang, "stress", "penultimate")))
                         break
             spine, opening = self._shape(best)
-            self._names.add(best["name"])
+            self._names.add(_unaccent(best["name"]))
             self._skeletons.add(spine)
             self._openings.add(opening)
             h = self._lead_root(best)
