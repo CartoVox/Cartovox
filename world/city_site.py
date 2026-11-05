@@ -1302,7 +1302,9 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
               cell_m: float | None = None, region: str | None = None,
               season: str = 'annual') -> dict:
     from .settlement_context import settlement_context
-    context = settlement_context(folder, world_id, place_id, season, region=region)
+    # The city builder's reading: a fort opens as its walled garrison town, not the
+    # castle alone that Settlement Studio draws.
+    context = settlement_context(folder, world_id, place_id, season, region=region, for_city=True)
     recipe = context['recipe']
     population = int(recipe['settlement']['population'])
     cell = default_cell_m(population) if cell_m is None else float(cell_m)

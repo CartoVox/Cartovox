@@ -237,3 +237,18 @@ def test_a_town_on_a_region_map_is_sited_on_the_regions_ground(tmp_path, small_l
     # Named, the town stands where the region map's own record of it does.
     assert named['site']['region_id'] == f'{rid}:standard' and named['fidelity']['finest_source'] == 'region:standard'
     assert seconds < 20
+
+
+def test_the_city_site_reads_the_place_as_a_city_so_a_fort_is_its_garrison_town(tmp_path, monkeypatch):
+    """settlement_context(for_city=True): a fort opens as a walled town, not the castle alone."""
+    from world import settlement_context as sc
+    original, seen = sc.settlement_context, []
+
+    def recording(*args, **kwargs):
+        seen.append(kwargs.get('for_city'))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(sc, 'settlement_context', recording)
+    world = build_professionalization_world(tmp_path)
+    cs.city_site(str(world), world.name, 'C1', extent_m=2000, cell_m=10)
+    assert seen == [True]
