@@ -1359,6 +1359,21 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         scene.add("graticule", [Line(part, rgba(GRATICULE_INK), 0.9 * k)
                                 for line in subject.graticule()
                                 for part in _split_finite(layout.px(line))])
+        # The lines marked on the World map's grid, in their own inks and
+        # named where they start.
+        marked, names = [], []
+        for pieces, ink, name in getattr(subject, "marked_lines", lambda: [])():
+            parts = [part for line in pieces for part in _split_finite(layout.px(line))]
+            marked += [Line(part, rgba(ink, 0.9), 1.6 * k) for part in parts]
+            if name and parts:
+                letter = _text_line(name, "sans", 9.0 * k, parts[0][0][0] + 4 * k,
+                                    parts[0][0][1] - 7 * k, rgba(ink))
+                letter.halo, letter.halo_width = rgba(HALO), 2.0 * k
+                names.append(letter)
+        if marked:
+            scene.add("graticule-marked", marked)
+        if names:
+            scene.add("graticule-labels", names)
     elif "graticule" in layers:
         lines, labels = graticule(layout)
         ink = rgba(GRATICULE_INK)

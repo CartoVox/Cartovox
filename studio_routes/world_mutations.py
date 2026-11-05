@@ -594,7 +594,7 @@ def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
 
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
-    """Save independent projection, map-color and river choices for this world."""
+    """Save independent projection, map-color, river and grid-line choices for this world."""
     from world.presentation import (POLYHEDRAL_TURNS, PROJECTIONS, describe,
                                     projection_options, save_presentation,
                                     viewing_projection)
@@ -630,6 +630,15 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         if turn not in POLYHEDRAL_TURNS:
             return JsonResponse({"error": "The polyhedral map is turned pole up or for the fewest cuts"}, 400)
         updates["polyhedral_turn"] = turn
+    if "graticule" in body:
+        # The grid's marked lines: the world's parallels and the author's
+        # own, the whole set each time (world/presentation.py checks it).
+        from world.presentation import clean_graticule
+        try:
+            clean_graticule(body["graticule"])
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, 400)
+        updates["graticule"] = body["graticule"]
     try:
         current = save_presentation(world_dir, updates)
     except OSError as exc:

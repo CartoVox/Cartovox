@@ -195,11 +195,13 @@ def test_no_grid_on_a_composite_sheet_and_none_before_the_picture_has_a_size():
         setAttribute(n, v) { attrs.set(n, v); }, removeAttribute(n) { attrs.delete(n); }, hasAttribute(n) { return attrs.has(n); } };
       const plain = () => ({ style: {}, hidden: false, children: [], dataset: {}, textContent: '',
         classList: { values: new Set(), toggle(n, on) { on ? this.values.add(n) : this.values.delete(n); } },
-        setAttribute() {}, appendChild() {}, append() {}, addEventListener() {},
-        replaceChildren() {}, querySelectorAll() { return []; } });
+        setAttribute() {}, removeAttribute() {}, hasAttribute() { return false; }, appendChild() {}, append() {},
+        addEventListener() {}, replaceChildren() {}, querySelectorAll() { return []; },
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }) });
       const stage = plain(), viewport = plain();
       const img = { naturalWidth: 0, naturalHeight: 0, offsetWidth: 800, offsetHeight: 400, offsetLeft: 0, offsetTop: 0,
-        getAttribute: n => (n === 'src' ? '/map.png' : null) };
+        getAttribute: n => (n === 'src' ? '/map.png' : null),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 400 }) };
       stage.clientWidth = 800; stage.clientHeight = 400;
       const doc = { createElementNS: () => svg, createElement: () => plain(),
         getElementById: id => ({ 'map-container': stage, 'map-viewport': viewport, 'active-map-img': img }[id] || null),

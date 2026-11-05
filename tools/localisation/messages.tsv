@@ -12734,3 +12734,31 @@ Precession period	Präzessionsperiode	Période de précession	Periodo de precesi
 Year of the precession cycle	Jahr im Präzessionszyklus	Année du cycle de précession	Año del ciclo de precesión	Ano do ciclo de precessão	Rok cyklu precesji
 Closest approach	Größte Annäherung	Plus grande proximité	Máximo acercamiento	Maior aproximação	Największe zbliżenie
 Worth knowing	Gut zu wissen	Bon à savoir	Conviene saber	Convém saber	Warto wiedzieć
+Lines	Linien	Lignes	Líneas	Linhas	Linie
+Mark the tropics and polar circles, or lines of latitude and longitude of your own.	Markiere die Wendekreise und Polarkreise oder eigene Breiten- und Längenlinien.	Marquez les tropiques et les cercles polaires, ou vos propres lignes de latitude et de longitude.	Marca los trópicos y los círculos polares, o tus propias líneas de latitud y longitud.	Marque os trópicos e os círculos polares, ou as suas próprias linhas de latitude e longitude.	Zaznacz zwrotniki i koła podbiegunowe albo własne linie szerokości i długości geograficznej.
+Tropics and polar circles	Wende- und Polarkreise	Tropiques et cercles polaires	Trópicos y círculos polares	Trópicos e círculos polares	Zwrotniki i koła podbiegunowe
+Your lines	Deine Linien	Vos lignes	Tus líneas	As suas linhas	Twoje linie
+Line of	Linie der	Ligne de	Línea de	Linha de	Linia
+Degrees	Grad	Degrés	Grados	Graus	Stopnie
+Name (optional)	Name (optional)	Nom (facultatif)	Nombre (opcional)	Nome (opcional)	Nazwa (opcjonalnie)
+Line name	Name der Linie	Nom de la ligne	Nombre de la línea	Nome da linha	Nazwa linii
+Red	Rot	Rouge	Rojo	Vermelho	Czerwony
+Gold	Gold	Or	Dorado	Dourado	Złoty
+Blue	Blau	Bleu	Azul	Azul	Niebieski
+Green	Grün	Vert	Verde	Verde	Zielony
+Violet	Violett	Violet	Violeta	Violeta	Fioletowy
+White	Weiß	Blanc	Blanco	Branco	Biały
+Add line	Linie hinzufügen	Ajouter la ligne	Añadir línea	Adicionar linha	Dodaj linię
+Measure distance	Entfernung messen	Mesurer une distance	Medir distancia	Medir distância	Zmierz odległość
+To measure an island or a voyage:	Um eine Insel oder eine Reise zu vermessen:	Pour mesurer une île ou un voyage :	Para medir una isla o un viaje:	Para medir uma ilha ou uma viagem:	Aby zmierzyć wyspę lub podróż:
+This world has no axial tilt, so it has no tropics or polar circles: only its equator.	Diese Welt hat keine Achsneigung, also weder Wende- noch Polarkreise: nur ihren Äquator.	Ce monde n’a pas d’inclinaison axiale, donc ni tropiques ni cercles polaires : seulement son équateur.	Este mundo no tiene inclinación axial, así que no tiene trópicos ni círculos polares: solo su ecuador.	Este mundo não tem inclinação axial, por isso não tem trópicos nem círculos polares: apenas o seu equador.	Ten świat nie ma nachylenia osi, więc nie ma zwrotników ani kół podbiegunowych: tylko równik.
+Tilt {tilt}°: the tropics at {tropic}, the polar circles at {polar}.	Neigung {tilt}°: die Wendekreise bei {tropic}, die Polarkreise bei {polar}.	Inclinaison {tilt}° : les tropiques à {tropic}, les cercles polaires à {polar}.	Inclinación {tilt}°: los trópicos a {tropic}, los círculos polares a {polar}.	Inclinação {tilt}°: os trópicos a {tropic}, os círculos polares a {polar}.	Nachylenie {tilt}°: zwrotniki na {tropic}, koła podbiegunowe na {polar}.
+Show {line}	{line} zeigen	Afficher {line}	Mostrar {line}	Mostrar {line}	Pokaż {line}
+Remove {line}	{line} entfernen	Retirer {line}	Quitar {line}	Remover {line}	Usuń {line}
+A latitude is between -90 and 90 degrees: 66.5 is north, -66.5 south.	Eine Breite liegt zwischen -90 und 90 Grad: 66.5 ist Nord, -66.5 Süd.	Une latitude est comprise entre -90 et 90 degrés : 66.5 au nord, -66.5 au sud.	Una latitud está entre -90 y 90 grados: 66.5 es norte, -66.5 sur.	Uma latitude está entre -90 e 90 graus: 66.5 é norte, -66.5 sul.	Szerokość geograficzna wynosi od -90 do 90 stopni: 66.5 to północ, -66.5 południe.
+A longitude is between -180 and 180 degrees: 45 is east, -45 west.	Eine Länge liegt zwischen -180 und 180 Grad: 45 ist Ost, -45 West.	Une longitude est comprise entre -180 et 180 degrés : 45 à l’est, -45 à l’ouest.	Una longitud está entre -180 y 180 grados: 45 es este, -45 oeste.	Uma longitude está entre -180 e 180 graus: 45 é este, -45 oeste.	Długość geograficzna wynosi od -180 do 180 stopni: 45 to wschód, -45 zachód.
+The lines could not be saved. {error}	Die Linien konnten nicht gespeichert werden. {error}	Les lignes n’ont pas pu être enregistrées. {error}	No se pudieron guardar las líneas. {error}	Não foi possível guardar as linhas. {error}	Nie udało się zapisać linii. {error}
+Showing every {step}°: zoom in for {chosen}°	Alle {step}° gezeigt: zoome hinein für {chosen}°	Tous les {step}° affichés : zoomez pour {chosen}°	Cada {step}° mostrado: acerca para {chosen}°	A cada {step}° mostrado: aproxime para {chosen}°	Co {step}° pokazane: przybliż, aby zobaczyć {chosen}°
+Equator	Äquator	Équateur	Ecuador	Equador	Równik
+Tropic {latitude}	Wendekreis {latitude}	Tropique {latitude}	Trópico {latitude}	Trópico {latitude}	Zwrotnik {latitude}
+Polar circle {latitude}	Polarkreis {latitude}	Cercle polaire {latitude}	Círculo polar {latitude}	Círculo polar {latitude}	Koło podbiegunowe {latitude}

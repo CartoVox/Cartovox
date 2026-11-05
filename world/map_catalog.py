@@ -2736,9 +2736,12 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     # overlays to match. Framed analytical figures, globes, atlas plates
     # and the vector sheet keep their own geometry.
     from .presentation import (describe as describe_projection, load_presentation,
-                               appearance_revision, viewing_projection)
+                               appearance_revision, viewing_projection, world_parallels)
     presentation = load_presentation(world_dir)
     presentation["appearance_revision"] = appearance_revision(world_dir)
+    # The parallels the grid can mark: this world's equator, tropics and
+    # polar circles, from the tilt its seasons see.
+    presentation["parallels"] = world_parallels(world_dir)
     # The id the sheets are drawn in: the icosahedron's own turn when the
     # author turned it to keep the land off its cuts.
     projection_id = viewing_projection(world_dir, presentation)

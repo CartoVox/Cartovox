@@ -2465,6 +2465,56 @@ body.cmdk-open .ui-tip { display: none; }
   color: var(--dock-ink-2); font: 600 var(--text-sm)/1 var(--sans); cursor: pointer;
 }
 #app .map-grid-mode:hover, #app .map-grid-off:hover { color: var(--dock-ink); border-color: var(--dock-line-strong); }
+#app .map-grid-mode[aria-expanded="true"] { color: var(--dock-ink); border-color: var(--dock-accent-hi); }
+#app .map-grid-card.is-unavailable .map-grid-lines-toggle { display: none; }
+/* The marked lines, each in its own ink (set on the path): the equator
+   solid, the tropics dashed, the polar circles dotted, the author's solid. */
+#app .map-grid-overlay .map-grid-mark { stroke-width: 1.8; opacity: .95; }
+#app .map-grid-overlay .map-grid-mark.is-tropic { stroke-dasharray: 8 5; }
+#app .map-grid-overlay .map-grid-mark.is-polar { stroke-dasharray: 2 4; stroke-width: 2.2; }
+#app .map-grid-labels { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+#app .map-grid-labels[hidden], #app .map-grid-label[hidden] { display: none; }
+#app .map-grid-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap;
+  font: 600 var(--text-xs)/1 var(--sans); color: var(--dock-ink);
+  text-shadow: 0 0 3px var(--dock-bg-sunken), 0 0 2px var(--dock-bg-sunken);
+}
+#app .map-grid-label.is-lat { margin-top: -1.3em; margin-left: 2px; }
+#app .map-grid-label.is-lon { margin-left: var(--space-1); }
+#app .map-grid-label.is-degrees { color: var(--dock-ink-2, var(--dock-ink)); font-weight: 500; }
+/* The Lines popover under the grid card: kept to the card's width at a
+   phone's, so nothing in it is cut off. */
+#app .map-grid-card { flex-wrap: wrap; max-width: calc(100vw - 24px); }
+#app .map-grid-lines-panel {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px)); box-sizing: border-box;
+  display: grid; gap: var(--space-2); padding: 10px var(--space-3);
+  border: 1px solid var(--dock-line-strong); background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument);
+}
+#app .map-grid-lines-panel[hidden] { display: none; }
+#app .map-grid-check { display: flex; align-items: center; gap: var(--space-2); font: 600 var(--text-sm)/1.3 var(--sans); }
+#app .map-grid-hint { margin: 0; font: 450 var(--text-xs)/1.4 var(--sans); color: var(--dock-ink-2, var(--dock-ink)); }
+#app .map-grid-hint:empty { display: none; }
+#app .map-grid-lines-title { font: 650 var(--text-sm)/1 var(--sans); color: var(--dock-accent-hi); }
+#app .map-grid-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); max-height: 168px; overflow-y: auto; }
+#app .map-grid-line-list[hidden] { display: none; }
+#app .map-grid-line-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+#app .map-grid-line-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font: 500 var(--text-sm)/1.3 var(--sans); }
+#app .map-grid-swatch { flex: 0 0 auto; width: 12px; height: 12px; border: 1px solid var(--dock-line-strong); }
+#app .map-grid-line-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#app .map-grid-field {
+  min-height: 26px; height: 26px; box-sizing: border-box; padding: 0 var(--space-2);
+  border: 1px solid var(--dock-line); border-radius: 0;
+  background: var(--dock-bg-sunken); color: var(--dock-ink); font: 500 var(--text-sm)/1 var(--sans);
+}
+#app .map-grid-degrees { width: 84px; }
+#app .map-grid-name { flex: 1 1 150px; min-width: 0; }
+#app .map-grid-link {
+  padding: 0; border: 0; background: none; color: var(--dock-accent-hi); cursor: pointer;
+  font: 600 var(--text-xs)/1.4 var(--sans); text-decoration: underline;
+}
+#app .map-grid-link:disabled, #app .map-grid-mode:disabled { opacity: .5; cursor: default; }
 #app #map-viewport:has(.planet-advisor-panel:not(.hidden), .region-explorer:not(.hidden), .climate-lab-panel:not(.hidden), .weather-year-panel:not(.hidden), .erosion-lab-panel:not(.hidden), .coast-lab-panel:not(.hidden), .director-audit-panel:not(.hidden)) .map-grid-card { display: none; }
 
 /* --- build timings ------------------------------------------------------- */

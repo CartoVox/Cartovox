@@ -1030,6 +1030,11 @@
         if (choices.layers?.includes('winds') && choices.windSeason && choices.windSeason !== 'annual') {
           query += `&wind_season=${encodeURIComponent(choices.windSeason)}`;
         }
+        // The graticule at the square grid's own spacing while it is shown.
+        const grid = choices.layers?.includes('graticule') ? context.extras?.()?.gridDrawing?.() : null;
+        if (grid?.mode === 'square' && grid.size && grid.size !== '30') {
+          query += `&graticule_step=${encodeURIComponent(grid.size)}`;
+        }
         return query;
       }
 

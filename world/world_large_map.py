@@ -355,6 +355,23 @@ class WorldSubject:
             lines.append(np.stack([np.full_like(lat, lon), lat], axis=1))
         return self.sheet_lines(lines)
 
+    def marked_lines(self) -> List[Tuple[List[np.ndarray], str, str]]:
+        """The lines marked on the World map's grid (its tropics and polar
+        circles, the author's own), each as its pieces, ink and name."""
+        from .presentation import marked_lines
+        out = []
+        for row in marked_lines(self.world_dir):
+            if row["axis"] == "lat":
+                lon = np.linspace(-180.0, 180.0, 721)
+                line = np.stack([lon, np.full_like(lon, row["value"])], axis=1)
+            else:
+                lat = np.linspace(-89.5, 89.5, 359)
+                line = np.stack([np.full_like(lat, row["value"]), lat], axis=1)
+            pieces = self.sheet_lines([line])
+            if pieces:
+                out.append((pieces, row["ink"], row["name"]))
+        return out
+
     def fields_bytes(self, names: Sequence[str]) -> int:
         height, width = self.grid
         return int(height * width * 4 * (len(names) + 4))

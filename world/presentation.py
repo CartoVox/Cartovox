@@ -4,8 +4,8 @@ The simulation grid is equirectangular and always will be: every cell is
 kept, the seam wraps cleanly, and every scientific export reads it straight.
 But a rectangle that stretches the poles across its full width is not how
 anyone wants to *look* at a world. This module carries presentation
-choices per world -- projection, map style, shallows and whether the rivers
-are drawn -- and the maths and warps that let the
+choices per world -- projection, map style, shallows, whether the rivers
+are drawn and the grid's marked lines -- and the maths and warps that let the
 data maps, the styles, the dynamic sheets and the illustrated world plate be
 served in it, while the interactive viewer projects its overlays the same
 way. Nothing here changes a saved field; a presentation is a lens.
@@ -15,6 +15,7 @@ from __future__ import annotations
 import io
 import math
 import os
+import re
 import tempfile
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -184,6 +185,9 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
         out["home_view"] = data["home_view"]
     if data.get("polyhedral_turn") in POLYHEDRAL_TURNS[1:]:
         out["polyhedral_turn"] = data["polyhedral_turn"]
+    graticule = normalise_graticule(data.get("graticule"))
+    if graticule:
+        out["graticule"] = graticule
     return out
 
 
@@ -196,6 +200,152 @@ def normalise_rivers(value: Any) -> bool:
     if isinstance(value, str):
         return value.strip().lower() not in ("off", "0", "false", "no", "hidden")
     return value is not False and value != 0
+
+
+# ---------------------------------------------------------------------------
+# The grid's marked lines
+#
+# The World map's grid can mark the world's own parallels (the equator, and
+# the tropics and polar circles its axial tilt puts where they are) and the
+# author's own lines of latitude or longitude, each with a name and a colour.
+# They are a way of reading the map, like the projection: kept with the world
+# so they come back when it is reopened, restored from a backup or upgraded,
+# and never read by a rebuild.
+# ---------------------------------------------------------------------------
+
+#: The colours an author's own line can be drawn in.
+GRATICULE_COLOURS = ("red", "gold", "blue", "green", "violet", "white")
+MAX_GRATICULE_LINES = 40
+_LINE_ID = re.compile(r"[a-z0-9-]{1,40}\Z")
+
+#: The inks the exports draw marked lines in: the world's parallels, then the
+#: author's palette. The browser's are the same (web/map-extras.js).
+MARKED_LINE_INKS = {
+    "equator": "#f2c86d", "tropic": "#ffa25c", "polar": "#8fd3ff",
+    "red": "#ff6b6b", "gold": "#f2c86d", "blue": "#6cc4ff", "green": "#74e3a6",
+    "violet": "#c9a7ff", "white": "#f4ecd8",
+}
+
+
+def _graticule_line(row: Any) -> Dict[str, Any]:
+    """One of the author's lines, checked: a ValueError says what is wrong."""
+    if not isinstance(row, Mapping):
+        raise ValueError("A grid line is a mapping")
+    axis = row.get("axis")
+    if axis not in ("lat", "lon"):
+        raise ValueError("A grid line is a latitude (lat) or a longitude (lon)")
+    value = row.get("value")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError("A grid line needs a number of degrees")
+    if abs(value) > (89.99 if axis == "lat" else 180.0):
+        raise ValueError("Latitudes run from -90 to 90 and longitudes from -180 to 180")
+    line_id = row.get("id")
+    if not isinstance(line_id, str) or not _LINE_ID.match(line_id):
+        raise ValueError("A grid line needs an identity")
+    name = row.get("name", "")
+    if not isinstance(name, str) or len(name) > 60 or any(ord(c) < 32 for c in name):
+        raise ValueError("A grid line's name is up to 60 printable characters")
+    colour = row.get("colour", GRATICULE_COLOURS[0])
+    if colour not in GRATICULE_COLOURS:
+        raise ValueError("Unknown grid line colour")
+    shown = row.get("shown", True)
+    if not isinstance(shown, bool):
+        raise ValueError("A grid line is shown or hidden")
+    return {"id": line_id, "axis": axis, "value": round(float(value), 2),
+            "name": name.strip(), "colour": colour, "shown": shown}
+
+
+def clean_graticule(value: Any) -> Optional[Dict[str, Any]]:
+    """The grid's marked lines as an author sent them, checked whole.
+
+    None when there is nothing to keep (no parallels, no lines), so a world
+    that never marked one writes the file it always wrote.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise ValueError("The grid's lines are a mapping")
+    parallels = value.get("parallels", False)
+    if not isinstance(parallels, bool):
+        raise ValueError("Tropics and polar circles are shown or hidden")
+    rows = value.get("lines", [])
+    if not isinstance(rows, list) or len(rows) > MAX_GRATICULE_LINES:
+        raise ValueError(f"A world keeps up to {MAX_GRATICULE_LINES} grid lines")
+    lines = [_graticule_line(row) for row in rows]
+    if len({line["id"] for line in lines}) != len(lines):
+        raise ValueError("Two grid lines share an identity")
+    if not parallels and not lines:
+        return None
+    return {"parallels": parallels, "lines": lines}
+
+
+def normalise_graticule(value: Any) -> Optional[Dict[str, Any]]:
+    """The saved grid lines, keeping every line that still reads."""
+    if not isinstance(value, Mapping):
+        return None
+    rows = value.get("lines") if isinstance(value.get("lines"), list) else []
+    lines, seen = [], set()
+    for row in rows[:MAX_GRATICULE_LINES]:
+        try:
+            line = _graticule_line(row)
+        except ValueError:
+            continue
+        if line["id"] not in seen:
+            seen.add(line["id"])
+            lines.append(line)
+    parallels = value.get("parallels") is True
+    return {"parallels": parallels, "lines": lines} if parallels or lines else None
+
+
+def special_parallels(tilt_deg: float) -> list:
+    """The parallels a world's tilt draws: the equator, the tropics at the
+    tilt its seasons see and the polar circles at 90 degrees less.
+
+    The tropics bound where the noon sun stands overhead once a year; the
+    polar circles bound the midnight sun and the polar night. A planet
+    turned over has the seasons of its folded tilt (orbit.effective_obliquity),
+    and one with no tilt has neither: only its equator.
+    """
+    from .orbit import effective_obliquity
+    tilt = effective_obliquity(max(0.0, float(tilt_deg)))
+    rows = [{"kind": "equator", "lat": 0.0}]
+    if tilt < 0.05:
+        return rows
+    tropic, polar = round(tilt, 2), round(90.0 - tilt, 2)
+    if tropic < 89.95:
+        rows += [{"kind": "tropic", "lat": tropic}, {"kind": "tropic", "lat": -tropic}]
+    if polar >= 0.05:
+        rows += [{"kind": "polar", "lat": polar}, {"kind": "polar", "lat": -polar}]
+    return rows
+
+
+def world_parallels(world_dir: str) -> Dict[str, Any]:
+    """This world's tilt as its seasons see it, and the parallels it draws."""
+    from .region_travel import world_sky
+    tilt = world_sky(world_dir)[0]
+    return {"tilt_deg": round(float(tilt), 2), "rows": special_parallels(tilt)}
+
+
+def marked_lines(world_dir: str) -> list:
+    """The lines an export draws with its graticule: the world's own
+    parallels when they are switched on, then the author's shown lines,
+    each as ``{"axis", "value", "name", "ink"}``."""
+    graticule = load_presentation(world_dir).get("graticule") or {}
+    rows = []
+    if graticule.get("parallels"):
+        names = {"equator": "Equator", "tropic": "Tropic", "polar": "Polar circle"}
+        for row in world_parallels(world_dir)["rows"]:
+            lat = row["lat"]
+            name = names[row["kind"]]
+            if row["kind"] != "equator":
+                name = f"{name} {abs(lat):.1f}° {'N' if lat > 0 else 'S'}"
+            rows.append({"axis": "lat", "value": lat, "name": name,
+                         "ink": MARKED_LINE_INKS[row["kind"]]})
+    for line in graticule.get("lines") or ():
+        if line["shown"]:
+            rows.append({"axis": line["axis"], "value": line["value"], "name": line["name"],
+                         "ink": MARKED_LINE_INKS[line["colour"]]})
+    return rows
 
 
 def look(world_dir: str) -> Tuple[str, str, bool]:
@@ -260,6 +410,11 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         current.pop("polyhedral_turn", None)
         if updates["polyhedral_turn"] in POLYHEDRAL_TURNS[1:]:
             current["polyhedral_turn"] = updates["polyhedral_turn"]
+    if "graticule" in updates:
+        current.pop("graticule", None)
+        graticule = clean_graticule(updates["graticule"])
+        if graticule:
+            current["graticule"] = graticule
     if "home_view" in updates:
         current.pop("home_view", None)
         if updates["home_view"] in HOME_VIEWS:

@@ -77,7 +77,7 @@ def clean_view(value):
     if not isinstance(grid, dict) or set(grid) != {'mode', 'size'} \
             or grid['mode'] not in ('off', 'square', 'hex') \
             or not isinstance(grid['size'], dict) or set(grid['size']) != {'square', 'hex'} \
-            or grid['size']['square'] not in ('5', '10', '15', '30') \
+            or grid['size']['square'] not in ('1', '2', '5', '10', '15', '30') \
             or grid['size']['hex'] not in ('250', '500', '1000', '2000'):
         raise ValueError('Invalid map grid')
     filters = value['filters']

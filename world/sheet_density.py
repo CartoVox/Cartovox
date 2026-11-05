@@ -296,6 +296,14 @@ def _dependency_records(world_dir: str, view_id: str) -> list[dict]:
         return [source_record(world_dir, name) for name in dict.fromkeys(names)]
     records = []
     for name in dict.fromkeys(names):
+        if name == "presentation.json":
+            # The globes are drawn in the look, not from the whole file: a
+            # projection or a marked grid line saves it too.
+            from .presentation import look
+            map_style, shallows, rivers = look(world_dir)
+            records.append({"file": name, "map_style": map_style,
+                            "shallows": shallows, "rivers": rivers})
+            continue
         try:
             stat = os.stat(os.path.join(world_dir, name))
         except OSError:

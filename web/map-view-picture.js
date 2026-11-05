@@ -124,6 +124,18 @@
       ctx.stroke(placed(drawing.major));
     }
     ctx.restore();
+    // The lines the author marked (the tropics, the polar circles, their
+    // own), each in its ink and over the whole sheet, not inside the hexes.
+    if (drawing.marks?.length) {
+      ctx.save();
+      ctx.clip(frame);
+      ctx.lineWidth = weight * 1.8;
+      for (const mark of drawing.marks) {
+        ctx.strokeStyle = mark.ink;
+        ctx.stroke(placed(mark.d));
+      }
+      ctx.restore();
+    }
     return true;
   }
 

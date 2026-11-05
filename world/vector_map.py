@@ -658,11 +658,23 @@ def cell_degrees(columns: np.ndarray, rows: np.ndarray, shape: Tuple[int, int],
 # Options
 # ---------------------------------------------------------------------------
 
+#: The graticule's spacings in degrees, as the World map grid offers them.
+GRATICULE_STEPS = (1.0, 2.0, 5.0, 10.0, 15.0, 30.0)
+GRATICULE_STEP = 30.0
+
+
 def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = None,
                   layers: Any = None, size: Any = None, fmt: Any = "svg",
-                  wind_season: Any = None) -> Dict[str, Any]:
+                  wind_season: Any = None, graticule_step: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "svg").strip().lower()
+    # The graticule's spacing: the World map grid's own, when it is on.
+    try:
+        step = float(graticule_step) if graticule_step not in (None, "") else GRATICULE_STEP
+    except (TypeError, ValueError):
+        step = -1.0
+    if step not in GRATICULE_STEPS:
+        raise ValueError("The graticule is drawn every 1, 2, 5, 10, 15 or 30 degrees.")
     wind_season = str(wind_season or DEFAULT_WIND_SEASON).strip().lower()
     if wind_season not in WIND_SEASONS:
         raise ValueError("Winds are drawn for the year or for one of the four seasons.")
@@ -696,7 +708,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
         raise ValueError(f"Unknown projection: {requested}")
     return {"projection": requested, "centre_lon": _wrap_lon(centre), "land": land,
             "layers": [layer for layer in LAYER_IDS if layer in set(chosen)],
-            "size": size, "format": fmt, "wind_season": wind_season}
+            "size": size, "format": fmt, "wind_season": wind_season, "graticule_step": step}
 
 
 # ---------------------------------------------------------------------------
@@ -1234,18 +1246,17 @@ class _Builder:
 
     def graticule(self) -> Layer:
         layer = Layer(self.ids("Graticule"), "Graticule")
-        step = 30.0
-        meridians = []
-        for lon in np.arange(-180.0, 180.0, step):
-            lats = np.linspace(-self.lens.lat_limit, self.lens.lat_limit, 181)
-            meridians.append(np.column_stack([np.full_like(lats, lon), lats]))
+        step = float(self.options.get("graticule_step") or GRATICULE_STEP)
+        meridian = lambda lon: np.column_stack([np.full(181, lon), np.linspace(
+            -self.lens.lat_limit, self.lens.lat_limit, 181)])
+        parallel = lambda lat: np.column_stack([np.linspace(-180.0, 180.0, 361) + self.centre,
+                                                np.full(361, lat)])
+        meridians = [meridian(lon) for lon in np.arange(-180.0, 180.0, step)]
         parallels, equator = [], []
-        for lat in np.arange(-60.0, 61.0, step):
+        for lat in np.arange(-90.0 + step, 90.0 - step / 2, step):
             if not self.lens.visible(lat):
                 continue
-            lons = np.linspace(-180.0, 180.0, 361) + self.centre
-            line = np.column_stack([lons, np.full_like(lons, lat)])
-            (equator if abs(lat) < 1e-9 else parallels).append(line)
+            (equator if abs(lat) < 1e-9 else parallels).append(parallel(lat))
         ink = "#3a3530"
         for name, lines, width, opacity in (("Meridians", meridians, 0.3, 0.35),
                                             ("Parallels", parallels, 0.3, 0.35),
@@ -1254,6 +1265,24 @@ class _Builder:
             if sheet:
                 layer.items.append(Lines(self.ids(name), name, sheet, ink, self.width_of(width),
                                          opacity=opacity))
+        # The lines the author marked on the World map's grid: the world's
+        # tropics and polar circles, and their own, named where they start.
+        from .presentation import marked_lines
+        for row in marked_lines(self.world_dir):
+            if row["axis"] == "lat" and not self.lens.visible(row["value"]):
+                continue
+            line = parallel(row["value"]) if row["axis"] == "lat" else meridian(row["value"])
+            sheet = self.lens.lines([line])
+            if not sheet:
+                continue
+            title = row["name"] or (f"{abs(row['value']):g}° {'N' if row['value'] >= 0 else 'S'}"
+                                    if row["axis"] == "lat"
+                                    else f"{abs(row['value']):g}° {'E' if row['value'] >= 0 else 'W'}")
+            layer.items.append(Lines(self.ids(f"marked {title}"), title, sheet, row["ink"],
+                                     self.width_of(0.6), opacity=0.9, dash=(3.0, 2.0)))
+            start = sheet[0][0]
+            layer.items.append(Label(self.ids(f"marked name {title}"), title, float(start[0]) + 2.0,
+                                     float(start[1]) - 1.5, self.size(4.5), row["ink"]))
         return layer
 
     # -- thematic views -------------------------------------------------

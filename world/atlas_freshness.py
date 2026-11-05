@@ -83,7 +83,10 @@ def binding_fingerprint(world_dir, plates):
         'reference_inputs': {name: _json(world_dir, name) for name in (
             'physiography.json', 'divisions.json', 'lore_overrides.json',
             'city_plans/city_plans.json')},
-        'presentation': _json(world_dir, 'presentation.json'),
+        # The grid's marked lines are drawn over the World map, never on a
+        # plate, so marking one leaves a bound edition current.
+        'presentation': {key: value for key, value in _json(world_dir, 'presentation.json').items()
+                         if key != 'graticule'},
         'provenance': _json(world_dir, PROVENANCE_FILE),
         'plates': {row['file']: file_hash(row['path']) for row in plates},
     })
