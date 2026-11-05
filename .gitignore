@@ -49,6 +49,7 @@ outputs/
 !/tests/fixtures/prose/*.md
 !/docs/map-appearance.md
 !/docs/settlement-engine.md
+!/docs/design/city-builder-v15.md
 # Players joining a table over the local network: design and security review.
 !/docs/online-tabletop.md
 !/docs/geological-survey.md
