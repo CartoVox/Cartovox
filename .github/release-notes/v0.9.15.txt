@@ -138,6 +138,15 @@ This note grows as the work lands.
   rare earths at the heart of rift and hot-spot country, with copper and
   gold keeping the ground around them. Phosphate keeps to the coldest
   upwelling coasts, under 1% of the land. Towns stay where they were.
+- The World map in the Polyhedral projection now has a Turn choice: Pole up,
+  or Fewest cuts, which turns the icosahedron so its cut edges cross as
+  little of your world's land as possible. The turn is worked out for each
+  world, kept with it and worked out again when a rebuild moves the land;
+  borders, pins, measurements and the hover reading all follow it.
+- Export › Large map… now works for the whole world as well as continents
+  and regions: any World map projection, the polyhedral sheet and its
+  fewest-cuts turn included, at up to 16K, as PNG, PDF or SVG, with the
+  coast, rivers, borders, a graticule and a title cut cleanly at every seam.
 
 ## Speed and memory
 
