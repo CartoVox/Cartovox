@@ -486,6 +486,7 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   renderAdvanced: () => advancedSettingsDomain.renderSettings(),
   updateOverrideCount: () => advancedSettingsDomain.updateOverrideCount(),
   noteSettingChange: name => advancedSettingsDomain.noteSettingChange(name),
+  keepYearInStep: name => advancedSettingsDomain.keepYearInStep(name),
   applySettings: values => advancedSettingsDomain.applyValues(values, 'moving permanent day/night'),
   openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
 });

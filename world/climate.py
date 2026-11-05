@@ -37,7 +37,7 @@ from .orbit import (annual_mean_stellar_flux, daily_mean_insolation,
                     fixed_stellar_insolation,
                     effective_obliquity, fixed_orbital_state, orbital_distance_au,
                     orbital_time_weights, REFERENCE_SOLAR_CONSTANT_WM2,
-                    stellar_flux_wm2)
+                    seasonal_response, stellar_flux_wm2)
 from .sphere import Grid, smoothstep
 
 RHO_AIR = 1.22
@@ -871,8 +871,8 @@ class Climate:
         # chilled and damped the very summers that should have melted it.
         # The warm season here is the undamped-by-ice swing about the same
         # pre-ice level, so the diagnosis is applied once, like the rest.
-        land_damp = cfg.land_thermal_damping * (
-            1.0 + cfg.continentality_gain * self.continentality)
+        land_damp = self._kept_swing(cfg.land_thermal_damping * (
+            1.0 + cfg.continentality_gain * self.continentality))
         warm_swing = np.clip(
             seasonal_stack.max(axis=0) - self._seasonal_ref,
             -cfg.max_seasonal_swing_c, cfg.max_seasonal_swing_c)
@@ -944,13 +944,25 @@ class Climate:
         t = self._annual_mean_raw + swing * damp
         return t - self.surface_km * cfg.lapse_rate_c_per_km
 
+    def _kept_swing(self, share):
+        """The calibrated share of the seasonal swing, for this planet's year.
+
+        The damping settings are the share kept over a year of the default
+        world's length; a longer year lets the sea warm through its summer
+        and a shorter one averages the seasons away
+        (``orbit.seasonal_response``).
+        """
+        cfg = self.cfg
+        return seasonal_response(
+            share, float(cfg.year_length_days) * float(cfg.day_length_hours))
+
     def _thermal_damping(self):
         cfg = self.cfg
-        return np.where(
+        return self._kept_swing(np.where(
             self.ocean,
             cfg.ocean_thermal_damping,
             cfg.land_thermal_damping * (1.0 + cfg.continentality_gain * self.continentality),
-        ) * (1.0 - 0.45 * self.ice_fraction)
+        )) * (1.0 - 0.45 * self.ice_fraction)
 
     # ------------------------------------------------------------------
     # Winds

@@ -787,9 +787,15 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "Together they set how much warmth the surface keeps: a brighter star "
      "or a closer orbit can be offset by a thinner greenhouse, and the other "
      "way round."),
+    (("periapsis_phase_deg", "precession_period_years", "precession_year",
+      "orbital_eccentricity"),
+     "Precession walks the closest approach through the seasons: the build "
+     "simulates the year of the cycle chosen, and how much that matters "
+     "grows with the eccentricity."),
     (("axial_tilt_deg", "orbital_eccentricity", "year_length_days"),
      "Tilt makes the seasons; eccentricity makes one hemisphere's summers "
-     "harsher; the year sets how long each season lasts."),
+     "harsher; the year sets how long each season lasts, and so how far "
+     "the seas warm and cool through it."),
     (("target_land_fraction", "continental_crust_fraction"),
      "Both shape how much of the world is dry. Asking for more land "
      "than the crust can hold raises the crust share, and says so in the log."),
@@ -1684,10 +1690,12 @@ HINTS: Dict[str, str] = {
     "illumination_mode": "Permanent day/night changes generated climate; spin remains independently authored.",
     "substellar_lat_deg": "Star-facing point, degrees north; used with permanent day/night.",
     "substellar_lon_deg": "Star-facing point, degrees east; used with permanent day/night.",
-    "year_length_days": "In local days. Follows the orbit while the year is kept in step.",
+    "year_length_days": "In local days; follows the orbit when kept in step. Longer years swing wider.",
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
-    "periapsis_phase_deg": "0 puts the closest approach at northern midwinter.",
+    "periapsis_phase_deg": "0 puts the closest approach at northern midwinter; Earth's is about 13.",
+    "precession_period_years": "Years for the closest approach to circle the seasons; Earth about 21,000.",
+    "precession_year": "Which year of the precession cycle to build; 0 is the closest approach as set.",
     "atmospheric_greenhouse_c": "Warmer or colder planet: degrees added to every temperature before the climate is solved.",
     "ocean_salinity_ppt": "Saltier seas freeze colder.",
     "target_ice_fraction": "-1 lets ice emerge; otherwise the climate is tuned to reach this.",

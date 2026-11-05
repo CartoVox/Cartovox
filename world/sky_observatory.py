@@ -140,14 +140,16 @@ def equatorial(vec, tilt):
 
 
 def bodies(cfg, setup, day):
+    from .orbit import (effective_obliquity, periapsis_solar_longitude_deg,
+                        precessed_periapsis_phase_deg)
+    phase = precessed_periapsis_phase_deg(cfg)
     lon = solar_longitude(day, cfg.year_length_days, cfg.orbital_eccentricity,
-                          cfg.periapsis_phase_deg)
-    from .orbit import effective_obliquity
+                          phase)
     tilt = math.radians(effective_obliquity(cfg.axial_tilt_deg))
-    # Use the calendar's equinox-referenced periapsis convention consistently
-    # for both elapsed time and radius; do not mix climate's winter phase into
-    # the Kepler time inversion above.
-    true_anomaly = lon - math.radians(cfg.periapsis_phase_deg)
+    # The climate's phase, measured from northern midwinter, turned into the
+    # solar longitude of the closest approach for both elapsed time and
+    # radius, so the sky's near point is the climate's and the calendar's.
+    true_anomaly = lon - math.radians(periapsis_solar_longitude_deg(phase))
     star_distance = (cfg.orbital_distance_au * AU_KM * (1 - cfg.orbital_eccentricity ** 2)
                      / (1 + cfg.orbital_eccentricity * math.cos(true_anomaly)))
     sun = equatorial(np.array([math.cos(lon), math.sin(lon), 0.]), tilt)
@@ -210,9 +212,12 @@ def local_angles(position, observer):
 
 
 def solar_longitude(day, year, eccentricity=0., periapsis=0.):
+    """Solar longitude on a calendar day; ``periapsis`` is the closest
+    approach's phase after northern midwinter, as the climate measures it."""
     from .calendar import _true_anomaly_to_mean
+    from .orbit import periapsis_solar_longitude_deg
     e = float(eccentricity)
-    p = math.radians(periapsis)
+    p = math.radians(periapsis_solar_longitude_deg(periapsis))
     mean = _true_anomaly_to_mean(-p, e) + 2 * math.pi * (day % year) / year
     anomaly = mean
     for _ in range(20):
@@ -249,7 +254,9 @@ def _saved_sky(world_dir):
         illumination = saved_illumination(archive)
     mapping = {'obliquity_deg': 'axial_tilt_deg', 'eccentricity': 'orbital_eccentricity',
                'precession_deg': 'periapsis_phase_deg', 'semi_major_axis_au': 'orbital_distance_au'}
-    cfg = replace(cfg, **{mapping[key]: value for key, value in orbit.items()}, **illumination)
+    # The saved phase is the one the climate simulated, precession and all.
+    cfg = replace(cfg, **{mapping[key]: value for key, value in orbit.items()}, **illumination,
+                  **({'precession_year': 0.0} if 'precession_deg' in orbit else {}))
     return cfg, load(world_dir)
 
 

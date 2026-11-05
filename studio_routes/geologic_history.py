@@ -19,6 +19,7 @@ from PIL import Image
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, query_value,
 )
+from world.config import LIMITS
 from world.manifest import read_json
 from world.ui_text import Text, error_body
 
@@ -333,10 +334,16 @@ def post_history_run(worlds_root: str, _query: Query,
         plates = max(3, min(36, int(body.get("n_plates", 12))))
         continent_fraction = max(
             0.08, min(0.65, float(body.get("continental_fraction", 0.36))))
+        # The finished world's own ranges: a red dwarf's habitable world
+        # (TRAPPIST-1, 0.00055 Suns at 0.03 AU) must not be clamped hot.
         star_luminosity = max(
-            0.05, min(20.0, float(body.get("star_luminosity_solar", 1.0))))
+            LIMITS["star_luminosity_solar"][0],
+            min(LIMITS["star_luminosity_solar"][1],
+                float(body.get("star_luminosity_solar", 1.0))))
         orbital_distance = max(
-            0.05, min(50.0, float(body.get("orbital_distance_au", 1.0))))
+            LIMITS["orbital_distance_au"][0],
+            min(LIMITS["orbital_distance_au"][1],
+                float(body.get("orbital_distance_au", 1.0))))
         cfg = dataclasses.replace(
             CycleConfig(), seed=seed, width=height * 2, height=height,
             duration_myr=total, lookahead_myr=lookahead, step_myr=step,

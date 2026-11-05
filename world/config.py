@@ -55,6 +55,11 @@ class PlanetConfig:
     orbital_distance_au: float = 1.0   # semi-major axis in astronomical units
     orbital_eccentricity: float = 0.0  # 0 circular; Earth currently ~0.0167
     periapsis_phase_deg: float = 0.0   # 0 = periapsis at northern midwinter
+    # Axial precession turns the seasons against the orbit, so the closest
+    # approach walks later through the year by a full turn each period
+    # (Earth: about 21,000 years). The build simulates one year of the cycle.
+    precession_period_years: float = 0.0  # years for the closest approach to come round the seasons; 0 = none
+    precession_year: float = 0.0          # which year of the precession cycle the build simulates; 0 = the closest approach as set
 
     # A compact atmosphere/hydrosphere response, not a radiative-transfer or
     # ocean-chemistry model. Pressure affects the wind-density scale and a
@@ -972,11 +977,15 @@ LIMITS = {
     "substellar_lon_deg": (-180.0, 180.0),
     "year_length_days": (2.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
-    "star_luminosity_solar": (0.001, 1000.0),
+    # TRAPPIST-1, a real star with Earth-sized worlds in its habitable
+    # zone, shines 0.00055 Suns.
+    "star_luminosity_solar": (0.0001, 1000.0),
     "star_mass_solar": (0.01, 100.0),
     "orbital_distance_au": (0.01, 1000.0),
     "orbital_eccentricity": (0.0, 0.92),
     "periapsis_phase_deg": (0.0, 360.0),
+    "precession_period_years": (0.0, 1.0e9),
+    "precession_year": (-1.0e9, 1.0e9),
     "surface_pressure_bar": (0.05, 20.0),
     "atmospheric_greenhouse_c": (-80.0, 120.0),
     "ocean_salinity_ppt": (0.0, 120.0),
@@ -1461,7 +1470,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    before) and the host and orbit it reads, host_mass_jupiter,
 #:    host_radius_jupiter, host_internal_temperature_k, host_obliquity_deg,
 #:    exomoon_distance_km, exomoon_inclination_deg and exomoon_eccentricity.
-CONFIG_SCHEMA_VERSION = 36
+#: 37 adds axial precession: precession_period_years and precession_year
+#:    (0 keeps the closest approach where periapsis_phase_deg puts it).
+CONFIG_SCHEMA_VERSION = 37
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

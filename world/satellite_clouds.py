@@ -285,6 +285,7 @@ def season_day(world_dir, season):
     """
     from .calendar import day_for_solar_longitude
     from .weather_year import PHASE_ZERO_SOLAR_LONGITUDE_DEG
+    from .orbit import precessed_periapsis_phase_deg
     cfg = _saved_config(world_dir)
     seasons = list(getattr(cfg, "seasons", ()) or SEASONS)
     if season not in seasons:
@@ -294,7 +295,7 @@ def season_day(world_dir, season):
     day = round(day_for_solar_longitude(
         longitude, float(getattr(cfg, "year_length_days", 365.25)),
         float(getattr(cfg, "orbital_eccentricity", 0.0)),
-        float(getattr(cfg, "periapsis_phase_deg", 0.0))), 3)
+        precessed_periapsis_phase_deg(cfg)), 3)
     return round(day, 2)
 
 

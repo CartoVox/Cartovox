@@ -8,25 +8,30 @@
   function celestialSettingsModule() {
     'use strict';
 
+    /* One place for a system's actual numbers ("the simulation wouldn't
+       really take actual numbers for my solar system"): the star, the
+       orbit, the year and day, the tilt, where in the year the closest
+       approach falls and how fast precession walks it round. The closest
+       approach and precession are specialist: Essentials keeps them back. */
     const GROUPS = Object.freeze([
-      Object.freeze({
-        id: 'rotation',
-        title: 'Rotation & year',
-        fields: Object.freeze([
-          Object.freeze({name: 'day_length_hours', label: 'Day length', unit: 'hours'}),
-          Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
-          Object.freeze({name: 'year_length_days', label: 'Year length', unit: 'local days'}),
-          Object.freeze({name: 'axial_tilt_deg', label: 'Axial tilt', unit: '°'}),
-        ]),
-      }),
       Object.freeze({
         id: 'star',
         title: 'Star & orbit',
         fields: Object.freeze([
-          Object.freeze({name: 'star_luminosity_solar', label: 'Luminosity', unit: 'Suns'}),
           Object.freeze({name: 'star_mass_solar', label: 'Star mass', unit: 'Suns'}),
+          Object.freeze({name: 'star_luminosity_solar', label: 'Luminosity', unit: 'Suns'}),
           Object.freeze({name: 'orbital_distance_au', label: 'Orbital distance', unit: 'AU'}),
           Object.freeze({name: 'orbital_eccentricity', label: 'Eccentricity', unit: ''}),
+          Object.freeze({name: 'year_length_days', label: 'Year length', unit: 'local days'}),
+          Object.freeze({name: 'day_length_hours', label: 'Day length', unit: 'hours'}),
+          Object.freeze({name: 'axial_tilt_deg', label: 'Axial tilt', unit: '°'}),
+          Object.freeze({name: 'rotation_direction', label: 'Spin direction', unit: ''}),
+          Object.freeze({name: 'periapsis_phase_deg', label: 'Closest approach after northern midwinter',
+            unit: '°', depth: 'advanced'}),
+          Object.freeze({name: 'precession_period_years', label: 'Precession period',
+            unit: 'years', depth: 'advanced'}),
+          Object.freeze({name: 'precession_year', label: 'Year of the precession cycle',
+            unit: 'years', depth: 'advanced'}),
         ]),
       }),
       /* The world as the moon of a giant planet (world/exomoon.py). The
@@ -136,7 +141,8 @@
         const max = schema?.max === null || schema?.max === undefined
           ? '' : ` max="${schema.max}"`;
         const step = type === 'int' ? '1' : 'any';
-        return `<label class="celestial-field">
+        const depth = spec.depth ? ` data-depth="${spec.depth}"` : '';
+        return `<label class="celestial-field"${depth}>
           <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
           <span class="celestial-input-wrap">
             <input type="number" data-celestial-setting="${spec.name}"
@@ -314,6 +320,65 @@
           </article>`;
       }
 
+      const NORTHERN_SEASON = Object.freeze({
+        spring: 'northern spring', summer: 'northern summer',
+        autumn: 'northern autumn', winter: 'northern winter',
+      });
+
+      function signed(value) {
+        const number = Math.round(Number(value) * 10) / 10;
+        return `${number > 0 ? '+' : ''}${numberText(number)}`;
+      }
+
+      /* The star as a reader would name it, and its luminosity against the
+         main-sequence value for its mass, with one click to use that. */
+      function starConsequence(star) {
+        const mainSequence = Number(star.main_sequence_luminosity_solar);
+        const ratio = Number(star.luminosity_solar) / Math.max(mainSequence, 1e-12);
+        const off = ratio > 1.5 || ratio < 1 / 1.5;
+        return `
+          <article class="celestial-consequence" data-celestial-star>
+            <span data-i18n="Star">Star</span>
+            <strong>${escapeHtml(star.spectral_class)}-type ${escapeHtml(star.kind)} · ${
+              numberText(star.temperature_k)} K</strong>
+            <p class="side-note">${escapeHtml(star.luminosity_note)}</p>
+            ${off ? `<button type="button" class="text-btn" data-use-main-sequence>
+                Use ${numberText(mainSequence)} Suns</button>` : ''}
+          </article>`;
+      }
+
+      /* Where the closest approach falls this year and, with precession,
+         when it reaches each turning point of the year. */
+      function closestApproachConsequence(orbit, star) {
+        const approach = orbit.periapsis || {};
+        const cycle = orbit.precession;
+        const next = cycle?.turning_points?.find(row => row.years_from_simulated_year > 0)
+          || cycle?.turning_points?.[0];
+        return `
+          <article class="celestial-consequence" data-celestial-periapsis>
+            <span data-i18n="Closest approach">Closest approach</span>
+            <strong>${escapeHtml(NORTHERN_SEASON[approach.northern_season] || '')} · ${
+              numberText(star.periapsis_flux_w_m2)} W/m² near, ${
+              numberText(star.apoapsis_flux_w_m2)} W/m² far</strong>
+            <p class="side-note">${numberText(orbit.periapsis_distance_au)} AU to ${
+              numberText(orbit.apoapsis_distance_au)} AU; solar longitude ${
+              numberText(approach.solar_longitude_deg)}°.</p>
+            ${cycle ? `<p class="side-note" data-celestial-precession>Precession turns the seasons once every ${
+              numberText(cycle.period_years)} years: in ${
+              numberText(next.years_from_simulated_year)} years the closest approach falls at ${
+              escapeHtml(next.label)}.</p>` : ''}
+          </article>`;
+      }
+
+      function warningsConsequence(warnings) {
+        if (!warnings?.length) return '';
+        return `
+          <article class="celestial-consequence celestial-consequence-warn" data-celestial-warnings>
+            <span data-i18n="Worth knowing">Worth knowing</span>
+            <ul>${warnings.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul>
+          </article>`;
+      }
+
       function renderConsequences(summary) {
         lastSummary = summary;
         if (chip) chip.textContent = summaryChip(summary);
@@ -321,7 +386,8 @@
         if (!consequences) return;
         const orbitClass = summary.orbit.consistency === 'review'
           ? ' celestial-consequence-warn' : '';
-        consequences.innerHTML = `${hostConsequence(summary.exomoon)}
+        consequences.innerHTML = `${hostConsequence(summary.exomoon)}${
+          warningsConsequence(summary.warnings)}
           <article class="celestial-consequence">
             <span data-i18n="Rotation">Rotation</span>
             <strong>${numberText(summary.rotation.equatorial_speed_m_s)} m/s at the equator</strong>
@@ -332,17 +398,20 @@
             <strong>${numberText(summary.orbit.mean_orbital_speed_km_s)} km/s · ${
               numberText(summary.orbit.kepler_year_earth_days)} Earth days physically</strong>
             <p${orbitClass ? '' : ' class="side-note"'}>${escapeHtml(summary.orbit.consistency_note)}</p>
-            ${summary.orbit.consistency === 'review' ? `
+            ${summary.orbit.consistency !== 'aligned' ? `
               <button type="button" class="text-btn" data-use-physical-year>
                 Use ${numberText(summary.orbit.physical_year_local_days)} local days
               </button>` : ''}
           </article>
-          <article class="celestial-consequence">
+          <article class="celestial-consequence" data-celestial-heating>
             <span data-i18n="Stellar heating">Stellar heating</span>
             <strong>${numberText(summary.star.annual_mean_flux_w_m2)} W/m² · ${
-              numberText(summary.star.flux_ratio_to_atlas_reference)}× CartoVox reference</strong>
+              Number(summary.star.flux_ratio_to_earth).toFixed(2)}× Earth's · ${
+              signed(summary.star.temperature_offset_c)} °C</strong>
             <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>
+          ${starConsequence(summary.star)}
+          ${closestApproachConsequence(summary.orbit, summary.star)}
           <article class="celestial-consequence">
             <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled
@@ -412,10 +481,15 @@
         }
         state.settingsValues[name] = value;
         context.noteSettingChange?.(name);
+        /* The same "Keep the year in step" link the Advanced list keeps: a
+           new orbit or star mass moves the year by Kepler's law, and typing
+           a year turns the link off. */
+        context.keepYearInStep?.(name);
         context.renderAdvanced?.();
         context.updateOverrideCount?.();
-        // The host's settings show, and what it sets locks, at once.
-        if (name === 'exomoon_enabled') syncControls();
+        // The host's settings show, and what it sets locks, at once; the
+        // year shows where the orbit put it.
+        syncControls();
         scheduleRefresh();
         return true;
       }
@@ -426,6 +500,17 @@
       }
 
       function onClick(event) {
+        const mainSequence = event.target?.closest?.('[data-use-main-sequence]');
+        if (mainSequence && consequences?.contains?.(mainSequence) && lastSummary) {
+          state.settingsValues.star_luminosity_solar =
+            lastSummary.star.main_sequence_luminosity_solar;
+          syncControls();
+          context.noteSettingChange?.('star_luminosity_solar');
+          context.renderAdvanced?.();
+          context.updateOverrideCount?.();
+          scheduleRefresh();
+          return;
+        }
         const physical = event.target?.closest?.('[data-use-physical-year]');
         if (physical && consequences?.contains?.(physical) && lastSummary) {
           state.settingsValues.year_length_days =

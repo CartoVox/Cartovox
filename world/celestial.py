@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import fields
 from typing import Any
 
-from .calendar import is_moonless
+from .calendar import closest_approach, is_moonless, precession_cycle
 from .config import CONFIG, spin_direction
 from .orbit import (
     AU_KM,
@@ -24,13 +24,86 @@ from .orbit import (
     SOLAR_MASS_EARTH,
     effective_obliquity,
     is_turned_over,
+    kepler_year_earth_days,
+    main_sequence_luminosity,
+    precessed_periapsis_phase_deg,
+    spectral_class,
+    star_temperature_k,
 )
 from .tides import semidiurnal_period_hours
 
 
 SCHEMA_VERSION = 1
-EARTH_ORBIT_DAYS = 365.2568983
 EARTH_MOON_DISTANCE_KM = 384_400.0
+
+#: How far the starlight may move the climate's mean temperature, in °C,
+#: before the panel says the world will run very hot or very cold. The
+#: greenhouse and air-pressure settings can carry it back.
+STARLIGHT_WARNING_C = 15.0
+
+#: A precession faster than this is a wobble within a few years; the build
+#: still holds the closest approach fixed for the one year it simulates.
+FAST_PRECESSION_YEARS = 20.0
+
+#: Luminosity further than this ratio from the main-sequence value for the
+#: star's mass is worth a note: a giant, a white dwarf, or a typo.
+LUMINOSITY_NOTE_RATIO = 1.5
+
+#: Above this flux a real Earth-like planet's oceans would start to boil
+#: away (the runaway-greenhouse edge, Kopparapu et al. 2013); below the
+#: second even a thick CO2 greenhouse would not keep it from freezing.
+RUNAWAY_FLUX_RATIO = 1.1
+MAXIMUM_GREENHOUSE_FLUX_RATIO = 0.36
+
+
+def _star_class_name(letter: str) -> str:
+    return {"M": "red dwarf", "K": "orange dwarf", "G": "yellow dwarf",
+            "F": "yellow-white star", "A": "white star", "B": "blue-white star",
+            "O": "blue star"}[letter]
+
+
+def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
+                     eccentricity: float, periapsis_flux: float,
+                     apoapsis_flux: float, distance_au: float,
+                     star_mass: float, precession_years: float,
+                     fixed_light: bool) -> list[str]:
+    """Plain warnings for numbers that make a strange world. None refuses
+    the numbers: the build runs with whatever is entered."""
+    warnings = []
+    shift = f"{temperature_offset_c:+.0f} °C"
+    if temperature_offset_c >= STARLIGHT_WARNING_C:
+        warnings.append(
+            f"Very hot: this starlight moves the world's mean temperature by "
+            f"about {shift} before air and greenhouse.")
+    elif temperature_offset_c <= -STARLIGHT_WARNING_C:
+        warnings.append(
+            f"Very cold: this starlight moves the world's mean temperature by "
+            f"about {shift} before air and greenhouse.")
+    if flux_ratio_to_earth > RUNAWAY_FLUX_RATIO:
+        warnings.append(
+            f"{flux_ratio_to_earth:.2f}× Earth's sunlight is past the inner edge "
+            "of the habitable zone: a real Earth-like world would lose its "
+            "oceans. CartoVox keeps the seas.")
+    elif flux_ratio_to_earth < MAXIMUM_GREENHOUSE_FLUX_RATIO:
+        warnings.append(
+            f"{flux_ratio_to_earth:.2f}× Earth's sunlight is past the outer edge "
+            "of the habitable zone: a real world would freeze over without "
+            "a very thick greenhouse.")
+    if eccentricity >= 0.2:
+        warnings.append(
+            f"The closest approach brings {periapsis_flux / max(apoapsis_flux, 1e-12):.1f}× "
+            "the sunlight of the farthest point: one hemisphere's summers are "
+            "far harsher than the other's.")
+    if not fixed_light and distance_au < 0.2 * max(star_mass, 0.01) ** (1.0 / 3.0):
+        warnings.append(
+            "An orbit this close to its star would likely be tidally locked: "
+            "turn on Permanent day/night for one face always lit.")
+    if 0.0 < precession_years < FAST_PRECESSION_YEARS:
+        warnings.append(
+            "A precession this fast is a wobble within a few years. The build "
+            "holds the closest approach where it stands in the simulated year; "
+            "it does not simulate a wobble within one year.")
+    return warnings
 
 
 def _value(source: Mapping[str, Any] | object, name: str) -> Any:
@@ -115,10 +188,17 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     gravity = _number(source, "gravity", 1e-6)
     day_hours = _number(source, "day_length_hours", 1e-6)
     year_local_days = _number(source, "year_length_days", 1e-6)
-    luminosity = _number(source, "star_luminosity_solar", 0.001)
+    luminosity = _number(source, "star_luminosity_solar", 0.0001)
     star_mass = _number(source, "star_mass_solar", 0.01)
     distance_au = _number(source, "orbital_distance_au", 0.001)
     eccentricity = _number(source, "orbital_eccentricity", 0.0, 0.999)
+    periapsis_set = _number(source, "periapsis_phase_deg", -1e12)
+    precession_years = _number(source, "precession_period_years", 0.0)
+    precession_year = _number(source, "precession_year", -1e12)
+    periapsis_phase = precessed_periapsis_phase_deg({
+        "periapsis_phase_deg": periapsis_set,
+        "precession_period_years": precession_years,
+        "precession_year": precession_year})
     solar_constant = _number(source, "solar_constant", 1e-6)
     moon_mass = _number(source, "moon_mass_lunar", 0.0)
     moon_distance = max(
@@ -165,8 +245,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
                            "Day length still sets the modeled spin and Coriolis strength; "
                            "this option does not prove synchronous rotation or solve its circulation.")
 
-    kepler_earth_days = EARTH_ORBIT_DAYS * math.sqrt(
-        distance_au ** 3 / star_mass)
+    kepler_earth_days = kepler_year_earth_days(distance_au, star_mass)
     authored_earth_days = year_local_days * day_hours / 24.0
     year_ratio = authored_earth_days / kepler_earth_days
     consistency, consistency_note = _year_consistency(year_ratio)
@@ -187,6 +266,31 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     periapsis_flux = solar_constant * luminosity / max(periapsis_au ** 2, 1e-12)
     apoapsis_flux = solar_constant * luminosity / max(apoapsis_au ** 2, 1e-12)
     flux_ratio = mean_flux / REFERENCE_SOLAR_CONSTANT_WM2
+    # Earth gets the solar constant: a Sun at 1 AU on a circular orbit.
+    flux_ratio_to_earth = mean_flux / solar_constant
+    # The climate's own response to the starlight (world/climate.py).
+    temperature_offset_c = 288.0 * (flux_ratio ** 0.25 - 1.0)
+    main_sequence = main_sequence_luminosity(star_mass)
+    temperature_k = star_temperature_k(star_mass, luminosity)
+    letter = spectral_class(temperature_k)
+    luminosity_ratio = luminosity / max(main_sequence, 1e-12)
+    if luminosity_ratio > LUMINOSITY_NOTE_RATIO or luminosity_ratio < 1.0 / LUMINOSITY_NOTE_RATIO:
+        likeness = ("brighter, as an ageing star or a giant would be"
+                    if luminosity_ratio > 1.0 else
+                    "fainter, as a white dwarf would be")
+        luminosity_note = (
+            f"A main-sequence star of this mass shines about "
+            f"{main_sequence:.3g} Suns; {luminosity:.3g} is {likeness}. "
+            "The climate uses the luminosity entered.")
+    else:
+        luminosity_note = (
+            "The luminosity agrees with a main-sequence star of this mass.")
+    approach = closest_approach(periapsis_phase)
+    cycle = precession_cycle(periapsis_set, precession_years, precession_year)
+    warnings = _system_warnings(
+        flux_ratio_to_earth, temperature_offset_c, eccentricity,
+        periapsis_flux, apoapsis_flux, distance_au, star_mass,
+        precession_years, fixed_light)
 
     planet_mass_earth = max(
         gravity / EARTH_GRAVITY_MS2 * (radius_km / EARTH_RADIUS_KM) ** 2,
@@ -284,6 +388,9 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "apoapsis_speed_km_s": round(apoapsis_speed, 4),
             "periapsis_distance_au": round(periapsis_au, 6),
             "apoapsis_distance_au": round(apoapsis_au, 6),
+            # The closest approach in the simulated year, precession and all.
+            "periapsis": approach,
+            "precession": cycle,
             "affected_stages": ["climate", "hydrology", "calendar"],
         },
         "star": {
@@ -293,6 +400,13 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "flux_ratio_to_atlas_reference": round(flux_ratio, 4),
             "periapsis_flux_w_m2": round(periapsis_flux, 3),
             "apoapsis_flux_w_m2": round(apoapsis_flux, 3),
+            "flux_ratio_to_earth": round(flux_ratio_to_earth, 4),
+            "temperature_offset_c": round(temperature_offset_c, 2),
+            "main_sequence_luminosity_solar": round(main_sequence, 6),
+            "temperature_k": round(temperature_k, 0),
+            "spectral_class": letter,
+            "kind": _star_class_name(letter),
+            "luminosity_note": luminosity_note,
             "effect": (
                 "Luminosity and distance set stellar heating; star mass sets "
                 "the physical orbit and the stellar share of the tide."
@@ -323,8 +437,10 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "effect": tide_note,
             "affected_stages": ["tides", "coastal ecology", "calendar"],
         },
+        "warnings": warnings,
         "model_limits": [
-            "CartoVox models stellar luminosity and mass, not stellar colour, spectrum, flares, or age.",
+            "CartoVox models stellar luminosity and mass, not stellar colour, spectrum, flares, or age; the star's type and temperature are read from them.",
+            "Precession is a slow turn of the seasons against the orbit: each build simulates one year of it, not a wobble within a year.",
             "The orbit is a prescribed climatology, not an N-body stability simulation.",
             "One dominant moon drives tides and the calendar; additional satellites are not yet simulated.",
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",

@@ -65,7 +65,8 @@ import numpy as np
 
 from .config import CONFIG, LIMITS
 from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
-                    SOLAR_MASS_EARTH, effective_obliquity)
+                    SOLAR_MASS_EARTH, effective_obliquity,
+                    precessed_periapsis_phase_deg)
 
 GRAVITATIONAL_CONSTANT = 6.67430e-11
 EARTH_MASS_KG = 5.9722e24
@@ -375,7 +376,7 @@ class _Orbit:
         self.star_mass = cfg.star_mass_solar
         self.distance_au = cfg.orbital_distance_au
         self.host_eccentricity = cfg.orbital_eccentricity
-        self.periapsis_deg = cfg.periapsis_phase_deg
+        self.periapsis_deg = precessed_periapsis_phase_deg(cfg)
         self.tilt_deg = effective_inclination_deg(cfg.host_obliquity_deg,
                                                   cfg.exomoon_inclination_deg)
         self.retrograde = self.tilt_deg > 90.0
@@ -562,7 +563,8 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
         "exomoon_distance_km", "exomoon_eccentricity", "host_internal_temperature_k",
         "star_mass_solar", "orbital_distance_au", "orbital_eccentricity",
         "host_obliquity_deg", "exomoon_inclination_deg", "solar_constant",
-        "star_luminosity_solar", "periapsis_phase_deg")}, **derived)
+        "star_luminosity_solar", "periapsis_phase_deg",
+        "precession_period_years", "precession_year")}, **derived)
     state = fixed_orbital_state(cfg)
     lat = np.zeros(2)
     lon = np.radians([SUB_HOST_LON_DEG, SUB_HOST_LON_DEG + 180.0])

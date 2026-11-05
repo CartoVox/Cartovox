@@ -23,7 +23,12 @@ What is derived here, and from what:
   near periapsis, so the season containing it is *shorter* — Kepler's second
   law, which CartoVox already applies to climate. On Earth this makes northern
   winter about five days shorter than northern summer; on an eccentric world
-  it is dramatic.
+  it is dramatic. Which seasons are short follows the closest approach,
+  ``periapsis_phase_deg``, measured as the climate measures it: degrees of
+  the year after northern midwinter.
+* **Precession** walks the closest approach through the seasons over
+  ``precession_period_years``; the calendar says where in that cycle the
+  build's year stands and when the closest approach reaches each season.
 
 None of this is a naming scheme. Names belong to the cultures that keep the
 calendar, and a world usually has several who disagree.
@@ -33,6 +38,8 @@ from __future__ import annotations
 
 import math
 from typing import Any, Dict, List, Mapping, Optional
+
+from .orbit import periapsis_solar_longitude_deg, precessed_periapsis_phase_deg
 
 SCHEMA_VERSION = 1
 
@@ -109,10 +116,12 @@ def day_for_solar_longitude(longitude_deg: float, year_length_days: float,
     day zero of the calendar. The climate solver samples the year at equal
     steps of solar longitude, so this is what places one of its samples on a
     calendar day; on an eccentric orbit the steps are not equal in days.
+    ``periapsis_phase_deg`` is measured from northern midwinter, as the
+    climate measures it.
     """
     year = float(year_length_days)
     e = float(max(0.0, min(eccentricity, 0.999)))
-    periapsis = math.radians(float(periapsis_phase_deg))
+    periapsis = math.radians(periapsis_solar_longitude_deg(periapsis_phase_deg))
 
     def fraction(longitude):
         mean = _true_anomaly_to_mean(math.radians(longitude) - periapsis, e)
@@ -132,7 +141,7 @@ def season_boundaries(year_length_days: float, eccentricity: float = 0.0,
     """
     year = float(year_length_days)
     e = float(max(0.0, min(eccentricity, 0.999)))
-    periapsis = math.radians(float(periapsis_phase_deg))
+    periapsis = math.radians(periapsis_solar_longitude_deg(periapsis_phase_deg))
 
     marks = []
     reference = None
@@ -149,6 +158,64 @@ def season_boundaries(year_length_days: float, eccentricity: float = 0.0,
                       "solar_longitude_deg": longitude_deg,
                       "day_of_year": round(day, 3)})
     return marks
+
+
+#: The northern season the closest approach falls in, by its solar
+#: longitude: spring runs from the spring equinox (0) to midsummer (90).
+_NORTHERN_SEASON_BY_QUARTER = ("spring", "summer", "autumn", "winter")
+
+#: The four turning points of the year, by solar longitude, as the
+#: precession cycle reports them.
+_TURNING_POINTS = (
+    ("northern_midwinter", 270.0, "northern midwinter"),
+    ("spring_equinox", 0.0, "the northern spring equinox"),
+    ("northern_midsummer", 90.0, "northern midsummer"),
+    ("autumn_equinox", 180.0, "the northern autumn equinox"),
+)
+
+
+def closest_approach(periapsis_phase_deg: float) -> Dict[str, Any]:
+    """Where in the year the closest approach falls, in an author's terms."""
+    longitude = periapsis_solar_longitude_deg(periapsis_phase_deg)
+    season = _NORTHERN_SEASON_BY_QUARTER[int(longitude // 90.0) % 4]
+    return {
+        "phase_after_northern_midwinter_deg": round(
+            float(periapsis_phase_deg) % 360.0, 3),
+        "solar_longitude_deg": round(longitude, 3),
+        "northern_season": season,
+    }
+
+
+def precession_cycle(periapsis_phase_deg: float, period_years: float,
+                     year: float) -> Optional[Dict[str, Any]]:
+    """How the seasons shift over the precession cycle, or None without one.
+
+    The closest approach walks later through the seasons by a full turn
+    every ``period_years``. For each turning point of the year this says how
+    many years after the simulated one the closest approach reaches it, so
+    "in N years the closest approach falls at northern midwinter" is a read,
+    not a sum.
+    """
+    period = float(period_years)
+    if period <= 0.0:
+        return None
+    now = precessed_periapsis_phase_deg({
+        "periapsis_phase_deg": periapsis_phase_deg,
+        "precession_period_years": period, "precession_year": year})
+    longitude = periapsis_solar_longitude_deg(now)
+    ahead = []
+    for key, target, label in _TURNING_POINTS:
+        years = ((target - longitude) % 360.0) / 360.0 * period
+        ahead.append({"id": key, "label": label,
+                      "years_from_simulated_year": round(years, 1)})
+    ahead.sort(key=lambda row: row["years_from_simulated_year"])
+    return {
+        "period_years": round(period, 3),
+        "simulated_year": round(float(year), 3),
+        "periapsis_phase_deg": round(now, 3),
+        "degrees_per_year": round(360.0 / period, 6),
+        "turning_points": ahead,
+    }
 
 
 def season_lengths(marks, year_length_days: float) -> List[Dict[str, Any]]:
@@ -181,7 +248,11 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     moon_orbit = float(setting("moon_orbital_period_days", 0.0))
     moonless = is_moonless(setting("moon_mass_lunar", 1.0)) or moon_orbit <= 0.0
     eccentricity = float(setting("orbital_eccentricity", 0.0))
-    periapsis = float(setting("periapsis_phase_deg", 0.0))
+    precession = {
+        name: float(setting(name, 0.0))
+        for name in ("periapsis_phase_deg", "precession_period_years",
+                     "precession_year")}
+    periapsis = precessed_periapsis_phase_deg(precession)
     tilt = float(setting("axial_tilt_deg", 23.4))
 
     synodic = synodic_period_days(moon_orbit, year)
@@ -203,9 +274,15 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
         },
         "axial_tilt_deg": round(tilt, 3),
         "orbital_eccentricity": round(eccentricity, 5),
+        "periapsis": closest_approach(periapsis),
         "marks": marks,
         "seasons": seasons,
     }
+    cycle = precession_cycle(precession["periapsis_phase_deg"],
+                             precession["precession_period_years"],
+                             precession["precession_year"])
+    if cycle is not None:
+        calendar["precession"] = cycle
 
     if not has_moon:
         calendar["month"] = None
@@ -320,6 +397,15 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
         lines.append(calendar["intercalation"]["note"])
     else:
         lines.append(calendar["intercalation"]["note"])
+    cycle = calendar.get("precession")
+    if cycle:
+        upcoming = next((row for row in cycle["turning_points"]
+                         if row["years_from_simulated_year"] > 0.0),
+                        cycle["turning_points"][0])
+        lines.append(
+            f"The seasons precess once every {cycle['period_years']:,.0f} "
+            f"years: in about {upcoming['years_from_simulated_year']:,.0f} "
+            f"years the closest approach falls at {upcoming['label']}.")
     inequality = calendar.get("season_inequality_days", 0.0)
     if inequality > 1.0:
         lines.append(

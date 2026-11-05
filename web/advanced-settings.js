@@ -1246,6 +1246,7 @@
         changes,
         groupTitle,
         noteChange,
+        keepYearInStep,
         noteSettingChange: name => noteChange(`changing ${settingLabel(name)}`),
         undo: () => stepHistory('undo'),
         redo: () => stepHistory('redo'),

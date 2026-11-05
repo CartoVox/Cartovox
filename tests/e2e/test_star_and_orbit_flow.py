@@ -1,0 +1,92 @@
+"""Browser journey: an author types in their own star system.
+
+A tester: "the simulation wouldn't really take actual numbers for my solar
+system. plus I've got a precessing gyroscopic orbit, which isn't really an
+option." Create's Star & orbit group now takes the system's numbers with
+units, shows what they make (Kepler's year, the sunlight against Earth's,
+the star's type, the closest approach's season, the precession cycle) and
+warns rather than refuses. Essentials keeps the closest approach and
+precession back as specialist controls.
+"""
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import expect
+
+from e2e.clipped_text import format_rows, scan
+from tests.e2e.test_v082_flow import open_create
+
+pytestmark = pytest.mark.e2e
+
+
+def _enter(page, name, value):
+    control = page.locator(f'[data-celestial-setting="{name}"]')
+    control.scroll_into_view_if_needed()
+    control.fill(str(value))
+    control.dispatch_event('change')
+
+
+def _open_designer(page):
+    page.locator('#brief-tab-planet').click()
+    designer = page.locator('#celestial-designer')
+    if not designer.evaluate('el => el.open'):
+        designer.locator(':scope > summary').click()
+    return designer
+
+
+@pytest.mark.viewports('desktop', reason='the panel and its derivations; layout is covered elsewhere')
+def test_an_author_enters_their_own_star_system(atlas_page):
+    page = open_create(atlas_page)
+    _open_designer(page)
+
+    # An orange dwarf's world: 0.8 Suns, 0.35 Suns bright, 0.6 AU out on a
+    # 0.3 orbit, the closest approach at northern midsummer, precessing.
+    _enter(page, 'star_mass_solar', 0.8)
+    _enter(page, 'star_luminosity_solar', 0.35)
+    _enter(page, 'orbital_distance_au', 0.6)
+    _enter(page, 'orbital_eccentricity', 0.3)
+    _enter(page, 'periapsis_phase_deg', 180)
+    _enter(page, 'precession_period_years', 5000)
+
+    values = page.evaluate('state.settingsValues')
+    assert values['star_mass_solar'] == 0.8
+    assert values['star_luminosity_solar'] == 0.35
+    assert values['orbital_eccentricity'] == 0.3
+    assert values['periapsis_phase_deg'] == 180
+    assert values['precession_period_years'] == 5000
+    # Kepler's year followed the orbit, in local days (the link is on).
+    kepler_days = 365.2568983 * (0.6 ** 3 / 0.8) ** 0.5 * 24 / values['day_length_hours']
+    assert values['year_length_days'] == pytest.approx(kepler_days, abs=0.1)
+
+    star = page.locator('[data-celestial-star]')
+    expect(star).to_contain_text('K-type orange dwarf', timeout=20_000)
+    heating = page.locator('[data-celestial-heating]')
+    expect(heating).to_contain_text("× Earth's")
+    approach = page.locator('[data-celestial-periapsis]')
+    expect(approach).to_contain_text('northern summer')
+    expect(page.locator('[data-celestial-precession]')).to_contain_text(
+        'once every 5000 years')
+    expect(page.locator('[data-celestial-warnings]')).to_contain_text(
+        'the sunlight of the farthest point')
+
+    # A very hot system warns and is kept.
+    _enter(page, 'star_luminosity_solar', 2.0)
+    expect(page.locator('[data-celestial-warnings]')).to_contain_text('Very hot')
+    assert page.evaluate('state.settingsValues.star_luminosity_solar') == 2.0
+    # ... and the main-sequence luminosity is one click away.
+    page.locator('[data-use-main-sequence]').click()
+    assert page.evaluate('state.settingsValues.star_luminosity_solar') == pytest.approx(0.4096)
+
+    # The numbers go into the build's recipe as entered.
+    overrides = page.evaluate('collectWorldRecipe().overrides')
+    assert overrides['orbital_eccentricity'] == 0.3
+    assert overrides['precession_period_years'] == 5000
+
+    clipped = [row for row in scan(page) if 'celestial' in row['selector']]
+    assert not clipped, format_rows(clipped)
+
+    # Essentials keeps the closest approach and precession back.
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
+    expect(page.locator('[data-celestial-setting="precession_period_years"]')).to_be_hidden()
+    expect(page.locator('[data-celestial-setting="orbital_distance_au"]')).to_be_visible()
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")

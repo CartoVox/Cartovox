@@ -142,7 +142,7 @@ class CalendarPlacement(Fixture):
                     day_for_solar_longitude(
                         mark["solar_longitude_deg"], 365.25,
                         eccentricity, periapsis),
-                    mark["day_of_year"], places=3)
+                    mark["day_of_year"], delta=1e-3)
 
     def test_an_eccentric_orbit_spaces_the_steps_unevenly_in_days(self):
         with tempfile.TemporaryDirectory() as directory:

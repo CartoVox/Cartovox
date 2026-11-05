@@ -9580,6 +9580,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .celestial-consequence strong { display: block; margin-top: 2px; font-size: var(--text-sm); }
 .celestial-consequence p { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--text-xs); line-height: 1.35; }
 .celestial-consequence-warn { border-left-color: var(--warning); }
+.celestial-consequence ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); color: var(--ink-2); font-size: var(--text-xs); line-height: 1.35; }
 .celestial-limits { color: var(--ink-2); font-size: var(--text-xs); }
 .celestial-limits ul { margin: 6px 0 0; padding-left: 18px; }
 .celestial-actions { padding: 0 10px 10px; }

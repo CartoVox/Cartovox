@@ -37,6 +37,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from .ui_text import Joined, Text, messages
+# PHASE_ZERO_SOLAR_LONGITUDE_DEG: the climate solver counts the year from
+# northern midwinter; the calendar counts it from the northern spring equinox.
+from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, precessed_periapsis_phase_deg
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
 WEATHER_READING_VERSION = 4
@@ -47,11 +50,6 @@ MIN_STEPS = 4
 
 DEFAULT_VECTOR_COLUMNS = 144
 MAX_VECTOR_COLUMNS = 360
-
-#: Solar longitude of the climate solver's phase zero. The solver counts the
-#: year from northern midwinter; the calendar counts it from the northern
-#: spring equinox.
-PHASE_ZERO_SOLAR_LONGITUDE_DEG = 270.0
 
 #: Sea surface warm enough to sustain a tropical cyclone, and the latitudes
 #: between which one can both spin up and stay over warm water.
@@ -385,7 +383,8 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
         "orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
-        "periapsis_phase_deg": float(getattr(cfg, "periapsis_phase_deg", 0.0)),
+        # The phase the climate simulated: precession moves it on.
+        "periapsis_phase_deg": precessed_periapsis_phase_deg(cfg),
         # Storm tracks move a day's wind on this planet's day and size.
         "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
         # How much bigger the spring tides are than the neaps here (the tide

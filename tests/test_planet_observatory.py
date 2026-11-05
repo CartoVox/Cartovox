@@ -178,8 +178,9 @@ def test_eccentric_sky_radius_uses_the_same_anomaly_as_its_calendar():
     cfg=dataclasses.replace(CONFIG,orbital_eccentricity=.5,periapsis_phase_deg=70)
     from world.calendar import day_for_solar_longitude
     from world.orbit import AU_KM
-    periapsis=day_for_solar_longitude(70,cfg.year_length_days,.5,70)
-    apoapsis=day_for_solar_longitude(250,cfg.year_length_days,.5,70)
+    # 70 degrees after northern midwinter: solar longitude 340, as the climate has it.
+    periapsis=day_for_solar_longitude(340,cfg.year_length_days,.5,70)
+    apoapsis=day_for_solar_longitude(160,cfg.year_length_days,.5,70)
     assert sky.bodies(cfg,sky.clean({}),periapsis)[1]==pytest.approx(cfg.orbital_distance_au*AU_KM*.5)
     assert sky.bodies(cfg,sky.clean({}),apoapsis)[1]==pytest.approx(cfg.orbital_distance_au*AU_KM*1.5)
 

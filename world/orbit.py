@@ -14,6 +14,7 @@ snapshots can report the exact state that drove their climate proxy.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from types import SimpleNamespace
 from typing import Dict, Mapping, Optional
 
 import numpy as np
@@ -28,6 +29,18 @@ AU_KM = 149_597_870.7
 # named reference lets the user-facing solar_constant control change the heat
 # budget instead of accidentally dividing itself back out during calibration.
 REFERENCE_SOLAR_CONSTANT_WM2 = 1395.0
+EARTH_ORBIT_DAYS = 365.2568983
+SUN_TEMPERATURE_K = 5772.0
+
+#: The climate counts its year from northern midwinter, which is solar
+#: longitude 270 degrees; the calendar counts from the northern spring
+#: equinox, solar longitude 0. ``periapsis_phase_deg`` is measured from the
+#: climate's zero, so 0 puts the closest approach at northern midwinter.
+PHASE_ZERO_SOLAR_LONGITUDE_DEG = 270.0
+
+#: The year length, in hours, the seasonal damping settings were calibrated
+#: at: the default world's 402 local days of 26 hours.
+REFERENCE_YEAR_HOURS = 402.0 * 26.0
 
 
 #: Where an axial tilt turns the planet over. Past it the pole the author
@@ -59,6 +72,97 @@ def is_turned_over(tilt_deg) -> bool:
         return float(tilt_deg) > TURNED_OVER_DEG
     except (TypeError, ValueError):
         return False
+
+
+def precessed_periapsis_phase_deg(source) -> float:
+    """The closest approach's phase in the year the build simulates.
+
+    ``periapsis_phase_deg`` is where the closest approach falls in year 0.
+    Precession turns the spin axis (and with it the seasons) against the
+    orbit, so the closest approach walks later through the seasons by a full
+    turn every ``precession_period_years``; ``precession_year`` is the year
+    of that cycle the build simulates. One year's climate depends on the
+    precession only through this phase. A period of 0 is no precession.
+    """
+    if isinstance(source, Mapping):
+        source = SimpleNamespace(**source)
+    phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
+    period = float(getattr(source, "precession_period_years", None) or 0.0)
+    year = float(getattr(source, "precession_year", None) or 0.0)
+    if period <= 0.0 or year == 0.0:
+        return phase
+    return (phase + 360.0 * year / period) % 360.0
+
+
+def periapsis_solar_longitude_deg(periapsis_phase_deg) -> float:
+    """Solar longitude (from the northern spring equinox) of the closest
+    approach, for a phase measured from northern midwinter."""
+    return (PHASE_ZERO_SOLAR_LONGITUDE_DEG + float(periapsis_phase_deg)) % 360.0
+
+
+def kepler_year_earth_days(distance_au, star_mass_solar) -> float:
+    """Kepler's third law: the orbit's period in Earth days."""
+    return EARTH_ORBIT_DAYS * float(np.sqrt(
+        float(distance_au) ** 3 / max(float(star_mass_solar), 1e-9)))
+
+
+def main_sequence_luminosity(star_mass_solar) -> float:
+    """Luminosity in Suns of a main-sequence star of this mass.
+
+    The piecewise mass-luminosity relation (Duric 2004): 0.23 M^2.3 below
+    0.43 Suns, M^4 to 2 Suns, 1.4 M^3.5 to 55 Suns, 32000 M above.
+    """
+    mass = max(float(star_mass_solar), 1e-6)
+    if mass < 0.43:
+        return 0.23 * mass ** 2.3
+    if mass < 2.0:
+        return mass ** 4.0
+    if mass < 55.0:
+        return 1.4 * mass ** 3.5
+    return 32000.0 * mass
+
+
+def main_sequence_radius(star_mass_solar) -> float:
+    """Radius in Suns of a main-sequence star of this mass (R ~ M^0.8 below
+    one Sun, M^0.57 above)."""
+    mass = max(float(star_mass_solar), 1e-6)
+    return mass ** 0.8 if mass < 1.0 else mass ** 0.57
+
+
+def star_temperature_k(star_mass_solar, luminosity_solar) -> float:
+    """Surface temperature from the luminosity and a main-sequence radius:
+    Stefan-Boltzmann, L = 4 pi R^2 sigma T^4, against the Sun's 5,772 K."""
+    radius = main_sequence_radius(star_mass_solar)
+    return SUN_TEMPERATURE_K * (max(float(luminosity_solar), 1e-9)
+                                / radius ** 2) ** 0.25
+
+
+def spectral_class(temperature_k) -> str:
+    """The Harvard letter for a surface temperature."""
+    for letter, floor in (("O", 30000.0), ("B", 10000.0), ("A", 7500.0),
+                          ("F", 6000.0), ("G", 5200.0), ("K", 3700.0)):
+        if temperature_k >= floor:
+            return letter
+    return "M"
+
+
+def seasonal_response(kept_share, year_hours):
+    """Share of the seasonal swing a surface keeps over a year this long.
+
+    A surface with heat capacity C and restoring rate L, forced at period P,
+    keeps 1/sqrt(1 + (2 pi tau / P)^2) of its equilibrium swing, tau = C/L.
+    The damping settings are that share at ``REFERENCE_YEAR_HOURS``, which
+    fixes 2 pi tau / P there; another year scales it by P_ref / P. A longer
+    year gives the sea time to warm through its summer, so the swing grows;
+    a short year averages the seasons away. The reference year returns the
+    share untouched.
+    """
+    hours = float(year_hours)
+    if hours == REFERENCE_YEAR_HOURS or hours <= 0.0:
+        return kept_share
+    share = np.clip(np.asarray(kept_share, dtype=np.float64), 1e-6, 1.0)
+    lag = np.sqrt(1.0 / share ** 2 - 1.0) * (REFERENCE_YEAR_HOURS / hours)
+    return 1.0 / np.sqrt(1.0 + lag ** 2)
 
 
 @dataclass(frozen=True)
@@ -105,10 +209,10 @@ def fixed_orbital_state(cfg,
             "eccentricity", getattr(cfg, "orbital_eccentricity", 0.0)),
             0.0, 0.92)),
         precession_deg=float(value(
-            "precession_deg", getattr(cfg, "periapsis_phase_deg", 0.0))) % 360.0,
+            "precession_deg", precessed_periapsis_phase_deg(cfg))) % 360.0,
         semi_major_axis_au=max(0.01, float(value(
             "semi_major_axis_au", getattr(cfg, "orbital_distance_au", 1.0)))),
-        star_luminosity_solar=max(0.001, float(value(
+        star_luminosity_solar=max(0.0001, float(value(
             "star_luminosity_solar",
             getattr(cfg, "star_luminosity_solar", 1.0)))),
         star_mass_solar=max(0.01, float(value(
@@ -169,7 +273,7 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
         precession_deg=float(precession % 360.0),
         semi_major_axis_au=max(0.01, float(getattr(
             cfg, "orbital_distance_au", 1.0))),
-        star_luminosity_solar=max(0.001, float(getattr(
+        star_luminosity_solar=max(0.0001, float(getattr(
             cfg, "star_luminosity_solar", 1.0))),
         star_mass_solar=max(0.01, float(getattr(
             cfg, "star_mass_solar", 1.0))),
