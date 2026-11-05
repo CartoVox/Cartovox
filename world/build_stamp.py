@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 104
+GENERATOR_EPOCH = 105
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -395,6 +395,9 @@ GENERATOR_CHANGES = (
     (104, "Delta V14",
      "Resource maps add uranium, lithium, rare earths, bauxite, phosphate, diamonds and "
      "offshore oil and gas; towns stay put."),
+    (105, "Delta V14",
+     "Lithium and rare earths show on the resource map at their richest ground; "
+     "phosphate keeps to the coldest coasts."),
 )
 
 

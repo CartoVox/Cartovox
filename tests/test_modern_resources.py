@@ -21,8 +21,9 @@ from test_resources import synthetic_resource_world
 from world import deposits, gazetteer
 from world.continent_surface import RESOURCE_KEYS as CONTINENT_KEYS
 from world.continent_surface import _resources as continent_resources
-from world.resources import (OFFSHORE_KEYS, PREINDUSTRIAL_KEYS, RESOURCE_INDEX, RESOURCE_KEYS,
-                             RESOURCES, GeologicalResources, primary_classes)
+from world.resources import (LEAD_SHARE, OFFSHORE_KEYS, PHOSPHATE_UPWELLING_C,
+                             PREINDUSTRIAL_KEYS, RESOURCE_INDEX, RESOURCE_KEYS, RESOURCES,
+                             STRATEGIC_CORES, GeologicalResources, primary_classes)
 from world.surface import BEDROCK_INDEX
 from world.tectonics import RIFT
 
@@ -136,6 +137,44 @@ def test_the_readable_class_ties_go_to_the_older_family():
     assert primary.tolist() == [[RESOURCE_INDEX["iron"], RESOURCE_INDEX["uranium"],
                                  RESOURCE_INDEX["offshore_hydrocarbons"]]]
     assert strongest.tolist() == [[0.5, 0.6, 0.0]] and count.tolist() == [[2, 2, 0]]
+
+
+def test_lithium_and_rare_earths_lead_their_cores_and_only_their_cores():
+    """A salar's brine and a carbonatite name their ground where they are
+    strong; below their core floor they compete as themselves, and a far
+    stronger older family keeps the cell."""
+    land = np.ones((1, 5), dtype=bool)
+    potentials = {key: np.zeros((1, 5)) for key in RESOURCE_KEYS}
+    core = STRATEGIC_CORES["rare_earths"]
+    potentials["copper"][0, :3] = 0.8
+    potentials["rare_earths"][:] = [[core, core - 0.01, core, 0.0, 0.0]]
+    potentials["copper"][0, 2] = core / LEAD_SHARE + 0.01
+    potentials["evaporites"][0, 3:] = 0.6
+    potentials["lithium"][0, 3:] = [STRATEGIC_CORES["lithium"], STRATEGIC_CORES["lithium"] - 0.01]
+    primary, strongest, count = primary_classes(potentials, land, 0.3)
+    assert primary.tolist() == [[RESOURCE_INDEX["rare_earths"], RESOURCE_INDEX["copper"],
+                                 RESOURCE_INDEX["copper"], RESOURCE_INDEX["lithium"],
+                                 RESOURCE_INDEX["evaporites"]]]
+    # The strongest potential and the family count are the plain readings.
+    assert strongest[0, 0] == 0.8 and count[0, 0] == 2
+    # A town's early market never sees them.
+    early, _, _ = primary_classes(potentials, land, 0.3, PREINDUSTRIAL_KEYS)
+    assert RESOURCE_INDEX["rare_earths"] not in early and RESOURCE_INDEX["lithium"] not in early
+
+
+def test_phosphate_needs_a_strongly_upwelling_coast():
+    # Fine enough that the coast's land cells lie within phosphate's reach.
+    args = list(synthetic_resource_world(480, 240))
+    land = args[3]
+    coast_sea = (~land) & (np.roll(land, 1, axis=1) | np.roll(land, -1, axis=1))
+    args[2] = np.where(coast_sea, -200.0, args[2])
+    found = []
+    for anomaly in (PHOSPHATE_UPWELLING_C + 2.0, PHOSPHATE_UPWELLING_C - 0.5):
+        args[5].sst_anomaly = np.where(coast_sea, anomaly, 0.0)
+        res = GeologicalResources(*args[:8], glaciation=args[8]).run()
+        found.append(float(res.phosphate_potential.max()))
+    # A merely upwelled coast lays none; the strongest cold coasts do.
+    assert found[0] == 0.0 and found[1] > 0.1
 
 
 def test_a_continent_uses_the_same_rule_on_its_fine_ground():

@@ -83,6 +83,25 @@ SHELF_DEPTH_M = 350.0
 #: (Bayan Obo, Mountain Pass, the Kola alkaline province, Mount Weld) within
 #: a few hundred kilometres.
 ALKALINE_REACH_KM = 450.0
+#: How much colder than its latitude a sea must run to have laid a phosphate
+#: province beside it, in degrees C. A degree and a half is where fisheries
+#: count water as upwelled (world/marine.py), but the great phosphorites lie
+#: only beside the strongest cold coasts, the cores of the Humboldt, Benguela
+#: and north-west African upwellings, four to eight degrees below the open
+#: sea; at a degree and a half the family led 3-4% of a world's land.
+PHOSPHATE_UPWELLING_C = -4.5
+#: The modern strategic families that are mapped by their own name where they
+#: are strong. A salar's brine or a carbonatite is the reason such ground is
+#: prospected, though the same ground is salt, copper or gold country too: on
+#: the readable class each of them counts for 1 / :data:`LEAD_SHARE` of its
+#: potential wherever that potential is at least its core floor here. Below
+#: the floor it competes as itself, so it never takes over a belt it only
+#: tints. Lithium's floor is the strong line every family shares, which on
+#: generated worlds is the salt pans and nothing else; rare earths' is higher,
+#: the ground within about 150 km of a rift or plume (the carbonatite cores),
+#: since the alkaline halo spreads 450 km into old crust.
+STRATEGIC_CORES = {"lithium": 0.42, "rare_earths": 0.5}
+LEAD_SHARE = 0.6
 #: The modern families' reaches are measured on a grid at most this wide.
 REACH_WIDTH = 720
 #: How far from a convergent plate boundary the enrichment reaches. The ore
@@ -114,14 +133,20 @@ def primary_classes(potentials, land, minimum, keys=None):
     On land the class is the strongest land family; on the shelf sea it is
     offshore oil and gas where that clears ``minimum``. Ties go to the
     earlier family, so an older class keeps every cell no new family beats.
+    Lithium and rare earths lead their own cores (:data:`STRATEGIC_CORES`).
     """
     land = np.asarray(land, dtype=bool)
     keys = RESOURCE_KEYS if keys is None else keys
     onshore = [key for key in keys if key not in OFFSHORE_KEYS]
     stack = np.stack([np.asarray(potentials[key], dtype=float) for key in onshore])
     prospectivity = stack.max(axis=0)
+    rank = stack.copy()
+    for row, key in enumerate(onshore):
+        if key in STRATEGIC_CORES:
+            core = stack[row] >= STRATEGIC_CORES[key]
+            rank[row] = np.where(core, stack[row] / LEAD_SHARE, stack[row])
     primary = np.asarray([RESOURCE_INDEX[key] for key in onshore],
-                         dtype=np.int16)[np.argmax(stack, axis=0)]
+                         dtype=np.int16)[np.argmax(rank, axis=0)]
     primary[(~land) | (prospectivity < minimum)] = RESOURCE_INDEX["none"]
     for key in (key for key in OFFSHORE_KEYS if key in keys):
         sea = np.asarray(potentials[key], dtype=float)
@@ -284,13 +309,13 @@ class GeologicalResources:
 
         # Phosphate: marine sediment laid where cold upwelling water fed the
         # shelf with phosphorus (Morocco's Khouribga, the Phosphoria, Peru's
-        # Sechura). The saved upwelling coast (the cooling world/marine.py
-        # classes as upwelled) stands in for the old one.
+        # Sechura). The saved sea's strongest cold coasts (see
+        # :data:`PHOSPHATE_UPWELLING_C`) stand in for the old one.
         sst_anomaly = getattr(self.climate, "sst_anomaly", None)
         sst_anomaly = (np.asarray(sst_anomaly, dtype=float) if sst_anomaly is not None
                        else np.zeros(L.shape))
-        upwelling_sea = (~L) & (self._coarse_distance(L) <= 260.0) & (sst_anomaly <= -1.5) \
-            & (self.elevation > -3000.0)
+        upwelling_sea = (~L) & (self._coarse_distance(L) <= 260.0) \
+            & (sst_anomaly <= PHOSPHATE_UPWELLING_C) & (self.elevation > -3000.0)
         marine_sediment = np.clip(0.75 * sedimentary + 0.9 * carbonate + 0.45 * palaeo_basin,
                                   0.0, 1.0)
         phosphate = 0.85 * marine_sediment * self._reach(upwelling_sea, 160.0) \
