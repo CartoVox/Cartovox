@@ -142,20 +142,25 @@ export function countryside(field,footprint,extent,seed){
   return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p));
  };
  const quads=[];
- for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
-  const c=[jitter(i,j),jitter(i+1,j),jitter(i+1,j+1),jitter(i,j+1)];
-  if(fits(c)){quads.push({c,key:[i,j,77]});continue;}
-  // A parcel the town's edge cuts is split in four, so the fields run up to the houses.
+ // A parcel the town's edge cuts is split in four, and a quarter it still cuts in four
+ // again, down to a parcel about 30 m across: the fields run up to the houses rather
+ // than stopping a parcel's width short of them.
+ const split=(c,key,depth)=>{
+  if(fits(c)){quads.push({c,key,small:depth>=2});return;}
+  if(depth>=3)return;
   const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
   for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]]){
    const q=[m(a/2,b/2),m((a+1)/2,b/2),m((a+1)/2,(b+1)/2),m(a/2,(b+1)/2)];
-   if(fits(q))quads.push({c:q,key:[i,j,78+a+2*b]});
+   // A quarter wholly under the town has nothing left to farm.
+   if(depth>=1&&q.every(p=>!outside(p[0],p[1])))continue;
+   split(q,depth?[...key,a+2*b]:[key[0],key[1],78+a+2*b],depth+1);
   }
- }
- for(const {c,key} of quads){
+ };
+ for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)split([jitter(i,j),jitter(i+1,j),jitter(i+1,j+1),jitter(i,j+1)],[i,j,77],0);
+ for(const {c,key,small} of quads){
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   const d=rings.length?gap(centre[0],centre[1]):reach*.5;
-  if(d<12)continue;
+  if(d<4)continue;
   const h=hash32(salt,...key),u=(h&0xffff)/65536,rnd=seeded(h);
   // Past the farmland's frayed edge the country is open: a wood here and there.
   // Against the town the fields always run on; out at the sheet's edge they give out.
@@ -174,7 +179,8 @@ export function countryside(field,footprint,extent,seed){
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
   const furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
   if(kind==='strips'||kind==='enclosure'||kind==='allotments'){
-   const n=kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:6,m=kind==='allotments'?4:1;
+   // A small corner by the town is one strip or one garden plot, not a dozen slivers.
+   const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:6,m=small?1:kind==='allotments'?4:1;
    for(let k=0;k<n;k++)for(let q=0;q<m;q++){
     const s0=k/n,s1=(k+1)/n,t0=q/m,t1=(q+1)/m;
     const P=(s,t)=>lerp(lerp(a0,a1,s),lerp(a3,a2,s),t);

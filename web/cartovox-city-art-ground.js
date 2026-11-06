@@ -170,21 +170,24 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const land=footprint.filter(ring=>meets(boxOf(ring),box));
  if(land.length){
   ops.push({layer:LAYERS.ground,kind:'polygons',fill:mix(style.land,style.countryside,.45),source:{rings:land}});
-  // A soft edge, not a cut line: the country's colour washed in over the outline.
-  if(!close)for(const [width,alpha] of [[90,.3],[45,.3],[18,.35]])ops.push({layer:LAYERS.ground,kind:'polygons',stroke:style.countryside,width,alpha,source:{rings:land}});
+  // A soft edge, not a cut line: the country's colour washed in over the outline, no
+  // wider than the gap the fields leave, so no pale band rings the town.
+  if(!close)for(const [width,alpha] of [[16,.3],[6,.35]])ops.push({layer:LAYERS.ground,kind:'polygons',stroke:style.countryside,width,alpha,source:{rings:land}});
  }
  if(land.length&&close&&style.textures.ground)ops.push({layer:LAYERS.ground,kind:'polygons',texture:'dirt',alpha:.6,source:{rings:land}});
 
- // The shape of the land.
- const relief=fieldRelief(field);
- if(!relief.flat){
+ // The shape of the land, only where the field has heights: past its edge a sample
+ // would repeat the edge's row and draw streaks.
+ const relief=fieldRelief(field),[fx,fy,fw,fh]=field.extent;
+ const ground=[Math.max(box[0],fx),Math.max(box[1],fy),Math.min(box[2],fx+fw),Math.min(box[3],fy+fh)];
+ if(!relief.flat&&ground[2]>ground[0]&&ground[3]>ground[1]){
   if(extra.relief!==false){
-   const raster=shadeRaster(field,box,mpp,style);
+   const raster=shadeRaster(field,ground,mpp,style);
    if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
   }
   const contours=style.relief.contours;
   if(contours==='always'||!overview){
-   const interval=contourInterval(relief,mpp),segs=dryOnly(field,contourSegments(field,box,mpp,interval));
+   const interval=contourInterval(relief,mpp),segs=dryOnly(field,contourSegments(field,ground,mpp,interval));
    if(segs.minor.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,source:{segments:segs.minor}});
    if(segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha,legend:'contours',source:{segments:segs.index}});
   }

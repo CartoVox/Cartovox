@@ -68,7 +68,15 @@ export function assembleCity(plan,fills){
  const fabric=union(fills.map(f=>f.bbox));
  // The sheet: the built fabric with a margin of countryside round it.
  const pad=Math.max(200,.15*Math.max(fabric[2]-fabric[0],fabric[3]-fabric[1]));
- const extent=[Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
+ let extent=[Math.floor(fabric[0]-pad),Math.floor(fabric[1]-pad),Math.ceil(fabric[2]-fabric[0]+2*pad),Math.ceil(fabric[3]-fabric[1]+2*pad)];
+ const ground=plan.terrain||input.terrain;
+ if(ground){
+  // On given ground the sheet stays on it: past its edge there are no heights to draw.
+  const {origin:[gx,gy],cols,rows,cell_m:cell}=ground.meta;
+  const x0=Math.max(extent[0],gx),y0=Math.max(extent[1],gy);
+  const x1=Math.min(extent[0]+extent[2],gx+cols*cell),y1=Math.min(extent[1]+extent[3],gy+rows*cell);
+  if(x1>x0&&y1>y0)extent=[Math.floor(x0),Math.floor(y0),Math.floor(x1-Math.floor(x0)),Math.floor(y1-Math.floor(y0))];
+ }
  const siteWater=fills.flatMap(f=>f.water);
  let terrain;
  if(plan.terrain){
