@@ -50,6 +50,7 @@ outputs/
 !/docs/map-appearance.md
 !/docs/settlement-engine.md
 !/docs/design/city-builder-v15.md
+!/docs/design/disc-worlds.md
 # Players joining a table over the local network: design and security review.
 !/docs/online-tabletop.md
 !/docs/geological-survey.md
@@ -390,3 +391,4 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/star-and-orbit-2026-11-05/*.md
 !docs/scientific-evidence/crisp-island-edges-2026-11-05/*.md
 !docs/scientific-evidence/climate-adjust-2026-11-05/*.md
+!docs/scientific-evidence/disc-worlds-2026-11-05/*.md
