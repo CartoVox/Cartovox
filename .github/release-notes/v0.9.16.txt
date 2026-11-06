@@ -279,12 +279,20 @@ This note grows as the work lands.
 - Disc worlds, region maps and continent maps no longer have single cells
   tens of kilometres deep or high beside a shallow shore. Where a fjord or
   drowned valley held most of a coastal square's sea, the rest of that
-  square's depth used to land on one or two cells; it is now shared over the
-  whole square, so the relief key, the highest peak and the deepest sea
-  report real heights (a 2,000 km disc read about -22,800 to 23,700 m
-  before, and -16,100 to 7,300 m now, its deepest point an ocean trench in
-  its rim sea). Continent, region and child maps built before this read out
-  of date and are built again.
+  square's depth used to land on one or two cells; it is now shared over
+  the whole square, so the relief key, the highest peak and the deepest sea
+  report real heights. Continent, region and child maps built before this
+  read out of date and are built again.
+- Continent, region, disc and child maps no longer dig ocean trenches
+  kilometres deeper than anything on the world beneath them. Their sea floor
+  now stays within a few hundred metres of the deepest part of the world
+  nearby and still averages out to the world's own depth, so the deepest
+  point a relief key reports is the world's real trench: a 2,000 km disc
+  read about -16,100 m before and about -10,100 m now, over a world whose
+  deepest sea there is -9,900 m. Low dry basins below sea level no longer
+  hold lone pits 4 km deep or towers beside them on High and Ultra detail.
+  Continent, region and child maps built before this read out of date and
+  are built again.
 
 ## Campaigns and the tabletop
 
