@@ -218,12 +218,22 @@ function option(value,label,values){const o=el('option',{value});o.textContent=t
 
 let dialog=null;
 
+/* Formats another module adds to the dialog (the page's illustrated sheet, city-panels.js):
+   {id, label, choiceLabel, choices: [{value, label}], note() → text,
+    run(view, {area, which, choice}) → {parts, type, ext, label?}}. */
+const ADDED=new Map();
+/** Offer a format of another module's in the export dialog; the last one of an id counts. */
+export function addExportFormat(format){ADDED.set(format.id,format);}
+
 /** Open the export dialog for a city view. */
 export function openExportDialog(view,{opener=null}={}){
  if(!view.header)return null;
  dialog?.remove();
  const format=el('select',{id:'city-export-format'},
   option('png','PNG image'),option('svg','SVG drawing'),option('pdf','PDF for print'),option('dd2vtt','Universal VTT battle map'),option('geojson','GeoJSON data'));
+ for(const added of ADDED.values())format.append(option(added.id,added.label));
+ const choice=el('select',{id:'city-export-choice'});
+ const choiceName=el('span');
  const area=el('select',{id:'city-export-area'},option('city','The whole city'),option('view','What is on screen'));
  const detail=el('select',{id:'city-export-detail'});
  for(const mpp of DETAIL_MPP)detail.append(option(String(mpp),'{metres} m a pixel',{metres:mpp}));
@@ -245,12 +255,13 @@ export function openExportDialog(view,{opener=null}={}){
   detail:el('label',{},el('span',{text:'Detail'}),detail),
   paper:el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Paper'}),paper),el('label',{},el('span',{text:'Orientation'}),orientation),el('label',{},el('span',{text:'Sheets'}),sheets)),
   grid:el('label',{},el('span',{text:'Grid'}),grid),
+  choice:el('label',{},choiceName,choice),
   furniture:el('fieldset',{},el('legend',{text:'On the map'}),el('div',{class:'city-export-row'},check('title','Title',true),check('legend','Map key',true),check('scale','Scale bar',true),check('compass','Compass',true))),
  };
  const form=el('form',{method:'dialog'},
   el('div',{class:'city-export-head'},el('h2',{id:'city-export-title',text:'Export the city'}),close),
   el('div',{class:'city-export-row'},el('label',{},el('span',{text:'Format'}),format),el('label',{},el('span',{text:'Area'}),area)),
-  rows.detail,rows.paper,rows.grid,rows.furniture,
+  rows.detail,rows.paper,rows.grid,rows.choice,rows.furniture,
   el('p',{class:'city-export-note',id:'city-export-style'}),
   note,progress,
   el('div',{class:'city-export-actions'},stop,go));
@@ -259,16 +270,29 @@ export function openExportDialog(view,{opener=null}={}){
  const signal={cancels:new Set(),cancelled:false};
  let busy=false;
 
+ let choiceOf=null;
  const describe=()=>{
-  const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
+  const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value),added=ADDED.get(kind);
   rows.detail.hidden=!(kind==='png'||kind==='svg');
   rows.paper.hidden=kind!=='pdf';
   rows.grid.hidden=kind!=='dd2vtt';
-  rows.furniture.hidden=kind==='dd2vtt'||kind==='geojson';
+  rows.choice.hidden=!added?.choices;
+  rows.furniture.hidden=kind==='dd2vtt'||kind==='geojson'||!!added;
   area.disabled=kind==='dd2vtt';
   if(kind==='dd2vtt')area.value='view';
-  dialog.querySelector('#city-export-style').textContent=t('Drawn in the {style} style, as the map shows it.',{style:t(styleFor(view.style).label)});
-  if(kind==='png'||kind==='svg'){
+  if(added?.choices&&choiceOf!==added){
+   // The added format's own choices (the illustrated sheet's styles).
+   choiceOf=added;
+   choiceName.textContent=t(added.choiceLabel);choiceName.dataset.i18n=added.choiceLabel;
+   choice.replaceChildren(...added.choices.map(c=>option(c.value,c.label)));
+   if(added.choice)choice.value=added.choice;
+  }
+  const styleNote=dialog.querySelector('#city-export-style');
+  styleNote.hidden=!!added;
+  styleNote.textContent=t('Drawn in the {style} style, as the map shows it.',{style:t(styleFor(view.style).label)});
+  if(added){
+   note.textContent=added.note();
+  }else if(kind==='png'||kind==='svg'){
    const size=pngSize(box,mpp);
    note.textContent=size.tiled?t('{width} × {height} pixels: too large for one image, so it comes as a zip of tiles of 8,192 pixels.',{width:number(size.width),height:number(size.height)})
     :t('{width} × {height} pixels.',{width:number(size.width),height:number(size.height)});
@@ -278,10 +302,10 @@ export function openExportDialog(view,{opener=null}={}){
    note.textContent=t('The middle of the screen, up to 200 squares a side, with walls from every building and a door on the side facing the street.');
   }else note.textContent=t('Water, blocks, streets and buildings in metres, with their ids and names.');
  };
- for(const control of [format,area,detail,paper,orientation,sheets,grid])control.addEventListener('change',describe);
+ for(const control of [format,area,detail,paper,orientation,sheets,grid,choice])control.addEventListener('change',describe);
  describe();
 
- const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid])c.disabled=false;describe();};
+ const finish=()=>{busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;describe();};
  stop.addEventListener('click',()=>{signal.cancelled=true;for(const cancel of signal.cancels)cancel();note.textContent=t('Stopped.');});
  close.addEventListener('click',()=>{if(busy)stop.click();dialog.close();});
  dialog.addEventListener('close',()=>{dialog.remove();dialog=null;opener?.focus();});
@@ -289,7 +313,7 @@ export function openExportDialog(view,{opener=null}={}){
   event.preventDefault();
   if(busy)return;
   busy=true;signal.cancelled=false;go.disabled=true;stop.disabled=false;
-  for(const c of [format,area,detail,paper,orientation,sheets,grid])c.disabled=true;
+  for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=true;
   progress.hidden=false;progress.value=0;
   const kind=format.value,box=exportArea(view,area.value),mpp=Number(detail.value);
   const show={title:checks.title.checked,legend:checks.legend.checked,scale:checks.scale.checked,compass:checks.compass.checked};
@@ -302,13 +326,14 @@ export function openExportDialog(view,{opener=null}={}){
    else if(kind==='svg')out=await exportSvg(view,{area:box,mpp,show});
    else if(kind==='pdf'){const n=Number(sheets.value);out=await exportPdf(view,{area:box,paper:paper.value,landscape:orientation.value==='landscape',cols:n,rows:n,show});}
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
+   else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
    else out=await exportGeojson(view,{area:box});
    const blob=new Blob(out.parts,{type:out.type});
-   saveBlob(blob,`${name} (${t(styleFor(view.style).label)}).${out.ext}`);
+   saveBlob(blob,`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`);
    view.lastExport={kind,bytes:blob.size,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
    note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:`${name}.${out.ext}`,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
-   for(const c of [format,area,detail,paper,orientation,sheets,grid])c.disabled=false;
+   for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
    area.disabled=kind==='dd2vtt';
   }catch(error){
    finish();

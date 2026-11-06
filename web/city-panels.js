@@ -21,6 +21,7 @@ import {SHEET_PALETTES,illustratedSvg,settlementSource,squareBox,scenePercent,sc
 import {growthSteps,GrowthMask} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
+import {addExportFormat} from './city-export.js';
 
 const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
  blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
@@ -88,6 +89,17 @@ export function createPanels(ctx){
   }
   return castleParts.parts;
  }
+ /* The illustrated sheet of `box` (made square) as an SVG or PNG file: {blob, size}. */
+ async function drawSheet(kind,box,paletteId){
+  const doc=editor.doc;
+  if(!doc||isSketch(doc))throw Error(t('Generate the city first.'));
+  const square=squareBox(box),side=square[2]-square[0];
+  const {svg}=illustratedSvg(doc,square,{palette:paletteId,names:names(),castle:await castleOf(doc),cache});
+  state.lastSheet={kind,bytes:svg.length};
+  if(kind==='svg')return {blob:new Blob([svg],{type:'image/svg+xml'}),size:null};
+  const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));
+  return {blob:await toBlob(await rasterise(svg,size)),size};
+ }
  async function sheet(kind){
   const doc=editor.doc,note=node('city-sheet-note');
   if(!doc||isSketch(doc))return;
@@ -95,20 +107,23 @@ export function createPanels(ctx){
    try{
     note.textContent=t('Drawing the illustrated sheet…');
     await nextFrame();
-    const box=squareBox(area()),side=box[2]-box[0];
-    const {svg}=illustratedSvg(doc,box,{palette:palette.value,names:names(),castle:await castleOf(doc),cache});
+    const {blob,size}=await drawSheet(kind,area(),palette.value);
     const name=`${safeName(doc.header.name)} (${t('Illustrated')})`;
-    if(kind==='svg'){
-     saveBlob(new Blob([svg],{type:'image/svg+xml'}),`${name}.svg`);
-     note.textContent=t('Saved {name}.',{name:`${name}.svg`});
-    }else{
-     const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));
-     saveBlob(await toBlob(await rasterise(svg,size)),`${name}.png`);
-     note.textContent=t('Saved {name}, {size} pixels a side.',{name:`${name}.png`,size:number(size)});
-    }
-    state.lastSheet={kind,bytes:svg.length};
+    saveBlob(blob,`${name}.${kind}`);
+    note.textContent=kind==='svg'?t('Saved {name}.',{name:`${name}.svg`}):t('Saved {name}, {size} pixels a side.',{name:`${name}.png`,size:number(size)});
    }catch(error){fail('city-sheet-note',error);}
   });
+ }
+ // The same sheets from the map's Export dialog, in the style this panel has chosen.
+ for(const kind of ['svg','png']){
+  addExportFormat({id:`illustrated-${kind}`,label:kind==='svg'?'Illustrated SVG':'Illustrated PNG',
+   choiceLabel:'Illustrated style',choices:SHEET_PALETTES.map(id=>({value:id,label:PALETTE_LABELS[id]||id})),
+   get choice(){return palette.value;},
+   note:()=>t('The illustrated sheet of the area, drawn square as a printed town plan.'),
+   run:async(_view,{area:box,choice})=>{
+    const {blob}=await drawSheet(kind,box,choice);
+    return {parts:[blob],type:blob.type,ext:kind,label:t('Illustrated')};
+   }});
  }
 
  /* The scene's reference to its city: a world's city by its place (the scene's link), a
