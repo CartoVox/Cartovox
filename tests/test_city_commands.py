@@ -287,7 +287,7 @@ async function lockAndRegenerate(start,district){
   if(lockedRings.some(r=>r&&geom.pointInRing(c,r)))clashes++;
  }
  const serials=[...after.buildings.serial];
- return {changed:patch.districts.includes(district),kept:picks.every(s=>same('buildings',s))&&same('streets',street),clashes,
+ return {districts:next.header.plan.districts.length,changed:patch.districts.includes(district),kept:picks.every(s=>same('buildings',s))&&same('streets',street),clashes,
   unique:new Set(serials).size===serials.length,next:after.next_serial.buildings>Math.max(...serials),
   others:[...after.buildings.serial].filter(s=>!picks.includes(s)).some(s=>JSON.stringify(featureRing(after,'buildings',s))!==JSON.stringify(featureRing(chunk,'buildings',s))),
   stale:(await commands.apply(next,{type:'add-plaza',point:[1e5,1e5],size:60}).catch(()=>null))===null};
@@ -310,3 +310,5 @@ out({bounded,whole,untouched:!elsewhere.patch.districts.includes(biggest.id)});
         assert row['changed'] and row['others'], row
         assert row['kept'] and row['clashes'] == 0 and row['unique'] and row['next'], row
     assert result['untouched']
+    # Regenerating a town planned whole regenerates it whole: it does not become a city of districts.
+    assert result['whole']['districts'] == 1

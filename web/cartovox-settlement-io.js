@@ -5,7 +5,7 @@ async function readBounded(stream,limit){const reader=stream.getReader(),parts=[
 function to64(bytes){let text='';for(let i=0;i<bytes.length;i+=16384)text+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(text).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');}
 function from64(text){if(!/^[\w-]+$/.test(text)||text.length>12*1024*1024)throw Error('Malformed or oversized encoded recipe.');return Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));}
 async function decode(text){const stream=new Blob([from64(text)]).stream().pipeThrough(new DecompressionStream('gzip'));return JSON.parse(new TextDecoder().decode(await readBounded(stream,8*1024*1024)));}
-export async function recipeUrl(recipe,base){validateRecipe(recipe);const compressed=await new Response(new Blob([JSON.stringify({cartovox:1,recipe})]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();const url=new URL(base||'http://127.0.0.1/settlement-import.html');url.search='';url.hash='cartovox='+to64(new Uint8Array(compressed));return url.href;}
+export async function recipeUrl(recipe,base){validateRecipe(recipe);const compressed=await new Response(new Blob([JSON.stringify({cartovox:1,recipe})]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();const url=new URL(base||'http://127.0.0.1/city-builder.html');url.search='';url.hash='cartovox='+to64(new Uint8Array(compressed));return url.href;}
 export async function readRecipeUrl(value){
  if(typeof value!=='string'||!value.trim())throw Error('Paste a compatible settlement URL.');
  const url=new URL(value),fragment=new URLSearchParams(url.hash.slice(1)),query=url.searchParams;
