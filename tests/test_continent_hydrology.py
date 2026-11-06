@@ -299,3 +299,33 @@ def test_water_tiles_are_the_same_bytes_in_any_order(tmp_path, small_tiles):
     assert [t["digest"] for t in again["levels"]["standard"]["tiles"]] == \
         [t["digest"] for t in record["levels"]["standard"]["tiles"]]
     assert [t["water_digest"] for t in again["levels"]["standard"]["tiles"]] == digests
+
+
+def test_a_world_lake_reaches_no_further_than_the_ring_round_its_cells():
+    """A lake high above a lowland the fine relief joins it to floods no
+    more than its own world cells and the ring round them (on globe and
+    disc worlds alike: a mountain lake once flooded a tile's lowland)."""
+    from types import SimpleNamespace
+
+    from world.continent_hydrology import world_lakes
+    from world.continent_tiles import WorldCrop
+    height, width = 18, 36                       # 10 degree world cells
+    level = np.full((height, width), np.nan)
+    level[9, 18] = 1000.0
+    lake_id = np.where(np.isfinite(level), 0, -1).astype(np.int32)
+    crop = WorldCrop(height, width, RADIUS, 0, height, 0, width,
+                     {"_lake_level_m": level, "lake_id": lake_id,
+                      "land": np.ones((height, width), dtype=bool)})
+    # Fine cells over world rows 5-13 and columns 14-22, every one 500 m:
+    # below the lake's level and joined to it.
+    lat = 90.0 - (5 + (np.arange(90) + 0.5) / 10.0) * 10.0
+    lon = -180.0 + (14 + (np.arange(90) + 0.5) / 10.0) * 10.0
+    lat2, lon2 = np.meshgrid(lat, lon, indexing="ij")
+    window = SimpleNamespace(lat=lat2, lon=lon2, reached=np.ones(lat2.shape, dtype=bool))
+    z = np.full(lat2.shape, 500.0)
+    lake, surface, ids = world_lakes(window, crop, z, np.ones(z.shape, dtype=bool))
+    row, col = crop.cell_of(lat2, lon2)
+    ring = (np.abs(row - 9) <= 1) & (np.abs(col - 18) <= 1)
+    assert lake[ring].all()
+    assert not lake[~ring].any()
+    assert np.all(surface[lake] == 1000.0) and np.all(ids[lake] == 0)

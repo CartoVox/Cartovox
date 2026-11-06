@@ -58,7 +58,7 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
 #: Names the rules a tile's water is routed by; a change to them routes every
 #: tile's water again on the ground already built.
-WATER_ALGORITHM = "continent-water-1"
+WATER_ALGORITHM = "continent-water-2"
 
 #: The world's fields the water reads, cell by cell.
 FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
@@ -398,8 +398,7 @@ def world_gains(crop: WorldCrop, names: Sequence[str]) -> Dict[str, np.ndarray]:
 # Lakes
 # ---------------------------------------------------------------------------
 
-def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray,
-                held: bool = False):
+def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray):
     """The world's lakes on the fine ground, each at its own level.
 
     A lake keeps the world's level and its area follows the fine ground:
@@ -411,14 +410,14 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     (:func:`hollow_lakes`). A lake takes no ground below its outlet, the
     world cells whose water joins its outflow (:func:`_lake_basins`): that
     valley falls below its level too, and is its river's, not the lake's.
-    Where two lakes reach the same ground, the higher holds it (one lake,
-    one level). Returns the mask, each cell's level and lake id.
-
-    ``held`` keeps each lake to its own world cells and the ring of world
-    cells round them (a disc world's, world/disc_shape.py): on a small
-    globe's steep ground a lake of four world cells high in the mountains
-    otherwise flooded a whole tile's lowland below its level, through a rim
-    the fine relief had cut. Globe worlds are routed as before."""
+    A lake reaches no further than its own world cells and the ring of
+    world cells round them: the world's lake is those cells, and its shore
+    on the fine ground is within a cell of theirs. Unheld, a lake high in
+    the mountains flooded a tile's whole lowland below its level wherever
+    the fine relief cut its rim lower than the world's ground stood
+    (docs/scientific-evidence/disc-worlds-2026-11-05). Where two lakes
+    reach the same ground, the higher holds it (one lake, one level).
+    Returns the mask, each cell's level and lake id."""
     import cv2
     fields = crop.fields
     level = np.asarray(fields.get("_lake_level_m"), dtype=float) if "_lake_level_m" in fields \
@@ -448,9 +447,8 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
         below = open_ground & ~lake & (z < surface)
         if basin is not None:
             below &= basin != -2 - found[k]
-        if held:
-            own = (ids == found[k]).astype(np.uint8)
-            below &= cv2.dilate(own, np.ones((3, 3), np.uint8)).astype(bool)[row, col]
+        own = (ids == found[k]).astype(np.uint8)
+        below &= cv2.dilate(own, np.ones((3, 3), np.uint8)).astype(bool)[row, col]
         count, labels = cv2.connectedComponents(below.astype(np.uint8), connectivity=8)
         touched = np.zeros(count, dtype=bool)
         touched[labels[seeds & (here_id == found[k]) & below]] = True
@@ -906,8 +904,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     world_land = np.asarray(fields["land"], dtype=bool)
 
     # -- the world's lakes, held at their level -------------------------------
-    from .disc_shape import is_disc
-    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land, held=is_disc(cfg))
+    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land)
     flowing = land & ~lake_w
     lap("world_lakes")
 
