@@ -119,7 +119,9 @@ const fort=await castle.castleCity({recipe}),box=extentBox(fort.header);
 const ops=works.paintWorks({header:fort.header,chunks:new Map()},styles.styleFor('plan'),'full',box,{});
 const banks=ops.filter(op=>op.layer===styles.LAYERS.banks);
 const {svg}=sheet.illustratedSvg(fort,box,{palette:'adventure',castle:castle.castleParts(fort.header)});
-out({ditches:fort.header.plan.castle.ditches.length,banks:banks.length,
+const labels=await import('./web/cartovox-city-labels.js'),cityNames=await import('./web/city-names.js');
+out({label:labels.districtNames(fort.header,{}).d1,asked:cityNames.namedFeatures(fort).filter(f=>f.kind==='district').length,
+ ditches:fort.header.plan.castle.ditches.length,banks:banks.length,
  ticks:banks.filter(op=>op.source.segments).reduce((n,op)=>n+op.source.segments.length/4,0),
  painterTowers:ops.filter(op=>op.layer===styles.LAYERS.walls&&op.kind==='circles').length,
  castleTowers:castle.castleParts(fort.header).filter(f=>f.properties.kind==='tower').length,svg});
@@ -127,6 +129,8 @@ out({ditches:fort.header.plan.castle.ditches.length,banks:banks.length,
     assert result['ditches'] >= 1 and result['banks'] >= 3 and result['ticks'] > 50
     # The castle planner's towers stand on its curtain; the painter adds none of its own.
     assert result['painterTowers'] == 0 and result['castleTowers'] >= 4
+    # A castle on its own is labelled with its own name, not a ward's the world drew.
+    assert result['label'] == 'Testford' and result['asked'] == 0
     # Each element carries each attribute once, so the sheet parses as SVG.
     ElementTree.fromstring(result['svg'])
 

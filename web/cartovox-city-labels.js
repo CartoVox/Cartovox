@@ -80,7 +80,8 @@ export function districtNames(header,names={}){
  const area=d=>Number.isFinite(d.area_m2)?d.area_m2:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1]);
  list.sort((a,b)=>area(b)-area(a)||(a.id<b.id?-1:1));
  const used=new Set(),out={};
- const given=d=>{const n=names[d.id]??d.name;return typeof n==='string'&&n.trim()?n.trim().slice(0,80):null;};
+ // A castle planned on its own is labelled with its own name, not a ward's.
+ const given=d=>{const n=names[d.id]??d.name??(d.type==='castle'?header.name:null);return typeof n==='string'&&n.trim()?n.trim().slice(0,80):null;};
  // Names the author or the world gave are kept first; placeholders fit round them.
  for(const d of list){const n=given(d);if(n&&!used.has(n.toLowerCase())){used.add(n.toLowerCase());out[d.id]=n;}}
  for(const d of list){

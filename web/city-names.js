@@ -39,7 +39,8 @@ export function namedFeatures(doc,{districts=null}={}){
   if(!bytes)continue;
   const chunk=decodeChunk(bytes);
   views.push({chunk});
-  if(d.type!=='network')out.push({id:d.id,kind:'district',type:words(d.type)});
+  // A castle on its own goes by the castle's name (cartovox-city-labels.js).
+  if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(d.type)});
   if(byQuarter)for(const q of quarters({chunk}))out.push({id:q.id,kind:'district',type:words(q.ward)});
   const streets=chunk.streets,classes=chunk.enums['streets.class']||[];
   for(let i=0;i<streets.count;i++){
