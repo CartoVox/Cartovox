@@ -101,7 +101,8 @@ export function emptyIntent(){
 
 /** A town this size, with nothing drawn, is planned whole as Settlement Studio plans it. */
 export const WHOLE_TOWN_MAX=30000;
-const structured=intent=>['eras','arterials','districts','walls','plazas','landmarks'].some(key=>intent[key]?.length);
+// A district's settings alone (a new seed for the whole town, say) draw no structure.
+const structured=intent=>['eras','arterials','walls','plazas','landmarks'].some(key=>intent[key]?.length)||(intent.districts||[]).some(d=>Array.isArray(d.polygon));
 
 /** Whether a city is planned by districts (the metropolis engine) or as one town. */
 export function usesDistricts(input,intent){return input.recipe.settlement.population>WHOLE_TOWN_MAX||structured(intent);}
@@ -359,8 +360,10 @@ export function planCity(raw){
  // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
  const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??0;
  let whole=!usesDistricts(input,intent);
+ // The whole town is filled with the city seed, or the seed it was last regenerated with.
+ const townSeed=Number.isInteger(intent.districts.find(d=>d.id==='d1')?.seed)?intent.districts.find(d=>d.id==='d1').seed>>>0:input.recipe.seed>>>0;
  if(whole){
-  const spec={district:'d1',type:'town',seed:input.recipe.seed>>>0,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
+  const spec={district:'d1',type:'town',seed:townSeed,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
   if(!input.terrain&&!edits.length)return {input,intent,districts:[spec]};
   // A town on real or drawn ground: the town planner reads the field's heights, keeps
   // off the field's water rather than laying its own river or shore, and builds a
@@ -373,7 +376,7 @@ export function planCity(raw){
   whole=![[0,0],[25,0],[-25,0],[0,25],[0,-25]].some(p=>field.isWet(p));
  }
  if(whole){
-  const spec={district:'d1',type:'town',seed:input.recipe.seed>>>0,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
+  const spec={district:'d1',type:'town',seed:townSeed,recipe:input.recipe,boundary:null,pattern:input.recipe.layout||'auto',density:1,ports:[]};
   const r0=firstRadius(input.recipe),half=Math.max(1500,r0*4);
   const {field,base,notes}=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
   const files=groundFiles(field,base);

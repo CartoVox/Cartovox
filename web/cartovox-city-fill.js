@@ -135,10 +135,17 @@ function codeFor(chunk,key,value){
  */
 export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,storeys}){
  const chunk=emptyChunk(district,origin);
- const serials=n=>Uint32Array.from({length:n},(_,i)=>i);
+ // A feature the author locked keeps its serial (`serial`); the rest are numbered in order
+ // round them, so no two share one.
+ const serials=list=>{
+  const used=new Set(list.filter(x=>Number.isInteger(x?.serial)).map(x=>x.serial)),out=new Uint32Array(list.length);
+  let next=0;
+  list.forEach((x,i)=>{if(Number.isInteger(x?.serial)){out[i]=x.serial;return;}while(used.has(next))next++;out[i]=next++;});
+  return out;
+ };
  {
   const packed=packRings(streets.map(s=>s.points),origin),n=streets.length;
-  Object.assign(chunk.streets,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+  Object.assign(chunk.streets,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(streets),
    class:Uint8Array.from(streets,s=>codeFor(chunk,'streets.class',s.cls)),
    role:Uint8Array.from(streets,s=>codeFor(chunk,'streets.role',s.role)),
    flags:Uint8Array.from(streets,s=>s.flags),width:Float32Array.from(streets,s=>s.width)});
@@ -147,13 +154,13 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,
  const blockIndex=new Map(blocks.map((b,i)=>[b.id,i]));
  {
   const packed=packRings(blocks.map(b=>b.ring),origin),n=blocks.length;
-  Object.assign(chunk.blocks,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+  Object.assign(chunk.blocks,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(blocks),
    ward:Uint8Array.from(blocks,b=>codeFor(chunk,'blocks.ward',b.ward))});
  }
  const lotIndex=new Map(lots.map((l,i)=>[l.id,i]));
  {
   const packed=packRings(lots.map(l=>l.ring),origin),n=lots.length;
-  Object.assign(chunk.lots,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+  Object.assign(chunk.lots,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(lots),
    block:Uint32Array.from(lots,l=>blockIndex.get(l.block)??NONE),
    flags:Uint8Array.from(lots,l=>l.frontage?LOT_FLAGS.frontage:0)});
  }
@@ -165,15 +172,60 @@ export function chunkFrom(district,origin,{streets,blocks,lots,buildings},{kind,
   const ranges=new Float32Array(total*4);
   let k=0;
   for(const b of list)for(const r of b.ranges||[]){ranges[k++]=r.cx-origin[0];ranges[k++]=r.cy-origin[1];ranges[k++]=r.w;ranges[k++]=r.d;}
-  Object.assign(chunk.buildings,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(n),
+  Object.assign(chunk.buildings,{count:n,offsets:packed.offsets,coords:packed.coords,serial:serials(list),
    lot:Uint32Array.from(list,b=>lotIndex.get(b.lot)??NONE),
-   kind:Uint8Array.from(list,b=>codeFor(chunk,'buildings.kind',kind(b))),
-   storeys:Uint8Array.from(list,b=>storeys(b)),
+   kind:Uint8Array.from(list,b=>codeFor(chunk,'buildings.kind',b.locked?b.kind:kind(b))),
+   storeys:Uint8Array.from(list,b=>b.locked?b.storeys:storeys(b)),
    roof:Uint8Array.from(list,b=>codeFor(chunk,'buildings.roof',b.roof||'gable')),
-   material:new Uint8Array(n),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
+   material:Uint8Array.from(list,b=>b.material?codeFor(chunk,'buildings.material',b.material):0),angle:Float32Array.from(list,b=>b.angle||0),range_offsets:rangeOffsets,ranges});
  }
- for(const cls of ['streets','blocks','lots','buildings','props'])chunk.next_serial[cls]=chunk[cls].count;
+ for(const cls of ['streets','blocks','lots','buildings','props']){
+  const t=chunk[cls];
+  let top=-1;for(let i=0;i<t.count;i++)top=Math.max(top,t.serial[i]);
+  chunk.next_serial[cls]=top+1;
+ }
  return chunk;
+}
+
+/* Does a building's ring stand on another ring, or within `reach` metres of a line? */
+function ringsMeet(a,b){
+ for(const p of a)if(pointInRing(p,b))return true;
+ for(const p of b)if(pointInRing(p,a))return true;
+ for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)if(segmentsCross(a[i],a[(i+1)%a.length],b[j],b[(j+1)%b.length]))return true;
+ return false;
+}
+function segmentsCross(p,q,a,b){
+ const d=(x,y,z)=>(z[0]-x[0])*(y[1]-x[1])-(z[1]-x[1])*(y[0]-x[0]);
+ return d(p,q,a)*d(p,q,b)<0&&d(a,b,p)*d(a,b,q)<0;
+}
+function nearLine(ring,line,reach){
+ for(let k=1;k<line.length;k++){
+  for(const p of ring)if(distToSegment(p,line[k-1],line[k])<reach)return true;
+  for(let i=0;i<ring.length;i++)if(segmentsCross(ring[i],ring[(i+1)%ring.length],line[k-1],line[k]))return true;
+ }
+ return false;
+}
+
+/**
+ * The author's locked features (`spec.locked`, from the chunk a replan replaces,
+ * cartovox-city-commands.js) put back into freshly planned fabric: each keeps its
+ * geometry and its serial, and a planned building that would stand on a locked building
+ * or in a locked street gives way. Frame metres. Changes the lists in place.
+ */
+export function keepLocked({streets,buildings},locked){
+ const keepStreets=locked?.streets||[],keepBuildings=locked?.buildings||[];
+ if(!keepStreets.length&&!keepBuildings.length)return;
+ const boxes=keepBuildings.map(b=>ringBox(b.ring)),lines=keepStreets.map(s=>({s,box:ringBox(s.points)}));
+ const clash=b=>{
+  const box=ringBox(b.ring);
+  for(let k=0;k<keepBuildings.length;k++){const o=boxes[k];if(box.x0<=o.x1&&box.x1>=o.x0&&box.y0<=o.y1&&box.y1>=o.y0&&ringsMeet(b.ring,keepBuildings[k].ring))return true;}
+  for(const {s,box:o} of lines){const r=s.width/2+.5;if(box.x0<=o.x1+r&&box.x1>=o.x0-r&&box.y0<=o.y1+r&&box.y1>=o.y0-r&&nearLine(b.ring,s.points,r))return true;}
+  return false;
+ };
+ const kept=buildings.filter(b=>!clash(b));
+ buildings.length=0;
+ buildings.push(...kept,...keepBuildings.map(b=>({...b,locked:true,lot:null})));
+ streets.push(...keepStreets.map(s=>({...s,locked:true})));
 }
 
 function boxOf(rings){
@@ -217,6 +269,7 @@ export function fillDistrict(spec){
  const town=planTown(recipe,options);
  const village=town.village;
  const streets=streetPieces(town,village);
+ keepLocked({streets,buildings:town.buildings},spec.locked);
  const fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
  const bbox=boxOf(fabric);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
@@ -431,6 +484,7 @@ function housePeople(buildings,spec){
  const top=townStoreys(spec.recipe?.settlement?.population??spec.people??0);
  const [lo,hi]=(STOREY_RANGE[spec.type]||[1,3]).map(n=>Math.min(n,top));
  const storeys=buildings.map(b=>{
+  if(b.locked)return b.storeys;
   if(b.church)return 1;
   const r=rngHash((spec.seed^rngHash(Math.round(b.ring[0][0]*4)^Math.imul(Math.round(b.ring[0][1]*4),0x9e3779b1)))>>>0)%(hi-lo+1);
   // A small town is mostly one floor lower than its highest.
@@ -443,7 +497,7 @@ function housePeople(buildings,spec){
  const want=(spec.people||0)*COMFORT_FLOOR_M2;
  if(total>0&&total<want){
   const cap=Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6)),k=want/total;
-  for(let i=0;i<storeys.length;i++)if(!buildings[i].church)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));
+  for(let i=0;i<storeys.length;i++)if(!buildings[i].church&&!buildings[i].locked)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));
   floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
   total=floor.reduce((s,f)=>s+f,0);
  }
@@ -573,8 +627,9 @@ function fillBounded(spec){
   streets.push({points:[a,b],cls:STREET_CLASS[Math.max(0,Math.min(6,graph.eclass[e]))],
    role:['lane','street','quay'].includes(meta.role)?meta.role:'street',width:graph.ewidth[e],flags:stepped?STREET_FLAGS.stepped:0});
  }
+ keepLocked({streets,buildings},spec.locked);
  const {storeys,people,placed}=housePeople(buildings,spec);
- buildings.forEach((b,i)=>{b.storeys=storeys[i];});
+ buildings.forEach((b,i)=>{if(!b.locked)b.storeys=storeys[i];});
  const fabricBox=boxOf([boundary,...buildings.map(b=>b.ring)]);
  const origin=[Math.round((box.x0+box.x1)/2),Math.round((box.y0+box.y1)/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks,lots,buildings},

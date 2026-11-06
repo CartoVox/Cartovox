@@ -201,6 +201,42 @@ function refreshTotals(header){
  return validateHeader(header);
 }
 
+/**
+ * The features of one district the author locked (`header.author.locks`), read from the
+ * chunk a replan is about to replace, in the shape the fill puts back
+ * (cartovox-city-fill.js keepLocked): {streets, buildings} in frame metres with their
+ * serials, or null when the district has none.
+ */
+export function lockedFeatures(doc,district){
+ const locks=(doc.header.author?.locks||[]).map(parseFeatureId).filter(ref=>ref&&ref.district===district&&(ref.cls==='streets'||ref.cls==='buildings'));
+ const bytes=doc.chunks.get(district);
+ if(!locks.length||!bytes)return null;
+ const chunk=decodeChunk(bytes),[ox,oy]=chunk.origin,out={streets:[],buildings:[]};
+ const ring=(t,k)=>{const pts=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)pts.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return pts;};
+ for(const {cls,serial} of locks){
+  const t=chunk[cls],k=t.serial.indexOf(serial);
+  if(k<0)continue;
+  if(cls==='streets')out.streets.push({serial,points:ring(t,k),cls:chunk.enums['streets.class'][t.class[k]],role:chunk.enums['streets.role'][t.role[k]],width:t.width[k],flags:t.flags[k]});
+  else{
+   const ranges=[];
+   for(let r=t.range_offsets[k];r<t.range_offsets[k+1];r++)ranges.push({cx:t.ranges[4*r]+ox,cy:t.ranges[4*r+1]+oy,w:t.ranges[4*r+2],d:t.ranges[4*r+3]});
+   out.buildings.push({serial,ring:ring(t,k),ranges,kind:chunk.enums['buildings.kind'][t.kind[k]],storeys:t.storeys[k],roof:chunk.enums['buildings.roof'][t.roof[k]],
+    material:chunk.enums['buildings.material'][t.material[k]],angle:t.angle[k]});
+  }
+ }
+ out.streets.sort((a,b)=>a.serial-b.serial);out.buildings.sort((a,b)=>a.serial-b.serial);
+ return out.streets.length||out.buildings.length?out:null;
+}
+
+/* Fill a district again, putting back what the author locked in it. The district's
+   input_hash stays the plan's own, so a lock alone never makes a district stale. */
+async function refill(runner,spec,doc){
+ const locked=lockedFeatures(doc,spec.district);
+ const fill=await runner.fill(locked?{...spec,locked}:spec);
+ if(locked)fill.input_hash=await specHash(spec);
+ return fill;
+}
+
 /* Replan the city on a new intent; fill only what changed. */
 async function replan(doc,command,{runner,onProgress}){
  const {intent,force}=editIntent(doc.header,command);
@@ -216,7 +252,7 @@ async function replan(doc,command,{runner,onProgress}){
   // A town planned whole: one district, filled again only when its spec changed.
   const spec=plan.districts[0],before=old.get(spec.district);
   const same=before&&!force.has(spec.district)&&before.input_hash===await specHash(spec)&&doc.chunks.has(spec.district);
-  const fill=same?null:await runner.fill(spec);
+  const fill=same?null:await refill(runner,spec,doc);
   const built=same?{...doc,header:clone(doc.header)}:assembleCity(plan,[fill]);
   built.header={...built.header,id:doc.header.id,revision:doc.header.revision,intent,
    plan:{...built.header.plan,planned_from:recipeKey(plan.input.recipe)}};
@@ -238,7 +274,7 @@ async function replan(doc,command,{runner,onProgress}){
    chunks.set(spec.district,doc.chunks.get(spec.district));
    continue;
   }
-  jobs.push(runner.fill(spec).then(fill=>{
+  jobs.push(refill(runner,spec,doc).then(fill=>{
    entries[i]=districtEntry(spec,fill,{revision:before?before.revision+1:0,layout:plan.layout});
    chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
    onProgress?.({stage:'fill',done:++done,total:jobs.length});

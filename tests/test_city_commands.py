@@ -265,3 +265,48 @@ out({target:next.header.population.target,placed:next.header.population.placed,c
 """)
     assert result['target'] == 260000 and abs(result['placed'] - 260000) <= 0.03 * 260000
     assert result['changed'] >= result['total'] * .9
+
+
+LOCKS = """
+const geom=await import('./web/cartovox-settlement-geom.js');
+const featureRing=(chunk,cls,serial)=>{const t=chunk[cls],k=t.serial.indexOf(serial);if(k<0)return null;const out=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)out.push([+(t.coords[2*v]+chunk.origin[0]).toFixed(2),+(t.coords[2*v+1]+chunk.origin[1]).toFixed(2)]);return out;};
+async function lockAndRegenerate(start,district){
+ const chunk=doc.decodeChunk(start.chunks.get(district)),b=chunk.buildings,st=chunk.streets;
+ const picks=[b.serial[Math.floor(b.count/3)],b.serial[Math.floor(2*b.count/3)]],street=st.serial[Math.floor(st.count/2)];
+ const locks=[...picks.map(s=>`${district}:building:${s}`),`${district}:street:${street}`];
+ const locked={...start,header:{...start.header,author:{locks}}};
+ const {doc:next,patch}=await commands.apply(locked,{type:'regenerate-district',district});
+ const after=doc.decodeChunk(next.chunks.get(district));
+ const same=(cls,s)=>JSON.stringify(featureRing(chunk,cls,s))===JSON.stringify(featureRing(after,cls,s));
+ // No planned building stands on a locked one.
+ const lockedRings=picks.map(s=>featureRing(after,'buildings',s));
+ let clashes=0;
+ for(let i=0;i<after.buildings.count;i++){
+  if(picks.includes(after.buildings.serial[i]))continue;
+  const ring=featureRing(after,'buildings',after.buildings.serial[i]),c=geom.centroid(ring);
+  if(lockedRings.some(r=>r&&geom.pointInRing(c,r)))clashes++;
+ }
+ const serials=[...after.buildings.serial];
+ return {changed:patch.districts.includes(district),kept:picks.every(s=>same('buildings',s))&&same('streets',street),clashes,
+  unique:new Set(serials).size===serials.length,next:after.next_serial.buildings>Math.max(...serials),
+  others:[...after.buildings.serial].filter(s=>!picks.includes(s)).some(s=>JSON.stringify(featureRing(after,'buildings',s))!==JSON.stringify(featureRing(chunk,'buildings',s))),
+  stale:(await commands.apply(next,{type:'add-plaza',point:[1e5,1e5],size:60}).catch(()=>null))===null};
+}
+"""
+
+
+def test_locked_streets_and_buildings_keep_their_place_and_ids_through_a_replan():
+    result = run(SETUP + LOCKS + """
+const bounded=await lockAndRegenerate(base,biggest.id);
+const town=await city.generateCity(inputFor(20000));
+const whole=await lockAndRegenerate(town,'d1');
+// A lock alone does not make the district stale: an edit elsewhere keeps its chunk.
+const lockedBase={...base,header:{...base.header,author:{locks:[`${biggest.id}:building:3`]}}};
+const elsewhere=await commands.apply(lockedBase,{type:'set-pattern',district:base.header.plan.districts.find(d=>d.type!=='network'&&d.id!==biggest.id).id,pattern:'grid'});
+out({bounded,whole,untouched:!elsewhere.patch.districts.includes(biggest.id)});
+""")
+    for name in ('bounded', 'whole'):
+        row = result[name]
+        assert row['changed'] and row['others'], row
+        assert row['kept'] and row['clashes'] == 0 and row['unique'] and row['next'], row
+    assert result['untouched']
