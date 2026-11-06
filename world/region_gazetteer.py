@@ -208,15 +208,40 @@ def _division_dossier(world_dir: str, record: Mapping[str, Any], division: Mappi
             "tongue": _tongue(world_dir, (division.get("realm") or {}).get("index"))}
 
 
+def _on_disc(world_dir: str, rid: str, record: Mapping[str, Any], card: Dict[str, Any],
+             lat, lon) -> Dict[str, Any]:
+    """``card`` with where it is on a disc world's own region: its distance
+    from the hub and its bearing (``hub``), as the map's readings say it,
+    never its hidden globe's degrees; and its nearest places' directions on
+    the map (north is the top of the map), not on the globe."""
+    from .disc_worlds import disc_for_region, hub_of, plane_km
+    disc = disc_for_region(world_dir, rid)
+    if disc is None or lat is None or lon is None:
+        return card
+    card["hub"] = hub_of(disc, lat, lon)
+    x0, y0 = plane_km(disc, lat, lon)
+    points = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+    for row in card.get("nearest_places") or []:
+        other = rp.place_of(record, row["id"])
+        if other is None:
+            continue
+        x, y = plane_km(disc, other["lat"], other["lon"])
+        angle = math.degrees(math.atan2(float(x - x0), float(y - y0))) % 360.0
+        row["direction"] = points[int((angle + 22.5) // 45) % 8]
+    return card
+
+
 def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") -> Dict[str, Any]:
     """One place's or division's card."""
     record = rp.read(world_dir, rid, level)
     place = rp.place_of(record, feature_id)
     if place is not None:
-        return _place_dossier(world_dir, record, place)
+        return _on_disc(world_dir, rid, record, _place_dossier(world_dir, record, place),
+                        place["lat"], place["lon"])
     division = next((d for d in record["divisions"] if d["id"] == str(feature_id)), None)
     if division is not None:
-        return _division_dossier(world_dir, record, division)
+        card = _division_dossier(world_dir, record, division)
+        return _on_disc(world_dir, rid, record, card, *(card["latlon"] or (None, None)))
     ruler = record.get("ruler")
     if ruler and str(feature_id) == f"realm-{ruler['id']}":
         return {"region": rid, "type": "feature", "id": feature_id, "kind": "realm",

@@ -123,6 +123,14 @@ class FrameMap:
             self.key = ("continent", self.world_dir, self.number, self.target.rev)
         self.frame = self.target.display
 
+    def disc(self) -> Optional[Dict[str, Any]]:
+        """The disc this map draws, when it is a disc world's own region
+        (world/disc_worlds.py), else ``None``."""
+        if not self.region:
+            return None
+        from .disc_worlds import disc_for_region
+        return disc_for_region(self.world_dir, self.region)
+
     def shape(self) -> Tuple[int, int]:
         """The sheet's rows and columns: :data:`SHEET_PX` along its long side."""
         f = self.frame
@@ -628,6 +636,11 @@ def sky_info(world_dir: str, fm: FrameMap, season: str) -> Dict[str, Any]:
     night["towns"] = len(lights)
     night["local_time"] = True
     night["centre_lon"] = round(fm.frame.lon0, 3)
+    disc = fm.disc()
+    if disc is not None and disc.get("sun") == "hub":
+        # A sun standing over the hub never sets: there is no night side to
+        # sweep, only the light lower toward the rim.
+        night.update({"available": False, "permanent_day": True})
     return {**body, "night": night, "sheet": list(fm.shape())}
 
 
@@ -687,7 +700,28 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
             float(date["day_of_year"]), lat, lon, clock_days, year.radius_km)
     frozen = (not cell["land"]) and temperature < year.freezing_onset_c
     wy.assert_year_current(year)
+    disc = fm.disc()
+    if disc is not None:
+        # A disc's place is so far from its hub, and its date names no
+        # hemisphere (it has one side); under a sun standing over the hub
+        # the year has no seasons to name.
+        label = wy.date_label(float(date["day_of_year"]),
+                              {key: date[key] for key in ("month_index", "day_of_month")
+                               if date.get(key) is not None})
+        date = {**date, "label": label, "i18n": {"label": label.message()}}
+        extra = {"disc": {"sun": disc.get("sun")}, "hub": cell.get("hub")}
+        if disc.get("sun") == "hub":
+            season = None
+        # The wind's way on the map, north the top of it: the globe's east
+        # runs round the hub there, its north toward the hub.
+        east = (math.cos(math.radians(lon)), math.sin(math.radians(lon)))
+        north = (-math.sin(math.radians(lon)), math.cos(math.radians(lon)))
+        toward = _compass(u * east[0] + v * north[0], u * east[1] + v * north[1])
+    else:
+        extra = {}
+        toward = _compass(u, v)
     return {
+        **extra,
         "available": True, "step": index, "steps": count,
         "date": date["label"], "i18n": {"date": date["i18n"]["label"]},
         "day_of_year": date["day_of_year"],
@@ -696,7 +730,7 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
         "temperature_c": round(temperature, 1), "planet_temperature_c": round(planet, 1),
         "ground_offset_c": round(offset, 1),
         "rain": round(rain, 2), "wet": bool(rain >= WET_DAY_SHARE),
-        "wind_ms": round(math.hypot(u, v), 1), "wind_toward": _compass(u, v),
+        "wind_ms": round(math.hypot(u, v), 1), "wind_toward": toward,
         "pressure_hpa": round(at("pressure"), 1), "frozen_sea": bool(frozen),
         "storms": near, "storm_reach_km": CYCLONE_REACH_KM,
         "note": ("The weather year's day, read from the planet's solved seasons at this "

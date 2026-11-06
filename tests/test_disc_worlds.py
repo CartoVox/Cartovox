@@ -85,6 +85,24 @@ def test_a_place_is_read_as_its_distance_from_the_hub_and_its_bearing():
     assert dw.hub_reading(-30, 40) == {"distance_km": 50.0, "bearing_deg": pytest.approx(323.1, abs=0.1)}
 
 
+def test_a_place_in_its_globe_s_degrees_reads_as_it_lies_on_the_disc_s_plane():
+    disc = dw.clean_disc({"size": "3000km", "span": "wide"})
+    radius = disc["globe_radius_km"]
+    # The rim is its arc from the pole; a meridian is a spoke.
+    at_rim = dw.hub_of(disc, 90.0 - disc["rim_deg"], 0.0)
+    assert at_rim["distance_km"] == pytest.approx(disc["rim_km"], abs=0.2)
+    for lon in (-120.0, -60.5, 0.0, 45.0, 170.0):
+        reading = dw.hub_of(disc, 40.0, lon)
+        assert reading["distance_km"] == pytest.approx(2.0 * radius * math.sin(math.radians(25.0)),
+                                                       abs=0.2)
+        assert reading["bearing_deg"] == pytest.approx((180.0 - lon) % 360.0, abs=0.1)
+    # The same point read off the region's frame says the same.
+    shape = rm.region_shape(rm.clean_extent(dw.extent(disc)), radius)
+    from world.frames import LAEAFrame
+    x, y = LAEAFrame(shape.lat0, shape.lon0, 1.0, 1, 1, radius).forward_km(40.0, -60.5)
+    assert dw.hub_reading(float(x), float(y)) == dw.hub_of(disc, 40.0, -60.5)
+
+
 @pytest.mark.parametrize("edge", dw.EDGES)
 def test_past_the_rim_is_the_edge_and_the_disc_inside_is_untouched(edge):
     disc = {"rim_km": 1000.0, "edge": edge}

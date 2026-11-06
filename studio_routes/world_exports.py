@@ -346,9 +346,17 @@ def _radius_km(world_dir: str) -> float | None:
 def get_geojson(world_id: str, world_dir: str, _query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
     terrain = os.path.join(world_dir, "world_data.npz")
+    from world.disc_worlds import disc_of
+    disc = disc_of(world_dir) is not None
     if os.path.isfile(terrain):
         try:
-            document = _features_document(world_dir)
+            if disc:
+                # A disc is flat: its features in km from its hub, never
+                # its hidden globe's degrees (world/disc_worlds.py).
+                from world.disc_worlds import geojson
+                document = geojson(world_dir)
+            else:
+                document = _features_document(world_dir)
             import tempfile
             directory = os.path.join(world_dir, 'exports')
             os.makedirs(directory, exist_ok=True)
@@ -363,7 +371,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
                     os.unlink(temporary)
             return FileResponse(target, download_name=f"{_stem(world_dir)}_features.geojson",
                                 content_type="application/geo+json")
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
             return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
     return _saved_file(
         world_id, world_dir, "world_features.geojson",

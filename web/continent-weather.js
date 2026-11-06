@@ -296,7 +296,8 @@
         stage?.removeAttribute('data-clouds');
       }
       if (look && (settings.clouds || settings.night)) loadSky(open, settings.season);
-      if (look && settings.night && sky) {
+      // A sun standing over a disc's hub never sets: no night side to draw.
+      if (look && settings.night && sky && !sky.night?.permanent_day) {
         const hour = satellite().stepHour(settings.hourStep, dayHours());
         const url = weatherUrl(open, { kind: 'night', season: settings.season, hour: hour.toFixed(3) });
         const shown = showing('night', url, `${subjectKey(open)}|night`);
@@ -331,7 +332,9 @@
       if (radarActive(open) && weather.date?.label) {
         parts.push(t('Weather year on this map: {date}', { date: say(weather.date.i18n?.label, weather.date.label) }));
       }
-      if (settings?.night && sky?.night?.available) {
+      if (settings?.night && sky?.night?.permanent_day) {
+        parts.push(t('The sun stands over the hub: always day here, the light lower toward the rim.'));
+      } else if (settings?.night && sky?.night?.available) {
         const clock = satellite()?.clockText?.(satellite().stepHour(settings.hourStep, dayHours())) || '';
         parts.push(t('Night at {time} local time; {towns} places lit.', { time: clock, towns: sky.night.towns }));
       }
@@ -350,7 +353,15 @@
 
     function weatherHtml(reading) {
       if (!reading?.available) return '';
-      const season = SEASON_NAMES[reading.season] ? t(SEASON_NAMES[reading.season]) : (reading.season || '');
+      // A disc's year is its globe's, seen from above its pole; under a sun
+      // standing over the hub it has no seasons (world/frame_weather.py).
+      const hubSun = reading.disc?.sun === 'hub';
+      const season = hubSun ? t('None: the sun stands over the hub')
+        : SEASON_NAMES[reading.season] ? t(SEASON_NAMES[reading.season]) : (reading.season || '');
+      const note = hubSun
+        ? t('The weather year’s day here, under a sun that never moves: no seasons and no night. Never a forecast.')
+        : reading.disc ? t('The weather year’s day here, from the disc’s seasons on this map’s ground; never a forecast.')
+          : t('The weather year’s day here, from the planet’s seasons on this map’s ground; never a forecast.');
       const rows = [
         [t('Date'), say(reading.i18n?.date, reading.date)],
         [t('Season'), season],
@@ -366,7 +377,7 @@
       return `<div class="continent-weather-today" data-weather-today="${escapeHtml(reading.step)}">
         <h4 class="continent-reading-head">${escapeHtml(t('Weather today'))}</h4>
         <dl class="continent-reading">${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
-        <p class="continent-reading-note">${escapeHtml(t('The weather year’s day here, from the planet’s seasons on this map’s ground; never a forecast.'))}</p>
+        <p class="continent-reading-note">${escapeHtml(note)}</p>
       </div>`;
     }
 

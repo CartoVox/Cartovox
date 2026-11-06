@@ -70,13 +70,22 @@
       node('shortlist-tab').textContent = `Shortlist · ${selection.size}`;
       node('selection-count').textContent = `${selection.size} selected · up to 200 places per list`;
     }
+    /* Where a place is: on a disc world, so far from the hub on a bearing,
+       as the disc's map reads it (world/place_finder.py); else its degrees. */
+    function where(found) {
+      if (!found.hub) return `${found.lat.toFixed(2)}°, ${found.lon.toFixed(2)}°`;
+      const values = { distance: Math.round(found.hub.distance_km).toLocaleString('en-US'),
+        bearing: Math.round(found.hub.bearing_deg) };
+      return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
+        ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
+    }
     function card(row, index) {
       const id = row.id, found = entry(id), checked = selection.has(id);
       const icon = ['cities', 'regionplaces'].includes(found?.kind) ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
       return `<article class="finder-place" data-place-id="${esc(id)}">
         <div class="finder-place-heading"><span class="finder-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
           <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>
-          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || 'Missing place')} · ${found ? `${found.lat.toFixed(2)}°, ${found.lon.toFixed(2)}°` : 'Kept for review'}</p></div>
+          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || 'Missing place')} · ${found ? where(found) : 'Kept for review'}</p></div>
           <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="Keep ${esc(found?.name || row.name)}" ${saving ? 'disabled' : ''}/><span>Keep</span></label></div>
         ${found ? `<dl>${model.evidence(found).map(([label, value, source]) => `<div><dt>${esc(label)}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl>
           <div class="finder-place-actions"><span>Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button></div>`

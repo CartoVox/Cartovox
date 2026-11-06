@@ -315,6 +315,30 @@ body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
 body.disc-world-open #app #world-planet,
 body.disc-world-open #app #btn-toggle-planet,
 body.disc-world-open #app #map-mouse-coords { display: none; }
+/* So do the tools that turn, cut or light the hidden globe, the World
+   map's exports of it (the disc's own are its map's Export and the Atlas;
+   its GeoJSON is the disc's, in km from the hub), and the globe's
+   pictures in Saved views and Find places. */
+body.disc-world-open #app #btn-turn-world,
+body.disc-world-open #app #btn-day-night,
+body.disc-world-open #app #btn-continents,
+body.disc-world-open #app #btn-region-lens,
+body.disc-world-open #app #btn-atlas-rectangle,
+body.disc-world-open #app #btn-saved-child-maps,
+body.disc-world-open #app .export-group[aria-labelledby="export-group-pictures"],
+body.disc-world-open #app .export-group[aria-labelledby="export-group-vector"],
+body.disc-world-open #app .export-group[aria-labelledby="export-group-table"],
+body.disc-world-open #app .export-group[aria-labelledby="export-group-3d"],
+body.disc-world-open #app #btn-dl-gpkg,
+body.disc-world-open #app #btn-dl-kml,
+body.disc-world-open #app #btn-dl-mbtiles,
+body.disc-world-open #app #btn-dl-scientific-zip,
+body.disc-world-open #app .export-group[aria-labelledby="export-group-records"] .export-chooser,
+body.disc-world-open #app #btn-dl-rebuild-map,
+body.disc-world-open .saved-map-preview,
+body.disc-world-open .finder-map { display: none; }
+#app .export-disc-note { display: none; }
+body.disc-world-open #app .export-disc-note { display: block; }
 
 /* Measure distance (continent-measure.js): one line at the foot of the
    map, over the note. */

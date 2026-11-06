@@ -233,6 +233,12 @@
       lists = things(t('Nearest places'), dossier.nearest_places, nearestExtra)
         + things(t('What it holds'), (dossier.holds || []).slice(0, 12));
     }
+    // On a disc a place is so far from the hub, on a bearing, as the map's
+    // own readings say it (world/region_gazetteer.py _on_disc).
+    if (dossier.hub) {
+      rows.unshift([t('Where'), t('{distance} km from the hub, bearing {bearing}°', {
+        distance: grouped(dossier.hub.distance_km), bearing: grouped(dossier.hub.bearing_deg) })]);
+    }
     const focus = focusable(dossier)
       ? `<button type="button" class="btn btn-primary btn-sm" data-continent-focus="${escapeHtml(id)}">${escapeHtml(t('Focus'))}</button>`
       : '';

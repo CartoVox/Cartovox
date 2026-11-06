@@ -508,6 +508,8 @@
 
     function travelScope() {
       if (!regionWorld()) return 'planet';
+      // A disc world is its disc: its hidden globe is never travelled.
+      if (regionWorld().disc) return 'region';
       const choice = state.travelScopeChoice;
       return choice?.world === state.activeWorldId ? choice.scope : 'region';
     }
@@ -518,7 +520,7 @@
 
     function syncScope() {
       const el = travelElements();
-      const shown = Boolean(regionWorld());
+      const shown = Boolean(regionWorld()) && !regionWorld().disc;
       if (el.scope) el.scope.hidden = !shown;
       const scope = travelScope();
       el.scopeRegion?.setAttribute('aria-pressed', String(scope === 'region'));

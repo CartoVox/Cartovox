@@ -230,7 +230,7 @@ def ground(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         "terrain": np.clip((1.0 - 0.35 * canopy) * (1.0 - 0.2 * rock)
                            * np.where(wet > 0, 0.55, 1.0), 0.25, 1.0),
         "places": {p["id"]: p for p in record["places"]},
-        "sky": world_sky(world_dir),
+        "sky": world_sky(world_dir), "always_day": always_day(world_dir),
     }
     with _LOCK:
         _GROUNDS[key] = held
@@ -356,12 +356,22 @@ def world_sky(world_dir: str) -> Tuple[float, float]:
     return season_tilt({}, cfg, default=EARTH_TILT_DEG), day if day > 0 else EARTH_DAY_HOURS
 
 
+def always_day(world_dir: str) -> bool:
+    """Whether the sun never sets on the world: a disc whose sun stands
+    over its hub has no night and no seasons (world/disc_worlds.py)."""
+    from .manifest import read_json
+    cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return cfg.get("world_shape") == "disc" and cfg.get("illumination_mode") == "fixed"
+
+
 def hours_per_day(mode: str, lat: float, season: str,
-                  sky: Tuple[float, float] = (EARTH_TILT_DEG, EARTH_DAY_HOURS)) -> float:
+                  sky: Tuple[float, float] = (EARTH_TILT_DEG, EARTH_DAY_HOURS),
+                  sunlit: bool = False) -> float:
     """The hours of a travelling day: the mode's own, fewer when daylight is
-    short (two hours kept for making and breaking camp)."""
+    short (two hours kept for making and breaking camp); the mode's own
+    always where the sun never sets (``sunlit``, :func:`always_day`)."""
     base = float(MODES[mode]["hours_per_day"])
-    if season == "annual":
+    if season == "annual" or sunlit:
         return base
     return round(max(3.0, min(base, daylight_hours(lat, season, *sky) - 2.0)), 2)
 
@@ -614,7 +624,7 @@ def _geometry(g, path: Sequence[int]) -> Dict[str, Any]:
 def _leg(held, mode: str, path: Sequence[int], hours: float, season: str, lat: float,
          *, start: Optional[str] = None, end: Optional[str] = None) -> Dict[str, Any]:
     g = held["g"]
-    day = hours_per_day(mode, lat, season, held["sky"])
+    day = hours_per_day(mode, lat, season, held["sky"], held.get("always_day", False))
     return {"mode": mode, "mode_label": MODES[mode]["label"], "kind": MODES[mode]["kind"],
             "from": start, "to": end,
             "distance_km": round(_path_km(g, path), 2), "travel_hours": round(hours, 2),
@@ -867,7 +877,8 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         "year": None, "history_branch": "canon",
         "distance_km": round(distance, 2), "straight_km": round(straight, 2),
         "travel_hours": round(hours, 2), "travel_days": round(days, 2),
-        "hours_per_day": hours_per_day(mode, lat, season, held["sky"]),
+        "hours_per_day": hours_per_day(mode, lat, season, held["sky"],
+                                       held.get("always_day", False)),
         "crossings": crossings, "crossing_counts": counts,
         "river_crossings": len(crossings),
         "road_share": round(on_road, 3) if shares else None,

@@ -198,6 +198,13 @@ def catalog(world_dir):
                     if label:
                         row['facts'][key] = {'id': f'C{int(value) + 1}', 'name': str(label)} if key == 'realm' else str(label)
                         row['sources'][key] = 'Saved world cell at the map pin'
+    # On a disc world a place is so far from the hub, on a bearing, as the
+    # map reads it, never its hidden globe's degrees (world/disc_worlds.py).
+    from .disc_worlds import disc_of, hub_of
+    disc = disc_of(str(world_dir))
+    if disc is not None:
+        for row in rows:
+            row['hub'] = hub_of(disc, row['lat'], row['lon'])
     # A region world's towns first, the largest first; then the planet's.
     order = {'regionplaces': 0, 'regiondivisions': 1, 'cities': 2}
     rows.sort(key=lambda row: (order.get(row['kind'], 3),

@@ -327,6 +327,23 @@ def hub_reading(x_km, y_km) -> Dict[str, float]:
             "bearing_deg": round(math.degrees(math.atan2(x, y)) % 360.0, 1)}
 
 
+def plane_km(disc: Mapping[str, Any], lat, lon) -> Tuple[np.ndarray, np.ndarray]:
+    """Where its hidden globe's ``lat`` and ``lon`` lie on the disc: km to
+    the right of the hub and toward the top of the map, on the plane its
+    region is drawn on (the equal-area plane centred on the globe's pole)."""
+    from .frames import LAEAFrame
+    frame = LAEAFrame(90.0, 0.0, 1.0, 1, 1, float(disc["globe_radius_km"]))
+    x, y = frame.forward_km(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
+    return np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+
+
+def hub_of(disc: Mapping[str, Any], lat, lon) -> Dict[str, float]:
+    """A place given in its hidden globe's degrees, as the disc reads it:
+    its distance from the hub and its bearing (:func:`hub_reading`)."""
+    x, y = plane_km(disc, float(lat), float(lon))
+    return hub_reading(float(x), float(y))
+
+
 def edge_paint(rgb: np.ndarray, x_km, y_km, disc: Mapping[str, Any],
                km_per_px: float) -> np.ndarray:
     """``rgb`` (rows, cols, 3) with the Edge drawn on it: pixels at plane
@@ -368,6 +385,117 @@ def outside(x_km, y_km, disc: Mapping[str, Any]) -> np.ndarray:
     """Plane points past the rim: the Edge and the dark beyond, never land."""
     return np.hypot(np.asarray(x_km, dtype=float), np.asarray(y_km, dtype=float)) \
         > float(disc["rim_km"])
+
+
+# ---------------------------------------------------------------------------
+# The disc's features, in km from its hub
+# ---------------------------------------------------------------------------
+
+#: How a disc's GeoJSON says where its coordinates are: a disc is flat, so
+#: they are km on it, never its hidden globe's degrees.
+PLANE_CRS = {
+    "name": "CartoVox disc plane",
+    "units": "km",
+    "origin": "the hub, the disc's centre",
+    "x": "km toward the right of the map",
+    "y": "km toward the top of the map",
+    "note": ("A disc world is flat: these coordinates are kilometres on the disc "
+             "from its hub, not longitude and latitude. Open them in a GIS as a "
+             "plain projected plane in km (or scale by 1000 for metres)."),
+}
+#: Points round the rim's circle.
+RIM_POINTS = 360
+
+
+def geojson(world_dir: str) -> Dict[str, Any]:
+    """A disc world's features as GeoJSON on the disc's own plane (km from
+    the hub, :data:`PLANE_CRS`): its rim, divisions, places, roads and
+    rivers, each place with its distance from the hub and its bearing.
+    Raises ``FileNotFoundError`` for a world that is not a disc or whose
+    region is not built, and the peoples' own errors when they are not
+    settled."""
+    from . import region_peoples as rp
+    from .region_generation import reaches_path
+    from .region_views import _plan
+    from .region_worlds import home
+    disc = disc_of(world_dir)
+    if disc is None:
+        raise FileNotFoundError("This world is not a disc")
+    record = home(world_dir)
+    rid, level = str(record["region"]), str(record.get("level") or "standard")
+    plan, _built = _plan(world_dir, rid, level)
+    finest = plan["steps"][-1].frame
+    width_km, height_km = finest.cell_km * finest.w, finest.cell_km * finest.h
+
+    def km(point):
+        return [round(finest.x_min_km + float(point[0]) * width_km, 3),
+                round(finest.y_max_km - float(point[1]) * height_km, 3)]
+
+    def ring(points):
+        out = [km(p) for p in points]
+        return out + out[:1] if out and out[0] != out[-1] else out
+
+    rim = float(disc["rim_km"])
+    turn = np.linspace(0.0, 2.0 * math.pi, RIM_POINTS + 1)
+    features = [{
+        "type": "Feature",
+        "geometry": {"type": "LineString", "coordinates": [
+            [round(rim * math.sin(a), 3), round(rim * math.cos(a), 3)] for a in turn]},
+        "properties": {"kind": "rim", "name": "The Edge", "radius_km": rim,
+                       "edge": disc.get("edge")},
+    }]
+    peoples = rp.read(world_dir, rid, level)
+    for division in peoples["divisions"]:
+        rings = [ring(r) for r in division.get("outline") or [] if len(r) >= 3]
+        if not rings:
+            continue
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "MultiPolygon", "coordinates": [[r] for r in rings]},
+            "properties": {"kind": "division", "id": division["id"], "name": division["name"],
+                           "term": division.get("term"), "area_km2": division.get("area_km2"),
+                           "seat": division.get("seat_name")},
+        })
+    for place in peoples["places"]:
+        x, y = km(place["at"])
+        realm = place.get("realm") if isinstance(place.get("realm"), Mapping) else {}
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [x, y]},
+            "properties": {"kind": "place", "id": place["id"], "name": place["name"],
+                           "class": place["class"], "population": place.get("population"),
+                           "realm": realm.get("name"), "port": bool(place.get("port")),
+                           **hub_reading(x, y)},
+        })
+    for road in peoples["roads"]:
+        path = road.get("path") or []
+        if len(path) < 2:
+            continue
+        features.append({
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [km(p) for p in path]},
+            "properties": {"kind": "road", "id": road["id"], "rank": road.get("rank"),
+                           "length_km": road.get("length_km")},
+        })
+    path = reaches_path(world_dir, rid, level, len(plan["steps"]) - 1)
+    if os.path.isfile(path):
+        with np.load(path, allow_pickle=False) as data:
+            points = np.asarray(data["points_km"], dtype=float)
+            starts, counts = data["reach_start"], data["reach_count"]
+            orders, flows = data["reach_order"], data["reach_discharge_m3s"]
+        for start, count, order, flow in zip(starts.tolist(), counts.tolist(),
+                                             orders.tolist(), flows.tolist()):
+            if count < 2:
+                continue
+            line = np.round(points[start:start + count], 3).tolist()
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": line},
+                "properties": {"kind": "river", "stream_order": int(order),
+                               "discharge_m3s": round(float(flow), 2)},
+            })
+    return {"type": "FeatureCollection", "name": peoples.get("name") or "Disc world",
+            "coordinate_system": dict(PLANE_CRS, rim_km=rim), "features": features}
 
 
 # ---------------------------------------------------------------------------
