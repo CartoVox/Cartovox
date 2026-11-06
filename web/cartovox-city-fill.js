@@ -258,6 +258,9 @@ const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.
 export const MIN_FLOOR_M2=8;
 const COMFORT_FLOOR_M2=14;
 const LOW_RISE=new Set(['suburb','farm','park','cemetery']);
+/** The most storeys a town of this size builds: a village is cottages, a market town two
+    or three floors, and only a city above 30,000 people builds higher. */
+export function townStoreys(population){return population<3000?2:population<12000?3:population<30000?4:Infinity;}
 /* How built-up a district's blocks are, by era: the old town roofed over, the suburbs open. */
 const DENSE_BY_ERA=[1,.9,.7,.45,.35];
 /* A district's ward mix, by type: [ward, share] picked per block by its hash. Types left
@@ -425,11 +428,13 @@ function districtWards(blocks,spec,centre,water){
 /* Each building's storeys and the people who live in it. The district's people are
    shared over its dwelling floor; where the floor is too little, fewer are placed. */
 function housePeople(buildings,spec){
- const [lo,hi]=STOREY_RANGE[spec.type]||[1,3];
+ const top=townStoreys(spec.recipe?.settlement?.population??spec.people??0);
+ const [lo,hi]=(STOREY_RANGE[spec.type]||[1,3]).map(n=>Math.min(n,top));
  const storeys=buildings.map(b=>{
   if(b.church)return 1;
   const r=rngHash((spec.seed^rngHash(Math.round(b.ring[0][0]*4)^Math.imul(Math.round(b.ring[0][1]*4),0x9e3779b1)))>>>0)%(hi-lo+1);
-  return Math.min(255,lo+r);
+  // A small town is mostly one floor lower than its highest.
+  return Math.min(255,lo+(top<4&&r&&r===hi-lo&&(r&1)?r-1:r));
  });
  let floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
  let total=floor.reduce((s,f)=>s+f,0);
@@ -437,7 +442,7 @@ function housePeople(buildings,spec){
  // most its kind of district ever stands (a suburb stays low).
  const want=(spec.people||0)*COMFORT_FLOOR_M2;
  if(total>0&&total<want){
-  const cap=Math.max(hi,LOW_RISE.has(spec.type)?3:6),k=want/total;
+  const cap=Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6)),k=want/total;
   for(let i=0;i<storeys.length;i++)if(!buildings[i].church)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));
   floor=buildings.map((b,i)=>b.church?0:area(b.ring)*storeys[i]*(DWELLING[b.ward]??1));
   total=floor.reduce((s,f)=>s+f,0);
@@ -468,7 +473,8 @@ function fillBounded(spec){
  const s=streams(spec.seed>>>0);
  const boundary=spec.boundary.map(p=>[p[0],p[1]]),edges=spec.edges||boundary.map(()=>0);
  const density=Math.max(.2,Math.min(3,spec.density||1));
- const blockM2=(BLOCK_M2[spec.type]||2600)/Math.sqrt(density);
+ // A small district has small blocks: at least eight to its ground, as a village has.
+ const blockM2=Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)/Math.sqrt(density),area(boundary)/8));
  const box=ringBox(boundary);
  const plaza=(spec.plazas||[])[0];
  const centre=plaza?plaza.point:spec.centre||centroid(boundary);
@@ -477,7 +483,7 @@ function fillBounded(spec){
  const angle=Number.isFinite(spec.angle)?spec.angle:frontAngle(boundary,edges);
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
  const front=frontIndex(boundary,edges);
- const margin=Math.max(18,Math.min(45,.55*Math.sqrt(blockM2)));
+ const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
  const open=spec.type==='park'||spec.type==='cemetery';
  const lines=[];
  // The outline: along a road it is the road's edge (no street of its own); elsewhere a lane.

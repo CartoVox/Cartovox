@@ -28,6 +28,8 @@ export const MAX_DISTRICT_M2=1.5e6;
 export const MAX_DISTRICT_PEOPLE=28000;
 /** A district's outline stands this far from the edge of the road beside it. */
 export const VERGE_M=1;
+/** Below this many people a town's districts are its centre, its waterside and houses. */
+export const SMALL_TOWN=8000;
 
 const isRing=r=>Array.isArray(r)&&r.length>=3&&r.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]));
 function inRing(p,ring){
@@ -198,6 +200,9 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  if(d.hasCentre||d.era===0)return 'old-town';
  if(d.hasSatellite)return 'market';
  const era=eras[d.era]||eras.at(-1),outside=d.era>lastWalled;
+ // A small town has its centre, its waterside and its houses; no quarters of gentry,
+ // temples, works or slums of its own.
+ if(population<SMALL_TOWN)return d.shoreShare>=.1&&d.navigable&&h%3===0?'docks':'residential';
  if(d.shoreShare>=.1&&d.navigable){
   if(era.industry&&industryAllowed&&(d.downstream>.15||d.downwind>.3)&&h%3===0)return 'industry';
   return h%4===3?'warehouse':'docks';
@@ -247,7 +252,8 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  const cells=[];
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const free=i=>foot.inside[i]===1&&!barrier[i];
- const minCells=Math.max(4,Math.ceil(5000/cellM2));
+ // The smallest district: half a hectare, or a twelfth of a small town's ground.
+ const minCells=Math.max(4,Math.ceil(Math.min(5000,cells.length*cellM2/12)/cellM2));
  let queue=components(grid,cells,free,label,()=>next++).filter(r=>r.cells.length>=minCells);
  const capacity=r=>r.cells.reduce((s,i)=>s+foot.capacity[i],0);
  const mark=new Int32Array(grid.n);

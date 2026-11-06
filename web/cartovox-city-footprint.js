@@ -37,9 +37,12 @@ const DIRS=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
  * for manufactories. `density` is people on a hectare of built ground, streets included.
  */
 export function defaultEras(population){
+ // A small town is low and open: cottages and yards, not tenements. Its eras are
+ // thinner the smaller it is, so a village of 800 spreads over about 7 ha.
+ const thin=Math.max(.4,Math.min(1,(population/30000)**.2));
  if(population<=30000)return [
-  {id:'e1',name:'Old town',share:.4,walled:true,industry:false,density:300},
-  {id:'e2',name:'Outskirts',share:.6,walled:false,industry:false,density:170},
+  {id:'e1',name:'Old town',share:.4,walled:population>=2000,industry:false,density:Math.round(300*thin)},
+  {id:'e2',name:'Outskirts',share:.6,walled:false,industry:false,density:Math.round(170*thin)},
  ];
  if(population<=150000)return [
   {id:'e1',name:'Old town',share:.15,walled:true,industry:false,density:330},

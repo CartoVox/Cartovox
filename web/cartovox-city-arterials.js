@@ -26,7 +26,9 @@ export {hash32};
 const bearingVector=deg=>[Math.sin(deg*Math.PI/180),-Math.cos(deg*Math.PI/180)];
 
 /** How many high roads a city of this size has. */
-export function roadCount(population){return Math.max(4,Math.min(10,Math.round(4+2*Math.log2(Math.max(1,population/50000)))));}
+export function roadCount(population){return Math.max(population<3000?3:4,Math.min(10,Math.round(4+2*Math.log2(Math.max(1,population/50000)))));}
+/** A town under 30,000 people has narrower high roads: half as wide at a few thousand. */
+export function roadScale(population){return Math.max(.5,Math.min(1,Math.sqrt(population/30000)));}
 
 /* The footprint cell furthest out along a direction, staying near the line. */
 function entryCell(grid,inside,cells,centre,u){
@@ -67,7 +69,7 @@ function shore(grid,a,b){
  *  - bridges: [{id, a, b, width, arterial}].
  */
 export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[]}){
- const cells=[];
+ const cells=[],scale=roadScale(population);
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const root=nearestBuildable(grid,centre);
  const tree=travel(grid,[{cell:root}],{maxSpan:Infinity,allowed:i=>foot.inside[i]===1,links});
@@ -165,8 +167,8 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const from=used.get(start),a=cellCentre(grid,start),b=cellCentre(grid,from);
    const id=`b${Math.min(start,from).toString(36)}-${Math.max(start,from).toString(36)}`;
    const pa=shore(grid,a,b),pb=shore(grid,b,a);
-   lines.push({id,points:[pa,pb],class:'royal',width:ARTERIAL_CLASS.high.width,kind:'bridge',bridge:true});
-   bridges.push({id:`arterials:bridge:${bridges.length}`,a:pa,b:pb,width:ARTERIAL_CLASS.high.width,arterial:id});
+   lines.push({id,points:[pa,pb],class:'royal',width:Math.round(ARTERIAL_CLASS.high.width*scale),kind:'bridge',bridge:true});
+   bridges.push({id:`arterials:bridge:${bridges.length}`,a:pa,b:pb,width:Math.round(ARTERIAL_CLASS.high.width*scale),arterial:id});
    landings.set(start,pa);landings.set(from,pb);
    continue;
   }
@@ -180,7 +182,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   const points=chain.map(i=>cellCentre(grid,i));
   const smooth=chaikin(simplifyLine(points,grid.cell*.45),{rounds:2});
   const id=`r${Math.min(chain[0],chain.at(-1)).toString(36)}-${Math.max(chain[0],chain.at(-1)).toString(36)}`;
-  lines.push({id,points:smooth,class:'royal',width:ARTERIAL_CLASS.high.width,kind:'radial'});
+  lines.push({id,points:smooth,class:'royal',width:Math.round(ARTERIAL_CLASS.high.width*scale),kind:'radial'});
  }
  // A road that ends at a bridge stops on the bank, where the bridge lands.
  for(const line of lines){
@@ -213,7 +215,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const runs=freeRuns(ring,walls.map(w=>w.ring),Math.max(24,2*grid.cell));
    if(runs&&!runs.length)return;
    const paths=runs||[[...ring,ring[0]]];
-   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:ARTERIAL_CLASS.avenue.width+WALL_M,kind:'ring',wall:id}));
+   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(ARTERIAL_CLASS.avenue.width*scale)+WALL_M,kind:'ring',wall:id}));
    walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId});
   });
  }

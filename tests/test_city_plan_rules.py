@@ -46,3 +46,27 @@ out({runs:runs.length,ends:[runs[0][0],runs[0].at(-1)],length,apart,inside,walls
     # ring road stops at the older wall too (open lines, not a second closed ring).
     assert result['beside'] == 0
     assert result['roads'] > result['closedRoads']
+
+
+def test_a_small_town_houses_its_people_in_households_whichever_way_it_is_planned():
+    """An 800-person river town planned by districts once came out as 39 tall buildings."""
+    result = run("""
+const rows=[];
+const waters={dry:null,river:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:30},coast:{version:1,basis:'authored',surface:'coast',bearingDeg:120}};
+for(const [population,water,path] of [[300,'dry','districts'],[800,'river','districts'],[800,'river','whole'],[5000,'dry','districts'],[12000,'coast','districts'],[30000,'river','districts']]){
+ const recipe=recipeFor(population,waters[water]?{waterSystem:waters[water]}:{});
+ // Anything drawn (a square here) plans a town by districts.
+ const made=await city.generateCity({version:1,recipe,...(path==='districts'?{intent:{plazas:[{id:'square-1',point:[0,0],size:40}]}}:{})});
+ let buildings=0,top=0;
+ for(const bytes of made.chunks.values()){const c=doc.decodeChunk(bytes);buildings+=c.buildings.count;for(const s of c.buildings.storeys)top=Math.max(top,s);}
+ rows.push({population,water,path,districts:made.header.plan.districts.length,buildings,placed:made.header.population.placed,top});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        per = row['placed'] / row['buildings']
+        assert 3 <= per <= 8.5, row
+        assert row['placed'] >= .9 * row['population'], row
+        # Cottages in a village, two or three floors in a market town.
+        assert row['top'] <= (2 if row['population'] < 3000 else 3 if row['population'] < 12000 else 4 if row['population'] < 30000 else 6), row
+    assert [r['path'] for r in result if r['districts'] > 1] == ['districts'] * 5
