@@ -211,3 +211,14 @@ def test_the_settlement_context_sends_the_culture_and_the_city_cap(tmp_path):
     culture = answer['recipe']['worldContext']['culture']
     assert culture['realm_id'] == 'C1' and culture['realm'] == 'Westreach'
     assert isinstance(answer['recipe']['worldContext']['rivers'], list)
+
+
+def test_a_citys_named_features_are_filed_as_what_they_are():
+    """A town's quarters are named on its blocks; squares and harbours carry their own ids."""
+    from world.city_world import _feature_kind
+
+    kinds = {fid: _feature_kind(fid, {'d1'}, set()) for fid in (
+        'd1', 'd1:block:17', 'square-2', 'harbour-1', 'd1:street:4', 'd1:building:3', 'sea-1')}
+    assert kinds == {'d1': 'district', 'd1:block:17': 'district', 'square-2': 'square',
+                     'harbour-1': 'quay', 'd1:street:4': 'street', 'd1:building:3': 'landmark',
+                     'sea-1': 'water'}

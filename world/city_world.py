@@ -52,6 +52,10 @@ def _length_m(line: Any, closed: bool = True) -> float:
 
 #: The ids the city site gives its water (world/city_site.py): ``sea-1``, ``river-2``.
 SITE_WATER_ID = re.compile(r'(sea|lake|pond|river|canal)-\d+(\.\d+)?')
+#: The ids the plan and the author's commands give squares and harbours
+#: (web/cartovox-city-commands.js freshId, cartovox-city-plan.js harbours).
+SQUARE_ID = re.compile(r'square-\d+')
+HARBOUR_ID = re.compile(r'harbour-\d+')
 
 
 def _feature_kind(feature_id: str, districts: Iterable[str], bridges: Iterable[str],
@@ -64,9 +68,15 @@ def _feature_kind(feature_id: str, districts: Iterable[str], bridges: Iterable[s
     # Water the world left unnamed, or the author drew, named by the city's tongue.
     if feature_id in water or SITE_WATER_ID.fullmatch(feature_id):
         return 'water'
+    if SQUARE_ID.fullmatch(feature_id):
+        return 'square'
+    if HARBOUR_ID.fullmatch(feature_id):
+        return 'quay'
     parts = feature_id.split(':')
     if len(parts) == 3:
-        return {'street': 'street', 'building': 'landmark', 'prop': 'landmark', 'block': 'square',
+        # A named block is a quarter: the blocks of one ward a whole town is
+        # labelled by (web/cartovox-city-labels.js quarters).
+        return {'street': 'street', 'building': 'landmark', 'prop': 'landmark', 'block': 'district',
                 'lot': 'landmark', 'gate': 'gate', 'bridge': 'bridge', 'wall': 'wall'}.get(parts[1], parts[1])
     return 'landmark'
 
