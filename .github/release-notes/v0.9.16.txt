@@ -17,7 +17,8 @@ This note grows as the work lands.
   island by causeway and a cliff town its harbour by stairs.
 - A city opened from a world stands on the finest ground the world has
   there (a region, continent or child map), with its coast, lakes and named
-  rivers in place. On blank ground you draw the ground first (coast, sea,
+  rivers in place, the coast drawn as a smooth curve rather than a
+  staircase of the map's cells. On blank ground you draw the ground first (coast, sea,
   land, islands, rivers, canals, hills, valleys, cliffs, contours or a
   heightmap) and the city is planned on it.
 - A large city is laid out as a metropolis: an old town, a wall and ring
@@ -50,7 +51,9 @@ This note grows as the work lands.
   and named streets. Map key adds a title, a key, a scale bar and a compass.
 - Exports: PNG at any size (tiled past 32,768 pixels), SVG, a PDF sheet or
   poster up to 4 × 4 sheets, GeoJSON, an illustrated sheet in thirteen
-  styles, and Universal VTT battle maps with walls, doors and gates.
+  styles, and Universal VTT battle maps with walls, doors and gates, all
+  from one Export dialog. A million-person city exports as a PNG about
+  12,000 pixels across in a few seconds.
 - Everything Settlement Studio offered is here: castle and keep plans with
   a ditch or moat, Save as a scene and Step inside a building for furnished
   interiors, a growth view that plays the city through its ages with each
@@ -63,6 +66,9 @@ This note grows as the work lands.
 - A scene made with Settlement Studio opens its town in the city builder,
   planned again from the scene's recipe; hand edits made to that old plan
   stay in the scene and are not carried into the city.
+- A new reference page, The city builder, walks through opening a city,
+  drawing its ground, districts, roads, walls, castles, styles, exports,
+  growth, food and water, and the builder's limits.
 
 ## Create
 
