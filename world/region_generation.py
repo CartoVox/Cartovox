@@ -93,7 +93,10 @@ from .windows_safe import rename_path
 #: region-tiles-12: a step's tiles are near-equal (region_maps.tile_sides),
 #: so a frame a little over one tile wide is not one tile and slivers.
 #: region-tiles-13: the continent-tiles-11 open sea on the first step.
-TILE_ALGORITHM = "region-tiles-13"
+#: region-tiles-14: the continent-tiles-12 means on every step: a cell above
+#: whose sea the coast forms hold nearly whole shares its correction over
+#: all its cells, not one or two (no lone pits or towers kilometres tall).
+TILE_ALGORITHM = "region-tiles-14"
 BUILD_NAME = "build.json"
 
 

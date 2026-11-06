@@ -81,7 +81,12 @@ from .windows_safe import rename_path, replace_file
 #: continent-tiles-11: the open sea's means are eased between the world's
 #: cells, at most 150 m (continent_terrain.sea_floor_ease); coasts, shelves
 #: and land are unchanged.
-TERRAIN_ALGORITHM = "continent-tiles-11"
+#: continent-tiles-12: a world cell whose cells free to take its mean's
+#: correction are under a quarter of it (the coast forms hold the rest)
+#: moves its held cells too (regional_refinement_geometry.release_pinned),
+#: in the settle and as the world's means are put back: no single cell
+#: takes a whole world cell's correction.
+TERRAIN_ALGORITHM = "continent-tiles-12"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

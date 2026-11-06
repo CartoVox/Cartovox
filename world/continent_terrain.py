@@ -53,6 +53,7 @@ from .regional_refinement_geometry import (
     conserve,
     conserve_by_room,
     conserve_within_room,
+    release_pinned,
 )
 from .regional_refinement_hydrology import (
     FLOW_PATH_MIN_CELLS,
@@ -474,6 +475,11 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     reached = window.reached.ravel()
     # Cells past the antipode's circle share one block of their own, never kept.
     block = np.where(reached, (row * crop.shape[1] + col).ravel(), blocks)
+    if fixed is not None:
+        # Held cells that would leave a world cell's correction to a
+        # handful of cells move too: no lone pit beside a held fjord.
+        fixed = release_pinned(z, block, np.asarray(target, dtype=float).ravel(),
+                               low, high, np.asarray(fixed, bool).ravel())
     free = np.ones(z.size, dtype=bool) if fixed is None else ~np.asarray(fixed, bool).ravel()
     free_count = np.bincount(block, weights=free.astype(float), minlength=blocks + 1)
     free = (free | (free_count[block] == 0)) & reached

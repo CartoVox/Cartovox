@@ -266,6 +266,53 @@ WRONG_SIDE_SHARE = 0.25
 #: The least room a detail is eased into, and the least typical room of a
 #: block, metres.
 ROOM_MIN_M = 0.05
+#: A block whose movable cells that can take its correction freely (sea
+#: cells to lower it, land cells to raise it) are fewer than this share of
+#: its cells moves its fixed cells too (:func:`release_pinned`).
+OPEN_SHARE_MIN = 0.25
+
+
+def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
+                   high: np.ndarray, fixed: np.ndarray) -> np.ndarray:
+    """``fixed`` with the cells of every block it pins let go.
+
+    A block's mean is put back on its movable cells, and the cells kept on
+    one side of the shore only shrink toward it, so the correction to lower
+    a block falls on its movable sea and the correction to raise one on its
+    movable land. When the coast forms hold nearly all of a block's sea (a
+    fjord in the next cell holds every sea cell round it), the one or two
+    cells left to take the correction take the whole block's: a single cell
+    tens of kilometres deep or high beside a shallow shore. Here a block
+    whose freely moving cells are fewer than :data:`OPEN_SHARE_MIN` of it
+    moves its fixed cells too, so the correction is shared over all of them,
+    smoothly; held sea still stays sea, as every cell stays its side of the
+    shore. A block with enough free cells, or none fixed, is untouched.
+
+    ``z``, ``block``, ``low``, ``high`` and ``fixed`` have one value per
+    cell, as :func:`conserve_by_room` takes them (``block`` ``goal.size`` for
+    a cell of none)."""
+    shape = np.shape(fixed)
+    fixed = np.asarray(fixed, dtype=bool).ravel()
+    goal = np.asarray(goal, dtype=float).ravel()
+    count = goal.size
+    block = np.asarray(block, dtype=np.int64).ravel()
+    z = np.asarray(z, dtype=float)
+    lo = np.broadcast_to(np.asarray(low, dtype=float), z.shape).ravel()
+    hi = np.broadcast_to(np.asarray(high, dtype=float), z.shape).ravel()
+    z = z.ravel()
+    cells = np.bincount(block, minlength=count + 1)[:count].astype(float)
+    mean = np.bincount(block, weights=z, minlength=count + 1)[:count] / np.maximum(cells, 1.0)
+    lower = np.r_[goal < mean, False][block]
+    raise_ = np.r_[goal > mean, False][block]
+    # The cells a correction moves away from their bound, as far as it goes.
+    open_ = (lower & ~np.isfinite(lo)) | (raise_ & ~np.isfinite(hi))
+
+    def share(cells_of):
+        return np.bincount(block, weights=cells_of.astype(float),
+                           minlength=count + 1)[:count] / np.maximum(cells, 1.0)
+
+    pinned = (share(open_ & ~fixed) < OPEN_SHARE_MIN) & (share(fixed) > 0.0)
+    return (fixed & ~np.r_[pinned, False][block]).reshape(shape)
 
 
 def _room_after(room, t, scale):

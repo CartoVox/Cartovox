@@ -56,7 +56,12 @@ SCHEMA_VERSION = 1
 #: its fine land, not of all its fine cells, and no fine cell runs off more
 #: than its rain (up to 2,200 mm over it on a wet coast before);
 #: ``regional_refinement_simulation.keep_runoff``.
-ALGORITHM = "cartovox-regional-refinement-v13"
+#: v14 (6 November 2026): a parent cell whose cells free to take its mean's
+#: correction are under a quarter of it (the coast forms hold the rest)
+#: moves its held cells too, so no lone fine cell takes the whole
+#: correction (regional_coasts.settle, regional_refinement_geometry
+#: ``release_pinned``).
+ALGORITHM = "cartovox-regional-refinement-v14"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

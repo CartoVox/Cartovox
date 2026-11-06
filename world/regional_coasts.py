@@ -234,14 +234,16 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     lowest first, a metre under. Returns the ground and what was done.
 
     The cells the coast forms hold (``shaped.hold``) keep their heights,
-    unless every cell of their parent cell is held.
+    unless every cell of their parent cell is held, or so many are that the
+    mean would fall on a handful of cells
+    (:func:`world.regional_refinement_geometry.release_pinned`).
 
     ``margin`` is the guard's (:data:`GUARD_MARGIN_M`), and the metre pools
     are lifted and land sunk by. ``conserve`` keeps the means (by default
     ``conserve_within``, which clips to the bounds)."""
     import cv2
     from .regional_deposits import _open_lagoons
-    from .regional_refinement_geometry import conserve_within
+    from .regional_refinement_geometry import conserve_within, release_pinned
     conserve_within = conserve or conserve_within
     low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
                        sea_level=sea_level, shaped=shaped, margin=margin)
@@ -280,7 +282,13 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
         return (np.where(lifted, sea_level + margin, low),
                 np.where(shaped.water, sea_level - MIN_DEPTH_M, high))
 
-    z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
+    def keep_means(z, low, high):
+        # The held cells that would leave a parent cell's correction to a
+        # handful of its cells move too: no lone pit beside a held fjord.
+        hold = None if fixed is None else release_pinned(z, block_of, target, low, high, fixed)
+        return conserve_within(z, target, factor, low, high, fixed=hold, loose=loose())
+
+    z = keep_means(z, low, high)
     for _ in range(SETTLE_ROUNDS):
         land = (z > sea_level) | held
         wet = ~land
@@ -338,7 +346,7 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
         report["sea_cells_sunk"] += int(sink.sum())
         low = np.where(pools, sea_level + margin, np.where(cut, -np.inf, low))
         high = np.where(cut | sink, np.minimum(high, sea_level - margin), high)
-        z = conserve_within(z, target, factor, low, high, fixed=fixed, loose=loose())
+        z = keep_means(z, low, high)
     report["closed_sea_left"] = int((kept & (z <= sea_level) & ~held).sum())
     return z, report
 

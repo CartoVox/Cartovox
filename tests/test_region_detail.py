@@ -111,6 +111,64 @@ def test_the_guard_puts_a_cell_back_inside_its_bound_keeping_differences():
 
 
 # ---------------------------------------------------------------------------
+# A parent cell whose sea the coast forms hold nearly whole
+# ---------------------------------------------------------------------------
+
+def _held_coast(held_sea):
+    """One parent sea cell of 8 by 8 fine cells, -200 m deep: its western
+    24 cells land the guard keeps above the datum, its 40 sea cells a
+    shallow shelf, of which the coast forms hold the first ``held_sea``
+    (a fjord in the next cell holds the sea round it)."""
+    from world.regional_coasts import CoastShape
+    f = 8
+    land = np.zeros((f, f), dtype=bool)
+    land[:, :3] = True
+    rng = np.random.default_rng(4)
+    z = np.where(land, rng.uniform(20.0, 80.0, land.shape), rng.uniform(-30.0, -10.0, land.shape))
+    hold = np.zeros(land.size, dtype=bool)
+    hold[np.flatnonzero(~land.ravel())[:held_sea]] = True
+    hold = hold.reshape(land.shape)
+    shaped = CoastShape(elevation=z.copy(), water=np.zeros(land.shape, dtype=bool),
+                        floor=np.full(land.shape, np.inf), kind=np.zeros(land.shape, np.int8),
+                        hold=hold)
+    return z, land, shaped, np.array([[-200.0]]), f
+
+
+def _settle(z, land, shaped, target, f, conserve):
+    from world import regional_coasts as coasts
+    out, _report = coasts.settle(z, target, f, keep_land=land, keep_sea=np.zeros(land.shape, bool),
+                                 held=np.zeros(land.shape, bool), sea_level=SEA, shaped=shaped,
+                                 coarse_land=np.zeros((1, 1), dtype=bool), margin=MARGIN,
+                                 conserve=conserve)
+    return out
+
+
+@pytest.mark.parametrize("conserve", [conserve_within_room, conserve_within])
+def test_a_cell_held_nearly_whole_shares_its_mean_over_its_sea_not_one_cell(conserve):
+    # 39 of its 40 sea cells held: the one left took the whole cell's
+    # correction, a pit kilometres deep beside a 20 m shelf.
+    z, land, shaped, target, f = _held_coast(39)
+    out = _settle(z, land, shaped, target, f, conserve)
+    assert out.mean() == pytest.approx(-200.0, abs=1e-6)
+    assert out[~land].min() > -1000.0, out[~land].min()
+    # Each cell stays its side of the shore, and the sea keeps its pattern.
+    assert (out[land] > SEA).all() and (out[~land] < SEA).all()
+    assert np.corrcoef(z[~land], out[~land])[0, 1] > 0.5
+
+
+def test_a_cell_with_enough_free_sea_keeps_its_held_cells_as_they_were():
+    from world.regional_refinement_geometry import release_pinned
+    z, land, shaped, target, f = _held_coast(20)
+    block = np.zeros(land.size, dtype=np.int64)
+    low = np.where(land, SEA + MARGIN, -np.inf)
+    high = np.where(land, np.inf, SEA - MARGIN)
+    kept = release_pinned(z, block, target.ravel(), low, high, shaped.hold)
+    assert np.array_equal(kept, shaped.hold)
+    out = _settle(z, land, shaped, target, f, conserve_within_room)
+    assert np.array_equal(out[shaped.hold], z[shaped.hold])
+
+
+# ---------------------------------------------------------------------------
 # Rivers across a procedural step's seams, and its reach graph
 # ---------------------------------------------------------------------------
 
