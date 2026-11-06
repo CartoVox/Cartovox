@@ -103,18 +103,36 @@ const rect=(c,angle,l,w)=>{
  return [[-l/2,-w/2],[l/2,-w/2],[l/2,w/2],[-l/2,w/2]].map(([a,b])=>[c[0]+u[0]*a+v[0]*b,c[1]+u[1]*a+v[1]*b]);
 };
 
-/** Towers along a wall: at its corners and every `spacing` metres, clear of its gates. */
+/**
+ * Towers along a wall: at its real corners (a turn of more than about 25 degrees) and
+ * otherwise every `spacing` metres along it, clear of its gates. A wall traced along a
+ * shore or the cells of its ground has a vertex every few metres; a tower on each would
+ * stand the towers shoulder to shoulder, so a corner gets one only when the last tower
+ * is at least a third of the spacing back.
+ */
 function towersOf(wall,gates,spacing){
  const pts=wall.points,n=pts.length,out=[];
+ if(n<2)return out;
  const clear=p=>gates.every(g=>Math.hypot(g[0]-p[0],g[1]-p[1])>wall.width*3);
  const edges=wall.closed?n:n-1;
+ const turn=k=>{
+  const a=pts[(k-1+n)%n],b=pts[k],c=pts[(k+1)%n];
+  const u=Math.atan2(b[1]-a[1],b[0]-a[0]),v=Math.atan2(c[1]-b[1],c[0]-b[0]);
+  return Math.abs(((v-u+3*Math.PI)%(2*Math.PI))-Math.PI);
+ };
+ const place=p=>{if(clear(p))out.push(p);};
+ // An open wall starts with a tower; a circuit's first corner may take one.
+ let since=wall.closed?spacing:0;
+ if(!wall.closed)place(pts[0]);
  for(let k=0;k<edges;k++){
   const a=pts[k],b=pts[(k+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  if(clear(a))out.push(a);
-  const count=Math.floor(l/spacing);
-  for(let s=1;s<=count;s++){const t=s/(count+1),p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(clear(p))out.push(p);}
+  if((wall.closed||k>0)&&turn(k)>.44&&since>=spacing/3){place(a);since=0;}
+  // Every `spacing` metres along the edge, counting on from the last tower.
+  let s=spacing-since;
+  while(s<l){place([a[0]+(b[0]-a[0])*s/l,a[1]+(b[1]-a[1])*s/l]);s+=spacing;}
+  since=l-(s-spacing);
  }
- if(!wall.closed&&clear(pts[n-1]))out.push(pts[n-1]);
+ if(!wall.closed&&since>=spacing/3)place(pts[n-1]);
  return out;
 }
 
