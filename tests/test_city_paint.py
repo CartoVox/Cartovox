@@ -319,7 +319,7 @@ for(let k=0;k<ring.length;k++){
  for(let t=0;t<1;t+=.25){
   const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
   let best=Infinity;
-  for(const plot of land.parcels)best=Math.min(best,Math.max(0,veg.distanceToRing(p[0],p[1],plot.ring)));
+  for(const plot of land.plots)best=Math.min(best,Math.max(0,veg.distanceToRing(p[0],p[1],plot.ring)));
   gaps.push(best);
  }
 }

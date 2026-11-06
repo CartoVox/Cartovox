@@ -115,7 +115,7 @@ const CELL=220;
  * footprint and the water. They follow the town, not the sheet: market gardens and
  * strips against its edge, then enclosures and pasture, thinning out to woods and open
  * country a town's width away (a slow noise frays the line), and ground too steep to
- * plough is wood or rough grazing. Returns {parcels: [{ring, box, kind}], plots: [{ring,
+ * plough is wood or rough grazing. Returns {parcels (hedged): [{ring, box, kind}], plots: [{ring,
  * box, colour, angle, kind}], trees: [{box, points: Float32Array [x, y, r, ...]}]},
  * frame metres.
  */
@@ -175,7 +175,9 @@ export function countryside(field,footprint,extent,seed){
   if(slope>.3)continue;
   if(slope>.16&&kind!=='wood')kind=u<.5?'wood':'pasture';
   const box=ringBox(c);
-  parcels.push({ring:c,box,kind});
+  // A small corner by the town has no hedge of its own: hedged, the corners read as a
+  // staircase of little squares along the town's edge.
+  if(!small)parcels.push({ring:c,box,kind});
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
   const furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
   if(kind==='strips'||kind==='enclosure'||kind==='allotments'){

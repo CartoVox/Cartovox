@@ -328,10 +328,10 @@ export function openExportDialog(view,{opener=null}={}){
    else if(kind==='dd2vtt')out=await exportVtt(view,{area:box,grid:grid.value,signal});
    else if(ADDED.has(kind))out=await ADDED.get(kind).run(view,{area:box,which:area.value,choice:choice.value});
    else out=await exportGeojson(view,{area:box});
-   const blob=new Blob(out.parts,{type:out.type});
-   saveBlob(blob,`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`);
+   const blob=new Blob(out.parts,{type:out.type}),filename=`${name} (${out.label||t(styleFor(view.style).label)}).${out.ext}`;
+   saveBlob(blob,filename);
    view.lastExport={kind,bytes:blob.size,ms:Math.round(performance.now()-started),...Object.fromEntries(Object.entries(out).filter(([k])=>k!=='parts'))};
-   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:`${name}.${out.ext}`,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
+   note.textContent=t('Saved {name} ({size} MB) in {seconds} s.',{name:filename,size:(blob.size/1e6).toFixed(1),seconds:((performance.now()-started)/1000).toFixed(1)});
    busy=false;go.disabled=false;stop.disabled=true;progress.hidden=true;
    for(const c of [format,area,detail,paper,orientation,sheets,grid,choice])c.disabled=false;
    area.disabled=kind==='dd2vtt';
