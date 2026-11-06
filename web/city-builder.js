@@ -468,6 +468,9 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
    state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));
    await show(doc);
+   // The ground drawn first is now the city's: the map is put down with the Select tool,
+   // so the drawn outlines the Terrain tool shows are not dashed over the finished city.
+   if(sketch)setTool('select');
    state.saved=false;
    status(notice||t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(doc.header.population.placed),seconds:(doc.report.timings_ms.total/1000).toFixed(2)}));
   }finally{clearTimeout(timer);}
