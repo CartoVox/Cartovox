@@ -108,33 +108,140 @@ export function blockGreenery(chunk){
 
 /* ---- the countryside ---------------------------------------------------------- */
 
-const CELL=220;
+/* A parcel's side round a city; a village's are smaller, in step with its own size. */
+const CELL_MAX=220,CELL_MIN=120;
+
+/** The city's high roads as polylines, for the farmland to follow out along them. */
+export function fieldRoads(header){
+ return (header?.plan?.arterials?.edges||[]).filter(e=>Array.isArray(e.points)&&e.points.length>=2&&e.kind!=='bridge').map(e=>e.points);
+}
 
 /**
- * Fields round the town: parcels on a jittered lattice that stay off the built
- * footprint and the water. They follow the town, not the sheet: market gardens and
- * strips against its edge, then enclosures and pasture, thinning out to woods and open
- * country a town's width away (a slow noise frays the line), and ground too steep to
- * plough is wood or rough grazing. Returns {parcels (hedged): [{ring, box, kind}], plots: [{ring,
- * box, colour, angle, kind}], trees: [{box, points: Float32Array [x, y, r, ...]}]},
- * frame metres.
+ * Distance from any point of `extent` to the nearest segment of some polylines (rings
+ * closed when `closed`), read from a raster of `cell` metres: each node holds the
+ * nearest segment, found by marking the nodes beside every segment and sweeping that
+ * nearest segment on to its neighbours, there and back (an 8-neighbour distance
+ * transform carrying segment ids), and the distance is to that segment, exactly.
+ * Within a cell or two of a line the answer is exact; further off it is within a few
+ * per cent. Returns (x, y) → metres, or null with no segments.
  */
-export function countryside(field,footprint,extent,seed){
+function distanceField(lines,closed,extent,cell){
+ const segs=[];
+ for(const pts of lines){
+  const n=pts.length,m=closed?n:n-1;
+  for(let k=0;k<m;k++){const a=pts[k],b=pts[(k+1)%n];segs.push(a[0],a[1],b[0],b[1]);}
+ }
+ if(!segs.length)return null;
+ const [ex,ey,ew,eh]=extent,cols=Math.ceil(ew/cell)+2,rows=Math.ceil(eh/cell)+2,ox=ex-cell,oy=ey-cell;
+ const dist=(s,x,y)=>{
+  const ax=segs[4*s],ay=segs[4*s+1],dx=segs[4*s+2]-ax,dy=segs[4*s+3]-ay;
+  const u=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));
+  return Math.hypot(x-ax-u*dx,y-ay-u*dy);
+ };
+ const near=new Int32Array(cols*rows).fill(-1),best=new Float32Array(cols*rows).fill(Infinity);
+ const offer=(i,s)=>{const c=i%cols,r=(i-c)/cols,d=dist(s,ox+c*cell,oy+r*cell);if(d<best[i]){best[i]=d;near[i]=s;}};
+ // The nodes round every segment, along its length.
+ for(let s=0;s<segs.length/4;s++){
+  const ax=segs[4*s],ay=segs[4*s+1],bx=segs[4*s+2],by=segs[4*s+3],steps=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/cell));
+  for(let k=0;k<=steps;k++){
+   const c=Math.round((ax+(bx-ax)*k/steps-ox)/cell),r=Math.round((ay+(by-ay)*k/steps-oy)/cell);
+   for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const cc=c+dc,rr=r+dr;if(cc>=0&&rr>=0&&cc<cols&&rr<rows)offer(rr*cols+cc,s);}
+  }
+ }
+ const sweep=(r0,r1,dr,c0,c1,dc)=>{
+  for(let r=r0;r!==r1;r+=dr)for(let c=c0;c!==c1;c+=dc){
+   const i=r*cols+c;
+   for(const [pr,pc] of [[-dr,0],[0,-dc],[-dr,-dc],[-dr,dc]]){
+    const rr=r+pr,cc=c+pc;
+    if(rr<0||cc<0||rr>=rows||cc>=cols)continue;
+    const s=near[rr*cols+cc];
+    if(s>=0&&s!==near[i])offer(i,s);
+   }
+  }
+ };
+ sweep(0,rows,1,0,cols,1);
+ sweep(rows-1,-1,-1,cols-1,-1,-1);
+ sweep(0,rows,1,cols-1,-1,-1);
+ sweep(rows-1,-1,-1,0,cols,1);
+ return (x,y)=>{
+  const c=Math.max(0,Math.min(cols-1,Math.round((x-ox)/cell))),r=Math.max(0,Math.min(rows-1,Math.round((y-oy)/cell)));
+  // The nearest segments of this node and its neighbours, measured from the point itself.
+  let d=Infinity;
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+   const rr=r+dr,cc=c+dc;
+   if(rr<0||cc<0||rr>=rows||cc>=cols)continue;
+   const s=near[rr*cols+cc];
+   if(s>=0)d=Math.min(d,dist(s,x,y));
+  }
+  return d;
+ };
+}
+
+/**
+ * Fields round the town: parcels on a lattice turned and bent by a slow warp, so their
+ * hedges run in long curves rather than a grid, kept off the built footprint and the
+ * water. They follow the town, not the sheet: market gardens and strips against its
+ * edge, then enclosures and pasture, out to about half the town's width, further along
+ * the high roads (`roads`, polylines in frame metres) and less far towards the sheet's
+ * edge. Where the farmland ends, the parcels its edge crosses are split down to small
+ * ones so the edge is ragged, not a staircase of whole parcels, and the last fields
+ * fade into the open country (`fade`, 0 to 4). Ground too steep to plough is wood or
+ * rough grazing, and furrows run along a slope. Returns {parcels (hedged): [{ring, box, fade,
+ * kind}], plots: [{ring, box, colour, angle, kind, fade}], trees: [{box, points:
+ * Float32Array [x, y, r, ...]}]}, frame metres.
+ */
+export function countryside(field,footprint,extent,seed,roads=[]){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
  const R=Math.sqrt(area/Math.PI)||500,reach=Math.max(1200,Math.min(3000,.45*R+800));
- // Towards the sheet's edge the farmland thins out too, so it never stops in a square.
- const margin=Math.max(300,Math.min(ew,eh)*.05);
- const edgeOf=(x,y)=>Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y)/margin;
- const fray=(x,y)=>.75+.25*Math.sin(x*.0011+salt%7)*Math.cos(y*.0013+salt%5)+.12*Math.sin((x+y)*.004);
- const i0=Math.floor(ex/CELL)-1,i1=Math.ceil((ex+ew)/CELL)+1,j0=Math.floor(ey/CELL)-1,j1=Math.ceil((ey+eh)/CELL)+1;
- const jitter=(i,j)=>{const h=hash32(salt,i,j);return [i*CELL+((h&1023)/1023-.5)*CELL*.38,j*CELL+(((h>>10)&1023)/1023-.5)*CELL*.38];};
+ const CELL=Math.round(Math.max(CELL_MIN,Math.min(CELL_MAX,80+R*.4)));
+ // Towards the sheet's edge the farmland gives out too, by how far a point is from the
+ // town against how far from the sheet's edge, so its edge curves between the town's
+ // outline and the sheet's rather than running round the sheet in a square.
+ const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
+ const fray=(x,y)=>.78+.2*Math.sin(x*.0011+salt%7)*Math.cos(y*.0013+salt%5)+.1*Math.sin((x+y)*.004+salt%3)*Math.cos((x-y)*.0027);
+ // The lattice is turned for this town and bent by a slow warp.
+ const turn=((salt%1000)/1000-.5)*.7,cs=Math.cos(turn),sn=Math.sin(turn);
+ // The warp's wavelength is about a dozen parcels, whatever their size.
+ const warp=CELL*.45,wf=220/CELL,p1=salt%11,p2=salt%13;
+ const node=(i,j)=>{
+  const u=i*CELL,v=j*CELL,h=hash32(salt,i,j);
+  const wu=u+warp*Math.sin(v*.0021*wf+p1)+((h&1023)/1023-.5)*CELL*.3;
+  const wv=v+warp*Math.sin(u*.0017*wf+p2)+(((h>>10)&1023)/1023-.5)*CELL*.3;
+  return [wu*cs-wv*sn,wu*sn+wv*cs];
+ };
+ // The lattice indices that cover the sheet once turned.
+ let i0=Infinity,i1=-Infinity,j0=Infinity,j1=-Infinity;
+ for(const [x,y] of [[ex,ey],[ex+ew,ey],[ex,ey+eh],[ex+ew,ey+eh]]){
+  const u=(x*cs+y*sn)/CELL,v=(-x*sn+y*cs)/CELL;
+  i0=Math.min(i0,u);i1=Math.max(i1,u);j0=Math.min(j0,v);j1=Math.max(j1,v);
+ }
+ i0=Math.floor(i0)-2;i1=Math.ceil(i1)+2;j0=Math.floor(j0)-2;j1=Math.ceil(j1)+2;
  const rings=footprint.filter(r=>r.length>=3);
  const outside=(x,y)=>!rings.some(r=>pointInRing(x,y,r));
- const gap=(x,y)=>rings.length?Math.min(...rings.map(r=>distanceToRing(x,y,r))):1e9;
+ // Distances to the town's edge and to the high roads, from rasters a fifth of a parcel
+ // fine: the farmland's edge is judged at thousands of points.
+ const pad=[ex-CELL*2,ey-CELL*2,ew+CELL*4,eh+CELL*4];
+ const gap=distanceField(rings,true,pad,CELL/5)||(()=>1e9);
+ const roadGap=distanceField(roads.filter(l=>l.length>=2),false,pad,CELL/5);
  const fx=field.extent;
  const onGrid=(x,y)=>x>=fx[0]&&y>=fx[1]&&x<=fx[0]+fx[2]&&y<=fx[1]+fx[3];
+ // How far out into the farmland a point is: under 1 is farmed. Along a high road the
+ // fields reach further, as farms string out along it.
+ const memo=new Map();
+ const reachAt=(x,y)=>{
+  const k=`${Math.round(x)},${Math.round(y)}`;
+  let found=memo.get(k);
+  if(found)return found;
+  const d=rings.length?gap(x,y):reach*.5;
+  const road=roadGap?Math.min(600,roadGap(x,y)):600;
+  const along=1+.55*Math.max(0,1-road/600);
+  const sheet=d<300?0:d/(d+edgeOf(x,y)+1)/(.82*fray(y,x));
+  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet)};
+  memo.set(k,found);
+  return found;
+ };
  const parcels=[],plots=[],trees=[];
  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
  const fits=c=>{
@@ -142,11 +249,18 @@ export function countryside(field,footprint,extent,seed){
   return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p));
  };
  const quads=[];
- // A parcel the town's edge cuts is split in four, and a quarter it still cuts in four
- // again, down to a parcel about 30 m across: the fields run up to the houses rather
- // than stopping a parcel's width short of them.
+ // A parcel the town's edge or the farmland's edge cuts is split in four, and a quarter
+ // still cut in four again, down to a parcel about 30 m across: the fields run up to the
+ // houses, and fray out at their far edge, rather than stopping a whole parcel short.
  const split=(c,key,depth)=>{
-  if(fits(c)){quads.push({c,key,small:depth>=2});return;}
+  const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
+  const ts=[...c,centre].map(p=>reachAt(p[0],p[1]).t);
+  if(ts.every(t=>t>=1))return;
+  const farmed=ts.every(t=>t<1);
+  if(fits(c)&&(farmed||depth>=2)){
+   if(farmed||ts[4]<1)quads.push({c,key,small:depth>=2});
+   return;
+  }
   if(depth>=3)return;
   const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
   for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]]){
@@ -156,30 +270,38 @@ export function countryside(field,footprint,extent,seed){
    split(q,depth?[...key,a+2*b]:[key[0],key[1],78+a+2*b],depth+1);
   }
  };
- for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++)split([jitter(i,j),jitter(i+1,j),jitter(i+1,j+1),jitter(i,j+1)],[i,j,77],0);
+ for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
+  const c=[node(i,j),node(i+1,j),node(i+1,j+1),node(i,j+1)],b=ringBox(c);
+  if(b[2]<ex||b[0]>ex+ew||b[3]<ey||b[1]>ey+eh)continue;
+  split(c,[i,j,77],0);
+ }
  for(const {c,key,small} of quads){
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
-  const d=rings.length?gap(centre[0],centre[1]):reach*.5;
+  const {d,t}=reachAt(centre[0],centre[1]);
   if(d<4)continue;
   const h=hash32(salt,...key),u=(h&0xffff)/65536,rnd=seeded(h);
-  // Past the farmland's frayed edge the country is open: a wood here and there.
-  // Against the town the fields always run on; out at the sheet's edge they give out.
-  const t=Math.max(d/(reach*fray(centre[0],centre[1])),d<300?0:1.7-1.4*edgeOf(centre[0],centre[1])*fray(centre[1],centre[0]));
-  if(t>1&&((h>>>16)&255)/256>Math.max(.04,.5-(t-1)*1.2))continue;
   const near=d<Math.min(420,reach*.3),far=t>.65;
   const slope=field.slopeAt?field.slopeAt(centre):0;
   let kind=near?(u<.4?'allotments':u<.62?'orchard':'strips')
    :far?(u<.3?'enclosure':u<.58?'pasture':u<.85?'wood':'strips')
    :(u<.55?'strips':u<.78?'enclosure':u<.9?'pasture':'wood');
-  if(t>1)kind=u<.7?'wood':'pasture';
   if(slope>.3)continue;
   if(slope>.16&&kind!=='wood')kind=u<.5?'wood':'pasture';
+  // The last fields before open country fade into it; a wood there would stand out
+  // as a block of trees at the farmland's edge, so it is rough grazing instead.
+  const fade=Math.max(0,Math.min(4,Math.floor((t-.5)/.1)));
+  if(fade>=2&&kind==='wood'&&slope<=.16)kind='pasture';
   const box=ringBox(c);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.
-  if(!small)parcels.push({ring:c,box,kind});
+  if(!small)parcels.push({ring:c,box,kind,fade});
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
-  const furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
+  let furrow=Math.atan2(a3[1]-a0[1],a3[0]-a0[0]);
+  // On a slope the plough runs along the hill, not up and down it.
+  if(slope>.04&&field.heightAt){
+   const e=12,gx=field.heightAt([centre[0]+e,centre[1]])-field.heightAt([centre[0]-e,centre[1]]),gy=field.heightAt([centre[0],centre[1]+e])-field.heightAt([centre[0],centre[1]-e]);
+   furrow=Math.atan2(gx,-gy);
+  }
   if(kind==='strips'||kind==='enclosure'||kind==='allotments'){
    // A small corner by the town is one strip or one garden plot, not a dozen slivers.
    const n=small?1:kind==='strips'?5+Math.floor(rnd()*5):kind==='enclosure'?2:6,m=small?1:kind==='allotments'?4:1;
@@ -187,9 +309,9 @@ export function countryside(field,footprint,extent,seed){
     const s0=k/n,s1=(k+1)/n,t0=q/m,t1=(q+1)/m;
     const P=(s,t)=>lerp(lerp(a0,a1,s),lerp(a3,a2,s),t);
     const ring=[P(s0,t0),P(s1,t0),P(s1,t1),P(s0,t1)];
-    plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind});
+    plots.push({ring,box:ringBox(ring),colour:Math.floor(rnd()*4),angle:kind==='allotments'?furrow+Math.PI/2:furrow,kind,fade});
    }
-  }else plots.push({ring:c,box,colour:kind==='pasture'?4:kind==='orchard'?4:2,angle:furrow,kind});
+  }else plots.push({ring:c,box,colour:kind==='pasture'?4:kind==='orchard'?4:2,angle:furrow,kind,fade});
   if(kind==='wood'||kind==='orchard'){
    const points=[],step=kind==='wood'?7:8;
    for(let y=box[1];y<box[3];y+=step)for(let x=box[0];x<box[2];x+=step){

@@ -8,7 +8,7 @@
  * relief at all.
  */
 import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
-import {countryside} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads} from './cartovox-city-art-vegetation.js';
 
 const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
 function boxOf(points){
@@ -139,13 +139,15 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0);
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header));
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
-   const colour=plot.kind==='wood'?style.green:style.fields[plot.colour%style.fields.length];
+   // The last fields before open country fade into it.
+   const own=plot.kind==='wood'?style.green:style.fields[plot.colour%style.fields.length];
+   const colour=plot.fade?mix(own,style.countryside,plot.fade*.2):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
-   if(!close||!style.textures.ground)continue;
+   if(!close||!style.textures.ground||plot.fade>=2)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
    else if(plot.kind==='pasture'||plot.kind==='orchard')pasture.push(plot.ring);
    else if(plot.kind!=='wood'){
@@ -158,7 +160,8 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   if(gardens.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'garden',source:{rings:gardens}});
   if(pasture.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'grass',source:{rings:pasture}});
   if(!overview){
-   const hedges=land.parcels.filter(p=>meets(p.box,box)).map(p=>p.ring);
+   // A faded field at the farmland's edge has no hedge drawn round it.
+   const hedges=land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=2)).map(p=>p.ring);
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
    const trees=land.trees.filter(t=>meets(t.box,box));
    if(trees.length){

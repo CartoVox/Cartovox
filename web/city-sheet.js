@@ -19,7 +19,7 @@
  * they are asked for.
  */
 import {decodeChunk} from './cartovox-city-doc.js';
-import {countryside} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads} from './cartovox-city-art-vegetation.js';
 import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
 
 /** Features a sheet or a scene may hold (the settlement maker's own cap). */
@@ -85,7 +85,7 @@ function chunkReader(doc,cache){
 /** The countryside's fields round the city: the parcels its map draws. */
 export function cityFields(doc,field=doc.terrain){
  if(!field)return {parcels:[],plots:[],trees:[]};
- return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0);
+ return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header));
 }
 
 /* Wall circuits of the plan as lines: closed rings come back to their start. */
