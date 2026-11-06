@@ -12173,9 +12173,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   filter: drop-shadow(0 1px 3px rgba(0,0,0,.85));
 }
 .sculpt-landmark-overlay.hidden { display: none; }
-.sculpt-landmark-overlay circle, .sculpt-landmark-overlay line, .sculpt-landmark-overlay path {
-  vector-effect: non-scaling-stroke;
-}
+/* The rings, crosses and names are point marks (.plate-mark), already in
+   screen pixels; only the line of a move is drawn in the plate's units. */
+.sculpt-landmark-overlay line { vector-effect: non-scaling-stroke; }
 .sculpt-landmark-halo { fill: rgba(255, 236, 187, .12); stroke: #ffe7ae; stroke-width: 2; }
 .sculpt-landmark-hover.is-draggable .sculpt-landmark-halo { stroke-dasharray: 5 3; }
 .sculpt-landmark-label {

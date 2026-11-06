@@ -6122,11 +6122,10 @@ class MapEditor {
     const geometry = window.AtlasMapGeometry;
     const rect = this.sheetRect();
     if (!api || !geometry || !rect || !event) return null;
-    const scale = this.mapScale();
     const points = this.landmarkTargets().map(target => {
       const point = geometry.latLonToPoint(rect, target.lat, target.lon);
       return point && { x: point.x, y: point.y, target,
-        reach: api.reachPx(target, scale) };
+        reach: api.reachPx(target) };
     }).filter(Boolean);
     // Only a plain sheet repeats past its edge (map-wrap.js); on any other
     // projection the far edge is somewhere else entirely.
@@ -6393,9 +6392,7 @@ class MapEditor {
       return fraction && Number.isFinite(fraction.x) && Number.isFinite(fraction.y)
         ? { x: fraction.x * plate.width, y: fraction.y * plate.height } : null;
     };
-    svg.innerHTML = api.markup({
-      project, scale: this.mapScale(), width: plate.width, marks, hover, drag,
-    });
+    svg.innerHTML = api.markup({ project, width: plate.width, marks, hover, drag });
     svg.classList.remove('hidden');
   }
 

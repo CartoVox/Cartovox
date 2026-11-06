@@ -1240,14 +1240,20 @@
     }
 
     function hideCursor() {
+      ui.cursorAt = null;
       node('nations-brush-cursor')?.classList.add('hidden');
     }
 
-    /* The brush's reach on the ground, drawn where the pointer is. */
+    /* The brush's reach on the ground, drawn where the pointer is: its
+       size on the ground, a thin ring at any zoom. Laid out at its size on
+       screen as the Sculptor's brush is (map-geometry.js fitPlateOverlay),
+       so its line is screen pixels wide; laid out at the plate's size, the
+       zoom once made it a band as wide as a town. */
     function drawCursor(point) {
       const svg = node('nations-brush-cursor');
       const img = node('active-map-img');
       if (!svg || !img || !point || !ui.field) { hideCursor(); return; }
+      ui.cursorAt = point;
       const plate = geometry()?.geoRectInLayout?.(img, context.currentGeoFrame?.() || null);
       const fraction = geometry()?.latLonToFraction?.(point.lat, point.lon);
       if (!plate || !fraction) { hideCursor(); return; }
@@ -1255,10 +1261,7 @@
       const stretch = projection()?.lensKey?.() ? 1 : 1 / Math.max(0.15, Math.cos(point.lat * Math.PI / 180));
       const rx = degrees * stretch * plate.width / 360;
       const ry = degrees * plate.height / 180;
-      svg.style.left = `${plate.left}px`;
-      svg.style.top = `${plate.top}px`;
-      svg.style.width = `${plate.width}px`;
-      svg.style.height = `${plate.height}px`;
+      geometry().fitPlateOverlay?.(svg, plate, state.mapZoom || 1);
       svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(2)} ${plate.height.toFixed(2)}`);
       svg.innerHTML = `<ellipse cx="${(fraction.x * plate.width).toFixed(2)}" cy="${(fraction.y * plate.height).toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}"></ellipse>`;
       svg.classList.remove('hidden');
@@ -1687,6 +1690,8 @@
       listen(doc, 'keydown', onKey, true);
       listen(doc, 'cartovox:pending-edits', () => { if (isOpen()) render(); });
       listen(doc, 'cartovox:map-turned', scheduleOverlay);
+      // A zoom refits the brush ring to the screen where it stands.
+      listen(doc, 'cartovox:map-moved', () => { if (ui.cursorAt) drawCursor(ui.cursorAt); });
       listen(win, 'resize', scheduleOverlay);
       listen(node('active-map-img'), 'load', scheduleOverlay);
       return controller;

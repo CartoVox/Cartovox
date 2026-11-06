@@ -15,8 +15,19 @@
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const { polygonCentroid } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-vectors.js') : globalThis.AtlasWorldCanvasVectors;
+    /* Ink drawn over the ground (a river's or road's line and its ends, a
+       town's mark, a realm's border) grows with the zoom only this far.
+       Deeper in it kept growing: at 24x a river was a band 40 pixels wide
+       with end dots twice that, and hid the ground being drawn on. A brush
+       or a range is drawn at its size on the ground at any zoom. */
+    const INK_ZOOM = 2;
+
     function create(environment) {
       const { actions, context, node, raf, session, state, win } = environment;
+
+      function inkZoom() {
+        return Math.min(state.view.zoom, INK_ZOOM);
+      }
 
 
       /* ---- view ---------------------------------------------------------- */
@@ -118,7 +129,7 @@
       function drawRiver(ctx, river, options = {}) {
         const points = river.points || [];
         if (!points.length) return;
-        const width = Math.max(1.2, RIVER_WIDTH_PX * state.view.zoom * 0.6);
+        const width = Math.max(1.2, RIVER_WIDTH_PX * inkZoom() * 0.6);
         ctx.save();
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
@@ -277,10 +288,10 @@
           ctx.globalAlpha = 1;
         }
         ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(1.5, 2.2 * Math.sqrt(state.view.zoom));
+        ctx.lineWidth = Math.max(1.5, 2.2 * Math.sqrt(inkZoom()));
         ctx.strokeStyle = 'rgba(6, 14, 28, 0.7)';
         ctx.stroke();
-        ctx.lineWidth = Math.max(1, 1.4 * Math.sqrt(state.view.zoom));
+        ctx.lineWidth = Math.max(1, 1.4 * Math.sqrt(inkZoom()));
         ctx.strokeStyle = colour;
         ctx.setLineDash(options.active ? [5, 4] : [9, 5]);
         ctx.stroke();
@@ -309,7 +320,7 @@
 
       function drawCity(ctx, city, selected) {
         const [x, y] = canvasToScreen(state.view, city.x, city.y);
-        const zoom = Math.sqrt(Math.max(state.view.zoom, 0.05));
+        const zoom = Math.sqrt(Math.max(inkZoom(), 0.05));
         const capital = city.kind === 'capital';
         const r = Math.max(3, (capital ? 6 : 4) * zoom);
         const colour = selected ? '#ffd27a' : (capital ? '#ffe2a8' : '#f4ecd8');
@@ -354,7 +365,7 @@
       function drawRoad(ctx, road, options = {}) {
         const points = road.points || [];
         if (points.length < 2 && !options.active) return;
-        const width = Math.max(1.2, 2.4 * state.view.zoom * 0.6);
+        const width = Math.max(1.2, 2.4 * inkZoom() * 0.6);
         ctx.save();
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';

@@ -1604,7 +1604,16 @@ body {
 #app .travel-map:has(#travel-map-image[src]) .travel-map-empty { display: none; }
 #app .travel-map .travel-route-start, #app .travel-map .travel-route-end { r: calc(7px / var(--travel-zoom, 1)); stroke-width: calc(2px / var(--travel-zoom, 1)); }
 #app #tab-studio #generated-map-library .map-category-btn { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); font-weight: 550; }
-#app .travel-map .travel-route-shadow { stroke-width: 5; }
+/* The route keeps its width on screen as the stage zooms (a non-scaling
+   stroke is measured in the stage's own pixels, which the zoom scales), and
+   the settlement and weather dots keep their size: at 6x the route was a
+   band 30 pixels wide and the dots hid the towns they stood for. */
+#app .travel-map .travel-route-shadow { stroke-width: calc(5px / var(--travel-zoom, 1)); }
+#app .travel-map .travel-route-line { stroke-width: calc(3.2px / var(--travel-zoom, 1)); }
+#app .travel-map :is(.travel-pick-dot, .travel-weather-mark) {
+  transform-box: fill-box; transform-origin: center; scale: calc(1 / var(--travel-zoom, 1));
+  vector-effect: none;
+}
 #app .custom-theme-field input.custom-theme-hex { width: 100%; min-width: 0; }
 
 /* ============================================================ command == */

@@ -89,30 +89,34 @@ def test_a_marker_chooses_the_feature_it_names_among_the_candidates():
     ]
 
 
-def test_reach_grows_with_the_zoom_and_crosses_the_seam_of_a_turned_sheet():
+def test_reach_keeps_its_size_on_screen_and_crosses_the_seam_of_a_turned_sheet():
+    """The marker keeps its size on screen at any zoom (a .plate-mark), so
+    the reach does too: once it grew with the zoom, and deep in a click
+    meant for the ground beside a town picked the town."""
     result = run("""
       const town = {radius: 4.6};
+      const capital = {radius: 6.2};
       const points = [
-        {x: 100, y: 100, reach: api.reachPx(town, 1), target: 'a'},
-        {x: 112, y: 100, reach: api.reachPx(town, 1), target: 'b'},
-        {x: 998, y: 300, reach: api.reachPx(town, 1), target: 'edge'},
+        {x: 100, y: 100, reach: api.reachPx(town), target: 'a'},
+        {x: 112, y: 100, reach: api.reachPx(town), target: 'b'},
+        {x: 998, y: 300, reach: api.reachPx(town), target: 'edge'},
       ];
       return {
-        reach: [api.reachPx(town, 1), api.reachPx(town, 4)],
+        reach: [api.reachPx(town), api.reachPx(capital), api.reachPx({radius: 9})],
         nearest: api.hitTest(points, {x: 108, y: 101}, 1000)?.target,
         miss: api.hitTest(points, {x: 140, y: 140}, 1000),
         seam: api.hitTest(points, {x: 3, y: 301}, 1000)?.target,
         // Off a plain sheet the far edge is somewhere else entirely.
         noSeam: api.hitTest(points, {x: 3, y: 301}, 0),
-        zoomed: api.hitTest([{x: 0, y: 0, reach: api.reachPx(town, 4)}], {x: 20, y: 0}) !== null,
+        aside: api.hitTest([{x: 0, y: 0, reach: api.reachPx(town)}], {x: 20, y: 0}),
       };
     """)
-    assert result["reach"] == [12, pytest.approx(23.4)]
+    assert result["reach"] == [12, 12, 14]
     assert result["nearest"] == "b"
     assert result["miss"] is None
     assert result["seam"] == "edge"
     assert result["noSeam"] is None
-    assert result["zoomed"] is True
+    assert result["aside"] is None
 
 
 def test_staged_edits_become_places_on_the_overlay():
@@ -177,24 +181,35 @@ def test_the_fit_picture_answers_under_a_dragged_town():
 
 
 def test_the_editing_layer_escapes_names_and_keeps_its_rings_screen_sized():
+    """Rings and names are point marks drawn round their place in screen
+    pixels (.plate-mark), the same size at any zoom without a redraw."""
     result = run("""
       const project = (lat, lon) => ({x: lon + 180, y: 90 - lat});
-      const zoomedOut = api.markup({project, scale: 1, width: 360,
+      const zoomedOut = api.markup({project, width: 360,
         hover: {name: '<b>Eastmere</b>', lat: 0, lon: 0, radius: 4.6, draggable: true,
           hint: 'drag to move'}});
-      const zoomedIn = api.markup({project, scale: 4, width: 360,
-        hover: {name: 'Eastmere', lat: 0, lon: 0, radius: 4.6}});
-      const drag = api.markup({project, scale: 1, width: 360,
+      const small = api.markup({project, width: 360,
+        hover: {name: 'Eastmere', lat: 0, lon: 0, radius: 1}});
+      const removed = api.markup({project, width: 360, marks: [
+        {kind: 'remove', name: 'Ashford', from: {lat: 10, lon: 5}}]});
+      const drag = api.markup({project, width: 360,
         hover: {name: 'Eastmere', lat: 0, lon: 0},
         drag: {name: 'Eastmere', from: {lat: 0, lon: 0}, to: {lat: 5, lon: 5}, fit: 'poor'}});
-      return {zoomedOut, zoomedIn, drag};
+      return {zoomedOut, small, removed, drag};
     """)
     assert "&lt;b&gt;Eastmere&lt;/b&gt; · drag to move" in result["zoomedOut"]
     assert "<b>" not in result["zoomedOut"]
     assert 'is-draggable' in result["zoomedOut"]
     assert 'r="9.100"' in result["zoomedOut"]
-    # Zoomed in, the ring is never smaller than the marker it circles.
-    assert 'r="7.100"' in result["zoomedIn"]
+    # Drawn round its place, which the overlay's translation carries.
+    assert '<g transform="translate(180.00 90.00)"><g class="plate-mark"><circle class="sculpt-landmark-halo"' \
+        in result["zoomedOut"]
+    assert 'x="9" y="-9" style="font-size:11px"' in result["zoomedOut"]
+    # A small marker's halo is its own size and a margin, in screen pixels.
+    assert 'r="5.500"' in result["small"]
+    # A removed place's cross is drawn round it in screen pixels too.
+    assert '<g transform="translate(185.00 80.00)"><g class="plate-mark"><path class="sculpt-landmark-cross" ' \
+        'd="M-7 -7L7 7M7 -7L-7 7">' in result["removed"]
     # A drag replaces the hover and says why a place will be refused.
     assert "sculpt-landmark-hover" not in result["drag"]
     assert "Move Eastmere · too poor to settle" in result["drag"]

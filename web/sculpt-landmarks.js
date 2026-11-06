@@ -48,8 +48,8 @@
   // centres, t towns) on the Landmarks overlay and in the Sculptor alike.
   const SETTLEMENT_ID = /^[Cst]\d+$/;
   const SETTLEMENT_CATEGORIES = new Set(['capitals', 'settlements', 'ports']);
-  // A marker's ring in the overlay's own units (world-exploration.js): the
-  // reach grows with it as the map is zoomed.
+  // A marker's ring in screen pixels (world-exploration.js draws it as a
+  // .plate-mark, its size on screen at any zoom), and so is its reach.
   const MARKER_RADIUS = { capitals: 6.2, wonders: 6.2 };
   const DEFAULT_MARKER_RADIUS = 4.6;
   const MIN_REACH_PX = 12;
@@ -154,10 +154,11 @@
   }
 
   /** How far from a marker's centre a pointer still reaches it, in screen
-      pixels, when the map is drawn `scale` times its layout size. */
-  function reachPx(target, scale) {
-    const drawn = (Number(target?.radius) || DEFAULT_MARKER_RADIUS)
-      * (Number(scale) > 0 ? Number(scale) : 1);
+      pixels. The marker keeps its size on screen at any zoom, so the reach
+      does too: deep in the zoom it once grew to a hundred pixels and more,
+      and a click meant for the ground beside a town picked the town. */
+  function reachPx(target) {
+    const drawn = Number(target?.radius) || DEFAULT_MARKER_RADIUS;
     return Math.max(MIN_REACH_PX, drawn + 5);
   }
 
@@ -259,24 +260,28 @@
 
   /* ----- drawing ------------------------------------------------------- */
 
-  /** SVG for the editing layer. `project(lat, lon)` answers a point in the
-      layer's own units, or null off the sheet; `scale` is how many screen
-      pixels one of those units is, so rings and text keep their size. */
+  /** SVG for the editing layer, a fitted overlay (map-geometry.js
+      fitPlateOverlay). `project(lat, lon)` answers a point in the layer's
+      own units, or null off the sheet. Rings, crosses and names are drawn
+      round their point in screen pixels (.plate-mark, as plateMarkMarkup
+      writes it), so they keep their size at any zoom without a redraw;
+      deep in the zoom a moved town's rings were once hundreds of pixels
+      across and hid the ground they marked. */
   function markup(options) {
     const project = options?.project;
     if (typeof project !== 'function') return '';
-    const unit = 1 / (Number(options.scale) > 0 ? Number(options.scale) : 1);
     const parts = [];
     const at = place => (place ? project(place.lat, place.lon) : null);
-    const label = (point, text, className) => point
-      ? `<text class="sculpt-landmark-label${className ? ` ${className}` : ''}" `
-        + `x="${(point.x + 9 * unit).toFixed(2)}" y="${(point.y - 9 * unit).toFixed(2)}" `
-        + `style="font-size:${(11 * unit).toFixed(3)}px">${escapeText(text)}</text>` : '';
+    const pointMark = (point, inner) => point
+      ? `<g transform="translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})">`
+        + `<g class="plate-mark">${inner}</g></g>` : '';
+    const label = (point, text, className) => pointMark(point,
+      `<text class="sculpt-landmark-label${className ? ` ${className}` : ''}" x="9" y="-9" `
+        + `style="font-size:11px">${escapeText(text)}</text>`);
     // A ring is `radius` screen pixels, but never smaller than the marker
-    // it circles, which is drawn in the map's units and grows as it zooms.
-    const ring = (point, radius, className, around = DEFAULT_MARKER_RADIUS) => point
-      ? `<circle class="${className}" cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" `
-        + `r="${Math.max(radius * unit, around + 2.5).toFixed(3)}"></circle>` : '';
+    // it circles, which keeps its size on screen too.
+    const ring = (point, radius, className, around = DEFAULT_MARKER_RADIUS) => pointMark(point,
+      `<circle class="${className}" r="${Math.max(radius, around + 2.5).toFixed(3)}"></circle>`);
     const link = (from, to, className) => {
       if (!from || !to) return '';
       // A move that crosses the seam of a turned sheet is not drawn across
@@ -303,12 +308,8 @@
         group.push(ring(to, 7, `sculpt-landmark-new${mark.kind === 'pin' ? ' is-pin' : ''}`));
         group.push(label(to, `${mark.name} · staged`, 'is-pending'));
       } else if (mark.kind === 'remove' && from) {
-        const size = 7 * unit;
         group.push(ring(from, 8, 'sculpt-landmark-ghost'));
-        group.push(`<path class="sculpt-landmark-cross" d="M${(from.x - size).toFixed(2)} ${(from.y - size).toFixed(2)}`
-          + `L${(from.x + size).toFixed(2)} ${(from.y + size).toFixed(2)}`
-          + `M${(from.x + size).toFixed(2)} ${(from.y - size).toFixed(2)}`
-          + `L${(from.x - size).toFixed(2)} ${(from.y + size).toFixed(2)}"></path>`);
+        group.push(pointMark(from, '<path class="sculpt-landmark-cross" d="M-7 -7L7 7M7 -7L-7 7"></path>'));
       } else if (mark.kind === 'keep') {
         group.push(ring(from, 9.5, 'sculpt-landmark-kept'));
       }
