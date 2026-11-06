@@ -299,3 +299,71 @@ out({count:values.length,unique:new Set(values.map(v=>v.toLowerCase())).size,upp
     assert result['symbols'] >= 5 and result['closest'] >= 69
     # The farmland thins out before the sheet's edge rather than filling it to a square.
     assert result['all'] > 50 and result['outer'] < .2 * result['all']  # was 52% before V15's polish
+
+
+def test_the_town_meets_its_fields_and_its_roads_run_on_to_the_edge_of_its_ground():
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const ground=await import('./web/cartovox-city-art-ground.js');
+const docs=await import('./web/cartovox-city-doc.js');
+const files=terr.fieldToDocument(terr.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:20}));
+const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+ recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testford',population:4000,temple:true,plaza:true,roadBearings:[80,260]}}});
+const field=terr.fieldFromDocument(made.header.terrain,made.terrainFiles.height,made.terrainFiles.water);
+// The fields: how far each stretch of the town's outline is from the nearest field.
+const land=veg.countryside(field,made.header.plan.footprint,made.header.frame.extent,made.header.seed);
+const ring=made.header.plan.footprint[0],gaps=[];
+for(let k=0;k<ring.length;k++){
+ const a=ring[k],b=ring[(k+1)%ring.length];
+ for(let t=0;t<1;t+=.25){
+  const p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  let best=Infinity;
+  for(const plot of land.parcels)best=Math.min(best,Math.max(0,veg.distanceToRing(p[0],p[1],plot.ring)));
+  gaps.push(best);
+ }
+}
+gaps.sort((p,q)=>p-q);
+const chunk=docs.decodeChunk(made.chunks.get('d1')),t=chunk.streets,roles=chunk.enums['streets.role'];
+const reach=[];
+for(let i=0;i<t.count;i++){
+ if(roles[t.role[i]]!=='approach')continue;
+ for(let v=t.offsets[i];v<t.offsets[i+1];v++)reach.push(Math.abs(t.coords[2*v]+chunk.origin[0]));
+}
+// Relief on a tile reaching past the ground stops at the ground's edge.
+const hills=terr.flatField({extent:[0,0,1000,1000],cellM:10,heightM:0});
+for(let r=0;r<hills.rows;r++)for(let c=0;c<hills.cols;c++)hills.height[r*hills.cols+c]=Math.round(400*Math.sin(c/9)*Math.cos(r/7));
+const ops=ground.paintGround(hills,[],'plan','overview',[-500,-500,1500,1500],{mpp:4});
+const image=ops.find(op=>op.kind==='image');
+out({median:gaps[Math.floor(gaps.length/2)],p90:gaps[Math.floor(gaps.length*.9)],extent:made.header.frame.extent,
+ reach:Math.max(...reach),relief:image.raster.box});
+""", timeout=300)
+    # The fields come up to the town: no pale band a parcel wide between them.
+    assert result['median'] < 40 and result['p90'] < 90, result
+    # The roads in leave the sheet; the sheet stays on the ground it was planned on.
+    assert result['reach'] > 1400
+    x, y, w, h = result['extent']
+    assert x >= -1500 and y >= -1500 and x + w <= 1500 and y + h <= 1500
+    assert result['relief'] == [0, 0, 1000, 1000]
+
+
+def test_a_districts_main_street_bends_and_a_towns_is_planned_as_before():
+    result = run("""
+const seedPlan=await import('./web/cartovox-settlement-plan.js');
+const {streams}=await import('./web/cartovox-settlement-rng.js');
+const sharpest=eased=>{
+ let worst=0;
+ for(let seed=1;seed<=12;seed++){
+  const {lines}=seedPlan.planSeed('organic',600,streams(seed).stream('t'),{block:45,axis:0,eased});
+  const spine=lines.find(l=>l.role==='main').pts;
+  for(let k=1;k+1<spine.length;k++){
+   const a=Math.atan2(spine[k][1]-spine[k-1][1],spine[k][0]-spine[k-1][0]),b=Math.atan2(spine[k+1][1]-spine[k][1],spine[k+1][0]-spine[k][0]);
+   worst=Math.max(worst,Math.abs(((b-a+3*Math.PI)%(2*Math.PI))-Math.PI)*180/Math.PI);
+  }
+ }
+ return worst;
+};
+out({eased:sharpest(true),town:sharpest(false)});
+""")
+    # A district's spine turns gently at every vertex; the town planner's own is unchanged.
+    assert result['eased'] < 40 and result['town'] > 90, result

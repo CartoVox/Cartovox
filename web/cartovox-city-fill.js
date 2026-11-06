@@ -116,6 +116,50 @@ function streetPieces(town,village){
  return out;
 }
 
+/* The roads in run on to the edge of the sheet, over dry ground: the town planner stops
+   them at the edge of its own plan, which on a city's wider sheet left them ending in
+   the fields. A road's loose outer end is carried on, straight; the planner's shorter
+   copies of the same road beside it (loose ends on the same bearing) are dropped, so
+   one road leaves the town each way. Returns the streets kept. */
+function extendApproaches(streets,field,builtRadius){
+ const [ex,ey,ew,eh]=field.extent,step=8,SAME=8*Math.PI/180;
+ const key=p=>`${Math.round(p[0]*10)},${Math.round(p[1]*10)}`,ends=new Map();
+ for(const street of streets)for(const p of [street.points[0],street.points.at(-1)])ends.set(key(p),(ends.get(key(p))||0)+1);
+ const onSheet=p=>p[0]>ex+step&&p[1]>ey+step&&p[0]<ex+ew-step&&p[1]<ey+eh-step;
+ const loose=[];
+ for(const street of streets){
+  if(street.role!=='approach'||street.points.length<2)continue;
+  for(const last of [true,false]){
+   const pts=street.points,end=last?pts.at(-1):pts[0],before=last?pts.at(-2):pts[1];
+   const r=Math.hypot(end[0],end[1]);
+   if(ends.get(key(end))===1&&r>=builtRadius*1.05)loose.push({street,last,end,before,r,bearing:Math.atan2(end[1],end[0])});
+  }
+ }
+ loose.sort((a,b)=>b.r-a.r);
+ const kept=[],dropped=new Set();
+ for(const item of loose){
+  const turn=b=>Math.abs(((item.bearing-b+3*Math.PI)%(2*Math.PI))-Math.PI);
+  if(kept.some(k=>k.street!==item.street&&turn(k.bearing)<SAME)){dropped.add(item.street);continue;}
+  kept.push(item);
+ }
+ for(const {street,last,end,before} of kept){
+  if(dropped.has(street))continue;
+  const l=Math.hypot(end[0]-before[0],end[1]-before[1]);
+  if(!l)continue;
+  const u=[(end[0]-before[0])/l,(end[1]-before[1])/l];
+  let reach=0;
+  while(true){
+   const p=[end[0]+u[0]*(reach+step),end[1]+u[1]*(reach+step)];
+   if(!onSheet(p)||field.isWet(p))break;
+   reach+=step;
+  }
+  if(reach<step*2)continue;
+  const far=[end[0]+u[0]*reach,end[1]+u[1]*reach];
+  street.points=last?[...street.points,far]:[far,...street.points];
+ }
+ return dropped.size?streets.filter(street=>!dropped.has(street)):streets;
+}
+
 /* Storeys by ward until the city engine accounts for people per building (Phase 1). */
 const STOREYS={townhouse:3,craft:2,docks:2,gentry:2,manor:2,residential:2,slum:1,toft:1,temple:1,market:1};
 
@@ -268,7 +312,8 @@ export function fillDistrict(spec){
  }
  const town=planTown(recipe,options);
  const village=town.village;
- const streets=streetPieces(town,village);
+ let streets=streetPieces(town,village);
+ if(options.field)streets=extendApproaches(streets,options.field,town.builtRadius);
  keepLocked({streets,buildings:town.buildings},spec.locked);
  const fabric=[...town.blocks.map(b=>b.ring),...town.buildings.map(b=>b.ring),...streets.map(s=>s.points)];
  const bbox=boxOf(fabric);
@@ -373,7 +418,8 @@ function gridLines(centre,angle,R,along,across,rng,{mainEvery=4}={}){
 
 /* A planSeed archetype's skeleton laid about the district's centre. */
 function seedLines(archetype,centre,angle,R,block,rng){
- const {lines}=planSeed(archetype,R,rng,{block,axis:angle,lots:Math.round(R*R/400)});
+ // A district's spine is eased: across a district a main street bends, never kinks.
+ const {lines}=planSeed(archetype,R,rng,{block,axis:angle,lots:Math.round(R*R/400),eased:true});
  return lines.map(line=>({...line,pts:line.pts.map(p=>[p[0]+centre[0],p[1]+centre[1]])}));
 }
 

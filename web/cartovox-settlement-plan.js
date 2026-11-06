@@ -20,12 +20,23 @@ export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbo
 const TAU=Math.PI*2;
 const rot=(p,a)=>[p[0]*Math.cos(a)-p[1]*Math.sin(a),p[0]*Math.sin(a)+p[1]*Math.cos(a)];
 
-/** A gently wandering polyline from a to b. Streets are surveyed by feet, not rulers. */
-function wander(a,b,rng,segments,amplitude){
- const out=[a];
+/** A gently wandering polyline from a to b. Streets are surveyed by feet, not rulers.
+    `eased` (the city builder's districts) bends the line rather than kinking it. */
+function wander(a,b,rng,segments,amplitude,eased=false){
  const d=sub(b,a),n=[-unit(d)[1],unit(d)[0]];
+ // One random offset a vertex. Eased into its neighbours, the street bends rather than
+ // zigzags: offsets drawn alone put a V-shaped kink in a long main street every block.
+ const raw=[0];
+ for(let i=1;i<segments;i++)raw.push(rng()*2-1);
+ raw.push(0);
+ let bows=raw;
+ if(eased)for(let pass=0;pass<6;pass++)bows=bows.map((v,i)=>i===0||i===bows.length-1?0:(bows[i-1]+2*v+bows[i+1])/4);
+ // The eased street keeps most of the reach of the widest raw offset.
+ const reach=Math.max(...raw.map(Math.abs)),kept=Math.max(...bows.map(Math.abs));
+ const gain=kept>1e-9?Math.min(2,reach/kept):0;
+ const out=[a];
  for(let i=1;i<segments;i++){
-  const t=i/segments,bow=Math.sin(t*Math.PI)*amplitude*(rng()*2-1);
+  const t=i/segments,bow=Math.sin(t*Math.PI)*amplitude*bows[i]*gain;
   out.push([a[0]+d[0]*t+n[0]*bow,a[1]+d[1]*t+n[1]*bow]);
  }
  out.push(b);
@@ -228,7 +239,7 @@ export function planSeed(archetype,radius,rng,context={}){
   // The spine must overshoot the outer ring, or it never crosses it and the town
   // breaks into disconnected fragments on unlucky seeds.
   const L=radius*2.3;
-  const spine=wander([-L/2,rng()*radius*.2-radius*.1],[L/2,rng()*radius*.2-radius*.1],rng,main+2,radius*.16);
+  const spine=wander([-L/2,rng()*radius*.2-radius*.1],[L/2,rng()*radius*.2-radius*.1],rng,main+2,radius*.16,!!context.eased);
   add2(spine,5,9,'main');
   const loops=5+Math.floor(rng()*4);
   for(let k=0;k<loops;k++){
