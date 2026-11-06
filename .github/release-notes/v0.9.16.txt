@@ -4,6 +4,66 @@ Delta V15 is the fifteenth Delta release. Everything below is new or fixed
 since Delta V14, which was shared with invited testers on 5 November 2026.
 This note grows as the work lands.
 
+## The city builder
+
+- A new city builder replaces Settlement Studio, from a hamlet to a city of
+  two million people. Open city on any settlement (its dossier, the World
+  map, a continent or region map) opens it on its real ground; Make › Make a
+  town starts from a world place or blank ground.
+- A city grows over the land it is given instead of being a disc cut by
+  water: a town on a spit fills the spit, a delta city builds and bridges
+  its islands, a valley town keeps to the valley floor and terraces its
+  slopes, a bay city lines its shore with quays, a lake town reaches its
+  island by causeway and a cliff town its harbour by stairs.
+- A city opened from a world stands on the finest ground the world has
+  there (a region, continent or child map), with its coast, lakes and named
+  rivers in place. On blank ground you draw the ground first (coast, sea,
+  land, islands, rivers, canals, hills, valleys, cliffs, contours or a
+  heightmap) and the city is planned on it.
+- A large city is laid out as a metropolis: an old town, a wall and ring
+  road for each walled age, high roads from the country, swallowed villages
+  with their own centres, docks and warehouses, works, a well-off side,
+  slums, parks, cemeteries and suburbs, each district with its own street
+  pattern (grid, organic, radial, courtyard blocks, suburban lanes or
+  streets along the contours), houses and people. Small towns are built of
+  cottages and houses for a household or two.
+- Tools for city builders: paint sixteen kinds of district, draw and lock
+  main roads, bridges and causeways, set wall circuits with gates and
+  towers, add ages of growth, place squares and fourteen kinds of landmark,
+  shape the ground, lock streets and buildings, regenerate one district.
+  Every change is built at once and replans only the districts it reaches;
+  the rest of the city stays exactly as it was. Sixty steps of undo, an
+  inspector with figures for anything you pick, and one-key shortcuts.
+- Streets, quarters, gates, landmarks, bridges, squares and quays are named
+  in the place's own tongue (with its stress and accent marks); names you
+  write are kept. A city saved in a world appears in its dossier with its
+  quarters, people, walls, gates and bridges, its named places become
+  World panel entries, it is drawn on the World map at deep zoom, it follows
+  its town through rebuilds and it travels in the world's backup.
+- Seventeen drawn styles, among them three new ones (Ink and wash, Atlas
+  colour and Survey), with roofs of tile, slate, thatch, shingle, lead and
+  copper by quarter, age and climate, shaded and casting shadows; cobbles,
+  earth lanes, flagged squares, gardens; water with banks, quays, jetties
+  and boats; parks, cemeteries, fields, hedges and woods round the town;
+  walls with towers and gatehouses; hill shading, contours and cliff
+  hachures. Zoomed out a city reads as a city map; zoomed in, as buildings
+  and named streets. Map key adds a title, a key, a scale bar and a compass.
+- Exports: PNG at any size (tiled past 32,768 pixels), SVG, a PDF sheet or
+  poster up to 4 × 4 sheets, GeoJSON, an illustrated sheet in thirteen
+  styles, and Universal VTT battle maps with walls, doors and gates.
+- Everything Settlement Studio offered is here: castle and keep plans with
+  a ditch or moat, Save as a scene and Step inside a building for furnished
+  interiors, a growth view that plays the city through its ages with each
+  age's walls, and food and water panels (fields needed and drawn, people
+  fed, granaries and mills; springs, wells, cisterns, fountains, conduits
+  and aqueducts) with map overlays.
+- A million-person city plans in under a second on a recent Mac and pans
+  and zooms at the screen's full frame rate; regenerating a quarter takes
+  about a third of a second, and the saved city is about 15 MB.
+- A scene made with Settlement Studio opens its town in the city builder,
+  planned again from the scene's recipe; hand edits made to that old plan
+  stay in the scene and are not carried into the city.
+
 ## Create
 
 - Create's Star & orbit panel now takes your own system's numbers in one
