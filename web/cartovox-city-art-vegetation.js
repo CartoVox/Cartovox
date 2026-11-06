@@ -108,14 +108,42 @@ export function blockGreenery(chunk){
 
 /* ---- the countryside ---------------------------------------------------------- */
 
+/* Smooth value noise from about -1 to 1 at lattice coordinates (u, v), the same anywhere
+   it is asked for: smoothstep between hashed lattice values. */
+function smoothNoise(salt,u,v){
+ const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,su=a*a*(3-2*a),sv=b*b*(3-2*b);
+ const at=(p,q)=>(hash32(salt,p,q)&0xffff)/32768-1;
+ const top=at(i,j)+(at(i+1,j)-at(i,j))*su,bottom=at(i,j+1)+(at(i+1,j+1)-at(i,j+1))*su;
+ return top+(bottom-top)*sv;
+}
+
 /* A parcel's side round a city; a village's are smaller, in step with its own size. */
 const CELL_MAX=220,CELL_MIN=120;
 /** A field this far into its fade (0 to 1) has no hedge, wood or furrows of its own. */
 export const FADED=.4;
+/* How far out into the farmland (countryside()'s t, its fade rising from 0 at 0.5 to 1 at
+   1) the hedges stop, and the fields have all but taken the country's colour. */
+const HEDGED_T=.5+.5*FADED,TINTED_T=.85;
 
-/** The city's high roads as polylines, for the farmland to follow out along them. */
-export function fieldRoads(header){
- return (header?.plan?.arterials?.edges||[]).filter(e=>Array.isArray(e.points)&&e.points.length>=2&&e.kind!=='bridge').map(e=>e.points);
+/** The city's high roads as polylines, for the farmland to follow out along them. A
+    village has none: its roads in are its districts' approach streets, read from
+    `chunkOf(id)` (a decoded chunk, or null). */
+export function fieldRoads(header,chunkOf=()=>null){
+ const high=(header?.plan?.arterials?.edges||[]).filter(e=>Array.isArray(e.points)&&e.points.length>=2&&e.kind!=='bridge').map(e=>e.points);
+ if(high.length)return high;
+ const lines=[];
+ for(const d of header?.plan?.districts||[]){
+  const chunk=chunkOf(d.id),t=chunk?.streets,approach=chunk?.enums?.['streets.role']?.indexOf('approach')??-1;
+  if(!t||approach<0)continue;
+  const [ox,oy]=chunk.origin||[0,0];
+  for(let i=0;i<t.count;i++){
+   if(t.role[i]!==approach||t.offsets[i+1]-t.offsets[i]<2)continue;
+   const line=[];
+   for(let v=t.offsets[i];v<t.offsets[i+1];v++)line.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
+   lines.push(line);
+  }
+ }
+ return lines;
 }
 
 /**
@@ -184,9 +212,10 @@ function distanceField(lines,closed,extent,cell){
  * hedges run in long curves rather than a grid, kept off the built footprint and the
  * water. They follow the town, not the sheet: market gardens and strips against its
  * edge, then enclosures and pasture, out to about half the town's width, further along
- * the high roads (`roads`, polylines in frame metres) and less far towards the sheet's
- * edge. Where the farmland ends, the parcels its edge crosses are split down to small
- * ones so the edge is ragged, not a staircase of whole parcels, and the last fields
+ * the high roads (`roads`, polylines in frame metres), less far up steep ground, and
+ * on a sheet with room round the town, ending well inside it. Where the farmland ends,
+ * and where its hedges and colour give out, the parcels those limits cross are split
+ * down to small ones so the edge is ragged, not a staircase of whole parcels; the last fields
  * fade into the open country (`fade`, 0 where the farmland is whole to 1 at its edge,
  * where a field is the country's own colour). Ground too steep to plough is wood or
  * rough grazing, and furrows run along a slope. Returns {parcels (hedged): [{ring, box, fade,
@@ -197,13 +226,26 @@ export function countryside(field,footprint,extent,seed,roads=[]){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
- const R=Math.sqrt(area/Math.PI)||500,reach=Math.max(1200,Math.min(3000,.45*R+800));
- const CELL=Math.round(Math.max(CELL_MIN,Math.min(CELL_MAX,80+R*.4)));
- // Towards the sheet's edge the farmland gives out too, by how far a point is from the
- // town against how far from the sheet's edge, so its edge curves between the town's
- // outline and the sheet's rather than running round the sheet in a square.
+ const R=Math.sqrt(area/Math.PI)||500,full=Math.max(1200,Math.min(3000,.45*R+800));
+ // A town small on its sheet (a village on its 2 km sheet) has its farmland end well
+ // inside the sheet, so the farmland's edge is its own; with less than that room it was
+ // the sheet's, cut to a square. A city that fills its sheet keeps its band of fields,
+ // giving out towards the sheet's edge and running on to it where it meets it.
+ const room=Math.min(ew,eh)/2-R,roomy=Math.max(0,Math.min(1,room/R-1));
+ const reach=full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
  const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
- const fray=(x,y)=>.78+.2*Math.sin(x*.0011+salt%7)*Math.cos(y*.0013+salt%5)+.1*Math.sin((x+y)*.004+salt%3)*Math.cos((x-y)*.0027);
+ // Farms string out along a high road: narrowly round a village, broadly round a city.
+ const band=600-200*roomy;
+ // A narrow band of farmland is a few parcels deep, not one parcel a side.
+ const CELL=Math.round(Math.max(CELL_MIN,Math.min(CELL_MAX,80+R*.4,reach/3)));
+ // The farmland's edge wanders in and out by up to about a half: lobes the size of a
+ // farm, bays and a ragged fringe, on smooth noise turned off the sheet's axes.
+ const lobe=Math.max(150,.7*reach),bay=Math.max(60,.25*reach),frill=Math.max(30,.1*reach);
+ const fray=(x,y)=>{
+  const u=x*.8+y*.6,v=y*.8-x*.6;
+  return .8+.28*smoothNoise(salt^0x5bd1,u/lobe,v/lobe)+.16*smoothNoise(salt^0x2c9f,v/bay,u/bay)
+   +.1*smoothNoise(salt^0x7e43,u/frill,-v/frill);
+ };
  // The lattice is turned for this town and bent by a slow warp.
  const turn=((salt%1000)/1000-.5)*.7,cs=Math.cos(turn),sn=Math.sin(turn);
  // The warp's wavelength is about a dozen parcels, whatever their size.
@@ -231,17 +273,21 @@ export function countryside(field,footprint,extent,seed,roads=[]){
  const fx=field.extent;
  const onGrid=(x,y)=>x>=fx[0]&&y>=fx[1]&&x<=fx[0]+fx[2]&&y<=fx[1]+fx[3];
  // How far out into the farmland a point is: under 1 is farmed. Along a high road the
- // fields reach further, as farms string out along it.
+ // fields reach further, as farms string out along it; up a hillside they give out
+ // sooner, the plough leaving the steep ground to wood and grazing.
  const memo=new Map();
  const reachAt=(x,y)=>{
   const k=`${Math.round(x)},${Math.round(y)}`;
   let found=memo.get(k);
   if(found)return found;
   const d=rings.length?gap(x,y):reach*.5;
-  const road=roadGap?Math.min(600,roadGap(x,y)):600;
-  const along=1+.55*Math.max(0,1-road/600);
-  const sheet=d<300?0:d/(d+edgeOf(x,y)+1)/(.82*fray(y,x));
-  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet)};
+  const road=roadGap?Math.min(band,roadGap(x,y)):band;
+  const along=1+.6*Math.max(0,1-road/band)**(1+roomy);
+  const steep=field.slopeAt&&onGrid(x,y)?Math.max(0,field.slopeAt([x,y])-.1)*2.5:0;
+  // A city that fills its sheet: towards the sheet's edge its farmland gives out too, by
+  // how far a point is from the town against how far from the sheet's edge.
+  const sheet=roomy<1&&d>=300?(1-roomy)*d/(d+edgeOf(x,y)+1)/(.82*fray(y,x)):0;
+  found={d,t:Math.max(d/(reach*along*fray(x,y)),sheet)+steep};
   memo.set(k,found);
   return found;
  };
@@ -260,7 +306,12 @@ export function countryside(field,footprint,extent,seed,roads=[]){
   const ts=[...c,centre].map(p=>reachAt(p[0],p[1]).t);
   if(ts.every(t=>t>=1))return;
   const farmed=ts.every(t=>t<1);
-  if(fits(c)&&(farmed||depth>=2)){
+  // The farmland reads as far as its hedges and its colour go, both well short of its
+  // last field: a parcel those limits cross is split too, so they follow the farmland's
+  // own wandering edge rather than the lattice's straight runs of whole parcels.
+  const crosses=level=>Math.min(...ts)<level&&Math.max(...ts)>=level;
+  const fraying=depth<2&&(crosses(HEDGED_T)||crosses(TINTED_T));
+  if(fits(c)&&(farmed&&!fraying||depth>=2)){
    if(farmed||ts[4]<1)quads.push({c,key,small:depth>=2});
    return;
   }
@@ -282,7 +333,9 @@ export function countryside(field,footprint,extent,seed,roads=[]){
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
   const {d,t}=reachAt(centre[0],centre[1]);
   if(d<4)continue;
-  const h=hash32(salt,...key),u=(h&0xffff)/65536,rnd=seeded(h);
+  // A small piece takes the use and colour of the quarter it was split from, so a field
+  // frayed at the farmland's edge reads as one field worn away, not a mosaic of squares.
+  const h=hash32(salt,...(small?key.slice(0,3):key)),u=(h&0xffff)/65536,rnd=seeded(h);
   const near=d<Math.min(420,reach*.3),far=t>.65;
   const slope=field.slopeAt?field.slopeAt(centre):0;
   let kind=near?(u<.4?'allotments':u<.62?'orchard':'strips')
@@ -293,9 +346,10 @@ export function countryside(field,footprint,extent,seed,roads=[]){
   // The last fields before open country fade into it, all the way: a field still a
   // fifth its own colour at the farmland's edge drew that edge, a square on a village's
   // small sheet, as a tint over the country. A wood there would stand out as a block of
-  // trees at the farmland's edge, so it is rough grazing instead.
+  // trees at the farmland's edge, so it is rough grazing instead; so is a small piece
+  // of a parcel split at that edge, which as a wood is a lone square of trees.
   const fade=Math.max(0,Math.min(1,(t-.5)/.5));
-  if(fade>=FADED&&kind==='wood'&&slope<=.16)kind='pasture';
+  if((fade>=FADED||small)&&kind==='wood'&&slope<=.16)kind='pasture';
   const box=ringBox(c);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.

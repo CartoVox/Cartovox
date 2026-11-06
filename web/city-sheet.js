@@ -85,7 +85,10 @@ function chunkReader(doc,cache){
 /** The countryside's fields round the city: the parcels its map draws. */
 export function cityFields(doc,field=doc.terrain){
  if(!field)return {parcels:[],plots:[],trees:[]};
- return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header));
+ return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0,fieldRoads(doc.header,id=>{
+  const bytes=doc.chunks?.get?.(id);
+  return bytes?decodeChunk(bytes):null;
+ }));
 }
 
 /* Wall circuits of the plan as lines: closed rings come back to their start. */

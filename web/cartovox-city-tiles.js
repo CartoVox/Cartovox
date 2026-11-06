@@ -138,7 +138,7 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  const lod=lodFor(mpp);
  // Lines reach past a box's edge by their own width; look a little beyond it.
  const pad=Math.max(12,4*mpp),query=[box[0]-pad,box[1]-pad,box[2]+pad,box[3]+pad];
- const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,relief});
+ const ops=paintGround(view.field,view.header.plan.footprint||[],style,lod,query,{mpp,header:view.header,cache:view.cache,chunks:view.chunks,relief});
  const doc={header:view.header,chunks:view.chunks,mpp};
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){

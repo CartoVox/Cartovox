@@ -210,7 +210,7 @@ function cliffHachures(field,line,mpp){
 
 /**
  * The ground under every district: countryside and fields, the built footprint, the
- * relief and the water. extra: {mpp, header, cache} (cache is per document).
+ * relief and the water. extra: {mpp, header, cache (per document), chunks (indexed, by id)}.
  */
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const style=styleFor(styleId),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
@@ -224,7 +224,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header));
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk));
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;

@@ -462,6 +462,67 @@ out(result);
         assert r['edge'] <= .06 * r['contrast'] and r['edgeP90'] <= .15 * r['contrast'], (style, r)
 
 
+@pytest.mark.parametrize('seed', [42, 7])
+def test_a_villages_farmland_has_its_own_wandering_edge_not_the_sheets_square(seed):
+    """Round a world village on its 2 km sheet the farmland reached past the sheet, so its
+    limit was the sheet's: a near-square patch with straight sides, hedges and all."""
+    import math
+
+    import cv2
+    import numpy as np
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const f=terr.flatField({extent:[-1000,-1000,2000,2000],cellM:5,heightM:20});
+for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++)f.height[r*f.cols+c]=Math.round(10*(40+2.5*Math.sin(c/37)*Math.cos(r/29)));
+const files=terr.fieldToDocument(f);
+const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+ recipe:{version:1,engine:'auto',seed:SEED,settlement:{name:'Testby',population:724,temple:true,plaza:true,roadBearings:[80,260]}}});
+made.header.frame.extent=[-1000,-1000,2000,2000];
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const roads=veg.fieldRoads(made.header,id=>view.chunks.get(id).chunk);
+const land=veg.countryside(view.field,made.header.plan.footprint,made.header.frame.extent,made.header.seed,roads);
+const town=made.header.plan.footprint.filter(r=>r.length>=3);
+// The farmland as it reads: the town and its fields still in their own colour, every 10 m.
+const shown=land.plots.filter(p=>p.fade<veg.FADED),S=10,n=200,grid=[];
+let overlaps=0;
+for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+ const x=-1000+(i+.5)*S,y=-1000+(j+.5)*S;
+ const hits=land.plots.filter(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring)).length;
+ if(hits>1)overlaps++;
+ grid.push(town.some(r=>veg.pointInRing(x,y,r))||shown.some(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring))?1:0);
+}
+// How far the farmland reaches beside the roads in and away from them.
+const near=[],off=[];
+for(const p of shown){
+ const c=[(p.box[0]+p.box[2])/2,(p.box[1]+p.box[3])/2],r=Math.hypot(c[0],c[1]);
+ let gap=Infinity;
+ for(const line of roads)for(let k=1;k<line.length;k++)gap=Math.min(gap,veg.distanceToRing(c[0],c[1],[line[k-1],line[k]]));
+ (gap<60?near:off).push(r);
+}
+const top=list=>list.sort((a,b)=>a-b)[Math.floor(list.length*.95)]||0;
+out({n,grid,overlaps,alongRoads:top(near),offRoads:top(off)});
+""".replace('SEED', str(seed)), timeout=300)
+    n = result['n']
+    farm = np.array(result['grid'], dtype=np.uint8).reshape(n, n)
+    contours, _ = cv2.findContours(farm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    outline = max(contours, key=cv2.contourArea)
+    area = cv2.contourArea(outline)
+    sides = cv2.approxPolyDP(outline, 1.5, True)[:, 0, :].astype(float)
+    longest = np.hypot(*np.diff(np.vstack([sides, sides[:1]]), axis=0).T).max()
+    # No straight side: the longest run of the outline that stays within 15 m of a straight
+    # line, against the farmland's own scale, is near a round outline's 0.25, not a
+    # square's 1 (it was 0.56 and 0.65 before).
+    assert longest / math.sqrt(area) < .4, longest / math.sqrt(area)
+    # The farmland ends inside its sheet, with room to spare.
+    assert not farm[:6].any() and not farm[-6:].any() and not farm[:, :6].any() and not farm[:, -6:].any()
+    # Farms string out along the roads in.
+    assert result['alongRoads'] > 1.1 * result['offRoads'], result
+    # The parcels still tile: no two fields share ground.
+    assert result['overlaps'] == 0
+
+
 def test_a_villages_roads_in_are_country_roads_that_bend_with_the_land():
     result = run("""
 const terr=await import('./web/cartovox-city-terrain.js');
