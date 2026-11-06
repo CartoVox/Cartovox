@@ -208,8 +208,13 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   rings.forEach((ring,n)=>{
    const id=rings.length>1?`${wall.id}-${n+1}`:String(wall.id);
    const roadId=`ring-${id}`;
-   lines.push({id:roadId,points:[...ring,ring[0]],class:'main',width:ARTERIAL_CLASS.avenue.width+WALL_M,kind:'ring',wall:id});
-   walls.push({id,era:wall.era,ring,gates:[],length_m:Math.round(lineLength([...ring,ring[0]])),demolished:!!wall.demolished,arterial:roadId});
+   // Where an older wall already stands along this circuit (both follow the same cliff
+   // or shore), the newer wall joins it there rather than running beside it.
+   const runs=freeRuns(ring,walls.map(w=>w.ring),Math.max(24,2*grid.cell));
+   if(runs&&!runs.length)return;
+   const paths=runs||[[...ring,ring[0]]];
+   paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:ARTERIAL_CLASS.avenue.width+WALL_M,kind:'ring',wall:id}));
+   walls.push({id,era:wall.era,ring,...(runs?{runs}:{}),gates:[],length_m:Math.round(paths.reduce((sum,p)=>sum+lineLength(p),0)),demolished:!!wall.demolished,arterial:roadId});
   });
  }
 
@@ -228,8 +233,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
 
  // Gates: where a road crosses a wall's line.
  for(const wall of walls){
-  const ring=[...wall.ring,wall.ring[0]];
-  for(const line of lines){
+  for(const ring of wall.runs||[[...wall.ring,wall.ring[0]]])for(const line of lines){
    if(line.kind==='ring'||line.kind==='outline')continue;
    for(let i=1;i<line.points.length;i++)for(let j=1;j<ring.length;j++){
     const hit=crossing(line.points[i-1],line.points[i],ring[j-1],ring[j]);
@@ -238,6 +242,60 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   }
  }
  return {lines,nodes,walls,bridges,harbour:harbour===null?null:cellCentre(grid,harbour),centreCell:root,tree};
+}
+
+/* The nearest point of a closed ring to p, and how far it is. */
+function nearestOn(ring,p){
+ let best={d:Infinity,q:p};
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dy=b[1]-a[1];
+  const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1))),q=[a[0]+dx*t,a[1]+dy*t];
+  const d=Math.hypot(p[0]-q[0],p[1]-q[1]);
+  if(d<best.d)best={d,q};
+ }
+ return best;
+}
+
+/**
+ * The stretches of a wall circuit that no older wall already stands on. A stretch within
+ * `tol` metres of an older wall for at least three times `tol` is shared; the rest are
+ * the runs this wall builds, each carried on to meet the older wall at its ends. Returns
+ * null when nothing is shared (the whole circuit is built), [] when all of it is.
+ */
+export function freeRuns(ring,older,tol){
+ if(!older.length)return null;
+ const step=tol/3,pts=[];
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/step));
+  for(let k=0;k<n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
+ }
+ const n=pts.length,near=pts.map(p=>{
+  let best={d:Infinity,q:p};
+  for(const other of older){const hit=nearestOn(other,p);if(hit.d<best.d)best=hit;}
+  return best;
+ });
+ const shared=near.map(h=>h.d<tol);
+ // Runs shorter than three tolerances, shared or not, take their neighbours' side: a
+ // wall does not touch another for a few metres, nor leave it for a few.
+ const minRun=Math.ceil(3*tol/step);
+ for(const flip of [true,false]){
+  const starts=[];
+  for(let i=0;i<n;i++)if(shared[i]!==shared[(i-1+n)%n])starts.push(i);
+  for(let r=0;r<starts.length;r++){
+   const from=starts[r],len=(starts[(r+1)%starts.length]-from+n)%n||n;
+   if(shared[from]===flip&&len<minRun)for(let k=0;k<len;k++)shared[(from+k)%n]=!flip;
+  }
+ }
+ if(!shared.some(Boolean))return null;
+ if(shared.every(Boolean))return [];
+ const out=[],start=shared.findIndex((v,i)=>!v&&shared[(i-1+n)%n]);
+ let run=null;
+ for(let k=0;k<=n;k++){
+  const i=(start+k)%n;
+  if(k<n&&!shared[i]){if(!run)run=[near[(i-1+n)%n].q];run.push(pts[i]);continue;}
+  if(run){run.push(near[i].q);out.push(simplifyLine(run,.25));run=null;}
+ }
+ return out.filter(points=>lineLength(points)>=tol);
 }
 
 function crossing(a,b,c,d){

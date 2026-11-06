@@ -21,18 +21,28 @@ function boxOf(points,pad=0){
  return [a-pad,b-pad,c+pad,d+pad];
 }
 
-/** The plan's wall circuits: [{id, points, closed, gates, width, era}]. */
+/** The plan's wall circuits: [{id, points, closed, gates, width, era}]. A wall that meets an
+    older one along part of its circuit (`runs`, cartovox-city-arterials.js) is one open
+    line for each stretch it builds itself, so the shared stretch is drawn once. */
 export function wallLines(header){
  const out=[];
  (header.plan?.walls||[]).forEach((w,i)=>{
   if(!w||typeof w!=='object')return;
+  const gates=(Array.isArray(w.gates)?w.gates:[]).map(asPoint).filter(finite);
+  const base={gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null};
+  if(Array.isArray(w.runs)){
+   w.runs.forEach((run,k)=>{
+    const points=run.map(asPoint).filter(finite);
+    if(points.length>=2)out.push({...base,id:`${w.id||`w${i+1}`}${k?`:${k+1}`:''}`,points,closed:false,box:boxOf(points,10)});
+   });
+   return;
+  }
   const raw=Array.isArray(w)?w:w.ring||w.circuit||w.points||w.polygon||w.line||w.path;
   if(!Array.isArray(raw))return;
   const points=raw.map(asPoint).filter(finite);
   if(points.length<2)return;
   const closed=w.closed??!(w.line||w.path);
-  const gates=(Array.isArray(w.gates)?w.gates:[]).map(asPoint).filter(finite);
-  out.push({id:String(w.id||`w${i+1}`),points,closed,gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null,box:boxOf(points,10)});
+  out.push({...base,id:String(w.id||`w${i+1}`),points,closed,box:boxOf(points,10)});
  });
  return out;
 }
