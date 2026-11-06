@@ -324,6 +324,7 @@ offline.
 | [outputs](docs/reference/outputs.md) | Files, names, lore editing, Obsidian, the manuscript, version control |
 | [atlas](docs/reference/atlas.md) | Illustrated styles, typography, recipes, drawing an atlas later |
 | [continents and regions](docs/reference/continents-and-regions.md) | Continent maps, region worlds, the Satellite look and Move island |
+| [city builder](docs/reference/city-builder.md) | Opening and drawing a city, its districts, roads, walls and castles, styles and exports |
 | [settings](docs/reference/settings.md) | Appearance, accessibility, themes, storage |
 | [known limits](docs/reference/known-limits.md) | Everything that is approximated, and why |
 | [licensing](docs/reference/licensing.md) | Maintainer reference: proprietary scope, third-party components, open items |
