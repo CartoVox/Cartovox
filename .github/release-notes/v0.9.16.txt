@@ -140,6 +140,9 @@ This note grows as the work lands.
   first; adjustment layers, blend modes and masks are not applied. 16- and
   32-bit files and large documents (.psb) are refused with a note on what to
   save instead, and CMYK and Lab files are converted to RGB.
+- On the drawing desk, hand-drawn rivers, roads, towns and realm borders
+  stop growing past twice the zoom, so deep in they no longer cover the
+  ground you are drawing on.
 
 ## Editing a built world
 
@@ -178,6 +181,12 @@ This note grows as the work lands.
 - A global temperature change applied from the Climate Lab keeps the terrain
   too: the world is rebuilt from its climate onward, a little quicker than a
   whole rebuild.
+- Zoomed far in, the points and lines you edit with keep their size on
+  screen: river line and road points and the lines between them, a placed or
+  moved settlement's rings and name, the highlight under the pointer and the
+  Nations brush ring stay a few pixels across instead of swelling to
+  hundreds and hiding the ground. A town is grabbed from the same short
+  distance at any zoom, so a click beside it reaches the ground.
 
 ## Maps and exports
 
@@ -224,6 +233,11 @@ This note grows as the work lands.
   your marked lines with their names. Degree labels on these exports now sit
   where the lines meet the edge of the picture, and a region with no grid
   chosen still gets more than one line.
+
+## Campaigns and the tabletop
+
+- On the Travel map, a journey's route, its start and end, the towns you can
+  pick and the weather marks keep their size as you zoom in.
 
 ## The living world
 
