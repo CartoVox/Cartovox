@@ -13,6 +13,7 @@
  */
 import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
+import {quarters} from './cartovox-city-labels.js';
 import {namesTable,fullIntent} from './city-editor.js';
 
 /** The most features one request names (world/city_names.py MAX_FEATURES). */
@@ -29,6 +30,9 @@ const words=type=>String(type||'').replace(/_/g,' ');
  */
 export function namedFeatures(doc,{districts=null}={}){
  const header=doc.header,out=[],views=[],only=districts?new Set(districts):null;
+ // A town planned whole is labelled by its quarters (cartovox-city-labels.js), which are
+ // named in its tongue like districts.
+ const byQuarter=!header.plan.districts.some(d=>d.type&&d.type!=='town'&&d.type!=='network');
  for(const d of header.plan.districts){
   if(only&&!only.has(d.id))continue;
   const bytes=doc.chunks.get(d.id);
@@ -36,6 +40,7 @@ export function namedFeatures(doc,{districts=null}={}){
   const chunk=decodeChunk(bytes);
   views.push({chunk});
   if(d.type!=='network')out.push({id:d.id,kind:'district',type:words(d.type)});
+  if(byQuarter)for(const q of quarters({chunk}))out.push({id:q.id,kind:'district',type:words(q.ward)});
   const streets=chunk.streets,classes=chunk.enums['streets.class']||[];
   for(let i=0;i<streets.count;i++){
    const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:STREET_CLASS[classes[streets.class[i]]]||'street'};

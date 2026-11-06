@@ -233,8 +233,9 @@ function principalAngle(ring){
  return .5*Math.atan2(2*xy,xx-yy);
 }
 
-/* Quarters: neighbouring blocks of one ward, clustered, in frame metres. */
-function quarters(view){
+/* Quarters: neighbouring blocks of one ward, clustered, in frame metres. A town planned
+   whole is labelled by these, and city-names.js asks the world to name them. */
+export function quarters(view){
  const chunk=view.chunk,t=chunk.blocks,[ox,oy]=chunk.origin,wards=chunk.enums['blocks.ward'];
  const named=new Set(['market','temple','docks','gentry','manor','craft','slum','industry','university','civic','barracks','warehouse','park','cemetery','green']);
  const cells=new Map(),info=[];

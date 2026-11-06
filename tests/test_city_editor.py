@@ -226,3 +226,22 @@ out({gate,end,line,free:free.kind,self:self.kind,
     assert (result['lo'], result['hi']) == (100, 2000000)
     assert abs(result['mid'] - 1000000) <= 50000
     assert result['keys'] == [{'kind': 'undo'}, {'kind': 'redo'}, {'kind': 'tool', 'tool': 'arterial'}, None]
+
+
+def test_a_town_planned_whole_asks_its_tongue_to_name_its_quarters():
+    result = run("""
+const names=await import('./web/city-names.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const town=await city.generateCity(inputFor(9000));
+const asked=names.namedFeatures(town).filter(f=>f.kind==='district'&&f.id.includes(':block:'));
+// Named as the world would name them, the quarter labels carry those names.
+const table={version:1,names:Object.fromEntries(asked.map(f=>[f.id,'Q'+f.id.split(':').pop()])),locked:[]};
+const view=tiles.loadDocView(town.header,{terrain:{height:town.terrainFiles.height,water:town.terrainFiles.water},chunks:Object.fromEntries(town.chunks),names:table});
+const [x,y,w,h]=town.header.frame.extent;
+const shown=labels.placeLabels(view,Math.max(w,h)/1200,'plan').filter(l=>l.kind==='district').map(l=>l.text);
+out({asked:asked.length,shown});
+""")
+    assert result['asked'] >= 2
+    # Every quarter label shown is one the world named (upper-cased by the style's caps).
+    assert result['shown'] and all(text.startswith('Q') for text in result['shown']), result
