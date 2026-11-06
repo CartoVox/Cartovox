@@ -112,7 +112,7 @@ export function assembleCity(plan,fills){
   terrain:files.meta,
   recipe,
   intent,
-  plan:{footprint:fills.map(f=>f.footprint).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,walls:[],
+  plan:{footprint:fills.flatMap(f=>f.outline||[f.footprint]).filter(r=>r.length>=3),arterials:{nodes:[],edges:[],ports:[]},districts,walls:[],
    bridges:fills.flatMap(f=>f.bridges),harbours:[],planned_from:recipeKey(recipe)},
   index:tileIndex(districts),
   stats:{districts:districts.length,...counts,people:Math.min(population,people)},

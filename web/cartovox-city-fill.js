@@ -15,7 +15,7 @@ import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
 import {convexHull,area,centroid,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
 import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
-import {simplifyLine} from './cartovox-city-footprint.js';
+import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-footprint.js';
 import {planSeed,chooseArchetype} from './cartovox-settlement-plan.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {buildStreetGraph,pruneToCore,dropEnclosed,keepEdges,CLASS} from './cartovox-settlement-graph.js';
@@ -324,6 +324,74 @@ function boxOf(rings){
  * ports (fillBounded below).
  * Returns {chunk, water, bridges, footprint, bbox, people, report}.
  */
+/**
+ * A town's built outline, hugging its blocks: the blocks laid on a 5 m grid, the streets
+ * between them closed over (a closing of 15 m), a yard's width added round the edge and
+ * the cells' outline traced and smoothed. Its gaps between the arms of a town are left
+ * open, so the fields reach into them rather than a pale hull standing round the town.
+ * Returns the outer rings, largest first.
+ */
+export function townOutline(rings){
+ rings=rings.filter(r=>r.length>=3);
+ if(!rings.length)return [];
+ const cell=5,close=3,yard=1,pad=(close+yard+2)*cell;
+ const [x0,y0,x1,y1]=boxOf(rings);
+ const origin=[Math.floor((x0-pad)/cell)*cell,Math.floor((y0-pad)/cell)*cell];
+ const cols=Math.ceil((x1+pad-origin[0])/cell)+1,rows=Math.ceil((y1+pad-origin[1])/cell)+1;
+ if(cols*rows>4e6)return [convexHull(rings.flat())];
+ let cells=new Uint8Array(cols*rows);
+ // Each block's cells, by their centres (even-odd scanlines).
+ for(const ring of rings){
+  const b=boxOf([ring]),r0=Math.max(0,Math.floor((b[1]-origin[1])/cell)),r1=Math.min(rows-1,Math.ceil((b[3]-origin[1])/cell));
+  for(let r=r0;r<=r1;r++){
+   const y=origin[1]+(r+.5)*cell,xs=[];
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[i],c=ring[j];
+    if((a[1]>y)!==(c[1]>y))xs.push(a[0]+(y-a[1])*(c[0]-a[0])/(c[1]-a[1]));
+   }
+   xs.sort((p,q)=>p-q);
+   for(let k=0;k+1<xs.length;k+=2){
+    const c0=Math.max(0,Math.ceil((xs[k]-origin[0])/cell-.5)),c1=Math.min(cols-1,Math.floor((xs[k+1]-origin[0])/cell-.5));
+    for(let c=c0;c<=c1;c++)cells[r*cols+c]=1;
+   }
+  }
+ }
+ const disc=radius=>{const out=[];for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++)if(dx*dx+dy*dy<=radius*radius+radius)out.push([dx,dy]);return out;};
+ const grow=(src,radius)=>{
+  const out=new Uint8Array(src.length),offsets=disc(radius);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+   if(!src[r*cols+c])continue;
+   for(const [dx,dy] of offsets){const cc=c+dx,rr=r+dy;if(cc>=0&&rr>=0&&cc<cols&&rr<rows)out[rr*cols+cc]=1;}
+  }
+  return out;
+ };
+ const shrink=(src,radius)=>{
+  const out=new Uint8Array(src.length),offsets=disc(radius);
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+   if(!src[r*cols+c])continue;
+   let all=true;
+   for(const [dx,dy] of offsets){const cc=c+dx,rr=r+dy;if(cc<0||rr<0||cc>=cols||rr>=rows||!src[rr*cols+cc]){all=false;break;}}
+   if(all)out[r*cols+c]=1;
+  }
+  return out;
+ };
+ cells=grow(shrink(grow(cells,close),close),yard);
+ const list=[];
+ for(let i=0;i<cells.length;i++)if(cells[i])list.push(i);
+ const loops=traceLoops({cols,rows,cell,origin},i=>cells[i]===1,list).filter(loop=>loopArea(loop)>=400);
+ loops.sort((p,q)=>loopArea(q)-loopArea(p));
+ // Cell steps smoothed off: a simplified, then rounded, outline.
+ return loops.map(loop=>{
+  let ring=simplifyRing(loop,cell*.6);
+  for(let round=0;round<2;round++){
+   const next=[];
+   for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];next.push([.75*a[0]+.25*b[0],.75*a[1]+.25*b[1]],[.25*a[0]+.75*b[0],.25*a[1]+.75*b[1]]);}
+   ring=next;
+  }
+  return ring.map(p=>[Math.round(p[0]*100)/100,Math.round(p[1]*100)/100]);
+ });
+}
+
 export function fillDistrict(spec){
  if(spec.network)return fillNetwork(spec);
  if(spec.boundary)return fillBounded(spec);
@@ -360,10 +428,11 @@ export function fillDistrict(spec){
  }
  options.obstacles.forEach((ring,i)=>water.push({id:`authored-${i+1}`,kind:'lake',polygon:ring,source:'authored'}));
  const bridges=(town.bridges||[]).map((bridge,i)=>({id:`${spec.district}:bridge:${i}`,a:[bridge.a[0],bridge.a[1]],b:[bridge.b[0],bridge.b[1]],width:bridge.width}));
- const footprint=town.blocks.length?convexHull(town.blocks.flatMap(b=>b.ring)):[];
+ const outline=townOutline(town.blocks.map(b=>b.ring));
+ const footprint=outline[0]||[];
  const density=recipe.settlement.urbanDensity||(village?4:8);
  return {
-  chunk,water,bridges,footprint,bbox,
+  chunk,water,bridges,footprint,outline,bbox,
   people:Math.min(recipe.settlement.population,Math.round(town.buildings.length*density)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},
