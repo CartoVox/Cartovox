@@ -390,9 +390,9 @@ for(let i=0;i<t.count;i++){
 const hills=terr.flatField({extent:[0,0,1000,1000],cellM:10,heightM:0});
 for(let r=0;r<hills.rows;r++)for(let c=0;c<hills.cols;c++)hills.height[r*hills.cols+c]=Math.round(400*Math.sin(c/9)*Math.cos(r/7));
 const ops=ground.paintGround(hills,[],'plan','overview',[-500,-500,1500,1500],{mpp:4});
-const image=ops.find(op=>op.kind==='image');
+const image=ops.find(op=>op.kind==='image'),country=ops.find(op=>op.layer===0&&op.fill);
 out({median:gaps[Math.floor(gaps.length/2)],p90:gaps[Math.floor(gaps.length*.9)],extent:made.header.frame.extent,
- reach:Math.max(...reach),relief:image.raster.box});
+ reach:Math.max(...reach),relief:image.raster.box,country:country.source.rings[0]});
 """, timeout=300)
     # The fields come up to the town: no pale band a parcel wide between them.
     assert result['median'] < 40 and result['p90'] < 90, result
@@ -401,6 +401,65 @@ out({median:gaps[Math.floor(gaps.length/2)],p90:gaps[Math.floor(gaps.length*.9)]
     x, y, w, h = result['extent']
     assert x >= -1500 and y >= -1500 and x + w <= 1500 and y + h <= 1500
     assert result['relief'] == [0, 0, 1000, 1000]
+    # So does the country's colour: past the ground a plain band with no relief read as a
+    # seam where the tiles over a sheet that is not square reach past it.
+    assert result['country'] == [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]
+
+
+def test_a_villages_fields_fade_into_the_country_with_no_tinted_square_round_them():
+    """The faint square round a world village's fields: the last fields before open
+    country were drawn a fifth of the way from their own colour at most, so the farmland's
+    outer edge (a square on a small sheet) stood as a tone step on the countryside."""
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+// A village on the 2 km sheet a world site gives it, on rolling ground.
+const f=terr.flatField({extent:[-1000,-1000,2000,2000],cellM:5,heightM:20});
+for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++)f.height[r*f.cols+c]=Math.round(10*(40+2.5*Math.sin(c/37)*Math.cos(r/29)));
+const files=terr.fieldToDocument(f);
+const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+ recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testby',population:724,temple:true,plaza:true,roadBearings:[80,260]}}});
+// Framed as a world site's village is: the whole of its ground (its roads run to the edge).
+made.header.frame.extent=[-1000,-1000,2000,2000];
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const [ex,ey,ew,eh]=made.header.frame.extent,town=made.header.plan.footprint.filter(r=>r.length>=3);
+const result={};
+for(const id of ['plan','ink-and-wash','atlas-colour','adventure']){
+ const {ops}=tiles.opsForBox(view,[ex,ey,ex+ew,ey+eh],2.9,id,{labels:false});
+ const country=styles.parseColour(styles.styleFor(id).countryside);
+ const fills=ops.filter(o=>o.layer===styles.LAYERS.fields&&o.fill&&!o.texture&&!o.stroke)
+  .flatMap(o=>o.source.rings.map(ring=>({ring,rgb:styles.parseColour(o.fill),box:[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))]})));
+ // The fields' colour every 20 m: how far it stands from the open country's (null: no field).
+ const S=20,n=Math.floor(ew/S),m=Math.floor(eh/S),tint=new Array(n*m).fill(null),inTown=new Array(n*m).fill(false);
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+  const x=ex+(i+.5)*S,y=ey+(j+.5)*S;
+  inTown[j*n+i]=town.some(r=>veg.pointInRing(x,y,r)||veg.distanceToRing(x,y,r)<60);
+  const hit=fills.find(p=>x>=p.box[0]&&x<=p.box[2]&&y>=p.box[1]&&y<=p.box[3]&&veg.pointInRing(x,y,p.ring));
+  if(hit)tint[j*n+i]=Math.hypot(hit.rgb[0]-country[0],hit.rgb[1]-country[1],hit.rgb[2]-country[2]);
+ }
+ // The step at the farmland's outer edge: fields beside open country (not the town or
+ // the narrow gap the fields leave round it),
+ // against the fields' own contrast with the country.
+ const edge=[],all=[];
+ for(let j=1;j+1<m;j++)for(let i=1;i+1<n;i++){
+  const v=tint[j*n+i];
+  if(v===null)continue;
+  all.push(v);
+  if([[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>tint[(j+b)*n+i+a]===null&&!inTown[(j+b)*n+i+a]))edge.push(v);
+ }
+ all.sort((p,q)=>p-q);edge.sort((p,q)=>p-q);
+ result[id]={contrast:all[Math.floor(all.length*.75)],edge:edge[Math.floor(edge.length/2)],edgeP90:edge[Math.floor(edge.length*.9)],cells:all.length};
+}
+out(result);
+""", timeout=300)
+    for style in ('plan', 'ink-and-wash', 'atlas-colour', 'adventure'):
+        r = result[style]
+        assert r['cells'] > 500, result
+        # The fields at the edge of open country are the country's own colour, near enough:
+        # no step a fifth of the fields' contrast round them (was 0.2 to 0.4 before).
+        assert r['edge'] <= .06 * r['contrast'] and r['edgeP90'] <= .15 * r['contrast'], (style, r)
 
 
 def test_a_villages_roads_in_are_country_roads_that_bend_with_the_land():

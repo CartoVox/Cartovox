@@ -110,6 +110,8 @@ export function blockGreenery(chunk){
 
 /* A parcel's side round a city; a village's are smaller, in step with its own size. */
 const CELL_MAX=220,CELL_MIN=120;
+/** A field this far into its fade (0 to 1) has no hedge, wood or furrows of its own. */
+export const FADED=.4;
 
 /** The city's high roads as polylines, for the farmland to follow out along them. */
 export function fieldRoads(header){
@@ -185,7 +187,8 @@ function distanceField(lines,closed,extent,cell){
  * the high roads (`roads`, polylines in frame metres) and less far towards the sheet's
  * edge. Where the farmland ends, the parcels its edge crosses are split down to small
  * ones so the edge is ragged, not a staircase of whole parcels, and the last fields
- * fade into the open country (`fade`, 0 to 4). Ground too steep to plough is wood or
+ * fade into the open country (`fade`, 0 where the farmland is whole to 1 at its edge,
+ * where a field is the country's own colour). Ground too steep to plough is wood or
  * rough grazing, and furrows run along a slope. Returns {parcels (hedged): [{ring, box, fade,
  * kind}], plots: [{ring, box, colour, angle, kind, fade}], trees: [{box, points:
  * Float32Array [x, y, r, ...]}]}, frame metres.
@@ -287,10 +290,12 @@ export function countryside(field,footprint,extent,seed,roads=[]){
    :(u<.55?'strips':u<.78?'enclosure':u<.9?'pasture':'wood');
   if(slope>.3)continue;
   if(slope>.16&&kind!=='wood')kind=u<.5?'wood':'pasture';
-  // The last fields before open country fade into it; a wood there would stand out
-  // as a block of trees at the farmland's edge, so it is rough grazing instead.
-  const fade=Math.max(0,Math.min(4,Math.floor((t-.5)/.1)));
-  if(fade>=2&&kind==='wood'&&slope<=.16)kind='pasture';
+  // The last fields before open country fade into it, all the way: a field still a
+  // fifth its own colour at the farmland's edge drew that edge, a square on a village's
+  // small sheet, as a tint over the country. A wood there would stand out as a block of
+  // trees at the farmland's edge, so it is rough grazing instead.
+  const fade=Math.max(0,Math.min(1,(t-.5)/.5));
+  if(fade>=FADED&&kind==='wood'&&slope<=.16)kind='pasture';
   const box=ringBox(c);
   // A small corner by the town has no hedge of its own: hedged, the corners read as a
   // staircase of little squares along the town's edge.

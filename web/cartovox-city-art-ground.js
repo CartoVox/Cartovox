@@ -8,7 +8,7 @@
  * relief at all.
  */
 import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
-import {countryside,fieldRoads} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads,FADED} from './cartovox-city-art-vegetation.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -215,7 +215,12 @@ function cliffHachures(field,line,mpp){
 export function paintGround(field,footprint,styleId,lod,box,extra={}){
  const style=styleFor(styleId),ops=[],mpp=extra.mpp??1,cache=extra.cache||{};
  const overview=lod==='overview',close=lod==='buildings'||lod==='full';
- ops.push({layer:LAYERS.ground,kind:'polygons',fill:style.countryside,source:{rings:[[[box[0],box[1]],[box[2],box[1]],[box[2],box[3]],[box[0],box[3]]]]}});
+ // The country covers the ground and no more: past the field's edge (the square of tiles
+ // over a sheet that is not square reaches past it) a plain band with no relief read as a seam.
+ // The paper shows there, as it does past the tiles.
+ const [fx,fy,fw,fh]=field.extent,ground=[Math.max(box[0],fx),Math.max(box[1],fy),Math.min(box[2],fx+fw),Math.min(box[3],fy+fh)];
+ const onGround=ground[2]>ground[0]&&ground[3]>ground[1];
+ if(onGround)ops.push({layer:LAYERS.ground,kind:'polygons',fill:style.countryside,source:{rings:[[[ground[0],ground[1]],[ground[2],ground[1]],[ground[2],ground[3]],[ground[0],ground[3]]]]}});
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
@@ -223,11 +228,14 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;
-   // The last fields before open country fade into it.
+   // The last fields before open country fade into it, easing out and gone by three
+   // quarters of the way, so the farmland's edge draws no line and its unhedged fields
+   // no pale blocks: in eighths, so a tile has a few dozen fills, not one a field.
    const own=plot.kind==='wood'?style.green:style.fields[plot.colour%style.fields.length];
-   const colour=plot.fade?mix(own,style.countryside,plot.fade*.2):own;
+   const f=Math.min(1,plot.fade/.75),ease=Math.round(f*f*(3-2*f)*8)/8;
+   const colour=ease?mix(own,style.countryside,ease):own;
    (byColour.get(colour)||byColour.set(colour,[]).get(colour)).push(plot.ring);
-   if(!close||!style.textures.ground||plot.fade>=2)continue;
+   if(!close||!style.textures.ground||plot.fade>=FADED)continue;
    if(plot.kind==='allotments')gardens.push(plot.ring);
    else if(plot.kind==='pasture'||plot.kind==='orchard')pasture.push(plot.ring);
    else if(plot.kind!=='wood'){
@@ -241,7 +249,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   if(pasture.length)ops.push({layer:LAYERS.fields,kind:'polygons',texture:'grass',source:{rings:pasture}});
   if(!overview){
    // A faded field at the farmland's edge has no hedge drawn round it.
-   const hedges=land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=2)).map(p=>p.ring);
+   const hedges=land.parcels.filter(p=>meets(p.box,box)&&!(p.fade>=FADED)).map(p=>p.ring);
    if(hedges.length)ops.push({layer:LAYERS.fields,kind:'polygons',stroke:style.hedge,width:1.6,minPx:.5,alpha:.8,source:{rings:hedges}});
    const trees=land.trees.filter(t=>meets(t.box,box));
    if(trees.length){
@@ -262,9 +270,8 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // The shape of the land, only where the field has heights: past its edge a sample
  // would repeat the edge's row and draw streaks.
- const relief=fieldRelief(field),[fx,fy,fw,fh]=field.extent;
- const ground=[Math.max(box[0],fx),Math.max(box[1],fy),Math.min(box[2],fx+fw),Math.min(box[3],fy+fh)];
- if(!relief.flat&&ground[2]>ground[0]&&ground[3]>ground[1]){
+ const relief=fieldRelief(field);
+ if(!relief.flat&&onGround){
   if(extra.relief!==false){
    const raster=shadeRaster(field,ground,mpp,style);
    if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
