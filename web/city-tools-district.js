@@ -25,7 +25,7 @@ export function createDistrictTool(ctx){
   if(points.length<3||ringArea(points)<400){ctx.say(t('Draw round a larger area to make a district.'));return;}
   const header=ctx.editor.doc.header,id=nextId(header,'districts');
   const type=DISTRICT_TYPE[settings.districtType];
-  await ctx.run({type:'intent.add',collection:'districts',item:{id,polygon:points.map(p=>[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10]),...properties(),locked:false,name:''}},
+  await ctx.run({type:'intent.add',collection:'districts',item:{id,polygon:points.map(p=>[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10]),...properties(),locked:false}},
    t('Paint {type} district',{type:t(type.label)}));
   ctx.editor.select({kind:'districts',id});
  }
@@ -34,7 +34,7 @@ export function createDistrictTool(ctx){
   if(!hit){ctx.say(t('Click inside a district to give it this type.'));return;}
   const type=DISTRICT_TYPE[settings.districtType],label=t('Make it {type}',{type:t(type.label)});
   if(hit.kind==='planned'){
-   await ctx.run({type:'intent.add',collection:'districts',item:{id:hit.id,polygon:null,...properties(),locked:false,name:''}},label);
+   await ctx.run({type:'intent.add',collection:'districts',item:{id:hit.id,...properties(),locked:false}},label);
   }else{
    await ctx.run({type:'intent.set',collection:'districts',id:hit.id,changes:properties()},label);
   }

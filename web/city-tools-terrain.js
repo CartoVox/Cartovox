@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: terrain tools (Delta V15). Add land or cut water, draw a river
  * or canal, raise a hill or sink a valley, draw a cliff or a contour, flatten ground, or
- * import a heightmap. Each is one intent.terrainEdits item: {id, op, polygon | points |
- * point, width?, radius?, height?, level?}. What an edit does to the ground is
- * workstream B's (cartovox-city-terrain-edit.js): these tools only say what the author
- * asked for, and the districts it touches wait for a replan.
+ * import a heightmap. Each is one intent.terrainEdits item in workstream B's own form
+ * (cartovox-city-terrain-edit.js): {id, op, polygon | line | centre, kind?, width_m?,
+ * radius?, amount_m?, drop_m?, side?, level_m?}. What an edit does to the ground is B's;
+ * the engine plans again the districts it reaches. On a blank sheet before the first
+ * plan, the ground shows each edit as it is drawn.
  */
-import {TERRAIN_OPS,TERRAIN_OP,nextId} from './city-editor.js';
-import {toBase64} from './cartovox-city-doc.js';
+import {TERRAIN_OPS,TERRAIN_OP,WATER_KINDS,nextId} from './city-editor.js';
 import {Pen,ui} from './city-tools-overlay.js';
 
 /* A heightmap is kept small in the plan: the engine resamples it to the city grid. */
@@ -23,12 +23,18 @@ export function createTerrainTool(ctx){
   if(!pen||pen.shape!==shape){pen=shape==='polygon'?new Pen({closed:true}):shape==='line'?new Pen({closed:false}):null;if(pen)pen.shape=shape;}
   return pen;
  }
+ /* The edit's own figures, in the terrain edit's form (cartovox-city-terrain-edit.js). */
  function params(){
   const o=op(),out={};
-  if(o.id==='river'||o.id==='canal')out.width=settings.terrainWidth[o.id];
-  if(o.shape==='point'){out.radius=settings.terrainRadius;out.height=o.id==='valley'?-Math.abs(settings.terrainHeight):Math.abs(settings.terrainHeight);}
-  if(o.id==='cliff')out.height=settings.terrainHeight;
-  if(o.id==='contour')out.level=settings.contourLevel;
+  if(o.id==='water')out.kind=settings.waterKind;
+  if(o.id==='river'||o.id==='canal')out.width_m=settings.terrainWidth[o.id];
+  if(o.shape==='point'){out.radius=settings.terrainRadius;out.amount_m=Math.abs(settings.terrainHeight);}
+  if(o.id==='cliff'){
+   // The high side is on the author's left as they draw, so the ground drops to the right.
+   out.drop_m=Math.max(.5,Math.abs(settings.terrainHeight));
+   out.side=settings.terrainHeight>=0?'right':'left';
+  }
+  if(o.id==='contour')out.level_m=settings.contourLevel;
   return out;
  }
  async function add(geometry){
@@ -45,10 +51,11 @@ export function createTerrainTool(ctx){
   const canvas=new OffscreenCanvas(cols,rows),g=canvas.getContext('2d');
   g.drawImage(bitmap,0,0,cols,rows);
   bitmap.close();
-  const rgba=g.getImageData(0,0,cols,rows).data,grey=new Uint8Array(cols*rows);
-  for(let i=0;i<grey.length;i++)grey[i]=Math.round(.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]);
+  if(cols<2||rows<2){ctx.say(t('That file is not an image CartoVox can read.'));return;}
+  const rgba=g.getImageData(0,0,cols,rows).data,values=new Array(cols*rows);
+  for(let i=0;i<values.length;i++)values[i]=Math.round(.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]);
   const extent=ctx.editor.doc.header.frame.extent;
-  await add({name:String(file.name||'').slice(0,80),cols,rows,data:toBase64(grey),encoding:'gray8-base64',extent:[...extent],low_m:settings.heightmapLow,high_m:settings.heightmapHigh});
+  await add({name:String(file.name||'').slice(0,80),cols,rows,values,extent:[...extent],low_m:settings.heightmapLow,high_m:settings.heightmapHigh});
  }
  return {
   id:'terrain',
@@ -60,7 +67,7 @@ export function createTerrainTool(ctx){
   },
   async tap(p){
    const o=op();
-   if(o.shape==='point'){await add({point:at(p)});return;}
+   if(o.shape==='point'){await add({centre:at(p)});return;}
    const pen=penFor();
    if(!pen)return;
    if(pen.tap(p,10*ctx.view.mpp))await this.finish();
@@ -74,17 +81,18 @@ export function createTerrainTool(ctx){
    if(!pen?.ready)return;
    const points=pen.points.map(at);
    pen.clear();
-   await add(op().shape==='polygon'?{polygon:points}:{points});
+   await add(op().shape==='polygon'?{polygon:points}:{line:points});
   },
   back(){penFor()?.back();},
   cancel(){const p=penFor(),had=!!p?.points.length;p?.clear();return had;},
   options(){
    const box=document.createDocumentFragment(),o=op();
    box.append(ui.choices(TERRAIN_OPS.map(x=>({id:x.id,label:t(x.label),advanced:x.advanced})),o.id,value=>{settings.terrainOp=value;pen=null;ctx.refreshOptions();},{label:t('Terrain tool'),cls:'city-choices city-palette'}));
+   if(o.id==='water')box.append(ui.choices(WATER_KINDS.map(k=>({id:k.id,label:t(k.label)})),settings.waterKind,value=>{settings.waterKind=value;},{label:t('Water')}));
    if(o.id==='river'||o.id==='canal')box.append(ui.field(t('Width'),ui.number({min:2,max:600,step:1,value:settings.terrainWidth[o.id],label:t('Width'),onChange:v=>{settings.terrainWidth[o.id]=v;}}),{hint:t('metres')}));
    if(o.shape==='point'){
     box.append(ui.field(t('Radius'),ui.number({min:20,max:5000,step:10,value:settings.terrainRadius,label:t('Radius'),onChange:v=>{settings.terrainRadius=v;}}),{hint:t('metres')}));
-    box.append(ui.field(o.id==='valley'?t('Depth'):t('Height'),ui.number({min:1,max:1500,step:1,value:Math.abs(settings.terrainHeight),label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres')}));
+    box.append(ui.field(o.id==='lower'?t('Depth'):t('Height'),ui.number({min:1,max:1500,step:1,value:Math.abs(settings.terrainHeight),label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres')}));
    }
    if(o.id==='cliff')box.append(ui.field(t('Height'),ui.number({min:-500,max:500,step:1,value:settings.terrainHeight,label:t('Height'),onChange:v=>{settings.terrainHeight=v;}}),{hint:t('metres; the high side is on your left as you draw')}));
    if(o.id==='contour')box.append(ui.field(t('Level'),ui.number({min:-500,max:5000,step:1,value:settings.contourLevel,label:t('Level'),onChange:v=>{settings.contourLevel=v;}}),{hint:t('metres above the sea')}));

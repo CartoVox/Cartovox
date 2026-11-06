@@ -1,156 +1,207 @@
-"""The city builder's editor state (Delta V15, workstream C): commands, their inverses,
-the history, snapping and regenerating one district."""
+"""The city builder's editor state (Delta V15, workstream C): commands through the
+engine's apply with exact undo, one history, the names a city asks for, snapping, and
+drawing on blank ground before the first plan."""
 from city_node import run
 
 EDITOR = """
 const editor=await import('./web/city-editor.js');
-const {CityHistory}=await import('./web/city-history.js');
+const {CityHistory,HISTORY_LIMIT,HISTORY_BYTES,inverseBytes}=await import('./web/city-history.js');
 const generated=await city.generateCity(inputFor(4000));
 const header=generated.header;
+const shas=d=>Object.fromEntries(d.header.plan.districts.map(x=>[x.id,x.sha256]));
 // JSON with sorted keys: an undo may put a key back at the end of its object.
 const canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}':JSON.stringify(v);
 """
 
+# A city planned by districts, small enough to plan quickly.
+CITY = EDITOR + """
+const big=await city.generateCity(inputFor(60000));
+const start={...big,names:editor.namesTable(null)};
+const target=big.header.plan.districts.find(d=>d.type!=='network');
+const [x0,y0,x1,y1]=target.bbox,cx=(x0+x1)/2,cy=(y0+y1)/2;
+// The district furthest from it, which the edits drawn round the first never reach.
+const centreOf=d=>[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
+const far=big.header.plan.districts.filter(d=>d.type!=='network')
+ .sort((a,b)=>Math.hypot(...centreOf(b).map((v,i)=>v-[cx,cy][i]))-Math.hypot(...centreOf(a).map((v,i)=>v-[cx,cy][i])))[0];
+"""
 
-def test_every_intent_command_round_trips_through_its_inverse():
-    result = run(EDITOR + """
-const intents=[
- {type:'intent.add',collection:'districts',item:{id:'p1',polygon:[[0,0],[300,0],[300,200],[0,200]],type:'docks',pattern:'grid',density:1,era:null,locked:false}},
- {type:'intent.add',collection:'arterials',item:{id:'a1',points:[[-500,0],[0,0],[500,40]],class:'high',crossing:'none',locked:true}},
- {type:'intent.add',collection:'walls',item:{id:'w1',era:'e1',circuit:'auto',gates:'auto',towers_m:60}},
- {type:'intent.add',collection:'plazas',item:{id:'s1',point:[10,10],side:70,name:'Hay Square'}},
- {type:'intent.add',collection:'landmarks',item:{id:'l1',kind:'cathedral',point:[40,-30],name:''}},
- {type:'intent.add',collection:'eras',item:{id:'e1',name:'Founding',share:.2,walled:true,ringRoad:true}},
- {type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'hill',point:[0,0],radius:300,height:40}},
- {type:'feature.lock',ids:['d1:street:3','d1:street:4'],locked:true},
- {type:'city.set',changes:{name:'Harrow',population:9000}},
+
+def test_every_command_reaches_the_engine_and_undoes_exactly():
+    result = run(CITY + """
+const steps=[
+ {type:'intent.add',collection:'districts',item:{id:'p1',polygon:[[cx-150,cy-150],[cx+150,cy-150],[cx+150,cy+150],[cx-150,cy+150]],type:'docks',pattern:'grid',density:1,locked:false}},
+ {type:'intent.add',collection:'arterials',item:{id:'a1',points:[[cx-700,cy],[cx+700,cy+40]],class:'high',crossing:'none',locked:true}},
+ {type:'intent.add',collection:'districts',item:{id:far.id,type:'market',locked:true}},
+ {type:'feature.lock',ids:[far.id+':street:1'],locked:true},
+ {type:'feature.name',id:far.id,name:'Hay Ward'},
+ {type:'intent.set',collection:'districts',id:far.id,changes:{locked:false}},
+ // The districts a plan has are the engine's: regenerate one the city has now.
+ doc=>({type:'district.regenerate',id:doc.header.plan.districts.find(d=>d.type!=='network').id}),
+ {type:'intent.add',collection:'plazas',item:{id:'s1',point:[cx,cy-300],size:70}},
+ {type:'intent.add',collection:'landmarks',item:{id:'l1',kind:'cathedral',point:[cx+200,cy-200]}},
+ {type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[cx,cy],radius:300,amount_m:30}},
+ {type:'batch',commands:[{type:'intent.add',collection:'eras',item:{id:'e1',name:'Founding',share:.3,walled:true}},
+  {type:'intent.add',collection:'eras',item:{id:'e2',name:'Later',share:.7,walled:false}}]},
+ {type:'intent.add',collection:'walls',item:{id:'w1',era:'e1',circuit:'auto',gates:'auto'}},
+ {type:'city.set',changes:{name:'Harrow'}},
 ];
-let cur={header,chunks:generated.chunks,names:generated.names};
-const states=[canon(cur.header)+canon(cur.names)];
-const inverses=[];
-for(const command of intents){
+let cur=start;
+const states=[canon(cur.header)+canon(cur.names)],chunkStates=[shas(cur)];
+const inverses=[],kept=[];
+const types=[];
+for(const step of steps){
+ const command=typeof step==='function'?step(cur):step;
+ types.push(command.type);
  const done=await editor.applyCommand(cur,command);
- cur=done.doc;inverses.push(done.inverse);states.push(canon(cur.header)+canon(cur.names));
+ // Every district the patch does not name keeps its chunk, byte for byte.
+ for(const [id,bytes] of cur.chunks)if(!done.patch.districts.includes(id))assert.deepEqual(done.doc.chunks.get(id),bytes,command.type+' '+id);
+ kept.push(cur.header.plan.districts.length-done.patch.replaced.length);
+ cur=done.doc;inverses.push(done.inverse);
+ states.push(canon(cur.header)+canon(cur.names));chunkStates.push(shas(cur));
 }
-// Edits after the adds: move, rename, retype, unset.
-const later=[
- {type:'intent.set',collection:'plazas',id:'s1',changes:{point:[90,15],name:'New Square'}},
- {type:'intent.set',collection:'districts',id:'p1',changes:{type:'industry',density:.7},unset:['era']},
- {type:'intent.remove',collection:'landmarks',id:'l1'},
- {type:'feature.name',id:'d1:street:3',name:'Mill Lane'},
-];
-for(const command of later){
- const done=await editor.applyCommand(cur,command);
- cur=done.doc;inverses.push(done.inverse);states.push(canon(cur.header)+canon(cur.names));
-}
-assert.equal(cur.names.names['d1:street:3'],'Mill Lane');
-assert.equal(editor.fullIntent(cur.header.intent).districts[0].era,undefined);
-// Undo everything, newest first: each step lands on the state before it.
+assert.ok(editor.featureLocks(cur.header).includes(far.id+':street:1'));
+assert.equal(cur.names.names[far.id],'Hay Ward');
+assert.deepEqual(cur.names.locked,[far.id]);
+assert.equal(cur.header.name,'Harrow');
+// Undo everything, newest first: each step lands exactly on the state before it.
 for(let i=inverses.length-1;i>=0;i--){
  const done=await editor.applyCommand(cur,inverses[i]);
  cur=done.doc;
- const want=states[i];
- const got=canon(cur.header)+canon(cur.names);
- // The first edit fills in the intent's empty lists; past that every undo is exact.
- if(i>0)assert.equal(got,want,'undo of '+JSON.stringify([...intents,...later][i]));
+ assert.equal(canon(cur.header)+canon(cur.names),states[i],"undo of "+types[i]);
+ assert.deepEqual(shas(cur),chunkStates[i]);
 }
-const intent=editor.fullIntent(cur.header.intent);
-for(const key of editor.COLLECTIONS)assert.equal(intent[key].length,0,key);
-assert.equal(intent.locks.features.length,0);
-assert.equal(cur.header.name,header.name);
-assert.equal(cur.header.population.target,header.population.target);
-assert.ok(!cur.names.names['d1:street:3']);
+for(const [id,bytes] of start.chunks)assert.deepEqual([...cur.chunks.get(id)],[...bytes]);
+out({kept});
+""")
+    # The painted district and the drawn road leave most of the city's chunks alone.
+    assert result['kept'][0] > 0 and result['kept'][1] > 0
+
+
+def test_a_rename_or_a_lock_never_replans_and_a_whole_town_replans_its_one_district():
+    result = run(EDITOR + """
+let cur={...generated,names:editor.namesTable(null)};
+let calls=0;
+const {apply}=await import('./web/cartovox-city-commands.js');
+editor.setEngineApply(async(...args)=>{calls++;return apply(...args);});
+const named=await editor.applyCommand(cur,{type:'feature.name',id:'d1:street:2',name:'Mill Lane'});
+const locked=await editor.applyCommand(named.doc,{type:'feature.lock',ids:['d1:street:2'],locked:true});
+const kept=await editor.applyCommand(locked.doc,{type:'feature.name',id:'d1:street:3',locked:true});
+assert.equal(calls,0);
+assert.equal(named.doc.chunks,cur.chunks);
+assert.deepEqual(locked.doc.header.author.locks,['d1:street:2']);
+// Keeping a name it does not have yet keeps nothing; the inverse frees it again.
+assert.deepEqual(kept.doc.names.locked,['d1:street:2']);
+const back=await editor.applyCommand(named.doc,named.inverse);
+assert.equal(back.doc.names.names['d1:street:2'],undefined);
+// A hill on a town planned whole plans that town again.
+const hill=await editor.applyCommand(cur,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[50,0],radius:250,amount_m:30}});
+assert.equal(calls,1);
+assert.deepEqual(hill.patch.replaced,['d1']);
+assert.equal(hill.patch.terrain,true);
+const undone=await editor.applyCommand(hill.doc,hill.inverse);
+assert.deepEqual(shas(undone.doc),shas(cur));
+assert.equal(undone.doc.terrainFiles.height,cur.terrainFiles.height);
+editor.setEngineApply(null);
 out({ok:true});
 """)
     assert result == {'ok': True}
 
 
-def test_a_stubbed_edit_reports_the_districts_it_would_replan():
-    result = run(EDITOR + """
-const cur={header,chunks:generated.chunks,names:generated.names};
-const inside=await editor.applyCommand(cur,{type:'intent.add',collection:'arterials',item:{id:'a1',points:[[0,0],[200,0]],class:'avenue'}});
-const outside=await editor.applyCommand(cur,{type:'intent.add',collection:'plazas',item:{id:'s1',point:[90000,90000],side:40}});
-const lock=await editor.applyCommand(cur,{type:'feature.lock',ids:['d1:street:1'],locked:true});
-// The chunks are never touched by an intent edit.
-assert.equal(inside.doc.chunks,cur.chunks);
-out({inside:inside.patch,insideStub:inside.stubbed,outside:outside.patch.districts,outsideStub:outside.stubbed,lock:lock.patch.districts});
-""")
-    assert result['inside'] == {'districts': ['d1'], 'terrain': False, 'arterials': True}
-    assert result['insideStub'] is True
-    assert result['outside'] == [] and result['outsideStub'] is False
-    assert result['lock'] == ['d1']
-
-
-def test_history_undoes_redoes_and_keeps_sixty_steps():
-    result = run(EDITOR + """
+def test_one_history_with_the_engines_limit_and_budget_and_redo_puts_back_the_same_chunks():
+    result = run(CITY + """
+const engine=await import('./web/cartovox-city-commands.js');
+assert.equal(HISTORY_LIMIT,engine.HISTORY_LIMIT);
+assert.equal(HISTORY_BYTES,new engine.CityHistory().maxBytes);
 const history=new CityHistory();
 const ed=new editor.CityEditor({history});
-ed.open({header,chunks:generated.chunks,names:generated.names});
+ed.open(start);
 const changes=[];
 ed.addEventListener('change',e=>changes.push(e.detail.label));
-for(let i=1;i<=3;i++)await ed.run({type:'intent.add',collection:'plazas',item:{id:'s'+i,point:[i*10,0],side:40}},'Place square '+i);
-assert.equal(ed.intent.plazas.length,3);
-ed.select({kind:'plazas',id:'s3'});
+await ed.run({type:'intent.add',collection:'arterials',item:{id:'a1',points:[[cx-600,cy],[cx+600,cy+30]],class:'high',locked:true}},'Draw a road');
+const drawn=shas(ed.doc);
+assert.ok(inverseBytes(history.last.inverse)>0,'a replan holds the chunks it replaced');
+assert.equal(history.bytes,inverseBytes(history.last.inverse));
+ed.select({kind:'arterials',id:'a1'});
 await ed.undo();
-assert.equal(ed.intent.plazas.length,2);
+assert.equal(ed.intent.arterials.length,0);
 assert.equal(ed.selection,null,'a selection whose item is gone is dropped');
+assert.deepEqual(shas(ed.doc),shas(start));
+assert.ok(history.next.redo,'the undo keeps the inverse that puts the edit back');
 await ed.redo();
-assert.equal(ed.intent.plazas.length,3);
-await ed.undo();await ed.undo();
-assert.deepEqual(history.list().map(e=>e.state),['done','undone','undone']);
-// A new edit clears what could be redone.
-await ed.run({type:'intent.add',collection:'plazas',item:{id:'s9',point:[0,0],side:40}},'Place square 9');
+assert.deepEqual(shas(ed.doc),drawn);
+assert.equal(history.next,null);
+// A new edit clears what could be redone; past the limit the oldest step falls off.
+await ed.undo();
+await ed.run({type:'feature.name',id:'d1',name:'Old Ward'},'Name');
 assert.equal(history.canRedo,false);
-for(let i=0;i<70;i++)await ed.run({type:'intent.set',collection:'plazas',id:'s9',changes:{side:40+i}},'Resize');
-assert.equal(history.done.length,60);
-assert.equal(ed.pending.has('d1'),true,'a stubbed edit leaves its district waiting for a replan');
+for(let i=0;i<70;i++)await ed.run({type:'feature.name',id:'d1',name:'Ward '+i},'Name');
+assert.equal(history.done.length,HISTORY_LIMIT);
+// Past the byte budget too: a small budget keeps only the newest structural steps.
+const small=new CityHistory({maxBytes:1});
+small.push({label:'a',command:{},inverse:{type:'engine.restore',restore:{chunks:{d1:new Uint8Array(10)}}}});
+small.push({label:'b',command:{},inverse:{type:'engine.restore',restore:{chunks:{d1:new Uint8Array(10)}}}});
+assert.equal(small.done.length,1);
 out({changes:changes.length});
 """)
     assert result['changes'] > 70
 
 
-def test_regenerating_one_district_changes_only_its_chunk_and_undoes():
+def test_a_sketch_is_drawn_on_before_the_first_plan_and_generates_on_what_was_drawn():
     result = run(EDITOR + """
-// Two districts, the second a separate town far to the east, so one can change alone.
-const recipe=recipeFor(3000);
-const planned={input:plan.validateCityInput({version:1,recipe}),intent:plan.emptyIntent(),districts:[
- {district:'d1',type:'town',seed:42,recipe,boundary:null,pattern:'auto',density:1,ports:[]},
- {district:'d2',type:'town',seed:77,recipe,boundary:null,pattern:'auto',density:1,ports:[]}]};
-const fills=[];
-for(const spec of planned.districts)fills.push(await fill.fillDistrictBytes(spec));
-const two=city.assembleCity(planned,fills);
-const shaOf=async d=>doc.sha256Hex(d.chunks.get('d2'));
-const before={d1:two.header.plan.districts[0].sha256,d2:two.header.plan.districts[1].sha256,d2bytes:[...two.chunks.get('d2')]};
-const history=new CityHistory();
-const ed=new editor.CityEditor({history,runner:city.inlineRunner,generate:city.generateCity});
-ed.open(two);
-await ed.run({type:'intent.add',collection:'districts',item:{id:'d1',polygon:null,type:'docks',pattern:'grid',density:1}},'Docks');
-const done=await ed.run({type:'district.regenerate',id:'d1',seed:991},'Regenerate district');
-assert.deepEqual(done.patch.replaced,['d1']);
-const after=ed.doc.header.plan.districts;
-assert.notEqual(after[0].sha256,before.d1);
-assert.equal(after[0].sha256,await doc.sha256Hex(ed.doc.chunks.get('d1')));
-assert.equal(after[0].revision,1);
-assert.equal(after[0].type,'docks');
-assert.equal(after[0].pattern,'crossroads');
-assert.equal(after[1].sha256,before.d2);
-assert.equal(after[1].revision,0);
-assert.deepEqual([...ed.doc.chunks.get('d2')],before.d2bytes);
-doc.validateHeader(ed.doc.header);
-assert.equal(ed.pending.has('d1'),false,'a regenerated district is no longer waiting');
-await ed.undo();
-assert.equal(ed.doc.header.plan.districts[0].sha256,before.d1);
-assert.equal(await doc.sha256Hex(ed.doc.chunks.get('d1')),before.d1);
-await ed.redo();
-assert.equal(ed.doc.header.plan.districts[0].sha256,after[0].sha256);
-// Locked districts are left alone by "regenerate everything unlocked".
-await ed.run({type:'intent.add',collection:'districts',item:{id:'d2',polygon:null,type:'town',locked:true}},'Lock');
-const all=await ed.run({type:'city.regenerate_unlocked',seed:5},'Regenerate unlocked');
-assert.deepEqual(all.patch.replaced,['d1']);
-assert.equal(ed.doc.header.plan.districts[1].sha256,before.d2);
-out({ok:true});
+const recipe={version:1,engine:'auto',seed:7,settlement:{name:'Spurhaven',population:300000}};
+let sk=editor.sketchCity(recipe);
+doc.validateHeader(sk.header);
+assert.ok(editor.isSketch(sk));
+const half=-sk.header.frame.extent[0];
+const sea=await editor.applyCommand(sk,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'water',kind:'sea',polygon:[[-half,-half/2],[half,-half/2],[half,half],[-half,half]]}});
+assert.equal(sea.patch.terrain,true);
+assert.ok(sea.doc.terrainFiles.water.bodies.some(b=>b.kind==='sea'&&b.source==='authored'));
+const spit=await editor.applyCommand(sea.doc,{type:'intent.add',collection:'terrainEdits',item:{id:'t2',op:'land',polygon:[[-400,-half/2-200],[400,-half/2-200],[300,half/3],[-300,half/3]]}});
+const road=await editor.applyCommand(spit.doc,{type:'intent.add',collection:'arterials',item:{id:'a1',points:[[0,-half/2-100],[0,half/4]],class:'high'}});
+assert.equal(road.patch.terrain,false);
+// Undo on a sketch is the plan's own inverse.
+const back=await editor.applyCommand(road.doc,road.inverse);
+assert.equal(editor.fullIntent(back.doc.header.intent).arterials.length,0);
+let threw=false;
+try{await editor.applyCommand(road.doc,{type:'district.regenerate',id:'d1'});}catch{threw=true;}
+assert.ok(threw,'nothing is planned yet to regenerate');
+const built=await city.generateCity(editor.sketchInput(road.doc,recipe));
+out({placed:built.header.population.placed,edits:built.header.intent.terrainEdits.map(e=>e.op),
+ arterials:built.header.intent.arterials.length,authored:built.terrainFiles.water.bodies.filter(b=>b.source==='authored').length});
 """)
-    assert result == {'ok': True}
+    assert result['placed'] > 200000
+    assert result['edits'] == ['water', 'land'] and result['arterials'] == 1
+    assert result['authored'] >= 1
+
+
+def test_names_ask_only_for_what_is_unnamed_and_keep_the_authors_own():
+    result = run(CITY + """
+const names=await import('./web/city-names.js');
+const features=names.namedFeatures(start);
+const kinds=new Set(features.map(f=>f.kind));
+const ids=new Set(features.map(f=>f.id));
+assert.equal(ids.size,features.length,'every feature once');
+// Every planned district and every street of every chunk is named.
+for(const d of start.header.plan.districts)if(d.type!=='network')assert.ok(ids.has(d.id));
+const streets=start.header.plan.districts.reduce((n,d)=>n+d.counts.streets,0);
+assert.equal(features.filter(f=>f.kind==='street').length,streets);
+const one=names.namedFeatures(start,{districts:[target.id]});
+assert.ok(one.every(f=>f.id===target.id||f.id.startsWith(target.id+':')||!f.id.includes(':')||/:gate:/.test(f.id)||f.kind!=='street'));
+// Named once, nothing is asked again; a regenerated district's new features are.
+const answer=Object.fromEntries(features.map(f=>[f.id,'N '+f.id]));
+let table=names.mergeNames(start.names,answer);
+assert.equal(names.toName(features,table).length,0);
+table=(await editor.applyCommand({...start,names:table},{type:'feature.name',id:target.id,name:'Hay Ward'})).doc.names;
+// Drawing every name again (a blank city's new tongue) keeps the author's own.
+const again=names.toName(features,table,{everything:true});
+assert.ok(!again.some(f=>f.id===target.id));
+table=names.mergeNames(table,{[target.id]:'Other',[features[1].id]:'Fresh'},{tongue:'aeloria'});
+assert.equal(table.names[target.id],'Hay Ward');
+assert.equal(table.names[features[1].id],'Fresh');
+assert.equal(table.tongue,'aeloria');
+out({kinds:[...kinds].sort()});
+""")
+    assert {'district', 'street'} <= set(result['kinds'])
 
 
 def test_snapping_prefers_gates_and_ends_and_the_slider_is_logarithmic():

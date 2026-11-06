@@ -5,7 +5,7 @@
  * it can be undone.
  */
 import {DISTRICT_TYPES,DISTRICT_TYPE,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
- fullIntent,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
+ fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
 
 export function createInspector(container,ctx){
@@ -37,18 +37,26 @@ export function createInspector(container,ctx){
  }
  const set=(collection,id,changes,label)=>editor.run({type:'intent.set',collection,id,changes},label);
  const remove=(collection,id,label)=>editor.run({type:'intent.remove',collection,id},label);
+ /* A name is the city's (names.json, keyed by id), whatever is named: the labels on the
+    map and the world's gazetteer read it there. Renaming never plans anything again. */
+ const nameOf=id=>ctx.names()?.[id]||'';
+ function nameField(id,label){
+  container.append(ui.field(t('Name'),ui.text({value:nameOf(id),label,onChange:v=>editor.run({type:'feature.name',id,name:v},t('Rename'))})));
+  if(nameOf(id))container.append(ui.check(t('Keep this name when the city’s names are drawn again'),ctx.lockedName(id),
+   v=>editor.run({type:'feature.name',id,locked:v},v?t('Keep a name'):t('Free a name'))));
+ }
 
  function district(header,intent,sel){
   const planned=header.plan.districts.find(d=>d.id===sel.id)||null;
   const authored=intent.districts.find(d=>d.id===sel.id)||null;
   const type=DISTRICT_TYPE[authored?.type]||null;
-  heading(authored?.name||(type?t(type.label):t('District {id}',{id:sel.id})),
+  heading(nameOf(sel.id)||(type?t(type.label):t('District {id}',{id:sel.id})),
    planned?t('A district of the plan'):t('A painted district'));
   // Changing a planned district for the first time gives it an intent item of its own.
   const change=(changes,label)=>authored
    ?set('districts',sel.id,changes,label)
-   :editor.run({type:'intent.add',collection:'districts',item:{id:sel.id,polygon:null,type:'residential',pattern:'auto',density:1,locked:false,name:'',...changes}},label);
-  container.append(ui.field(t('Name'),ui.text({value:authored?.name,label:t('District name'),onChange:v=>change({name:v},t('Name a district'))})));
+   :editor.run({type:'intent.add',collection:'districts',item:{id:sel.id,type:planned?.type&&planned.type!=='town'?planned.type:'residential',pattern:'auto',density:1,locked:false,...changes}},label);
+  nameField(sel.id,t('District name'));
   container.append(ui.field(t('Type'),ui.select([...(!authored?[{id:'',label:t('As planned')}]:[]),...DISTRICT_TYPES.map(x=>({id:x.id,label:t(x.label)}))],authored?.type||'',v=>{
    if(v)change({type:v,pattern:authored?.pattern||DISTRICT_TYPE[v].pattern},t('Make it {type}',{type:t(DISTRICT_TYPE[v].label)}));
   })));
@@ -78,7 +86,6 @@ export function createInspector(container,ctx){
    [t('Streets'),planned?ctx.number(planned.counts.streets):null],
    [t('Built'),planned?t('{times} times',{times:planned.revision+1}):null],
   ]);
-  if(editor.pending.has(sel.id))container.append(ui.note(t('Changed since it was planned: replan to see it.'),'city-note is-pending'));
   actions(
    planned?ui.button(t('Regenerate district'),()=>ctx.regenerate(sel.id),{kind:'btn-secondary',title:t('Plan this district again with a new seed; the rest of the city stays as it is')}):null,
    authored?.polygon?ui.button(t('Delete'),()=>{remove('districts',sel.id,t('Delete a district'));},{kind:'btn-ghost city-danger'}):null,
@@ -87,10 +94,10 @@ export function createInspector(container,ctx){
  }
 
  function arterial(item){
-  heading(item.name||t('Arterial road'),t('{length} long',{length:metres(lineLength(item.points))}));
+  heading(nameOf(item.id)||t('Arterial road'),t('{length} long',{length:metres(lineLength(item.points))}));
   container.append(ui.field(t('Road class'),ui.select(ROAD_CLASSES.map(c=>({id:c.id,label:t(c.label)})),item.class,v=>set('arterials',item.id,{class:v},t('Change a road’s class')))));
   container.append(ui.field(t('Crossing'),ui.select(CROSSINGS.map(c=>({...c,label:t(c.label)})),item.crossing||'none',v=>set('arterials',item.id,{crossing:v},t('Change a road’s crossing')))));
-  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Road name'),onChange:v=>set('arterials',item.id,{name:v},t('Name a road'))})));
+  nameField(item.id,t('Road name'));
   container.append(ui.check(t('Locked: keep it as drawn'),item.locked,v=>set('arterials',item.id,{locked:v},v?t('Lock a road'):t('Unlock a road'))));
   figures([[t('Points'),item.points.length]]);
   container.append(ui.note(t('Drag a point to move it.')));
@@ -112,17 +119,18 @@ export function createInspector(container,ctx){
  }
 
  function plaza(item){
-  heading(item.name||t('Town square'),t('{side} m across',{side:item.side}));
-  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Square name'),onChange:v=>set('plazas',item.id,{name:v},t('Name a square'))})));
-  container.append(ui.field(t('Size'),ui.select(PLAZA_SIZES.map(s=>({id:String(s.side),label:t(s.label)})),String(item.side),v=>set('plazas',item.id,{side:Number(v)},t('Resize a square')))));
-  figures([[t('Area'),t('{m} m²',{m:people(item.shape==='round'?Math.PI*(item.side/2)**2:item.side**2)})]]);
+  const size=item.size||70;
+  heading(nameOf(item.id)||t('Town square'),t('{side} m across',{side:size}));
+  nameField(item.id,t('Square name'));
+  container.append(ui.field(t('Size'),ui.select(PLAZA_SIZES.map(s=>({id:String(s.size),label:t(s.label)})),String(size),v=>set('plazas',item.id,{size:Number(v)},t('Resize a square')))));
+  figures([[t('Area'),t('{m} m²',{m:people(item.shape==='round'?Math.PI*(size/2)**2:size**2)})]]);
   actions(ui.button(t('Delete'),()=>remove('plazas',item.id,t('Delete a square')),{kind:'btn-ghost city-danger'}));
  }
 
  function landmark(item){
   const kind=LANDMARK_KINDS.find(k=>k.id===item.kind);
-  heading(item.name||t(kind?.label||'Landmark'),kind?t(kind.label):null);
-  container.append(ui.field(t('Name'),ui.text({value:item.name,label:t('Landmark name'),onChange:v=>set('landmarks',item.id,{name:v},t('Name a landmark'))})));
+  heading(nameOf(item.id)||t(kind?.label||'Landmark'),kind?t(kind.label):null);
+  nameField(item.id,t('Landmark name'));
   container.append(ui.field(t('Landmark'),ui.select(LANDMARK_KINDS.map(k=>({id:k.id,label:t(k.label)})),item.kind,v=>set('landmarks',item.id,{kind:v},t('Change a landmark')))));
   actions(ui.button(t('Delete'),()=>remove('landmarks',item.id,t('Delete a landmark')),{kind:'btn-ghost city-danger'}));
  }
@@ -132,14 +140,14 @@ export function createInspector(container,ctx){
   heading(t(op?.label||'Terrain'),t('A change to the ground'));
   const rows=[];
   if(item.polygon)rows.push([t('Area'),km2(ringArea(item.polygon))]);
-  if(item.points)rows.push([t('Length'),metres(lineLength(item.points))]);
-  if(item.width)rows.push([t('Width'),metres(item.width)]);
+  if(item.line)rows.push([t('Length'),metres(lineLength(item.line))]);
+  if(item.width_m)rows.push([t('Width'),metres(item.width_m)]);
   if(item.radius)rows.push([t('Radius'),metres(item.radius)]);
-  if(item.height!==undefined)rows.push([t('Height'),metres(item.height)]);
-  if(item.level!==undefined)rows.push([t('Level'),metres(item.level)]);
+  if(item.amount_m!==undefined)rows.push([item.op==='lower'?t('Depth'):t('Height'),metres(item.amount_m)]);
+  if(item.drop_m!==undefined)rows.push([t('Height'),metres(item.drop_m)]);
+  if(item.level_m!==undefined)rows.push([t('Level'),metres(item.level_m)]);
   if(item.cols)rows.push([t('Image'),t('{cols} × {rows} pixels',{cols:item.cols,rows:item.rows})]);
   figures(rows);
-  container.append(ui.note(t('The ground changes when the city is replanned.')));
   actions(ui.button(t('Delete'),()=>remove('terrainEdits',item.id,t('Delete a terrain change')),{kind:'btn-ghost city-danger'}));
  }
 
@@ -148,10 +156,9 @@ export function createInspector(container,ctx){
   if(!info){heading(t('Nothing here'));return;}
   heading(info.title,sel.id);
   figures(info.rows);
-  const name=ctx.names()?.[sel.id]||'';
-  container.append(ui.field(t('Name'),ui.text({value:name,label:t('Name'),onChange:v=>editor.run({type:'feature.name',id:sel.id,name:v},t('Name a feature'))})));
+  nameField(sel.id,t('Name'));
   if(info.lockable){
-   const locked=intent.locks.features.includes(sel.id);
+   const locked=featureLocks(editor.doc.header).includes(sel.id);
    container.append(ui.check(info.cls==='streets'?t('Locked: keep this street when its district is planned again'):t('Locked: keep this building when its district is planned again'),locked,
     v=>editor.run({type:'feature.lock',ids:[sel.id],locked:v},v?t('Lock a feature'):t('Unlock a feature'))));
   }

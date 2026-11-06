@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: squares and landmarks (Delta V15). Click to place; drag one with
  * the select tool to move it; name it in the inspector. The district round it is planned
- * around it, as civic reservations already are. Items: plazas {id, point, side, shape,
- * name}; landmarks {id, kind, point, name}.
+ * around it, as civic reservations already are. Items: plazas {id, point, size, shape};
+ * landmarks {id, kind, point}. Their names are the city's names (names.json).
  */
 import {PLAZA_SIZES,LANDMARK_KINDS,LANDMARK_KIND,nextId} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
@@ -17,13 +17,13 @@ export function createPlazaTool(ctx){
   async tap(p){
    const size=PLAZA_SIZES.find(s=>s.id===settings.plazaSize)||PLAZA_SIZES[1];
    const id=nextId(ctx.editor.doc.header,'plazas');
-   await ctx.run({type:'intent.add',collection:'plazas',item:{id,point:at(p),side:size.side,shape:settings.plazaShape,name:''}},t('Place {square}',{square:t(size.label).toLowerCase()}));
+   await ctx.run({type:'intent.add',collection:'plazas',item:{id,point:at(p),size:size.size,shape:settings.plazaShape}},t('Place {square}',{square:t(size.label).toLowerCase()}));
    ctx.editor.select({kind:'plazas',id});
   },
   cancel(){return false;},
   options(){
    const box=document.createDocumentFragment();
-   box.append(ui.choices(PLAZA_SIZES.map(s=>({id:s.id,label:t(s.label),title:t('{side} m across',{side:s.side})})),settings.plazaSize,value=>{settings.plazaSize=value;},{label:t('Size')}));
+   box.append(ui.choices(PLAZA_SIZES.map(s=>({id:s.id,label:t(s.label),title:t('{side} m across',{side:s.size})})),settings.plazaSize,value=>{settings.plazaSize=value;},{label:t('Size')}));
    box.append(ui.choices([{id:'square',label:t('Square')},{id:'round',label:t('Round')}],settings.plazaShape,value=>{settings.plazaShape=value;},{label:t('Shape')}));
    box.append(ui.note(t('Click where the square goes. Drag it with the select tool to move it.')));
    return box;
@@ -39,7 +39,7 @@ export function createLandmarkTool(ctx){
   async tap(p){
    const kind=LANDMARK_KIND[settings.landmarkKind];
    const id=nextId(ctx.editor.doc.header,'landmarks');
-   await ctx.run({type:'intent.add',collection:'landmarks',item:{id,kind:kind.id,point:at(p),name:''}},t('Place {landmark}',{landmark:t(kind.label).toLowerCase()}));
+   await ctx.run({type:'intent.add',collection:'landmarks',item:{id,kind:kind.id,point:at(p)}},t('Place {landmark}',{landmark:t(kind.label).toLowerCase()}));
    ctx.editor.select({kind:'landmarks',id});
   },
   cancel(){return false;},

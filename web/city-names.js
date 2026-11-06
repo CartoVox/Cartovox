@@ -1,0 +1,104 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: the city's names (Delta V15). Every street, district, gate,
+ * landmark, bridge, square and quay a document has is named by the world's names
+ * endpoint in the place's tongue (POST /api/worlds/{id}/city-names), or for a blank city
+ * in the language family its author chose (POST /api/city-names); world/city_names.py.
+ * The names are kept in names.json, keyed by feature id, where the map's labels
+ * (cartovox-city-labels.js) and the world's gazetteer read them.
+ *
+ * A name is a pure function of the place and the feature's id, so asking again after an
+ * edit names only what is new: features with no name yet. A name the author wrote, or
+ * chose to keep, is never replaced; "draw the names again" (a blank city's new tongue)
+ * replaces every other one.
+ */
+import {decodeChunk,featureId} from './cartovox-city-doc.js';
+import {wallLines,inferGates} from './cartovox-city-art-works.js';
+import {namesTable,fullIntent} from './city-editor.js';
+
+/** The most features one request names (world/city_names.py MAX_FEATURES). */
+export const NAMES_PER_REQUEST=20000;
+
+/* The chunk's street classes in the names endpoint's words (its STREET_WORDS). */
+const STREET_CLASS={royal:'high',main:'avenue',town:'street',local:'lane'};
+const words=type=>String(type||'').replace(/_/g,' ');
+
+/**
+ * Every feature of a document that carries a name, as the names endpoint takes them:
+ * [{id, kind, class?, type?, stepped?}]. Ids are the ones the labels look names up by.
+ * `districts` limits the chunks read to those (the ones an edit replaced).
+ */
+export function namedFeatures(doc,{districts=null}={}){
+ const header=doc.header,out=[],views=[],only=districts?new Set(districts):null;
+ for(const d of header.plan.districts){
+  if(only&&!only.has(d.id))continue;
+  const bytes=doc.chunks.get(d.id);
+  if(!bytes)continue;
+  const chunk=decodeChunk(bytes);
+  views.push({chunk});
+  if(d.type!=='network')out.push({id:d.id,kind:'district',type:words(d.type)});
+  const streets=chunk.streets,classes=chunk.enums['streets.class']||[];
+  for(let i=0;i<streets.count;i++){
+   const row={id:featureId(d.id,'streets',streets.serial[i]),kind:'street',class:STREET_CLASS[classes[streets.class[i]]]||'street'};
+   if(streets.flags[i]&1)row.stepped=true;
+   out.push(row);
+  }
+  // Churches are the landmarks a district's own fabric holds.
+  const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),b=chunk.buildings;
+  if(church>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:'temple'});
+ }
+ for(const wall of wallLines(header)){
+  inferGates(wall,views).forEach((_gate,k)=>out.push({id:`${wall.id}:gate:${k}`,kind:'gate'}));
+ }
+ for(const bridge of header.plan.bridges||[])out.push({id:String(bridge.id),kind:'bridge'});
+ for(const harbour of header.plan.harbours||[])out.push({id:String(harbour.id),kind:'quay'});
+ const intent=fullIntent(header.intent);
+ for(const plaza of intent.plazas)out.push({id:String(plaza.id),kind:'square'});
+ for(const mark of intent.landmarks)out.push({id:String(mark.id),kind:'landmark',type:words(mark.kind)});
+ // A painted district the engine split keeps its painted id for its name as well.
+ const planned=new Set(header.plan.districts.map(d=>d.id));
+ for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))out.push({id:String(d.id),kind:'district',type:words(d.type)});
+ return out;
+}
+
+/** The features `names` gives no name yet (all of them with `everything`, but the locked). */
+export function toName(features,names,{everything=false}={}){
+ const table=namesTable(names),locked=new Set(table.locked);
+ return features.filter(row=>everything?!locked.has(row.id):!table.names[row.id]);
+}
+
+/**
+ * names.json with `answer` (the endpoint's names) merged in: a locked name stays, every
+ * other named feature takes the answer's. `tongue` records a blank city's choice.
+ */
+export function mergeNames(names,answer,{tongue}={}){
+ const table=namesTable(names),locked=new Set(table.locked);
+ for(const [id,name] of Object.entries(answer||{}))if(!locked.has(id)&&typeof name==='string'&&name)table.names[id]=name;
+ if(tongue!==undefined){if(tongue)table.tongue=tongue;else delete table.tongue;}
+ return table;
+}
+
+function token(){return document.querySelector('meta[name="atlas-session-token"]')?.content||'';}
+
+/**
+ * Ask for names, in batches the endpoint takes. `where` is {worldId, placeId, region} for
+ * a world's city, or {seed, tongue} for a blank one. Resolves to {names: {id: name},
+ * tongue: {id, label, source}, families?}.
+ */
+export async function requestNames(features,where,{signal}={}){
+ const names={};
+ let tongue=null,families=null;
+ for(let at=0;at===0||at<features.length;at+=NAMES_PER_REQUEST){
+  const batch=features.slice(at,at+NAMES_PER_REQUEST);
+  const world=!!where.worldId;
+  const url=world?`/api/worlds/${encodeURIComponent(where.worldId)}/city-names`:'/api/city-names';
+  const body=world?{place_id:where.placeId,features:batch,...(where.region?{region:where.region}:{})}
+   :{features:batch,seed:where.seed>>>0,...(where.tongue?{tongue_id:where.tongue}:{})};
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},body:JSON.stringify(body),signal});
+  const answer=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(answer.error||`The server answered ${response.status}.`);
+  Object.assign(names,answer.names||{});
+  tongue=answer.tongue||tongue;
+  families=answer.families||families;
+ }
+ return {names,tongue,families};
+}

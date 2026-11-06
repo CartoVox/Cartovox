@@ -81,7 +81,7 @@
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
 <header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1><p data-i18n="Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.">Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.</p></div>
-<div class="city-actions"><button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a href="/settlement-import.html" class="btn btn-ghost" data-i18n="Settlement Studio">Settlement Studio</a></div></header>
+<div class="city-actions"><button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>
 <div class="city-builder-layout">
 <aside class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
 <form id="city-new"><fieldset><legend data-i18n="New city">New city</legend>
@@ -90,13 +90,19 @@
 <label class="city-check"><input type="radio" name="city-start" value="world" id="city-start-world" disabled><span data-i18n="A settlement in a world">A settlement in a world</span></label>
 <small id="city-start-hint" class="city-note" data-i18n="To plan a world’s settlement, open it from that world’s gazetteer.">To plan a world’s settlement, open it from that world’s gazetteer.</small>
 </div>
+<div id="city-world-places" class="city-world-places" hidden>
+<label data-i18n="Find a settlement">Find a settlement<input id="city-place-search" type="search" autocomplete="off"></label>
+<label data-i18n="Settlement">Settlement<select id="city-place"></select></label>
+<small id="city-place-about" class="city-note" aria-live="polite"></small>
+</div>
 <label data-i18n="Name">Name<input id="city-name" value="Westmarch" maxlength="80" required></label>
 <label data-i18n="Population">Population<input id="city-population" type="number" min="1" max="2000000" step="1" value="200000" required></label>
 <input id="city-population-scale" class="city-population-scale" type="range" min="0" max="1000" step="1" value="0" aria-label="Population, on a sliding scale" data-i18n-attrs="aria-label">
 <div id="city-population-presets" class="city-choices" role="group" aria-label="Population presets" data-i18n-attrs="aria-label"></div>
 <label data-i18n="Seed">Seed<input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
 <label data-i18n="Water">Water<select id="city-water"><option value="none" data-i18n="None">None</option><option value="river" data-i18n="River">River</option><option value="coast" data-i18n="Coast">Coast</option><option value="lake" data-i18n="Lake">Lake</option></select></label>
-<div class="city-actions"><button id="city-generate" class="btn btn-primary" type="submit" data-i18n="Generate city">Generate city</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></div>
+<div class="city-actions"><button id="city-generate" class="btn btn-primary" type="submit" data-i18n="Generate city">Generate city</button><button id="city-sketch" class="btn btn-secondary" type="button" title="Draw coasts, rivers, hills and roads on blank ground, then generate the city on them" data-i18n="Draw the ground first" data-i18n-attrs="title">Draw the ground first</button><button id="city-cancel" class="btn btn-ghost" type="button" disabled data-i18n="Stop">Stop</button></div>
+<p id="city-sketch-note" class="city-note" hidden data-i18n="You are drawing on blank ground. Generate city plans the city on what you drew.">You are drawing on blank ground. Generate city plans the city on what you drew.</p>
 </fieldset></form>
 <section class="city-saved" aria-labelledby="city-saved-title"><h2 id="city-saved-title" data-i18n="Saved cities">Saved cities</h2>
 <label data-i18n="Saved city">Saved city<select id="city-saved"></select></label>
@@ -104,8 +110,9 @@
 </section>
 <p id="city-status" class="city-status" role="status" data-i18n="Ready.">Ready.</p>
 <section id="city-plan" class="city-plan" aria-labelledby="city-plan-title" hidden><h2 id="city-plan-title" data-i18n="Plan">Plan</h2>
-<p id="city-pending" class="city-note"></p>
-<div class="city-actions"><button id="city-replan" class="btn btn-secondary" type="button" data-i18n="Replan the city">Replan the city</button><button id="city-regenerate-unlocked" class="btn btn-ghost" type="button" title="Plan every district that is not locked again, with new seeds" data-i18n="Regenerate everything unlocked" data-i18n-attrs="title">Regenerate everything unlocked</button></div>
+<p id="city-tongue-label" class="city-note"></p>
+<label id="city-tongue-row" hidden data-i18n="Names in">Names in<select id="city-tongue"></select></label>
+<div class="city-actions"><button id="city-regenerate-unlocked" class="btn btn-ghost" type="button" title="Plan every district that is not locked again, with new seeds" data-i18n="Regenerate everything unlocked" data-i18n-attrs="title">Regenerate everything unlocked</button></div>
 <label data-i18n="People in this city">People in this city<span class="city-inline"><input id="city-target" type="number" min="1" max="2000000" step="1"><button id="city-target-apply" class="btn btn-ghost" type="button" data-i18n="Use">Use</button></span></label>
 </section>
 <section class="city-stats-panel" aria-labelledby="city-stats-title"><h2 id="city-stats-title" data-i18n="Statistics">Statistics</h2><dl id="city-stats" class="city-stats"></dl>
@@ -161,4 +168,4 @@
 <dt><kbd>?</kbd></dt><dd data-i18n="Show these shortcuts">Show these shortcuts</dd>
 </dl>
 </dialog>
-</main><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>
+</main><script src="embedded-page.js"></script><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>

@@ -1,6 +1,7 @@
 """The city builder's authoring tools (Delta V15, workstream C): paint a district, draw an
 arterial, fill a planned district and regenerate it, undo and redo, eras with a second
-wall circuit, and a responsiveness probe with the plan drawn over a large city."""
+wall circuit, and a responsiveness probe with the plan drawn over a large city. Every
+edit is planned by the engine as it is made."""
 import pytest
 
 from clipped_text import format_rows, scan
@@ -67,8 +68,9 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     painted = page.evaluate(f'{INTENT}.districts[0]')
     assert painted['type'] == 'docks' and painted['pattern'] == 'grid' and len(painted['polygon']) >= 3
     assert page.locator('.city-ov-district').count() == 1
-    assert 'Replan the city to see it built' in page.locator('#city-status').inner_text()
-    assert page.evaluate(f"{BUILDER}.editor.pending.has('d1')")
+    status(page, 'Paint Docks district.')
+    idle(page)
+    assert page.evaluate(f"{BUILDER}.state.doc.header.plan.districts.some(d=>d.type==='docks')")
     assert 'Paint Docks district' in page.locator('#city-history').inner_text()
 
     # Draw a locked high road through it: three clicks and Enter.
@@ -79,31 +81,43 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     page.wait_for_function(f'{INTENT}.arterials.length===1')
     road = page.evaluate(f'{INTENT}.arterials[0]')
     assert road['class'] == 'high' and road['locked'] is True and len(road['points']) == 3
+    idle(page)
 
     # Fill the planned district as an old town with a grid, then regenerate only it.
     page.locator('body').press('f')
     page.locator('#city-tool-options').get_by_role('button', name='Old town', exact=True).click()
     page.locator('#city-tool-options select').first.select_option('grid')
-    page.mouse.click(cx + 150, cy - 120)
-    page.wait_for_function(f"{INTENT}.districts.some(d=>d.id==='d1'&&d.type==='old_town'&&d.pattern==='grid')")
+    # Click inside a planned district the painted one does not cover.
+    spot = page.evaluate(f"""(()=>{{const b={BUILDER},h=b.state.doc.header,r=b.view.host.getBoundingClientRect();
+      for(const d of h.plan.districts){{if(d.type==='network')continue;
+        const ring=d.boundary||[];let x=0,y=0;for(const p of ring){{x+=p[0];y+=p[1];}}x/=ring.length;y/=ring.length;
+        const hit=b.overlay.districtAt([x,y]);if(!hit||hit.kind!=='planned')continue;
+        const s=b.view.toScreen([x,y]);if(s[0]<20||s[1]<20||s[0]>r.width-20||s[1]>r.height-20)continue;
+        return [r.left+s[0],r.top+s[1]];}}return null;}})()""")
+    assert spot, 'a planned district on screen'
+    page.mouse.click(*spot)
+    page.wait_for_function(f"{INTENT}.districts.some(d=>!d.polygon&&d.type==='old_town'&&d.pattern==='grid')")
+    idle(page)
+    filled = page.evaluate(f"{INTENT}.districts.find(d=>!d.polygon&&d.type==='old_town').id")
+    entry = f"{BUILDER}.state.doc.header.plan.districts.find(d=>d.id==='{filled}')"
     page.locator('body').press('v')
-    page.evaluate(f"{BUILDER}.editor.select({{kind:'districts',id:'d1'}})")
-    before = page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0]')
+    page.evaluate(f"{BUILDER}.editor.select({{kind:'districts',id:'{filled}'}})")
+    before = page.evaluate(entry)
     page.locator('#city-inspector').get_by_role('button', name='Regenerate district', exact=True).click()
-    status(page, 'Planned district d1 again')
+    status(page, f'Planned district {filled} again')
     tiles_settled(page)
-    after = page.evaluate(f'{BUILDER}.state.doc.header.plan.districts[0]')
+    after = page.evaluate(entry)
     assert after['sha256'] != before['sha256'] and after['revision'] == before['revision'] + 1
     assert page.evaluate(f"""async()=>{{
-      const raw={BUILDER}.state.doc.chunks.get('d1');
+      const raw={BUILDER}.state.doc.chunks.get('{filled}');
       const digest=await crypto.subtle.digest('SHA-256',raw);
       return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}}""") == after['sha256']
 
     # Undo the regeneration with the keyboard: the old chunk is back; redo brings the new one.
     page.keyboard.press('Control+z')
-    page.wait_for_function(f"{BUILDER}.state.doc.header.plan.districts[0].sha256==='{before['sha256']}'")
+    page.wait_for_function(f"{entry}.sha256==='{before['sha256']}'")
     page.keyboard.press('Control+Shift+z')
-    page.wait_for_function(f"{BUILDER}.state.doc.header.plan.districts[0].sha256==='{after['sha256']}'")
+    page.wait_for_function(f"{entry}.sha256==='{after['sha256']}'")
     idle(page)
     # Undo back past the road: it goes, and comes back on redo.
     page.get_by_role('button', name='Undo', exact=True).click()
@@ -135,12 +149,16 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
     # A click on the selected wall's line places a gate there.
     page.mouse.click(cx, cy - 200)
     page.wait_for_function(f'{INTENT}.walls[1].gates.length===1')
-    # "Show the city then": the founding era fades what came later.
+    # "Show the city then": the founding era hides the later era's wall. The founding
+    # wall, laid by the planner, is drawn on the engine's circuit.
+    idle(page)
+    walls = page.locator('.city-ov-wall').count()
+    assert walls == 2
     page.locator('.city-era-show').first.click()
     assert page.evaluate(f'{BUILDER}.editor.eraView') == 0
-    assert page.locator('.city-ov-wall').count() == 0
+    assert page.locator('.city-ov-wall').count() == walls - 1
     page.locator('.city-era-show').first.click()
-    assert page.locator('.city-ov-wall').count() == 1
+    assert page.locator('.city-ov-wall').count() == walls
 
     # Essentials hides the eras strip behind "N more tools"; the plan itself stays.
     page.evaluate("""(surface) => {
@@ -225,8 +243,9 @@ def test_the_tools_stay_responsive_on_a_large_city(atlas_page):
     probe = page.evaluate(PROBE, 2)
     assert probe['frames'] > 30
     assert probe['drawP95'] < 16.7, probe
-    # Undo is as quick as the edit.
+    # Undo shows as quickly as the edit: the plan on the map at once, the city after it.
     started = page.evaluate('performance.now()')
     page.keyboard.press('Control+z')
-    page.wait_for_function(f'{INTENT}.arterials.length===0')
+    page.wait_for_function(f'!{BUILDER}.editor.showing.intent.arterials?.length')
     assert page.evaluate('performance.now()') - started < 150
+    page.wait_for_function(f'{INTENT}.arterials.length===0')

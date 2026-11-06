@@ -358,7 +358,7 @@ def city_names(world_dir: str, place_id: str, features: Any, *, tongue_id: Optio
 
 def blank_city_names(features: Any, *, seed: Any = 0, tongue_id: Optional[str] = None) -> Dict[str, Any]:
     """Names for a blank city's features, in a chosen built-in family or the default one."""
-    from .names import default_family_order, family_label, family_specs
+    from .names import default_family_order, family_catalog, family_label, family_specs
     if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**53:
         raise ValueError('The city seed must be a whole number')
     if tongue_id is not None and tongue_id not in family_specs():
@@ -366,7 +366,9 @@ def blank_city_names(features: Any, *, seed: Any = 0, tongue_id: Optional[str] =
     rows = _clean_features(features)
     tongue = tongue_id or default_family_order()[0]
     named = _name_all(_Namer(tongue, f'blank:{seed}'), rows, set())
+    # The families a blank city's author may choose from, for the city builder's menu.
+    families = [{'id': row['id'], 'label': row['label']} for row in family_catalog() if not row.get('custom')]
     return {'format': FORMAT, 'version': VERSION, 'place_id': None,
             'tongue': {'id': tongue, 'label': family_label(tongue),
                        'source': 'chosen' if tongue_id else 'the default family'},
-            'culture': None, **named}
+            'culture': None, 'families': families, **named}

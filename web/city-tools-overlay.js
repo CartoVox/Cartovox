@@ -14,7 +14,7 @@
  * be dragged. With a drawing tool the SVG takes the pointer: a tap is the tool's, a drag
  * pans the view (unless the tool draws by dragging, as the lasso does), the wheel zooms.
  */
-import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,districtRing,insideRing,nearestOnLine} from './city-editor.js';
+import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine} from './city-editor.js';
 
 const SVG='http://www.w3.org/2000/svg';
 const TAP_PX=4;
@@ -33,11 +33,12 @@ const INK={wall:'#3b2f2a',gate:'#f3e7c9',arterial:'#f3e7c9',arterialCase:'#3b2f2
 export class CityOverlay extends EventTarget{
  /**
   * host: the view's element; view: a CityView; editor: a CityEditor;
-  * featureShape(id) → {cls, ring} | null, the geometry of a chunk feature (for locks and the selection).
+  * featureShape(id) → {cls, ring} | null, the geometry of a chunk feature (for locks and the selection);
+  * nameOf(id) → the city's name for a thing (names.json), or ''.
   */
- constructor(host,{view,editor,featureShape}){
+ constructor(host,{view,editor,featureShape,nameOf=()=>''}){
   super();
-  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;
+  this.host=host;this.view=view;this.editor=editor;this.featureShape=featureShape;this.nameOf=nameOf;
   this.svg=el('svg',{class:'city-overlay','aria-hidden':'true'});
   host.appendChild(this.svg);
   this.world=el('g',{class:'city-overlay-world'},this.svg);
@@ -53,7 +54,7 @@ export class CityOverlay extends EventTarget{
  setTool(tool){
   this.tool=tool;
   this.svg.classList.toggle('is-drawing',!!tool);
-  this.drawDraft();
+  this.draw();
  }
 
  /* ---- drawing ---------------------------------------------------------- */
@@ -66,11 +67,14 @@ export class CityOverlay extends EventTarget{
 
  /** Redraw the plan. Called after every change; it walks the intent, never the city. */
  draw(){
-  const doc=this.editor.doc;
+  const header=this.editor.showing;
+  // Drawn ground is filled while it is the subject (a sketch, or the terrain tool in
+  // hand); over a planned city it is an outline, so the city shows through.
+  this.svg.classList.toggle('is-ground',!!this.editor.doc?.sketch||this.tool?.id==='terrain');
   for(const layer of Object.values(this.layers))if(layer!==this.layers.draft)layer.replaceChildren();
   this.markers=[];
-  if(!doc){this.place();return;}
-  const header=doc.header,intent=fullIntent(header.intent),pending=this.editor.pending;
+  if(!header){this.place();return;}
+  const intent=fullIntent(header.intent);
   const later=this._laterEras(intent);
   const sel=this.editor.selection;
   const faded=item=>item&&item.era&&later.has(item.era);
@@ -78,9 +82,11 @@ export class CityOverlay extends EventTarget{
   // Planned districts: the engine's outlines, quiet, with their names.
   const authoredById=new Map(intent.districts.map(d=>[d.id,d]));
   for(const d of header.plan.districts){
+   // The road network is a chunk of its own, not ground a district covers.
+   if(d.type==='network')continue;
    const authored=authoredById.get(d.id),type=DISTRICT_TYPE[authored?.type];
    const ring=districtRing(d);
-   el('path',{d:pathOf(ring,true),class:'city-ov-planned'+(pending.has(d.id)?' is-pending':''),
+   el('path',{d:pathOf(ring,true),class:'city-ov-planned',
     fill:type?type.colour:'none','fill-opacity':type?.18:0,stroke:type?type.colour:'currentColor'},this.layers.planned);
   }
   for(const d of intent.districts){
@@ -89,7 +95,7 @@ export class CityOverlay extends EventTarget{
    const density=Math.max(0,Math.min(2,this.preview?.id===d.id?this.preview.density:(d.density??type.density)));
    el('path',{d:pathOf(d.polygon,true),class:'city-ov-district'+(d.locked?' is-locked':''),'data-pick':`districts:${d.id}`,
     fill:type.colour,'fill-opacity':(.12+.16*Math.min(1,density)).toFixed(3),stroke:type.colour,opacity:faded(d)?.2:1},this.layers.districts);
-   if(d.name)this._label(centroid(d.polygon),d.name,'city-ov-label',this.layers.districts);
+   if(this.nameOf(d.id))this._label(centroid(d.polygon),this.nameOf(d.id),'city-ov-label',this.layers.districts);
   }
   for(const edit of intent.terrainEdits)this._terrain(edit);
   // Walls: drawn circuits, and the engine's circuits once it plans them.
@@ -111,13 +117,13 @@ export class CityOverlay extends EventTarget{
    el('path',{d,class:'city-ov-hit','data-pick':`arterials:${road.id}`},this.layers.arterials);
   }
   for(const plaza of intent.plazas){
-   const half=(plaza.side||70)/2,[x,y]=plaza.point;
+   const half=(plaza.size||70)/2,[x,y]=plaza.point;
    const shape=plaza.shape==='round'
     ?el('circle',{cx:x,cy:y,r:half},this.layers.plazas)
     :el('rect',{x:x-half,y:y-half,width:2*half,height:2*half},this.layers.plazas);
    shape.setAttribute('class','city-ov-plaza');shape.setAttribute('data-pick',`plazas:${plaza.id}`);shape.setAttribute('fill',INK.plaza);shape.setAttribute('stroke',INK.wall);
    if(faded(plaza))shape.setAttribute('opacity','.2');
-   if(plaza.name)this._label([x,y+half],plaza.name,'city-ov-label',this.layers.plazas,14);
+   if(this.nameOf(plaza.id))this._label([x,y+half],this.nameOf(plaza.id),'city-ov-label',this.layers.plazas,14);
   }
   for(const mark of intent.landmarks){
    const kind=LANDMARK_KIND[mark.kind]||LANDMARK_KIND.monument;
@@ -126,10 +132,10 @@ export class CityOverlay extends EventTarget{
    if(faded(mark))g.setAttribute('opacity','.2');
    el('circle',{r:11},g);
    const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=kind.glyph;
-   if(mark.name){const name=el('text',{y:27,'text-anchor':'middle',class:'city-ov-name'},g);name.textContent=mark.name;}
+   if(this.nameOf(mark.id)){const name=el('text',{y:27,'text-anchor':'middle',class:'city-ov-name'},g);name.textContent=this.nameOf(mark.id);}
   }
   // Locked streets and buildings, from their chunks.
-  for(const id of intent.locks.features){
+  for(const id of featureLocks(header)){
    const shape=this.featureShape(id);
    if(shape)el('path',{d:pathOf(shape.ring,shape.cls!=='streets'),class:'city-ov-locked',stroke:INK.lock,fill:'none'},this.layers.locks);
   }
@@ -148,17 +154,17 @@ export class CityOverlay extends EventTarget{
   const op=TERRAIN_OP[edit.op],layer=this.layers.terrain,pick=`terrainEdits:${edit.id}`;
   if(!op)return;
   if(edit.polygon){
-   const colour=edit.op==='land_cut'?INK.water:edit.op==='flatten'?INK.hill:INK.land;
+   const colour=edit.op==='water'?INK.water:edit.op==='flatten'?INK.hill:INK.land;
    el('path',{d:pathOf(edit.polygon,true),class:`city-ov-terrain is-${edit.op}`,fill:colour,stroke:colour,'data-pick':pick},layer);
-  }else if(edit.points){
-   const d=pathOf(edit.points,false);
-   if(edit.op==='river'||edit.op==='canal')el('path',{d,class:`city-ov-water is-${edit.op}`,stroke:INK.water,'stroke-width':edit.width||op.width},layer);
+  }else if(edit.line){
+   const d=pathOf(edit.line,false);
+   if(edit.op==='river'||edit.op==='canal')el('path',{d,class:`city-ov-water is-${edit.op}`,stroke:INK.water,'stroke-width':edit.width_m||op.width},layer);
    else el('path',{d,class:`city-ov-terrain-line is-${edit.op}`,stroke:edit.op==='cliff'?INK.cliff:INK.hill},layer);
    el('path',{d,class:'city-ov-hit','data-pick':pick},layer);
-  }else if(edit.point){
-   el('circle',{cx:edit.point[0],cy:edit.point[1],r:edit.radius||op.radius,class:`city-ov-terrain is-${edit.op}`,fill:INK.hill,stroke:INK.hill,'data-pick':pick},layer);
-   const g=this._marker(edit.point,'city-ov-landmark',layer);
-   const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=(edit.height??op.height)>=0?'+':'−';
+  }else if(edit.centre){
+   el('circle',{cx:edit.centre[0],cy:edit.centre[1],r:edit.radius||op.radius,class:`city-ov-terrain is-${edit.op}`,fill:INK.hill,stroke:INK.hill,'data-pick':pick},layer);
+   const g=this._marker(edit.centre,'city-ov-landmark',layer);
+   const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=edit.op==='lower'?'−':'+';
   }else if(edit.op==='heightmap'&&edit.extent){
    const [x,y,w,h]=edit.extent;
    el('rect',{x,y,width:w,height:h,class:'city-ov-terrain is-heightmap',fill:'none',stroke:INK.hill,'data-pick':pick},layer);
@@ -181,14 +187,14 @@ export class CityOverlay extends EventTarget{
   }
   const item=(intent[sel.kind]||[]).find(x=>x.id===sel.id);
   if(!item)return;
-  const ring=item.polygon||item.points||(Array.isArray(item.circuit)?item.circuit:null);
+  const ring=item.polygon||item.points||item.line||(Array.isArray(item.circuit)?item.circuit:null);
   if(sel.kind==='districts'&&!item.polygon){
    const d=header.plan.districts.find(x=>x.id===item.id);
    if(d)outline(districtRing(d),true);
    return;
   }
   if(ring){
-   const closed=sel.kind!=='arterials'&&!(sel.kind==='terrainEdits'&&item.points);
+   const closed=sel.kind!=='arterials'&&!(sel.kind==='terrainEdits'&&item.line);
    outline(ring,closed);
    // Handles: drag one to move that point.
    ring.forEach((p,i)=>{
@@ -196,8 +202,8 @@ export class CityOverlay extends EventTarget{
     g.setAttribute('data-handle',`${sel.kind}:${item.id}:${i}`);
     el('circle',{r:6},g);
    });
-  }else if(item.point){
-   const g=this._marker(item.point,'city-ov-handle',layer);
+  }else if(item.point||item.centre){
+   const g=this._marker(item.point||item.centre,'city-ov-handle',layer);
    el('circle',{r:16,class:'city-ov-ring'},g);
   }
  }
@@ -327,7 +333,7 @@ export class CityOverlay extends EventTarget{
    const d=intent.districts[i];
    if(Array.isArray(d.polygon)&&d.polygon.length>=3&&insideRing(p,d.polygon))return {kind:'districts',id:d.id};
   }
-  for(const d of header.plan.districts)if(insideRing(p,districtRing(d))){
+  for(const d of header.plan.districts)if(d.type!=='network'&&insideRing(p,districtRing(d))){
    return intent.districts.some(x=>x.id===d.id)?{kind:'districts',id:d.id}:{kind:'planned',id:d.id};
   }
   return null;
