@@ -23,11 +23,13 @@ function besideOlder(walls,tol){
 
 def test_a_newer_wall_joins_an_older_one_where_their_circuits_meet():
     result = run(WALL_GAP + """
-// An old square and a newer circuit sharing its left side and part of its top and bottom.
-const runs=arterials.freeRuns([[0,0],[300,0],[300,100],[0,100]],[[[0,0],[100,0],[100,100],[0,100]]],10);
+// An old square and a newer circuit sharing its left side and part of its top and bottom
+// (a circuit has a point every few metres, as a traced wall does).
+const circuit=along([[0,0],[300,0],[300,100],[0,100],[0,0]],5);
+const runs=arterials.freeRuns(circuit,[[[0,0],[100,0],[100,100],[0,100]]],10);
 const length=runs.reduce((s,r)=>s+r.slice(1).reduce((t,p,i)=>t+Math.hypot(p[0]-r[i][0],p[1]-r[i][1]),0),0);
-const apart=arterials.freeRuns([[0,0],[300,0],[300,100],[0,100]],[[[1000,0],[1100,0],[1100,100]]],10);
-const inside=arterials.freeRuns([[0,0],[100,0],[100,100],[0,100]],[[[0,0],[100,0],[100,100],[0,100]]],10);
+const apart=arterials.freeRuns(circuit,[[[1000,0],[1100,0],[1100,100]]],10);
+const inside=arterials.freeRuns(along([[0,0],[100,0],[100,100],[0,100],[0,0]],5),[[[0,0],[100,0],[100,100],[0,100]]],10);
 // A city on a valley floor walls each era along the same steep sides.
 const engine=await import('./tests/fixtures/city-shapes/engine.mjs');
 const shapes=await import('./tests/fixtures/city-shapes/shapes.mjs');

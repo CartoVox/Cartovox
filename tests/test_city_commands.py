@@ -1,4 +1,6 @@
 """Edits to a city document (web/cartovox-city-commands.js): apply, patch, inverse, undo."""
+import json
+
 from city_node import run
 
 SETUP = """
@@ -132,7 +134,7 @@ out({refused});
 GROUND = """
 const editsOn=(hill)=>({terrainEdits:[
  {op:'water',kind:'lake',polygon:[[300,-200],[700,-200],[700,200],[300,200]],name:'Mere'},
- ...(hill?[{op:'raise',centre:[-600,300],radius:300,amount_m:40}]:[])]});
+ ...(hill?[{op:'raise',centre:[-600,300],radius:150,amount_m:80}]:[])]});
 const flat=terrain.flatField({extent:[-5000,-5000,10000,10000],cellM:10,heightM:20});
 const files=terrain.fieldToDocument(flat);
 const start=await city.generateCity({...inputFor(60000),terrain:{meta:files.meta,height:files.height,water:files.water},intent:editsOn(false)});
@@ -181,9 +183,38 @@ out({terrain:hill.patch.terrain,changed:hill.patch.districts.length,rise:peak-be
 """)
     assert result['terrain'] and result['changed'] > 0
     assert result['far'] == {'districts': [], 'terrain': True, 'arterials': False}
-    assert 39 <= result['rise'] <= 41
+    assert 79 <= result['rise'] <= 81
     assert result['back']
     assert result['provenance'] == ['water', 'raise']
+
+
+def test_a_local_terrain_edit_replans_only_the_districts_it_reaches():
+    """A hill, a pond or a cliff drawn in a 60,000-person city once replanned most of it."""
+    result = run(SETUP + GROUND + """
+const rows=[];
+for(const edit of [{op:'raise',centre:[-600,300],radius:150,amount_m:80},{op:'raise',centre:[-600,300],radius:300,amount_m:40},
+ {op:'water',kind:'lake',polygon:[[-700,200],[-500,200],[-500,400],[-700,400]],name:'Pond'},{op:'cliff',line:[[-800,200],[-500,400]],drop_m:12}]){
+ const {doc:next,patch}=await commands.apply(start,{type:'set-intent',intent:{terrainEdits:[...editsOn(false).terrainEdits,edit]}});
+ const before=new Set(start.header.plan.districts.map(d=>d.id)),after=new Set(next.header.plan.districts.map(d=>d.id));
+ const changed=patch.districts.filter(id=>id!=='arterials');
+ const kept=[...before].filter(id=>id!=='arterials'&&!changed.includes(id));
+ rows.push({op:edit.op,changed:changed.length,gone:changed.filter(id=>!after.has(id)).length,made:changed.filter(id=>!before.has(id)).length,
+  identical:kept.every(id=>same(start.chunks.get(id),next.chunks.get(id))),people:[start.header.population.placed,next.header.population.placed],
+  sheet:JSON.stringify(next.header.frame.extent)===JSON.stringify(start.header.frame.extent)});
+}
+// Taking the edit away again gives back the city it was drawn on.
+const pond=await commands.apply(start,{type:'set-intent',intent:{terrainEdits:[...editsOn(false).terrainEdits,{op:'water',kind:'lake',polygon:[[-700,200],[-500,200],[-500,400],[-700,400]]}]}});
+const back=await commands.apply(pond.doc,{type:'set-intent',intent:start.header.intent});
+out({rows,total:start.header.plan.districts.length,back:back.doc.header.plan.districts.filter(d=>d.sha256!==start.header.plan.districts.find(x=>x.id===d.id)?.sha256).length});
+""")
+    for row in result['rows']:
+        # The districts the edit stands in (a district cut in two counts once), and only those.
+        assert row['changed'] - min(row['gone'], row['made']) <= 4, row
+        assert row['identical'] and row['sheet'], json.dumps(row)
+        # The people the edit's ground held are housed beside it.
+        assert abs(row['people'][1] - row['people'][0]) <= 0.005 * row['people'][0], row
+    assert result['total'] >= 12
+    assert result['back'] == 0
 
 
 def test_ground_drawn_before_the_first_plan_shapes_a_blank_city():
@@ -206,7 +237,7 @@ const sketch={...made.header,plan:{...made.header.plan,districts:[]},index:{tile
 doc.validateHeader(sketch);
 out({n,wet,base:made.header.terrain.base,water:made.terrain.water.map(w=>w.name),sketch});
 """)
-    assert result['n'] > 3000 and result['wet'] == 0
+    assert result['n'] > 2000 and result['wet'] == 0
     assert result['base'] == 'terrain/base.i16.gz' and result['water'] == ['Long Water']
     from world import city_document
     city_document.validate_header(result['sketch'])

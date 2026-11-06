@@ -159,9 +159,21 @@ export function cityInput(doc,intent=doc.header.intent){
  const same=!h.plan.planned_from||h.plan.planned_from===recipeKey(h.recipe);
  const terrain={meta:h.terrain,height:files.height,water:files.water};
  if(files.base)terrain.base={height:files.base.height,water:files.base.water};
+ const state={};
+ if(same&&Number.isFinite(h.plan.people_scale))state.people_scale=h.plan.people_scale;
+ // The same city on the same eras stands on its footprint; only the ground the changed
+ // terrain edits reach (with a margin of a few footprint cells) is planned again.
+ if(same&&h.plan.footprint_cells&&canonicalJSON(h.intent?.eras||[])===canonicalJSON(intent?.eras||[])){
+  const margin=2*(h.plan.footprint_cells.grid?.cell_m||10);
+  state.footprint_cells=h.plan.footprint_cells;
+  state.reground=editedBoxes(h.intent?.terrainEdits,intent?.terrainEdits).map(b=>[b[0]-margin,b[1]-margin,b[2]+margin,b[3]+margin]);
+  state.extent=h.frame.extent;
+  state.people=h.plan.districts.reduce((sum,d)=>sum+(Number.isFinite(d.people_asked)?d.people_asked:0),0);
+  const lines=(h.plan.arterials?.edges||[]).filter(e=>['radial','bridge','stair'].includes(e.kind));
+  if(lines.length)state.roads={lines,nodes:h.plan.arterials.nodes||[]};
+ }
  return {version:1,recipe:h.recipe,id:h.id,name:h.name,site:h.frame.site??null,terrain,intent,style:h.style||{palette:'plan'},
-  ...(h.author?{author:h.author}:{}),
-  ...(same&&Number.isFinite(h.plan.people_scale)?{state:{people_scale:h.plan.people_scale}}:{})};
+  ...(h.author?{author:h.author}:{}),...(Object.keys(state).length?{state}:{})};
 }
 const inputOf=cityInput;
 

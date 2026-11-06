@@ -419,6 +419,45 @@ export function simplifyRing(ring,epsilon){
  return [...a.slice(0,-1),...b.slice(0,-1)];
 }
 
+/**
+ * A traced cell outline (closed) or a road's run of cell centres (open) smoothed by what
+ * lies near each point only: resampled every half cell, averaged over two cells either
+ * side (three passes; an open line keeps its ends), and thinned to the points where it
+ * crosses a lattice of lines a cell apart. Unlike a simplification that picks the
+ * farthest corner of a long stretch, an edit to the line in one place moves the smoothed
+ * line there and nowhere else. `cell` is the grid's cell in metres.
+ */
+export function smoothLoop(loop,cell,{closed=true}={}){
+ const pts=[],segs=closed?loop.length:loop.length-1;
+ for(let i=0;i<segs;i++){
+  const a=loop[i],b=loop[(i+1)%loop.length],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/(cell/2)));
+  for(let k=0;k<n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
+ }
+ if(!closed)pts.push(loop.at(-1));
+ const n=pts.length,R=4;
+ if(n<2*R+2)return loop.slice();
+ const at=i=>closed?(i+n)%n:Math.max(0,Math.min(n-1,i));
+ let cur=pts;
+ for(let pass=0;pass<3;pass++){
+  const next=new Array(n);
+  for(let i=0;i<n;i++){
+   // An open line's ends stay put, and its window narrows towards them.
+   const r=closed?R:Math.min(R,i,n-1-i);
+   let x=0,y=0;
+   for(let k=-r;k<=r;k++){const p=cur[at(i+k)];x+=p[0];y+=p[1];}
+   next[i]=[x/(2*r+1),y/(2*r+1)];
+  }
+  cur=next;
+ }
+ const out=closed?[]:[pts[0]];
+ for(let i=0;i<(closed?n:n-1);i++){
+  const a=cur[i],b=cur[at(i+1)],axis=Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1])?0:1;
+  if(Math.floor(a[axis]/cell)!==Math.floor(b[axis]/cell)&&(closed||i+1<n-1))out.push([Math.round(b[0]*100)/100,Math.round(b[1]*100)/100]);
+ }
+ if(!closed)out.push(pts[n-1]);
+ return out.length>=(closed?3:2)?out:cur;
+}
+
 /** Chaikin corner cutting; an open line keeps its two ends. */
 export function chaikin(points,{closed=false,rounds=1}={}){
  let pts=points;
@@ -485,4 +524,58 @@ export function rasterLine(grid,points,width,mark){
    }
   }
  }
+}
+
+/* ---- the footprint a replan keeps ------------------------------------------- */
+
+/** A footprint's eras as text: runs of one character per cell, '.' outside and 'a' + era
+    index inside, each followed by its length ("a12.300b4"). The plan keeps it, so a
+    replan can stand on the same ground. */
+export function encodeCells(foot,n){
+ let out='',code=null,run=0;
+ for(let i=0;i<n;i++){
+  const c=foot.inside[i]?String.fromCharCode(97+foot.era[i]):'.';
+  if(c===code){run++;continue;}
+  if(code!==null)out+=code+run;
+  code=c;run=1;
+ }
+ return code===null?'':out+code+run;
+}
+
+/** The eras encodeCells wrote, as an Int8Array (-1 outside), or null when the text does
+    not cover exactly `n` cells. */
+export function decodeCells(text,n){
+ if(typeof text!=='string')return null;
+ const era=new Int8Array(n).fill(-1);
+ let at=0;
+ for(const [,c,count] of text.matchAll(/([.a-z])(\d+)/g)){
+  const k=Number(count),v=c==='.'?-1:c.charCodeAt(0)-97;
+  if(at+k>n)return null;
+  if(v>=0)era.fill(v,at,at+k);
+  at+=k;
+ }
+ return at===n?era:null;
+}
+
+/**
+ * A replan's footprint: the previous one, cell for cell, except inside `boxes` (the frame
+ * boxes of the terrain edits that changed, with a margin). There ground the edit drowned
+ * or made too steep drops out, and buildable ground that `foot` (the footprint grown
+ * afresh on the new ground) takes comes in at its era, so taking an edit away again gives
+ * back the footprint it was drawn on. Changes `foot` in place.
+ */
+export function pinFootprint(grid,foot,previous,{boxes,eras}){
+ const cellHa=grid.cell*grid.cell/10000,{cols,rows}=grid;
+ const inBox=new Uint8Array(grid.n);
+ for(const [x0,y0,x1,y1] of boxes){
+  const c0=Math.max(0,Math.floor((x0-grid.origin[0])/grid.cell)),c1=Math.min(cols-1,Math.floor((x1-grid.origin[0])/grid.cell));
+  const r0=Math.max(0,Math.floor((y0-grid.origin[1])/grid.cell)),r1=Math.min(rows-1,Math.floor((y1-grid.origin[1])/grid.cell));
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)inBox[r*cols+c]=1;
+ }
+ for(let i=0;i<grid.n;i++){
+  let e=Math.min(previous[i],eras.length-1);
+  if(inBox[i])e=!grid.buildable[i]?-1:e>=0?e:foot.inside[i]?foot.era[i]:-1;
+  foot.inside[i]=e>=0?1:0;foot.era[i]=e;foot.capacity[i]=e>=0?eras[e].density*cellHa:0;
+ }
+ return foot;
 }

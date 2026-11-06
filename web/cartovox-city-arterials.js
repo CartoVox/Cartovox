@@ -8,7 +8,7 @@
  * water only at a bridge. Where an earlier era was walled, its wall line carries a ring
  * road. The author's own arterials are kept exactly where they were drawn.
  */
-import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,simplifyRing,chaikin,lineLength,pointAlong} from './cartovox-city-footprint.js';
+import {travel,cellCentre,cellOf,nearestBuildable,traceLoops,loopArea,simplifyLine,smoothLoop,chaikin,lineLength} from './cartovox-city-footprint.js';
 
 /** Road classes, as the chunk's `streets.class` names them, and their widths in metres. */
 export const ARTERIAL_CLASS={high:{cls:'royal',width:16},avenue:{cls:'main',width:12},street:{cls:'town',width:9},lane:{cls:'local',width:6}};
@@ -68,7 +68,7 @@ function shore(grid,a,b){
  *  - walls: [{id, era, ring, gates: [{point, arterial}], length_m, demolished}];
  *  - bridges: [{id, a, b, width, arterial}].
  */
-export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[]}){
+export function planArterials(grid,foot,{centre,satellites=[],population,eras,recipe,intent,harbour:harbourAt=null,links=[],keep=null}){
  const cells=[],scale=roadScale(population);
  for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
  const root=nearestBuildable(grid,centre);
@@ -180,7 +180,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    if(stop(next))break;
   }
   const points=chain.map(i=>cellCentre(grid,i));
-  const smooth=chaikin(simplifyLine(points,grid.cell*.45),{rounds:2});
+  const smooth=smoothLoop(points,grid.cell,{closed:false});
   const id=`r${Math.min(chain[0],chain.at(-1)).toString(36)}-${Math.max(chain[0],chain.at(-1)).toString(36)}`;
   lines.push({id,points:smooth,class:'royal',width:Math.round(ARTERIAL_CLASS.high.width*scale),kind:'radial'});
  }
@@ -192,9 +192,13 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    if(landing)line.points[end]=landing;
   }
  }
+ // To the centimetre, as the plan stores them, so a replan that keeps them (below) lays
+ // exactly the roads the first plan laid.
+ for(const line of lines)line.points=line.points.map(p=>[Math.round(p[0]*100)/100,Math.round(p[1]*100)/100]);
+ if(keep)keepRoads(grid,foot,keep,lines,bridges,nodes,links);
 
  // Walls and the ring roads on their lines.
- const walls=[];
+ const walls=[],shores=(grid.bodies||[]).filter(b=>Array.isArray(b.polygon)&&b.polygon.length>=3&&b.kind!=='river'&&b.kind!=='canal').map(b=>b.polygon);
  const wallIntent=Array.isArray(intent.walls)&&intent.walls.length?intent.walls
   :eras.slice(0,-1).filter(era=>era.walled).map(era=>({id:`w-${era.id}`,era:era.id,circuit:'auto',gates:'auto'}));
  for(const wall of wallIntent){
@@ -205,14 +209,15 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
    const member=i=>foot.inside[i]===1&&foot.era[i]<=k;
    const union=cells.filter(member);
    const loops=traceLoops(grid,member,union).filter(loop=>loopArea(loop)>=40000);
-   rings=loops.map(loop=>chaikin(simplifyRing(loop,grid.cell*1.6),{closed:true,rounds:3}));
+   rings=loops.map(loop=>smoothLoop(loop,grid.cell));
   }
   rings.forEach((ring,n)=>{
    const id=rings.length>1?`${wall.id}-${n+1}`:String(wall.id);
    const roadId=`ring-${id}`;
    // Where an older wall already stands along this circuit (both follow the same cliff
-   // or shore), the newer wall joins it there rather than running beside it.
-   const runs=freeRuns(ring,walls.map(w=>w.ring),Math.max(24,2*grid.cell));
+   // or shore), the newer wall joins it there rather than running beside it; along a
+   // sea or lake shore the water is the defence, and the quays stand there instead.
+   const runs=freeRuns(ring,[...walls.map(w=>w.ring),...shores],Math.max(30,3*grid.cell));
    if(runs&&!runs.length)return;
    const paths=runs||[[...ring,ring[0]]];
    paths.forEach((points,k)=>lines.push({id:k?`${roadId}-${k+1}`:roadId,points,class:'main',width:Math.round(ARTERIAL_CLASS.avenue.width*scale)+WALL_M,kind:'ring',wall:id}));
@@ -259,33 +264,31 @@ function nearestOn(ring,p){
 }
 
 /**
- * The stretches of a wall circuit that no older wall already stands on. A stretch within
- * `tol` metres of an older wall for at least three times `tol` is shared; the rest are
- * the runs this wall builds, each carried on to meet the older wall at its ends. Returns
- * null when nothing is shared (the whole circuit is built), [] when all of it is.
+ * The stretches of a wall circuit that no older wall (or shore) already stands on. A
+ * stretch of the circuit's own points within `tol` metres of one for at least three
+ * times `tol` is shared; the rest are the runs this wall builds, each carried on to meet
+ * the older line at its ends. The runs keep the circuit's own points, so a wall that
+ * comes to share one stretch is unchanged everywhere else. Returns null when nothing is
+ * shared (the whole circuit is built), [] when all of it is.
  */
 export function freeRuns(ring,older,tol){
  if(!older.length)return null;
- const step=tol/3,pts=[];
- for(let i=0;i<ring.length;i++){
-  const a=ring[i],b=ring[(i+1)%ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/step));
-  for(let k=0;k<n;k++)pts.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);
- }
- const n=pts.length,near=pts.map(p=>{
+ const n=ring.length,near=ring.map(p=>{
   let best={d:Infinity,q:p};
   for(const other of older){const hit=nearestOn(other,p);if(hit.d<best.d)best=hit;}
   return best;
  });
  const shared=near.map(h=>h.d<tol);
+ const step=k=>Math.hypot(ring[(k+1)%n][0]-ring[k][0],ring[(k+1)%n][1]-ring[k][1]);
  // Runs shorter than three tolerances, shared or not, take their neighbours' side: a
  // wall does not touch another for a few metres, nor leave it for a few.
- const minRun=Math.ceil(3*tol/step);
  for(const flip of [true,false]){
   const starts=[];
   for(let i=0;i<n;i++)if(shared[i]!==shared[(i-1+n)%n])starts.push(i);
   for(let r=0;r<starts.length;r++){
    const from=starts[r],len=(starts[(r+1)%starts.length]-from+n)%n||n;
-   if(shared[from]===flip&&len<minRun)for(let k=0;k<len;k++)shared[(from+k)%n]=!flip;
+   let metres=0;for(let k=0;k<len;k++)metres+=step((from+k)%n);
+   if(shared[from]===flip&&metres<3*tol)for(let k=0;k<len;k++)shared[(from+k)%n]=!flip;
   }
  }
  if(!shared.some(Boolean))return null;
@@ -294,10 +297,46 @@ export function freeRuns(ring,older,tol){
  let run=null;
  for(let k=0;k<=n;k++){
   const i=(start+k)%n;
-  if(k<n&&!shared[i]){if(!run)run=[near[(i-1+n)%n].q];run.push(pts[i]);continue;}
-  if(run){run.push(near[i].q);out.push(simplifyLine(run,.25));run=null;}
+  if(k<n&&!shared[i]){if(!run)run=[near[(i-1+n)%n].q];run.push(ring[i]);continue;}
+  if(run){run.push(near[i].q);out.push(run);run=null;}
  }
  return out.filter(points=>lineLength(points)>=tol);
+}
+
+/**
+ * A replan's roads (`keep`: {lines, nodes, boxes}, the high roads, bridges and stairs the
+ * city was planned with, in their order): every road kept as it was, except where a high
+ * road runs through one of the boxes (a changed terrain edit's). That stretch, from the
+ * last point before the box to the first after it, is routed again over the new ground
+ * within the box, so the road bends round a new hill and is the same road everywhere
+ * else. Replaces `lines`, `bridges` and `nodes` in place.
+ */
+function keepRoads(grid,foot,keep,lines,bridges,nodes,links){
+ const pad=grid.cell,boxes=keep.boxes.map(b=>[b[0]-pad,b[1]-pad,b[2]+pad,b[3]+pad]);
+ const within=(p,b)=>p[0]>=b[0]&&p[0]<=b[2]&&p[1]>=b[1]&&p[1]<=b[3];
+ const round=p=>[Math.round(p[0]*100)/100,Math.round(p[1]*100)/100];
+ const width=lines.find(l=>l.kind==='radial')?.width;
+ lines.length=0;bridges.length=0;
+ for(const old of keep.lines){
+  let points=old.points.map(p=>[p[0],p[1]]);
+  if(old.kind==='radial')for(const box of boxes){
+   const first=points.findIndex(p=>within(p,box)),last=points.length-1-[...points].reverse().findIndex(p=>within(p,box));
+   if(first<0)continue;
+   const i0=Math.max(0,first-1),i1=Math.min(points.length-1,last+1);
+   const a=nearestBuildable(grid,points[i0],2),b=nearestBuildable(grid,points[i1],2);
+   if(a<0||b<0||a===b)continue;
+   const inside=i=>{if(foot.inside[i]!==1)return false;const c=i%grid.cols,r=(i-c)/grid.cols;return within([grid.origin[0]+(c+.5)*grid.cell,grid.origin[1]+(r+.5)*grid.cell],box)||i===a||i===b;};
+   const way=travel(grid,[{cell:a}],{maxSpan:Infinity,allowed:inside,links,limit:i=>i===b});
+   if(!Number.isFinite(way.cost[b]))continue;
+   const route=[points[i0],...pathToRoot(way.pred,b).reverse().slice(1,-1).map(i=>cellCentre(grid,i)),points[i1]];
+   points=[...points.slice(0,i0),...smoothLoop(route,grid.cell,{closed:false}).map(round),...points.slice(i1+1)];
+  }
+  const line={...old,points};
+  if(width&&line.kind!=='stair')line.width=width;
+  lines.push(line);
+  if(line.kind==='bridge')bridges.push({id:`arterials:bridge:${bridges.length}`,a:line.points[0],b:line.points.at(-1),width:line.width,arterial:line.id});
+ }
+ if(Array.isArray(keep.nodes)){nodes.length=0;nodes.push(...keep.nodes);}
 }
 
 function crossing(a,b,c,d){
@@ -307,19 +346,34 @@ function crossing(a,b,c,d){
  return t>=0&&t<=1&&u>=0&&u<=1?[a[0]+r[0]*t,a[1]+r[1]*t]:null;
 }
 
+/** Ports stand where a road crosses the lines of this lattice (metres), across its run. */
+export const PORT_LATTICE_M=95;
+
 /**
- * Ports along an arterial: the places where local streets meet it, spaced 80 to 150 m
- * apart at arc lengths hashed from (arterial id, position), so both districts beside a
- * road join it at the same points. Returns [{id, s, point, tangent}].
+ * Ports along an arterial: the places where local streets meet it, where the road
+ * crosses a fixed lattice of lines in the frame (north-south lines where it runs more
+ * east-west, and east-west lines where it runs more north-south), so they fall 95 to
+ * 135 m apart, and at least 60 m. A port depends only on the road near it: a road that
+ * bends round a new hill moves the ports on that bend and no others, and both districts
+ * beside a road join it at the same points. Returns [{id, s, point, tangent}].
  */
 export function portsAlong(line){
  if(line.kind==='bridge')return [];
- const L=lineLength(line.points),out=[];
- let s=40+hash32(line.id)%60,k=0;
- while(s<L-30){
-  const {point,tangent}=pointAlong(line.points,s);
-  out.push({id:`${line.id}:p${k}`,s:Math.round(s*10)/10,point,tangent});
-  s+=80+hash32(`${line.id}:${k}`)%71;k++;
+ const pts=line.points,G=PORT_LATTICE_M,L=lineLength(pts),out=[],seen=new Map();
+ let walked=0,last=-Infinity;
+ for(let i=1;i<pts.length;i++){
+  const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+  if(!l)continue;
+  const axis=Math.abs(dx)>=Math.abs(dy)?0:1,from=a[axis],to=b[axis],step=Math.sign(to-from);
+  const k0=step>0?Math.floor(from/G)+1:Math.ceil(from/G)-1;
+  for(let k=k0;step>0?k*G<=to:k*G>=to;k+=step){
+   const t=(k*G-from)/(to-from),s=walked+t*l;
+   if(s<30||s>L-30||s-last<60)continue;
+   const key=`${axis?'y':'x'}${k}`,n=seen.get(key)||0;
+   seen.set(key,n+1);last=s;
+   out.push({id:`${line.id}:${key}${n?'.'+n:''}`,s:Math.round(s*10)/10,point:[a[0]+dx*t,a[1]+dy*t],tangent:[dx/l,dy/l]});
+  }
+  walked+=l;
  }
  return out;
 }

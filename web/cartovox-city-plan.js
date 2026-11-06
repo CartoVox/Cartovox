@@ -14,7 +14,7 @@ import {LIMITS} from './cartovox-city-doc.js';
 import {TerrainField,flatField,fieldToDocument,fieldFromDocument,siteForm} from './cartovox-city-terrain.js';
 import {applyTerrainEdits,cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
 import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city-water.js';
-import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M} from './cartovox-city-footprint.js';
+import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
 
@@ -206,6 +206,11 @@ function bodyRing(body){
  return [...left,...right.reverse()];
 }
 
+function segmentsCross(p,q,a,b){
+ const d=(x,y,z)=>(z[0]-x[0])*(y[1]-x[1])-(z[1]-x[1])*(y[0]-x[0]);
+ return d(p,q,a)*d(p,q,b)<0&&d(a,b,p)*d(a,b,q)<0;
+}
+
 /* A ring cut to a box (Sutherland-Hodgman): a district needs only the water near it. */
 function clipRing(ring,[x0,y0,x1,y1]){
  let out=ring;
@@ -322,6 +327,16 @@ function satellitesFor(population,seed,radius){
  return out;
 }
 
+/* The footprint a replan keeps (`state.footprint_cells`, the plan's own), when it was
+   laid on this grid with these eras; null otherwise. */
+function keptCells(state,grid,eras){
+ const kept=state?.footprint_cells,g=kept?.grid;
+ if(!g||g.cell_m!==grid.cell||g.cols!==grid.cols||g.rows!==grid.rows||g.origin?.[0]!==grid.origin[0]||g.origin?.[1]!==grid.origin[1])return null;
+ if(!Array.isArray(kept.eras)||kept.eras.join('|')!==eras.map(e=>e.id).join('|'))return null;
+ const era=decodeCells(kept.cells,grid.n);
+ return era?{era,relief:Array.isArray(kept.relief)?kept.relief:null}:null;
+}
+
 /**
  * Plan a city: which districts to fill and with what.
  *
@@ -405,13 +420,37 @@ export function planCity(raw){
  joinCentres(grid,foot,centres,{population,links,eras});
  const diagnostics=[];
  if(!foot.reached)diagnostics.push(`The ground ran out: the land within reach holds about ${Math.round(foot.placed*MEAN_TYPE_PEOPLE).toLocaleString('en')} of ${population.toLocaleString('en')} people.`);
+ // A replan stands where the city already stands. Only inside the boxes of the terrain
+ // edits that changed (state.reground) does the footprint give up ground the edit made
+ // unbuildable and take as much again next to it; everywhere else it is the footprint
+ // the city was first planned on, so an edit in one place leaves the rest of the city
+ // byte for byte as it was.
+ const kept=keptCells(input.state,grid,eras);
+ const reground=(Array.isArray(input.state?.reground)?input.state.reground:[]).filter(b=>Array.isArray(b)&&b.length===4);
+ if(kept)pinFootprint(grid,foot,kept.era,{boxes:reground,eras});
  const harbours=planHarbours(field,grid,foot,population);
- const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links});
- const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayCells(field,grid)});
+ // A replan keeps the high roads the city has, re-routing only those the changed edits reach.
+ const roads=kept&&Array.isArray(input.state?.roads?.lines)?{lines:input.state.roads.lines,nodes:input.state.roads.nodes,boxes:reground}:null;
+ const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads});
+ const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayCells(field,grid),relief:kept?.relief});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
  // People per unit of capacity: set when the city is first planned, then kept, so a
  // district redrawn later neither takes people from the others nor gives them any.
  const scale=Number.isFinite(input.state?.people_scale)&&input.state.people_scale>0?input.state.people_scale:population/rawPeople;
+ if(kept&&reground.length&&Number.isFinite(input.state?.people)){
+  // The people an edit's ground no longer holds (it took homes, or redrew a district as
+  // one that houses fewer) move into the districts the edit reached, up to half as many
+  // again as each holds; any left over are reported. The rest of the city is untouched.
+  let short=input.state.people-parts.districts.reduce((sum,d)=>sum+d.raw*scale,0);
+  if(short>=1){
+   const inBoxes=i=>{const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;return reground.some(b=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);};
+   const reached=parts.districts.filter(d=>d.raw>0&&d.cells.some(inBoxes));
+   const room=reached.reduce((sum,d)=>sum+d.raw*scale*.5,0),share=room>0?Math.min(1,short/room):0;
+   for(const d of reached)d.raw*=1+.5*share;
+   short-=room*share;
+   if(short>=1)diagnostics.push(`The ground you changed took homes for about ${Math.round(short).toLocaleString('en')} people that the districts round it had no room for.`);
+  }
+ }
  const waterRings=field.water.map(bodyRing);
  const waterBoxes=waterRings.map(ring=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}return [x0,y0,x1,y1];});
  const specs=parts.districts.map(d=>{
@@ -426,7 +465,25 @@ export function planCity(raw){
    uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
  });
- const network=net.lines.map(line=>({id:line.id,points:roundPoints(line.points),class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{})}));
+ // A road over ground steeper than a street may climb (a wall's ring road down a cliff,
+ // say) is stepped there: `steps`, the indices of its stepped segments.
+ const steppedSegments=points=>{
+  const out=[];
+  for(let k=1;k<points.length;k++){
+   const a=points[k-1],b=points[k],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(!L)continue;
+   const n=Math.max(1,Math.ceil(L/(field.cellM*2)));
+   let steep=Math.abs(field.heightAt(b)-field.heightAt(a))/L>.15;
+   for(let j=1;j<=n&&!steep;j++){const p=[a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n],q=[a[0]+(b[0]-a[0])*(j-1)/n,a[1]+(b[1]-a[1])*(j-1)/n];steep=Math.abs(field.heightAt(p)-field.heightAt(q))/(L/n)>.15;}
+   if(!steep)steep=field.cliffs.some(line=>line.some((p,j)=>j>0&&segmentsCross(a,b,line[j-1],p)));
+   if(steep)out.push(k-1);
+  }
+  return out;
+ };
+ const network=net.lines.map(line=>{
+  const points=roundPoints(line.points),steps=line.kind==='stair'||line.kind==='bridge'?[]:steppedSegments(points);
+  return {id:line.id,points,class:line.class,width:line.width,kind:line.kind,...(line.locked?{locked:true}:{}),...(steps.length?{steps}:{})};
+ });
  specs.unshift({district:'arterials',type:'network',seed:districtSeed(citySeed,'arterials'),recipe,boundary:null,pattern:'network',density:1,ports:[],people:0,network});
  // The footprint's outline and the sheet round it, from the plan alone, so a district
  // redrawn later never moves the sheet.
@@ -435,7 +492,10 @@ export function planCity(raw){
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
  for(const ring of [...footprint,...network.map(l=>l.points)])for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
  const pad=Math.max(300,.08*Math.max(x1-x0,y1-y0)),[fx,fy,fw,fh]=field.extent;
- const ex0=Math.max(fx,Math.floor(x0-pad)),ey0=Math.max(fy,Math.floor(y0-pad)),ex1=Math.min(fx+fw,Math.ceil(x1+pad)),ey1=Math.min(fy+fh,Math.ceil(y1+pad));
+ let ex0=Math.max(fx,Math.floor(x0-pad)),ey0=Math.max(fy,Math.floor(y0-pad)),ex1=Math.min(fx+fw,Math.ceil(x1+pad)),ey1=Math.min(fy+fh,Math.ceil(y1+pad));
+ // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
+ const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
+ if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,
@@ -445,6 +505,9 @@ export function planCity(raw){
   harbours,
   centres:[[0,0],...satellites.map(p=>[round2(p[0]),round2(p[1])])],
   grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows},
+  // The footprint cell by cell (and the heights its quarters were judged against), for
+  // a replan to stand on: keptCells above.
+  footprint_cells:{grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows,origin:[...grid.origin]},eras:eras.map(e=>e.id),cells:encodeCells(foot,grid.n),relief:parts.relief},
   // Kept out of the fill specs: locking a district must not change what it is filled with.
   districts:Object.fromEntries(parts.districts.map(d=>[d.id,{area_m2:Math.round(d.area_m2),era:eras[d.era]?.id??null,...(d.locked?{locked:true}:{})}])),
   diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,

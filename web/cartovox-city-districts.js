@@ -243,7 +243,7 @@ export function autoPattern(type,d,eras){
  * {id, cells, boundary, edges, centroid, area_m2, era, type, pattern, density, raw,
  *  ports: [{id, point, dir}], plazas, landmarks, locked, seed?}.
  */
-export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null}){
+export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null,relief=null}){
  const {cols}=grid,cellM2=grid.cell*grid.cell;
  const barrier=new Uint8Array(grid.n);
  for(const line of net.lines)if(line.kind!=='bridge')rasterLine(grid,line.points,line.width,i=>{barrier[i]=1;});
@@ -314,7 +314,10 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  const windTo=Number.isFinite(recipe.worldContext?.evidence?.prevailing_wind_deg)?[Math.sin((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180),-Math.cos((recipe.worldContext.evidence.prevailing_wind_deg+180)*Math.PI/180)]:[1,0];
  const flow=recipe.waterSystem?.surface==='river'&&Number.isFinite(recipe.waterSystem.bearingDeg)?[Math.sin(recipe.waterSystem.bearingDeg*Math.PI/180),-Math.cos(recipe.waterSystem.bearingDeg*Math.PI/180)]:null;
  const centreCell=cellOf(grid,centre),hCentre=field.heightAt(centre);
+ // The heights the quarters are judged against: the city's own, or those its first plan
+ // found (a replan), so a hill drawn in one place does not make another quarter 'upslope'.
  let hMin=Infinity,hMax=-Infinity;for(const i of cells){hMin=Math.min(hMin,grid.height[i]);hMax=Math.max(hMax,grid.height[i]);}
+ if(relief)[hMin,hMax]=relief;
  const districts=[];
  for(const r of regions){
   const m=moments(grid,r.cells);
@@ -407,5 +410,5 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const k=ownerNear(mark.point);
   if(k>=0)districts[k].landmarks.push({id:String(mark.id),point:[mark.point[0],mark.point[1]],kind:String(mark.kind||'cathedral'),size:Number(mark.size)||null});
  }
- return {districts,ports,barrier,owner};
+ return {districts,ports,barrier,owner,relief:[Math.round(hMin*100)/100,Math.round(hMax*100)/100]};
 }

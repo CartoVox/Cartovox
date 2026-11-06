@@ -630,8 +630,20 @@ function connectors(graph){
 
 /** The network chunk: the arterials, ring roads and bridges every district is cut from. */
 function fillNetwork(spec){
- const streets=spec.network.map(line=>({points:line.points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,
-  flags:line.kind==='stair'?STREET_FLAGS.stepped:0}));
+ const streets=[];
+ for(const line of spec.network){
+  const street=(points,stepped)=>streets.push({points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:stepped?STREET_FLAGS.stepped:0});
+  if(!line.steps?.length){street(line.points,line.kind==='stair');continue;}
+  // A road stepped where it climbs too steeply: one piece per run of stepped or level segments.
+  const steps=new Set(line.steps);
+  let from=0;
+  for(let k=1;k<line.points.length;k++){
+   const next=k<line.points.length-1&&steps.has(k)===steps.has(k-1);
+   if(next)continue;
+   street(line.points.slice(from,k+1),steps.has(k-1));
+   from=k;
+  }
+ }
  const pts=streets.flatMap(s=>s.points);
  const bbox=boxOf([pts]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
