@@ -185,6 +185,40 @@ out({flat:flatOps.some(o=>o.kind==='image'),hill:hillOps.some(o=>o.kind==='image
     assert k['door'] == k['house'] > 50 and k['gate'] == result['gates'] and k['wall'] >= 1
 
 
+def test_contours_follow_the_grounds_own_shape_not_a_long_even_slope():
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const ground=await import('./web/cartovox-city-art-ground.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+// A world site read from cells far wider than the sheet: 300 m of slope down to a coast
+// across 12 km, a gentle bow, and a few metres of drawn lie on it; and the same slope
+// with hills on it 80 m high.
+const sheet=(hills)=>{
+ const f=terr.flatField({extent:[-6000,-6000,12000,12000],cellM:20,heightM:0});
+ for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++){
+  const x=c/f.cols,y=r/f.rows,lie=4*Math.sin(c/7)*Math.cos(r/5);
+  f.height[r*f.cols+c]=Math.round(10*(300*x+40*x*y+lie+hills*Math.sin(c/40)*Math.cos(r/33)));
+ }
+ delete f._relief;
+ return f;
+};
+const count=(f,lod,mpp)=>{
+ const r=lod==='overview'?3000:500;
+ return ground.paintGround(f,[],'plan',lod,[-r,-r,r,r],{mpp}).filter(o=>o.layer===styles.LAYERS.contours).map(o=>o.width);
+};
+const slope=sheet(0),hills=sheet(80);
+out({slope:ground.fieldRelief(slope),hills:ground.fieldRelief(hills),
+ slopeOverview:count(slope,'overview',16),slopeClose:count(slope,'buildings',.4),hillsOverview:count(hills,'overview',16),hillsClose:count(hills,'buildings',.4)});
+""")
+    # The slope is 300 m from end to end but keeps under 20 m of shape of its own.
+    assert result['slope']['range'] > 300 and result['slope']['shape'] < 20, result['slope']
+    assert result['hills']['shape'] > 100, result['hills']
+    # From afar the long slope draws no ruled lines; its hills do draw index contours.
+    assert result['slopeOverview'] == [] and result['hillsOverview'] == [.9]
+    # Close up both draw contours at an interval their own shape carries.
+    assert result['hillsClose'] and result['slopeClose'] in ([], [.5])
+
+
 def test_furniture_scale_bar_compass_legend_and_cartouche():
     result = run("""
 const furniture=await import('./web/cartovox-city-furniture.js');

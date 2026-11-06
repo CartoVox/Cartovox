@@ -20,24 +20,60 @@ function boxOf(points){
  return [a,b,c,d];
 }
 
-/** The field's lowest and highest heights and a typical steep slope, measured once. */
+/* Least squares through points [u, v, z]: the spread (5th to 95th percentile) of what a
+   smooth bowl or tilt z = a + bu + cv + du² + euv + fv² leaves unexplained. */
+function unexplained(points){
+ const n=6,A=Array.from({length:n},()=>new Float64Array(n+1));
+ const terms=(u,v)=>[1,u,v,u*u,u*v,v*v];
+ for(const [u,v,z] of points){
+  const t=terms(u,v);
+  for(let r=0;r<n;r++){for(let c=0;c<n;c++)A[r][c]+=t[r]*t[c];A[r][n]+=t[r]*z;}
+ }
+ // Gaussian elimination with partial pivoting; a singular system explains nothing.
+ for(let k=0;k<n;k++){
+  let p=k;for(let r=k+1;r<n;r++)if(Math.abs(A[r][k])>Math.abs(A[p][k]))p=r;
+  if(Math.abs(A[p][k])<1e-9)return Infinity;
+  [A[k],A[p]]=[A[p],A[k]];
+  for(let r=k+1;r<n;r++){const f=A[r][k]/A[k][k];for(let c=k;c<=n;c++)A[r][c]-=f*A[k][c];}
+ }
+ const coef=new Float64Array(n);
+ for(let k=n-1;k>=0;k--){let s=A[k][n];for(let c=k+1;c<n;c++)s-=A[k][c]*coef[c];coef[k]=s/A[k][k];}
+ const rest=points.map(([u,v,z])=>z-terms(u,v).reduce((s,t,k)=>s+t*coef[k],0)).sort((p,q)=>p-q);
+ return rest[Math.floor(rest.length*.95)]-rest[Math.floor(rest.length*.05)];
+}
+
+/**
+ * The field's lowest and highest heights, a typical steep slope and its `shape`: the
+ * metres of relief left once the sheet's overall tilt and bow are taken away, on dry
+ * ground. A world site read from cells far wider than the sheet is mostly one long
+ * slope, whose contours are straight lines saying only which way is down. Measured once.
+ */
 export function fieldRelief(field){
  if(field._relief)return field._relief;
  let lo=Infinity,hi=-Infinity;
  const h=field.height;
  for(let i=0;i<h.length;i++){const v=h[i];if(v<lo)lo=v;if(v>hi)hi=v;}
  const range=(hi-lo)/10;
- let steep=0;
+ let steep=0,shape=range;
  if(range>=.5){
   // The 95th-percentile slope on a sparse sample sets how close contours may sit.
-  const slopes=[],[x,y,w,hh]=field.extent;
-  for(let j=1;j<24;j++)for(let i=1;i<24;i++)slopes.push(field.slopeAt([x+w*i/24,y+hh*j/24]));
+  const slopes=[],dry=[],[x,y,w,hh]=field.extent;
+  for(let j=1;j<24;j++)for(let i=1;i<24;i++){
+   const p=[x+w*i/24,y+hh*j/24];
+   slopes.push(field.slopeAt(p));
+   if(!field.isWet(p))dry.push([i/24-.5,j/24-.5,field.heightAt(p)]);
+  }
   slopes.sort((p,q)=>p-q);
   steep=slopes[Math.floor(slopes.length*.95)]||0;
+  if(dry.length>=48)shape=Math.min(range,unexplained(dry));
  }
- field._relief={min:lo/10,max:hi/10,range,flat:range<.5,steep};
+ field._relief={min:lo/10,max:hi/10,range,flat:range<.5,steep,shape};
  return field._relief;
 }
+
+/** Whether contours `interval` metres apart say more than the shading does: the ground
+    keeps at least one interval of relief beyond its overall tilt and bow, so they bend. */
+export function contoursSay(relief,interval){return relief.shape>=interval;}
 
 const NICE=[1,2,5,10,20,25,50,100,200,250,500,1000];
 /** The contour interval at `mpp`: no closer than about five pixels on the steep ground. */
@@ -235,13 +271,18 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   }
   const contours=style.relief.contours;
   // Real hills read at every scale: from afar a style that keeps contours for close up
-  // still draws its index contours over ground with a few tens of metres of relief.
-  const hilly=relief.range>=40;
-  if(contours==='always'||!overview||hilly){
-   const interval=contourInterval(relief,mpp),segs=dryOnly(field,contourSegments(field,ground,mpp,interval));
-   const indexOnly=overview&&contours!=='always';
-   if(segs.minor.length&&!indexOnly)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,source:{segments:segs.minor}});
-   if(segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha*(indexOnly?.8:1),legend:'contours',source:{segments:segs.index}});
+  // still draws its index contours over ground with a few tens of metres of relief. A
+  // long even slope is not a hill, and contours too far apart for the ground's own
+  // shape would only rule straight lines along it: those are left to the shading.
+  const hilly=relief.shape>=40;
+  const interval=contourInterval(relief,mpp),indexOnly=overview&&contours!=='always';
+  const minor=!indexOnly&&contoursSay(relief,interval),index=contoursSay(relief,5*interval);
+  if((contours==='always'||!overview||hilly)&&(minor||index)){
+   const segs=dryOnly(field,contourSegments(field,ground,mpp,interval));
+   // Without index lines of their own, the index levels are drawn as the rest.
+   const fine=minor?(index?segs.minor:Float32Array.from([...segs.minor,...segs.index])):null;
+   if(fine?.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,...(index?{}:{legend:'contours'}),source:{segments:fine}});
+   if(index&&segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha*(indexOnly?.8:1),legend:'contours',source:{segments:segs.index}});
   }
   // The pen-drawn styles hachure their slopes down the fall line, outside the town.
   if(hilly&&HACHURED.has(style.family)||hilly&&HACHURED.has(style.id)){
