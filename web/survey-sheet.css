@@ -4222,6 +4222,7 @@ body { --graticule: none; }
   #app .create-choice[data-route-choice="import"]::before { background-image: url("start-import.jpg"); }
   #app .create-choice[data-route-choice="draw"]::before { background-image: url("start-draw.jpg"); }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
+  #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
   #app .create-choice > strong { padding: 0 14px; font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; line-height: 1.2; }
   #app .create-choice > span { padding: 0 14px; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
@@ -4628,6 +4629,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .create-choice[data-route-choice="import"]::before { background-image: url("start-import.jpg"); }
   #app .create-choice[data-route-choice="draw"]::before { background-image: url("start-draw.jpg"); }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
+  #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
   #app .create-choice > strong { padding-top: 10px; font-family: var(--serif); font-size: var(--text-lg); font-weight: 500; }
   #app .create-choice > span { padding-bottom: 10px; color: var(--ink-3); font-size: var(--text-sm); }
