@@ -512,32 +512,98 @@ def _seed(*parts: Any) -> int:
     return int.from_bytes(hashlib.sha256(':'.join(str(p) for p in parts).encode()).digest()[:8], 'little') % (2 ** 62)
 
 
-def value_noise(seed: int, grid: CityGrid, spacing_m: float, octave: int) -> np.ndarray:
-    """Smooth lattice noise (standard normal at lattice points, smoothstep between)
-    over the city's cells, its lattice anchored at the place so any extent agrees."""
+#: Gradient noise with standard normal gradients has about this spread; each octave
+#: is scaled to the spread of the smoothstep value noise it replaced (0.56), so the
+#: drawn relief keeps its height and ``fbm``'s ridges their shape.
+GRADIENT_NOISE_STD = .305
+OCTAVE_STD = .56
+#: Samples per lattice spacing where an octave is worked out before it is
+#: resampled (bicubic) onto the city's cells.
+NOISE_SAMPLES_PER_SPACING = 8
+NOISE_BAND_ROWS = 512
+GOLDEN_ANGLE = math.pi * (3 - math.sqrt(5))
+
+
+def _gradient_noise(seed: int, octave: int, u: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Gradient (Perlin) noise at lattice coordinates ``u`` and ``v`` (2-D arrays),
+    a standard normal gradient at every lattice point."""
     from .continent_tiles import lattice_normal
-    t = grid.centres / spacing_m
-    i0 = np.floor(t).astype(np.int64)
-    f = t - i0
-    f = f * f * (3 - 2 * f)
-    ids = np.arange(i0.min(), i0.max() + 2)
-    layer = lattice_normal(seed, octave, ids[:, None], ids[None, :])
-    a = i0 - ids[0]
-    rows_top = layer[a] * (1 - f)[:, None] + layer[a + 1] * f[:, None]
-    return (rows_top[:, a] * (1 - f)[None, :] + rows_top[:, a + 1] * f[None, :]).astype(np.float32)
+    iu, iv = np.floor(u).astype(np.int32), np.floor(v).astype(np.int32)
+    fu, fv = u - iu, v - iv
+    u0, v0 = int(iu.min()), int(iv.min())
+    ids_u = np.arange(u0, int(iu.max()) + 2)
+    ids_v = np.arange(v0, int(iv.max()) + 2)
+    gu = lattice_normal(seed, 2 * octave, ids_v[:, None], ids_u[None, :]).astype(np.float32).ravel()
+    gv = lattice_normal(seed, 2 * octave + 1, ids_v[:, None], ids_u[None, :]).astype(np.float32).ravel()
+    width = len(ids_u)
+    at = (iv - v0) * width + (iu - u0)
+    # Quintic fade: the gradient is continuous across every lattice line.
+    wu = fu * fu * fu * (fu * (fu * 6 - 15) + 10)
+    wv = fv * fv * fv * (fv * (fv * 6 - 15) + 10)
+    n00 = gu[at] * fu + gv[at] * fv
+    n10 = gu[at + 1] * (fu - 1) + gv[at + 1] * fv
+    n01 = gu[at + width] * fu + gv[at + width] * (fv - 1)
+    n11 = gu[at + width + 1] * (fu - 1) + gv[at + width + 1] * (fv - 1)
+    top = n00 + wu * (n10 - n00)
+    bottom = n01 + wu * (n11 - n01)
+    return top + wv * (bottom - top)
+
+
+def octave_noise(seed: int, grid: CityGrid, spacing_m: float, octave: int) -> np.ndarray:
+    """Smooth noise over the city's cells with no preferred direction, at about
+    ``spacing_m`` between its lattice points and a spread near ``OCTAVE_STD``.
+
+    Gradient noise on a lattice turned to its own angle and shifted by its own part
+    of a spacing for every octave, so no two octaves share a line and none follows
+    the sheet's axes (one lattice square to the sheet drew a faint grid of ridges up
+    and across rough ground). Each octave is worked out on points about an eighth of
+    its spacing apart, anchored at the place, and resampled bicubic onto the cells."""
+    import cv2
+    turn = (_seed(seed, 'turn') % 3600) / 3600 * 2 * math.pi + octave * GOLDEN_ANGLE
+    shift = np.array([_seed(seed, 'shift', octave, axis) % 1000 / 1000 for axis in (0, 1)])
+    step = max(1, int(spacing_m / (NOISE_SAMPLES_PER_SPACING * grid.cell)))
+    if step == 1:
+        xs = grid.centres
+        first, pad = 0, 0
+    else:
+        # Points every ``step`` cells, on the multiples of ``step`` cells nearest the
+        # place, and two more each side so the bicubic resampling has its support.
+        pad = 2
+        first = int(math.floor(-grid.side / (2 * step))) - pad
+        count = int(math.ceil(grid.side / step)) + 2 * pad + 2
+        xs = (first + np.arange(count)) * step * grid.cell
+    c, s = math.cos(turn), math.sin(turn)
+    x = (xs / spacing_m).astype(np.float32)[None, :]
+    noise = np.empty((len(xs), len(xs)), dtype=np.float32)
+    # In bands of rows, so a site thousands of cells across stays within memory.
+    for top in range(0, len(xs), NOISE_BAND_ROWS):
+        y = (xs[top:top + NOISE_BAND_ROWS] / spacing_m).astype(np.float32)[:, None]
+        u = x * np.float32(c) + y * np.float32(s) + np.float32(shift[0])
+        v = y * np.float32(c) - x * np.float32(s) + np.float32(shift[1])
+        noise[top:top + NOISE_BAND_ROWS] = _gradient_noise(seed, octave, u, v)
+    noise *= np.float32(OCTAVE_STD / GRADIENT_NOISE_STD)
+    if step == 1:
+        return noise
+    # cv2.resize puts sample j at output index j * step + (step - 1) / 2; the city's
+    # cell i sits at (i + 0.5) * cell - half, so the crop starts where sample 0 lands.
+    big = cv2.resize(noise, (len(xs) * step, len(xs) * step), interpolation=cv2.INTER_CUBIC)
+    start = int(round((step - 1) / 2 - (first * step * grid.cell + grid.half) / grid.cell + .5))
+    return np.ascontiguousarray(big[start:start + grid.side, start:start + grid.side])
 
 
 def fbm(seed: int, grid: CityGrid, longest_m: float, shortest_m: float, hurst: float = .8,
-        ridged: bool = False) -> np.ndarray:
-    """Octaves from ``longest_m`` down to ``shortest_m``, summed to an RMS near one
-    (smoothstep value noise has about 0.67 of its lattice's spread)."""
+        ridged: bool = False, widest_m: float = math.inf) -> np.ndarray:
+    """Octaves from ``longest_m`` down to ``shortest_m``, summed and divided by 0.67
+    of their total amplitude (an RMS near 0.84). Octaves wider than ``widest_m``
+    count in that total but are not drawn."""
     total = np.zeros((grid.side, grid.side), dtype=np.float32)
     spacing, amplitude, octave, power = float(longest_m), 1.0, 0, 0.0
     while spacing >= shortest_m and octave < 12:
-        n = value_noise(seed, grid, spacing, octave)
-        if ridged:
-            n = 1.6 * (.6 - np.abs(n))
-        total += amplitude * n
+        if spacing <= widest_m:
+            n = octave_noise(seed, grid, spacing, octave)
+            if ridged:
+                n = 1.6 * (.6 - np.abs(n))
+            total += amplitude * n
         power += amplitude * amplitude
         amplitude *= .5 ** hurst
         spacing /= 2
@@ -982,8 +1048,11 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
             floor = 4.0 + .0004 * np.minimum(source_cell, 50_000.0)
             scale = np.clip(np.maximum(roughness, floor), 0, 1500) * .5
             rough = np.clip(roughness / 300.0, 0, 1)
-            smooth = fbm(_seed(seed, 'relief'), grid, longest, shortest, hurst=.85)
-            ridges = fbm(_seed(seed, 'ridges'), grid, longest, shortest, hurst=.9, ridged=True)
+            # Waves wider than the sheet would only tilt it: that lie is the world's
+            # own heights' to give.
+            widest = grid.side * grid.cell
+            smooth = fbm(_seed(seed, 'relief'), grid, longest, shortest, hurst=.85, widest_m=widest)
+            ridges = fbm(_seed(seed, 'ridges'), grid, longest, shortest, hurst=.9, ridged=True, widest_m=widest)
             detail = scale * ((1 - .6 * rough) * smooth + .6 * rough * ridges)
             # A source as fine as 200 m keeps almost all of its own shape.
             detail *= np.clip((source_cell - PROCEDURAL_ABOVE_M) / (4 * PROCEDURAL_ABOVE_M), 0, 1)

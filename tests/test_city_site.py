@@ -106,6 +106,36 @@ def test_a_coarse_source_gets_drawn_relief_that_keeps_its_cell_means():
     assert float(np.std(np.diff(built['height'], axis=1))) > .05
 
 
+@pytest.mark.parametrize('seed', [3, 7, 23])
+def test_drawn_relief_on_rough_world_ground_has_no_preferred_direction(seed):
+    """A rough world cell's drawn relief once followed the sheet's axes: every noise
+    lattice lay square to the sheet and met at the place, so faint ridges ran up and
+    across. Heights less a broad blur (the drawn part) must hold no straight line along
+    either axis, and their slopes must point every way alike."""
+    import cv2
+    grid = cs.CityGrid(400, 5.0, 40.0, 10.0, 6371.0)
+    rng = np.random.default_rng(seed)
+    world = frame_layer(grid, 'world', 50000, 125000, lambda X, Y: rng.normal(800, 400, X.shape),
+                        lambda X, Y: np.zeros(X.shape, bool))
+    height = cs.build_field(grid, [world], seed=seed)['height'].astype(np.float32)
+    drawn = height - cv2.GaussianBlur(height, (0, 0), grid.side / 16)
+    # A line along an axis is a column (or row) whose mean slope across it stands out;
+    # direction-free ground keeps every column's mean near the median.
+    across = np.abs(np.diff(drawn, axis=1)).mean(axis=0)
+    down = np.abs(np.diff(drawn, axis=0)).mean(axis=1)
+    profile = np.concatenate([across / np.median(across), down / np.median(down)])
+    assert np.percentile(profile, 1) > .6 and profile.std() < .17, (np.percentile(profile, 1), profile.std())
+    # Slope directions folded to a quarter turn: no peak at the axes.
+    gy, gx = np.gradient(drawn.astype(np.float64))
+    folded = np.degrees(np.arctan2(gy, gx)) % 90
+    hist, _ = np.histogram(folded, bins=12, range=(0, 90), weights=np.hypot(gx, gy))
+    hist = hist / hist.mean()
+    assert (hist[0] + hist[-1]) / 2 < 1.05, hist.round(2)
+    # The same world and place give the same ground.
+    again = cs.build_field(grid, [world], seed=seed)['height']
+    assert np.array_equal(again, height)
+
+
 def test_a_fifteen_kilometre_site_at_ten_metres_is_built_in_time():
     """§6B acceptance: city-site at 15 km x 15 km and 10 m in <= 2 s (CI ceiling 1.5x)."""
     grid = cs.CityGrid(1500, 10, 40.0, 10.0, 6371.0)
