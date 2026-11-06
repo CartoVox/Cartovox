@@ -146,18 +146,42 @@ function extendApproaches(streets,field,builtRadius){
   if(dropped.has(street))continue;
   const l=Math.hypot(end[0]-before[0],end[1]-before[1]);
   if(!l)continue;
-  const u=[(end[0]-before[0])/l,(end[1]-before[1])/l];
-  let reach=0;
-  while(true){
-   const p=[end[0]+u[0]*(reach+step),end[1]+u[1]*(reach+step)];
-   if(!onSheet(p)||field.isWet(p))break;
-   reach+=step;
-  }
-  if(reach<step*2)continue;
-  const far=[end[0]+u[0]*reach,end[1]+u[1]*reach];
-  street.points=last?[...street.points,far]:[far,...street.points];
+  const way=countryWay(end,Math.atan2(end[1]-before[1],end[0]-before[0]),field,onSheet,step);
+  if(way.length<2)continue;
+  street.points=last?[...street.points,...way]:[...way.reverse(),...street.points];
  }
  return dropped.size?streets.filter(street=>!dropped.has(street)):streets;
+}
+
+/* A country road's way on from `end` to the sheet's edge or the water, as a carter would
+   lay it: steps of `step` metres that hold to the road's bearing but turn, at most 3° a
+   step and 30° off it, toward the gentler grade and with a slow swing of their own, so
+   the road bends with the land instead of ruling a line across the fields. The swing is
+   fixed by where the road leaves the town. Points every third step, the last at the end. */
+function countryWay(end,bearing,field,onSheet,step){
+ const TURN=3*Math.PI/180,WIDE=30*Math.PI/180;
+ const phase=((Math.round(end[0])*73856093)^(Math.round(end[1])*19349663))>>>0;
+ const wave=360+phase%300,swing=(5+phase%4)*Math.PI/180,offset=(phase%628)/100;
+ const out=[];
+ let p=end,heading=bearing,run=0;
+ for(let k=0;k<20000;k++){
+  const want=bearing+swing*Math.sin(offset+run/wave*2*Math.PI);
+  const here=field.heightAt(p);
+  let best=null;
+  for(const turn of [-TURN,-TURN/2,0,TURN/2,TURN]){
+   const h=Math.max(bearing-WIDE,Math.min(bearing+WIDE,heading+turn));
+   const q=[p[0]+Math.cos(h)*step,p[1]+Math.sin(h)*step];
+   // A road climbs as little as it can, but not by wandering off its way.
+   const cost=8*Math.abs(field.heightAt(q)-here)/step+.4*Math.abs(h-want);
+   if(!best||cost<best.cost)best={q,h,cost};
+  }
+  if(!onSheet(best.q)||field.isWet(best.q))break;
+  p=best.q;heading=best.h;run+=step;
+  if(k%3===2)out.push(p);
+ }
+ if(run<step*2)return [];
+ if(out.at(-1)!==p)out.push(p);
+ return out;
 }
 
 /* How far a quay's middle stands back from a stream: half its width and its kerb. */

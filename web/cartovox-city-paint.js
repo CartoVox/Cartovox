@@ -124,12 +124,13 @@ export function paint(view,styleId,lod,box,extra={}){
  if(streets.length){
   const classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
   const major=new Set(['royal','main'].map(name=>classes.indexOf(name)).filter(c=>c>=0));
-  const bridge=enumCode(chunk,'streets.role','bridge'),quay=enumCode(chunk,'streets.role','quay');
-  const groups=new Map(),quays=[];
+  const bridge=enumCode(chunk,'streets.role','bridge'),quay=enumCode(chunk,'streets.role','quay'),approach=enumCode(chunk,'streets.role','approach');
+  const groups=new Map(),quays=[],tracks=[];
   // From afar a city is its high roads, ring roads and bridges: the network's lines. A
   // district's own main streets wander and are left for a closer look.
   const network=chunk.district==='arterials';
   for(const i of streets){
+   if(approach>=0&&chunk.streets.role[i]===approach){tracks.push(i);continue;}
    const isMajor=major.has(chunk.streets.class[i])||chunk.streets.role[i]===bridge;
    if(overview&&(network?!isMajor&&classes[chunk.streets.class[i]]!=='town':extra.planned?chunk.streets.role[i]!==bridge:!isMajor))continue;
    if(chunk.streets.role[i]===quay)quays.push(i);
@@ -157,6 +158,13 @@ export function paint(view,styleId,lod,box,extra={}){
    if(close)ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:width+.8,minPx:1.5,cap:'round',alpha:.7,source});
    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.1:.75,cap:'round',legend:isMajor?'arterials':'streets',source});
    if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:paved?'cobbles':'dirt',width,cap:'round',alpha:paved?1:.7,source});
+  }
+  if(tracks.length){
+   // The roads in, out over the fields: country roads of beaten earth, narrower than
+   // the town's streets and with no kerb, not pale paved lines across the farmland.
+   const source={chunk,cls:'streets',items:Uint32Array.from(tracks)};
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:1.5,cap:'round',alpha:.9,legend:'roads',source});
+   if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:'dirt',width:3.5,cap:'round',alpha:.6,source});
   }
   if(full){
    if(!art.rungs)art.rungs=stepRungs(chunk);

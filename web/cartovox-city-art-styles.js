@@ -76,6 +76,8 @@ function base(id,label,c){
   fields:c.fields||[mix(c.land,'#d8c37a',.45),mix(c.land,'#b9b46c',.35),mix(c.land,'#9db16a',.4),mix(c.land,'#c9b58c',.4),mix(c.land,'#8aa860',.3)],
   wall:c.wall||mix(c.road,'#b8ad96',.5),wallInk:c.wallInk||c.ink,stone:c.stone||mix(c.road,'#a89f8c',.45),
   timber:c.timber||'#8a6a48',boat:c.boat||'#7b5a3c',
+  // Country roads: beaten earth on the land's own colour (ink on a flat style's).
+  track:c.track||mix(c.land,c.family==='flat'?c.ink:'#8c6c46',.5),
   wards:c.wards,
   materials:materialSet(c.materials),
   relief:{shadow:c.reliefShadow||darker(c.ink,.2),light:c.reliefLight||'#fffaf0',strength:c.reliefStrength??1,contour:c.contour||mix(c.ink,'#8a6a3a',.4),contourAlpha:c.contourAlpha??.45,contours:c.contours||'detail'},

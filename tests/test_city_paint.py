@@ -403,6 +403,41 @@ out({median:gaps[Math.floor(gaps.length/2)],p90:gaps[Math.floor(gaps.length*.9)]
     assert result['relief'] == [0, 0, 1000, 1000]
 
 
+def test_a_villages_roads_in_are_country_roads_that_bend_with_the_land():
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const docs=await import('./web/cartovox-city-doc.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+// Rolling ground round a village.
+const f=terr.flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:20});
+for(let r=0;r<f.rows;r++)for(let c=0;c<f.cols;c++)f.height[r*f.cols+c]=Math.round(10*(40+12*Math.sin(c/37)*Math.cos(r/29)));
+const files=terr.fieldToDocument(f);
+const made=await city.generateCity({version:1,terrain:{meta:files.meta,height:files.height,water:files.water},
+ recipe:{version:1,engine:'auto',seed:42,settlement:{name:'Testby',population:800,temple:true,plaza:true,roadBearings:[80,260]}}});
+const chunk=docs.decodeChunk(made.chunks.get('d1')),t=chunk.streets,roles=chunk.enums['streets.role'];
+// How far each road in strays from the straight line between its ends.
+const roads=[];
+for(let i=0;i<t.count;i++){
+ if(roles[t.role[i]]!=='approach')continue;
+ const pts=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)pts.push([t.coords[2*v]+chunk.origin[0],t.coords[2*v+1]+chunk.origin[1]]);
+ const a=pts[0],b=pts.at(-1),l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;
+ const stray=Math.max(...pts.map(p=>Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))/l));
+ roads.push({length:l,stray,points:pts.length,reach:Math.max(...pts.map(p=>Math.abs(p[0])))});
+}
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const ops=tiles.opsForBox(view,[-1500,-1500,1500,1500],2.5,'plan',{labels:false}).ops.filter(o=>o.legend==='roads');
+out({roads,ops:ops.map(o=>({stroke:o.stroke,width:o.width})),track:styles.styleFor('plan').track,road:styles.styleFor('plan').road});
+""", timeout=300)
+    long = [r for r in result['roads'] if r['length'] > 600]
+    # The roads in still leave the sheet, and bend on the way rather than ruling a line.
+    assert long and max(r['reach'] for r in long) > 1400, result['roads']
+    assert all(r['points'] > 5 and r['stray'] > 8 for r in long), long
+    # Drawn as earth, narrower than a main street, under the map key's Country roads.
+    assert result['ops'] and all(o['stroke'] == result['track'] and o['width'] <= 3.5 for o in result['ops'])
+    assert result['track'] != result['road']
+
+
 def test_a_districts_main_street_bends_and_a_towns_is_planned_as_before():
     result = run("""
 const seedPlan=await import('./web/cartovox-settlement-plan.js');
