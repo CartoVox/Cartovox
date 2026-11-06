@@ -2006,6 +2006,7 @@
     "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.": "La rugosité de la côte est la dimension de comptage par boîtes du rivage : 1 est une ligne lisse, au-delà plus découpée.",
     "Coast settings must be an object": "Les réglages de côte doivent être un objet",
     "Coastal": "Côtière",
+    "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.": "Les cellules côtières se partagent leur correction d’altitude : plus de fosses ni de tours isolées de plusieurs kilomètres sur les cartes de région, de continent et de disque.",
     "Coastal ink, dashed": "Encre côtière, tirets",
     "Coastal landform": "Forme littorale",
     "Coastal landforms": "Formes littorales",

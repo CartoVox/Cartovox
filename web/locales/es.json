@@ -2006,6 +2006,7 @@
     "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.": "La rugosidad de la costa es la dimensión por conteo de cajas de la orilla: 1 es una línea lisa; más es más recortada.",
     "Coast settings must be an object": "Los ajustes de costa deben ser un objeto",
     "Coastal": "Costera",
+    "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.": "Las celdas costeras reparten su corrección de altura: ya no hay pozos ni torres aislados de varios kilómetros en los mapas de región, continente y disco.",
     "Coastal ink, dashed": "Tinta costera, discontinua",
     "Coastal landform": "Forma costera",
     "Coastal landforms": "Formas costeras",

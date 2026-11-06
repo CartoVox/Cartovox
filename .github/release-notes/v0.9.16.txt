@@ -276,6 +276,15 @@ This note grows as the work lands.
   on continent and region maps: each lake keeps to its own ground. Saved
   continent and region maps route their water again the next time they are
   brought up to date.
+- Disc worlds, region maps and continent maps no longer have single cells
+  tens of kilometres deep or high beside a shallow shore. Where a fjord or
+  drowned valley held most of a coastal square's sea, the rest of that
+  square's depth used to land on one or two cells; it is now shared over the
+  whole square, so the relief key, the highest peak and the deepest sea
+  report real heights (a 2,000 km disc read about -22,800 to 23,700 m
+  before, and -16,100 to 7,300 m now, its deepest point an ocean trench in
+  its rim sea). Continent, region and child maps built before this read out
+  of date and are built again.
 
 ## Campaigns and the tabletop
 

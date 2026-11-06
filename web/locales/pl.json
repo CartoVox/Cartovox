@@ -2006,6 +2006,7 @@
     "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.": "Poszarpanie wybrzeża to wymiar pudełkowy brzegu: 1 to gładka linia, więcej to bardziej postrzępiona.",
     "Coast settings must be an object": "Ustawienia wybrzeża muszą być obiektem",
     "Coastal": "Nadmorski",
+    "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.": "Komórki przybrzeżne dzielą się korektą wysokości: na mapach regionów, kontynentów i dysków nie ma już pojedynczych, kilometrowych dołów ani wież.",
     "Coastal ink, dashed": "Tusz wybrzeża, kreskowany",
     "Coastal landform": "Forma wybrzeża",
     "Coastal landforms": "Formy wybrzeża",

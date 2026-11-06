@@ -2006,6 +2006,7 @@
     "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.": "Die Küstenrauheit ist die Box-Counting-Dimension des Ufers: 1 ist eine glatte Linie, höher ist zerklüfteter.",
     "Coast settings must be an object": "Küsteneinstellungen müssen ein Objekt sein",
     "Coastal": "An der Küste",
+    "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.": "Küstenzellen teilen sich ihre Höhenkorrektur: keine einzelnen kilometertiefen Gruben oder kilometerhohen Türme mehr auf Regions-, Kontinent- und Scheibenkarten.",
     "Coastal ink, dashed": "Küstentusche, gestrichelt",
     "Coastal landform": "Küstenform",
     "Coastal landforms": "Küstenformen",

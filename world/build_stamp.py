@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 110
+GENERATOR_EPOCH = 111
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -410,6 +410,8 @@ GENERATOR_CHANGES = (
      "A world can be a flat disc with an Edge; a region map keeps its land's biomes on every tile."),
     (110, "Delta V15",
      "Mountain lakes keep to their own ground on continent and region maps; a disc's hub reads cleanly."),
+    (111, "Delta V15",
+     "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps."),
 )
 
 

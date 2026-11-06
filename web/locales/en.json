@@ -2006,6 +2006,7 @@
     "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.": "Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.",
     "Coast settings must be an object": "Coast settings must be an object",
     "Coastal": "Coastal",
+    "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.": "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps.",
     "Coastal ink, dashed": "Coastal ink, dashed",
     "Coastal landform": "Coastal landform",
     "Coastal landforms": "Coastal landforms",
