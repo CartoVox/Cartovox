@@ -120,19 +120,16 @@ def test_a_county_lens_opens_from_the_world_and_a_town_from_it(atlas_page, tmp_p
     expect(page.locator('[data-region-project-tool="county"]')).to_be_disabled()
     page.locator("#region-project-map").screenshot(path=str(tmp_path / "county-map.png"))
 
-    # The town, planned in Settlement Studio on its refined site and ground.
-    plan = page.locator('#region-project-inherited [data-regional-town-plan="C1"]')
-    expect(plan).to_have_attribute("href", f"/settlement-import.html?world_id={world.name}"
-                                   f"&site=C1&place=Westhaven&region={project['id']}")
-    with page.expect_response(lambda response: "/settlement-context?" in response.url
-                              and f"region={project['id']}" in response.url) as context:
+    # The town, opened as its city in the city builder on its refined site and ground.
+    plan = page.locator('#region-project-inherited [data-regional-town-city="C1"]')
+    expect(plan).to_have_attribute("href", f"/city-builder.html?world_id={world.name}"
+                                   f"&place=C1&region={project['id']}")
+    with page.expect_response(lambda response: "/city-site" in response.url
+                              and f"region={project['id']}" in response.url, timeout=60_000) as context:
         plan.click()
-    evidence = context.value.json()["context"]["evidence"]
+    evidence = context.value.json()["recipe"]["worldContext"]["evidence"]
     assert any(road['route_id'] == 'county-causeway' and road['kind'] == 'causeway' for road in evidence['regional_approaches'])
     assert evidence["refined_ground"]["factor"] == 16
-    site = project["refinement"]["settlements"]["C1"]
-    assert context.value.json()["context"]["source"]["lat"] == site["lat"]
     frame = page.frame_locator("#settlement-frame")
-    expect(frame.locator("#world-context-evidence")).to_contain_text("Westhaven county · 1.7 km cells",
-                                                                     timeout=60_000)
+    expect(frame.locator("#city-status")).to_contain_text("Planned ", timeout=120_000)
     page.screenshot(path=str(tmp_path / "town.png"))

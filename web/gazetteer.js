@@ -737,7 +737,7 @@
           omit: ['write', 'inspect', 'journey-from', 'journey-to'] });
       }
       if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
-      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/settlement-import.html?${escapeHtml(new URLSearchParams({ world_id: worldId, site: String(dossier.id).replace(/^cities:/, ''), place: dossier.name || '' }).toString())}" title="Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene" data-i18n="Plan this settlement" data-i18n-attrs="title">Plan this settlement</a></div>`;
+      return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/city-builder.html?${escapeHtml(new URLSearchParams({ world_id: worldId, place: String(dossier.id).replace(/^cities:/, '') }).toString())}" title="Open this place as a city at its true site, with its ground, rivers, roads, people and tongue; kept with the world" data-i18n="Open city" data-i18n-attrs="title">Open city</a></div>`;
     }
 
     /* A settlement whose city read its ground before the map was rebuilt, or

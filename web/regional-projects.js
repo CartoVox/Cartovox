@@ -740,19 +740,16 @@ function regionalSculptMarkup(project) {
     : `<circle class="regional-sculpt-stroke is-${escapeHtml(stroke.brush.tool)}" cx="${points[0].x.toFixed(2)}" cy="${points[0].y.toFixed(2)}" r="${(width / 2).toFixed(1)}"></circle>`;
 }
 
-/* A town on this child map opens in Settlement Studio, or as its city in
-   the city builder; on a fresh refinement either is planned on its refined
-   site and ground (world/settlement_context.py, region=). */
+/* A town on this child map opens as its city in the city builder; on a fresh
+   refinement it is planned on its refined site and ground (world/city_site.py,
+   region=). */
 function townPlanLink(project, feature) {
   const actions = globalThis.AtlasPlaceActions;
   const id = String(feature.id || '');
-  if (!actions?.planHref || !actions.SETTLEMENT_ID?.test(id)) return '';
-  let href = actions.planHref({ id, name: feature.name }, state.activeWorldId);
+  if (!actions?.cityHref || !actions.SETTLEMENT_ID?.test(id)) return '';
   const refined = Boolean(freshRefinement(project) && feature.refined_site);
-  if (refined) href += `&region=${encodeURIComponent(project.id)}`;
-  const city = actions.cityHref ? actions.cityHref({ id, name: feature.name }, state.activeWorldId, refined ? project.id : null) : '';
-  return `<a class="btn btn-ghost btn-sm regional-town-plan" data-regional-town-plan="${escapeHtml(id)}" href="${escapeHtml(href)}" title="${refined ? 'Plan this town on its refined ground' : 'Plan this town in Settlement Studio'}" data-i18n="Plan">Plan</a>`
-    + (city ? `<a class="btn btn-ghost btn-sm regional-town-city" data-regional-town-city="${escapeHtml(id)}" href="${escapeHtml(city)}" title="${refined ? 'Open this town as a city on its refined ground' : 'Open this town as a city at its true site'}" data-i18n="Open city">Open city</a>` : '');
+  const city = actions.cityHref({ id, name: feature.name }, state.activeWorldId, refined ? project.id : null);
+  return `<a class="btn btn-ghost btn-sm regional-town-city" data-regional-town-city="${escapeHtml(id)}" href="${escapeHtml(city)}" title="${refined ? 'Open this town as a city on its refined ground' : 'Open this town as a city at its true site'}" data-i18n="Open city">Open city</a>`;
 }
 
 function renderRegionalProjectLedger(project) {

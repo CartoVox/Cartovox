@@ -293,7 +293,7 @@ COLOUR_LITERAL_BUDGET = {
     "manuscript-design.css": 3, "map-dock.css": 4, "scene-player.css": 4,
     # styles.css 252: 76b3f0b1 (2026-10-11) labels the lore map's settlement
     # names (.lore-place-name) in parchment white, drawn on the map.
-    "scene-studio.css": 6, "settlement-import.css": 7, "styles.css": 252,
+    "scene-studio.css": 6, "styles.css": 252,
     "survey-sheet.css": 66, "voxels.css": 13, "world-workspace.css": 9,
 }
 

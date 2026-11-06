@@ -285,10 +285,11 @@ let renderStudioDomain;
     const city = scene.city || null, link = scene.link || {};
     const view = city?.viewport ? { view: [...city.viewport.centre, city.viewport.mpp].join(',') } : {};
     if (link.world_id && link.feature_id) {
-      return '/settlement-import.html?' + new URLSearchParams({ world_id: link.world_id, site: link.feature_id,
-        place: link.feature_name || '', open: 'city', ...view });
+      return '/city-builder.html?' + new URLSearchParams({ world_id: link.world_id, place: link.feature_id, ...view });
     }
     if (city?.city_id) return '/city-builder.html?' + new URLSearchParams({ city: city.city_id, ...view });
+    // A blank plan of the earlier settlement maker: planned again from its recipe.
+    if (scene.settlement_source) return '/city-builder.html?' + new URLSearchParams({ scene: scene.id });
     return null;
   }
   function showCityRow(scene) {
@@ -297,7 +298,7 @@ let renderStudioDomain;
       row = document.createElement('p');
       row.id = 'scene-city-row';
       row.className = 'scene-city-row';
-      node('scene-settlement-source').parentElement.after(row);
+      node('scene-city-place').after(row);
     }
     const href = (scene.city || scene.settlement_source) ? cityHref(scene) : null;
     row.replaceChildren();
@@ -312,7 +313,7 @@ let renderStudioDomain;
     if (scene.settlement_source && !scene.city) {
       const note = document.createElement('span');
       note.className = 'side-note';
-      note.textContent = said('Made with the earlier settlement maker. Open city plans this place again in the city builder; hand edits made here stay in this scene.');
+      note.textContent = said('Made with the earlier settlement maker. Open city plans it again in the city builder from its recipe; the hand edits made to that plan are not carried over.');
       row.append(' ', note);
     }
   }
@@ -323,8 +324,6 @@ let renderStudioDomain;
       if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
       state.activeWorldId = scene.id;
       node('scene-title').textContent = scene.name;
-      node('scene-settlement-source').hidden=!scene.settlement_source;
-      node('scene-settlement-source').href='/settlement-import.html?scene='+encodeURIComponent(scene.id);
       showCityRow(scene);
       node('scene-atlas-source').hidden = !scene.atlas_vtt_source;
       node('scene-atlas-notes').replaceChildren(); atlasOriginal = null;
@@ -638,8 +637,8 @@ let renderStudioDomain;
     if (scope.get('world_id')) {
       const fromWorld = node('scene-settlement-from-world');
       const plan = new URLSearchParams({ world_id: scope.get('world_id') });
-      if (scope.get('feature_id')) plan.set('site', scope.get('feature_id'));
-      fromWorld.href = '/settlement-import.html?' + plan;
+      if (scope.get('feature_id')) plan.set('place', scope.get('feature_id'));
+      fromWorld.href = '/city-builder.html?' + plan;
       json('/api/scenes/targets').then(data => {
         const world = (data.worlds || []).find(row => row.id === scope.get('world_id'));
         if (world) fromWorld.textContent = 'New settlement from ' + world.name;

@@ -77,22 +77,3 @@ def test_multi_scene_collection_offers_a_choice_before_saving(atlas_page, tmp_pa
     page.locator('#scene-atlas-import-selected').click()
     expect(page.locator('#scene-title')).to_have_text('Lower caves', timeout=30000)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-
-
-def test_settlement_studio_exports_native_atlas_collection(atlas_page, tmp_path):
-    from test_settlement_import_flow import open_import, files
-    from test_settlement_source import payload
-    page = open_import(atlas_page)
-    value = payload(); value['geojson']['features'][0]['properties']['kind'] = 'house'
-    files(page, tmp_path, value)
-    page.get_by_role('button', name='Review settlement', exact=True).click()
-    expect(page.locator('#settlement-review')).to_be_visible()
-    reveal(page, '#settlement-export-atlas')
-    with page.expect_download(timeout=30000) as event:
-        page.locator('#settlement-export-atlas').click()
-    _, native, _ = opened(open(event.value.path(), 'rb').read())
-    assert len(native['objects']['walls']) == 3 and native['background'].endswith('.png')
-    assert next(iter(native['objects']['walls'].values()))['p1'] == dict(x=0., y=512.)
-    assert native['grid']['unitType'] == 'feet' and native['grid']['unitDistanceOverride'] == pytest.approx(5.)
-    expect(page.locator('#settlement-status')).to_contain_text('Import collection')
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

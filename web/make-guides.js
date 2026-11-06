@@ -20,7 +20,7 @@
   const TABLE_ROUTES = [
     {id:'region', title:'A playable region', note:'Take one corner of the world from a place to explore to a map you can play.', steps:REGION_STEPS},
     {id:'town', title:'Make a town', note:'Grow a town from its own ground, then play it as a scene.', steps:[
-      {title:'Plan the town', text:'Settlement Studio grows streets, lots and buildings from the town’s terrain, water and roads. Choose the town, then generate.', action:'town-plan', label:'Open Settlement Studio'},
+      {title:'Plan the town', text:'The city builder grows streets, plots and buildings on the town’s own ground, rivers and roads. Open the town from the map, or start a blank one.', action:'town-plan', label:'Open the city builder'},
       {title:'Make it a scene', text:'Save the plan as a scene to add labels, interiors and hotspots in Scene Studio.', action:'scene-library', label:'Open Scene Studio'},
       {title:'Play it', text:'Choose the saved scene at the table for tokens, dice and fog.', action:'table-open', label:'Open tabletop'},
     ]},

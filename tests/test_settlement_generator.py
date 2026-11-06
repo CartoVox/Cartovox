@@ -46,11 +46,10 @@ const overlap=(A,B)=>A.some(p=>within(p,B))||B.some(p=>within(p,A))||A.some((p,i
 
 def test_native_engine_has_no_bundled_external_engine_or_artwork():
     assert not VENDOR.exists()
-    for name in ['cartovox-settlement-art.js','cartovox-settlement-shape.js','cartovox-settlement-paths.js','cartovox-settlement.js','cartovox-settlement-io.js','settlement-worker.js','settlement-generator.js']:
+    for name in ['cartovox-settlement-art.js','cartovox-settlement-shape.js','cartovox-settlement-paths.js','cartovox-settlement.js','cartovox-settlement-io.js','settlement-worker.js']:
         source=(ROOT/'web'/name).read_text()
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source
-    assert (ROOT/'web/cartovox-settlement-guide.html').exists()
 
 
 def test_seeded_geometry_and_saved_recipe_roundtrip():

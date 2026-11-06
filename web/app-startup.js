@@ -32,7 +32,7 @@
     function installWorkspaceBoot() {
       document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('click', async event => {
-          const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/settlement-import.html"]');
+          const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/city-builder.html"]');
           if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
           event.preventDefault();
           // The studio opens in its tab; this window, and everything open in it,

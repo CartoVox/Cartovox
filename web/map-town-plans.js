@@ -706,11 +706,8 @@
       if (offered?.id !== best.id) {
         offered = best;
         offer.querySelector('.map-town-offer-name').textContent = best.name;
-        const link = offer.querySelector('.map-town-offer-draw');
-        link.href = win.AtlasPlaceActions?.planHref?.({ id: best.id, name: best.name }, worldId)
-          || `/settlement-import.html?${new URLSearchParams({ world_id: worldId, site: best.id, place: best.name })}`;
         offer.querySelector('.map-town-offer-city').href = win.AtlasPlaceActions?.cityHref?.({ id: best.id, name: best.name }, worldId)
-          || `/settlement-import.html?${new URLSearchParams({ world_id: worldId, site: best.id, place: best.name, open: 'city' })}`;
+          || `/city-builder.html?${new URLSearchParams({ world_id: worldId, place: best.id })}`;
         offer.dataset.townPlace = best.id;
       }
       placeOffer();
@@ -742,17 +739,12 @@
       const note = doc.createElement('span');
       note.className = 'map-town-offer-note';
       note.textContent = t('No town plan yet');
-      const link = doc.createElement('a');
-      link.className = 'map-town-offer-draw';
-      link.textContent = t('Draw this town’s plan');
-      link.dataset.tip = t('Plan it in Settlement Studio. Saved there as a scene, the plan is drawn here at its true size.');
-      link.addEventListener('click', () => { indexAt = 0; });
       const city = doc.createElement('a');
       city.className = 'map-town-offer-city';
       city.textContent = t('Open city');
       city.dataset.tip = t('Open this place as a city at its true site in the city builder. Saved with the world, it is drawn here at its true size.');
       city.addEventListener('click', () => { indexAt = 0; });
-      card.append(name, note, link, city);
+      card.append(name, note, city);
       offer.append(pin, card);
       ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
         offer.addEventListener(type, event => { if (type !== 'wheel') event.stopPropagation(); });
@@ -847,6 +839,16 @@
       win.addEventListener('mouseup', scheduleSettle);
       doc.addEventListener('cartovox:map-turned', onLayout);
       doc.addEventListener('cartovox:projection-changed', onLayout);
+      doc.addEventListener('cartovox:city-saved', refresh);
+    }
+
+    /* A city saved in the city builder: the world's plans are read again, so
+       the author's city replaces the world's plan of the town at once. */
+    function refresh() {
+      if (!active) return;
+      reset();
+      worldId = null;
+      scheduleSettle();
     }
 
     function dispose() {
@@ -858,13 +860,14 @@
       win.removeEventListener('mouseup', scheduleSettle);
       doc.removeEventListener('cartovox:map-turned', onLayout);
       doc.removeEventListener('cartovox:projection-changed', onLayout);
+      doc.removeEventListener('cartovox:city-saved', refresh);
       if (settleTimer) win.clearTimeout(settleTimer);
       reset();
       layer?.remove();
       layer = null;
     }
 
-    return Object.freeze({ init, dispose, sync, settle, layout, showPlan, hasPlan, debug });
+    return Object.freeze({ init, dispose, sync, settle, layout, showPlan, hasPlan, refresh, debug });
   }
 
   const api = {

@@ -42,10 +42,9 @@
       title: 'Write about this place; kept as canon through rebuilds' }),
     Object.freeze({ id: 'write-scene', label: 'Write a scene here',
       title: 'Choose a manuscript destination and keep this place on the scene card; creates no prose' }),
-    Object.freeze({ id: 'plan', label: 'Plan this settlement',
-      title: 'Generate a street plan for this place from the world’s terrain, water and roads, and save it as a scene' }),
     // The city builder (Delta V15): the place at its true site, its people,
     // tongue, roads and rivers, up to two million people; kept in the world.
+    // It is every settlement's plan, a village's as a metropolis's.
     Object.freeze({ id: 'city', label: 'Open city',
       title: 'Open this place as a city at its true site, with its ground, rivers, roads, people and tongue; kept with the world' }),
   ]);
@@ -89,29 +88,21 @@
       if (action.id === 'write') return row.settlement || can.write === true;
       if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers|regionplaces):[^:]+$/.test(row.gazetteerId);
       // A region map's own places are planned on its ground.
-      if ((action.id === 'plan' || action.id === 'city') && options.region && REGION_PLACE_ID.test(row.id)) return true;
+      if (action.id === 'city' && options.region && REGION_PLACE_ID.test(row.id)) return true;
       // Journeys, plans and settlement lore are for settlements only.
       return row.settlement;
     }).map(action => action.id);
   }
 
-  /* Settlement Studio's link; `region` (`<id>:<level>`) plans the place on
-     a region map's fine ground. */
-  function planHref(place, worldId, region = null) {
-    const row = normalise(place);
-    const query = { world_id: String(worldId || ''), site: row.id, place: row.name };
-    if (region) query.region = String(region);
-    return `/settlement-import.html?${new URLSearchParams(query).toString()}`;
-  }
-
-  /* The city builder's door for a place. It opens in Settlement Studio's
-     frame, which hands it on to the city builder (web/settlement-world.js),
-     so the world behind stays open; the place's saved city when it has one. */
+  /* The city builder's door for a place: the place's saved city when the
+     world keeps one, else a plan at its true site; `region` (`<id>:<level>`)
+     plans it on a region map's fine ground. Inside the app the builder opens
+     in its own frame, so the world behind stays open. */
   function cityHref(place, worldId, region = null) {
     const row = normalise(place);
-    const query = { world_id: String(worldId || ''), site: row.id, place: row.name, open: 'city' };
+    const query = { world_id: String(worldId || ''), place: row.id };
     if (region) query.region = String(region);
-    return `/settlement-import.html?${new URLSearchParams(query).toString()}`;
+    return `/city-builder.html?${new URLSearchParams(query).toString()}`;
   }
 
   /* The row's markup. Plan this settlement stays a link, as it always was:
@@ -129,9 +120,6 @@
     ].filter(Boolean).join(' ');
     const controls = ids.map(id => {
       const action = ACTIONS.find(entry => entry.id === id);
-      if (id === 'plan') {
-        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="${escapeHtml(planHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
-      }
       if (id === 'city') {
         return `<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="${escapeHtml(cityHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
       }
@@ -178,5 +166,5 @@
     return () => doc.removeEventListener('click', onClick);
   }
 
-  return { ACTIONS, SETTLEMENT_ID, normalise, available, planHref, cityHref, rowHtml, placeFrom, install };
+  return { ACTIONS, SETTLEMENT_ID, normalise, available, cityHref, rowHtml, placeFrom, install };
 }));

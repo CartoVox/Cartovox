@@ -94,8 +94,6 @@ def test_fields_are_sized_by_how_well_they_grow_not_by_the_wild_crop_package(tmp
     np.savez_compressed(path,**fields)
     cold=settlement_context(str(world),world.name,'C1')['context']['design']
     assert cold['farm_fraction']==0 and cold['farming_basis'].startswith('too cold to ripen a crop')
-    page=(Path(__file__).resolve().parents[1]/'web'/'settlement-world.js').read_text()
-    assert "'Saved farming potential'" not in page and "['Wild crop package'" in page
 
 
 def test_the_builder_farms_where_the_towns_own_verdict_does(tmp_path, monkeypatch):

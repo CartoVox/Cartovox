@@ -11,9 +11,8 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   // The scene's words in the reader's language (web/interface-language.js).
   const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
 
-  /* The canvas as the desk's main piece, as Settlement Studio's plan is
-     (settlement-view.js): the wheel and a pinch zoom about the pointer with
-     the World map's proportional step and never scroll the page, and
+  /* The canvas as the desk's main piece: the wheel and a pinch zoom about the
+     pointer with the World map's proportional step and never scroll the page, and
      Fullscreen fills the screen with the canvas and its tools (F, or the
      button; Esc leaves). Zoom goes through the editor's own Canvas zoom
      control, so the drawing, its saved viewpoints and the − / + buttons
@@ -172,7 +171,7 @@ window.AtlasSceneDesk = {mount({editor, authoring, canvasColumn, toolRail, inspe
   }, true);
   modeRow.append(inspectorToggle);
   showInspector(true);
-  node('scene-connections').append(node('scene-settlement-source').parentElement);
+  node('scene-connections').append(node('scene-city-place'));
   const savedMaps = make('details', 'scene-task');
   savedMaps.id = 'scene-saved-maps';
   const savedTitle = document.createElement('summary');

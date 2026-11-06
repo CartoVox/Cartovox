@@ -41,7 +41,7 @@
           current();
           // For the table's town, room and session routes open the studio
           // tabs, at this world.
-          const studio = {'town-plan':'/settlement-import.html', 'scene-library':'/scene-studio.html',
+          const studio = {'town-plan':'/city-builder.html', 'scene-library':'/scene-studio.html',
             'scene-new':'/scene-studio.html', 'table-open':'/tabletop.html'}[action];
           if (studio) {
             const query = new URLSearchParams({world_id:worldId});

@@ -185,14 +185,14 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     page.locator("#continent-dossier [data-continent-close]").click()
     page.wait_for_function("() => document.getElementById('continent-dossier').hidden")
 
-    # A town's card offers Settlement Studio and Scene Studio.
+    # A town's card offers the city builder and Scene Studio.
     town = next(row for row in _read(page, f"{base}/features?kind=place")["places"]
                 if row["class"] in ("capital", "city", "town"))
     page.evaluate("id => AtlasContinentMaps.instance.openCard(id)", town["id"])
     page.wait_for_function("id => document.getElementById('continent-dossier').dataset.feature === id",
                            arg=town["id"])
-    assert card.locator('[data-place-action="plan"]').get_attribute("href").startswith(
-        "/settlement-import.html?")
+    assert card.locator('[data-place-action="city"]').get_attribute("href").startswith(
+        "/city-builder.html?")
     assert card.locator('[data-place-action="write-scene"]').is_visible()
     assert not card.locator('[data-place-action="journey-to"]').count()
     _nothing_clipped(page, "#continent-dossier")

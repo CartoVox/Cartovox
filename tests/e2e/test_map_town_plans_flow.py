@@ -168,10 +168,10 @@ def test_a_town_plan_fades_in_at_its_true_size_and_place_and_out_again(atlas_pag
     offer = page.locator('.map-town-offer')
     expect(offer.locator('.map-town-offer-card')).to_be_visible(timeout=10_000)
     expect(offer.locator('.map-town-offer-name')).to_have_text(seat[1])
-    link = offer.get_by_role('link', name='Draw this town’s plan')
+    link = offer.get_by_role('link', name='Open city')
     expect(link).to_be_visible()
     href = link.get_attribute('href')
-    assert href.startswith('/settlement-import.html?') and 'site=s1' in href
+    assert href.startswith('/city-builder.html?') and 'place=s1' in href
     clipped = [row for row in scan(page) if 'map-town' in row['selector']]
     assert not clipped, format_rows(clipped)
     # Far out again, no offer.

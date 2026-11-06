@@ -114,7 +114,7 @@ def test_a_found_tool_says_where_it_opens_and_what_it_is_for(app_page):
     app_page.evaluate('AtlasCommand.instance.open()')
     app_page.locator('.cmdk-input').fill('settlement maker')
     row = app_page.locator('.cmdk-row').first
-    assert row.locator('.cmdk-label').inner_text().startswith('Settlement Studio')
-    assert 'terrain, water and roads' in row.locator('.cmdk-purpose').inner_text()
+    assert row.locator('.cmdk-label').inner_text().startswith('City builder')
+    assert 'on its own ground' in row.locator('.cmdk-purpose').inner_text()
     assert row.locator('.cmdk-hint').inner_text() == 'World · Scene maps'
     app_page.keyboard.press('Escape')

@@ -1,6 +1,6 @@
 """Scene Studio's saved-scene editor reviews a scene on a map-first desk.
 
-As Settlement Studio's plan does (test_settlement_desk_flow.py): the wheel
+As the old Settlement Studio's plan did: the wheel
 or a pinch zooms the canvas about the pointer with the World map's step and
 never scrolls the page, Fullscreen (the button, or F) fills the screen with
 the canvas and its tools, Esc leaves, and the tools still fold beside it.

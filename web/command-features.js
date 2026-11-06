@@ -23,11 +23,11 @@
   /* The studio pages (embedded-pages.js PAGES), by the tab each opens in. */
   const PAGES = Object.freeze([
     Object.freeze({
-      id: 'settlement', name: 'Settlement Studio', tab: 'settlement',
+      id: 'settlement', name: 'City builder', tab: 'settlement',
       where: 'World · Scene maps',
-      purpose: 'Plan a town from its world’s terrain, water and roads',
-      aliases: ['settlement maker', 'settlement generator', 'town generator', 'town maker',
-        'town planner', 'city generator', 'city builder', 'village generator',
+      purpose: 'Plan a village, a town or a city of up to two million people on its own ground',
+      aliases: ['settlement studio', 'settlement maker', 'settlement generator', 'town generator', 'town maker',
+        'town planner', 'city generator', 'village generator',
         'street plan', 'make a town'],
     }),
     Object.freeze({

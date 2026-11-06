@@ -72,6 +72,6 @@ def test_a_saved_city_is_drawn_on_the_world_map_and_shown_in_its_dossier(atlas_p
     assert any(r['name'] == names['d1'] for r in dossier['related'])
     row_html = page.evaluate("""() => AtlasPlaceActions.rowHtml({id: 'C1', name: 'Westhaven', lat: 0, lon: 0},
       {worldId: state.activeWorldId})""")
-    assert 'data-place-action="city"' in row_html and 'open=city' in row_html
+    assert 'data-place-action="city"' in row_html and 'href="/city-builder.html?' in row_html
     clipped = [r for r in scan(page) if 'map-town' in r['selector']]
     assert not clipped, format_rows(clipped)

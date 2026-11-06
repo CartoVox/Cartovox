@@ -64,8 +64,7 @@ def test_builtin_theme_switch_persists_without_moving_controls_or_recoloring_map
     page.locator("[data-app-settings-launcher]:visible").click()
     expect(page.locator('input[name="app-theme"][value="' + theme + '"]')).to_be_checked()
     # Each standalone document must begin with the same palette.
-    for route in ("scene-studio.html", "settlement-import.html",
-                  "cartovox-settlement-guide.html", "tabletop.html"):
+    for route in ("scene-studio.html", "city-builder.html", "tabletop.html"):
         page.goto(atlas_page.server.url + route, wait_until="load")
         expect(page.locator("html")).to_have_attribute("data-app-theme", theme)
         assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--sheet').trim()") == surface

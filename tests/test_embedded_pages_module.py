@@ -122,18 +122,19 @@ def test_another_world_shows_its_own_scenes_but_a_scene_link_is_kept():
 def test_links_open_the_right_studio_and_the_world_is_followed_in_place():
     result = _run("""
       const { controller } = make();
-      const opened = await controller.navigate(ORIGIN + '/settlement-import.html?world_id=world_a&site=C1');
+      const opened = await controller.navigate(ORIGIN + '/city-builder.html?world_id=world_a&place=C1');
       const settlement = address('settlement-frame');
       await controller.navigate('/?scene_world=world_a&scene_feature=C1');
       await controller.navigate('/');
-      await controller.navigate('/cartovox-settlement-guide.html');
+      await controller.navigate('/settlement-import.html');
       process.stdout.write(JSON.stringify({ opened, settlement, ...log }));
     """)
     assert result["opened"] is True
-    assert result["settlement"] == "/settlement-import.html?world_id=world_a&site=C1"
+    assert result["settlement"] == "/city-builder.html?world_id=world_a&place=C1"
     assert result["tabs"] == ["settlement", "archive"]
     assert result["followed"] == [{"scene_world": "world_a", "scene_feature": "C1"}]
-    assert result["assigned"] == ["http://127.0.0.1:9/cartovox-settlement-guide.html"]
+    # The retired Settlement Studio address is no studio of the window any more.
+    assert result["assigned"] == ["http://127.0.0.1:9/settlement-import.html"]
 
 
 def test_a_frame_that_cannot_save_keeps_its_page_and_says_why():
@@ -173,12 +174,12 @@ def test_leaving_saves_and_a_long_absence_unloads_then_reopens_where_it_was():
 
 
 def test_embedded_pages_load_the_frame_helper_and_leave_through_it():
-    for page in ("scene-studio.html", "settlement-import.html", "tabletop.html"):
+    for page in ("scene-studio.html", "city-builder.html", "tabletop.html"):
         assert 'src="embedded-page.js"' in (WEB / page).read_text(encoding="utf-8")
     studio = (WEB / "scene-studio.js").read_text(encoding="utf-8")
     assert "location.href =" not in studio
     assert "CartoVoxPage.onFlush(" in studio
-    assert "window.CartoVoxPage?.onFlush(" in (WEB / "settlement-generator.js").read_text(encoding="utf-8")
+    assert "globalThis.CartoVoxPage?.onFlush(" in (WEB / "city-builder.js").read_text(encoding="utf-8")
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="scenes-frame"' in index and 'id="settlement-frame"' in index
     assert 'data-tab="scenes"' in index

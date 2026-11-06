@@ -77,7 +77,6 @@ def test_secondary_buttons_and_the_disabled_look_read_the_state_tokens():
     ("scene-studio.css", '.scene-tool-button[aria-pressed="true"]'),
     ("tabletop.css", ".tabletop-page button[aria-pressed=true]"),
     ("make-guides.css", '#make-guides .make-choice[aria-pressed="true"]'),
-    ("settlement-import.css", '#edit-list button[aria-pressed="true"]'),
 ])
 def test_every_named_selected_state_is_drawn_from_the_state_tokens(sheet, selector):
     body = rule(sheet, selector)
@@ -126,8 +125,6 @@ def test_removal_has_one_style_read_from_the_removal_tokens():
     ("campaign-battle.js", r'class="btn btn-danger btn-sm action-apart" data-battle-delete='),
     ("campaign-board.js", r'class="btn btn-danger btn-sm action-apart" data-ui-action="board-lane-remove"'),
     ("campaign.js", r'class="icon-btn btn-danger" data-template-delete='),
-    ("settlement-import.html", r'id="edit-delete" class="btn btn-danger'),
-    ("settlement-import.html", r'id="gen-forget" type="button" class="btn btn-danger'),
     ("tabletop.html", r'id="tabletop-token-remove" class="btn btn-danger'),
 ])
 def test_each_removal_takes_the_removal_style(name, pattern):
@@ -190,8 +187,6 @@ def test_named_surfaces_take_their_heading_step(sheet, selector, token):
      ("Unsaved form edits", "Saved · revision")),
     ("map-documents.js", ("Saved with this scene · version {version}", "Changes not saved yet · saving…"),
      ("Unsaved changes · saving…",)),
-    ("settlement-import.js", ("Not saved as a scene yet", "recovery draft kept",
-                              "Save as new scene creates another copy"), ()),
 ])
 def test_each_workspace_says_its_save_state_in_the_shared_words(name, phrases, retired):
     text = source(name)
@@ -203,7 +198,6 @@ def test_each_workspace_says_its_save_state_in_the_shared_words(name, phrases, r
 
 def test_the_save_lines_wear_the_shared_component():
     assert 'id="tabletop-save-state" class="save-state"' in source("tabletop.html")
-    assert 'id="settlement-save-state" class="save-state"' in source("settlement-import.html")
     index = source("index.html")
     assert 'class="manuscript-save-state save-state" id="manuscript-status"' in index
     assert 'id="map-document-status" class="side-note save-state"' in index

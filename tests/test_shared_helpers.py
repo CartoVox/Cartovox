@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 NODE = shutil.which("node")
-PAGES = ("index.html", "scene-studio.html", "settlement-import.html")
+PAGES = ("index.html", "scene-studio.html")
 
 
 def _run(script):

@@ -144,7 +144,7 @@ def test_only_long_single_selects_want_the_picker():
     assert result["ownThreshold"] is True
 
 
-@pytest.mark.parametrize("page", ["index.html", "scene-studio.html", "settlement-import.html"])
+@pytest.mark.parametrize("page", ["index.html", "scene-studio.html"])
 def test_every_page_with_long_selects_loads_the_picker(page):
     html = (WEB / page).read_text(encoding="utf-8")
     assert 'select-picker.js"' in html

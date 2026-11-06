@@ -26,14 +26,14 @@ each page loads before its users. Text escaping belongs to `formatting.js`.
 Reach for these rather than pasting a local copy.
 
 The dashboard pages (`index.html`, `scene-studio.html`, `scene-player.html`)
-load classic scripts only. The settlement generator is the one exception: the
-`cartovox-settlement-*.js` family, `settlement-generator.js`,
-`settlement-editor.js`, `settlement-world.js`, `settlement-asset-picker.js` and
-`settlement-worker.js` are native ES modules. They load only on
-`settlement-import.html` (one `<script type="module">` after that page's
-classic scripts), `cartovox-settlement-artwork.html`, and in the settlement
-worker, and talk to the classic side through the page globals those classic
-scripts publish. Do not import them from a dashboard page, and do not add ES
+load classic scripts only. The city builder is the one exception: the
+`cartovox-city-*.js` and `cartovox-settlement-*.js` families, the `city-*.js`
+page modules and the `city-worker.js` and `city-tile-worker.js` workers are
+native ES modules. They load only on `city-builder.html` (one
+`<script type="module">` after that page's classic scripts), in its workers,
+and in the World map's city tiles (`city-map-tiles.js`, a worker of its own),
+and talk to the classic side through the page globals those classic scripts
+publish. `settlement-worker.js` stays as the engine tests' harness. Do not import them from a dashboard page, and do not add ES
 modules elsewhere: a second loading lifecycle on the main pages would bring
 different local-file and package behavior. A future build system can replace
 this contract only as an intentional compatibility change.
@@ -76,7 +76,7 @@ display-cache disclosure inside App settings, receives `request` and
 (`cartovox-undo`: a `records` store for the steps and an `index` store for
 their descriptions), one record per editor and document, keyed
 `render-studio:<world|scene>:<id>:<document>`, `manuscript:<world>:<book>:<chapter>`,
-`world-canvas:draft`, `settlement-editor:draft` and `deep-time:crust`. Each
+`world-canvas:draft` and `deep-time:crust`. Each
 record names the base its newest step leads to (a map document's revision,
 the hash of a chapter's text or a draft) and `take(key, base)` hands it back
 only for that base; any other base removes it and answers `stale`, which the

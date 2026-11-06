@@ -48,13 +48,13 @@ def test_a_settlement_offers_the_whole_row_in_one_order():
         labels: places.ACTIONS.map(action => action.label),
       };
     """)
-    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "plan", "city"]
-    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "plan", "city"]
-    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "plan", "city"]
+    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "city"]
+    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "city"]
+    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "city"]
     # Without a location there is nothing to inspect.
-    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "plan", "city"]
+    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "city"]
     assert result["labels"] == ["Inspect", "Journey from here", "Journey to here",
-                                "Write lore", "Write a scene here", "Plan this settlement", "Open city"]
+                                "Write lore", "Write a scene here", "Open city"]
 
 
 def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
@@ -79,7 +79,8 @@ def test_the_row_escapes_names_and_keeps_the_plan_a_link():
         { worldId: 'world a' });
       return {
         html,
-        plan: places.planHref({ id: 'cities:t7', name: 'Ash Vale' }, 'world a'),
+        city: places.cityHref({ id: 'cities:t7', name: 'Ash Vale' }, 'world a'),
+        region: places.cityHref({ id: 't7', name: 'Ash Vale' }, 'world a', 'r1:ultra'),
         empty: places.rowHtml({ id: 'x', name: 'Nowhere' }),
       };
     """)
@@ -88,9 +89,12 @@ def test_the_row_escapes_names_and_keeps_the_plan_a_link():
     assert 'data-place-name="Ash &lt;&quot;&amp;&gt; Vale"' in html
     assert 'data-place-lat="-3.25"' in html and 'data-place-lon="170"' in html
     assert 'aria-label="What to do with Ash &lt;&quot;&amp;&gt; Vale"' in html
-    assert '<a class="btn btn-ghost btn-sm place-action" data-place-action="plan" href="/settlement-import.html?world_id=world+a&amp;site=t7&amp;place=Ash+%3C%22%26%3E+Vale"' in html
+    # One door to a settlement's plan: the city builder, for every population.
+    assert '<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="/city-builder.html?world_id=world+a&amp;place=t7"' in html
+    assert 'data-place-action="plan"' not in html
     assert html.count('<button type="button"') == 5
-    assert result["plan"] == "/settlement-import.html?world_id=world+a&site=t7&place=Ash+Vale"
+    assert result["city"] == "/city-builder.html?world_id=world+a&place=t7"
+    assert result["region"] == "/city-builder.html?world_id=world+a&place=t7&region=r1%3Aultra"
     assert result["empty"] == ""
 
 

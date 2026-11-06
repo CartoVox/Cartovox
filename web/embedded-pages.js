@@ -1,4 +1,4 @@
-/* Scenes, Settlement Studio and Tabletop as workspaces of CartoVox.
+/* Scenes, the city builder and Tabletop as workspaces of CartoVox.
 
    Both used to be separate pages: opening one replaced the whole app, and
    "Back to the world" loaded it again from nothing -- the open world, its
@@ -20,7 +20,8 @@
     const PAGES = Object.freeze({
       scenes: Object.freeze({ path: '/scene-studio.html', tab: 'scenes',
         frame: 'scenes-frame' }),
-      settlement: Object.freeze({ path: '/settlement-import.html',
+      // Every settlement, from a village to a metropolis, opens in the city builder.
+      settlement: Object.freeze({ path: '/city-builder.html',
         tab: 'settlement', frame: 'settlement-frame' }),
       tabletop: Object.freeze({ path: '/tabletop.html', tab: 'tabletop',
         frame: 'tabletop-frame', keepAlive: true }),
@@ -106,11 +107,11 @@
             kind: 'failed',
             title: kind === 'tabletop' ? 'The tabletop has unsaved edits'
               : kind === 'scenes' ? 'The open scene is still saving'
-              : 'Settlement Studio is still generating',
+              : 'The city builder is still planning',
             detail: kind === 'tabletop' ? 'Its forms were kept. Save or cancel the open edits, then follow the link again.'
               : kind === 'scenes'
               ? 'Its edits were kept. Save or export the scene, then follow the link again.'
-              : 'Wait for the generation to finish, then follow the link again.',
+              : 'Wait for the plan to finish, or save the city, then follow the link again.',
           });
           return false;
         }
