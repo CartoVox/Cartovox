@@ -100,6 +100,11 @@
 .city-ov-name, .city-ov-label text { fill: var(--ink); font-family: var(--sans); font-size: var(--text-xs); paint-order: stroke; stroke: var(--bg); stroke-width: 3; stroke-linejoin: round; }
 .city-ov-terrain { fill-opacity: .2; stroke-width: 1.5; stroke-dasharray: 5 3; }
 .city-overlay:not(.is-ground) .city-ov-terrain { fill-opacity: 0; }
+/* Over a planned city its ground and its districts are on the map itself: the drawn
+   ground and the engine's outlines show only with the tool that edits them, so the
+   finished map is not hatched over with dashes. A selection still draws its outline. */
+.city-overlay:not(.is-ground) [data-layer="terrain"] > :not(.city-ov-hit) { opacity: 0; }
+.city-overlay:not(.is-districts) [data-layer="planned"] { display: none; }
 .city-ov-water { fill: none; stroke-opacity: .55; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; }
 .city-overlay path.city-ov-water { vector-effect: none; }
 .city-ov-terrain-line { fill: none; stroke-width: 2.5; stroke-dasharray: 2 3; }

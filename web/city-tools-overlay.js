@@ -25,6 +25,7 @@ function el(name,attrs={},parent=null){
  if(parent)parent.appendChild(node);
  return node;
 }
+const hasOutline=d=>(Array.isArray(d.boundary)&&d.boundary.length>=3)||(Array.isArray(d.polygon)&&d.polygon.length>=3);
 const pathOf=(points,closed)=>points.length?'M'+points.map(p=>`${+p[0].toFixed(2)} ${+p[1].toFixed(2)}`).join('L')+(closed?'Z':''):'';
 
 /* Map colours for what is not a district type (content, not chrome). */
@@ -71,6 +72,8 @@ export class CityOverlay extends EventTarget{
   // Drawn ground is filled while it is the subject (a sketch, or the terrain tool in
   // hand); over a planned city it is an outline, so the city shows through.
   this.svg.classList.toggle('is-ground',!!this.editor.doc?.sketch||this.tool?.id==='terrain');
+  // The engine's district outlines show while districts are being edited or picked.
+  this.svg.classList.toggle('is-districts',this.tool?.id==='district'||this.editor.selection?.kind==='districts');
   for(const layer of Object.values(this.layers))if(layer!==this.layers.draft)layer.replaceChildren();
   this.markers=[];
   if(!header){this.place();return;}
@@ -82,8 +85,9 @@ export class CityOverlay extends EventTarget{
   // Planned districts: the engine's outlines, quiet, with their names.
   const authoredById=new Map(intent.districts.map(d=>[d.id,d]));
   for(const d of header.plan.districts){
-   // The road network is a chunk of its own, not ground a district covers.
-   if(d.type==='network')continue;
+   // The road network is a chunk of its own, not ground a district covers; a town
+   // planned whole has no outline but its box, which would read as a frame on the map.
+   if(d.type==='network'||!hasOutline(d))continue;
    const authored=authoredById.get(d.id),type=DISTRICT_TYPE[authored?.type];
    const ring=districtRing(d);
    el('path',{d:pathOf(ring,true),class:'city-ov-planned',
