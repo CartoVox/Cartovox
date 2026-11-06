@@ -169,7 +169,7 @@ export function paint(view,styleId,lod,box,extra={}){
   if(art.harbour.jetties.length||art.harbour.bollards.length)ops.push(...harbourOps(art.harbour,style,lod,origin));
  }
  const buildings=close?items('buildings'):null;
- if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'}));
+ if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'},extra.mpp));
  if(lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
   // the whole city at once, cartovox-city-art-works.js landmarkPoints).

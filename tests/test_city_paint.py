@@ -57,6 +57,28 @@ out({bands,zmax,key,key2:tiles.tileKey(header2,'plan',0,0,0),key3:tiles.tileKey(
     assert result['zmax'] >= 6
 
 
+def test_close_up_the_roofs_read_before_their_shadows():
+    result = run(LOADED + """
+const shadows=mpp=>{
+ const out=[];
+ for(const id of styles.STYLE_IDS){
+  const {ops}=tiles.opsForBox(view,[-60,-60,60,60],mpp,id,{labels:false,relief:false});
+  for(const op of ops)if(op.layer===styles.LAYERS.shadows&&op.offset)out.push({px:op.offset[0]/mpp,alpha:op.alpha??1});
+ }
+ return out;
+};
+out({street:shadows(.35),near:shadows(.12),far:shadows(.9)});
+""")
+    street, near, far = result['street'], result['near'], result['far']
+    assert street and near and far
+    # A tall house's shadow runs about seven pixels at street zoom before; now at most six,
+    # and lighter the closer the view.
+    assert max(s['px'] for s in street + near) <= 6.2
+    assert max(s['alpha'] for s in near) < max(s['alpha'] for s in street) < 1
+    # From further off a shadow keeps its length in metres.
+    assert max(s['px'] for s in far) < 6.2 and min(s['alpha'] for s in far) > .9
+
+
 def test_every_style_paints_every_level_with_valid_colours():
     result = run(LOADED + """
 const textures=await import('./web/cartovox-city-art-textures.js');

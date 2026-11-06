@@ -101,9 +101,10 @@ function rangePlanes(cx,cy,w,d,u,v,form){
 
 /**
  * The operations for buildings `items` of an indexed chunk view at `lod`
- * ('buildings' or 'full'). ctx: {climate, core, reach}.
+ * ('buildings' or 'full'). ctx: {climate, core, reach}. `mpp`, the scale drawn at,
+ * keeps the cast shadows short and light close up.
  */
-export function paintBuildings(view,items,style,lod,ctx){
+export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  const chunk=view.chunk,t=chunk.buildings,ops=[];
  if(!items.length)return ops;
  const art=view.art||(view.art={});
@@ -112,13 +113,17 @@ export function paintBuildings(view,items,style,lod,ctx){
  const kinds=chunk.enums['buildings.kind'],roofs=chunk.enums['buildings.roof'];
  const source=list=>({chunk,cls:'buildings',items:Uint32Array.from(list)});
 
- // Cast shadows, longer for taller buildings.
+ // Cast shadows, longer for taller buildings. Close up the roofs read first: a shadow
+ // casts no more than a few pixels past its building (about 3 for a cottage, 6 for a
+ // tower) and grows lighter, so a street's roofs are not each doubled by a dark slab.
  if(mode!=='outline'){
   const byStoreys=new Map();
   for(const i of items){const s=Math.min(6,Math.max(1,t.storeys[i]));(byStoreys.get(s)||byStoreys.set(s,[]).get(s)).push(i);}
+  const alpha=Number.isFinite(mpp)?Math.max(.55,Math.min(1,.55+.45*mpp)):1;
   for(const [s,list] of byStoreys){
-   const d=Math.min(9,1.1+s*1.25)*.7;
-   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d,d],source:source(list)});
+   let d=Math.min(9,1.1+s*1.25)*.7;
+   if(Number.isFinite(mpp))d=Math.min(d,(2.5+.6*s)*mpp);
+   ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d,d],...(alpha<1?{alpha}:{}),source:source(list)});
   }
  }
 
