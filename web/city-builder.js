@@ -15,6 +15,11 @@
  * (?city), a blank city (drawn on before its first plan, or generated from the form), or
  * a scene made with the earlier settlement maker (?scene), planned again from its recipe.
  * &view=x,y,mpp opens the map there (a scene's view of its city).
+ *
+ * What Settlement Studio gave city builders carries on here: a castle or keep on its own
+ * (city-castle.js), the illustrated sheet, "Save as a scene" and "Step inside a
+ * building", the food and fields and the water network, and how the city grew
+ * (city-panels.js).
  */
 import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
@@ -25,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,isSketch,sketchCity,sketchInput,namesTable} from './city-editor.js';
+ fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -34,6 +39,10 @@ import {createPlazaTool,createLandmarkTool} from './city-tools-place.js';
 import {createTerrainTool} from './city-tools-terrain.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
+import {createPanels} from './city-panels.js';
+
+/* The castle planner's styles, by name (cartovox-settlement-castle.js CASTLE_STYLES). */
+const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',concentric:'Concentric castle',spur:'Hill or spur castle'};
 
 const node=id=>document.getElementById(id);
 const t=(key,values={})=>{
@@ -145,6 +154,7 @@ const toolContext={t,editor,overlay,view,settings,number,
  run:(command,label)=>runCommand(command,label),
  refreshOptions:()=>renderOptions(),
  redraw:()=>overlay.draw(),
+ showEra:k=>panels.showEra(k),
  lockedName:id=>(editor.doc?.names?.locked||[]).includes(id),
 };
 const tools={
@@ -240,13 +250,16 @@ editor.addEventListener('change',async({detail:{patch}})=>{
  overlay.draw();
  showStats();
  controls();
+ panels.refresh();
  if(patch.replaced.length&&!isSketch(doc))refreshNames({districts:patch.replaced});
 });
 editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
 
-const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names});
+const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
+ stepInside:id=>panels.stepInside(id)});
 const eras=createEraStrip(node('city-eras'),toolContext);
+const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
 
 function renderHistory(){
  const list=node('city-history');
@@ -307,12 +320,17 @@ function controls(){
  node('city-redo').disabled=busy||!history.canRedo;
  node('city-generate').setAttribute('aria-busy',String(busy));
  for(const id of ['city-regenerate-unlocked','city-target-apply'])node(id).disabled=busy||!planned;
- for(const button of document.querySelectorAll('[data-tool]'))button.disabled=!open;
+ // A castle on its own is planned from its walls inward: the city's drawing tools do not reach it.
+ const castle=isCastleDoc(state.doc);
+ for(const button of document.querySelectorAll('[data-tool]'))button.disabled=!open||(castle&&button.dataset.tool!=='select');
  node('city-plan').hidden=!planned;
+ node('city-castle-plan').hidden=!castle;
+ node('city-castle-replan').disabled=busy;
+ node('city-castle-options').hidden=node('city-kind').value!=='castle';
  node('city-sketch-note').hidden=!sketch;
  node('city-back').hidden=!state.worldId;
  node('city-tongue-row').hidden=!!state.worldId||!state.families.length;
- node('city-eras').hidden=!open;
+ node('city-eras').hidden=!open||castle;
 }
 
 function showStats(){
@@ -335,6 +353,12 @@ function showStats(){
  if(more.arterials)rows.push([t('Arterial roads'),t('{count} · {km} km',{count:more.arterials,km:(more.arterialLength/1000).toFixed(1)})]);
  if(more.walls)rows.push([t('Wall circuits'),t('{count} · {km} km',{count:more.walls,km:(more.wallLength/1000).toFixed(1)})],[t('Gates'),number(more.gates)]);
  rows.push([t('Water needed'),t('{m3} m³ a day',{m3:number(Math.round(more.waterM3))})]);
+ if(isCastleDoc(doc)){
+  const castle=header.plan.castle||{},moat={none:'No moat',dry:'Dry ditch',wet:'Wet moat'}[castle.moat];
+  if(castle.style)rows.unshift([t('Castle'),[t(CASTLE_STYLE_NAMES[castle.style]||castle.style),moat?t(moat):null].filter(Boolean).join(' · ')]);
+  node('city-castle-plan-style').value=header.recipe.castle?.style||'auto';
+  node('city-castle-plan-moat').value=header.recipe.castle?.moat||'auto';
+ }
  if(state.timings)rows.push([t('Generated in'),t('{seconds} s',{seconds:(state.timings.total/1000).toFixed(2)})]);
  if(state.storedBytes)rows.push([t('Stored size'),t('{size} MB',{size:(state.storedBytes/1e6).toFixed(1)})]);
  for(const [label,value] of rows){
@@ -402,6 +426,7 @@ async function show(doc){
  eras.render();
  inspector.render();
  controls();
+ panels.refresh({opened:true});
 }
 
 async function work(task){
@@ -443,6 +468,23 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
   }finally{clearTimeout(timer);}
  });
  if(state.doc&&!isSketch(state.doc))await refreshNames();
+}
+
+/* A castle or keep on its own, planned by the castle planner (city-castle.js): on a world
+   place's ground when it came from one, else on open ground. */
+async function generateCastle(recipe,{site=null,terrain=null}={}){
+ await work(async()=>{
+  status(t('Planning the castle…'));
+  const {castleCity,castleRecipe,CASTLE_MAX_PEOPLE,CASTLE_PEOPLE}=await import('./city-castle.js');
+  const asked=Number(recipe.settlement.population);
+  const people=asked>=1&&asked<=CASTLE_MAX_PEOPLE?asked:CASTLE_PEOPLE;
+  const doc=await castleCity({recipe:castleRecipe(recipe,{style:node('city-castle-style').value,moat:node('city-castle-moat').value,people}),site,terrain});
+  state.timings=null;state.storedBytes=null;
+  await show(doc);
+  state.saved=false;
+  status(t('Planned {name}, a castle of {people} people. Save the city to keep it.',{name:doc.header.name,people:number(doc.header.population.placed)}));
+ });
+ if(state.doc)await refreshNames();
 }
 
 /* ---- blank ground first --------------------------------------------------- */
@@ -605,7 +647,11 @@ async function planFromWorld(){
  node('city-seed').value=String(recipe.seed);
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
- await generate(recipe,{site:state.site.site,terrain:{meta:files.meta,height:files.height,water:files.water}});
+ const terrain={meta:files.meta,height:files.height,water:files.water};
+ if(node('city-kind').value==='castle'){await generateCastle(recipe,{site:state.site.site,terrain});return;}
+ await generate(recipe,{site:state.site.site,terrain});
+ // A fort opens as its walled garrison town; the castle alone is one choice away.
+ if(state.site.settlement?.tier==='Fort'&&state.doc)status(t('A fort opens as its walled garrison town. For the castle alone, choose Plan › Fort or castle, then Generate city.'));
 }
 
 /* A scene made with the earlier settlement maker (owner decision D1): its recipe is
@@ -749,7 +795,11 @@ node('city-new').addEventListener('submit',event=>{
  event.preventDefault();
  const fromWorld=node('city-start-world').checked&&!node('city-start-world').disabled;
  // A blank sheet the author drew on is planned with what they drew.
- if(!fromWorld){generate(recipeFromForm(),{sketch:isSketch(editor.doc)?editor.doc:null});return;}
+ if(!fromWorld){
+  if(node('city-kind').value==='castle'){generateCastle(recipeFromForm());return;}
+  generate(recipeFromForm(),{sketch:isSketch(editor.doc)?editor.doc:null});
+  return;
+ }
  if(!state.placeId){
   // The place chosen from the world's list: its saved city, or a plan at its site.
   state.placeId=node('city-place').value;
@@ -794,6 +844,8 @@ node('city-target-apply').addEventListener('click',()=>{
  if(!Number.isInteger(people)||people<1||people>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
  runCommand({type:'city.set',changes:{population:people}},t('Plan for {people} people',{people:number(people)}));
 });
+node('city-kind').addEventListener('change',controls);
+node('city-castle-replan').addEventListener('click',()=>runCommand({type:'castle.set',changes:{style:node('city-castle-plan-style').value,moat:node('city-castle-plan-moat').value}},t('Plan the castle again')));
 node('city-shortcuts-open').addEventListener('click',()=>node('city-shortcuts').showModal());
 node('city-shortcuts').querySelector('[data-panel-close]').addEventListener('click',()=>node('city-shortcuts').close());
 node('city-view').addEventListener('keydown',event=>{if(!typing(event.target)&&view.handleKey(event))event.preventDefault();});
@@ -802,7 +854,7 @@ addEventListener('beforeunload',event=>{if(state.doc&&!state.saved){event.preven
 globalThis.CartoVoxPage?.onFlush(()=>!state.busy&&!editor.busy&&(state.saved||!state.doc));
 
 // For journeys and the frame-time probe: the view, the editor and the open document.
-globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,get engine(){return engine;}};
+globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,panels,get engine(){return engine;}};
 
 offerWorld();
 renderHistory();

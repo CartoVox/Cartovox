@@ -129,6 +129,26 @@
 .city-keys dt { white-space: nowrap; }
 .city-keys dd { margin: 0; color: var(--ink-2); }
 
+/* A castle's own choices, in the form and in the plan. */
+.city-castle-options, .city-castle-plan { display: grid; gap: var(--space-2); }
+
+/* Food and water, the illustrated sheet and scenes. */
+.city-supply, .city-sheets { display: grid; gap: var(--space-2); }
+.city-fold { display: grid; gap: var(--space-2); }
+.city-fold > summary { font-size: var(--text-sm); }
+.city-fold[open] > summary { margin-bottom: var(--space-2); }
+
+/* How the city grew: a stage slider, its title and what stood then. */
+.city-growth { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
+.city-growth-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.city-growth-head h3 { margin: 0 auto 0 0; }
+.city-growth-step { width: 100%; }
+.city-growth-title { margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
+
+/* Layers over the tiles: in frame metres, under the author's plan, never taking the pointer. */
+.city-frame-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.city-frame-layer[hidden] { display: none; }
+
 /* Essentials hides the specialist tools (eras, contours, heightmaps); "N more tools" shows them. */
 .city-builder[data-surface="essentials"] [data-depth="advanced"] { display: none !important; }
 

@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: how the city grew (Delta V15).
+ *
+ * A city planned by districts grew through its eras (the eras strip, city-eras.js): each
+ * district belongs to one, and each walled era built a circuit. The growth view steps or
+ * plays through them: at each era only the districts of that era and the ones before it
+ * stand, with the walls of those eras, and what came later is open country again.
+ *
+ * A town planned whole has no eras of its own, so its growth is read out of its plan as
+ * the settlement maker read it (cartovox-settlement-growth.js): every building's age is
+ * the walk from the market to it, cheaper along the great roads, split into four phases.
+ * That is an inference from the plan, not a simulated history, and the view says so.
+ *
+ * The view is a mask over the tiles (a FrameLayer, city-layers.js), filled with the
+ * countryside's colour where nothing stood yet. The city itself is never changed.
+ */
+import {decodeChunk} from './cartovox-city-doc.js';
+import {styleFor} from './cartovox-city-art-styles.js';
+import {growthPhases,PHASES} from './cartovox-settlement-growth.js';
+import {cityFeatures} from './city-sheet.js';
+import {FrameLayer,pathOf,svgNode} from './city-layers.js';
+
+const wallRing=w=>w?.ring||w?.circuit||w?.points||w?.polygon||w?.line||null;
+
+/**
+ * The steps of a city's growth. Returns {kind: 'eras'|'phases', steps: [{id, title,
+ * summary?, people, buildings, walls: [wall]}], total (buildings), and, for drawing,
+ * `later(k)` → {rings, lines}: what had not been built by step k}.
+ */
+export function growthSteps(doc,{cache=new Map()}={}){
+ const header=doc.header,plan=header.plan,eras=plan.eras||[];
+ const districts=plan.districts.filter(d=>d.type!=='network');
+ const total=districts.reduce((n,d)=>n+(d.counts?.buildings||0),0);
+ const walls=(plan.walls||[]).filter(w=>wallRing(w));
+ if(eras.length&&districts.some(d=>d.era)){
+  const index=new Map(eras.map((e,i)=>[e.id,i]));
+  const eraOf=d=>index.get(d.era)??eras.length-1;
+  const steps=eras.map((era,k)=>{
+   const standing=districts.filter(d=>eraOf(d)<=k);
+   return {id:era.id,title:era.name,people:standing.reduce((n,d)=>n+(d.people||0),0),
+    buildings:standing.reduce((n,d)=>n+(d.counts?.buildings||0),0),
+    walls:walls.filter(w=>(index.get(w.era)??0)<=k)};
+  });
+  const later=k=>({rings:districts.filter(d=>eraOf(d)>k&&Array.isArray(d.boundary)).map(d=>d.boundary),
+   lines:walls.filter(w=>(index.get(w.era)??0)>k).map(wallRing)});
+  return {kind:'eras',steps,total,later};
+ }
+ // A town planned whole: its plan read as it grew, phase by phase.
+ const [x,y,w,h]=header.frame.extent;
+ const features=cityFeatures(doc,[x,y,x+w,y+h],{cache,limit:Infinity});
+ const scene={features:features.filter(f=>f.properties.kind!=='wall'&&f.properties.kind!=='gatehouse')};
+ const read=growthPhases(scene);
+ // A block was laid out when its first house went up; the street plan reads it so.
+ const blockPhase=new Map();
+ for(const d of districts){
+  const bytes=doc.chunks.get(d.id);
+  if(!bytes)continue;
+  let chunk=cache.get(d.id)?.sha===d.sha256?cache.get(d.id).chunk:null;
+  if(!chunk){chunk=decodeChunk(bytes);cache.set(d.id,{sha:d.sha256,chunk});}
+  const u=chunk.buildings,lots=chunk.lots;
+  for(let i=0;i<u.count;i++){
+   const lot=u.lot[i],block=lot<lots.count?lots.block[lot]:0xffffffff;
+   if(block===0xffffffff)continue;
+   const key=`${d.id}:block:${chunk.blocks.serial[block]}`,phase=read.phases.get(`${d.id}:building:${u.serial[i]}`)??4;
+   blockPhase.set(key,Math.min(blockPhase.get(key)??4,phase));
+  }
+ }
+ const rings=new Map(),lines=new Map();
+ for(const f of features){
+  const kind=f.properties.kind;
+  if(f.geometry.type==='Polygon'&&f.properties.roof)rings.set(f.id,f.geometry.coordinates[0]);
+  else if(kind==='road')lines.set(f.id,f.geometry.coordinates);
+ }
+ const blockRings=new Map();
+ for(const d of districts){
+  const chunk=cache.get(d.id)?.chunk;
+  if(!chunk)continue;
+  const b=chunk.blocks,[ox,oy]=chunk.origin;
+  for(let i=0;i<b.count;i++){
+   const r=[];for(let v=b.offsets[i];v<b.offsets[i+1];v++)r.push([b.coords[2*v]+ox,b.coords[2*v+1]+oy]);
+   blockRings.set(`${d.id}:block:${b.serial[i]}`,r);
+  }
+ }
+ const steps=PHASES.map((phase,k)=>({id:`phase-${phase.phase}`,title:phase.title,summary:phase.summary,
+  buildings:read.counts[k],people:Math.round((header.population.placed||0)*read.counts[k]/Math.max(1,read.total)),
+  // A town's walls went up when there was a town worth walling: in its last phase.
+  walls:k===PHASES.length-1?walls:[]}));
+ const later=k=>{
+  const phase=k+1,out={rings:[],lines:[]};
+  for(const [id,ring] of blockRings)if((blockPhase.get(id)??4)>phase)out.rings.push(ring);
+  for(const [id,ring] of rings)if((read.phases.get(id)??1)>phase)out.rings.push(ring);
+  for(const [id,line] of lines)if((read.phases.get(id)??1)>phase)out.lines.push(line);
+  if(phase<4)for(const w of walls)out.lines.push(wallRing(w));
+  return out;
+ };
+ return {kind:'phases',steps,total:read.total,later,inferred:true};
+}
+
+/**
+ * The growth mask over a CityView: `show(growth, k)` covers what was built after step k
+ * in the countryside's colour and outlines the walls standing then; `show(null)` clears it.
+ */
+export class GrowthMask extends FrameLayer{
+ constructor(view){
+  super(view,'city-growth-mask');
+  this.shown=null;
+  view.addEventListener('style',()=>{if(this.shown)this.show(...this.shown);});
+ }
+ show(growth,k=null){
+  this.clear();
+  this.shown=growth&&k!==null&&k<growth.steps.length-1?[growth,k]:null;
+  if(!this.shown)return;
+  this.svg.hidden=false;
+  const style=styleFor(this.view.style),{rings,lines}=growth.later(k);
+  // Later ground first, its edge widened a little so no street or wall line peeks out.
+  if(rings.length)svgNode('path',{d:pathOf(rings),fill:style.countryside,stroke:style.countryside,'stroke-width':6,'stroke-linejoin':'round','data-growth':'later'},this.world);
+  if(lines.length)svgNode('path',{d:pathOf(lines,false),fill:'none',stroke:style.countryside,'stroke-width':14,'stroke-linecap':'round','stroke-linejoin':'round','data-growth':'later-lines'},this.world);
+  for(const wall of growth.steps[k].walls){
+   const ring=wallRing(wall);
+   if(ring)svgNode('path',{d:pathOf([ring],!wall.line),fill:'none',stroke:style.ink||'#3b2f2a','stroke-width':3,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round','data-growth':'walls'},this.world);
+  }
+  this.place();
+ }
+}

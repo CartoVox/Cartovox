@@ -1,0 +1,262 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: the city in the earlier settlement maker's own terms (Delta V15).
+ *
+ * The city document keeps its fabric in columnar chunks (cartovox-city-doc.js). The
+ * settlement maker's modules that still serve city builders read a settlement as
+ * GeoJSON-like features in the town's metres, y south: its illustrated renderer
+ * (renderScene, cartovox-settlement.js), its water network and food budget
+ * (cartovox-settlement-conduits.js, -food.js, -land.js), its growth reading
+ * (cartovox-settlement-growth.js), and Scene Studio's "Step inside a building"
+ * (world/scene_interiors.py, which reads a scene's settlement-source.json). This module
+ * turns the part of a city inside a box into those features, so every one of them works
+ * on a city as it did on a settlement:
+ *
+ *  - cityFeatures(doc, box, options) → the features ({id, type, geometry, properties});
+ *  - illustratedScene / illustratedSvg → the illustrated sheet of a box;
+ *  - settlementSource → the {svg, geojson} a Scene Studio scene keeps of its city.
+ *
+ * Nothing here changes the city: the features are a reading of it, made again whenever
+ * they are asked for.
+ */
+import {decodeChunk} from './cartovox-city-doc.js';
+import {countryside} from './cartovox-city-art-vegetation.js';
+import {renderScene,VERSION as SETTLEMENT_VERSION,PALETTES} from './cartovox-settlement.js';
+
+/** Features a sheet or a scene may hold (the settlement maker's own cap). */
+export const SHEET_MAX_FEATURES=50000;
+/** The settlement maker's population cap, which its recipe validator holds to. */
+const RECIPE_POPULATION=200000;
+
+/** The illustrated sheet's palettes, in the settlement maker's order. */
+export const SHEET_PALETTES=Object.keys(PALETTES);
+
+/* Chunk building kinds in the settlement maker's words (world/scene_interiors.py
+   BUILDINGS knows these). A kind it has no word for is a house. */
+const BUILDING_KIND={house:'house',church:'temple',stall:'house',hall:'hall',works:'forge',warehouse:'granary',
+ keep:'keep',tower:'tower',gatehouse:'gatehouse',chapel:'chapel',kitchen:'kitchen',stable:'stable',barracks:'barracks',
+ granary:'granary',forge:'forge',smithy:'forge',temple:'temple',market:'market',mill:'mill',windmill:'windmill',watermill:'watermill'};
+/* Open blocks, as the settlement maker lays them: the market place, the green, gardens. */
+const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'}};
+const WATER_KIND={sea:'coast',lake:'lake',river:'river',canal:'canal',pond:'pond'};
+
+const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
+const round=v=>Math.round(v*100)/100;
+function boxOf(points){
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const p of points){if(p[0]<x0)x0=p[0];if(p[1]<y0)y0=p[1];if(p[0]>x1)x1=p[0];if(p[1]>y1)y1=p[1];}
+ return [x0,y0,x1,y1];
+}
+const closed=ring=>[...ring.map(p=>[round(p[0]),round(p[1])]),[round(ring[0][0]),round(ring[0][1])]];
+const line=points=>points.map(p=>[round(p[0]),round(p[1])]);
+
+/** The square about a box's middle that holds it: a sheet and a scene are square. */
+export function squareBox(box){
+ const cx=(box[0]+box[2])/2,cy=(box[1]+box[3])/2,half=Math.max(box[2]-box[0],box[3]-box[1])/2;
+ return [cx-half,cy-half,cx+half,cy+half];
+}
+
+/** A water body's outline: its polygon, or its centreline widened into a ribbon. */
+export function waterRing(body){
+ if(Array.isArray(body.polygon)&&body.polygon.length>=3)return body.polygon;
+ const c=body.centreline;
+ if(!Array.isArray(c)||c.length<2)return null;
+ const half=Math.max(1,(Number(body.width_m)||10)/2),left=[],right=[];
+ for(let i=0;i<c.length;i++){
+  const a=c[Math.max(0,i-1)],b=c[Math.min(c.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
+  const nx=-dy/l*half,ny=dx/l*half;
+  left.push([c[i][0]+nx,c[i][1]+ny]);right.push([c[i][0]-nx,c[i][1]-ny]);
+ }
+ return [...left,...right.reverse()];
+}
+
+/* A decoded chunk of the document, cached by its sha256 so a reading never decodes twice. */
+function chunkReader(doc,cache){
+ return d=>{
+  const hit=cache.get(d.id);
+  if(hit&&hit.sha===d.sha256)return hit.chunk;
+  const bytes=doc.chunks.get(d.id);
+  if(!bytes)return null;
+  const chunk=decodeChunk(bytes);
+  cache.set(d.id,{sha:d.sha256,chunk});
+  return chunk;
+ };
+}
+
+/** The countryside's fields round the city: the parcels its map draws. */
+export function cityFields(doc,field=doc.terrain){
+ if(!field)return {parcels:[],plots:[],trees:[]};
+ return countryside(field,doc.header.plan.footprint||[],doc.header.frame.extent,doc.header.seed||0);
+}
+
+/* Wall circuits of the plan as lines: closed rings come back to their start. */
+function wallLines(header){
+ const out=[];
+ (header.plan?.walls||[]).forEach((w,i)=>{
+  const raw=w?.ring||w?.circuit||w?.points||w?.polygon||w?.line;
+  if(!Array.isArray(raw)||raw.length<2)return;
+  const isClosed=!w.line;
+  out.push({id:String(w.id||`w${i+1}`),points:isClosed?[...raw,raw[0]]:raw,era:w.era||null,width:Number(w.width_m)||4,
+   gates:(Array.isArray(w.gates)?w.gates:[]).map(g=>Array.isArray(g)?g:g?.point).filter(Array.isArray)});
+ });
+ return out;
+}
+
+/**
+ * The city inside `box` ([x0, y0, x1, y1], frame metres) as the settlement maker's
+ * features. options:
+ *  - names: {featureId: name} (names.json), shown on what has one;
+ *  - fields: true to add the countryside's fields and woods (cityFields);
+ *  - extras: features of other modules to add (a water network);
+ *  - castle: a castle's own parts (city-castle.js castleParts), drawn in place of its
+ *    district, its walls and its moat, which are the tiles' reading of the same castle;
+ *  - cache: a Map the decoded chunks are kept in between readings;
+ *  - limit: the most features, past which it throws (SHEET_MAX_FEATURES).
+ * Ids are the city's own feature ids, so a scene's building is the city's building.
+ */
+export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=null,cache=new Map(),limit=SHEET_MAX_FEATURES}={}){
+ const header=doc.header,out=[],read=chunkReader(doc,cache);
+ const add=(id,geometry,properties)=>{
+  if(out.length>=limit)throw Object.assign(Error('Too much of the city for one sheet: zoom in, or choose a smaller area.'),{tooMuch:true});
+  if(names[id]&&!properties.name)properties.name=names[id];
+  out.push({type:'Feature',id,geometry,properties});
+ };
+ // Water first: rivers, lakes and the sea the city stands by.
+ const field=doc.terrain;
+ for(const body of field?.water||[]){
+  if(castle&&body.source==='castle')continue;
+  const ring=waterRing(body);
+  if(!ring||!meets(boxOf(ring),box))continue;
+  add(`water:${body.id}`,{type:'Polygon',coordinates:[closed(ring)]},{kind:'water',water_kind:WATER_KIND[body.kind]||'pond',
+   ...(body.name?{name:body.name,showLabel:true}:{}),...(body.width_m?{width_m:body.width_m}:{})});
+ }
+ if(fields){
+  const land=cityFields(doc,field);
+  land.plots.forEach((plot,i)=>{
+   if(!meets(plot.box,box))return;
+   const kind=plot.kind==='wood'?'woodland':plot.kind==='pasture'?'meadow':'field';
+   add(`countryside:field:${i}`,{type:'Polygon',coordinates:[closed(plot.ring)]},{kind,role:plot.kind,...(kind==='field'?{asset:plot.kind==='orchard'?'orchard':plot.kind==='allotments'?'vegetables':'grain'}:{})});
+  });
+ }
+ for(const d of castle?[]:header.plan.districts){
+  if(d.bbox&&!meets(d.bbox,box))continue;
+  const chunk=read(d);
+  if(!chunk)continue;
+  const [ox,oy]=chunk.origin,e=chunk.enums;
+  const ringAt=(t,i)=>{const r=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)r.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);return r;};
+  // Blocks: the market squares and greens, and each block's ward for its houses.
+  const b=chunk.blocks,wardOf=new Array(b.count);
+  for(let i=0;i<b.count;i++){
+   const ward=e['blocks.ward'][b.ward[i]];
+   wardOf[i]=ward;
+   if(!OPEN_WARD[ward])continue;
+   const ring=ringAt(b,i);
+   if(ring.length<3||!meets(boxOf(ring),box))continue;
+   add(`${d.id}:block:${b.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{...OPEN_WARD[ward]});
+  }
+  const s=chunk.streets;
+  for(let i=0;i<s.count;i++){
+   const pts=ringAt(s,i);
+   if(pts.length<2||!meets(boxOf(pts),box))continue;
+   const cls=e['streets.class'][s.class[i]],role=e['streets.role'][s.role[i]];
+   const props={kind:role==='bridge'?'bridge':'road',class:cls==='trail'?'lane':cls,width:round(s.width[i]),
+    ...(role&&role!=='street'?{role}:{}),...(s.flags[i]&1?{stepped:true}:{})};
+   add(`${d.id}:street:${s.serial[i]}`,{type:'LineString',coordinates:line(pts)},props);
+  }
+  const lotBlock=chunk.lots.block,u=chunk.buildings;
+  for(let i=0;i<u.count;i++){
+   const ring=ringAt(u,i);
+   if(ring.length<3||!meets(boxOf(ring),box))continue;
+   const raw=e['buildings.kind'][u.kind[i]],kind=BUILDING_KIND[raw]||'house';
+   const lot=u.lot[i],block=lot<lotBlock.length?lotBlock[lot]:0xffffffff,ward=block<wardOf.length?wardOf[block]:null;
+   const ranges=[];
+   for(let r=u.range_offsets[i];r<u.range_offsets[i+1];r++)ranges.push({cx:round(u.ranges[4*r]+ox),cy:round(u.ranges[4*r+1]+oy),w:round(u.ranges[4*r+2]),d:round(u.ranges[4*r+3])});
+   add(`${d.id}:building:${u.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{kind,ward:ward||'residential',storeys:u.storeys[i],
+    angle:round(u.angle[i]),variant:u.serial[i]%6,...(ranges.length?{roof:{form:e['buildings.roof'][u.roof[i]]||'gable',ranges}}:{}),
+    ...(raw==='church'?{landmark:true}:{})});
+  }
+  const p=chunk.props;
+  for(let i=0;i<p.count;i++){
+   const x=p.coords[2*i]+ox,y=p.coords[2*i+1]+oy,size=Math.max(1,p.size[i]||4)/2,kind=e['props.kind'][p.kind[i]];
+   if(x<box[0]||x>box[2]||y<box[1]||y>box[3])continue;
+   if(kind!=='tree'&&kind!=='well')continue;
+   add(`${d.id}:prop:${p.serial[i]}`,{type:'Polygon',coordinates:[closed([[x-size,y-size],[x+size,y-size],[x+size,y+size],[x-size,y+size]])]},
+    kind==='well'?{kind:'well',asset:'well',water_source:'well'}:{kind:'tree'});
+  }
+ }
+ // The plan's own works: wall circuits with their gates, and the bridges.
+ for(const wall of castle?[]:wallLines(header)){
+  if(!meets(boxOf(wall.points),box))continue;
+  add(`wall:${wall.id}`,{type:'LineString',coordinates:line(wall.points)},{kind:'wall',width:wall.width,role:'curtain',...(wall.era?{era:wall.era}:{})});
+  wall.gates.forEach((g,k)=>{
+   if(g[0]<box[0]||g[0]>box[2]||g[1]<box[1]||g[1]>box[3])return;
+   const h=wall.width*1.6;
+   add(`wall:${wall.id}:gate:${k}`,{type:'Polygon',coordinates:[closed([[g[0]-h,g[1]-h],[g[0]+h,g[1]-h],[g[0]+h,g[1]+h],[g[0]-h,g[1]+h]])]},{kind:'gatehouse',asset:'gatehouse',...(wall.era?{era:wall.era}:{})});
+  });
+ }
+ for(const bridge of header.plan?.bridges||[]){
+  if(!Array.isArray(bridge.a)||!Array.isArray(bridge.b)||!meets(boxOf([bridge.a,bridge.b]),box))continue;
+  add(`bridge:${bridge.id}`,{type:'LineString',coordinates:line([bridge.a,bridge.b])},{kind:'bridge',width:Number(bridge.width)||6});
+ }
+ for(const f of [...(castle||[]),...extras]){
+  const pts=f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.coordinates;
+  if(meets(boxOf(pts),box))add(f.id,f.geometry,{...f.properties});
+ }
+ return out;
+}
+
+/* The city's recipe as the settlement maker's validator takes it. */
+function sheetRecipe(header,palette){
+ const recipe=structuredClone(header.recipe);
+ recipe.settlement={...recipe.settlement,population:Math.max(1,Math.min(RECIPE_POPULATION,Math.round(Number(recipe.settlement?.population)||1)))};
+ if(palette&&Object.hasOwn(PALETTES,palette))recipe.palette=palette;
+ return recipe;
+}
+
+/** The illustrated sheet of `box` as a settlement scene renderScene draws. */
+export function illustratedScene(doc,box,{palette='adventure',...options}={}){
+ const square=squareBox(box);
+ const features=cityFeatures(doc,square,{fields:true,...options});
+ return {format:'cartovox-settlement-scene',version:1,name:doc.header.name,seed:doc.header.seed>>>0,
+  recipe:sheetRecipe(doc.header,palette),features,
+  bounds:{x:round(square[0]),y:round(square[1]),width:round(square[2]-square[0]),height:round(square[3]-square[1])}};
+}
+
+/** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
+export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,...options}={}){
+ const scene=illustratedScene(doc,box,{palette,...options});
+ // renderScene draws a dry ditch's ticks with a second stroke-linecap, which no SVG
+ // reader accepts (an image of it fails to load); the later one is the one meant.
+ let svg=renderScene(scene,{palette}).replace(/ stroke-linecap="[a-z]+"([^<>]*? stroke-linecap="[a-z]+")/g,'$1');
+ if(pxPerMetre)svg=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${Math.round(scene.bounds.width*pxPerMetre)}" height="${Math.round(scene.bounds.height*pxPerMetre)}"`);
+ return {svg,scene};
+}
+
+/**
+ * The {format, version, svg, geojson} a Scene Studio scene keeps of a city
+ * (world/settlement_source.py): the sheet's SVG for its square, and its features in
+ * the city's metres, from which "Step inside a building" finds each building and the
+ * streets its door faces. `city` is the scene's reference to the city ({id, viewport}).
+ */
+export function settlementSource(doc,box,{palette='adventure',city=null,...options}={}){
+ const {svg,scene}=illustratedSvg(doc,box,{palette,...options});
+ const metadata={schema_version:1,generator:{id:'cartovox-native',version:SETTLEMENT_VERSION},coordinate_system:'local_metres_y_down',
+  coordinate_units:'metres',cartovox_generator:{recipe:scene.recipe},bounds:scene.bounds,...(city?{city}:{})};
+ return {format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',features:scene.features,metadata}};
+}
+
+/**
+ * Where a city point falls on a scene made from `box` by settlementSource, in per cent of
+ * its canvas: the inverse of world/scene_interiors.py `_source_point`. The scene's
+ * picture is a square of `sheetM` metres (world/map_scene.py fitted_scale) centred on
+ * the canvas, drawn `side / sheetM` of its width.
+ */
+export function scenePercent(point,box,sheetM){
+ const square=squareBox(box),side=square[2]-square[0],wide=1000*side/sheetM,left=500-wide/2;
+ return [(left+(point[0]-square[0])/side*wide)/10,(left+(point[1]-square[1])/side*wide)/10];
+}
+
+/** The sheet a scene of `metres` across is drawn on (world/map_scene.py fitted_scale, in feet). */
+export function sceneSheetMetres(metres){
+ const FOOT=.3048,units=metres/FOOT,columns=Math.max(40,Math.ceil(units/1000)),cell=Math.max(1,Math.ceil(units/columns));
+ return columns*cell*FOOT;
+}

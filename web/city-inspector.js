@@ -165,7 +165,8 @@ export function createInspector(container,ctx){
   actions(ui.button(t('Select its district'),()=>{
    const id=info.district,authored=intent.districts.some(d=>d.id===id);
    editor.select({kind:authored?'districts':'planned',id});
-  }));
+  }),info.cls==='buildings'&&ctx.stepInside?ui.button(t('Step inside a building'),()=>ctx.stepInside(sel.id),
+   {kind:'btn-secondary',title:t('Make a Scene Studio scene of this building’s street, and of its rooms inside, furnished')}):null);
  }
 
  function render(){

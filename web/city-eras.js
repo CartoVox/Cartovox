@@ -2,7 +2,7 @@
  * CartoVox city builder: the eras strip (Delta V15). A city grows in eras (founding,
  * medieval, early modern…), each holding a share of the people, each perhaps walled. The
  * footprint is built ring by ring from them, and "show the city in this era" fades what
- * came later. An era is an intent item: {id, name, share, walled, ringRoad}; a walled
+ * came later and shows the city as it stood then (the growth view, city-panels.js). An era is an intent item: {id, name, share, walled, ringRoad}; a walled
  * era owns a wall circuit (city-tools-walls.js) with its era id.
  */
 import {defaultEras,eraStats,fullIntent,nextId} from './city-editor.js';
@@ -59,7 +59,12 @@ export function createEraStrip(container,ctx){
    show.type='button';show.className='city-era-show';
    show.setAttribute('aria-pressed',String(editor.eraView===k));
    show.textContent=t('Show the city then');
-   show.addEventListener('click',()=>{editor.eraView=editor.eraView===k?null:k;ctx.redraw();render();});
+   show.addEventListener('click',()=>{
+    editor.eraView=editor.eraView===k?null:k;
+    // The growth view (city-panels.js) shows the city as it stood then, walls and all.
+    ctx.showEra?.(editor.eraView);
+    ctx.redraw();render();
+   });
    item.append(chip,show);
    strip.append(item);
   });

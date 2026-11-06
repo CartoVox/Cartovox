@@ -1,0 +1,361 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox city builder: the panels that carry Settlement Studio's work on (Delta V15).
+ *
+ *  - Illustrated sheet and scenes: the settlement maker's illustrated drawing of what is
+ *    on screen or the whole city, as SVG or PNG (city-sheet.js), and "Save as a scene":
+ *    a Scene Studio scene of that area that refers back to the city and its view, in
+ *    which every building can be stepped inside (world/scene_interiors.py). A building
+ *    selected on the map goes straight in: "Step inside a building" makes the scene of
+ *    its street and the scene of its rooms.
+ *  - Food and water: the land budget and grain of the city, and its water network, with
+ *    its fields and its springs, wells, cisterns, fountains and conduits on the map
+ *    (city-supply.js, city-layers.js).
+ *  - How the city grew: its eras (or, for a town planned whole, the four phases read out
+ *    of its plan) stepped or played through, with the walls of each (city-growth.js).
+ *
+ * Every reading is made from the open document when it is asked for and again when the
+ * document changes, food and water on a worker of their own (city-supply-worker.js) so
+ * a million-person city's map keeps moving; nothing here is saved in the city.
+ */
+import {SHEET_PALETTES,illustratedSvg,settlementSource,squareBox,scenePercent,sceneSheetMetres} from './city-sheet.js';
+import {growthSteps,GrowthMask} from './city-growth.js';
+import {SupplyLayer} from './city-layers.js';
+import {isCastleDoc,isSketch} from './city-editor.js';
+
+const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
+ blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
+/** The longest side of an illustrated PNG, and of a scene's picture. */
+const PNG_MAX_PX=8192,SCENE_PX=2048;
+/** The ground round a building its scene shows, at least. */
+const BUILDING_SCENE_M=120;
+/** A step of the growth view, played. */
+const PLAY_MS=1400;
+
+function token(){return document.querySelector('meta[name="atlas-session-token"]')?.content||'';}
+function safeName(name){return (String(name||'City').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,80))||'City';}
+function saveBlob(blob,filename){
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download=filename;
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+
+/* An SVG drawn into a canvas of `size` pixels a side: the illustrated sheet as a picture. */
+async function rasterise(svg,size){
+ const sized=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${size}" height="${size}"`);
+ const url=URL.createObjectURL(new Blob([sized],{type:'image/svg+xml'}));
+ try{
+  const picture=new Image();
+  picture.decoding='async';
+  await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error('The illustrated sheet could not be drawn.'));picture.src=url;});
+  const canvas=document.createElement('canvas');
+  canvas.width=size;canvas.height=size;
+  const context=canvas.getContext('2d');
+  context.fillStyle='#e8e0ce';context.fillRect(0,0,size,size);
+  context.drawImage(picture,0,0,size,size);
+  return canvas;
+ }finally{URL.revokeObjectURL(url);}
+}
+const toBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('The picture could not be made.')),'image/png'));
+
+export function createPanels(ctx){
+ const {t,number,editor,view,state,status}=ctx;
+ const node=id=>document.getElementById(id);
+ const cache=new Map();
+ const supplyLayer=new SupplyLayer(view),mask=new GrowthMask(view);
+ let food=null,water=null,growth=null,step=null,timer=null,castleParts=null;
+
+ const names=()=>editor.doc?.names?.names||{};
+ const fail=(note,error)=>{node(note).textContent=error.message||String(error);};
+
+ /* ---- illustrated sheet and scenes ------------------------------------------ */
+
+ const palette=node('city-sheet-palette');
+ for(const id of SHEET_PALETTES){const o=new Option(t(PALETTE_LABELS[id]||id),id);o.dataset.i18n=PALETTE_LABELS[id]||id;palette.append(o);}
+ palette.value='adventure';
+
+ function area(){
+  const [x,y,w,h]=editor.doc.header.frame.extent;
+  return node('city-sheet-area').value==='city'?[x,y,x+w,y+h]:view.viewport.box;
+ }
+ /* A castle on its own is drawn from its own parts, as the castle planner made them. */
+ async function castleOf(doc){
+  if(!isCastleDoc(doc))return null;
+  if(castleParts?.header!==doc.header){
+   const {castleParts:parts}=await import('./city-castle.js');
+   castleParts={header:doc.header,parts:parts(doc.header)};
+  }
+  return castleParts.parts;
+ }
+ async function sheet(kind){
+  const doc=editor.doc,note=node('city-sheet-note');
+  if(!doc||isSketch(doc))return;
+  await ctx.work(async()=>{
+   try{
+    note.textContent=t('Drawing the illustrated sheet…');
+    await nextFrame();
+    const box=squareBox(area()),side=box[2]-box[0];
+    const {svg}=illustratedSvg(doc,box,{palette:palette.value,names:names(),castle:await castleOf(doc),cache});
+    const name=`${safeName(doc.header.name)} (${t('Illustrated')})`;
+    if(kind==='svg'){
+     saveBlob(new Blob([svg],{type:'image/svg+xml'}),`${name}.svg`);
+     note.textContent=t('Saved {name}.',{name:`${name}.svg`});
+    }else{
+     const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));
+     saveBlob(await toBlob(await rasterise(svg,size)),`${name}.png`);
+     note.textContent=t('Saved {name}, {size} pixels a side.',{name:`${name}.png`,size:number(size)});
+    }
+    state.lastSheet={kind,bytes:svg.length};
+   }catch(error){fail('city-sheet-note',error);}
+  });
+ }
+
+ /* The scene's reference to its city: a world's city by its place (the scene's link), a
+    blank city by its id; and the view, in frame metres and metres a pixel. */
+ function cityReference(box){
+  const header=editor.doc.header,side=box[2]-box[0];
+  const viewport={centre:[Math.round((box[0]+box[2])/2*100)/100,Math.round((box[1]+box[3])/2*100)/100],
+   mpp:Math.max(.005,Math.min(1000,Math.round(side/Math.max(1,Math.min(...view.size))*10000)/10000))};
+  if(state.worldId&&state.placeId)return {city:{viewport},link:{world_id:state.worldId,feature_id:state.placeId}};
+  return {city:{city_id:header.id,viewport},link:null};
+ }
+ /* A Scene Studio scene of `box`. Resolves to the scene's metadata. */
+ async function makeScene(box,name){
+  const doc=editor.doc;
+  // The scene refers to the saved city, so a city not yet saved is saved first.
+  if(!state.saved||doc.header.id==='unsaved'||!doc.header.revision){
+   await ctx.save();
+   if(!state.saved)throw Error(t('Save the city first, then save it as a scene.'));
+  }
+  const source=settlementSource(editor.doc,box,{palette:palette.value,names:names(),castle:await castleOf(editor.doc),cache});
+  const image=(await rasterise(source.svg,SCENE_PX)).toDataURL('image/png');
+  const {city,link}=cityReference(box);
+  const request_id=crypto.randomUUID().replaceAll('-','');
+  const response=await fetch('/api/scenes',{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
+   body:JSON.stringify({name:String(name).slice(0,80),canvas:'square',settlement_source:source,image,request_id,city,...(link?{link}:{})})});
+  const answer=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(answer.error||t('The scene could not be saved.'));
+  return answer.scene;
+ }
+ async function saveScene(){
+  const doc=editor.doc,note=node('city-sheet-note'),open=node('city-scene-open');
+  if(!doc||isSketch(doc))return;
+  open.hidden=true;
+  await ctx.work(async()=>{
+   try{
+    note.textContent=t('Saving the scene…');
+    const box=squareBox(area());
+    const scene=await makeScene(box,doc.header.name);
+    open.href='/scene-studio.html?scene='+encodeURIComponent(scene.id);
+    open.hidden=false;
+    state.lastScene=scene.id;
+    note.textContent=t('Saved {name} as a scene. Open it to add labels and hotspots, and to step inside its buildings.',{name:scene.name});
+   }catch(error){fail('city-sheet-note',error);}
+  });
+ }
+ /** A building's street as a scene, and its rooms as the scene inside it. */
+ async function stepInside(id){
+  const shape=ctx.featureShape(id),doc=editor.doc,note=node('city-sheet-note'),open=node('city-scene-open');
+  if(!shape||!doc)return;
+  open.hidden=true;
+  await ctx.work(async()=>{
+   try{
+    note.textContent=t('Making the scenes of this building…');
+    status(note.textContent);
+    const xs=shape.ring.map(p=>p[0]),ys=shape.ring.map(p=>p[1]);
+    const centre=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];
+    const half=Math.max(BUILDING_SCENE_M,4*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)))/2;
+    const box=[centre[0]-half,centre[1]-half,centre[0]+half,centre[1]+half];
+    const label=names()[id]||t('Building');
+    const scene=await makeScene(box,`${doc.header.name} · ${label}`);
+    const [x,y]=scenePercent(centre,box,sceneSheetMetres(2*half));
+    const response=await fetch(`/api/scenes/${encodeURIComponent(scene.id)}/interior`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},
+     body:JSON.stringify({x,y,document:'composition',storeys:'auto'})});
+    const answer=await response.json().catch(()=>({}));
+    if(!response.ok)throw Error(answer.error||t('The building’s rooms could not be made.'));
+    open.href='/scene-studio.html?scene='+encodeURIComponent(answer.scene.id);
+    open.hidden=false;
+    state.lastScene=answer.scene.id;
+    note.textContent=t('Made {inside}, inside {name}: open it, or its street, from Scene Studio.',{inside:answer.scene.name,name:scene.name});
+    status(t('Made {inside}.',{inside:answer.scene.name}));
+   }catch(error){fail('city-sheet-note',error);status(error.message||String(error));}
+  });
+ }
+ node('city-sheet-svg').addEventListener('click',()=>sheet('svg'));
+ node('city-sheet-png').addEventListener('click',()=>sheet('png'));
+ node('city-scene-save').addEventListener('click',saveScene);
+
+ /* ---- food and water ------------------------------------------------------- */
+
+ function rows(list,entries){
+  list.replaceChildren();
+  for(const [label,value] of entries){
+   if(value===null||value===undefined)continue;
+   const dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=label;dd.textContent=value;list.append(dt,dd);
+  }
+ }
+ const ha=v=>t('{ha} ha',{ha:number(Math.round(v))});
+ /* Food and water are read on their own worker; an answer for a document that has
+    since changed is dropped. */
+ let worker=null,asked=0;
+ const waiting=new Map();
+ function ask(what,doc){
+  if(!worker){
+   worker=new Worker(new URL('./city-supply-worker.js',import.meta.url),{type:'module',name:'city-supply'});
+   worker.onmessage=({data})=>{const job=waiting.get(data.id);if(!job)return;waiting.delete(data.id);data.error?job.reject(Error(data.error)):job.resolve(data.result);};
+  }
+  const id=++asked;
+  return new Promise((resolve,reject)=>{
+   waiting.set(id,{resolve,reject});
+   worker.postMessage({id,what,doc:{header:doc.header,chunks:doc.chunks,height:doc.terrainFiles.height,water:doc.terrainFiles.water}});
+  });
+ }
+ function showFood(){
+  if(!food){rows(node('city-food-stats'),[]);return;}
+  const {land,food:grain}=food;
+  rows(node('city-food-stats'),[
+   [t('People to feed'),number(land.population)],
+   [t('Fields needed'),ha(land.required_hectares)],
+   [t('Fields on the map'),ha(land.drawn_hectares)],
+   [t('Fed from the map’s fields'),t('{people} people',{people:number(land.estimated_supported_people)})],
+   [t('Fed from the wider region'),t('{people} people',{people:number(land.regional_supply_people)})],
+   [t('Grain reserve'),t('{tonnes} t, six months',{tonnes:number(Math.round(grain.reserve_tonnes))})],
+   [t('Granaries it needs'),number(grain.granaries_needed)],
+   [t('Warehouses holding grain'),number(grain.granaries)],
+   [t('Bread they hold'),t('{months} months',{months:grain.months_stored.toFixed(1)})],
+   [t('Mills to grind it'),number(grain.mills_needed)],
+  ]);
+  const parts=[t('A person eats from about {ha} ha of fields at full yield; this land yields {share}% of that.',{ha:land.hectares_per_person,share:Math.round(land.productivity*100)})];
+  if(grain.dry)parts.push(t('The land is dry: its fields are watered by channels from the city’s water.'));
+  parts.push(t('Planning assumptions, not measured yields.'));
+  node('city-food-note').textContent=parts.join(' ');
+ }
+ function showWater(){
+  if(!water){rows(node('city-water-stats'),[]);return;}
+  const r=water.report;
+  rows(node('city-water-stats'),[
+   [t('Water needed'),t('{m3} m³ a day',{m3:number(Math.round(r.demand_m3_day))})],
+   [t('Springs'),number(r.springs)],
+   [t('Wells'),number(r.wells)],
+   [t('Cisterns'),number(r.cisterns)],
+   [t('Public fountains'),number(r.fountains)],
+   [t('Wells in the squares'),number(r.square_wells)],
+   [t('Water-wheel lifts'),number(r.lifts)],
+   [t('Conduits'),t('{metres} m',{metres:number(r.pipe_m)})],
+   [t('Aqueducts'),t('{metres} m',{metres:number(r.aqueduct_m)})],
+   [t('People to an outlet'),r.people_per_outlet?number(r.people_per_outlet):'—'],
+  ]);
+  const notes=[t('Water runs downhill from its source to each fountain; where none stands high enough, the square has a well.')];
+  if(water.warnings.length)notes.push(t('{count} outlets could not be fed or sited.',{count:water.warnings.length}));
+  node('city-water-note').textContent=notes.join(' ');
+ }
+ function drawSupply(){
+  supplyLayer.show({fields:node('city-food-show').checked&&food?food.fields:null,water:node('city-water-show').checked&&water?water.features:null});
+ }
+ async function readSupply(){
+  const doc=editor.doc;
+  const foodOpen=node('city-food').open||node('city-food-show').checked,waterOpen=node('city-water-network').open||node('city-water-show').checked;
+  if(!doc||isSketch(doc)||!foodOpen&&!waterOpen){drawSupply();return;}
+  const read=async(what,note,show)=>{
+   node(note).textContent=what==='food'?t('Reading the city’s fields…'):t('Laying the city’s water network…');
+   try{
+    const result=await ask(what,doc);
+    if(editor.doc!==doc)return;
+    if(what==='food')food=result;else water=result;
+    show();
+   }catch(error){fail(note,error);}
+   drawSupply();
+  };
+  await Promise.all([foodOpen?read('food','city-food-note',showFood):null,waterOpen?read('water','city-water-note',showWater):null]);
+ }
+ for(const id of ['city-food','city-water-network'])node(id).addEventListener('toggle',()=>{if(node(id).open)readSupply();});
+ for(const id of ['city-food-show','city-water-show'])node(id).addEventListener('change',()=>{
+  if((id==='city-food-show'&&!food)||(id==='city-water-show'&&!water))readSupply();else drawSupply();
+ });
+
+ /* ---- how the city grew ------------------------------------------------------ */
+
+ const range=node('city-growth-step');
+ function showStep(k,{fromStrip=false}={}){
+  if(!growth)return;
+  step=Math.max(0,Math.min(growth.steps.length-1,k));
+  range.value=String(step+1);
+  const s=growth.steps[step],last=step===growth.steps.length-1;
+  node('city-growth-title').textContent=t('{n} of {count} · {title}',{n:step+1,count:growth.steps.length,title:growth.kind==='phases'?t(s.title):s.title});
+  const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(s.people)})];
+  if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} wall circuits stand.',{count:s.walls.length}));
+  if(growth.inferred)parts.push(t('Read from the plan: every building’s age is the walk to it from the market. Not simulated.'));
+  node('city-growth-note').textContent=parts.join(' ');
+  node('city-growth-keep').hidden=last;
+  view.host.classList.toggle('is-past',!last);
+  mask.show(growth,last?null:step);
+  // The eras strip and the author's plan show the same era.
+  if(growth.kind==='eras'&&!fromStrip){editor.eraView=last?null:step;ctx.redraw();ctx.renderEras?.();}
+ }
+ function readGrowth(){
+  const doc=editor.doc;
+  stop();
+  growth=null;
+  const section=node('city-growth');
+  section.hidden=!doc||isSketch(doc)||isCastleDoc(doc);
+  if(section.hidden){mask.show(null);view.host.classList.remove('is-past');return;}
+  try{growth=growthSteps(doc,{cache});}catch(error){node('city-growth-note').textContent=error.message||String(error);mask.show(null);return;}
+  range.max=String(growth.steps.length);
+  showStep(step===null?growth.steps.length-1:Math.min(step,growth.steps.length-1));
+ }
+ function stop(){
+  if(timer){clearTimeout(timer);timer=null;}
+  const play=node('city-growth-play');
+  play.setAttribute('aria-pressed','false');play.textContent=t('Play');
+ }
+ function play(){
+  if(timer){stop();return;}
+  if(!growth)return;
+  const playButton=node('city-growth-play');
+  playButton.setAttribute('aria-pressed','true');playButton.textContent=t('Stop');
+  let k=step>=growth.steps.length-1?0:step;
+  const tick=()=>{
+   showStep(k);
+   if(k>=growth.steps.length-1){stop();return;}
+   k+=1;timer=setTimeout(tick,PLAY_MS);
+  };
+  tick();
+ }
+ range.addEventListener('input',()=>{stop();showStep(Number(range.value)-1);});
+ node('city-growth-play').addEventListener('click',play);
+ node('city-growth-keep').addEventListener('click',()=>{
+  if(!growth||step===null)return;
+  const people=Math.max(1,growth.steps[step].people);
+  if(!confirm(t('Plan the city again for {people} people, the city as it stood then? Undo puts it back.',{people:number(people)})))return;
+  step=null;
+  ctx.run({type:'city.set',changes:{population:people}},t('Plan for {people} people',{people:number(people)}));
+ });
+
+ /* ---- the open document ------------------------------------------------------ */
+
+ let pending=null;
+ /** The document changed (opened, edited, undone): its readings are made again. */
+ function refresh({opened=false}={}){
+  const doc=editor.doc,planned=!!doc&&!isSketch(doc);
+  node('city-supply').hidden=!planned;
+  node('city-sheets').hidden=!planned;
+  if(opened){
+   step=null;food=null;water=null;castleParts=null;
+   node('city-scene-open').hidden=true;node('city-sheet-note').textContent='';
+   node('city-food-show').checked=false;node('city-water-show').checked=false;
+   supplyLayer.show({fields:null,water:null});
+  }
+  clearTimeout(pending);
+  // Readings wait for the edit to settle, so dragging a slider does not read the city at every step.
+  pending=setTimeout(()=>{readGrowth();if(planned)readSupply();else{food=null;water=null;drawSupply();}},opened?0:250);
+ }
+ /** "Show the city then" on the eras strip: the growth view goes to that era. */
+ function showEra(k){
+  if(!growth||growth.kind!=='eras')return false;
+  showStep(k===null?growth.steps.length-1:k,{fromStrip:true});
+  return true;
+ }
+ return {refresh,stepInside,showEra,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};
+}

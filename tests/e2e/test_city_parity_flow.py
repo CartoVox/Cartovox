@@ -1,0 +1,218 @@
+"""What Settlement Studio gave city builders, in the city builder (Delta V15): a city
+saved as a Scene Studio scene whose buildings can be stepped inside, a castle or keep on
+its own, the illustrated sheet, food and fields, the water network, and how the city grew
+through its eras with their walls."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from clipped_text import format_rows, scan
+from test_city_builder_flow import BUILDER, status, tiles_settled
+from test_city_builder_tools import generate, open_builder
+from test_standalone_scene_flow import navigating
+from world import map_documents as documents
+
+pytestmark = pytest.mark.e2e
+
+PANELS = f'{BUILDER}.panels'
+
+
+def phone_scan(page):
+    """Nothing clipped at desktop and at phone width."""
+    assert scan(page) == [], format_rows(scan(page))
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert scan(page) == [], format_rows(scan(page))
+    page.set_viewport_size({'width': 1440, 'height': 900})
+
+
+def note(page, prefix, timeout=120000):
+    """Wait for the sheet's note to settle (not a "…" progress line), then read it."""
+    page.wait_for_function('()=>{const t=document.getElementById("city-sheet-note").textContent;return !!t&&!t.endsWith("…")}',
+                           timeout=timeout)
+    text = page.locator('#city-sheet-note').inner_text()
+    assert text.startswith(prefix), text
+
+
+@pytest.mark.viewports('desktop', reason='scenes made from the map; the phone layout is scanned in the castle journey')
+def test_a_city_saved_as_a_scene_and_a_building_stepped_inside(atlas_page):
+    page = open_builder(atlas_page)
+    generate(page, 4000, water='river')
+    page.locator('#city-sheets').scroll_into_view_if_needed()
+    page.get_by_role('button', name='Save as a scene', exact=True).click()
+    note(page, 'Saved Saltmere as a scene.')
+    # The city was saved first, so the scene can open it again at this view.
+    city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
+    assert city_id.startswith('city_')
+    scene_id = page.locator('#city-scene-open').get_attribute('href').split('scene=')[1]
+    folder = atlas_page.server.data_root / 'scenes' / scene_id
+    meta = json.loads((folder / 'scene.json').read_text())
+    assert meta['city']['city_id'] == city_id and meta['settlement_source'] is True
+    assert len(meta['city']['viewport']['centre']) == 2
+    source = json.loads((folder / 'settlement-source.json').read_text())
+    kinds = {f['properties']['kind'] for f in source['geojson']['features']}
+    assert {'house', 'road', 'water'} <= kinds
+
+    # A building chosen on the map: the scene of its street, and of its rooms inside.
+    building = page.evaluate(f"""()=>{{const d={BUILDER}.state.doc.header.plan.districts[0];
+      return `${{d.id}}:building:${{Math.floor(d.counts.buildings/2)}}`;}}""")
+    page.evaluate(f"(id)=>{BUILDER}.editor.select({{kind:'feature',id}})", building)
+    page.get_by_role('button', name='Step inside a building', exact=True).click()
+    note(page, 'Made Inside ')
+    inside = page.locator('#city-scene-open').get_attribute('href').split('scene=')[1]
+    objects = documents.read_document(atlas_page.server.data_root / 'scenes' / inside, 'composition')['settings']['appearance']['objects']
+    assert {'Floor', 'Walls', 'Door'} <= {item['name'] for item in objects}
+    with navigating(atlas_page):
+        page.locator('#city-scene-open').click()
+    page.locator('#scene-title').get_by_text('Inside ', exact=False).wait_for(timeout=60000)
+    expect(page.locator('#scene-ancestors')).to_contain_text('Saltmere', timeout=30000)
+
+    # The street's scene opens its city again, where the scene looks.
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/scene-studio.html?scene={scene_id}')
+    row = page.locator('#scene-city-row a').first
+    row.wait_for(state='attached', timeout=60000)
+    href = row.get_attribute('href')
+    assert f'city={city_id}' in href and 'view=' in href
+
+
+def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page):
+    page = open_builder(atlas_page)
+    assert page.locator('#city-castle-options').is_hidden()
+    page.locator('#city-kind').select_option('castle')
+    page.locator('#city-castle-options').wait_for()
+    page.locator('#city-castle-style').select_option('concentric')
+    page.locator('#city-castle-moat').select_option('wet')
+    page.locator('#city-name').fill('Ravensgarth')
+    page.locator('#city-population').fill('200')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned Ravensgarth, a castle of 200 people.')
+    tiles_settled(page)
+    drawn = page.evaluate(f"""()=>{{const h={BUILDER}.state.doc.header;
+      return {{type:h.plan.districts[0].type,walls:h.plan.walls.length,castle:h.plan.castle,recipe:h.recipe.castle,
+       moat:{BUILDER}.state.doc.terrain.water.filter(w=>w.source==='castle').length,buildings:h.stats.buildings}};}}""")
+    assert drawn['type'] == 'castle' and drawn['walls'] >= 2 and drawn['moat'] == 1 and drawn['buildings'] >= 20, drawn
+    assert drawn['castle'] == {'style': 'concentric', 'moat': 'wet'}
+    assert drawn['recipe'] == {'style': 'concentric', 'moat': 'wet', 'town': False}
+    assert page.locator('#city-stats').inner_text().startswith('Castle\nConcentric castle · Wet moat')
+    # Planned from its walls inward: the city's drawing tools do not reach it.
+    assert page.locator('[data-tool="district"]').is_disabled() and page.locator('[data-tool="select"]').is_enabled()
+
+    # Planned again as a motte, and back with undo.
+    page.locator('#city-castle-plan-style').select_option('motte')
+    page.locator('#city-castle-plan-moat').select_option('dry')
+    page.get_by_role('button', name='Plan the castle again', exact=True).click()
+    status(page, 'Plan the castle again.')
+    assert page.evaluate(f'{BUILDER}.state.doc.header.plan.castle.style') == 'motte'
+    page.locator('#city-undo').click()
+    status(page, 'Undid: Plan the castle again')
+    assert page.evaluate(f'{BUILDER}.state.doc.header.plan.castle') == {'style': 'concentric', 'moat': 'wet'}
+
+    # Saved and drawn as an illustrated sheet from the castle planner's own parts.
+    page.get_by_role('button', name='Save city', exact=True).click()
+    status(page, 'Saved Ravensgarth.')
+    page.locator('#city-sheet-area').select_option('city')
+    with page.expect_download(timeout=120000) as event:
+        page.get_by_role('button', name='Illustrated SVG', exact=True).click()
+    svg = event.value.path().read_text()
+    assert svg.startswith('<svg') and 'data-asset="keep"' in svg and 'data-asset="gatehouse"' in svg
+    phone_scan(page)
+
+
+@pytest.mark.viewports('desktop', reason='readings of one town; the phone layout is scanned inside the journey')
+def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas_page):
+    page = open_builder(atlas_page)
+    generate(page, 4000, water='river')
+    page.locator('#city-sheet-area').select_option('city')
+    page.locator('#city-sheet-palette').select_option('engraved')
+    with page.expect_download(timeout=120000) as event:
+        page.get_by_role('button', name='Illustrated SVG', exact=True).click()
+    svg = event.value.path().read_text()
+    assert 'data-building-id' in svg and 'data-map-feature' in svg
+    with page.expect_download(timeout=120000) as event:
+        page.get_by_role('button', name='Illustrated PNG', exact=True).click()
+    png = event.value.path().read_bytes()
+    assert png[:8] == b'\x89PNG\r\n\x1a\n'
+    note(page, 'Saved ')
+
+    # Food and fields: the land budget, with the fields it counts on the map.
+    page.locator('#city-food > summary').click()
+    page.wait_for_function("document.getElementById('city-food-stats').textContent.includes('Fields needed')")
+    food = page.locator('#city-food-stats').inner_text()
+    assert 'Fed from the wider region' in food and 'Granaries it needs' in food
+    budget = page.evaluate(f'{PANELS}.food.land')
+    assert budget['required_hectares'] > budget['drawn_hectares'] > 0
+    assert budget['estimated_supported_people'] + budget['regional_supply_people'] == budget['population']
+    page.locator('#city-food-show').check()
+    page.locator('.city-supply-layer [data-supply="fields"]').wait_for(state='attached')
+
+    # The water network: its sources and fountains, and on the map.
+    page.locator('#city-water-network > summary').click()
+    page.wait_for_function("document.getElementById('city-water-stats').textContent.includes('Public fountains')")
+    report = page.evaluate(f'{PANELS}.water.report')
+    assert report['outlets_needed'] >= 1 and report['fountains'] + report['square_wells'] >= 1, report
+    page.locator('#city-water-show').check()
+    page.locator('.city-supply-layer .city-supply-mark').first.wait_for(state='attached')
+    phone_scan(page)
+
+
+@pytest.mark.viewports('desktop', reason='a view of the map; the phone layout is scanned in the castle journey')
+def test_the_city_grows_through_its_eras_with_their_walls(atlas_page):
+    page = open_builder(atlas_page)
+    generate(page, 80000)
+    growth = page.locator('#city-growth')
+    growth.wait_for()
+    page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="eras"')
+    steps = page.evaluate(f'{PANELS}.growth.steps.length')
+    assert steps >= 2
+    page.locator('#city-growth-title').filter(has_text=f'{steps} of {steps}').wait_for()
+    assert page.locator('#city-growth-keep').is_hidden()
+    # The first era: what came later is open country, and its wall stands.
+    page.locator('#city-growth-step').fill('1')
+    page.locator('#city-growth-title').filter(has_text=f'1 of {steps} · ').wait_for()
+    assert page.locator('.city-growth-mask [data-growth="later"]').count() == 1
+    walls = page.evaluate(f'{PANELS}.growth.steps[0].walls.length')
+    assert page.locator('.city-growth-mask [data-growth="walls"]').count() == walls
+    assert page.evaluate(f'{BUILDER}.editor.eraView') == 0
+    standing = page.evaluate(f'{PANELS}.growth.steps.map(s=>s.buildings)')
+    assert standing == sorted(standing) and standing[0] < standing[-1]
+    assert page.locator('#city-growth-keep').is_visible()
+    # Played through to the city today.
+    page.get_by_role('button', name='Play', exact=True).click()
+    page.locator('#city-growth-title').filter(has_text=f'{steps} of {steps}').wait_for(timeout=30000)
+    page.wait_for_function("document.querySelector('.city-growth-mask').hidden")
+
+    # A town planned whole grows through four phases read out of its plan.
+    page.locator('#city-population').fill('4000')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    page.wait_for_function(f'{PANELS}.growth && {PANELS}.growth.kind==="phases"')
+    page.locator('#city-growth-step').fill('1')
+    page.locator('#city-growth-title').filter(has_text='1 of 4 · The first settlement').wait_for()
+    assert 'Not simulated' in page.locator('#city-growth-note').inner_text()
+    assert page.locator('.city-growth-mask [data-growth="later"]').count() == 1
+
+
+@pytest.mark.viewports('desktop', reason='one world place; the phone layout is scanned in the castle journey')
+def test_a_world_place_planned_as_its_castle_and_saved_as_a_linked_scene(atlas_page):
+    page = atlas_page.page
+    world = atlas_page.server.world_dir.name
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?world_id={world}&place=C1')
+    status(page, 'Planned ', timeout=180000)
+    # The castle alone, on the place's own ground.
+    page.locator('#city-kind').select_option('castle')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ', timeout=120000)
+    header = page.evaluate(f'{BUILDER}.state.doc.header')
+    assert header['recipe']['engine'] == 'castle' and header['plan']['districts'][0]['type'] == 'castle'
+    assert header['frame']['site']['place_id'] == 'C1'
+    tiles_settled(page)
+    # Saved into the world, then as a scene linked to the place, which opens the city again.
+    page.get_by_role('button', name='Save as a scene', exact=True).click()
+    note(page, 'Saved ')
+    scene_id = page.locator('#city-scene-open').get_attribute('href').split('scene=')[1]
+    meta = json.loads((atlas_page.server.data_root / 'scenes' / scene_id / 'scene.json').read_text())
+    assert meta['link']['world_id'] == world and meta['link']['feature_id'] == 'C1', meta.get('link')
+    assert 'city_id' not in meta['city'] and meta['city']['viewport']['mpp'] > 0
+

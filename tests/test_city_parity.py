@@ -1,0 +1,143 @@
+"""What Settlement Studio gave city builders, read from a city document (Delta V15): the
+city as the settlement maker's features, its illustrated sheet and scene source, a castle
+or keep on its own, how it grew, its food and fields, and its water network."""
+import math
+
+import pytest
+
+from city_node import run
+from world.city_document import validate_header
+from world.map_scene import fitted_scale
+from world.settlement_source import clean
+from world import scene_interiors
+
+PANELS = """
+const sheet=await import('./web/city-sheet.js');
+const supply=await import('./web/city-supply.js');
+const growth=await import('./web/city-growth.js');
+const castle=await import('./web/city-castle.js');
+const river=population=>city.generateCity({version:1,recipe:recipeFor(population,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}})});
+const extentBox=h=>{const [x,y,w,hh]=h.frame.extent;return [x,y,x+w,y+hh];};
+"""
+
+
+def test_the_city_reads_as_settlement_features_and_a_valid_scene_source():
+    result = run(PANELS + """
+const town=await river(4000),box=extentBox(town.header);
+const features=sheet.cityFeatures(town,box,{fields:true});
+const kinds={};for(const f of features)kinds[f.properties.kind]=(kinds[f.properties.kind]||0)+1;
+const d1=town.header.plan.districts[0];
+// Every building and street of the chunk, by its own id.
+const ids=new Set(features.map(f=>f.id));
+const source=sheet.settlementSource(town,box,{city:{city_id:'city_'+'0'.repeat(32),viewport:{centre:[0,0],mpp:1}}});
+out({kinds,buildings:d1.counts.buildings,unique:ids.size===features.length,
+ hasFirst:ids.has(`${d1.id}:building:0`)&&ids.has(`${d1.id}:street:0`),source,
+ limited:(()=>{try{sheet.cityFeatures(town,box,{limit:10});return false;}catch(e){return !!e.tooMuch;}})()});
+""")
+    kinds = result['kinds']
+    assert kinds['house'] + kinds.get('temple', 0) == result['buildings']
+    assert kinds['road'] > 50 and kinds['water'] >= 1 and kinds['field'] >= 1
+    assert result['unique'] and result['hasFirst'] and result['limited']
+    # The scene's source is the settlement maker's interchange, its SVG well formed.
+    assert clean(result['source']) == result['source']
+    assert result['source']['geojson']['metadata']['city']['viewport'] == {'centre': [0, 0], 'mpp': 1}
+
+
+def test_a_point_of_the_city_lands_where_scene_interiors_reads_it():
+    result = run(PANELS + """
+const box=[-130,-90,110,150],square=sheet.squareBox(box),side=square[2]-square[0];
+out({side,square,points:[[0,0],[-100,40],[95,-60]].map(p=>({p,at:sheet.scenePercent(p,box,sheet.sceneSheetMetres(side))})),
+ sheet:sheet.sceneSheetMetres(side)});
+""")
+    _scale, sheet_m = fitted_scale(result['side'])
+    assert math.isclose(result['sheet'], sheet_m, rel_tol=1e-9)
+    x0, y0, x1, y1 = result['square']
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0} {y0} {x1 - x0} {y1 - y0}"></svg>'
+    appearance = {'scene': {'canvas': 'square'}, 'reference': {'data': 'x', 'rotation': 0, 'x': 50, 'y': 50,
+                  'width': 2048, 'height': 2048, 'width_percent': 100 * result['side'] / sheet_m}}
+    for row in result['points']:
+        back = scene_interiors._source_point(appearance, {'svg': svg}, *row['at'])
+        assert all(math.isclose(a, b, abs_tol=1e-6) for a, b in zip(back, row['p'])), row
+
+
+@pytest.mark.parametrize('moat', ['wet', 'dry', 'none'])
+def test_every_castle_style_plans_into_a_city_document_and_a_valid_sheet(moat):
+    result = run(PANELS + f"""
+const rows=[];
+for(const style of castle.CASTLE_STYLES){{
+ const recipe=castle.castleRecipe({{version:1,engine:'auto',seed:9,settlement:{{name:'Ravensgarth',population:5000}}}},{{style,moat:'{moat}'}});
+ const doc=await castle.castleCity({{recipe}});
+ const h=doc.header,box=extentBox(h);
+ const source=sheet.settlementSource(doc,box,{{castle:castle.castleParts(h)}});
+ rows.push({{style,header:h,people:h.population.placed,type:h.plan.districts[0].type,walls:h.plan.walls.length,
+  moats:doc.terrain.water.filter(w=>w.source==='castle').length,kinds:[...new Set(source.geojson.features.map(f=>f.properties.kind))],source,
+  isCastle:castle.isCastle(doc)}});
+}}
+out(rows);
+""")
+    for row in result:
+        validate_header(row['header'])
+        assert row['type'] == 'castle' and row['isCastle'] and row['walls'] >= 1
+        # A castle holds its household, never a town's thousands.
+        assert row['people'] == 1000
+        assert {'keep', 'wall', 'road'} <= set(row['kinds']), row['kinds']
+        # A wet moat (a motte has two, its mound's and its bailey's) is the city's water;
+        # a spur's ditch is always dry.
+        assert (row['moats'] >= 1) == (moat == 'wet' and row['style'] != 'spur'), row['style']
+        assert clean(row['source']) == row['source']
+
+
+def test_a_castle_is_planned_again_and_undone_through_the_editor():
+    result = run(PANELS + """
+const editor=await import('./web/city-editor.js');
+const recipe=castle.castleRecipe(recipeFor(200),{style:'concentric',moat:'wet'});
+const keep={...(await castle.castleCity({recipe})),names:editor.namesTable(null)};
+const changed=await editor.applyCommand(keep,{type:'castle.set',changes:{style:'motte',moat:'dry'}});
+const back=await editor.applyCommand(changed.doc,changed.inverse);
+const again=await editor.applyCommand(keep,{type:'district.regenerate',id:'d1'});
+let refused=null;
+try{await editor.applyCommand(keep,{type:'intent.add',collection:'plazas',item:{id:'s1',point:[0,0],size:60}});}catch(e){refused=e.message;}
+out({after:changed.doc.header.plan.castle,moats:changed.doc.terrain.water.length,whole:changed.patch.whole,
+ back:back.doc.header.plan.castle,same:back.doc.header.plan.districts[0].sha256===keep.header.plan.districts[0].sha256,
+ reseeded:again.doc.header.seed!==keep.header.seed,refused});
+""")
+    assert result['after'] == {'style': 'motte', 'moat': 'dry'} and result['moats'] == 0 and result['whole']
+    assert result['back'] == {'style': 'concentric', 'moat': 'wet'} and result['same']
+    assert result['reseeded']
+    assert result['refused'].startswith('A castle on its own is planned from its walls inward')
+
+
+def test_a_city_grows_through_its_eras_and_a_town_through_four_phases():
+    result = run(PANELS + """
+const big=await city.generateCity(inputFor(80000)),town=await city.generateCity(inputFor(4000));
+const read=g=>({kind:g.kind,steps:g.steps.map(s=>({buildings:s.buildings,people:s.people,walls:s.walls.length})),total:g.total,
+ later:g.steps.map((s,k)=>{const l=g.later(k);return [l.rings.length,l.lines.length];}),inferred:!!g.inferred});
+out({big:read(growth.growthSteps(big)),town:read(growth.growthSteps(town)),eras:big.header.plan.eras.length});
+""")
+    for key in ('big', 'town'):
+        g = result[key]
+        buildings = [s['buildings'] for s in g['steps']]
+        assert buildings == sorted(buildings) and buildings[-1] == g['total'] and buildings[0] > 0
+        # Nothing is later than the city today.
+        assert g['later'][-1] == [0, 0] and g['later'][0][0] > 0
+    big, town = result['big'], result['town']
+    assert big['kind'] == 'eras' and len(big['steps']) == result['eras'] and not big['inferred']
+    walls = [s['walls'] for s in big['steps']]
+    assert walls == sorted(walls) and walls[0] >= 1
+    assert town['kind'] == 'phases' and len(town['steps']) == 4 and town['inferred']
+
+
+def test_food_fields_and_the_water_network_of_a_town():
+    result = run(PANELS + """
+const town=await river(4000);
+const food=supply.foodAndFields(town),water=supply.waterNetwork(town);
+const kinds={};for(const f of water.features)kinds[f.properties.kind+':'+(f.properties.role||'')]=(kinds[f.properties.kind+':'+(f.properties.role||'')]||0)+1;
+out({land:food.land,grain:food.food,fields:food.fields.length,report:water.report,kinds});
+""")
+    land, grain, report = result['land'], result['grain'], result['report']
+    assert land['required_hectares'] > land['drawn_hectares'] > 0 and result['fields'] > 0
+    assert land['estimated_supported_people'] + land['regional_supply_people'] == land['population']
+    assert grain['granaries_needed'] >= 1 and grain['mills_needed'] == math.ceil(land['population'] / 250)
+    assert report['outlets_needed'] >= 1 and report['fountains'] + report['square_wells'] == report['outlets_needed']
+    assert report['fountains'] == result['kinds'].get('fountain:public-fountain', 0)
+    assert report['conduits'] == sum(v for k, v in result['kinds'].items() if k.startswith('conduit:'))

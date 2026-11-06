@@ -442,6 +442,12 @@ export function setEngineApply(apply){engineApply=typeof apply==='function'?appl
 /** Whether a document is a sketch: ground and a plan drawn on it, nothing planned yet. */
 export function isSketch(doc){return !!doc?.sketch;}
 
+/** Whether a document is a castle on its own (city-castle.js), planned by the castle planner. */
+export function isCastleDoc(doc){
+ const recipe=doc?.header?.recipe;
+ return recipe?.engine==='castle'&&recipe.castle?.town===false;
+}
+
 /**
  * What changed between two documents, as the page needs it: `replaced` districts have
  * new chunk bytes, `gone` ones left the plan, `terrain` is new ground, and `whole` says
@@ -545,6 +551,9 @@ export function sketchInput(doc,recipe){
  * never changed in place. Besides applyIntent's commands:
  *  district.regenerate     {id, seed?}  one district again with a new seed
  *  city.regenerate_unlocked             every unlocked district again
+ *  castle.set {changes: {style?, moat?, seed?, population?}}  a castle on its own planned
+ *                                       again; a castle's regeneration and population
+ *                                       change go the same way (city-castle.js)
  *  engine.restore / city.restore        the inverses these hand back
  * Options: {runner: generateCity's ({plan, fill}), generate: generateCity, onProgress}.
  */
@@ -556,6 +565,20 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   const back={...command.doc,header:{...command.doc.header,id:doc.header.id,revision:doc.header.revision}};
   return {doc:back,patch:changeOf(doc,back),inverse:{type:'city.restore',doc}};
  }
+ if(isCastleDoc(doc)){
+  // A castle on its own is planned by the castle planner (city-castle.js), not the
+  // city engine: new choices, a new seed or a new household plan it again whole.
+  const changes=type==='castle.set'?command.changes||{}
+   :type==='district.regenerate'||type==='city.regenerate_unlocked'?{seed:Number.isInteger(command.seed)?command.seed:(doc.header.seed+7919)%2147483647}
+   :type==='city.set'&&'population' in (command.changes||{})?{population:command.changes.population}:null;
+  if(changes){
+   const {replanCastle}=await import('./city-castle.js');
+   let next=await replanCastle(doc,changes);
+   if(type==='city.set'&&'name' in command.changes)next={...next,header:applyIntent(next.header,{type:'city.set',changes:{name:command.changes.name}}).header};
+   return {doc:next,patch:changeOf(doc,next),inverse:{type:'city.restore',doc}};
+  }
+ }
+ if(type==='castle.set')throw Error('Only a castle on its own has castle choices.');
  if(type==='district.regenerate'||type==='city.regenerate_unlocked'){
   if(isSketch(doc))throw Error('Generate the city first.');
   const engine=type==='city.regenerate_unlocked'?{type:'regenerate-all'}
@@ -577,6 +600,7 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   if(done.header.name!==doc.header.name)validateHeader(next.header);
   return {doc:next,patch:unchanged(names!==doc.names),inverse:done.inverse};
  }
+ if(isCastleDoc(doc))throw Error('A castle on its own is planned from its walls inward. To build a town round it, plan a town and place a Castle landmark in it.');
  return viaEngine(doc,done.header,names,null,options);
 }
 
