@@ -877,7 +877,9 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # It must fall gently: a steeper law drives the treeline underground in the
     # subpolar zone and mislabels every cold upland as alpine rock, which wipes
     # out tundra and taiga entirely.
-    treeline_m = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * np.abs(grid.lat2d_deg)
+    from .disc_shape import treeline_lat_deg
+    treeline_m = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * treeline_lat_deg(
+        grid.lat2d_deg, cfg)
     # Only meaningful where trees could grow at all; past that latitude the
     # polar branch above already has the right answer.
     alpine = L & (elev > treeline_m) & (treeline_m > 300.0)

@@ -95,6 +95,19 @@ from .windows_safe import rename_path
 #: region-tiles-13: the continent-tiles-11 open sea on the first step.
 TILE_ALGORITHM = "region-tiles-13"
 BUILD_NAME = "build.json"
+
+
+def tile_algorithm(world_dir: str) -> str:
+    """The rules a world's region tiles are built by: a disc world's also
+    name how its hub is read from its globe (world/disc_shape.py
+    ``HUB_READING``), so a change to that builds a disc's tiles again and
+    leaves every globe's as they are."""
+    from .manifest import read_json
+    from .disc_shape import HUB_READING
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if str(config.get("world_shape") or "globe") == "disc":
+        return f"{TILE_ALGORITHM}+{HUB_READING}"
+    return TILE_ALGORITHM
 #: The finest step's reach graph, in its step's folder.
 REACHES_NAME = "reaches.npz"
 #: A procedural step's tiles as built, before the seams are joined.
@@ -251,7 +264,7 @@ def record_current(world_dir: str, stored: Mapping[str, Any]) -> bool:
     return ((stored.get("world") or {}).get("generation_digest") == generation_digest(world_dir)
             and (stored.get("status") != "generated"
                  or stored.get("edits") == edits_digest(fold_records(world_dir)))
-            and stored.get("algorithm") == TILE_ALGORITHM
+            and stored.get("algorithm") == tile_algorithm(world_dir)
             and (stored.get("status") != "generated"
                  or stored.get("surface") == SURFACE_ALGORITHM)
             and stored.get("framing") == rm.ALGORITHM)
@@ -422,10 +435,13 @@ def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         land = np.asarray(data["land"], dtype=bool)
     inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land))
-    # A disc's hub is its globe's pole: its climate read smoothed round it.
+    # A disc's hub is its globe's pole: its climate and ground read
+    # smoothed round it.
     from .config import load_saved_config
-    from .disc_shape import smooth_round_pole
-    smooth_round_pole(inputs["fields"], load_saved_config(inputs["config"])[0])
+    from .disc_shape import smooth_ground_round_pole, smooth_round_pole
+    cfg = load_saved_config(inputs["config"])[0]
+    smooth_round_pole(inputs["fields"], cfg)
+    smooth_ground_round_pole(inputs["fields"], cfg)
     return inputs
 
 
@@ -760,18 +776,19 @@ def generate(world_dir: str, rid: str, level: str, *,
     stamp = edits_digest(edits)
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = region_seed(int(config.get("seed") or 0), rid)
+    algorithm = tile_algorithm(world_dir)
     stored = read_json(build_path(world_dir, rid, level), None)
     stored_steps = (stored.get("steps") or []) if isinstance(stored, Mapping) else []
     if (isinstance(stored, Mapping) and stored.get("status") == "generated"
             and (stored.get("world") or {}).get("generation_digest") == digest
-            and stored.get("edits") == stamp and stored.get("algorithm") == TILE_ALGORITHM
+            and stored.get("edits") == stamp and stored.get("algorithm") == algorithm
             and stored.get("surface") == rsf.ALGORITHM
             and _all_held(world_dir, rid, level, steps, stored)):
         # Built from this world and these strokes: nothing to do.
         progress(1.0, "The region map is ready")
         return dict(stored)
     record: Dict[str, Any] = {
-        "schema_version": rm.SCHEMA_VERSION, "algorithm": TILE_ALGORITHM,
+        "schema_version": rm.SCHEMA_VERSION, "algorithm": algorithm,
         "framing": rm.ALGORITHM, "surface": rsf.ALGORITHM, "region": rid, "level": level,
         "world": {"generation_digest": digest}, "edits": stamp, "seed": seed,
         "status": "partial",
@@ -787,7 +804,7 @@ def generate(world_dir: str, rid: str, level: str, *,
     from .region_drawing import ALGORITHM as DRAWING_ALGORITHM, task_drawing
     # A region built from the author's own map holds it at every step.
     drawing = task_drawing(world_dir, spec)
-    frame_key = _key(rm.ALGORITHM, TILE_ALGORITHM, seed, level, spec["extent"],
+    frame_key = _key(rm.ALGORITHM, algorithm, seed, level, spec["extent"],
                      *([DRAWING_ALGORITHM, drawing["digest"]] if drawing else []))
     built_all: List[Dict[str, Any]] = []
     counts_by_step: List[Dict[str, int]] = []

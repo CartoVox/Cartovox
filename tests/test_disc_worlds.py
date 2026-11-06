@@ -174,6 +174,53 @@ def test_the_hub_s_climate_is_smoothed_round_the_pole_and_a_globe_s_is_not():
     assert np.array_equal(fields["elevation"], rain) and np.array_equal(fields["wind_u"], rain)
 
 
+def test_near_the_hub_the_rain_runs_in_rings_and_the_heat_keeps_its_own_variation():
+    # A warm, wet sector a third of the way round every ring (land against sea).
+    sector = np.zeros((90, 180), dtype=np.float32)
+    sector[:, 20:80] = 1.0
+    fields = {"land": np.ones((90, 180), dtype=bool), "temp_annual": 20.0 + 5.0 * sector,
+              "precip_annual": 1500.0 + 500.0 * sector}
+    ds.smooth_round_pole(fields, dataclasses.replace(CONFIG, world_shape="disc"))
+    # Five degrees of arc from the pole the rain is near one value round its
+    # ring; the heat keeps its sector, so no threshold is drawn as a circle.
+    rain = fields["precip_annual"][2].std() / (500.0 * sector[2]).std()
+    heat = fields["temp_annual"][2].std() / (5.0 * sector[2]).std()
+    assert rain < 0.1 and heat > 0.35
+
+
+def test_under_a_sun_over_the_hub_the_tree_line_falls_from_the_hub():
+    lat = np.array([89.0, 60.0, 20.0, -30.0])
+    assert np.array_equal(ds.treeline_lat_deg(lat, CONFIG), np.abs(lat))
+    rim_sun = dataclasses.replace(CONFIG, world_shape="disc")
+    assert np.array_equal(ds.treeline_lat_deg(lat, rim_sun), np.abs(lat))
+    hub_sun = dataclasses.replace(CONFIG, world_shape="disc", illumination_mode="fixed",
+                                  substellar_lat_deg=90.0)
+    assert np.allclose(ds.treeline_lat_deg(lat, hub_sun), [1.0, 30.0, 70.0, 120.0])
+
+
+def test_the_ground_round_the_hub_is_smoothed_within_land_and_within_sea():
+    from world.continent_terrain import SEA_FLOOR_EASE_FIELD
+    rng = np.random.default_rng(7)
+    land = np.zeros((90, 180), dtype=bool)
+    land[3:8, 20:90] = True
+    floor = rng.uniform(-3000.0, -500.0, size=land.shape)
+    hills = rng.uniform(50.0, 2500.0, size=land.shape)
+    elevation = np.where(land, hills, floor).astype(np.float32)
+    fields = {"land": land, "elevation": elevation.copy(),
+              SEA_FLOOR_EASE_FIELD: np.zeros(land.shape, dtype=np.float32)}
+    globe = {name: value.copy() for name, value in fields.items()}
+    ds.smooth_ground_round_pole(globe, CONFIG)
+    assert np.array_equal(globe["elevation"], elevation)
+    ds.smooth_ground_round_pole(fields, dataclasses.replace(CONFIG, world_shape="disc"))
+    z = fields["elevation"]
+    # The ring at the pole is one sea floor; no coast moves.
+    assert z[0].std() < 20.0 and elevation[0].std() > 500.0
+    assert np.all(z[land] > 0.0) and np.all(z[~land] < 0.0)
+    assert z[5, 20:90].std() < 0.5 * elevation[5, 20:90].std()
+    # Rings far from the pole keep their own heights.
+    assert np.array_equal(z[60], elevation[60])
+
+
 # ---------------------------------------------------------------------------
 # The words
 # ---------------------------------------------------------------------------

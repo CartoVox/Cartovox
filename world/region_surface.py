@@ -392,7 +392,9 @@ def procedural_surface(world_dir: str, rid: str, level: str, sf, window: Sequenc
     x = frame.x_min_km + (np.arange(c0, c1) + 0.5) * frame.cell_km
     y = frame.y_max_km - (np.arange(r0, r1) + 0.5) * frame.cell_km
     lat, _lon = frame.inverse_km(*np.meshgrid(x, y))
-    treeline = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * np.abs(np.nan_to_num(lat))
+    from .disc_shape import treeline_lat_deg
+    treeline = cfg.treeline_base_m - cfg.treeline_fall_m_per_deg * treeline_lat_deg(
+        np.nan_to_num(lat), cfg)
     grows = treeline > 300.0
 
     # Where a fine land cell's surface comes from: its simulated cell, or the
