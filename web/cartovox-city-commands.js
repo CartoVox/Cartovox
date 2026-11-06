@@ -228,14 +228,79 @@ export function lockedFeatures(doc,district){
  return out.streets.length||out.buildings.length?out:null;
 }
 
-/* Fill a district again, putting back what the author locked in it. The district's
-   input_hash stays the plan's own, so a lock alone never makes a district stale. */
-async function refill(runner,spec,doc){
- const locked=lockedFeatures(doc,spec.district);
+/* Fill a district again, putting back what the author locked in it (`locked`, else the
+   features locked in the chunk it replaces). The district's input_hash stays the plan's
+   own, so a lock alone never makes a district stale. */
+async function refill(runner,spec,doc,locked=lockedFeatures(doc,spec.district)){
  const fill=await runner.fill(locked?{...spec,locked}:spec);
  if(locked)fill.input_hash=await specHash(spec);
  return fill;
 }
+
+function insideRing(x,y,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+
+/**
+ * Where the author's locked features go when a replan redraws the districts (a new
+ * population, wider ground): a feature stays in its district while the new plan has
+ * it, and one whose district is gone moves, in place, into the new district that
+ * stands over it, keeping its serial. Districts
+ * kept byte for byte keep theirs. `refilled(id)` says whether a district of the new
+ * plan is filled again; `fixed(id)` a district the author locked, which takes in none.
+ * Returns {byDistrict: Map(id → {streets, buildings}), locks
+ * (the header's new lock ids), receive (kept districts that must be filled again to
+ * take a feature)}.
+ */
+function relocateLocks(doc,specs,refilled,fixed=()=>false){
+ const locks=doc.header.author?.locks||[],out=new Map(),ids=[],receive=new Set();
+ // A district the author locked is kept as it is: it takes in no features.
+ const bounded=specs.filter(s=>Array.isArray(s.boundary)&&s.boundary.length>=3&&!fixed(s.district));
+ const whole=specs.length===1&&!specs[0].boundary?specs[0].district:null;
+ const has=new Set(specs.map(s=>s.district));
+ const home=(point,own)=>{
+  if(whole)return whole;
+  // A district the new plan still has keeps its features, wherever its outline went.
+  if(has.has(own)&&!fixed(own))return own;
+  return bounded.find(s=>insideRing(point[0],point[1],s.boundary))?.district||null;
+ };
+ const byOld=new Map();
+ for(const lock of locks){
+  const ref=parseFeatureId(lock);
+  if(!ref||(ref.cls!=='streets'&&ref.cls!=='buildings')){ids.push(lock);continue;}
+  // A district kept as it is keeps its features.
+  if(has.has(ref.district)&&!refilled(ref.district)){ids.push(lock);continue;}
+  byOld.set(ref.district,true);
+ }
+ for(const old of byOld.keys()){
+  const found=lockedFeatures(doc,old);
+  if(!found)continue;
+  for(const [cls,word,list] of [['streets','street',found.streets],['buildings','building',found.buildings]])for(const f of list){
+   const pts=f.points||f.ring,mid=pts.reduce((m,p)=>[m[0]+p[0]/pts.length,m[1]+p[1]/pts.length],[0,0]);
+   const to=home(mid,old);
+   if(!to)continue;
+   const into=out.get(to)||out.set(to,{streets:[],buildings:[]}).get(to);
+   // Two locked features with one serial cannot share a district: the first keeps it.
+   if(into[cls].some(other=>other.serial===f.serial))continue;
+   into[cls].push(f);
+   ids.push(`${to}:${word}:${f.serial}`);
+   if(!refilled(to))receive.add(to);
+  }
+ }
+ for(const v of out.values()){v.streets.sort((a,b)=>a.serial-b.serial);v.buildings.sort((a,b)=>a.serial-b.serial);}
+ return {byDistrict:out,locks:[...new Set(ids)].sort(),receive};
+}
+const authorWith=(author,locks)=>{
+ if(!author&&!locks.length)return null;
+ const next={...(author||{})};
+ if(locks.length)next.locks=locks;else delete next.locks;
+ return Object.keys(next).length?next:null;
+};
 
 /* Replan the city on a new intent; fill only what changed. */
 async function replan(doc,command,{runner,onProgress}){
@@ -252,29 +317,38 @@ async function replan(doc,command,{runner,onProgress}){
   // A town planned whole: one district, filled again only when its spec changed.
   const spec=plan.districts[0],before=old.get(spec.district);
   const same=before&&!force.has(spec.district)&&before.input_hash===await specHash(spec)&&doc.chunks.has(spec.district);
-  const fill=same?null:await refill(runner,spec,doc);
+  const moved=relocateLocks(doc,plan.districts,()=>!same);
+  const fill=same?null:await refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null);
   const built=same?{...doc,header:clone(doc.header)}:assembleCity(plan,[fill]);
   built.header={...built.header,id:doc.header.id,revision:doc.header.revision,intent,
    plan:{...built.header.plan,planned_from:recipeKey(plan.input.recipe)}};
   if(!same)built.header.plan.districts=built.header.plan.districts.map(d=>({...d,revision:old.has(d.id)?old.get(d.id).revision+1:0}));
-  if(doc.header.author)built.header.author=doc.header.author;
+  const author=authorWith(doc.header.author,moved.locks);
+  if(author)built.header.author=author;else delete built.header.author;
   built.names=doc.names;
   return {...built,header:validateHeader(built.header)};
  }
  const locked=id=>!!(plan.layout.districts?.[id]?.locked);
  const jobs=[],entries=new Array(plan.districts.length),chunks=new Map();
  let done=0;
+ const kept=new Map();
+ for(const spec of plan.districts){
+  const before=old.get(spec.district);
+  kept.set(spec.district,!!before&&!force.has(spec.district)&&(locked(spec.district)||before.input_hash===await specHash(spec)));
+ }
+ // The author's locked features follow the ground they stand on into the new districts.
+ const moved=relocateLocks(doc,plan.districts,id=>!kept.get(id),locked);
+ for(const id of moved.receive)kept.set(id,false);
  for(const [i,spec] of plan.districts.entries()){
   const before=old.get(spec.district);
-  const same=before&&!force.has(spec.district)&&(locked(spec.district)||before.input_hash===await specHash(spec));
-  if(same){
+  if(kept.get(spec.district)){
    // Kept byte for byte; only the lock it carries may change.
    entries[i]={...before};
    if(locked(spec.district))entries[i].locked=true;else delete entries[i].locked;
    chunks.set(spec.district,doc.chunks.get(spec.district));
    continue;
   }
-  jobs.push(refill(runner,spec,doc).then(fill=>{
+  jobs.push(refill(runner,spec,doc,moved.byDistrict.get(spec.district)||null).then(fill=>{
    entries[i]=districtEntry(spec,fill,{revision:before?before.revision+1:0,layout:plan.layout});
    chunks.set(spec.district,fill.bytes instanceof Uint8Array?fill.bytes:new Uint8Array(fill.bytes));
    onProgress?.({stage:'fill',done:++done,total:jobs.length});
@@ -284,7 +358,7 @@ async function replan(doc,command,{runner,onProgress}){
  const people=entries.reduce((sum,d)=>sum+(d.people||0),0);
  const built=finishHeader({input:{...plan.input,id:doc.header.id},intent,layout:plan.layout,districts:entries,people,
   population:plan.input.recipe.settlement.population,terrainMeta:plan.terrain?.meta??doc.header.terrain,chunks,terrain,terrainFiles,
-  report:{districts:[]},names:doc.names,revision:doc.header.revision,author:doc.header.author??null});
+  report:{districts:[]},names:doc.names,revision:doc.header.revision,author:authorWith(doc.header.author,moved.locks)});
  built.header.plan.planned_from=recipeKey(plan.input.recipe);
  return built;
 }

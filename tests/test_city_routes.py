@@ -208,3 +208,137 @@ out({body:await doc.packForSave(made),base:[...made.terrainFiles.base.height.sli
     del broken['terrain']['base']
     refused = call('POST', '/api/cities', library, broken)
     assert refused.status == 400
+
+
+
+def _site(world, extent_m=None, cell_m=None):
+    query = {}
+    if extent_m:
+        query['extent_m'] = [str(extent_m)]
+    if cell_m:
+        query['cell_m'] = [str(cell_m)]
+    answer = dispatch_world_read_route(f'/api/worlds/{world.name}/places/C1/city-site', query=query,
+                                       worlds_root=str(world.parent))
+    assert answer.status == 200, answer.body
+    return answer.body
+
+
+def test_a_world_city_site_read_wider_is_the_same_ground_round_the_place(tmp_path):
+    """A city grown past its site has the site read wider: centred on the same place, with
+    the same ground where the two overlap, so what was drawn on the first stays put."""
+    import numpy as np
+    world = build_professionalization_world(tmp_path)
+    small, wide = _site(world, 2000, 10), _site(world, 9000, 10)
+    heights = []
+    for site in (small, wide):
+        t = site['terrain']
+        heights.append(np.frombuffer(gzip.decompress(base64.b64decode(t['height']['data'])), '<i2')
+                       .reshape(t['rows'], t['cols']) / 10)
+        assert t['origin'] == [-t['cols'] * t['cell_m'] / 2] * 2
+    assert wide['terrain']['cols'] == 900 and small['terrain']['cols'] == 200
+    # The small sheet's cells sit 350 cells in from the wide sheet's edge.
+    inner = heights[1][350:550, 350:550]
+    assert np.median(np.abs(inner - heights[0])) < 2.0
+    assert wide['site']['place_id'] == small['site']['place_id'] and wide['site']['lonlat'] == small['site']['lonlat']
+    assert any(b['kind'] == 'sea' for b in wide['terrain']['water'])
+
+
+GROW = """
+const editor=await import('./web/city-editor.js');
+const {readFileSync,existsSync}=await import('node:fs');
+const first=JSON.parse(readFileSync(%(first)s,'utf8'));
+const files=terrain.fieldToDocument(await terrain.fieldFromSite(first));
+const made=await city.generateCity({version:1,recipe:first.recipe,name:first.recipe.settlement.name,site:first.site,
+ terrain:{meta:files.meta,height:files.height,water:files.water}});
+let cur={...made,names:editor.namesTable(null)};
+// A building the author locked and a hill they drew.
+const ringOf=(c,k)=>{const t=c.buildings,o=c.origin,pts=[];for(let v=t.offsets[k];v<t.offsets[k+1];v++)pts.push([+(t.coords[2*v]+o[0]).toFixed(1),+(t.coords[2*v+1]+o[1]).toFixed(1)]);return pts;};
+const chunk=doc.decodeChunk(cur.chunks.get('d1')),serial=chunk.buildings.serial[5],lockedRing=ringOf(chunk,5);
+cur=(await editor.applyCommand(cur,{type:'feature.lock',ids:['d1:building:'+serial],locked:true})).doc;
+cur=(await editor.applyCommand(cur,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'raise',centre:[-300,-300],radius:200,amount_m:25}})).doc;
+const asked=[];
+const ground=await editor.widerGround(cur,1000000,{runner:city.inlineRunner,readSite:async(extent,cell)=>{
+ asked.push([extent,cell]);
+ const path=%(sites)s+'/'+extent+'-'+cell+'.json';
+ if(!existsSync(path))throw Error('need '+extent+' '+cell);
+ return JSON.parse(readFileSync(path,'utf8'));
+}});
+const grown=await editor.applyCommand(cur,{type:'city.set',changes:{population:1000000,ground}},{runner:city.inlineRunner});
+const after=grown.doc,h=after.header;
+// Where the locked building stands now.
+let found=null;
+for(const lock of h.author?.locks||[]){
+ const [district,,n]=lock.split(':');
+ if(!after.chunks.has(district))continue;
+ const c=doc.decodeChunk(after.chunks.get(district)),k=c.buildings.serial.indexOf(Number(n));
+ if(k>=0)found=ringOf(c,k);
+}
+const back=await editor.applyCommand(after,grown.inverse);
+out({asked,placed:h.population.placed,target:h.population.target,cols:h.terrain.cols,cell:h.terrain.cell_m,
+ origin:h.terrain.origin,site:h.frame.site.place_id,edits:h.intent.terrainEdits.map(e=>e.id),locks:h.author?.locks||[],
+ lockedRing,found,diagnostics:h.diagnostics,districts:[...after.chunks.keys()].slice(0,5),undoCols:back.doc.header.terrain.cols,undoPlaced:back.doc.header.population.placed});
+"""
+
+
+def test_a_coastal_world_capital_asked_for_a_million_spreads_over_wider_ground(tmp_path):
+    """People in this city on a world city: past what its site holds, the site is read
+    wider and the city planned on it reaches about the people asked for, with the
+    author's locked building and drawn hill where they were, and undo puts it back."""
+    import json
+    world = build_professionalization_world(tmp_path)
+    first = _site(world)
+    sites = tmp_path / 'sites'
+    sites.mkdir()
+    (tmp_path / 'first.json').write_text(json.dumps(first))
+    result = None
+    # The wider sites are read as the page asks for them.
+    for _ in range(4):
+        try:
+            result = run(GROW % {'first': json.dumps(str(tmp_path / 'first.json')), 'sites': json.dumps(str(sites))},
+                         timeout=300)
+            break
+        except AssertionError as error:
+            need = [line for line in str(error).splitlines() if 'Error: need ' in line]
+            assert need, error
+            extent, cell = need[-1].split('need ')[1].split()[:2]
+            (sites / f'{extent}-{cell}.json').write_text(json.dumps(_site(world, extent, cell)))
+    assert result, 'the wider ground was never read'
+    assert result['asked'][0][0] > first['terrain']['cols'] * first['terrain']['cell_m']
+    assert result['cell'] == 10 and result['origin'] == [-result['cols'] * 5] * 2
+    # Near the million asked for, on the coast it stands on.
+    assert result['target'] == 1000000 and result['placed'] >= 950000, result['diagnostics']
+    assert result['site'] == 'C1' and result['edits'] == ['t1']
+    assert result['locks'] and result['found'] == result['lockedRing']
+    # Undo puts the city back on its own ground.
+    assert result['undoCols'] == first['terrain']['cols'] and result['undoPlaced'] < 100000
+
+
+def test_an_island_asked_for_more_than_it_holds_plans_what_fits_and_stops_widening():
+    """Wider ground cannot add land to an island: the sheet widens to its limit, and the
+    plan says the land ran out (the page tells the author how many it holds)."""
+    result = run("""
+const editor=await import('./web/city-editor.js');
+const zlib=await import('node:zlib');
+// An island 2.4 km across in open sea, read at any extent.
+const asked=[];
+const readSite=async(extent,cell)=>{
+ asked.push(extent);
+ const half=extent/2,isle=1200,sea=[[[-half,-half],[half,-half],[half,-isle],[-half,-isle]],[[-half,isle],[half,isle],[half,half],[-half,half]],
+  [[-half,-isle],[-isle,-isle],[-isle,isle],[-half,isle]],[[isle,-isle],[half,-isle],[half,isle],[isle,isle]]];
+ const field=terrain.flatField({extent:[-half,-half,extent,extent],cellM:cell,heightM:5,
+  water:sea.map((polygon,i)=>({id:'sea-'+i,kind:'sea',polygon,source:'site'}))});
+ const files=terrain.fieldToDocument(field);
+ return {terrain:{cell_m:cell,origin:files.meta.origin,cols:files.meta.cols,rows:files.meta.rows,provenance:[],
+  height:{data:zlib.gzipSync(Buffer.from(files.height)).toString('base64')},water:files.water.bodies,cliffs:[]}};
+};
+const first=terrain.fieldToDocument(await terrain.fieldFromSite(await readSite(3000,5)));
+const site={world_id:'w',place_id:'C1',region_id:null,level:'world',lonlat:[0,0],north_rad:0,source_cell_m:null};
+const made=await city.generateCity({version:1,recipe:recipeFor(5000),site,terrain:{meta:first.meta,height:first.height,water:first.water}});
+asked.length=0;
+const ground=await editor.widerGround({...made,names:editor.namesTable(null)},400000,{runner:city.inlineRunner,readSite});
+const grown=await editor.applyCommand({...made,names:editor.namesTable(null)},{type:'city.set',changes:{population:400000,ground}},{runner:city.inlineRunner});
+out({asked,placed:grown.doc.header.population.placed,cols:grown.doc.header.terrain.cols,ran:grown.doc.header.diagnostics.some(d=>d.startsWith('The ground ran out'))});
+""", timeout=300)
+    # Wider and wider, to the 40 km limit at most, then planned on what the island holds.
+    assert len(result['asked']) == 3 and result['asked'] == sorted(result['asked']) and result['asked'][-1] <= 40000
+    assert result['ran'] and result['placed'] <= 400000

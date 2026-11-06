@@ -343,6 +343,18 @@ function keptCells(state,grid,eras){
 }
 
 /**
+ * How far a city of `population` reaches on its eras (`intent.eras`): the radius its
+ * built ground would have on open land, and half the side of the sheet it first grows
+ * on. A world city asked to grow has its site read at least this wide (city-builder.js).
+ */
+export function cityReach(population,intent=null){
+ const eras=resolveEras(intent?.eras,population);
+ const builtHa=eras.reduce((sum,era)=>sum+era.share*population/era.density,0)/MEAN_TYPE_PEOPLE;
+ const radius=Math.sqrt(builtHa*10000/Math.PI);
+ return {radius,half:Math.max(1500,radius*1.9)};
+}
+
+/**
  * Plan a city: which districts to fill and with what.
  *
  * A town of up to WHOLE_TOWN_MAX people with nothing drawn is one district, `d1`, the
@@ -393,8 +405,7 @@ export function planCity(raw){
  const started=Date.now();
  const recipe=input.recipe,citySeed=recipe.seed>>>0;
  const eras=resolveEras(intent.eras,population);
- const builtHa=eras.reduce((sum,era)=>sum+era.share*population/era.density,0)/MEAN_TYPE_PEOPLE;
- const radius=Math.sqrt(builtHa*10000/Math.PI);
+ const radius=cityReach(population,intent).radius;
  const given=input.terrain?cityGround(input,edits,null):null;
  const authored=(recipe.settlement.coastlineGeometry||[]).map((polygon,i)=>({id:`authored-${i+1}`,kind:'lake',source:'authored',
   polygon:polygon.map(p=>Array.isArray(p)?[p[0],p[1]]:[p.x,p.y])}));
@@ -410,7 +421,7 @@ export function planCity(raw){
  const satellites=satellitesFor(population,citySeed,radius);
  const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Math.hypot(p[0],p[1])*.55}))];
  let centres=baseCentres;
- let half=Math.max(1500,radius*1.9),field,grid,foot,links=[];
+ let half=cityReach(population,intent).half,field,grid,foot,links=[];
  // A city the ground hems in (a spit, a delta) grows further than a round one; a
  // blank city's sheet widens until the footprint fits.
  for(let attempt=0;attempt<4;attempt++){
@@ -531,7 +542,8 @@ export function planCity(raw){
   footprint_cells:{grid:{cell_m:grid.cell,cols:grid.cols,rows:grid.rows,origin:[...grid.origin]},eras:eras.map(e=>e.id),cells:encodeCells(foot,grid.n),relief:parts.relief},
   // Kept out of the fill specs: locking a district must not change what it is filled with.
   districts:Object.fromEntries(parts.districts.map(d=>[d.id,{area_m2:Math.round(d.area_m2),era:eras[d.era]?.id??null,...(d.locked?{locked:true}:{})}])),
-  diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,
+  // Whether the footprint holds everyone (a world city asked to grow reads wider ground until it does).
+  reached:!!foot.reached,diagnostics:[...ground.notes,...diagnostics],plan_ms:Date.now()-started,
  };
  const files=groundFiles(field,ground.base);
  return {input,intent,districts:specs,terrain:files.terrain,terrainBase:files.terrainBase,layout};

@@ -15,10 +15,10 @@
  * This module draws nothing and touches no page, so Node tests drive it.
  */
 import {validateHeader} from './cartovox-city-doc.js';
-import {emptyIntent} from './cartovox-city-plan.js';
+import {emptyIntent,cityReach} from './cartovox-city-plan.js';
 import {apply as cityApply} from './cartovox-city-commands.js';
 import {generateCity} from './cartovox-city.js';
-import {flatField,fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
+import {flatField,fieldToDocument,fieldFromDocument,fieldFromSite} from './cartovox-city-terrain.js';
 import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
 
 /* ---- what an author can choose ----------------------------------------- */
@@ -489,6 +489,41 @@ async function restoreVia(doc,command,{runner}){
  return {doc:next,patch:changeOf(doc,next),inverse:{type:'engine.restore',restore:result.inverse,...(next.names!==doc.names?{names:doc.names}:{})}};
 }
 
+/* ---- a world city grown past its site -------------------------------------- */
+
+/** The widest site a world city is read at, metres. */
+export const SITE_MAX_M=40000;
+/** The site extent a world city of `people` is first read at: as wide as the sheet the
+    engine would first grow it on, in whole hundreds of metres. */
+export function siteExtentFor(people,intent=null){
+ return Math.min(SITE_MAX_M,Math.ceil(2*cityReach(people,intent).half/100)*100);
+}
+
+/**
+ * The wider ground a world city needs for `people`, in document form ({meta, height,
+ * water}), or null when the ground it stands on is already as wide as a sheet for them.
+ * `readSite(extentM, cellM)` answers the city-site endpoint for the city's place; the
+ * sheet widens (to SITE_MAX_M at most) until a trial plan's footprint holds everyone or
+ * no more land is within reach, so the city spreads over the real ground round it,
+ * kept off its sea, lakes and steep slopes. `runner` is generateCity's ({plan}).
+ */
+export async function widerGround(doc,people,{readSite,runner}){
+ const h=doc.header,meta=h.terrain,have=Math.min(meta.cols,meta.rows)*meta.cell_m;
+ const intent=engineIntent(h.intent),cell=people<50000?5:10;
+ let extent=siteExtentFor(people,intent),ground=null;
+ if(extent<=have)return null;
+ for(let attempt=0;attempt<3;attempt++){
+  const files=fieldToDocument(await fieldFromSite(await readSite(extent,cell)));
+  ground={meta:files.meta,height:files.height,water:files.water};
+  // A plan alone (no fill) says whether the land within reach holds everyone.
+  const trial=await runner.plan({version:1,recipe:{...h.recipe,settlement:{...h.recipe.settlement,population:people}},id:h.id,name:h.name,
+   site:h.frame.site??null,terrain:{...ground},intent,style:h.style||{palette:'plan'}});
+  if(trial.layout?.reached!==false||extent>=SITE_MAX_M)break;
+  extent=Math.min(SITE_MAX_M,Math.ceil(extent*1.6/100)*100);
+ }
+ return ground;
+}
+
 /* ---- the sketch: ground to draw on before the first plan ----------------- */
 
 /**
@@ -584,6 +619,18 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   const engine=type==='city.regenerate_unlocked'?{type:'regenerate-all'}
    :{type:'regenerate-district',district:String(command.id),...(Number.isInteger(command.seed)?{seed:command.seed>>>0}:{})};
   return viaEngine(doc,doc.header,doc.names,engine,options);
+ }
+ if(type==='city.set'&&command.changes?.ground){
+  // A world city grown past its site: its people on the wider ground read at its place
+  // (city-builder.js). The ground is centred on the place as before, so what the author
+  // drew, painted, placed and locked stays where it stands; the terrain edits are laid
+  // on the new ground again. Undo puts the whole city back, ground and all.
+  if(isSketch(doc)||isCastleDoc(doc))throw Error('Only a planned city stands on wider ground.');
+  const {ground,...changes}=command.changes;
+  const grown={...doc,header:{...doc.header,terrain:ground.meta},terrainFiles:{height:ground.height,water:ground.water}};
+  const done=applyIntent(grown.header,{type:'city.set',changes},doc.names);
+  const result=await viaEngine(grown,done.header,done.names??doc.names,null,options);
+  return {doc:result.doc,patch:changeOf(doc,result.doc),inverse:{type:'city.restore',doc}};
  }
  const done=applyIntent(doc.header,command,doc.names);
  const names=done.names??doc.names;

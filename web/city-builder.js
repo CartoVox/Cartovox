@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable} from './city-editor.js';
+ fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -850,8 +850,35 @@ node('city-regenerate-unlocked').addEventListener('click',()=>work(async()=>{
 node('city-target-apply').addEventListener('click',()=>{
  const people=Math.round(Number(node('city-target').value));
  if(!Number.isInteger(people)||people<1||people>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
- runCommand({type:'city.set',changes:{population:people}},t('Plan for {people} people',{people:number(people)}));
+ setPeople(people);
 });
+
+/* Plan the city for `people`: a world city whose ground is too small for them first
+   has its site read wider. Says so when the land holds fewer than were asked for. */
+async function setPeople(people){
+ const doc=editor.doc;
+ if(!doc||editor.busy||state.busy)return;
+ const label=t('Plan for {people} people',{people:number(people)});
+ let ground=null;
+ if(state.worldId&&state.placeId&&doc.header.frame.site&&!isSketch(doc)&&!isCastleDoc(doc)&&people>doc.header.population.target){
+  try{
+   state.busy=true;controls();
+   ground=await widerGround(doc,people,{runner:poolRunner(engine),
+    readSite:async(extentM,cellM)=>{
+     status(t('Reading wider ground at this place for {people} people…',{people:number(people)}));
+     return citySite(state.worldId,state.placeId,{extentM,cellM,region:state.region});
+    }});
+  }catch(error){status(t('That change could not be made: {error}',{error:error.message||String(error)}));return;}
+  finally{state.busy=false;controls();}
+ }
+ const result=await runCommand({type:'city.set',changes:{population:people,...(ground?{ground}:{})}},label);
+ if(!result)return;
+ if(ground)view.fit();
+ // The plan says when the land within reach ran out before everyone had a place.
+ const header=editor.doc.header,placed=header.population.placed;
+ const short=(header.diagnostics||[]).some(note=>note.startsWith('The ground ran out'));
+ if(short||placed<people*.97)status(t('The land here holds about {placed} of the {people} people asked for: the sea, lakes and steep ground leave no room to spread, so the city is built as densely as it can be.',{placed:number(placed),people:number(people)}));
+}
 node('city-kind').addEventListener('change',controls);
 node('city-castle-replan').addEventListener('click',()=>runCommand({type:'castle.set',changes:{style:node('city-castle-plan-style').value,moat:node('city-castle-plan-moat').value}},t('Plan the castle again')));
 node('city-shortcuts-open').addEventListener('click',()=>node('city-shortcuts').showModal());

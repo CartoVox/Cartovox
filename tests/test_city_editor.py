@@ -59,7 +59,11 @@ for(const step of steps){
  cur=done.doc;inverses.push(done.inverse);
  states.push(canon(cur.header)+canon(cur.names));chunkStates.push(shas(cur));
 }
-assert.ok(editor.featureLocks(cur.header).includes(far.id+':street:1'));
+// The eras redrew the districts and the far one is gone: its locked street went, where
+// it stands, into the district that stands over it, still locked.
+const lock=editor.featureLocks(cur.header).find(id=>id.endsWith(':street:1'));
+assert.ok(lock&&cur.chunks.has(lock.split(':')[0]));
+assert.ok(doc.decodeChunk(cur.chunks.get(lock.split(':')[0])).streets.serial.includes(1));
 assert.equal(cur.names.names[far.id],'Hay Ward');
 assert.deepEqual(cur.names.locked,[far.id]);
 assert.equal(cur.header.name,'Harrow');
