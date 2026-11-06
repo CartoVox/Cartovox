@@ -148,6 +148,11 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
                         water_for=lambda tile_id: rg.water_path(world_dir, rid, level, 0, tile_id))
         for task in out:
             task["path"] = surface_path(world_dir, rid, level, 0, task["tile"]["id"])
+            # A region's tiles are near-equal, not the continent's squares:
+            # read with the continent's size, a fine cell is given to the
+            # tile its world cell would lie in on 512-cell squares, and a
+            # step whose tiles are much smaller loses whole tiles' surface.
+            task["tile_cells"] = list(sf.tile_cells)
         return out
     from . import region_steps as rs
     above = steps[k - 1]
