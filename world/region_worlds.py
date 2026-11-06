@@ -1286,12 +1286,16 @@ def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         climate["temperature_word"] = _word(climate.get("temp_c"), TEMPERATURE_WORDS)
         climate["rain_word"] = _word(climate.get("rain_mm"), RAIN_WORDS)
     capital = next((p for p in peoples.get("places") or [] if p.get("class") == "capital"), None)
+    area = width_km * height_km
+    if isinstance(record.get("disc"), Mapping):
+        # A disc's area is its circle's, not its frame's square.
+        area = math.pi * float(record["disc"].get("rim_km") or 0) ** 2
     return {
         "schema_version": CARD_SCHEMA, "region": rid, "level": level,
         "name": peoples.get("name") or None,
         "size": size_label(size) if size else None,
-        "area_km2": round(width_km * height_km, 1),
-        "area_mi2": round(width_km * height_km / rm.KM_PER_MILE ** 2, 1),
+        "area_km2": round(area, 1),
+        "area_mi2": round(area / rm.KM_PER_MILE ** 2, 1),
         "cell_m": round(float((peoples.get("frame") or {}).get("cell_km") or 0) * 1000.0, 1),
         "places": {k: int(v) for k, v in (measured.get("places_by_class") or {}).items()},
         "divisions": {"count": len(peoples.get("divisions") or []), "term": peoples.get("term")},

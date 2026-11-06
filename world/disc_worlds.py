@@ -48,6 +48,18 @@ SUNS = ("rim", "hub")
 #: How far the disc reaches from its hub, in degrees of its globe's arc.
 SPANS: Dict[str, float] = {"wide": 70.0, "middle": 50.0, "narrow": 30.0}
 EDGES = ("falls", "ice")
+#: What a disc's climate will be, from where its sun goes and its span: said
+#: on the sheet beside the menus (measured on Sketch globes, docs/scientific-
+#: evidence/disc-worlds-2026-11-05). A sun over the rim always leaves the hub
+#: polar: a narrow disc is the cold cap of its globe.
+CLIMATE_SAYS = {
+    ("rim", "wide"): "From polar ice at the hub to warm, dry subtropics at the rim.",
+    ("rim", "middle"): "From polar ice at the hub to a mild temperate rim.",
+    ("rim", "narrow"): "Cold all over: ice at the hub, tundra and boreal forest at the rim.",
+    ("hub", "wide"): "From a hot, wet hub to a cold rim near freezing.",
+    ("hub", "middle"): "From a hot hub to a cool temperate rim.",
+    ("hub", "narrow"): "Warm all over, a little cooler toward the rim.",
+}
 DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls"}
 
 #: A disc of this diameter or more is built on a Quick globe, a smaller one
@@ -208,6 +220,7 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
         }
     return {"disc": dict(disc), "label": size_label(disc),
+            "climate_says": CLIMATE_SAYS[(disc["sun"], disc["span"])],
             "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
                      "cell_km": round(world_cell, 2), "radius_km": round(radius, 1)},
             "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,

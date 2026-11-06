@@ -105,10 +105,20 @@ def hold_rim_sea(elev: np.ndarray, level: float, lat2d_rad, cfg) -> np.ndarray:
 #: round the pole (:func:`smooth_round_pole`); winds are left, since their
 #: east and north turn with longitude there.
 POLE_SMOOTHED = ("temp_", "precip", "_season_", "runoff_", "aridity", "snow", "ice_fraction")
-#: How far round each ring of cells the smoothing reaches, in the globe's
-#: row spacings for each time its cells are narrower than its rows: none at
-#: the equator, a third of a row at 45 degrees, the whole ring at the pole.
-POLE_SIGMA_ROWS = 1.5
+#: How far round a ring the smoothing reaches: this many of the globe's row
+#: spacings times (1 - cos latitude), so 0.4 rows at 30 degrees, 1.5 at 60
+#: and 3 at the pole, where that is the whole ring. The globe's rain near
+#: its pole runs in sectors bounded by meridians, which on a disc are
+#: straight spokes; half this left a dry sector 270 km out from the hub with
+#: ruled edges.
+POLE_SIGMA_ROWS = 3.0
+#: Within this arc of the pole the smoothing also reaches round each ring
+#: as far as :data:`HUB_REACH_DEG` of arc at the pole, less linearly out to
+#: here: near the hub the globe's rain ran in a dry sector sixty columns
+#: wide, which the row-based smoothing only blurred at its edges, two ruled
+#: spokes out of the hub.
+HUB_ARC_DEG = 25.0
+HUB_REACH_DEG = 15.0
 
 
 def smooth_round_pole(fields, cfg) -> None:
@@ -117,10 +127,12 @@ def smooth_round_pole(fields, cfg) -> None:
     pole streaked from one sliver to the next (a Sketch globe's top row ran
     from 92 to 11,268 mm of rain), which on the disc are spokes out of the
     hub. Each ring of cells is smoothed along itself as far as its cells are
-    narrower than its rows (:data:`POLE_SIGMA_ROWS`), so the smoothing
-    reaches round the whole ring at the pole and fades out toward the
-    equator. In place, on the climate fields only, for a disc's region as it
-    reads its globe (world/region_generation.py)."""
+    narrower than its rows (:data:`POLE_SIGMA_ROWS`), and within
+    :data:`HUB_ARC_DEG` of the pole over an arc of the globe as well, so
+    the smoothing reaches round the whole ring at the pole and fades out
+    toward the equator: near the hub the disc's climate runs in rings. In
+    place, on the climate fields only, for a disc's region as it reads its
+    globe (world/region_generation.py)."""
     if not is_disc(cfg):
         return
     shape = np.asarray(fields["land"]).shape
@@ -129,8 +141,13 @@ def smooth_round_pole(fields, cfg) -> None:
     # Cells of a ring the smoothing spans: as many more as the ring's cells
     # are narrower than its rows, so none where they are as wide (the
     # equator) and the whole ring at the pole.
-    narrow = 1.0 / np.maximum(np.cos(np.deg2rad(lat)), 1e-9) - 1.0
+    cos_lat = np.maximum(np.cos(np.deg2rad(lat)), 1e-9)
+    narrow = 1.0 / cos_lat - 1.0
     sigma = POLE_SIGMA_ROWS * narrow * (180.0 / height) / (360.0 / width)
+    # And near the hub, an arc of the globe round each ring (a cell of a
+    # ring spans its longitude step times cos latitude of arc).
+    reach = HUB_REACH_DEG * np.clip(1.0 - (90.0 - lat) / HUB_ARC_DEG, 0.0, 1.0)
+    sigma = np.maximum(sigma, reach / ((360.0 / width) * cos_lat))
     rows = np.array([r for r in range(height // 2) if sigma[r] >= 0.5], dtype=np.int64)
     if not rows.size:
         return

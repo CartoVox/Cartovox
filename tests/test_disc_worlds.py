@@ -69,6 +69,9 @@ def test_the_disc_plan_says_each_level_and_its_globe_before_there_is_a_world():
     # The frame reaches a little past the rim: about 2,120 km across.
     assert 2000 < standard["width"] * standard["cell_m"] / 1000 < 2200
     assert planned["label"] == "A disc 2,000 km across"
+    # The sheet says what the disc's climate will be for every sun and span.
+    assert planned["climate_says"].startswith("From polar ice at the hub")
+    assert set(dw.CLIMATE_SAYS) == {(sun, span) for sun in dw.SUNS for span in dw.SPANS}
 
 
 # ---------------------------------------------------------------------------

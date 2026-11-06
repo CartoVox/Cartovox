@@ -524,6 +524,9 @@
             tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
             cell: grouped(plan.host?.cell_km) });
       }
+      // What the disc's climate will be, from its sun and its span.
+      const climate = el('disc-climate-note');
+      if (climate) climate.textContent = plan?.climate_says ? t(plan.climate_says) : '';
       const reading = el('region-reading');
       if (reading && shape() === 'disc') {
         const asks = [...(plan?.words?.asks || []).map(ask => t(ask.says)),
