@@ -1,4 +1,4 @@
-"""Names for a city's streets, quarters, gates, landmarks and bridges (Delta V15).
+"""Names for a city's streets, quarters, gates, landmarks, bridges and water (Delta V15).
 
 A city opened from a world place is named in that place's tongue: the
 language its own name was drawn in, else its realm's, else the world's first
@@ -31,7 +31,7 @@ VERSION = 1
 #: The most features one request names.
 MAX_FEATURES = 20_000
 MAX_FEATURE_ID = 120
-KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay')
+KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', 'water')
 
 # What the map prints round a name, by what the feature is. A street's
 # class picks its words; a stepped street is Steps whatever its class.
@@ -67,6 +67,12 @@ LANDMARK_WORDS = {
 LANDMARK_DEFAULT = ('Hall', 'House', 'Cross')
 SQUARE_WORDS = ('Square', 'Place', 'Market', 'Court')
 QUAY_WORDS = ('Quay', 'Wharf', 'Staithe')
+# Water on the city's sheet the world gives no name: a bay of the sea, a lake, a
+# river, by its class.
+WATER_WORDS = {
+    'sea': ('Bay', 'Sound', 'Roads', 'Haven'), 'lake': ('Lake', 'Mere', 'Water'),
+    'river': ('River', 'Water', 'Brook'), 'canal': ('Canal', 'Cut'), 'pond': ('Pond', 'Pool'),
+}
 # Streets a town names for what stood or was sold on them, not for a word of
 # its own tongue: about one street in six.
 TRADE_PLACES = ('Mill', 'Well', 'Market', 'Church', 'Castle', 'Tanners', 'Smiths', 'Weavers',
@@ -208,7 +214,7 @@ def _clean_features(features: Any) -> List[Dict[str, str]]:
             raise ValueError('Each feature to name has an id of 1-120 characters')
         kind = row.get('kind')
         if kind not in KINDS:
-            raise ValueError(f'Name streets, districts, gates, landmarks, bridges, squares or quays, not {kind!r}')
+            raise ValueError(f'Name streets, districts, gates, landmarks, bridges, squares, quays or water, not {kind!r}')
         if ident in seen:
             continue
         seen.add(ident)
@@ -240,6 +246,8 @@ def _words(row: Mapping[str, str]) -> tuple:
         return QUAY_WORDS
     if kind == 'gate':
         return ('Gate',)
+    if kind == 'water':
+        return WATER_WORDS.get(str(row.get('class') or '').lower(), WATER_WORDS['lake'])
     return ('Bridge',)
 
 

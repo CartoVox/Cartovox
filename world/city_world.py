@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -49,12 +50,20 @@ def _length_m(line: Any, closed: bool = True) -> float:
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))
 
 
-def _feature_kind(feature_id: str, districts: Iterable[str], bridges: Iterable[str]) -> str:
+#: The ids the city site gives its water (world/city_site.py): ``sea-1``, ``river-2``.
+SITE_WATER_ID = re.compile(r'(sea|lake|pond|river|canal)-\d+(\.\d+)?')
+
+
+def _feature_kind(feature_id: str, districts: Iterable[str], bridges: Iterable[str],
+                  water: Iterable[str] = ()) -> str:
     """What a named feature is, from its id (web/cartovox-city-doc.js featureId)."""
     if feature_id in districts:
         return 'district'
     if feature_id in bridges:
         return 'bridge'
+    # Water the world left unnamed, or the author drew, named by the city's tongue.
+    if feature_id in water or SITE_WATER_ID.fullmatch(feature_id):
+        return 'water'
     parts = feature_id.split(':')
     if len(parts) == 3:
         return {'street': 'street', 'building': 'landmark', 'prop': 'landmark', 'block': 'square',
@@ -136,7 +145,9 @@ def named_features(header: Mapping[str, Any], names: Mapping[str, str]) -> List[
     plan = header.get('plan') or {}
     districts = {str(d.get('id')) for d in plan.get('districts') or []}
     bridges = {str(b.get('id')) for b in plan.get('bridges') or [] if isinstance(b, Mapping)}
-    return [{'id': fid, 'name': name, 'kind': _feature_kind(fid, districts, bridges)}
+    edits = (header.get('intent') or {}).get('terrainEdits') or []
+    water = {str(e.get('id')) for e in edits if isinstance(e, Mapping) and e.get('op') in ('water', 'river', 'canal')}
+    return [{'id': fid, 'name': name, 'kind': _feature_kind(fid, districts, bridges, water)}
             for fid, name in sorted(names.items())]
 
 

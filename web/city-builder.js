@@ -60,6 +60,9 @@ function viewParam(text){
 }
 const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('site')||params.get('place')||null,
  region:params.get('region')||null,openAt:viewParam(params.get('view')),site:null,busy:false,saved:true,timings:null,storedBytes:null,
+ // While a great many names are on their way: what the status line says meanwhile, and
+ // what it says once they are in.
+ naming:null,afterNaming:'',ranAt:0,shownTarget:null,
  // Districts whose chunk changed since the last save; a save sends only these.
  dirty:new Set(),wholeDirty:false,
  // The tongue the city's names are in ({id, label, source}); a blank city's families to choose from.
@@ -190,12 +193,25 @@ function renderOptions(){
 
 /* ---- commands ----------------------------------------------------------- */
 
-async function runCommand(command,label){
- if(!editor.doc||editor.busy)return null;
+/* Edits are made one after another: one asked for while the engine still plans the last
+   (a road finished as a painted district is planned) waits its turn rather than being
+   lost. */
+let commands=Promise.resolve();
+function runCommand(command,label){
+ const turn=commands.then(()=>runNow(command,label));
+ commands=turn.catch(()=>{});
+ return turn;
+}
+async function runNow(command,label){
+ // A regeneration or an undo run outside the queue holds the editor too.
+ while(editor.busy)await new Promise(resolve=>setTimeout(resolve,40));
+ if(!editor.doc)return null;
  try{
   if(!isSketch(editor.doc))status(t('Planning the change: {change}…',{change:label}));
   const result=await editor.run(command,label);
-  status(t('{change}.',{change:label}));
+  // When the plan was done, before its names (setPeople's Generated in).
+  state.ranAt=performance.now();
+  say(t('{change}.',{change:label}));
   return result;
  }catch(error){
   if(!error.cancelled)status(t('That change could not be made: {error}',{error:error.message||String(error)}));
@@ -219,7 +235,7 @@ async function regenerateDistrict(id){
   status(t('Planning district {id} again…',{id}));
   const started=performance.now();
   const result=await editor.run({type:'district.regenerate',id},t('Regenerate district {id}',{id}));
-  if(result)status(t('Planned district {id} again in {seconds} s; the rest of the city is unchanged.',{id,seconds:((performance.now()-started)/1000).toFixed(2)}));
+  if(result)say(t('Planned district {id} again in {seconds} s; the rest of the city is unchanged.',{id,seconds:((performance.now()-started)/1000).toFixed(2)}));
  });
 }
 function deleteSelection(){
@@ -233,25 +249,30 @@ editor.addEventListener('change',async({detail:{patch}})=>{
  const doc=editor.doc;
  state.doc=doc;state.saved=false;
  for(const id of patch.replaced){state.dirty.add(id);decoded.delete(id);}
- if(patch.whole){
-  // New ground, a new sheet or a district gone: the tile workers take the city again.
-  groundCache=null;
-  await loadTiles(doc);
-  view.clearCache();
-  view.refresh(doc.header);
- }else if(patch.replaced.length){
-  // Only the districts the edit reached are sent again; every other tile stays cached.
-  for(const id of patch.replaced){
-   const entry=doc.header.plan.districts.find(d=>d.id===id);
-   await view.updateDistrict({districtId:id,bytes:doc.chunks.get(id),sha256:entry.sha256,header:doc.header});
-  }
- }else view.refresh(doc.header);
- if(patch.names)await view.setNames(doc.names);
+ const shown=(async()=>{
+  if(patch.whole){
+   // New ground, a new sheet or a district gone: the tile workers take the city again.
+   groundCache=null;
+   await loadTiles(doc);
+   view.clearCache();
+   view.refresh(doc.header);
+  }else if(patch.replaced.length){
+   // Only the districts the edit reached are sent again; every other tile stays cached.
+   for(const id of patch.replaced){
+    const entry=doc.header.plan.districts.find(d=>d.id===id);
+    await view.updateDistrict({districtId:id,bytes:doc.chunks.get(id),sha256:entry.sha256,header:doc.header});
+   }
+  }else view.refresh(doc.header);
+  if(patch.names)await view.setNames(doc.names);
+ })();
+ // What the edit made (a grown city's new districts, streets and shore) is named by the
+ // world while the tiles take the new plan; the names are shown once they hold it.
+ if(patch.replaced.length&&!isSketch(doc))refreshNames({districts:patch.replaced,after:shown.catch(()=>{})});
+ await shown;
  overlay.draw();
  showStats();
  controls();
  panels.refresh();
- if(patch.replaced.length&&!isSketch(doc))refreshNames({districts:patch.replaced});
 });
 editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
@@ -387,7 +408,12 @@ function showStats(){
    t('{people} people · {area} km²',{people:number(stats.people),area:(stats.area/1e6).toFixed(2)}));
  }
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))entry('districts',d.id,nameOf(d.id)||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:(ringArea(d.polygon)/1e6).toFixed(2)}));
- node('city-target').value=String(header.population.target);
+ // The city's own target, when it changes: a number the author is typing stays while
+ // the stats are drawn again (names arriving, a save).
+ if(state.shownTarget!==header.population.target){
+  state.shownTarget=header.population.target;
+  node('city-target').value=String(header.population.target);
+ }
 }
 
 function showScale(){
@@ -407,7 +433,7 @@ async function loadTiles(doc){
 async function show(doc){
  doc={...doc,names:namesTable(doc.names)};
  state.doc=doc;
- state.dirty.clear();state.wholeDirty=false;
+ state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;
  await loadTiles(doc);
  node('city-empty').hidden=true;
@@ -515,30 +541,57 @@ async function startSketch(){
 /**
  * Name what the city has no names for yet (or, with `everything`, all but the names the
  * author keeps), from the world's names in the place's tongue, or a blank city's chosen
- * family. `districts` limits the reading to the districts an edit replaced.
+ * family. `districts` limits the reading to the districts an edit replaced; `after` (a
+ * promise) holds the names back until the tiles show the plan they name. Resolves to
+ * false when the names could not be read.
  */
-async function refreshNames({districts=null,everything=false}={}){
+async function refreshNames({districts=null,everything=false,after=null}={}){
  const doc=editor.doc;
- if(!doc||isSketch(doc))return;
+ if(!doc||isSketch(doc))return true;
  const features=toName(namedFeatures(doc,{districts}),doc.names,{everything});
- if(!features.length&&state.tongue)return;
+ if(!features.length&&state.tongue)return true;
  const tongue=doc.names?.tongue||null;
+ // A grown city's thousands of new streets take the world some seconds to name: the
+ // status line says so, and says what the page said before (or since, say()) once they
+ // are in.
+ const naming=t('Naming {count} streets and places…',{count:number(features.length)});
+ if(features.length>=1000){
+  state.afterNaming=node('city-status').textContent;state.naming=naming;
+  status(naming);
+ }
  let answer;
  try{
   answer=await requestNames(features,state.worldId&&state.placeId
    ?{worldId:state.worldId,placeId:state.placeId,region:state.region}
    :{seed:doc.header.seed,tongue});
- }catch(error){status(t('The city’s names could not be read: {error}',{error:error.message||String(error)}));return;}
+ }catch(error){
+  if(state.naming===naming)state.naming=null;
+  status(t('The city’s names could not be read: {error}',{error:error.message||String(error)}));
+  return false;
+ }
+ if(state.naming===naming){
+  state.naming=null;
+  if(node('city-status').textContent===naming)status(state.afterNaming);
+ }
+ if(after)await after;
  state.tongue=answer.tongue;
  if(answer.families)state.families=answer.families;
  showTongue();
  // The document may have moved on while the names were asked for: merge into the latest.
- if(!Object.keys(answer.names).length)return;
+ if(!Object.keys(answer.names).length)return true;
  const names=mergeNames(editor.doc.names,answer.names,everything&&!state.worldId?{tongue}:{});
  editor.doc={...editor.doc,names};
  state.doc=editor.doc;state.saved=false;
  await view.setNames(names);
  overlay.draw();showStats();inspector.render();
+ return true;
+}
+
+/* Say `text` on the status line, or, while a great many names are on their way, once
+   they are in: a change is not told done while its map still shows no names. */
+function say(text){
+ if(state.naming&&node('city-status').textContent===state.naming)state.afterNaming=text;
+ else status(text);
 }
 
 function showTongue(){
@@ -844,8 +897,13 @@ node('city-back').addEventListener('click',event=>{
 node('city-regenerate-unlocked').addEventListener('click',()=>work(async()=>{
  status(t('Planning every unlocked district again…'));
  const seed=Math.floor(Math.random()*2147483647);
+ const started=performance.now();
  const result=await editor.run({type:'city.regenerate_unlocked',seed},t('Regenerate everything unlocked'));
- if(result)status(t('Planned {count} districts again.',{count:result.patch.replaced?.length||0}));
+ if(!result)return;
+ // Generated in: this plan's time, not the first one's.
+ state.timings={total:performance.now()-started};
+ showStats();
+ say(t('Planned {count} districts again.',{count:result.patch.replaced?.length||0}));
 }));
 node('city-target-apply').addEventListener('click',()=>{
  const people=Math.round(Number(node('city-target').value));
@@ -859,6 +917,7 @@ async function setPeople(people){
  const doc=editor.doc;
  if(!doc||editor.busy||state.busy)return;
  const label=t('Plan for {people} people',{people:number(people)});
+ const started=performance.now();
  let ground=null;
  if(state.worldId&&state.placeId&&doc.header.frame.site&&!isSketch(doc)&&!isCastleDoc(doc)&&people>doc.header.population.target){
   try{
@@ -873,11 +932,14 @@ async function setPeople(people){
  }
  const result=await runCommand({type:'city.set',changes:{population:people,...(ground?{ground}:{})}},label);
  if(!result)return;
+ // Generated in: this plan's time (wider ground read and planned on), not the first one's.
+ state.timings={total:state.ranAt-started};
+ showStats();
  if(ground)view.fit();
  // The plan says when the land within reach ran out before everyone had a place.
  const header=editor.doc.header,placed=header.population.placed;
  const short=(header.diagnostics||[]).some(note=>note.startsWith('The ground ran out'));
- if(short||placed<people*.97)status(t('The land here holds about {placed} of the {people} people asked for: the sea, lakes and steep ground leave no room to spread, so the city is built as densely as it can be.',{placed:number(placed),people:number(people)}));
+ if(short||placed<people*.97)say(t('The land here holds about {placed} of the {people} people asked for: the sea, lakes and steep ground leave no room to spread, so the city is built as densely as it can be.',{placed:number(placed),people:number(people)}));
 }
 node('city-kind').addEventListener('change',controls);
 node('city-castle-replan').addEventListener('click',()=>runCommand({type:'castle.set',changes:{style:node('city-castle-plan-style').value,moat:node('city-castle-plan-moat').value}},t('Plan the castle again')));

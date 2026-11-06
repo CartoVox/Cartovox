@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: the city's names (Delta V15). Every street, district, gate,
- * landmark, bridge, square and quay a document has is named by the world's names
+ * landmark, bridge, square, quay and unnamed water a document has is named by the world's names
  * endpoint in the place's tongue (POST /api/worlds/{id}/city-names), or for a blank city
  * in the language family its author chose (POST /api/city-names); world/city_names.py.
  * The names are kept in names.json, keyed by feature id, where the map's labels
@@ -63,6 +63,9 @@ export function namedFeatures(doc,{districts=null}={}){
  // A painted district the engine split keeps its painted id for its name as well.
  const planned=new Set(header.plan.districts.map(d=>d.id));
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))out.push({id:String(d.id),kind:'district',type:words(d.type)});
+ // The sea, lakes and rivers on the sheet that neither the world nor the author named
+ // (a coast read wider, a bay the site drew): the labels look them up by the body's id.
+ for(const body of doc.terrainFiles?.water?.bodies||[])if(!body.name)out.push({id:String(body.id),kind:'water',class:body.kind});
  return out;
 }
 

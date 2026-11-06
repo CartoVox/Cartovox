@@ -205,3 +205,59 @@ def test_the_make_menu_opens_the_city_builder_for_a_blank_city(atlas_page):
     status(frame, 'Planned ')
     frame.wait_for_function(f'Object.keys({BUILDER}.state.doc.names.names).length>3')
     assert scan(frame) == [], format_rows(scan(frame))
+
+
+# Every label the city places at some scales, and every name it may rightly show: its
+# own, its world's water names and the names the world gave its features.
+LABELS = """async (mpps) => {
+  const doc = window.CartoVoxCityBuilder.editor.doc;
+  const tiles = await import('./cartovox-city-tiles.js'), labels = await import('./cartovox-city-labels.js');
+  const names = await import('./city-names.js');
+  const view = tiles.loadDocView(doc.header, {terrain: {height: doc.terrainFiles.height, water: doc.terrainFiles.water},
+    chunks: Object.fromEntries(doc.chunks), names: doc.names});
+  const bodies = doc.terrainFiles.water.bodies;
+  const given = new Set([doc.header.name, ...Object.values(doc.names.names), ...bodies.map(b => b.name).filter(Boolean)]
+    .map(n => n.toUpperCase()));
+  const shown = mpps.flatMap(mpp => labels.placeLabels(view, mpp, 'plan')).map(l => ({kind: l.kind, text: l.text}));
+  return {shown, strays: shown.filter(l => !given.has(l.text.toUpperCase())), water: bodies.length,
+          nameless: bodies.filter(b => !b.name && !doc.names.names[b.id]).map(b => b.id),
+          unnamed: names.toName(names.namedFeatures(doc), doc.names).map(f => f.id).slice(0, 10)};
+}"""
+
+
+@pytest.mark.viewports('desktop', reason='a world city grown from the plan panel; nothing is drawn by hand')
+def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_page):
+    from conftest import FIXTURE_ID
+    from test_standalone_scene_flow import navigating
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?world_id={FIXTURE_ID}&place=C1')
+    page.wait_for_function(f'!!{BUILDER}')
+    # Planned from the place, or opened when a journey before this one saved its city.
+    page.wait_for_function('/^(Planned|Opened) /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    page.wait_for_function("document.getElementById('city-tongue-label').textContent.length>0")
+    first = page.evaluate(f'{BUILDER}.state.timings')
+    # People in this city, past what the place's ground holds: the site is read wider and
+    # the city planned again on it, with new districts, streets and shore.
+    page.locator('#city-target').fill('150000')
+    page.locator('#city-target-apply').click()
+    page.wait_for_function(f'!{BUILDER}.editor.busy && !{BUILDER}.state.busy && !/…$/.test(document.getElementById("city-status").textContent)',
+                           timeout=240000)
+    said = page.locator('#city-status').inner_text()
+    assert said == 'Plan for 150,000 people.', said
+    tiles_settled(page)
+    header = page.evaluate(f'{BUILDER}.state.doc.header')
+    assert header['population']['placed'] > 100000 and len(header['plan']['districts']) > 3
+    result = page.evaluate(LABELS, [header['frame']['extent'][2] / 1200, 2.2, .35])
+    # Everything the city names, its water too, has its name from the world: no
+    # placeholder quarter, water or street name is left on the map.
+    assert not result['unnamed'], result['unnamed']
+    assert result['water'] >= 1 and not result['nameless'], result['nameless']
+    kinds = {label['kind'] for label in result['shown']}
+    assert {'district', 'street'} <= kinds, kinds
+    assert not result['strays'], result['strays'][:10]
+    # Generated in tells this plan's time, not the first plan's.
+    latest = page.evaluate(f'{BUILDER}.state.timings')
+    assert latest and (first is None or latest['total'] != first['total'])
+    seconds = page.locator('#city-stats').inner_text().split('Generated in')[1].split()[0]
+    assert abs(float(seconds) - latest['total'] / 1000) < .01

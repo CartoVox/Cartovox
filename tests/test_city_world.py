@@ -43,6 +43,7 @@ FEATURES = [{'id': 'd1', 'kind': 'district', 'type': 'docks'},
             {'id': 'd1:bridge:0', 'kind': 'bridge'},
             {'id': 'g1', 'kind': 'gate', 'toward': 'Eastmere'},
             {'id': 'd1:building:3', 'kind': 'landmark', 'type': 'temple'},
+            {'id': 'sea-1', 'kind': 'water', 'class': 'sea'},
             *({'id': f'd1:street:{i}', 'kind': 'street', 'class': 'lane'} for i in range(40))]
 
 
@@ -51,6 +52,8 @@ def test_names_are_the_places_own_stable_and_never_repeat(world):
     again = city_names(str(world), 'C1', list(reversed(FEATURES)))
     assert first['names'] == again['names']
     assert len(set(first['names'].values())) == len(FEATURES)
+    # Water the world left unnamed on the city's sheet is named as a bay of its sea.
+    assert first['names']['sea-1'].split()[-1] in ('Bay', 'Sound', 'Roads', 'Haven')
     assert first['culture']['realm'] == 'Westreach'
     taken = {'westhaven', 'eastmere', 'westreach', 'eastmark'}
     assert not taken & {name.casefold() for name in first['names'].values()}
