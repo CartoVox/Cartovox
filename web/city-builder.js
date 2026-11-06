@@ -442,7 +442,12 @@ function recipeFromForm(){
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true}};
- if(water!=='none')recipe.waterSystem={version:1,basis:'authored',surface:water,bearingDeg:30};
+ if(water!=='none'){
+  recipe.waterSystem={version:1,basis:'authored',surface:water,bearingDeg:30};
+  // A river the size of the place on it: a stream by a village, a broad river through
+  // a city (the settlement maker's 8 m stream ran under a city's quays).
+  if(water==='river')recipe.waterSystem.riverWidthM=Math.round(Math.max(10,Math.min(120,6*Math.log2(Math.max(1,population)/250))));
+ }
  return recipe;
 }
 

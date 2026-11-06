@@ -196,6 +196,10 @@ function siteWater(recipe,half,radius){
   polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...(body.name?{name:String(body.name).slice(0,80)}:{})}));
 }
 
+/* Water narrower than this on average, and no smaller than a short reach of river, is a
+   stream: its quays are set back on the bank. */
+const STREAM_WIDTH_M=40,STREAM_MIN_AREA_M2=20000;
+
 /* A water body as a polygon (a river line becomes its two banks). */
 function bodyRing(body){
  if(body.polygon)return body.polygon;
@@ -455,17 +459,31 @@ export function planCity(raw){
   }
  }
  const waterRings=field.water.map(bodyRing);
+ // Streams and narrow rivers, judged whole before a district's box cuts them: their
+ // quays stand on the bank (cartovox-city-fill.js), not over the water.
+ const narrow=waterRings.map(ring=>{
+  let twice=0,length=0;
+  for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];twice+=a[0]*b[1]-b[0]*a[1];length+=Math.hypot(b[0]-a[0],b[1]-a[1]);}
+  const area=Math.abs(twice)/2;
+  return area>=STREAM_MIN_AREA_M2&&length>0&&2*area/length<STREAM_WIDTH_M;
+ });
  const waterBoxes=waterRings.map(ring=>{let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}return [x0,y0,x1,y1];});
  const specs=parts.districts.map(d=>{
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
   for(const p of d.boundary){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
-  const water=waterRings.filter((ring,i)=>{const b=waterBoxes[i];return b[0]<=x1+50&&b[2]>=x0-50&&b[1]<=y1+50&&b[3]>=y0-50;})
-   .map(ring=>clipRing(ring,[x0-60,y0-60,x1+60,y1+60])).filter(ring=>ring.length>=3).map(roundPoints);
+  const near=[];
+  waterRings.forEach((ring,i)=>{
+   const b=waterBoxes[i];
+   if(!(b[0]<=x1+50&&b[2]>=x0-50&&b[1]<=y1+50&&b[3]>=y0-50))return;
+   const clipped=clipRing(ring,[x0-60,y0-60,x1+60,y1+60]);
+   if(clipped.length>=3)near.push({ring:roundPoints(clipped),stream:narrow[i]});
+  });
+  const water=near.map(w=>w.ring),streams=near.flatMap((w,k)=>w.stream?[k]:[]);
   const g=[field.heightAt([d.centroid[0]+20,d.centroid[1]])-field.heightAt([d.centroid[0]-20,d.centroid[1]]),field.heightAt([d.centroid[0],d.centroid[1]+20])-field.heightAt([d.centroid[0],d.centroid[1]-20])];
   return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary:roundPoints(d.boundary),edges:d.edges,
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
-   uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
+   uphill:Math.hypot(g[0],g[1])>.4?round2(Math.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
    plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
  });
  // A road over ground steeper than a street may climb (a wall's ring road down a cliff,

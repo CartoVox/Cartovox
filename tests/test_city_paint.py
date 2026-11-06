@@ -367,3 +367,28 @@ out({eased:sharpest(true),town:sharpest(false)});
 """)
     # A district's spine turns gently at every vertex; the town planner's own is unchanged.
     assert result['eased'] < 40 and result['town'] > 90, result
+
+
+def test_a_streams_quays_stand_on_its_banks_and_leave_its_water_showing():
+    result = run("""
+const terr=await import('./web/cartovox-city-terrain.js');
+const docs=await import('./web/cartovox-city-doc.js');
+const files=terr.fieldToDocument(terr.flatField({extent:[-2500,-2500,5000,5000],cellM:10,heightM:5}));
+const made=await city.generateCity({version:1,recipe:recipeFor(60000),terrain:{meta:files.meta,height:files.height,water:files.water},
+ intent:{terrainEdits:[{id:'t1',op:'river',line:[[-2600,-300],[0,60],[2600,300]],width_m:16}]}});
+const field=terr.fieldFromDocument(made.header.terrain,made.terrainFiles.height,made.terrainFiles.water);
+let quays=0,wet=0;
+for(const [id,bytes] of made.chunks){
+ const chunk=docs.decodeChunk(bytes),t=chunk.streets,roles=chunk.enums['streets.role'];
+ for(let i=0;i<t.count;i++){
+  if(roles[t.role[i]]!=='quay')continue;
+  for(let v=t.offsets[i];v<t.offsets[i+1];v++){
+   quays++;
+   if(field.isWet([t.coords[2*v]+chunk.origin[0],t.coords[2*v+1]+chunk.origin[1]]))wet++;
+  }
+ }
+}
+out({quays,wet});
+""", timeout=300)
+    # A quay along a 16 m stream stands on its bank: its line is not in the water.
+    assert result['quays'] > 50 and result['wet'] <= .02 * result['quays'], result

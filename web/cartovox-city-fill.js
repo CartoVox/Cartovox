@@ -160,6 +160,34 @@ function extendApproaches(streets,field,builtRadius){
  return dropped.size?streets.filter(street=>!dropped.has(street)):streets;
 }
 
+/* How far a quay's middle stands back from a stream: half its width and its kerb. */
+const QUAY_SET_BACK_M=5;
+
+/* A water ring moved `d` metres onto the land round it, each corner along the bisector
+   of its edges' outward normals (no further than twice `d` at a sharp corner). */
+function quayLine(ring,d){
+ const n=ring.length;
+ if(n<3)return ring;
+ // Which side is land: off the middle of the first edge that has a length.
+ let k0=0;
+ while(k0<n-1&&Math.hypot(ring[k0+1][0]-ring[k0][0],ring[k0+1][1]-ring[k0][1])<1e-6)k0++;
+ const a0=ring[k0],b0=ring[(k0+1)%n],l0=Math.hypot(b0[0]-a0[0],b0[1]-a0[1])||1;
+ const probe=[(a0[0]+b0[0])/2+(b0[1]-a0[1])/l0*.25,(a0[1]+b0[1])/2-(b0[0]-a0[0])/l0*.25];
+ const sign=pointInRing(probe,ring)?-1:1;
+ const normal=k=>{
+  const a=ring[k],b=ring[(k+1)%n],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  return l<1e-6?null:[sign*(b[1]-a[1])/l,-sign*(b[0]-a[0])/l];
+ };
+ return ring.map((p,k)=>{
+  const u=normal((k-1+n)%n)||normal(k)||[0,0],v=normal(k)||u;
+  let m=[u[0]+v[0],u[1]+v[1]];
+  const len=Math.hypot(m[0],m[1]);
+  m=len<1e-6?v:[m[0]/len,m[1]/len];
+  const cos=Math.max(.5,m[0]*v[0]+m[1]*v[1]);
+  return [p[0]+m[0]*d/cos,p[1]+m[1]*d/cos];
+ });
+}
+
 /* Storeys by ward until the city engine accounts for people per building (Phase 1). */
 const STOREYS={townhouse:3,craft:2,docks:2,gentry:2,manor:2,residential:2,slum:1,toft:1,temple:1,market:1};
 
@@ -619,8 +647,15 @@ function fillBounded(spec){
   }
  }
  // The water's edge is a quay: it splits the ground from the water, so a block is dry or
- // wet as a whole rather than built half into the river.
- for(const ring of wet)lines.push({pts:[...ring,ring[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
+ // wet as a whole rather than built half into the river. Along a stream or a narrow
+ // river (spec.streams) it runs on the bank, its kerb at the water: laid on the
+ // waterline itself, a quay on each bank covered the stream. Wide water keeps it on the
+ // line, where its edge is lost in the width.
+ const onStream=new Set((spec.streams||[]).map(i=>spec.water[i]));
+ for(const ring of wet){
+  const quay=onStream.has(ring)?quayLine(ring,QUAY_SET_BACK_M):ring;
+  lines.push({pts:[...quay,quay[0]],cls:CLASS.TOWN,width:6,role:'quay',locked_id:'water'});
+ }
  for(const p of spec.plazas||[]){
   const h=p.size/2,u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
   const corner=(i,j)=>[p.point[0]+u[0]*h*i+v[0]*h*j,p.point[1]+u[1]*h*i+v[1]*h*j];
