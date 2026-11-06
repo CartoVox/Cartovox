@@ -129,12 +129,27 @@
   }
 
   /** The words on the apply button and the line under it. */
-  function applyText({ nationEdits = 0, waiting = 0, otherEdits = 0, peoplesOnly = true, price = null } = {}) {
-    const count = nationEdits + waiting + otherEdits;
+  function applyText({ nationEdits = 0, waiting = 0, otherEdits = 0, peoplesOnly = true, price = null,
+    tongues = 0, namesPrice = null } = {}) {
+    const count = nationEdits + waiting + otherEdits + tongues;
     if (!count) {
       return { label: 'Nothing to apply yet', note: '' };
     }
     const changes = `${count} change${count === 1 ? '' : 's'}`;
+    if (tongues && count === tongues) {
+      // Only languages changed: the names are drawn again, nothing else.
+      const about = durationText(namesPrice?.seconds);
+      if (namesPrice && namesPrice.starts_at && namesPrice.starts_at !== 'names') {
+        return {
+          label: `Apply ${changes} and rebuild the world`,
+          note: `This world kept no saved simulation (${namesPrice.reason || 'it was not kept'}), so the whole world is simulated again${about ? `, ${about}` : ''}.`,
+        };
+      }
+      return {
+        label: `Apply ${changes}: draw the names again${about ? `, ${about}` : ''}`,
+        note: 'Only names move: the ground, climate, rivers, borders and towns stay exactly as they are, and the names you chose stay yours.',
+      };
+    }
     if (!peoplesOnly) {
       return {
         label: `Apply ${changes} and rebuild the world`,
@@ -461,6 +476,8 @@
         peoplesOnly: others.every(row => peoplesEdit(row.bucket, row.operation))
           && !(editor()?.appliedChangeCount?.() || 0),
         price: ui.data?.price || null,
+        tongues: tonguesPending().length,
+        namesPrice: ui.data?.names_price || null,
       };
     }
 
@@ -1281,6 +1298,10 @@
         await ed.applyAndResimulate();
         return;
       }
+      if (!cost.waiting && cost.tongues) {
+        await applyTongues();
+        return;
+      }
       if (!cost.waiting) return;
       ui.busy = true;
       render();
@@ -1303,6 +1324,146 @@
         ui.busy = false;
         render();
       }
+    }
+
+    /* ---- the language a nation speaks (world/realm_tongues.py) ---------- */
+
+    /* The nations whose chosen language the names have not taken in yet:
+       each waits for the names to be drawn again. */
+    function tonguesPending() { return nations().filter(row => row.tongue_pending); }
+
+    function tongueLabel(id) {
+      if (!id) return '';
+      return (ui.data?.tongues || []).find(row => row.id === id)?.label || id;
+    }
+
+    function shareLabel(id) {
+      return t((ui.data?.tongue_shares || []).find(row => row.id === id)?.label || 'A region of it');
+    }
+
+    /* What a nation speaks, as a sentence. */
+    function speaksText(family, also, share) {
+      if (!family) return t('Its land chooses its language.');
+      if (!also) return t('Speaks {tongue}.', { tongue: tongueLabel(family) });
+      return t('Speaks {tongue}; {second} in {share}.', {
+        tongue: tongueLabel(family), second: tongueLabel(also),
+        share: shareLabel(share).toLowerCase(),
+      });
+    }
+
+    function sameTongue(a, b) {
+      const norm = row => (row && row.family
+        ? JSON.stringify([row.family, row.also || null, row.also ? (row.share || 'region') : null]) : 'null');
+      return norm(a) === norm(b);
+    }
+
+    /* A language is a lore edit on the nation (PATCH .../nation-tongue),
+       named by the lore revision the list was read at, as a colour is. */
+    async function saveTongue(row, tongue) {
+      const id = worldId();
+      if (!row || !id) return;
+      ui.busy = true;
+      render();
+      try {
+        let revision = ui.data?.lore_revision;
+        let data = null;
+        for (let tries = 0; tries < 3 && !data; tries += 1) {
+          const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-tongue`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ value: row.value, tongue, revision }),
+          });
+          const answer = await response.json();
+          if (response.status === 409 && answer.conflict) {
+            if (!sameTongue(answer.conflict.tongue || null, row.tongue || null)) {
+              throw new Error(t('{name}’s language was changed in another window. The list shows it now.', { name: row.name }));
+            }
+            revision = answer.conflict.revision;
+            continue;
+          }
+          if (!response.ok) throw new Error(answer.error || t('The language could not be saved.'));
+          data = answer;
+        }
+        if (!data) throw new Error(t('The lore kept changing in another window. Try again.'));
+        if (ui.data) ui.data.lore_revision = data.revision;
+        const waiting = (data.pending || []).includes(row.key);
+        setStatus(waiting
+          ? t('{name} is renamed in its language when the names are drawn again. Apply to do it now.', { name: row.name })
+          : t('{name} speaks as it did; nothing waits.', { name: row.name }));
+        await load({ force: true });
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nation language', error.message);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    /* The three choices of the selected nation's language block. */
+    function readTongue(value) {
+      const host = panel();
+      const pick = field => host?.querySelector?.(`[data-nations-field="${field}"][data-nation="${value}"]`)?.value || '';
+      const row = nation(value);
+      const also = pick('tongue-also');
+      const family = pick('tongue') || (also ? row?.speaks : '');
+      if (!family) return null;
+      return { family, also: also && also !== family ? also : null, share: pick('tongue-share') || 'region' };
+    }
+
+    /* Only languages wait: draw the names again (POST .../nation-tongues). */
+    async function applyTongues() {
+      const id = worldId();
+      if (!id || ui.busy) return;
+      ui.busy = true;
+      render();
+      const release = context.holdWorldDrawing?.(id);
+      let followed = false;
+      try {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(id)}/nation-tongues`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('The names could not be drawn again.'));
+        setStatus(t('Drawing the names again in each nation’s language: the ground and the borders are kept.'));
+        followed = await context.followJob?.(id) === true;
+      } catch (error) {
+        setStatus(error.message);
+        announce('failed', 'Nations', error.message);
+      } finally {
+        if (!followed) release?.();
+        ui.busy = false;
+        render();
+      }
+    }
+
+    function tongueOptions(selected, { blank, exclude = null } = {}) {
+      const rows = (ui.data?.tongues || []).filter(row => row.id !== exclude);
+      return `<option value=""${selected ? '' : ' selected'}>${escape(blank)}</option>`
+        + rows.map(row => `<option value="${escape(row.id)}"${row.id === selected ? ' selected' : ''}>${escape(row.label)}${row.custom ? ` (${escape(t('your tongue'))})` : ''}</option>`).join('');
+    }
+
+    function tongueMarkup(row) {
+      if (!(ui.data?.tongues || []).length) return '';
+      const chosen = row.tongue || null;
+      const family = chosen?.family || '';
+      const also = chosen?.also || '';
+      const share = chosen?.share || 'region';
+      const now = speaksText(row.speaks, row.speaks_also, row.speaks_also_share);
+      const shares = (ui.data?.tongue_shares || []).map(item => `<option value="${escape(item.id)}"${item.id === share ? ' selected' : ''}>${escape(t(item.label))}</option>`).join('');
+      return `<div class="nations-language" role="group" aria-label="${escape(t('Language of {name}', { name: row.name }))}">
+          <p class="nations-row-group" data-i18n="Language">Language</p>
+          <p class="side-note">${escape(now)}${row.tongue_pending ? ` ${escape(t('After the names are drawn again: {wanted}', { wanted: speaksText(family || row.speaks, also, share) }))}` : ''}</p>
+          <label>${escape(t('Speaks'))}
+            <select data-nations-field="tongue" data-nation="${row.value}" aria-label="${escape(t('Language {name} speaks', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(family, { blank: row.speaks_label && !row.tongue_built ? t('As its land gives it ({tongue})', { tongue: row.speaks_label }) : t('As its land gives it') })}</select>
+          </label>
+          <label>${escape(t('Also spoken'))}
+            <select data-nations-field="tongue-also" data-nation="${row.value}" aria-label="${escape(t('Second language of {name}', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(also, { blank: t('No second language'), exclude: family || row.speaks })}</select>
+          </label>
+          <label>${escape(t('Where the second language is spoken'))}
+            <select data-nations-field="tongue-share" data-nation="${row.value}"${also && !ui.busy ? '' : ' disabled'}>${shares}</select>
+          </label>
+          <p class="side-note" data-i18n="Its own name, its people and every place inside its borders are named in its language; a second language takes the stretch of its ground nearest where that language is otherwise spoken.">Its own name, its people and every place inside its borders are named in its language; a second language takes the stretch of its ground nearest where that language is otherwise spoken.</p>
+        </div>`;
     }
 
     /* ---- rendering ------------------------------------------------------ */
@@ -1415,6 +1576,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div>
+          ${tongueMarkup(row)}
           ${row.powers && ui.powers?.value === row.value
             ? powersMarkup(ui.powers.values, 'row', { saved: row.powers }) : ''}
           </div>` : ''}
@@ -1443,6 +1605,10 @@
       founded.push(...powersPending().map(row => `<li><span>${swatch(row.colour)}${escape(t('Grow {name} with its new claim', { name: row.name }))}
           <small>${escape(POWER_KEYS.map(key => `${powerLabel(key)} ${powerText(key, row.powers[key])}`).join(' · '))}</small></span>
           <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-powers" data-nation="${row.value}" data-i18n="Undo">Undo</button></li>`));
+      // A nation whose new language the names have not taken in.
+      founded.push(...tonguesPending().map(row => `<li><span>${swatch(row.colour)}${escape(t('Rename {name} in its language', { name: row.name }))}
+          <small>${escape(speaksText(row.tongue?.family || row.speaks, row.tongue?.also, row.tongue?.share))}</small></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-tongue" data-nation="${row.value}" data-i18n="Undo">Undo</button></li>`));
       if (!items.length && !founded.length) {
         return '<p class="side-note nations-empty" data-i18n="No nation edits are waiting; the edits below are other Sculpt changes.">No nation edits are waiting; the edits below are other Sculpt changes.</p>';
       }
@@ -1452,7 +1618,7 @@
     function applyMarkup() {
       const cost = costSummary();
       const words = applyText(cost);
-      const total = cost.nationEdits + cost.waiting + cost.otherEdits;
+      const total = cost.nationEdits + cost.waiting + cost.otherEdits + cost.tongues;
       return `<div class="nations-apply">
         <button type="button" class="btn btn-primary nations-apply-button" data-nations-action="apply"${total && !ui.busy ? '' : ' disabled'}>${escape(words.label)}</button>
         ${words.note ? `<p class="side-note">${escape(words.note)}</p>` : ''}
@@ -1464,7 +1630,7 @@
        above the list so a long list never hides it. */
     function waitingMarkup() {
       const cost = costSummary();
-      if (!cost.nationEdits && !cost.waiting && !cost.otherEdits) return '';
+      if (!cost.nationEdits && !cost.waiting && !cost.otherEdits && !cost.tongues) return '';
       return `<section class="nations-section nations-waiting" aria-label="Waiting for the rebuild" data-i18n-attrs="aria-label">
           <h4 data-i18n="Waiting for the rebuild">Waiting for the rebuild</h4>${stagedMarkup()}${applyMarkup()}</section>`;
     }
@@ -1569,6 +1735,10 @@
         const row = nation(value);
         if (row?.powers_built) savePowers({ ...row.powers_built }, row);
       }
+      else if (action === 'undo-tongue') {
+        const row = nation(value);
+        if (row) saveTongue(row, row.tongue_built || null);
+      }
       else if (action === 'save-new') saveNew();
       else if (action === 'cancel') { endMode(); setStatus(''); render(); }
       else if (action === 'merge') {
@@ -1628,6 +1798,10 @@
         render();
       } else if (field === 'colour') {
         recolour(Number(event.target.dataset.nation), event.target.value);
+      } else if (field === 'tongue' || field === 'tongue-also' || field === 'tongue-share') {
+        const row = nation(Number(event.target.dataset.nation));
+        const wanted = row ? readTongue(row.value) : null;
+        if (row && !sameTongue(wanted, row.tongue || null)) saveTongue(row, wanted);
       }
     }
 

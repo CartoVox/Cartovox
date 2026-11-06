@@ -220,6 +220,21 @@ This note grows as the work lands.
   Nations brush ring stay a few pixels across instead of swelling to
   hundreds and hiding the ground. A town is grabbed from the same short
   distance at any zoom, so a click beside it reaches the ground.
+- You can now choose the language any nation speaks on a built world, not
+  only the realms you placed in Create before building. Open Nations, select
+  a nation and pick its language under Language: any built-in family or a
+  tongue of your own. You can also give it a second language and choose how
+  much of the country speaks it: a corner, a region or half. The second
+  language takes the part of the country nearest to where it is spoken over
+  the border, or the part farthest from the capital when no neighbour speaks
+  it, so the map shows two peoples rather than a scatter. Apply redraws only
+  the names, so the ground, climate, rivers, borders and towns stay as they
+  are. The nation's name, its capital, its people and every generated name
+  inside its borders (towns, rivers, ranges, deserts, lakes and natural
+  regions) are redrawn in its languages. Names outside its borders and
+  names you chose yourself stay as they are. The Languages map, the
+  Compendium, the lexicon and finer continent and region maps all follow the
+  new languages, and Undo in the waiting list takes a choice back.
 
 ## Maps and exports
 

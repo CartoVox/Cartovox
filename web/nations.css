@@ -134,6 +134,18 @@
   font: 500 var(--text-xs)/1.2 var(--sans);
 }
 #app .nations-merge select { width: auto; max-width: 180px; }
+/* The language a nation speaks, and a second one in part of it. */
+#app .nations-language { display: grid; gap: var(--space-2); }
+#app .nations-language .side-note { margin: 0; color: var(--dock-ink-2); font: 450 var(--text-xs)/1.4 var(--sans); }
+#app .nations-language label {
+  display: grid; gap: var(--space-1); color: var(--dock-ink-2);
+  font: 500 var(--text-xs)/1.3 var(--sans);
+}
+#app .nations-language select {
+  box-sizing: border-box; width: 100%; min-width: 0;
+  min-height: var(--control-h-sm); padding: 2px var(--space-2);
+  font: 450 var(--text-sm)/1.3 var(--sans);
+}
 #app .nations-wild { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
 #app .nations-empty { margin: 0; }
 

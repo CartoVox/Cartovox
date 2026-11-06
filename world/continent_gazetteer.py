@@ -173,6 +173,8 @@ def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
         return value if value >= 0 else None
 
     namer = ContinentNamer(world_dir, number, summary=summary)
+    from .realm_tongues import frame_latlon
+    namer.locate = lambda feature: frame_latlon(frame, *feature["anchor"])
     name_features(namer, features, realm_at)
     for feature in features:
         value = realm_at(feature)

@@ -319,6 +319,8 @@ SERVICE_OWNER_RULES = (
     ("/nation-operation", "world.nations"),
     ("/nation-colour", "world.nations"),
     ("/nation-powers", "world.nations"),
+    ("/nation-tongues", "world.names"),
+    ("/nation-tongue", "world.nations"),
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
     ("/sync-safety", "world.sync_conflicts"),
@@ -457,7 +459,7 @@ READ_COMPUTE_SUFFIXES = (
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
-    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families",
+    "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families", "/nation-tongues",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
     "/history/run", "/geologic-history/run",
 )

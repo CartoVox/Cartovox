@@ -110,6 +110,16 @@ class ContinentNamer:
         self.seed = int(seed)
         self.number = int(number)
         self.names = dict(summary.get("names") or {})
+        # A nation's second language, in the stretch of ground its world
+        # names were drawn in it (world/realm_tongues.py); ``locate`` gives a
+        # feature's latitude and longitude when the caller can.
+        from .realm_tongues import applied as _applied_tongues
+        self.realm_tongues = _applied_tongues(self.names)
+        self.radius_km = float(((summary.get("planet") or {}).get("radius_km")) or 6371.0)
+        if self.realm_tongues:
+            config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+            self.radius_km = float(config.get("radius_km") or self.radius_km)
+        self.locate = None
         self.families = {str(k): str(v) for k, v in (self.names.get("languages") or {}).items() if v}
         intent = self.names.get("language_intent") or {}
         if specs is None:
@@ -133,9 +143,14 @@ class ContinentNamer:
 
     # -- tongues ------------------------------------------------------------
 
-    def family_for(self, realm: Optional[int]) -> str:
+    def family_for(self, realm: Optional[int], at: Optional[tuple] = None) -> str:
         from .names import family_specs, installed_tongues
         family = self.families.get(f"C{int(realm) + 1}") if realm is not None and realm >= 0 else None
+        if family and at is not None and realm is not None:
+            from .realm_tongues import zone_family
+            spec = self.realm_tongues.get(f"C{int(realm) + 1}")
+            if spec:
+                family = zone_family(spec, at[0], at[1], self.radius_km) or family
         family = family or self.ancient
         with installed_tongues(self.specs):
             known = family_specs()
@@ -169,7 +184,13 @@ class ContinentNamer:
             vocabulary = feature.get("naming_kind") or "continent"
         if kind == "marsh":
             vocabulary = feature.get("wetland") or "marsh"
-        family = self.family_for(realm)
+        at = None
+        if self.locate is not None and self.realm_tongues and kind != "realm":
+            try:
+                at = self.locate(feature)
+            except (KeyError, IndexError, TypeError, ValueError):
+                at = None
+        family = self.family_for(realm, at)
         patterns = (FAMILY_PATTERNS.get(family) or {}).get(kind) or patterns
         language = self._language(family)
         best = None

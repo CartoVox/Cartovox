@@ -347,7 +347,7 @@ def carry_region_names(before: Optional[Mapping[str, Any]], regions: List[Dict[s
             continue  # a tongue the world no longer speaks (see carry)
         if retongued and forge is not None:
             fresh = (forge.etymology.get("physiography") or {}).get(str(region.get("id"))) or {}
-            if fresh.get("lang") and record.get("lang") and fresh["lang"] != record["lang"]:
+            if speech_changed(retongued, record, fresh):
                 continue  # the ground speaks another tongue now
         if record["name"].casefold() in others or record["name"].casefold() in held:
             continue  # another feature, or another region, holds it now
@@ -1231,10 +1231,12 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
     def retongue(bucket: str, new_id: str, old_id: str) -> bool:
         if not retongued:
             return False
-        source = "cities" if bucket in HEARTH_BUCKETS else bucket
-        before_lang = ((old_etymology.get(source) or {}).get(old_id) or {}).get("lang")
-        after_lang = ((etymology.get(source) or {}).get(new_id) or {}).get("lang")
-        return bool(before_lang and after_lang) and before_lang != after_lang
+        # A people is named from its capital, in its capital's tongue; a
+        # realm seated in a town has a record of its own as well.
+        sources = ("cities", bucket) if bucket in HEARTH_BUCKETS else (bucket,)
+        return any(speech_changed(retongued, (old_etymology.get(source) or {}).get(old_id),
+                                  (etymology.get(source) or {}).get(new_id))
+                   for source in sources)
 
     def take(bucket: str, new_id: str, old_id: str) -> None:
         old = (old_names.get(bucket) or {}).get(old_id)
@@ -1365,6 +1367,36 @@ KIND_BY_BUCKET = {"cities": "city", "realms": "realm", "continents": "continent"
                   "deserts": "desert", "powers": "desert"}
 
 
+def speech_changed(retongued: Any, before: Any, after: Any) -> bool:
+    """Whether a place's name is drawn again because its tongue changed.
+
+    ``retongued`` is True when the families the world may name in changed
+    (any place whose tongue changed), or the set of nations whose language
+    the author changed (:func:`retongued`): then only a place named under
+    one of those nations' choices, before or now, whose tongue changed.
+    """
+    if not retongued or not isinstance(before, Mapping) or not isinstance(after, Mapping):
+        return False
+    before_lang, after_lang = before.get("lang"), after.get("lang")
+    if not (before_lang and after_lang) or before_lang == after_lang:
+        return False
+    if retongued is True:
+        return True
+    return before.get("realm_tongue") in retongued or after.get("realm_tongue") in retongued
+
+
+def retongued(before: Optional[Mapping[str, Any]], forge: Any) -> Any:
+    """What a rebuild names again for a changed tongue: True when the
+    world's families changed (:func:`families_changed`), else the nations
+    whose language the author changed since the last names
+    (world/realm_tongues.py), an empty set when none did."""
+    if families_changed(before, forge):
+        return True
+    from .realm_tongues import changed
+    applied = (getattr(forge, "language_intent", None) or {}).get("realm_tongues") or {}
+    return frozenset(changed((before or {}).get("names"), applied))
+
+
 def families_changed(before: Optional[Mapping[str, Any]], forge: Any) -> bool:
     """Whether the families the world may name in changed since its names
     were drawn (a family allowed, forbidden or given back)."""
@@ -1418,7 +1450,9 @@ def carried_tongues(before: Optional[Mapping[str, Any]], forge: Any) -> Optional
 
 def spoken_by(forge: Any) -> set:
     """The tongues a NameForge names in: its hearths' and its old tongue."""
-    tongues = {getattr(lang, "key", None) for lang in getattr(forge, "hearth_lang", None) or []}
+    every = getattr(forge, "languages_in_use", None)
+    tongues = {getattr(lang, "key", None) for lang in
+               (every() if callable(every) else getattr(forge, "hearth_lang", None) or [])}
     ancient = getattr(forge, "ancient", None)
     if ancient is not None:
         tongues.add(getattr(ancient, "key", None))
@@ -1429,7 +1463,9 @@ def spoken_by(forge: Any) -> set:
 def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],
                                      Callable[[str, str], Optional[Tuple[str, Mapping[str, Any]]]]]:
     """``reserve`` and ``redraw`` for :func:`carry`, drawing from a NameForge."""
-    tongues = {lang.key: lang for lang in [*getattr(forge, "hearth_lang", []), forge.ancient]}
+    every = getattr(forge, "languages_in_use", None)
+    tongues = {lang.key: lang for lang in
+               (every() if callable(every) else [*getattr(forge, "hearth_lang", []), forge.ancient])}
 
     def reserve(names: Iterable[str]) -> None:
         for name in names:

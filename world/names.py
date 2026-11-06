@@ -2113,6 +2113,9 @@ def resolve_unique_demonyms(records):
 
 # ---------------------------------------------------------------------------
 
+from .realm_tongues import SHARED_KINDS as _SHARED_REALM_KINDS  # noqa: E402
+
+
 class NameForge:
     """
     Assigns a language to every hearth, then names features in the language of
@@ -2120,19 +2123,30 @@ class NameForge:
     """
 
     def __init__(self, grid, cfg, civ, seed, nation_brief=None, *, world_key=0,
-                 held_languages=None):
+                 held_languages=None, realm_tongues=None):
         """``held_languages`` (a local rebuild, world/local_peoples.py) maps a
         hearth id to its saved assignment (``family``, ``loan_from``,
         ``inherited_geographically``): the hearth keeps it, and only a hearth
         without one is given a tongue by the land. ``"selected"`` holds the
         saved families, and ``"realm_seats"`` each realm's saved seat cell
         by its ``C<owner>`` key: a realm whose seat was placed again speaks
-        the tongue it spoke there, and keeps its name."""
+        the tongue it spoke there, and keeps its name.
+
+        ``realm_tongues`` (lore_overrides ``realm_tongues``,
+        world/realm_tongues.py) is the language the author chose for a
+        nation, by its ``C<n>`` key: its name, its people and every place
+        inside its borders are named in it, and a second language, when
+        chosen, in one stretch of its ground. Read once the realms are known
+        (:meth:`name_world`); a world without any names exactly as before."""
         self.g = grid
         self.cfg = cfg
         self.civ = civ
         self.seed = int(seed)
         self.world_key = world_key
+        from .realm_tongues import clean_all as _clean_realm_tongues
+        self.realm_tongues = _clean_realm_tongues(realm_tongues, set(family_order()))
+        self._realm_grid = None
+        self._realm_tongue = {}
         rng = np.random.default_rng(self.seed ^ 0x5EED)
 
         cradles = list(civ.cradles)
@@ -2632,6 +2646,142 @@ class NameForge:
         roots = rec.get("roots") or []
         return roots[0]["form"].lower() if roots else ""
 
+    # -- the languages the author chose for nations (world/realm_tongues.py)
+
+    def _seat_of(self, owner, settle):
+        """The cell a realm is seated on: its founding hearth, else its seat."""
+        cradles = list(self.civ.cradles)
+        if owner < len(cradles):
+            return int(cradles[owner]["row"]), int(cradles[owner]["col"])
+        seats = list(getattr(settle, "realm_seats", []) or []) if settle is not None else []
+        if owner < len(seats) and seats[owner] is not None:
+            seat = seats[owner]
+            return int(seat["row"]), int(seat["col"])
+        return None
+
+    def _hearth_lang_at(self, row, col):
+        """The tongue the land gives this cell, whatever a nation chose."""
+        grid, self._realm_grid = self._realm_grid, None
+        try:
+            return self.lang_at(row, col)
+        finally:
+            self._realm_grid = grid
+
+    def _tongue_for(self, family, key, near):
+        """A speech community of ``family`` for the nation ``key``: the
+        hearth nearest ``near`` that already speaks it, so the nation shares
+        that dialect's words, else a dialect of its own that keeps a few
+        words of the tongue its land spoke before."""
+        p = self.g.xyz[near[0], near[1]]
+        best, found = None, None
+        for i, language in enumerate(self.hearth_lang):
+            if language.key != family:
+                continue
+            c = self._hearths[i]
+            d = 1.0 - float(np.dot(p, self.g.xyz[c["row"], c["col"]]))
+            if best is None or d < best:
+                best, found = d, language
+        if found is not None:
+            return found
+        for primary, second, _anchor, _cos, _key in self._realm_tongue.values():
+            for language in (primary, second):
+                if language is not None and language.key == family:
+                    return language
+        before = self._hearth_lang_at(*near)
+        return Language(family, self.seed + 4099 + _stable_hash((family, key)) % 99991,
+                        loan_from=before.key if before is not None else None)
+
+    def _install_realm_tongues(self, settle):
+        """Give each nation the author chose a language for its own, and its
+        second language the stretch of ground it is spoken in."""
+        from .realm_tongues import SHARES
+        self._realm_tongue = {}
+        self._realm_grid = None
+        applied = {}
+        realm = getattr(settle, "realm", None) if settle is not None else None
+        if not self.realm_tongues or realm is None:
+            if self.realm_tongues:
+                self.language_intent["realm_tongues"] = {}
+            return
+        realm = np.asarray(realm)
+        if realm.shape != (self.g.h, self.g.w):
+            self.language_intent["realm_tongues"] = {}
+            return
+        xyz = self.g.xyz
+        for key, spec in self.realm_tongues.items():
+            owner = int(key[1:]) - 1
+            cells = np.argwhere(realm == owner)
+            if not cells.size:
+                continue
+            seat = self._seat_of(owner, settle)
+            if seat is None or realm[seat] != owner:
+                seat = tuple(int(v) for v in cells[len(cells) // 2])
+            primary = self._tongue_for(spec["family"], key, seat)
+            second, anchor, cos_limit, zone = None, None, None, None
+            if spec.get("also"):
+                second = self._tongue_for(spec["also"], f"{key}/also", seat)
+                points = xyz[cells[:, 0], cells[:, 1]]
+                # Where the second language comes from: the nearest hearth
+                # that speaks it, over the border; else the nation's ground
+                # farthest from its capital.
+                speakers = [self._hearths[i] for i, language in enumerate(self.hearth_lang)
+                            if language.key == spec["also"]]
+                if speakers:
+                    source = np.array([xyz[c["row"], c["col"]] for c in speakers])
+                    closeness = (points @ source.T).max(axis=1)
+                    start = cells[int(np.argmax(closeness))]
+                else:
+                    start = cells[int(np.argmin(points @ xyz[seat]))]
+                anchor = xyz[int(start[0]), int(start[1])]
+                cosine = np.clip(points @ anchor, -1.0, 1.0)
+                share = SHARES[spec["share"]]
+                cos_limit = float(np.quantile(cosine, 1.0 - share))
+                zone = {"lat": round(float(self.g.lat_deg[int(start[0])]), 4),
+                        "lon": round(float(self.g.lon_deg[int(start[1])]), 4),
+                        "km": round(float(np.arccos(cos_limit) * self.g.radius_km), 1)}
+            self._realm_tongue[owner] = (primary, second, anchor, cos_limit, key)
+            applied[key] = {**spec, **({"zone": zone} if zone else {}),
+                            "spoken": primary.key}
+        self._realm_grid = realm if self._realm_tongue else None
+        self.language_intent["realm_tongues"] = applied
+
+    def _realm_lang(self, row, col):
+        """``(language, realm key)`` when a nation the author gave a
+        language holds this cell, else None."""
+        if self._realm_grid is None or row is None:
+            return None
+        entry = self._realm_tongue.get(int(self._realm_grid[row, col]))
+        if entry is None:
+            return None
+        primary, second, anchor, cos_limit, key = entry
+        if second is not None and float(np.dot(self.g.xyz[row, col], anchor)) >= cos_limit:
+            return second, key
+        return primary, key
+
+    def _owner_lang(self, owner):
+        """The language a realm's own name, capital and people are named in."""
+        entry = self._realm_tongue.get(int(owner))
+        if entry is not None:
+            return entry[0]
+        return self.hearth_lang[owner] if owner < len(self.hearth_lang) else None
+
+    def languages_in_use(self):
+        """Every speech community this forge names in: the hearths', the
+        nations' the author chose, and the old tongue."""
+        out = list(self.hearth_lang)
+        for primary, second, _anchor, _cos, _key in self._realm_tongue.values():
+            out.extend(language for language in (primary, second)
+                       if language is not None and language not in out)
+        return out + [self.ancient]
+
+    def _place_lang(self, row, col, kind=None):
+        """``(language, realm key or None)`` a place here is named in."""
+        if kind not in _SHARED_REALM_KINDS:
+            found = self._realm_lang(row, col)
+            if found is not None:
+                return found
+        return self.lang_at(row, col), None
+
     def lang_at(self, row, col):
         """The language of the nearest hearth to this cell.
 
@@ -2639,7 +2789,11 @@ class NameForge:
         off a continent speaks the continent's tongue, not the tongue of a
         nearer coast across open sea. Off every hearth's shore, nearest on
         the same side of a divide the author keeps; then nearest of all.
+        A nation the author gave a language speaks it inside its borders.
         """
+        found = self._realm_lang(row, col)
+        if found is not None:
+            return found[0]
         if not self.hearth_lang:
             return self.ancient
         p = self.g.xyz[row, col]
@@ -2677,9 +2831,15 @@ class NameForge:
         ck = (kind, key if draw is None else draw)
         if ck in self._cache:
             return self._cache[ck]
+        realm_key = None
         if lang is None:
-            lang = self.lang_at(row, col) if row is not None else self.ancient
+            if row is not None:
+                lang, realm_key = self._place_lang(row, col, kind)
+            else:
+                lang = self.ancient
         rec = self._fresh(lang, ck, kind)
+        if realm_key:
+            rec["realm_tongue"] = realm_key
         self._cache[ck] = rec["name"]
         if bucket:
             self._record(bucket, key, rec)
@@ -2723,6 +2883,9 @@ class NameForge:
                "deserts": {}, "cities": {}, "realms": {}, "powers": {},
                "demonyms": {}, "peoples": {}, "cultures": {},
                "language_intent": self.language_intent}
+        # The languages the author chose for nations take the ground their
+        # borders hold (world/realm_tongues.py).
+        self._install_realm_tongues(settle)
 
         if self.hearth_lang:
             rec = self._fresh(self.hearth_lang[0], ("world", self.world_key), "world")
@@ -2738,7 +2901,7 @@ class NameForge:
         # A realm's language, keyed by its realm: the hearths that raise no
         # flag have tongues but no realm to key them by.
         for i, lg in enumerate(self.hearth_lang[:len(self.civ.cradles)]):
-            out["languages"][f"C{i+1}"] = lg.key
+            out["languages"][f"C{i+1}"] = self._owner_lang(i).key
 
         def _rc(rec, lat_key="centroid_lat", lon_key="centroid_lon"):
             if rec.get("row") is not None and rec.get("col") is not None:
@@ -2847,7 +3010,7 @@ class NameForge:
             for who in sorted(owners):
                 if who >= min(len(self.hearth_lang), len(self.civ.cradles)):
                     continue
-                other = self.hearth_lang[who]
+                other = self._owner_lang(who)
                 if other is near_lang:
                     continue
                 far = self._fresh(other, ("river-far", f"R{i}"), "river")
@@ -2870,13 +3033,18 @@ class NameForge:
 
         demonym_records = []
         for i, c in enumerate(self.civ.cradles, 1):
-            lang = self.hearth_lang[i - 1]
+            lang = self._owner_lang(i - 1)
+            chosen = (self._realm_tongue.get(i - 1) or (None,) * 5)[4]
             crec = self._fresh(lang, ("city", f"C{i}"), "city")
+            if chosen:
+                crec["realm_tongue"] = chosen
             city = str(c.get("author_name") or crec["name"]).strip()
             crec["name"] = city
             out["cities"][f"C{i}"] = city
             self._record("cities", f"C{i}", crec)
             rrec = self._fresh(lang, ("realm", f"C{i}"), "realm")
+            if chosen:
+                rrec["realm_tongue"] = chosen
             out["realms"][f"C{i}"] = rrec["name"]
             self._record("realms", f"C{i}", rrec)
             demonym_records.append({
@@ -2900,23 +3068,33 @@ class NameForge:
             key = f"C{owner}"
             # A local rebuild: a realm speaks the tongue of its saved seat,
             # as a hearth keeps its own (world/local_peoples.py).
-            lang = self.lang_at(*getattr(self, "_held_realm_seats", {}).get(
-                key, (seat["row"], seat["col"])))
+            chosen = (self._realm_tongue.get(owner - 1) or (None,) * 5)[4]
+            if chosen:
+                lang = self._owner_lang(owner - 1)
+            else:
+                lang = self._hearth_lang_at(*getattr(self, "_held_realm_seats", {}).get(
+                    key, (seat["row"], seat["col"])))
             rrec = self._fresh(lang, ("minor-realm", key), "realm")
+            if chosen:
+                rrec["realm_tongue"] = chosen
             out["realms"][key] = rrec["name"]
             out["languages"][key] = lang.key
             self._record("realms", key, rrec)
         for i, c in enumerate(self.civ.secondary, 1):
             key = f"s{i}"
-            lang = self.lang_at(c["row"], c["col"])
+            lang, chosen = self._place_lang(c["row"], c["col"], "city")
             rec = self._fresh(lang, ("city", key), "city")
+            if chosen:
+                rec["realm_tongue"] = chosen
             rec["name"] = str(c.get("author_name") or rec["name"]).strip()
             out["cities"][key] = rec["name"]
             self._record("cities", key, rec)
         for i, c in enumerate(getattr(self.civ, "towns", []), 1):
             key = f"t{i}"
-            lang = self.lang_at(c["row"], c["col"])
+            lang, chosen = self._place_lang(c["row"], c["col"], "city")
             rec = self._fresh(lang, ("city", key), "city")
+            if chosen:
+                rec["realm_tongue"] = chosen
             rec["name"] = str(c.get("author_name") or rec["name"]).strip()
             out["cities"][key] = rec["name"]
             self._record("cities", key, rec)
@@ -2953,7 +3131,7 @@ class NameForge:
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the
         # Compendium's Tongues page. Only the families actually spoken here.
-        spoken = {lg.key for lg in self.hearth_lang} | {self.ancient.key}
+        spoken = {lg.key for lg in self.languages_in_use()}
         out["tongues"] = {}
         specs = family_specs()
         for k in family_order():
@@ -2973,10 +3151,14 @@ class NameForge:
                 # IDs remain useful provenance, but prose consumes the
                 # separately stored names through resolve_hearth_display_names.
                 "hearth_ids": hearth_ids,
+                **({"realm_ids": realm_ids} if (realm_ids := sorted(
+                    (entry[4] for entry in self._realm_tongue.values()
+                     if entry[0].key == k or (entry[1] is not None and entry[1].key == k)),
+                    key=lambda value: int(value[1:]))) else {}),
                 "hearth_names": [out["cities"].get(
                     feature_id, f"Hearth {int(feature_id[1:])}")
                     for feature_id in hearth_ids],
-                "loans": sorted({lg.loan_from for lg in self.hearth_lang
+                "loans": sorted({lg.loan_from for lg in self.languages_in_use()
                                  if lg.key == k and lg.loan_from}),
             }
         self.named = out

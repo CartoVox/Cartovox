@@ -2653,10 +2653,14 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     # A local rebuild: every hearth keeps the tongue it spoke
     # (world/local_peoples.py).
     held_peoples = getattr(ctx, "held_peoples", None)
+    from .lore_override import get_lore_overrides as _lore_overrides
+    # The languages the author chose for nations (world/realm_tongues.py).
+    realm_tongues = _lore_overrides(out_dir).get("realm_tongues") or {}
     forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief,
                       world_key=creation_key,
                       held_languages=(held_peoples.languages()
-                                      if held_peoples is not None else None))
+                                      if held_peoples is not None else None),
+                      realm_tongues=realm_tongues)
     from world.physiography import name_regions, region_anchors
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions). It is
@@ -2697,7 +2701,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             settlement_reach=_continuity.settlement_reach_km(grid, float(cfg.radius_km), names_before),
             settlement_pairs=settlement_order["pairs"], feature_pairs=feature_order["pairs"],
             redraw=redraw, reserve=reserve, spoken=_continuity.carried_tongues(names_before, forge),
-            retongued=_continuity.families_changed(names_before, forge))
+            retongued=_continuity.retongued(names_before, forge))
         if region_order["of"]:
             kept["pairs"]["regions"] = dict(region_order["pairs"])
         held, total = sum(kept["carried"].values()), sum(kept["of"].values())
@@ -2735,7 +2739,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
     paired = bool(region_order and region_order["pairs"])
     _continuity.carry_region_names(names_before if paired else None, physiography["regions"],
                                    region_order["pairs"] if paired else {}, forge,
-                                   retongued=paired and _continuity.families_changed(names_before, forge),
+                                   retongued=paired and _continuity.retongued(names_before, forge),
                                    taken=_continuity.names_in_use(named), anchors=anchors)
     # The author's region renames, read after the carry above has moved each
     # one to its region's number (or released it with the region).

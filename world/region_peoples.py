@@ -1458,8 +1458,8 @@ class RegionNamer:
         self.seed = int(seed)
         self.taken: Dict[str, set] = {}
 
-    def family_for(self, realm: Optional[int]) -> str:
-        return self.base.family_for(realm)
+    def family_for(self, realm: Optional[int], at: Optional[tuple] = None) -> str:
+        return self.base.family_for(realm, at)
 
     def _free(self, kind: str, name: str) -> bool:
         folded = name.casefold()
@@ -1468,11 +1468,12 @@ class RegionNamer:
     def keep(self, kind: str, name: str) -> None:
         self.taken.setdefault(kind, set()).add(str(name).casefold())
 
-    def name(self, place_id: str, kind: str, realm: Optional[int]) -> Dict[str, Any]:
+    def name(self, place_id: str, kind: str, realm: Optional[int],
+             at: Optional[tuple] = None) -> Dict[str, Any]:
         from .continent_names import DRAWS, _doubles
         from .names import installed_tongues
         vocabulary, patterns = NAMING[kind]
-        family = self.family_for(realm)
+        family = self.family_for(realm, at)
         language = self.base._language(family)
         chosen = None
         with installed_tongues(self.base.specs):
@@ -2089,7 +2090,7 @@ def build(world_dir: str, rid: str, level: str, *,
         if p.get("held"):
             continue
         naming = namer.name(p["id"], "castle" if p["tier"] == "castle" else "settlement",
-                            realm_index)
+                            realm_index, at=ground.latlon(r, c) if namer.base.realm_tongues else None)
         p["name"] = naming["name"]
         p["naming"] = naming
     # A crowned region's realm, named in its tongue; every place and

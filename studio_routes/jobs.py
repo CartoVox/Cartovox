@@ -2115,6 +2115,63 @@ def post_naming_families(world_id: str, world_dir: str, body: Body,
         started_response={"label": label, **wanted, "price": price}))
 
 
+def post_nation_tongues(world_id: str, world_dir: str, body: Body,
+                        context: Context) -> JsonResponse:
+    """Rename the nations whose language the author changed, in it.
+
+    The choices are already saved (PATCH nation-tongue, lore_overrides
+    ``realm_tongues``); only the names read them, so the rebuild starts at
+    the names: terrain, climate, rivers, borders and towns stay as they are,
+    and each changed nation's generated names are drawn again in its
+    language (world/name_continuity.speech_changed). Names the author chose
+    stay. ``preview`` prices it without running.
+    """
+    from world.nations import tongues_pending
+    from world.stage_checkpoint import names_price
+
+    body = body or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    if not isinstance(saved, dict) or not saved:
+        return JsonResponse(
+            error_body(Text("This world has no saved configuration to rebuild from")), 400)
+    pending = tongues_pending(world_dir)
+    if body.get("preview"):
+        return JsonResponse({"pending": pending, "price": names_price(world_dir)})
+    if not pending:
+        return JsonResponse({**error_body(Text("Every nation already speaks the language chosen for it")),
+                             "reason": "unchanged"}, 409)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so its names cannot be rebuilt without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
+    price = names_price(world_dir)
+    manifest = load_manifest(world_dir) or {}
+    preset = manifest.get("preset") or "balanced"
+    realms = ((read_json(os.path.join(world_dir, "world_summary.json"), {}) or {})
+              .get("names") or {}).get("realms") or {}
+    said = [str(realms.get(key) or key) for key in pending]
+    label = ("Nation languages: " + ", ".join(said[:4])
+             + (f" and {len(said) - 4} more" if len(said) > 4 else ""))
+    refused = _held_world_refusal(world_dir)
+    if refused is not None:
+        return refused
+    spec = world_update_job_runners.ErosionAcceptSpec(
+        world_id, world_dir, seed, preset, label, {"realm_tongues": pending}, dict(saved),
+        revision_kind="naming", subject="naming")
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=seed, preset=preset,
+        first_line=f"[   0.0s] renaming {world_id} — {label}",
+        first_step=label,
+        runner=lambda handle: world_update_job_runners.run_erosion_accept(handle, spec),
+        kind="naming", cancellable=False, world_dir=world_dir,
+        world_conflict=_project_conflict(world_id),
+        started_response={"label": label, "pending": pending, "price": price}))
+
+
 def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     from world.resolution_upgrade import resolution_upgrade_plan
@@ -2524,6 +2581,8 @@ WORLD_JOB_ROUTES = (
                  "civilisation", post_civilisation),
     _world_route("/api/worlds/{world_id}/naming-families",
                  "naming-families", post_naming_families),
+    _world_route("/api/worlds/{world_id}/nation-tongues",
+                 "nation-tongues", post_nation_tongues),
     _world_route("/api/worlds/{world_id}/upgrade-resolution",
                  "upgrade-resolution", post_upgrade_resolution),
     _world_route("/api/worlds/{world_id}/terrain-foundation", "terrain-foundation",

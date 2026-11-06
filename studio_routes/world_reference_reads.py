@@ -855,6 +855,14 @@ def get_nations(_world_id: str, world_dir: str, _query: Query,
     except Exception as exc:  # noqa: BLE001 -- a price is never worth an error page
         listing["price"] = {"starts_at": "tectonics", "seconds": None,
                             "reason": f"the world could not be read ({type(exc).__name__})"}
+    if any(row.get("tongue_pending") for row in listing.get("nations") or []):
+        # Only a language waits: what drawing the names again costs.
+        from world.stage_checkpoint import names_price
+        try:
+            listing["names_price"] = names_price(world_dir)
+        except Exception as exc:  # noqa: BLE001 -- a price is never worth an error page
+            listing["names_price"] = {"starts_at": "tectonics", "seconds": None,
+                                      "reason": f"the world could not be read ({type(exc).__name__})"}
     return JsonResponse(listing)
 
 

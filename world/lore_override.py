@@ -73,6 +73,10 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # generated nation claims ground when its peoples are next rebuilt
     # (world/nation_brief.powers_by_realm); only values off the default.
     "realm_powers": {},
+    # {realm id ("C3"): {family, also?, share?}} -- the language a nation
+    # speaks, and a second one in part of it, for the next rebuild of the
+    # names (world/realm_tongues.py).
+    "realm_tongues": {},
 }
 
 
@@ -189,6 +193,13 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
         # the default, as the roster keeps a roster nation's.
         from .nation_brief import powers_by_realm
         data["realm_powers"] = powers_by_realm(data)
+    if isinstance(data.get("realm_tongues"), dict):
+        # A nation's language: a family the world can name in, or nothing.
+        from .names import family_order, installed_tongues
+        from .realm_tongues import clean_all
+        from .tongues import specs_from_world_dir
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            data["realm_tongues"] = clean_all(data["realm_tongues"], set(family_order()))
     if data.get("lineages"):
         # Validate the proposed whole document against the immutable base,
         # so Undo can remove branches referenced by the currently applied lore.

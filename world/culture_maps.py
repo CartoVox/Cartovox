@@ -88,6 +88,40 @@ def _realm_families(source) -> Dict[int, str]:
     return out
 
 
+def _second_tongues(source, realm: np.ndarray, held: np.ndarray, frame) -> List[tuple]:
+    """``(family, cells)`` for each nation the author gave a second language:
+    the stretch of its ground its names were drawn in that language
+    (world/realm_tongues.py), so the map shows the two peoples the names do."""
+    from .realm_tongues import applied, owner_of
+    summary = _json(source.path("world_summary.json")) or {}
+    rows = applied(summary.get("names"))
+    zones = [(key, spec) for key, spec in rows.items()
+             if spec.get("also") and isinstance(spec.get("zone"), Mapping)]
+    if not zones:
+        return []
+    radius_km = float((_json(source.path("world_config.json")) or {}).get("radius_km") or 6371.0)
+    lat = np.radians(np.asarray(frame.lat_deg, dtype=float))
+    lon = np.radians(np.asarray(frame.lon_deg, dtype=float))
+    if lat.ndim == 1 and lon.ndim == 1:
+        lat, lon = np.meshgrid(lat, lon, indexing="ij")
+    lat, lon = np.broadcast_to(lat, realm.shape), np.broadcast_to(lon, realm.shape)
+    out = []
+    for key, spec in zones:
+        owner = owner_of(key)
+        mine = held & (realm == owner)
+        if owner is None or not mine.any():
+            continue
+        try:
+            zlat, zlon = np.radians(float(spec["zone"]["lat"])), np.radians(float(spec["zone"]["lon"]))
+            reach = float(spec["zone"]["km"]) / radius_km
+        except (KeyError, TypeError, ValueError):
+            continue
+        cosine = (np.sin(lat) * np.sin(zlat)
+                  + np.cos(lat) * np.cos(zlat) * np.cos(lon - zlon))
+        out.append((str(spec["also"]), mine & (cosine >= np.cos(reach))))
+    return out
+
+
 def _blur(field: np.ndarray, radius: int, frame) -> np.ndarray:
     """Box mean over (2r+1) cells, wrapping east-west where the frame does."""
     import cv2
@@ -134,7 +168,9 @@ def language_regions_from(source) -> Optional[Dict[str, Any]]:
     except (OSError, ValueError, TypeError, ImportError):
         specs = {}
     held = land & (realm >= 0)
-    present = sorted({families[r] for r in np.unique(realm[held]).tolist() if r in families})
+    zones = _second_tongues(source, realm, held, data.frame)
+    present = sorted({families[r] for r in np.unique(realm[held]).tolist() if r in families}
+                     | {family for family, _mask in zones})
     if not present:
         return None
     with installed_tongues(specs):
@@ -155,6 +191,9 @@ def language_regions_from(source) -> Optional[Dict[str, Any]]:
         if 0 <= r < lookup.size - 1 and family in index:
             lookup[r] = index[family]
     family_grid = np.where(held, lookup[np.clip(realm, 0, lookup.size - 2)], 0).astype(np.int16)
+    for family, mask in zones:
+        if family in index:
+            family_grid[mask] = index[family]
     weights = np.stack([(family_grid == row["value"]).astype(np.float32) for row in categories])
     blended = growth is not None and bool((growth[held] > 0).any())
     if blended:

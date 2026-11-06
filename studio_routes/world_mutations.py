@@ -559,6 +559,40 @@ def patch_nation_powers(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def patch_nation_tongue(_world_id: str, world_dir: str, body: Body,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Choose the language a nation speaks, and a second one in part of it.
+
+    ``value`` is the realm's number on the realm map and ``tongue`` is
+    ``{"family", "also", "share"}`` (``null`` lets the land choose again).
+    Saved as a lore edit (world/nations.set_tongue) that the next rebuild of
+    the names draws the nation's places in; nothing is simulated now and no
+    revision is taken. Like every lore save it names the lore ``revision``
+    it read; a stale one answers 409 with the nation's saved choice.
+    """
+    from world.lore_override import get_lore_overrides, lore_overrides_revision
+    from world.nations import set_tongue, tongues_pending
+
+    try:
+        value = int(body.get("value"))
+    except (TypeError, ValueError):
+        return JsonResponse(error_body(Text("Choose a nation by its number")), 400)
+    try:
+        own = (get_lore_overrides(world_dir).get("realm_tongues") or {}).get(f"C{value + 1}")
+        refused = _stale_lore(world_dir, body, {"tongue": own if isinstance(own, dict) else None})
+        if refused is not None:
+            return refused
+        result = set_tongue(world_dir, value, body.get("tongue"))
+        return JsonResponse({**result, "pending": tongues_pending(world_dir),
+                             "revision": lore_overrides_revision(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_manuscript(_world_id: str, world_dir: str, body: Body,
                      _params: Mapping[str, str]) -> JsonResponse:
     """One authored manuscript command; a stale save answers 409 with the
@@ -710,6 +744,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_nation_colour),
     _world_route("/api/worlds/{world_id}/nation-powers", "nation-powers",
                  patch_nation_powers),
+    _world_route("/api/worlds/{world_id}/nation-tongue", "nation-tongue",
+                 patch_nation_tongue),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
                  patch_manuscript),
     _world_route("/api/worlds/{world_id}/weather-year/sheet",

@@ -287,6 +287,55 @@ def set_powers(world_dir: str, value: int, powers: Any) -> Dict[str, Any]:
     return {"value": value, "key": key, "powers": found, "previous": previous}
 
 
+def set_tongue(world_dir: str, value: int, spec: Any) -> Dict[str, Any]:
+    """Choose the language nation ``value`` speaks, for the next rebuild of
+    the names (world/realm_tongues.py).
+
+    ``spec`` is ``{"family": id, "also": id or None, "share": "corner" |
+    "region" | "half"}``, or None (or no family) to let the land choose
+    again. Saved as a lore edit keyed by the realm's id
+    (``realm_tongues["C3"]``) for every nation, generated or the author's:
+    the roster's language is a wish the founding hearths weigh before the
+    world is built; this is what the nation speaks once it is.
+    """
+    from .lore_override import get_lore_overrides, save_lore_overrides
+    from .names import family_order, installed_tongues
+    from .realm_tongues import clean
+    from .tongues import specs_from_world_dir
+    value = int(value)
+    key = f"C{value + 1}"
+    names = ((read_json(os.path.join(world_dir, "world_summary.json"), {}) or {})
+             .get("names") or {}).get("realms") or {}
+    if key not in names:
+        raise KeyError(f"This world has no realm {key}")
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        found = clean(spec, set(family_order()))
+    overrides = get_lore_overrides(world_dir)
+    rows = overrides.setdefault("realm_tongues", {})
+    previous = rows.get(key)
+    if found is None:
+        rows.pop(key, None)
+    else:
+        rows[key] = found
+    save_lore_overrides(world_dir, overrides)
+    return {"value": value, "key": key, "tongue": found, "previous": previous}
+
+
+def tongues_pending(world_dir: str) -> List[str]:
+    """The nations whose chosen language the names have not taken in yet."""
+    from .realm_tongues import changed, clean_all
+    overrides = read_json(os.path.join(world_dir, "lore_overrides.json"), {}) or {}
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = summary.get("names") or {}
+    realms = names.get("realms") or {}
+    wanted = {key: spec for key, spec in clean_all(
+        (overrides.get("realm_tongues") if isinstance(overrides, Mapping) else None) or {}).items()
+        if key in realms}
+    return sorted(key for key in changed(names, wanted) if key in realms
+                  and (key in wanted or key in ((names.get("language_intent") or {})
+                                                .get("realm_tongues") or {})))
+
+
 def follow_rename(world_dir: str, entity_id: str, selected: str) -> Optional[Dict[str, Any]]:
     """Keep the realm roster in step with a rename of one of its realms.
 
@@ -455,6 +504,20 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             if value is not None:
                 own_colours[value] = str(fields["colour"]).lower()
     capitals = _capital_ids(summary, seats, height, width)
+    # The language each nation speaks: as its names were drawn, and as the
+    # author has chosen it since (world/realm_tongues.py).
+    from .names import family_catalog, family_label, installed_tongues
+    from .realm_tongues import SHARE_LABELS, applied as _applied_tongues, choice, clean_all
+    from .tongues import specs_from_world_dir
+    built_tongues = _applied_tongues(names)
+    own_tongues = clean_all((overrides.get("realm_tongues") if isinstance(overrides, Mapping)
+                             else None) or {})
+    spoken = names.get("languages") or {}
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        catalog = family_catalog()
+        labels = {row["id"]: row["label"] for row in catalog}
+        for family in set(spoken.values()) - set(labels):
+            labels[family] = family_label(family)
     # A world saved before its realm seats were kept (no name_sites.json)
     # still names each capital in its lore: find that city by its name, so
     # the panel shows it and a rename reaches it.
@@ -556,6 +619,16 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             "powers_built": built if powers is not None else None,
             "powers_pending": bool(powers is not None and powers != built),
             "founding": value < len(cradles),
+            # What it speaks now, and what the author chose (None: the land
+            # chooses); a difference waits for the rebuild of the names.
+            "speaks": spoken.get(key),
+            "speaks_label": labels.get(spoken.get(key)) if spoken.get(key) else None,
+            "speaks_also": (built_tongues.get(key) or {}).get("also"),
+            "speaks_also_label": labels.get((built_tongues.get(key) or {}).get("also") or ""),
+            "speaks_also_share": (built_tongues.get(key) or {}).get("share"),
+            "tongue": own_tongues.get(key),
+            "tongue_built": choice(built_tongues.get(key)),
+            "tongue_pending": choice(built_tongues.get(key)) != own_tongues.get(key),
             "feature_id": (f"settlement:realm:{value}:{anchor['row']}-{anchor['col']}"
                            if anchor else None),
         })
@@ -591,6 +664,11 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
         # ``[default, low, high]`` each.
         "power_ranges": {key: list(spec) for key, spec in REALM_POWERS.items()},
         "wilderness": {"area_km2": round(wild_km2), "share": round(wild_km2 / land_km2, 4)},
+        # The languages a nation may be given, and how much of it a second
+        # one may hold (world/realm_tongues.py).
+        "tongues": [{"id": row["id"], "label": row["label"], "custom": bool(row.get("custom"))}
+                    for row in catalog],
+        "tongue_shares": [{"id": key, "label": label} for key, label in SHARE_LABELS.items()],
         "waiting": waiting,
     }
 
