@@ -49,8 +49,9 @@ export function shadeRaster(field,box,mpp,style){
  const w=box[2]-box[0],h=box[3]-box[1];
  const step=Math.max(field.cellM*.5,mpp*4),n=Math.max(2,Math.min(160,Math.ceil(w/step))),m=Math.max(2,Math.min(160,Math.ceil(h/step)));
  const sx=w/n,sy=h/m,data=new Uint8ClampedArray(n*m*4);
- // Exaggerate the relief when zoomed out, so a city-wide view still reads its hills.
- const zf=Math.min(6,1+mpp/3)*(style.relief.strength||1);
+ // Exaggerate the relief when zoomed out, so a city-wide view still reads its hills,
+ // but not so far that a valley side goes dark as a smudge across the sheet.
+ const zf=Math.min(4,1+mpp/4)*(style.relief.strength||1);
  const shadow=rgba(style.relief.shadow,1).match(/\d+/g).map(Number),light=rgba(style.relief.light,1).match(/\d+/g).map(Number);
  const L=[-.5,-.5,Math.SQRT1_2],flat=L[2];
  let any=false;
@@ -58,7 +59,7 @@ export function shadeRaster(field,box,mpp,style){
   const x=box[0]+(i+.5)*sx,y=box[1]+(j+.5)*sy,d=Math.max(sx,sy,field.cellM);
   const gx=(field.heightAt([x+d,y])-field.heightAt([x-d,y]))/(2*d)*zf,gy=(field.heightAt([x,y+d])-field.heightAt([x,y-d]))/(2*d)*zf;
   const len=Math.hypot(gx,gy,1),k=(-gx*L[0]-gy*L[1]+L[2])/len-flat,o=4*(j*n+i);
-  if(k<0){data[o]=shadow[0];data[o+1]=shadow[1];data[o+2]=shadow[2];data[o+3]=Math.min(150,-k*420);}
+  if(k<0){data[o]=shadow[0];data[o+1]=shadow[1];data[o+2]=shadow[2];data[o+3]=Math.min(105,-k*360);}
   else{data[o]=light[0];data[o+1]=light[1];data[o+2]=light[2];data[o+3]=Math.min(70,k*260);}
   if(data[o+3]>2)any=true;
  }
