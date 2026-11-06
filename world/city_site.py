@@ -49,6 +49,8 @@ MAX_EXTENT_M = 40_000
 MAX_SIDE_CELLS = 8192
 #: Source cells coarser than this get drawn sub-cell relief, coast forms and meanders.
 PROCEDURAL_ABOVE_M = 200.0
+#: A source's shore is smoothed when its cells are at least this many city cells wide.
+SMOOTH_SHORE_CELLS = 8
 #: Lattice points a side the frame's projection is evaluated on (smooth, so interpolated).
 PROJECTION_LATTICE = 65
 #: Fewest city cells across a source cell for the conservation check and correction.
@@ -206,6 +208,62 @@ def _remap(values: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> np.ndarray
     top = flat[i] * (1 - fc) + flat[i + 1] * fc
     bottom = flat[i + w] * (1 - fc) + flat[i + w + 1] * fc
     return (top * (1 - fr) + bottom * fr).astype(np.float32)
+
+
+def _smooth_ring(ring: np.ndarray, sigma: float = .6, spacing: float = .2) -> np.ndarray:
+    """A closed ring (cell units) eased along its length over about ``sigma`` cells, then
+    scaled about its middle back to its own area, so a lake a cell across stays its size.
+    """
+    closed = np.vstack([ring, ring[:1]])
+    points = _resample(closed, spacing)[:-1]
+    n = len(points)
+    reach = min(int(math.ceil(3 * sigma / spacing)), (n - 1) // 2)
+    if reach < 1:
+        return ring
+    offsets = np.arange(-reach, reach + 1)
+    weights = np.exp(-.5 * (offsets * spacing / sigma) ** 2)
+    weights /= weights.sum()
+    eased = sum(weight * np.roll(points, -int(k), axis=0) for k, weight in zip(offsets, weights))
+    before, after = abs(_signed_area(ring)), abs(_signed_area(eased))
+    if before > 0 and after > 0:
+        middle = eased.mean(axis=0)
+        eased = middle + (eased - middle) * math.sqrt(before / after)
+    return eased
+
+
+def _smooth_water(mask: np.ndarray, rows: np.ndarray, cols: np.ndarray) -> Optional[np.ndarray]:
+    """A binary water mask sampled at fractional (row, col) with its shore smoothed.
+
+    Bilinear between the cells of a mask holding only 0 and 1 puts the shore on a
+    staircase of the source's cells: on a source cell 200 city cells wide, a straight
+    coast came out as kilometre-long treads. Here the shore is traced on the source
+    cells and eased along its length over about a cell, drawn into a
+    raster finer than the source with its edge anti-aliased and sampled from that.
+    A cell's worth of water or land is kept, rounded. None when no shore is in reach.
+    """
+    import cv2
+    m = np.asarray(mask, dtype=bool)
+    if m.ndim != 2 or min(m.shape) < 2:
+        return None
+    r0, r1, c0, c1 = _window(rows, cols, m.shape[0], m.shape[1])
+    window = m[r0:r1, c0:c1]
+    if window.all() or not window.any():
+        return None
+    h, w = window.shape
+    factor = int(max(2, min(16, 4096 // max(h, w))))
+    canvas = np.zeros((h * factor, w * factor), dtype=np.uint8)
+    shift = 4
+    polygons = []
+    for ring in contour_rings(window.astype(np.float32), .5):
+        ring = _smooth_ring(ring)
+        # Cell units (centres on whole numbers) to canvas pixels (centres on whole numbers).
+        pixels = (ring + .5) * factor - .5
+        polygons.append(np.round(pixels * (1 << shift)).astype(np.int32).reshape(-1, 1, 2))
+    if not polygons:
+        return None
+    cv2.fillPoly(canvas, polygons, 255, lineType=cv2.LINE_AA, shift=shift)
+    soft = cv2.GaussianBlur(canvas.astype(np.float32) / 255, (0, 0), factor / 4, borderType=cv2.BORDER_REPLICATE)
+    return _remap(soft, (np.asarray(rows) - r0 + .5) * factor - .5, (np.asarray(cols) - c0 + .5) * factor - .5)
 
 
 def _window(rows: np.ndarray, cols: np.ndarray, height: int, width: Optional[int], margin: int = 3):
@@ -839,6 +897,9 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     height = np.zeros((side, side), dtype=np.float32)
     sea = np.zeros((side, side), dtype=np.float32)
     lake = np.zeros((side, side), dtype=np.float32)
+    # The water as plain bilinear resampling gives it, a smoothed shore's staircase.
+    sea_ref = np.zeros((side, side), dtype=np.float32)
+    lake_ref = np.zeros((side, side), dtype=np.float32)
     source_cell = np.zeros((side, side), dtype=np.float32)
     roughness = np.zeros((side, side), dtype=np.float32)
     lake_ids = np.full((side, side), -1, dtype=np.int64)
@@ -848,8 +909,15 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         r_l, c_l = layer.locate(lat_l, lon_l)
         rows, cols = grid.spread(np.asarray(r_l, dtype=np.float64)), grid.spread(np.asarray(c_l, dtype=np.float64))
         h = _remap(layer.elevation, rows, cols)
-        s = _remap(layer.sea, rows, cols)
-        lk = _remap(layer.lake, rows, cols)
+        s_ref = s = _remap(layer.sea, rows, cols)
+        lk_ref = lk = _remap(layer.lake, rows, cols)
+        if layer.cell_m >= SMOOTH_SHORE_CELLS * grid.cell and side * grid.cell >= 1.5 * layer.cell_m:
+            # A source whose cells are wide on the sheet and more than one across it: its
+            # shore drawn as a curve, not as the staircase of its cells.
+            smooth_sea = _smooth_water(layer.sea, rows, cols)
+            smooth_lake = _smooth_water(layer.lake, rows, cols)
+            s = s if smooth_sea is None else smooth_sea
+            lk = lk if smooth_lake is None else smooth_lake
         known = _remap(layer.known, rows, cols) > .999
         inside = (rows > -.5) & (rows < layer.elevation.shape[0] - .5) & (cols > -.5) & (cols < layer.elevation.shape[1] - .5)
         known &= inside
@@ -863,6 +931,8 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
         height = height * (1 - w) + h * w
         sea = sea * (1 - w) + s * w
         lake = lake * (1 - w) + lk * w
+        sea_ref = sea_ref * (1 - w) + s_ref * w
+        lake_ref = lake_ref * (1 - w) + lk_ref * w
         source_cell = source_cell * (1 - w) + layer.cell_m * w
         roughness = roughness * (1 - w) + spread * w
         if layer.lake_id is not None:
@@ -903,7 +973,10 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     # shore on a coarse site stands where the recipe draws it.
     wet_sea = sea - .5
     wet_lake = lake - .5
+    # Fidelity is measured against the source as resampled (a coarse source's shore
+    # smoothed), and against plain bilinear resampling for the record.
     reference = (sea >= .5) | (lake >= .5)
+    bilinear = (sea_ref >= .5) | (lake_ref >= .5)
     shifted = None
     if coarse and shore and shore.get('kind') in ('coast', 'lake'):
         shifted = _place_shore(grid, wet_sea if shore['kind'] == 'coast' else wet_lake, shore)
@@ -970,7 +1043,9 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     # dry ground above the sea.
     height = np.where(sea_mask, np.minimum(height, -1.0), height)
     dry = ~sea_mask & ~lake_mask
-    height = np.where(dry & (base > 0), np.maximum(height, .3), height)
+    # Where the smoothed shore gave the land a strip the plain resampling had under water,
+    # that strip is dry ground too.
+    height = np.where(dry & ((base > 0) | bilinear), np.maximum(height, .3), height)
     bodies = []
     bodies += _standing_bodies(grid, wet_sea, sea_mask, 'sea', None, shore)
     lake_bodies = _standing_bodies(grid, wet_lake, lake_mask, 'lake', lake_ids, shore)
@@ -1008,6 +1083,7 @@ def build_field(grid: CityGrid, layers: Sequence[Layer], *, seed: int,
     final_mask = rasterise([np.array(b['polygon']) for b in bodies if b.get('polygon')], side, grid.origin, grid.cell)
     fidelity = {
         'water_iou': iou(final_mask, reference),
+        'water_iou_bilinear': iou(final_mask, bilinear),
         'water_cells': int(final_mask.sum()), 'reference_cells': int(reference.sum()),
         'conservation': conservation,
         'height_rms_vs_source_m': rms,

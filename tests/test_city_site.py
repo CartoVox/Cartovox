@@ -252,3 +252,22 @@ def test_the_city_site_reads_the_place_as_a_city_so_a_fort_is_its_garrison_town(
     world = build_professionalization_world(tmp_path)
     cs.city_site(str(world), world.name, 'C1', extent_m=2000, cell_m=10)
     assert seen == [True]
+
+
+def test_a_coarse_sources_straight_coast_is_drawn_straight_not_as_its_cells_staircase():
+    # A straight shallow coast on 2 km source cells, across a 14 km sheet: plain
+    # bilinear resampling put it on a staircase of the cells, treads a kilometre long.
+    grid = cs.CityGrid(700, 20, 40.0, 10.0, 6371.0)
+    world = frame_layer(grid, 'world', 50000, 60000, lambda X, Y: np.full(X.shape, 40.0),
+                        lambda X, Y: np.zeros(X.shape, bool))
+    cell, slope = 2000, .32
+    coarse = frame_layer(grid, 'region:test', cell, 12000, lambda X, Y: 30 + 0 * X, lambda X, Y: Y > slope * X + 900)
+    built = cs.build_field(grid, [world, coarse], seed=7)
+    points = np.vstack([np.array(b['polygon']) for b in built['water'] if b['kind'] == 'sea'])
+    points = points[(np.abs(points[:, 0]) < 6000) & (np.abs(points[:, 1]) < 6000)]
+    off = (points[:, 1] - slope * points[:, 0] - 900) / math.hypot(1, slope)
+    off = off[np.abs(off) < cell]
+    assert len(off) > 50
+    assert off.max() - off.min() < .45 * cell and off.std() < .12 * cell, (off.max() - off.min(), off.std())
+    fidelity = built['fidelity']
+    assert fidelity['water_iou'] >= .97 and fidelity['water_iou_bilinear'] >= .9, fidelity
