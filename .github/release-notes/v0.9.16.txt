@@ -120,6 +120,19 @@ This note grows as the work lands.
   found on is built with them, so a dim star finds cold places, and the
   region world's overview and Library card show the star and orbit it was
   built with. Left alone, region worlds are built exactly as before.
+- New way to begin: A disc world. Make one flat, round world with an Edge
+  instead of a globe, from 2,000 to 7,500 km across, at Standard, High or
+  Ultra detail. Choose where the sun goes (circling over the rim gives an
+  icy hub, a warm rim, seasons and nights; standing over the hub gives a
+  warm hub and a cold rim with no seasons and no night), how many climates
+  the disc spans from hub to rim, and whether the sea pours over the Edge or
+  a wall of ice stands there. Its climate, winds and rain run in rings round
+  the hub, and its towns, roads, realms and names are made as on a region
+  world. Words such as "an icy rim", "a wall of ice" or "the sea falls off
+  the edge" choose these settings for you.
+- A description that asks for a flat world, a disc world or the edge of the
+  world now offers to make a disc world from those words, instead of saying
+  the maps can't show it.
 
 ## Imported and drawn worlds
 
@@ -233,6 +246,12 @@ This note grows as the work lands.
   your marked lines with their names. Degree labels on these exports now sit
   where the lines meet the edge of the picture, and a region with no grid
   chosen still gets more than one line.
+- A disc world's map is the disc itself, with nothing of a globe about it:
+  its grid is rings round the hub, marked in km, and spokes by bearing; your
+  own lines are rings at the distances you give; a click says how far from
+  the hub a place is and on what bearing; the scale reads true across the
+  disc; and large exports keep the Edge, the rings and a title box without
+  degrees or a north arrow.
 
 ## Campaigns and the tabletop
 
@@ -251,4 +270,11 @@ This note grows as the work lands.
   Eccentric Orbit world's calendar made summer and autumn short when its
   climate gives a short spring and summer. Earth's numbers now give Earth's
   own season lengths.
+
+## Known limits
+
+- On a disc world, a close look at the hub can show faint streaks in the sea
+  floor running out from the centre, and the weather and night-side views
+  follow a sun circling over the rim even on a disc whose sun stands over
+  the hub.
 
