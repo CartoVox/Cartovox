@@ -296,8 +296,10 @@ export function keepLocked({streets,buildings},locked){
  };
  const kept=buildings.filter(b=>!clash(b));
  buildings.length=0;
- buildings.push(...kept,...keepBuildings.map(b=>({...b,locked:true,lot:null})));
- streets.push(...keepStreets.map(s=>({...s,locked:true})));
+ // One by one: a district's buildings can outnumber what a spread may pass.
+ for(const b of kept)buildings.push(b);
+ for(const b of keepBuildings)buildings.push({...b,locked:true,lot:null});
+ for(const s of keepStreets)streets.push({...s,locked:true});
 }
 
 function boxOf(rings){

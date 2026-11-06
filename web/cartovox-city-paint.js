@@ -104,8 +104,9 @@ export function paint(view,styleId,lod,box,extra={}){
    let k=0;
    for(const i of blocks){
     trees.set(g.trees.subarray(g.offsets[i]*3,g.offsets[i+1]*3),k);k+=(g.offsets[i+1]-g.offsets[i])*3;
-    if(g.paths.has(i))paths.push(...g.paths.get(i));
-    if(g.stones.has(i))stones.push(...g.stones.get(i));
+    // Appended one by one: a cemetery district's headstones overflow a spread's arguments.
+    if(g.paths.has(i))for(const path of g.paths.get(i))paths.push(path);
+    if(g.stones.has(i))for(const v of g.stones.get(i))stones.push(v);
    }
    if(paths.length){
     ops.push({layer:LAYERS.blockDetail,kind:'lines',stroke:style.road,width:3,minPx:.6,cap:'round',source:{rings:paths,origin}});

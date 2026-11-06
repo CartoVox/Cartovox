@@ -392,3 +392,18 @@ out({quays,wet});
 """, timeout=300)
     # A quay along a 16 m stream stands on its bank: its line is not in the water.
     assert result['quays'] > 50 and result['wet'] <= .02 * result['quays'], result
+
+
+def test_a_cemetery_with_a_great_many_headstones_paints():
+    result = run(LOADED + """
+const one=view.chunks.values().next().value;
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const green=veg.blockGreenery(one.chunk);
+// One block holds 200,000 headstones: more than a spread may pass as arguments.
+green.stones.set(0,new Array(600000).fill(1));
+one.art={...(one.art||{}),green};
+const [x,y,w,h]=generated.header.frame.extent;
+const ops=paint.paint(one,'plan','full',[x,y,x+w,y+h],{});
+out({stones:ops.filter(op=>op.kind==='circles'&&op.source.points&&op.source.points.length>=600000).length});
+""")
+    assert result['stones'] == 1
