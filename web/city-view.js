@@ -57,6 +57,7 @@ export class CityView extends EventTarget{
  constructor(host,{pool,style='plan',maxTiles=MAX_TILES,tools=true}={}){
   super();
   this.host=host;this.pool=pool;this.style=STYLES[style]?style:'plan';this.maxTiles=maxTiles;
+  this.generation=0;
   this.canvas=document.createElement('canvas');
   this.canvas.className='city-view-canvas';
   host.appendChild(this.canvas);
@@ -89,6 +90,8 @@ export class CityView extends EventTarget{
   this._legendSoon();
  }
  clearCache(){
+  // A tile already being drawn cannot be called back: it is dropped when it lands.
+  this.generation++;
   for(const {bitmap} of this.cache.values())bitmap.close?.();
   this.cache.clear();
   this.byPlace.clear();
@@ -220,9 +223,12 @@ export class CityView extends EventTarget{
  }
  _request(key,z,x,y,priority){
   if(this.pending.has(key)||!this.pool)return;
-  const job=this.pool.submit('tile',{z,x,y,style:this.style},{priority});
+  const job=this.pool.submit('tile',{z,x,y,style:this.style},{priority}),generation=this.generation;
   this.pending.set(key,job);
   job.promise.then(({bitmap,ms})=>{
+   // Drawn before the cache was cleared (new names, a new city): its labels or ground
+   // are out of date, and its key would keep it for good.
+   if(generation!==this.generation){bitmap.close?.();return;}
    this.pending.delete(key);
    this.cache.set(key,{bitmap,z,x,y});
    this.byPlace.set(`${this.style}|${z}/${x}/${y}`,key);
@@ -234,7 +240,7 @@ export class CityView extends EventTarget{
    if(this.metrics.tileMs.length>METRIC_KEEP)this.metrics.tileMs.shift();
    this.dispatchEvent(new CustomEvent('tile',{detail:{key,ms}}));
    this.requestFrame();
-  },error=>{this.pending.delete(key);if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));});
+  },error=>{if(generation===this.generation)this.pending.delete(key);if(!error.cancelled)this.dispatchEvent(new CustomEvent('error',{detail:error}));});
  }
 
  draw(){

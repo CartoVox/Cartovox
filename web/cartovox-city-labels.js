@@ -97,7 +97,8 @@ export function districtNames(header,names={}){
 /**
  * Street pieces joined into longer lines: at each node a street carries on along the
  * piece of its own class that turns least, if it turns less than 35°. Frame metres.
- * Returns [{points, cls, ids}] (ids: the feature ids of its pieces, first first).
+ * Returns [{points, cls, ids, width}] (ids: the feature ids of its pieces, first first;
+ * width the first piece's, metres).
  */
 export function streetChains(view){
  const chunk=view.chunk,t=chunk.streets,[ox,oy]=chunk.origin,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'];
@@ -135,7 +136,7 @@ export function streetChains(view){
  for(const piece of pieces){
   if(piece.used)continue;
   piece.used=true;
-  const chain={points:[...piece.pts],cls:piece.cls,ids:[piece.i]};
+  const chain={points:[...piece.pts],cls:piece.cls,ids:[piece.i],width:t.width[piece.i]};
   extend(chain,true);extend(chain,false);
   chain.ids=chain.ids.map(i=>featureId(chunk.district,'streets',t.serial[i]));
   chains.push(chain);
@@ -357,8 +358,10 @@ export function placeLabels(doc,mpp,styleId){
    const spec=c.cls==='royal'||c.cls==='main'?type.arterial:type.street;
    const fallback=placeholderName('street',c.ids[0],c.cls);
    const text=c.ids.map(id=>names[id]).find(n=>typeof n==='string'&&n.trim())?.trim().slice(0,80)||fallback;
-   const em=measureEm(text,spec)*spec.size*mpp;
-   for(const spot of lineSpots(c.points,em*1.08,spec.size*mpp*.45,Math.max(em*3,700*mpp)))tryPlace(make('street',text,spec,spot.x,spot.y,spot.angle));
+   // Close up a street's name grows with the street, to about three fifths of its width.
+   const grow=lod==='full'||lod==='buildings'?Math.max(1,Math.min(1.7,(c.width||0)/mpp*.6/spec.size)):1;
+   const em=measureEm(text,spec)*spec.size*grow*mpp;
+   for(const spot of lineSpots(c.points,em*1.08,spec.size*grow*mpp*.45,Math.max(em*3,700*mpp)))tryPlace(make('street',text,spec,spot.x,spot.y,spot.angle,grow));
   }
  }
 
