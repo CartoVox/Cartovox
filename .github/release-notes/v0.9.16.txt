@@ -133,6 +133,26 @@ This note grows as the work lands.
 - A description that asks for a flat world, a disc world or the edge of the
   world now offers to make a disc world from those words, instead of saying
   the maps can't show it.
+- A disc world reads as a disc everywhere you look: Find places, a place's
+  card and the disc's GeoJSON give each place's distance in km from the hub
+  and its bearing, never the hidden globe's degrees, and "nearest places"
+  point the way on the map, with north at the top.
+- A disc world's GeoJSON holds the disc itself: its rim, provinces, towns
+  and villages, roads and rivers on its flat plane in km from the hub, with
+  a note in the file saying so.
+- A disc whose sun stands over the hub says so: no night side is drawn (it
+  is always day, the light lower toward the rim), the weather names no
+  season, and a journey's day is never cut short by nightfall. On every disc
+  the weather's date and winds read on the disc, with no hemisphere.
+- On a disc world, the World map's tools and exports that would show the
+  hidden globe behind it (turning the world, day and night, continents, the
+  regional lens, world projections, globe prints, KML and map tiles) are put
+  away, with a pointer to the disc's own Export and Atlas. Travel plans
+  journeys on the disc only.
+- The hub of a disc draws cleanly: no star of streaks in the sea floor round
+  it, and under a sun over the hub, no ring of bare mountains round a
+  forested centre: the tree line now falls away from the hub as the warmth
+  does.
 
 ## Imported and drawn worlds
 
@@ -252,6 +272,10 @@ This note grows as the work lands.
   the hub a place is and on what bearing; the scale reads true across the
   disc; and large exports keep the Edge, the rings and a title box without
   degrees or a north arrow.
+- A small lake high in the mountains no longer floods the lowland below it
+  on continent and region maps: each lake keeps to its own ground. Saved
+  continent and region maps route their water again the next time they are
+  brought up to date.
 
 ## Campaigns and the tabletop
 
@@ -273,8 +297,10 @@ This note grows as the work lands.
 
 ## Known limits
 
-- On a disc world, a close look at the hub can show faint streaks in the sea
-  floor running out from the centre, and the weather and night-side views
-  follow a sun circling over the rim even on a disc whose sun stands over
-  the hub.
+- On a disc world, a mountain range that crosses the hub runs straight
+  through it, and a few lakes and salt flats right at the hub draw as narrow
+  wedges pointing at the centre. Tectonics, the Erosion, Coast and Climate
+  Labs, the Advisor and World facts still read the hidden globe behind the
+  disc, and under a sun over the hub the light falling away toward the rim
+  is described rather than drawn.
 
