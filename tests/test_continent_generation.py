@@ -383,6 +383,132 @@ def test_the_open_seas_means_ease_within_their_bound_and_nothing_else_moves():
     assert np.abs((out - z)[beside]).max() < 0.25 * terrain.SEA_FLOOR_EASE_CAP_M
 
 
+def _trench_world():
+    """A 10 km deep trench of world cells across an abyss at -4 km, and a
+    tile over it: the trench's ground as the tiles hold it before the means
+    go back (the world read between its cells, plus detail as deep as the
+    tiles draw it beside a trench)."""
+    from world import continent_terrain as terrain
+    from world.frames import LAEAFrame
+    grid = Grid(360, 180, RADIUS)
+    elevation = np.full((grid.h, grid.w), -4000.0)
+    elevation[90:92, 170:190] = -10000.0
+    land = np.zeros(elevation.shape, dtype=bool)
+    frame = LAEAFrame(-1.0, 0.0, 12.0, 120, 120, RADIUS)
+    tile = {"id": "0-0", "row": 0, "col": 0, "core": [0, 120, 0, 120],
+            "halo": [0, 120, 0, 120]}
+    window = ct.TileWindow(frame, 8, tile, reach_km=1.0e6, margin_blocks=0)
+    crop = ct.WorldCrop(grid.h, grid.w, RADIUS, 0, grid.h, 0, grid.w,
+                        {"elevation": elevation, "land": land,
+                         terrain.SEA_FLOOR_BOUND_FIELD: terrain.sea_floor_bound(elevation)})
+    fy, fx = crop.local(window.lat, window.lon)
+    # Detail scaled by the local relief, as the tiles draw it.
+    relief = crop.bilinear(crop.neighbourhood(elevation, np.max)
+                           - crop.neighbourhood(elevation, np.min), fy, fx)
+    rng = np.random.default_rng(3)
+    z = np.minimum(crop.bilinear(elevation, fy, fx), -1.0) \
+        + rng.normal(0.0, 1.0, fy.shape) * 0.25 * relief
+    high = np.full(z.shape, -terrain.SHORE_MARGIN_M)
+    return terrain, elevation, window, crop, z, np.full(z.shape, -np.inf), high
+
+
+def test_a_trench_on_a_tile_is_no_deeper_than_the_world_cells_over_it():
+    """docs/scientific-evidence/trench-depth-2026-11-06: the world's means put
+    back between a trench's cells and its shallower neighbours, with the
+    detail on them, drew trenches kilometres deeper than any world cell. The
+    sea floor stays within the margin of the deepest world cell round it,
+    and every world cell keeps its mean."""
+    terrain, elevation, window, crop, z, low, high = _trench_world()
+    target = elevation
+    unbound = terrain.keep_world_means(z, window, crop, target, low, high, iterations=24)
+    assert unbound.min() < -10000.0 - 2000.0
+    floor = terrain.tile_floor(window, crop)
+    out = terrain.keep_world_means(z, window, crop, target, low, high, iterations=24,
+                                   floor=floor)
+    row, col = crop.cell_of(window.lat, window.lon)
+    assert np.all(out >= floor - 1e-6)
+    assert out.min() >= -10000.0 - terrain.SEA_FLOOR_MARGIN_M - 1e-6
+    cell = (row * crop.width + col).ravel()
+    seen = np.unique(cell)
+    means = np.bincount(cell, weights=out.ravel()) / np.maximum(np.bincount(cell), 1)
+    assert np.allclose(means[seen], elevation.ravel()[seen], atol=1e-6)
+    # The trench keeps its depth, and the change fades within a few world
+    # cells of it: the abyss beyond is the ground it was without a floor.
+    assert out.min() < -10000.0
+    away = np.minimum(np.abs(row - 90), np.abs(row - 91)) >= 5
+    assert away.mean() > 0.2
+    assert np.abs(out - unbound)[away].max() < 5.0
+
+
+def test_a_coastal_cell_whose_sea_must_sink_past_the_floor_keeps_its_mean_and_coast():
+    """A world sea cell nearly half land whose sea must lie twice its depth
+    to hold its mean lowers its floor for itself: its mean is kept exactly
+    and its land stays land (no correction spills onto it)."""
+    from world.regional_refinement_geometry import conserve_by_room
+    rng = np.random.default_rng(5)
+    n = 64
+    land = np.zeros(n, dtype=bool)
+    land[:30] = True
+    z = np.where(land, rng.uniform(5.0, 50.0, n), rng.uniform(-300.0, -100.0, n))
+    low = np.where(land, 0.5, -np.inf)
+    high = np.where(land, np.inf, -0.5)
+    floor = np.full(n, -2300.0)
+    block = np.zeros(n, dtype=np.int64)
+    goal = np.array([-2000.0])
+    out = conserve_by_room(z, block, goal, low, high, lambda v: np.full(n, v[0]),
+                           floor=floor)
+    assert out.mean() == pytest.approx(-2000.0, abs=1e-6)
+    assert np.all(out[land] > 0.5) and np.all(out[~land] < -0.5)
+    assert np.corrcoef(z[~land], out[~land])[0, 1] > 0.5
+
+
+def test_held_cells_move_where_the_rest_would_sink_past_the_floor():
+    """A block whose free sea would have to sink past the floor to keep its
+    mean while its held cells keep theirs lets them go."""
+    from world.regional_refinement_geometry import release_pinned
+    n = 100
+    z = np.full(n, -7000.0)
+    fixed = np.zeros(n, dtype=bool)
+    fixed[:20] = True
+    block = np.zeros(n, dtype=np.int64)
+    low = np.full(n, -np.inf)
+    high = np.full(n, -0.5)
+    goal = np.array([-10900.0])
+    assert np.array_equal(release_pinned(z, block, goal, low, high, fixed), fixed)
+    assert not release_pinned(z, block, goal, low, high, fixed,
+                              floor=np.full(n, -11200.0)).any()
+    # With room above the floor they hold.
+    assert np.array_equal(release_pinned(z, block, goal, low, high, fixed,
+                                         floor=np.full(n, -13000.0)), fixed)
+
+
+def test_the_sea_floor_bound_is_the_deepest_cell_round_each_less_the_margin():
+    from world import continent_terrain as terrain
+    elevation = np.full((6, 8), -3000.0)
+    elevation[2, 0] = -9000.0
+    bound = terrain.sea_floor_bound(elevation)
+    deep = -9000.0 - terrain.SEA_FLOOR_MARGIN_M
+    # Columns wrap: the cell's neighbours across the date line see it.
+    for r, c in ((1, 7), (2, 7), (3, 1), (2, 0)):
+        assert bound[r, c] == pytest.approx(deep)
+    assert bound[2, 2] == pytest.approx(-3000.0 - terrain.SEA_FLOOR_MARGIN_M)
+    assert bound[5, 4] == pytest.approx(-3000.0 - terrain.SEA_FLOOR_MARGIN_M)
+
+
+def test_a_finer_region_step_reads_the_worlds_floor_between_its_cells():
+    """Every step keeps the world's bound, read smoothly, not the step
+    above's: a finer step's floor is the world's at its parent blocks."""
+    from world import continent_terrain as terrain
+    from world import region_steps as rs
+    assert terrain.SEA_FLOOR_BOUND_FIELD in rs.world_names("procedural")
+    assert terrain.SEA_FLOOR_BOUND_FIELD in rs.world_names("simulated")
+    _t, elevation, window, crop, _z, _low, _high = _trench_world()
+    read = rs._world_fields(crop, window.coarse_lat, window.coarse_lon)
+    fy, fx = crop.local(window.coarse_lat, window.coarse_lon)
+    expected = crop.bilinear(crop.fields[terrain.SEA_FLOOR_BOUND_FIELD], fy, fx)
+    assert np.allclose(read[terrain.SEA_FLOOR_BOUND_FIELD], expected)
+
+
 def _continent_coast_deviation(world, number, corners):
     """The continent map's drawn coast against a drawn rectangle: the coast
     tiles' lines at the deepest level, (max, mean) km from its edge."""

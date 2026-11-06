@@ -53,7 +53,10 @@ from .continent_tiles import TileWindow, WorldCrop
 
 #: The world's fields a finer step reads at each parent cell.
 WORLD_NEAREST = ("biome_id", "lake", "salt_pan", "substrate_permeability")
-WORLD_SMOOTH_PREFIXES = ("_season_", "wind_")
+#: Read between the world's cells: the winds, and the deepest the sea
+#: floor may go (``continent_terrain.SEA_FLOOR_BOUND_FIELD``), so every
+#: step keeps the world's bound, not the step above's.
+WORLD_SMOOTH_PREFIXES = ("_season_", "wind_", "_sea_floor_bound_m")
 
 #: The geology a simulated finer step takes from the step above.
 GEOLOGY_NEAREST = ("plate_id", "boundary_type", "continental_crust")
@@ -124,10 +127,12 @@ def parent_water_names(kind_above: str, kind: str = "simulated") -> tuple:
 
 def world_names(kind: str) -> tuple:
     """The world's fields a finer step reads at each parent cell: the coast's
-    character and the ground's, and for a simulated step the seasons' winds."""
+    character and the ground's, the sea floor's bound, and for a simulated
+    step the seasons' winds."""
     from .continent_climate import SEASONS
     from .regional_coasts import COAST_FIELDS
-    names = [*WORLD_NEAREST, *COAST_FIELDS]
+    from .continent_terrain import SEA_FLOOR_BOUND_FIELD
+    names = [*WORLD_NEAREST, *COAST_FIELDS, SEA_FLOOR_BOUND_FIELD]
     if kind == "simulated":
         names += ["wind_u", "wind_v"]
         names += [f"_season_{s}_{q}" for s in SEASONS for q in ("wind_u", "wind_v")]

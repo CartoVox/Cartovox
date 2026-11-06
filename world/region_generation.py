@@ -96,7 +96,9 @@ from .windows_safe import rename_path
 #: region-tiles-14: the continent-tiles-12 means on every step: a cell above
 #: whose sea the coast forms hold nearly whole shares its correction over
 #: all its cells, not one or two (no lone pits or towers kilometres tall).
-TILE_ALGORITHM = "region-tiles-14"
+#: region-tiles-15: the continent-tiles-13 sea floor on every step, under
+#: the world's own deepest cells (read from the world, not the step above).
+TILE_ALGORITHM = "region-tiles-15"
 BUILD_NAME = "build.json"
 
 
@@ -476,7 +478,7 @@ def _save(world_dir: str, rid: str, level: str, record: Mapping[str, Any]) -> No
 #: coarser: built again, it may keep them to other steps of a new range).
 HEIGHT_TOLERANCE_M = 0.02
 HEIGHT_FIELDS = frozenset({"elevation", "hydrology_routing_elevation_m", "_lake_level_m",
-                           "_ridge_broad_m"})
+                           "_ridge_broad_m", "_sea_floor_bound_m"})
 #: Every other measure is unchanged while each cell moves less than this
 #: share of its own size plus a tenth of the largest the read holds. A far
 #: edit moves the world's groundwater and rivers by up to a tenth of it.

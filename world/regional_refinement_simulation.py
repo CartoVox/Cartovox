@@ -146,10 +146,15 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # cut it; each parent cell's height target moves by what they added
     # there, so erosion and conservation keep the new ground.
     target_z = coarse_z
+    # No sea floor deeper than the world's deepest cells round it allow
+    # (continent_terrain.sea_floor_bound), but where the author cut one.
+    from .continent_terrain import SEA_FLOOR_MARGIN_M
+    deepest = ds._bilinear(_neighbourhood(coarse_z, np.min) - SEA_FLOOR_MARGIN_M, factor)
     if edits:
         from .regional_sculpt import apply_edits
         sculpted = apply_edits(z, edits, window, dy_km, dx_km)
         target_z = coarse_z + ds._block_mean(sculpted - z, factor)
+        deepest = deepest + np.minimum(sculpted - z, 0.0)
         z = guard(sculpted)
     lap("terrain")
 
@@ -222,7 +227,7 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # land, and a parent sea cell stays mostly sea.
     z, settled = coasts.settle(z, target_z, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
-                               coarse_land=coarse_land)
+                               coarse_land=coarse_land, floor=deepest)
     fine_built = np.zeros(shape, dtype=bool)
     if platform is not None:
         z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)

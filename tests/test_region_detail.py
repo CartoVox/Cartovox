@@ -168,6 +168,49 @@ def test_a_cell_with_enough_free_sea_keeps_its_held_cells_as_they_were():
     assert np.array_equal(out[shaped.hold], z[shaped.hold])
 
 
+def test_a_child_maps_trench_stops_at_its_floor_with_every_mean_kept():
+    """A child map's settle clips (``conserve_within``): its sea stops at
+    the floor, a 9 km trench cell no longer reaching 14 km."""
+    from world import regional_coasts as coasts
+    rng = np.random.default_rng(2)
+    f = 8
+    coarse = np.full((3, 3), -2000.0)
+    coarse[1, 1] = -9000.0
+    z = np.minimum(ds._bilinear(coarse, f) + rng.normal(0.0, 800.0, (24, 24)), -1.0)
+    none = np.zeros(z.shape, dtype=bool)
+    kw = dict(keep_land=none, keep_sea=~none, held=none, sea_level=SEA, shaped=None,
+              coarse_land=np.zeros(coarse.shape, dtype=bool), margin=MARGIN)
+    unbound, _ = coasts.settle(z, coarse, f, **kw)
+    assert unbound.min() < -12000.0
+    out, _ = coasts.settle(z, coarse, f, floor=np.full(z.shape, -9300.0), **kw)
+    assert out.min() >= -9300.0
+    assert np.allclose(out.reshape(3, f, 3, f).mean(axis=(1, 3)), coarse, atol=1e-6)
+
+
+def test_a_dry_hollow_among_high_ground_keeps_above_the_floor():
+    """docs/scientific-evidence/trench-depth-2026-11-06: a dry hollow below
+    the datum is held land with no bound either side, so on a procedural
+    step (blocks of 2 by 2) beside high ground the detail and the means put
+    back dug lone pits kilometres deep in it (-4.0 and -4.4 km on a disc's
+    High step, its world -300 m) and raised towers beside them. Above the
+    sea floor's bound its cells stay near the world's depth, means exact."""
+    rng = np.random.default_rng(1)
+    f = 2
+    coarse = np.full((6, 6), 2500.0)
+    coarse[2:4, 2:4] = -300.0
+    fine = np.kron(coarse, np.ones((f, f))) + rng.normal(0.0, 1500.0, (12, 12))
+    held = np.kron(coarse < SEA, np.ones((f, f), dtype=bool))
+    low = np.where(held, -np.inf, SEA + MARGIN)
+    high = np.full(fine.shape, np.inf)
+    unbound = conserve_within_room(fine, coarse, f, low, high, iterations=24)
+    assert unbound[held].min() < -2000.0
+    floor = np.full(fine.shape, -300.0 - ctr.SEA_FLOOR_MARGIN_M)
+    out = conserve_within_room(fine, coarse, f, low, high, iterations=24, floor=floor)
+    assert out[held].min() >= floor[held].min() - 1e-6
+    assert out[held].max() < 1000.0
+    assert np.allclose(out.reshape(6, f, 6, f).mean(axis=(1, 3)), coarse, atol=1e-6)
+
+
 # ---------------------------------------------------------------------------
 # Rivers across a procedural step's seams, and its reach graph
 # ---------------------------------------------------------------------------

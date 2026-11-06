@@ -235,13 +235,14 @@ def smooth_ground_round_pole(fields, cfg) -> None:
     among the land and the sea among the sea, so no coast moves (the land
     is the globe's land mask, and an average of heights above the sea is
     above it) and no lake's ground is touched. The sea floor's eased means
-    and the routing surface follow the heights. Without it the region held
-    each sliver's own mean, and the sea floor round the hub was a star of
-    streaks. In place, for a disc's region as it reads its globe
+    and bound and the routing surface follow the heights. Without it the
+    region held each sliver's own mean, and the sea floor round the hub was
+    a star of streaks. In place, for a disc's region as it reads its globe
     (world/region_generation.py); a globe's are never changed."""
     if not is_disc(cfg):
         return
-    from .continent_terrain import SEA_FLOOR_EASE_FIELD, sea_floor_ease
+    from .continent_terrain import (SEA_FLOOR_BOUND_FIELD, SEA_FLOOR_EASE_FIELD,
+                                    sea_floor_bound, sea_floor_ease)
     elevation = np.asarray(fields["elevation"])
     height, width = elevation.shape
     land = np.asarray(fields["land"], dtype=bool)
@@ -266,3 +267,5 @@ def smooth_ground_round_pole(fields, cfg) -> None:
         ).astype(np.asarray(routing).dtype)
     if SEA_FLOOR_EASE_FIELD in fields:
         fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], land, sea_level)
+    if SEA_FLOOR_BOUND_FIELD in fields:
+        fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"])

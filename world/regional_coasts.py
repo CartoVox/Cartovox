@@ -218,7 +218,7 @@ def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None, margin=GUARD_MA
 
 
 def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land,
-           margin=GUARD_MARGIN_M, conserve=None):
+           margin=GUARD_MARGIN_M, conserve=None, floor=None):
     """The finished ground: each parent cell's mean put back exactly
     (``target``) with the coast guard kept, and the coast tidied at the
     parent's scale. Rounds, each ending exact
@@ -240,7 +240,9 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
 
     ``margin`` is the guard's (:data:`GUARD_MARGIN_M`), and the metre pools
     are lifted and land sunk by. ``conserve`` keeps the means (by default
-    ``conserve_within``, which clips to the bounds)."""
+    ``conserve_within``, which clips to the bounds); ``floor``, when given,
+    is the deepest its sea may go: a bound the default clips to, or passed
+    on to ``conserve`` (one that takes it: ``conserve_within_room``)."""
     import cv2
     from .regional_deposits import _open_lagoons
     from .regional_refinement_geometry import conserve_within, release_pinned
@@ -285,8 +287,18 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     def keep_means(z, low, high):
         # The held cells that would leave a parent cell's correction to a
         # handful of its cells move too: no lone pit beside a held fjord.
-        hold = None if fixed is None else release_pinned(z, block_of, target, low, high, fixed)
-        return conserve_within(z, target, factor, low, high, fixed=hold, loose=loose())
+        hold = None if fixed is None else release_pinned(z, block_of, target, low, high, fixed,
+                                                          floor=floor)
+        if floor is None:
+            return conserve_within(z, target, factor, low, high, fixed=hold, loose=loose())
+        if conserve is not None:
+            return conserve_within(z, target, factor, low, high, fixed=hold, loose=loose(),
+                                   floor=floor)
+        # Clipped, the sea stops at its floor; a parent cell whose mean the
+        # floor cannot hold is kept within the bounds without it.
+        floored = np.where(np.isfinite(low), low, np.minimum(floor, high))
+        return conserve_within(z, target, factor, floored, high, fixed=hold,
+                               loose=loose() or (low, high))
 
     z = keep_means(z, low, high)
     for _ in range(SETTLE_ROUNDS):

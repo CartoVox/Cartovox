@@ -270,10 +270,30 @@ ROOM_MIN_M = 0.05
 #: cells to lower it, land cells to raise it) are fewer than this share of
 #: its cells moves its fixed cells too (:func:`release_pinned`).
 OPEN_SHARE_MIN = 0.25
+#: How far above a sea floor's bound (:func:`conserve_by_room` ``floor``) a
+#: cell starts to be eased toward it, metres: deeper ground nears the bound
+#: but never reaches it (:func:`_above_floor`).
+FLOOR_BAND_M = 150.0
+
+
+def _sea_over_floor(block: np.ndarray, goal: np.ndarray, cells: np.ndarray, sea: np.ndarray,
+                    floor: np.ndarray, others: np.ndarray):
+    """Per block, how far above its floor's mean its ``sea`` cells' mean
+    must lie for the block to keep its mean ``goal`` with every other cell
+    at ``others`` (negative: below the floor, which it cannot keep), and
+    how many sea cells it has."""
+    count = goal.size
+
+    def total(values):
+        return np.bincount(block, weights=values, minlength=count + 1)[:count]
+
+    n = total(sea.astype(float))
+    need = (goal * cells - total(np.where(sea, 0.0, others))) / np.maximum(n, 1.0)
+    return need - total(np.where(sea, floor, 0.0)) / np.maximum(n, 1.0), n
 
 
 def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
-                   high: np.ndarray, fixed: np.ndarray) -> np.ndarray:
+                   high: np.ndarray, fixed: np.ndarray, floor: np.ndarray = None) -> np.ndarray:
     """``fixed`` with the cells of every block it pins let go.
 
     A block's mean is put back on its movable cells, and the cells kept on
@@ -287,10 +307,13 @@ def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.n
     moves its fixed cells too, so the correction is shared over all of them,
     smoothly; held sea still stays sea, as every cell stays its side of the
     shore. A block with enough free cells, or none fixed, is untouched.
+    With a sea ``floor`` (:func:`conserve_by_room`), so is a block whose
+    free sea would have to sink below it, its fixed cells holding their
+    heights, to keep the block's mean.
 
-    ``z``, ``block``, ``low``, ``high`` and ``fixed`` have one value per
-    cell, as :func:`conserve_by_room` takes them (``block`` ``goal.size`` for
-    a cell of none)."""
+    ``z``, ``block``, ``low``, ``high``, ``fixed`` and ``floor`` have one
+    value per cell, as :func:`conserve_by_room` takes them (``block``
+    ``goal.size`` for a cell of none)."""
     shape = np.shape(fixed)
     fixed = np.asarray(fixed, dtype=bool).ravel()
     goal = np.asarray(goal, dtype=float).ravel()
@@ -312,6 +335,12 @@ def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.n
                            minlength=count + 1)[:count] / np.maximum(cells, 1.0)
 
     pinned = (share(open_ & ~fixed) < OPEN_SHARE_MIN) & (share(fixed) > 0.0)
+    if floor is not None:
+        floor = np.broadcast_to(np.asarray(floor, dtype=float), shape).ravel()
+        sea = ~fixed & ~np.isfinite(lo) & np.isfinite(floor)
+        others = np.where(fixed, z, np.where(np.isfinite(lo), lo, 0.0))
+        over, seas = _sea_over_floor(block, goal, cells, sea, floor, others)
+        pinned |= (seas > 0) & (over < 0.0) & (goal < mean) & (share(fixed) > 0.0)
     return (fixed & ~np.r_[pinned, False][block]).reshape(shape)
 
 
@@ -328,9 +357,21 @@ def _room_after(room, t, scale):
             np.where(toward, room / scale * shrink, 1.0))
 
 
+def _above_floor(height):
+    """A height above a floor (negative: below it) eased so it never
+    reaches it, and its rate of change: as it is from :data:`FLOOR_BAND_M`
+    up, and below that ``band * exp((height - band) / band)``, which runs on
+    from it smoothly and only nears zero."""
+    band = FLOOR_BAND_M
+    eased = np.exp((np.minimum(height, band) - band) / band)
+    near = height < band
+    return np.where(near, band * eased, height), np.where(near, eased, 1.0)
+
+
 def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
                      high: np.ndarray, spread, *, free: np.ndarray = None,
-                     iterations: int = 6, taper: np.ndarray = None) -> np.ndarray:
+                     iterations: int = 6, taper: np.ndarray = None,
+                     floor: np.ndarray = None) -> np.ndarray:
     """Every block's mean put back to ``goal`` with no cell pressed onto its
     bound: ``conserve_within`` without its clipping.
 
@@ -354,7 +395,12 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     can reach goes on the block's free cells regardless, so every block is
     exact. ``free`` cells move; the rest keep their heights. ``taper`` (one
     value per fine cell, 0 to 1) scales each smooth pass, so a correction can
-    fade out where it meets cells that do not move.
+    fade out where it meets cells that do not move. ``floor`` (one value
+    per fine cell) is the deepest the sea may go: a free cell not kept above
+    ``low`` that a correction, or the ground it was given, takes within
+    :data:`FLOOR_BAND_M` of it is eased toward it and never reaches it
+    (:func:`_above_floor`); every cell further above it moves as it would
+    without one.
     """
     shape = np.shape(z)
     goal = np.asarray(goal, dtype=float).ravel()
@@ -386,14 +432,45 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
     typical = np.maximum(np.where(counted > 0, typical, 1.0), ROOM_MIN_M)
     scale = np.maximum(np.asarray(spread(typical), dtype=float).ravel(), ROOM_MIN_M)
 
-    def value(t, at=slice(None)):
-        moved, _ = _room_after(room[at], side[at] * t, scale[at])
+    floored = None
+    if floor is not None:
+        floor = np.broadcast_to(np.asarray(floor, dtype=float), shape).ravel()
+        floored = free & ~below & np.isfinite(floor)
+        if not floored.any():
+            floored = None
+    if floored is not None:
+        # A block whose sea cannot keep its mean above the floor (a coastal
+        # cell nearly half land, its sea twice its depth) has its floor
+        # lowered under the depth it needs, by more the further short it
+        # was (up to twice :data:`FLOOR_BAND_M`), so its sea keeps some of
+        # its pattern. A block with a free cell bound by nothing below, or
+        # able to keep its mean above the floor, keeps its floor.
+        unbounded = np.bincount(block, weights=(free & ~below & ~floored).astype(float),
+                                minlength=count + 1)[:count]
+        over, seas = _sea_over_floor(block, goal, cells, floored, floor,
+                                     np.where(~free, start, np.where(below, lo, 0.0)))
+        spare = 2.0 * FLOOR_BAND_M
+        short = present & (seas > 0) & (unbounded == 0) & (over < 0.0)
+        drop = np.where(short, spare * (1.0 - np.exp(np.minimum(over, 0.0) / spare)) - over,
+                        0.0)
+        floor = floor - np.r_[drop, 0.0][block]
+
+    def moved_by(t, at):
+        moved, gain = _room_after(room[at], side[at] * t, scale[at])
         out = np.where(plain[at], start[at] + t, bound[at] + side[at] * moved)
-        return np.where(free[at], out, start[at])
+        gain = np.where(plain[at], 1.0, np.where(side[at] != 0.0, gain, 0.0))
+        if floored is not None:
+            # The sea eased toward its floor, never past it.
+            over, ease = _above_floor(out - floor[at])
+            out = np.where(floored[at], floor[at] + over, out)
+            gain = np.where(floored[at], gain * ease, gain)
+        return out, gain
+
+    def value(t, at=slice(None)):
+        return np.where(free[at], moved_by(t, at)[0], start[at])
 
     def rate(t, at=slice(None)):
-        _, gain = _room_after(room[at], side[at] * t, scale[at])
-        return np.where(plain[at], 1.0, np.where(free[at] & (side[at] != 0.0), gain, 0.0))
+        return np.where(free[at], moved_by(t, at)[1], 0.0)
 
     def mean(values, at=slice(None)):
         return np.bincount(block[at], weights=values, minlength=count + 1)[:count] \
@@ -444,11 +521,12 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
 
 def conserve_within_room(fine: np.ndarray, coarse: np.ndarray, factor: int, low: np.ndarray,
                          high: np.ndarray, *, fixed: np.ndarray = None, loose=None,
-                         iterations: int = 6) -> np.ndarray:
+                         iterations: int = 6, floor: np.ndarray = None) -> np.ndarray:
     """:func:`conserve_within`'s blocks of ``factor`` by ``factor`` cells,
-    kept by :func:`conserve_by_room`. A block with no free cell moves all
-    its cells. (``loose`` is not needed: no cell is clipped, and what the
-    bounds cannot hold goes on the block's cells regardless.)"""
+    kept by :func:`conserve_by_room` (above ``floor``, when given). A block
+    with no free cell moves all its cells. (``loose`` is not needed: no cell
+    is clipped, and what the bounds cannot hold goes on the block's cells
+    regardless.)"""
     coarse = np.asarray(coarse, dtype=float)
     rows, cols = coarse.shape
     height, width = np.shape(fine)
@@ -464,7 +542,7 @@ def conserve_within_room(fine: np.ndarray, coarse: np.ndarray, factor: int, low:
         return ds._bilinear(np.asarray(values, dtype=float).reshape(rows, cols), factor)
 
     return conserve_by_room(fine, block, coarse.ravel(), low, high, spread, free=free,
-                            iterations=iterations)
+                            iterations=iterations, floor=floor)
 
 
 def _neighbourhood(field: np.ndarray, reducer) -> np.ndarray:

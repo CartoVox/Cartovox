@@ -29,6 +29,10 @@ generalised to the continent's equal-area frame:
   between the world's cells by at most :data:`SEA_FLOOR_EASE_CAP_M`
   (:func:`sea_floor_ease`), so the world's 1 degree floor does not draw
   a staircase; nothing else moves.
+* **The world's deepest sea kept.** No fine cell's sea floor goes more
+  than :data:`SEA_FLOOR_MARGIN_M` below the deepest world cell round it
+  (:func:`sea_floor_bound`): the detail and the means put back draw a
+  trench's floor, never a deeper one.
 
 A tile reads the world and never writes it. It is a pure function of the
 world, the frame and the tile, so tiles can be built in any order, on any
@@ -127,6 +131,17 @@ EASE_PASSES = 48
 #: The world-shaped field the tiles read the eased means from: the change
 #: to each world cell's mean, zero where it is kept exactly.
 SEA_FLOOR_EASE_FIELD = "_sea_floor_ease_m"
+#: The deepest a fine cell's sea floor may go below the deepest world cell
+#: round it, metres (the 3 x 3 round each world cell, read between their
+#: centres: within two cells at a cell's corner). Unbounded, the detail
+#: (scaled by the local relief, kilometres beside a trench) and the means
+#: put back between a trench's cell and its shallower neighbours drew sea
+#: floors 4 to 7 km deeper than any world cell over them
+#: (docs/scientific-evidence/trench-depth-2026-11-06).
+SEA_FLOOR_MARGIN_M = 300.0
+#: The world-shaped field the tiles read that floor from
+#: (:func:`sea_floor_bound`), between the world's cells.
+SEA_FLOOR_BOUND_FIELD = "_sea_floor_bound_m"
 
 
 def continent_scales(fields: Mapping[str, np.ndarray], land: np.ndarray) -> Dict[str, float]:
@@ -184,6 +199,36 @@ def sea_floor_ease(elevation: np.ndarray, land: np.ndarray, sea_level: float = 0
     rise = np.clip(sea_level - OPEN_SEA_DEPTH_M - z, 0.0, SEA_FLOOR_EASE_CAP_M)
     change = np.where(eased, np.clip(floor - z, -SEA_FLOOR_EASE_CAP_M, rise), 0.0)
     return change.astype(np.float32)
+
+
+def sea_floor_bound(elevation: np.ndarray) -> np.ndarray:
+    """The deepest each world cell's fine cells may go
+    (:data:`SEA_FLOOR_BOUND_FIELD`), world-shaped: the lowest of its own and
+    its eight neighbours' heights (columns wrap, the poles' rows repeat),
+    less :data:`SEA_FLOOR_MARGIN_M`. Read between the world's cells on a
+    tile it is under every world cell's own height by the margin or more,
+    so every cell's mean can be kept above it. A pure function of the
+    world, which is never changed."""
+    z = np.asarray(elevation, dtype=float)
+    rows = np.pad(z, ((1, 1), (0, 0)), mode="edge")
+    rows = np.minimum(np.minimum(rows[:-2], rows[1:-1]), rows[2:])
+    low = np.minimum(np.minimum(np.roll(rows, 1, axis=1), rows), np.roll(rows, -1, axis=1))
+    return (low - SEA_FLOOR_MARGIN_M).astype(np.float32)
+
+
+def tile_floor(window: TileWindow, crop: WorldCrop,
+               laid: Optional[np.ndarray] = None) -> Optional[np.ndarray]:
+    """The deepest each of the tile's fine cells may go: the world's
+    :func:`sea_floor_bound` read between its cells (``None`` when the crop
+    carries none), lowered by what the strokes laid on the tile cut
+    (``laid``, the change they made), so an author's trench is their own."""
+    bound = crop.fields.get(SEA_FLOOR_BOUND_FIELD)
+    if bound is None:
+        return None
+    floor = crop.bilinear(np.asarray(bound, dtype=float), *crop.local(window.lat, window.lon))
+    if laid is not None:
+        floor = floor + np.minimum(laid, 0.0)
+    return floor
 
 
 # ---------------------------------------------------------------------------
@@ -455,7 +500,8 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
 
 def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
                      target: np.ndarray, low: np.ndarray, high: np.ndarray,
-                     fixed: Optional[np.ndarray] = None, iterations: int = 6) -> np.ndarray:
+                     fixed: Optional[np.ndarray] = None, iterations: int = 6,
+                     floor: Optional[np.ndarray] = None) -> np.ndarray:
     """``z`` with every world cell's mean over its fine cells put back to
     ``target`` (crop-shaped), land kept above ``low`` and sea below ``high``:
     ``regional_refinement_geometry.conserve_by_room``, with the world's cells
@@ -468,7 +514,8 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     :data:`MEAN_PASSES` on a tile). ``fixed`` cells keep their heights
     unless all of their world cell is fixed. No cell is clipped to its
     bound: a world cell kept at its bound would be flat, and every finer
-    step under it flat too.
+    step under it flat too. The sea is kept above ``floor``
+    (:func:`tile_floor`), when given.
     """
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
@@ -479,7 +526,8 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
         # Held cells that would leave a world cell's correction to a
         # handful of cells move too: no lone pit beside a held fjord.
         fixed = release_pinned(z, block, np.asarray(target, dtype=float).ravel(),
-                               low, high, np.asarray(fixed, bool).ravel())
+                               low, high, np.asarray(fixed, bool).ravel(),
+                               floor=None if floor is None else np.ravel(floor))
     free = np.ones(z.size, dtype=bool) if fixed is None else ~np.asarray(fixed, bool).ravel()
     free_count = np.bincount(block, weights=free.astype(float), minlength=blocks + 1)
     free = (free | (free_count[block] == 0)) & reached
@@ -490,17 +538,19 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
 
     out = conserve_by_room(np.asarray(z, dtype=float), block,
                            np.asarray(target, dtype=float).ravel(), low, high, spread,
-                           free=free, iterations=iterations)
+                           free=free, iterations=iterations, floor=floor)
     return out.reshape(z.shape)
 
 
 def ease_open_sea(z: np.ndarray, window: TileWindow, crop: WorldCrop, ease: np.ndarray,
-                  high: np.ndarray, fixed: Optional[np.ndarray] = None) -> np.ndarray:
+                  high: np.ndarray, fixed: Optional[np.ndarray] = None,
+                  floor: Optional[np.ndarray] = None) -> np.ndarray:
     """``z`` (each world cell at its mean) with every open-sea world cell's
     mean moved by ``ease`` (crop-shaped, :func:`sea_floor_ease`), smoothly
     and exactly, as :func:`keep_world_means` puts a mean back. Only the fine
     cells of world cells with an ease move: every other cell, the coasts,
-    the shelves and the land, keeps its height to the bit."""
+    the shelves and the land, keeps its height to the bit. The sea is kept
+    above ``floor``, when given."""
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
     ease = np.asarray(ease, dtype=float)
@@ -523,7 +573,8 @@ def ease_open_sea(z: np.ndarray, window: TileWindow, crop: WorldCrop, ease: np.n
     # exactly: no step along the shelves' edges.
     taper = np.clip(2.0 * spread((ease != 0.0).astype(float)) - 1.0, 0.0, 1.0)
     out = conserve_by_room(flat_z, block, goal, -np.inf, np.ravel(high), spread, free=moved,
-                           iterations=EASE_PASSES, taper=taper)
+                           iterations=EASE_PASSES, taper=taper,
+                           floor=None if floor is None else np.ravel(floor))
     return out.reshape(z.shape)
 
 
@@ -666,11 +717,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
              and not (survey is not None and keeps_footprint(op))]
     set_down = None
     whole = None
+    # What the strokes laid on the tile changed: the sea floor's bound
+    # follows a trench an author cut.
+    stroke_cut = None
     if edits:
         set_down = np.zeros(shape, dtype=bool)
         laid: Dict[str, Any] = {}
+        before = z
         z = lay_on(z, window, crop, edits, crop.radius_km, set_down=set_down,
                    sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
+        stroke_cut = z - before
         whole = laid.get("change")
         if set_down.any():
             keep_sea = keep_sea & ~set_down
@@ -754,12 +810,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     z, settled = coasts.settle(z, settle_to, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
                                coarse_land=coarse_land, margin=SHORE_MARGIN_M,
-                               conserve=conserve_within_room)
+                               conserve=conserve_within_room,
+                               floor=tile_floor(window, crop, stroke_cut))
     if late:
         late_down = np.zeros(shape, dtype=bool)
         laid = {}
+        before = z
         z = lay_on(z, window, crop, late, crop.radius_km, set_down=late_down,
                    sea_level=sea_level, laid=laid, gravity_ms2=cfg.gravity)
+        stroke_cut = z - before if stroke_cut is None else stroke_cut + (z - before)
         if laid.get("change") is not None:
             whole = laid["change"] if whole is None else whole + laid["change"]
         if late_down.any():
@@ -794,13 +853,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     elif whole is not None:
         from .continent_sculpt import crop_means
         target = np.asarray(target, dtype=float) + crop_means(whole, window, crop)
+    # No sea floor deeper than the world's deepest cells round it allow.
+    floor = tile_floor(window, crop, stroke_cut)
     z = keep_world_means(z, window, crop, target, low, high, fixed=fixed,
-                         iterations=MEAN_PASSES)
+                         iterations=MEAN_PASSES, floor=floor)
     ease = crop.fields.get(SEA_FLOOR_EASE_FIELD)
     if ease is not None and np.any(ease):
         # The open sea's means eased between the world's cells, read off the
         # world only (a region's finer step keeps the step above's).
-        z = ease_open_sea(z, window, crop, ease, high, fixed=fixed)
+        z = ease_open_sea(z, window, crop, ease, high, fixed=fixed, floor=floor)
     land = land_of(z)
     lap("world_means")
     coast_kind = (np.zeros(shape, dtype=np.int8) if shaped is None

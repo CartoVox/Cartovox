@@ -61,7 +61,11 @@ SCHEMA_VERSION = 1
 #: moves its held cells too, so no lone fine cell takes the whole
 #: correction (regional_coasts.settle, regional_refinement_geometry
 #: ``release_pinned``).
-ALGORITHM = "cartovox-regional-refinement-v14"
+#: v15 (6 November 2026): no sea floor more than
+#: ``continent_terrain.SEA_FLOOR_MARGIN_M`` below the deepest parent cell
+#: round it (``regional_coasts.settle`` ``floor``): trenches kilometres
+#: deeper than the world's are gone.
+ALGORITHM = "cartovox-regional-refinement-v15"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

@@ -86,7 +86,11 @@ from .windows_safe import rename_path, replace_file
 #: moves its held cells too (regional_refinement_geometry.release_pinned),
 #: in the settle and as the world's means are put back: no single cell
 #: takes a whole world cell's correction.
-TERRAIN_ALGORITHM = "continent-tiles-12"
+#: continent-tiles-13: no sea floor more than continent_terrain
+#: .SEA_FLOOR_MARGIN_M below the deepest world cell round it (the world's
+#: sea_floor_bound, kept by the settle, the means and the eased open sea):
+#: trenches 4 to 7 km deeper than the world's are gone.
+TERRAIN_ALGORITHM = "continent-tiles-13"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -244,7 +248,8 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     from .continent_surface import FIELDS as SURFACE_FIELDS
     from .continent_surface import world_aids as surface_aids
     from .continent_terrain import FIELDS as TERRAIN_FIELDS
-    from .continent_terrain import SEA_FLOOR_EASE_FIELD, continent_scales, sea_floor_ease
+    from .continent_terrain import (SEA_FLOOR_BOUND_FIELD, SEA_FLOOR_EASE_FIELD,
+                                    continent_scales, sea_floor_bound, sea_floor_ease)
     from .manifest import read_json
     frames = tuple(f"season_{s}_{q}" for s in SEASONS
                    for q in ("temperature", "precip_raw", "wind_u", "wind_v"))
@@ -279,6 +284,8 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     # cells; the world's own fields stay as saved.
     fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"],
                                                   float(getattr(saved, "sea_level_m", 0.0)))
+    # The deepest the tiles' sea floor may go, under the world's own.
+    fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"])
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     from .crisp_coasts import task_edges
     return {"grid": grid, "fields": fields, "config": config, "water": water,
