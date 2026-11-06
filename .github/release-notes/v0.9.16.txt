@@ -18,7 +18,12 @@ This note grows as the work lands.
 - A city opened from a world stands on the finest ground the world has
   there (a region, continent or child map), with its coast, lakes and named
   rivers in place, the coast drawn as a smooth curve rather than a
-  staircase of the map's cells. On blank ground you draw the ground first (coast, sea,
+  staircase of the map's cells. Asked for more people than that ground
+  holds, a world's city spreads over the real land round its place, up to
+  40 km across and kept off sea, lakes and steep slopes, so a coastal
+  capital asked for a million gets close to a million; what you drew and
+  locked stays where it stands, and on a small island the builder says how
+  many people the land holds. On blank ground you draw the ground first (coast, sea,
   land, islands, rivers, canals, hills, valleys, cliffs, contours or a
   heightmap) and the city is planned on it.
 - A large city is laid out as a metropolis: an old town, a wall and ring
@@ -47,8 +52,8 @@ This note grows as the work lands.
   earth lanes, flagged squares, gardens; water with banks, quays, jetties
   and boats; parks, cemeteries, fields, hedges and woods round the town;
   walls with towers and gatehouses; hill shading, contours and cliff
-  hachures. Zoomed out a city reads as a city map; zoomed in, as buildings
-  and named streets. Map key adds a title, a key, a scale bar and a compass.
+  hachures, with hillsides that read as relief from afar. Zoomed out a
+  city reads as a city map; zoomed in, as buildings and named streets. Map key adds a title, a key, a scale bar and a compass.
 - Exports: PNG at any size (tiled past 32,768 pixels), SVG, a PDF sheet or
   poster up to 4 × 4 sheets, GeoJSON, an illustrated sheet in thirteen
   styles, and Universal VTT battle maps with walls, doors and gates, all
