@@ -29,7 +29,7 @@ export function wallLines(header){
  (header.plan?.walls||[]).forEach((w,i)=>{
   if(!w||typeof w!=='object')return;
   const gates=(Array.isArray(w.gates)?w.gates:[]).map(asPoint).filter(finite);
-  const base={gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null};
+  const base={gates,givenGates:Array.isArray(w.gates),width:Number(w.width_m||w.width)||4,era:w.era||null,ownTowers:w.towers===false};
   if(Array.isArray(w.runs)){
    w.runs.forEach((run,k)=>{
     const points=run.map(asPoint).filter(finite);
@@ -160,6 +160,39 @@ export function landmarkPoints(doc,mpp,cache){
  return kept;
 }
 
+/* Ticks down both banks of a ditch, every couple of metres, pointing into it. */
+function ditchTicks(line,width){
+ const out=[],gap=Math.max(1.6,width*.28),len=width*.3;
+ for(let k=1;k<line.length;k++){
+  const a=line[k-1],b=line[k],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(!l)continue;
+  const u=[(b[0]-a[0])/l,(b[1]-a[1])/l],n=[-u[1],u[0]];
+  for(let s=gap/2;s<l;s+=gap){
+   const p=[a[0]+u[0]*s,a[1]+u[1]*s];
+   for(const side of [1,-1]){
+    const e=[p[0]+n[0]*side*width/2,p[1]+n[1]*side*width/2];
+    out.push(e[0],e[1],e[0]-n[0]*side*len,e[1]-n[1]*side*len);
+   }
+  }
+ }
+ return out;
+}
+
+/** A castle's dry ditches (city-castle.js): a hollow with its banks' edges ticked. */
+export function ditchOps(header,style,lod,box){
+ const ditches=(header.plan?.castle?.ditches||[]).map(d=>({line:(d.line||[]).map(asPoint).filter(finite),width:Number(d.width_m)||9}))
+  .filter(d=>d.line.length>=2&&meets(boxOf(d.line,d.width),box));
+ if(!ditches.length)return [];
+ const ops=[];
+ for(const d of ditches){
+  const source={rings:[d.line]};
+  ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.ink,.4),width:d.width+1,minPx:1.4,cap:'round',source});
+  ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.road,.5),width:d.width,minPx:1,cap:'round',source});
+  if(lod!=='overview')ops.push({layer:LAYERS.banks,kind:'lines',stroke:mix(style.land,style.ink,.3),width:.3,minPx:.5,alpha:.85,source:{segments:Float32Array.from(ditchTicks(d.line,d.width))}});
+ }
+ return ops;
+}
+
 /**
  * Operations for the plan's own works inside `box`: walls, towers, gates, bridges,
  * harbour moles, arterials and landmark symbols. doc: {header, chunks (indexed views)}.
@@ -180,9 +213,10 @@ export function paintWorks(doc,style,lod,box,cache={}){
 
  if(!cache.walls){
   const walls=wallLines(header);
-  for(const wall of walls){wall.gateAt=inferGates(wall,[...doc.chunks.values()]);wall.towers=towersOf(wall,wall.gateAt,65);}
+  for(const wall of walls){wall.gateAt=inferGates(wall,[...doc.chunks.values()]);wall.towers=wall.ownTowers?[]:towersOf(wall,wall.gateAt,65);}
   cache.walls=walls;
  }
+ ops.push(...ditchOps(header,style,lod,box));
  const walls=cache.walls.filter(w=>meets(w.box,box));
  if(walls.length){
   const closed=walls.filter(w=>w.closed).map(w=>w.points),open=walls.filter(w=>!w.closed).map(w=>w.points);

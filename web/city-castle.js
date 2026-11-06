@@ -105,13 +105,17 @@ function roofRange(ring,angle){
 export async function castleCity({recipe,name=null,site=null,terrain=null,style=null,author=null}){
  if(!isCastle({recipe}))throw Error('A castle plan needs a castle recipe.');
  const {castle,facing}=plannedCastle(recipe);
- const streets=[],blocks=[],buildings=[],walls=[],water=[];
+ const streets=[],blocks=[],buildings=[],walls=[],water=[],ditches=[];
  castle.parts.forEach((part,i)=>{
   const props=part.props||{};
   if(part.kind==='wall'&&part.line){
-   walls.push({id:`castle-wall-${walls.length+1}`,line:part.line,width_m:Number(props.width)||3,gates:[],era:null,name:props.name||'Wall'});
+   // The castle planner stands its own towers on the curtain (buildings below), so
+   // the painter adds none of its own along it.
+   walls.push({id:`castle-wall-${walls.length+1}`,line:part.line,width_m:Number(props.width)||3,gates:[],era:null,name:props.name||'Wall',towers:false});
   }else if(part.kind==='moat'&&part.line&&props.wet){
    water.push({id:`moat-${water.length+1}`,kind:'canal',centreline:part.line,width_m:Number(props.width_m||props.width)||8,name:props.name||'Moat',source:'castle'});
+  }else if(part.kind==='moat'&&part.line){
+   ditches.push({line:part.line,width_m:Number(props.width_m||props.width)||9});
   }else if((part.kind==='road'||part.kind==='bridge')&&part.line){
    streets.push({points:part.line,cls:'local',role:part.kind==='bridge'?'bridge':'lane',width:part.kind==='bridge'?4:3,flags:0});
   }else if(BLOCK_WARD[part.kind]&&part.polygon){
@@ -137,7 +141,7 @@ export async function castleCity({recipe,name=null,site=null,terrain=null,style=
  doc.header.plan.walls=walls;
  doc.header.plan.districts[0].pattern='castle';
  validateHeader(doc.header);
- doc.header.plan.castle={style:castle.style,moat:castle.moat};
+ doc.header.plan.castle={style:castle.style,moat:castle.moat,...(ditches.length?{ditches}:{})};
  doc.report.castle=doc.header.plan.castle;
  return doc;
 }

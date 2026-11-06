@@ -72,7 +72,7 @@ export function validateCityInput(input){
  const population=input.recipe.settlement.population;
  if(!Number.isInteger(population)||population<1||population>LIMITS.population)throw Error(`Population must be a whole number from 1 to ${LIMITS.population.toLocaleString('en')}.`);
  const checked=validateRecipe({...input.recipe,settlement:{...input.recipe.settlement,population:Math.min(population,STUDIO_POPULATION)}});
- if(checked.engine==='castle')throw Error('A castle on its own is planned in Settlement Studio.');
+ if(checked.engine==='castle')throw Error('A castle on its own is planned by the castle planner: choose Plan › Fort or castle.');
  if((checked.planner??'blocks')!=='blocks')throw Error('Cities use the blocks street planner.');
  const recipe={...checked,settlement:{...checked.settlement,population}};
  for(const polygon of recipe.settlement.coastlineGeometry||[]){

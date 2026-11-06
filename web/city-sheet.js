@@ -224,9 +224,7 @@ export function illustratedScene(doc,box,{palette='adventure',...options}={}){
 /** The illustrated sheet of `box` as an SVG string, `pxPerMetre` pixels a metre wide. */
 export function illustratedSvg(doc,box,{palette='adventure',pxPerMetre=null,...options}={}){
  const scene=illustratedScene(doc,box,{palette,...options});
- // renderScene draws a dry ditch's ticks with a second stroke-linecap, which no SVG
- // reader accepts (an image of it fails to load); the later one is the one meant.
- let svg=renderScene(scene,{palette}).replace(/ stroke-linecap="[a-z]+"([^<>]*? stroke-linecap="[a-z]+")/g,'$1');
+ let svg=renderScene(scene,{palette});
  if(pxPerMetre)svg=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${Math.round(scene.bounds.width*pxPerMetre)}" height="${Math.round(scene.bounds.height*pxPerMetre)}"`);
  return {svg,scene};
 }

@@ -2,6 +2,7 @@
 city as the settlement maker's features, its illustrated sheet and scene source, a castle
 or keep on its own, how it grew, its food and fields, and its water network."""
 import math
+from xml.etree import ElementTree
 
 import pytest
 
@@ -101,10 +102,33 @@ out({after:changed.doc.header.plan.castle,moats:changed.doc.terrain.water.length
  back:back.doc.header.plan.castle,same:back.doc.header.plan.districts[0].sha256===keep.header.plan.districts[0].sha256,
  reseeded:again.doc.header.seed!==keep.header.seed,refused});
 """)
-    assert result['after'] == {'style': 'motte', 'moat': 'dry'} and result['moats'] == 0 and result['whole']
+    after = result['after']
+    assert (after['style'], after['moat']) == ('motte', 'dry') and after['ditches'] and result['moats'] == 0
+    assert result['whole']
     assert result['back'] == {'style': 'concentric', 'moat': 'wet'} and result['same']
     assert result['reseeded']
     assert result['refused'].startswith('A castle on its own is planned from its walls inward')
+
+
+def test_a_castles_dry_ditch_is_drawn_on_the_tiles_and_its_towers_once():
+    result = run(PANELS + """
+const works=await import('./web/cartovox-city-art-works.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const recipe=castle.castleRecipe(recipeFor(200),{style:'keep',moat:'dry'});
+const fort=await castle.castleCity({recipe}),box=extentBox(fort.header);
+const ops=works.paintWorks({header:fort.header,chunks:new Map()},styles.styleFor('plan'),'full',box,{});
+const banks=ops.filter(op=>op.layer===styles.LAYERS.banks);
+const {svg}=sheet.illustratedSvg(fort,box,{palette:'adventure',castle:castle.castleParts(fort.header)});
+out({ditches:fort.header.plan.castle.ditches.length,banks:banks.length,
+ ticks:banks.filter(op=>op.source.segments).reduce((n,op)=>n+op.source.segments.length/4,0),
+ painterTowers:ops.filter(op=>op.layer===styles.LAYERS.walls&&op.kind==='circles').length,
+ castleTowers:castle.castleParts(fort.header).filter(f=>f.properties.kind==='tower').length,svg});
+""")
+    assert result['ditches'] >= 1 and result['banks'] >= 3 and result['ticks'] > 50
+    # The castle planner's towers stand on its curtain; the painter adds none of its own.
+    assert result['painterTowers'] == 0 and result['castleTowers'] >= 4
+    # Each element carries each attribute once, so the sheet parses as SVG.
+    ElementTree.fromstring(result['svg'])
 
 
 def test_a_city_grows_through_its_eras_and_a_town_through_four_phases():

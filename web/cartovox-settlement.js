@@ -1398,9 +1398,9 @@ export function renderScene(scene,overrides={}){
     if(ticks)pieces.push(`<path d="${ticks}" fill="none" stroke="${mix(p.paper,p.ink,.5)}" stroke-width="${round(w*.55)}"/>`);
     continue;}
    // A moat: water between its banks; a dry ditch: a hollow with its bank's edge ticked.
-   if(kind==='moat'&&!(symbols&&glyph)){const w=number(props.width||8,.1,100,'Line width'),line=(ink,width,extra='')=>`<polyline points="${points(pts)}" fill="none" stroke="${ink}" stroke-width="${round(width)}" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+   if(kind==='moat'&&!(symbols&&glyph)){const w=number(props.width||8,.1,100,'Line width'),line=(ink,width,extra='',cap='round')=>`<polyline points="${points(pts)}" fill="none" stroke="${ink}" stroke-width="${round(width)}" stroke-linecap="${cap}" stroke-linejoin="round"${extra}/>`;
     if(props.wet)pieces.push(`<g data-water-kind="moat">`,line(mix(p.water,p.ink,.32),w+1.4),line(p.water,w),line(mix(p.water,p.paper,.4),Math.max(.3,w*.12),` stroke-dasharray="${round(w*.6)} ${round(w*.9)}" opacity=".7"`),'</g>');
-    else pieces.push(line(mix(p.land,p.ink,.4),w+1),line(mix(p.land,p.road,.5),w),line(mix(p.land,p.ink,.3),Math.max(.3,w*.55),` stroke-dasharray=".5 2.2" stroke-linecap="butt"`));
+    else pieces.push(line(mix(p.land,p.ink,.4),w+1),line(mix(p.land,p.road,.5),w),line(mix(p.land,p.ink,.3),Math.max(.3,w*.55),` stroke-dasharray=".5 2.2"`,'butt'));
     continue;}
    // A palisade: a line of timber stakes on its bank.
    if(kind==='wall'&&props.role==='palisade'&&!(symbols&&glyph)){const w=number(props.width||1.5,.1,100,'Line width'),wood=mix(p.roof,p.ink,.35);
