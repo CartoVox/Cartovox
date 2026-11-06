@@ -656,8 +656,9 @@ export class CityEditor extends EventTarget{
   this.draft=previewHeader(this.doc,command);
   if(this.draft){
    this._emit('preview',{});
-   // Let the page draw the plan before the engine's work holds the main thread.
-   await new Promise(resolve=>setTimeout(resolve,0));
+   // Let the page draw the plan (one frame) before the engine's work holds the main thread.
+   await new Promise(resolve=>globalThis.requestAnimationFrame
+    ?requestAnimationFrame(()=>setTimeout(resolve,0)):setTimeout(resolve,0));
   }
   try{return await this._apply(command);}
   finally{if(this.draft){this.draft=null;this._emit('preview',{});}}

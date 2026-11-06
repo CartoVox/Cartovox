@@ -243,9 +243,17 @@ def test_the_tools_stay_responsive_on_a_large_city(atlas_page):
     probe = page.evaluate(PROBE, 2)
     assert probe['frames'] > 30
     assert probe['drawP95'] < 16.7, probe
-    # Undo shows as quickly as the edit: the plan on the map at once, the city after it.
-    started = page.evaluate('performance.now()')
+    # Undo shows as quickly as the edit: the plan on the map at once (measured in the
+    # page, from the key to the plan drawn), the city after it.
+    page.evaluate("""() => {
+      window.__undoAt = null; window.__shownAt = null;
+      document.addEventListener('keydown', () => { window.__undoAt = performance.now(); }, {capture: true, once: true});
+      window.CartoVoxCityBuilder.editor.addEventListener('preview', () => {
+        if (window.__shownAt === null && !document.querySelector('.city-ov-road')) window.__shownAt = performance.now();
+      });
+    }""")
     page.keyboard.press('Control+z')
-    page.wait_for_function(f'!{BUILDER}.editor.showing.intent.arterials?.length')
-    assert page.evaluate('performance.now()') - started < 150
+    page.wait_for_function('window.__shownAt !== null')
+    shown = page.evaluate('window.__shownAt - window.__undoAt')
+    assert shown < 150, shown
     page.wait_for_function(f'{INTENT}.arterials.length===0')
