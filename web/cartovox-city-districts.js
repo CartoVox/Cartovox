@@ -11,7 +11,7 @@
  * pattern to suit. Its outline runs along the edge of the roads that bound it, so two
  * districts either side of a road meet it at the same line and the same ports.
  */
-import {cellCentre,cellOf,traceLoops,loopArea,simplifyIndices,rasterLine} from './cartovox-city-footprint.js';
+import {cellCentre,cellOf,traceLoops,loopArea,simplifyIndices,rasterLine,smoothLoop} from './cartovox-city-footprint.js';
 import {portsAlong,hash32} from './cartovox-city-arterials.js';
 
 /** District types: today's quarters and the city's own. */
@@ -165,8 +165,10 @@ function snapOutline(grid,loop,index,lines){
   const run=[];
   for(let k=from;;k=(k+1)%n){run.push(k);if(k===(to-1+n)%n)break;}
   run.push(to);
-  const pts2=run.map(k=>out[k]);
-  const kept=simplifyIndices(pts2,snapped[from]>=0?1.5:grid.cell*.75);
+  // Along a road the outline is the road's edge; elsewhere (the town's edge, a shore) it
+  // is the cells' staircase smoothed into a line that wanders as the ground does.
+  const pts2=snapped[from]>=0?run.map(k=>out[k]):smoothLoop(run.map(k=>out[k]),grid.cell,{closed:false});
+  const kept=simplifyIndices(pts2,snapped[from]>=0?1.5:grid.cell*.2);
   const along=snapped[from]>=0;
   for(let j=0;j+1<kept.length;j++){
    const last=j+2===kept.length;

@@ -601,9 +601,10 @@ function fillBounded(spec){
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,spec,centre,shore);
+ if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
- const lots=blocks.flatMap(b=>subdivideBlock(b,s,{wards,dense}));
+ const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
  let buildings=buildingsFor(lots,s,{wards,churchLength:Math.max(18,Math.min(105,12+.85*Math.sqrt(Math.min(population,200000))))});
  // No house stands in the water, nor unterraced on ground past the slope limit (the
@@ -640,6 +641,38 @@ function fillBounded(spec){
   report:{archetype:spec.pattern,type:spec.type,detail_band:'district',people_asked:spec.people||0,people_placed:placed,
    lots_unbuilt:lots.length-keptLots.size,notes:diagnostics||[]},
  };
+}
+
+/* Wards a city's frayed edge keeps for itself. */
+const KEEP_WARD=new Set(['market','temple','civic','manor','university','barracks','docks','warehouse']);
+
+/**
+ * The city's edge frays rather than stopping at a hard line: a block near a side of the
+ * district's outline that is the edge of the town (no road along it, no water beside it)
+ * is a garden or paddock instead of houses, the more often the nearer it stands. Its
+ * people live in the district's other houses.
+ */
+function fringeGardens(blocks,boundary,edges,wet,spec){
+ const sides=[];
+ for(let i=0;i<boundary.length;i++){
+  if(edges[i])continue;
+  const a=boundary[i],b=boundary[(i+1)%boundary.length],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  if(wet.some(ring=>pointInRing(m,ring)||ring.some((p,k)=>distToSegment(m,p,ring[(k+1)%ring.length])<20)))continue;
+  sides.push([a,b]);
+ }
+ if(!sides.length)return;
+ // A village is all edge: its gardens are fewer, or it would have no houses left.
+ // How deep the fraying runs grows with the city: about 90 m at a market town, 200 m at
+ // a million people, half as deep again in the suburbs.
+ const people=spec.recipe?.settlement?.population??0,most=people<3000?0:people<8000?.3:.75;
+ const W=Math.max(90,Math.min(260,40+.2*Math.sqrt(people)))*(spec.type==='suburb'||spec.type==='farm'?1.5:1);
+ for(const b of blocks){
+  if(KEEP_WARD.has(b.ward)||b.principal||b.landmark)continue;
+  let d=Infinity;
+  for(const [p,q] of sides)d=Math.min(d,distToSegment(b.centroid,p,q));
+  if(d>=W)continue;
+  if(most&&unit01(spec.seed^0x5eed,b.id)<most*(1-d/W)**1.2){b.ward=unit01(spec.seed^0x9a7d,b.id)<.5?'garden':'farm';b.fringe=true;}
+ }
 }
 
 /* Lanes joining every other part of a graph to its largest part, each from the pair of

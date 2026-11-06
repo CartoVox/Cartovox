@@ -48,6 +48,11 @@ const SUFFIX={royal:['Way','Road','Gate'],main:['Street','Street','Road'],town:[
 
 /* A quarter's placeholder: a stem and a word for its kind ("Bell Market", "Ash Hill"). */
 const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',manor:'Park',craft:'Quarter',townhouse:'Row',slum:'Rookery',toft:'Tofts',industry:'Works',university:'College',civic:'Court',barracks:'Barracks',warehouse:'Wharf',park:'Park',cemetery:'Acre',green:'Green',garden:'Gardens'};
+/* A district's word by its type: "Bell Hill" for gentry, "Salt Wharf" by the water. */
+const DISTRICT_WORDS={'old-town':['Cross','Market','Old Town','Minster'],market:['Market','Cross'],residential:['Ward','Side','End','Quarter','Row'],
+ town:['Ward','Quarter'],docks:['Docks','Quay','Strand'],warehouse:['Wharf','Stores'],industry:['Works','Foundry','Yards'],slums:['Rookery','Bottoms','Warren'],
+ wealthy:['Hill','Heights','Park','Mount'],temple:['Close','Minster'],civic:['Court','Hall'],university:['College','Schools'],park:['Park','Gardens'],
+ cemetery:['Acre','Rest'],farm:['Fields','Grange'],suburb:['End','Green','Fields','Village'],barracks:['Barracks','Garrison']};
 const pick=(list,h)=>list[h%list.length];
 export function placeholderName(kind,id,cls=''){
  const h=hashString(id);
@@ -57,9 +62,34 @@ export function placeholderName(kind,id,cls=''){
   case 'gate':return `${pick(STEMS,h)} Gate`;
   case 'water':return cls==='river'?`River ${pick(SAINTS,h)}`:cls==='sea'?`${pick(STEMS,h)} Bay`:`${pick(STEMS,h)} Mere`;
   case 'quarter':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Quarter'}`;
-  case 'district':return `${pick(STEMS,h)} ${QUARTER_WORD[cls]||'Ward'}`;
+  case 'district':{
+   const word=pick(DISTRICT_WORDS[cls]||[QUARTER_WORD[cls]||'Ward'],h>>>9);
+   return word==='Old Town'?word:`${pick(STEMS,h)} ${word}`;
+  }
   default:return pick(STEMS,h);
  }
+}
+
+/**
+ * Every district's name, none repeated within the city: the name names.json gives it
+ * (or the plan's own), else a placeholder; a name another district already has (the
+ * larger districts choose first) is replaced by another placeholder. {districtId: name}.
+ */
+export function districtNames(header,names={}){
+ const list=header.plan.districts.filter(d=>d.type&&d.type!=='network'&&d.type!=='town');
+ const area=d=>Number.isFinite(d.area_m2)?d.area_m2:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1]);
+ list.sort((a,b)=>area(b)-area(a)||(a.id<b.id?-1:1));
+ const used=new Set(),out={};
+ const given=d=>{const n=names[d.id]??d.name;return typeof n==='string'&&n.trim()?n.trim().slice(0,80):null;};
+ // Names the author or the world gave are kept first; placeholders fit round them.
+ for(const d of list){const n=given(d);if(n&&!used.has(n.toLowerCase())){used.add(n.toLowerCase());out[d.id]=n;}}
+ for(const d of list){
+  if(out[d.id])continue;
+  let n=placeholderName('district',d.id,d.type);
+  for(let k=1;used.has(n.toLowerCase())&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,d.type);
+  used.add(n.toLowerCase());out[d.id]=n;
+ }
+ return out;
 }
 
 /* ---- street chains ---------------------------------------------------------- */
@@ -281,16 +311,25 @@ export function placeLabels(doc,mpp,styleId){
 
  // Districts, or the quarters of a one-district town, while the view is wide.
  if(lod!=='full'){
-  const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town');
+  const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network');
+  if(!art.districtNames)art.districtNames=districtNames(header,names);
   const spots=districts.length?districts.map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;
    const inner=Array.isArray(ring)&&ring.length>=3?innerPoint(ring):null;
    const at=inner?inner.at:[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2];
-   return {text:nameOf(d.id,placeholderName('district',d.id,d.type)),at,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
+   return {text:art.districtNames[d.id],at,area:(d.bbox[2]-d.bbox[0])*(d.bbox[3]-d.bbox[1])};
   }):[...doc.chunks.values()].flatMap(view=>{
    if(!art['q:'+view.chunk.district])art['q:'+view.chunk.district]=quarters(view);
-   return art['q:'+view.chunk.district].map(q=>({text:nameOf(q.id,placeholderName('quarter',q.id,q.ward)),at:q.at,area:q.area}));
+   return art['q:'+view.chunk.district].map(q=>({id:q.id,ward:q.ward,text:nameOf(q.id,placeholderName('quarter',q.id,q.ward)),at:q.at,area:q.area}));
   });
+  if(!districts.length){
+   // A town's quarters are named once each, too.
+   const used=new Set();
+   for(const q of [...spots].sort((a,b)=>b.area-a.area||(a.id<b.id?-1:1))){
+    for(let k=1;used.has(q.text.toLowerCase())&&k<60;k++)q.text=placeholderName('quarter',`${q.id}#${k}`,q.ward);
+    used.add(q.text.toLowerCase());
+   }
+  }
   spots.sort((a,b)=>b.area-a.area);
   for(const s of spots){
    // A district's name is no wider than its ground and no smaller than readable.

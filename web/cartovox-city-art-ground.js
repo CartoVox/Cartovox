@@ -168,7 +168,11 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  }
 
  const land=footprint.filter(ring=>meets(boxOf(ring),box));
- if(land.length)ops.push({layer:LAYERS.ground,kind:'polygons',fill:mix(style.land,style.countryside,.45),source:{rings:land}});
+ if(land.length){
+  ops.push({layer:LAYERS.ground,kind:'polygons',fill:mix(style.land,style.countryside,.45),source:{rings:land}});
+  // A soft edge, not a cut line: the country's colour washed in over the outline.
+  if(!close)for(const [width,alpha] of [[90,.3],[45,.3],[18,.35]])ops.push({layer:LAYERS.ground,kind:'polygons',stroke:style.countryside,width,alpha,source:{rings:land}});
+ }
  if(land.length&&close&&style.textures.ground)ops.push({layer:LAYERS.ground,kind:'polygons',texture:'dirt',alpha:.6,source:{rings:land}});
 
  // The shape of the land.

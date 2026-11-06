@@ -250,3 +250,52 @@ out({{svgBytes:svg.length,crc:png.crc32(new TextEncoder().encode('123456789'))}}
         text = ''.join(page.extract_text() or '' for page in reader.pages)
         assert re.search(r'[A-Z][a-z]+ (Street|Road|Lane|Row|Alley|Close|Yard|Walk|Hill|Way|Gate)', text), text[:200]
     assert 'TESTFORD' in pypdf.PdfReader(str(tmp_path / 'sheet.pdf')).pages[0].extract_text()
+
+
+def test_a_sketch_draws_the_ground_drawn_on_it_before_the_first_plan():
+    """A blank city's sheet with nothing planned: its drawn water is in the tiles."""
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const made=await city.generateCity({...inputFor(45000),terrain:null,intent:{terrainEdits:[{op:'water',kind:'lake',polygon:[[-600,-300],[600,-300],[600,300],[-600,300]],name:'Long Water'}]}});
+const base=made.terrainFiles.base;
+// The sheet as a page holds it before Generate: the ground under the edits, no districts.
+const sketch={...made.header,terrain:{...made.header.terrain,provenance:made.header.terrain.provenance.filter(r=>r.source!=='authored')},
+ plan:{...made.header.plan,districts:[],footprint:[],arterials:{nodes:[],edges:[],ports:[]},walls:[],bridges:[],harbours:[]},index:{tile_m:512,tiles:{}}};
+delete sketch.terrain.base;
+const view=tiles.loadDocView(sketch,{terrain:{height:base.height,water:base.water},chunks:{}});
+const {ops}=tiles.opsForBox(view,[-800,-800,800,800],2,'plan');
+// Ground already carrying its edits is not edited twice.
+const edited=tiles.loadDocView({...sketch,terrain:made.header.terrain},{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:{}});
+out({water:view.field.water.map(w=>w.name),wet:view.field.isWet([0,0]),drawn:ops.some(op=>op.legend==='water'),twice:edited.field.water.length});
+""")
+    assert result == {'water': ['Long Water'], 'wet': True, 'drawn': True, 'twice': 1}
+
+
+def test_the_overview_names_every_district_once_spreads_its_landmarks_and_fields_follow_the_town():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const labels=await import('./web/cartovox-city-labels.js');
+const works=await import('./web/cartovox-city-art-works.js');
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const made=await city.generateCity(inputFor(300000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+// Names the world gave twice are told apart.
+const ids=made.header.plan.districts.filter(d=>d.type!=='network').map(d=>d.id);
+const names=labels.districtNames(made.header,{[ids[0]]:'Upper Town',[ids[1]]:'Upper Town',[ids[2]]:'Upper Town'});
+const values=Object.values(names);
+const [ex,ey,ew,eh]=made.header.frame.extent,mpp=Math.max(ew,eh)/1400;
+const pts=works.landmarkPoints({header:made.header,chunks:view.chunks},mpp,{});
+let closest=Infinity;for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)closest=Math.min(closest,Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]));
+const land=veg.countryside(view.field,made.header.plan.footprint,made.header.frame.extent,made.header.seed);
+// Fields in the outer tenth of the sheet, against those beside the town.
+const edge=p=>Math.min(p[0]-ex,ex+ew-p[0],p[1]-ey,ey+eh-p[1]);
+const centre=r=>[(r[0][0]+r[2][0])/2,(r[0][1]+r[2][1])/2];
+const outer=land.parcels.filter(p=>edge(centre(p.ring))<Math.min(ew,eh)*.04).length,all=land.parcels.length;
+out({count:values.length,unique:new Set(values.map(v=>v.toLowerCase())).size,upper:values.filter(v=>v==='Upper Town').length,
+ symbols:pts.length,closest:closest/mpp,outer,all});
+""", timeout=300)
+    assert result['unique'] == result['count'] and result['upper'] == 1
+    # Symbols at least about 70 pixels apart, never in a row along a district's edge.
+    assert result['symbols'] >= 5 and result['closest'] >= 69
+    # The farmland thins out before the sheet's edge rather than filling it to a square.
+    assert result['all'] > 50 and result['outer'] < .2 * result['all']  # was 52% before V15's polish

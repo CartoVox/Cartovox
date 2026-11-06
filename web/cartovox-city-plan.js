@@ -416,7 +416,7 @@ export function planCity(raw){
   links=field.water.some(b=>b.kind==='lake')?causewayLinks(grid,bridgeSites(field,{maxSpan:CAUSEWAY_MAX_M,kinds:['lake'],spacing:300}),bridgeSpan(population)):[];
   const port=harbourCentre(field,recipe,radius);
   centres=port?[...baseCentres,port]:baseCentres;
-  foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE,links});
+  foot=growFootprint(grid,{centres,population,eras,gross:1/MEAN_TYPE_PEOPLE,links,seed:citySeed});
   if(foot.reached||given||half>=20000)break;
   half=Math.min(20000,half*1.6);
  }
@@ -442,14 +442,14 @@ export function planCity(raw){
  const scale=Number.isFinite(input.state?.people_scale)&&input.state.people_scale>0?input.state.people_scale:population/rawPeople;
  if(kept&&reground.length&&Number.isFinite(input.state?.people)){
   // The people an edit's ground no longer holds (it took homes, or redrew a district as
-  // one that houses fewer) move into the districts the edit reached, up to half as many
+  // one that houses fewer) move into the districts the edit reached, up to as many
   // again as each holds; any left over are reported. The rest of the city is untouched.
   let short=input.state.people-parts.districts.reduce((sum,d)=>sum+d.raw*scale,0);
   if(short>=1){
    const inBoxes=i=>{const c=i%grid.cols,r=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;return reground.some(b=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);};
    const reached=parts.districts.filter(d=>d.raw>0&&d.cells.some(inBoxes));
-   const room=reached.reduce((sum,d)=>sum+d.raw*scale*.5,0),share=room>0?Math.min(1,short/room):0;
-   for(const d of reached)d.raw*=1+.5*share;
+   const room=reached.reduce((sum,d)=>sum+d.raw*scale,0),share=room>0?Math.min(1,short/room):0;
+   for(const d of reached)d.raw*=1+share;
    short-=room*share;
    if(short>=1)diagnostics.push(`The ground you changed took homes for about ${Math.round(short).toLocaleString('en')} people that the districts round it had no room for.`);
   }

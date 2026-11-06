@@ -119,13 +119,56 @@ function towersOf(wall,gates,spacing){
 }
 
 /**
+ * Landmark symbols for the whole city at `mpp`: the churches every district holds and
+ * the author's landmarks, the most important first (the author's, then the largest
+ * churches), each kept only where no kept symbol stands within about 70 pixels. Chosen
+ * once for the whole document at each scale, so a symbol is the same on every tile and
+ * stands on its own building, never in a row along a district's edge. [[x, y], ...].
+ */
+export function landmarkPoints(doc,mpp,cache){
+ const memo=cache.symbols||(cache.symbols=new Map()),key=mpp.toPrecision(4);
+ if(memo.has(key))return memo.get(key);
+ if(!cache.churches){
+  const list=[];
+  for(const view of doc.chunks.values()){
+   const chunk=view.chunk,t=chunk.buildings,code=chunk.enums['buildings.kind'].indexOf('church'),[ox,oy]=chunk.origin;
+   if(code<0)continue;
+   for(let i=0;i<t.count;i++){
+    if(t.kind[i]!==code)continue;
+    let x=0,y=0,a=0;const v0=t.offsets[i],v1=t.offsets[i+1];
+    for(let v=v0;v<v1;v++){
+     x+=t.coords[2*v];y+=t.coords[2*v+1];
+     const w=v+1<v1?v+1:v0;a+=t.coords[2*v]*t.coords[2*w+1]-t.coords[2*w]*t.coords[2*v+1];
+    }
+    list.push({x:x/(v1-v0)+ox,y:y/(v1-v0)+oy,weight:Math.abs(a)/2,id:`${chunk.district}:${t.serial[i]}`});
+   }
+  }
+  list.sort((p,q)=>q.weight-p.weight||(p.id<q.id?-1:1));
+  cache.churches=list;
+ }
+ const gap=70*mpp,cells=new Map(),kept=[];
+ const near=(x,y)=>{
+  const cx=Math.floor(x/gap),cy=Math.floor(y/gap);
+  for(let j=cy-1;j<=cy+1;j++)for(let i=cx-1;i<=cx+1;i++)for(const p of cells.get(`${i}|${j}`)||[])if(Math.hypot(p[0]-x,p[1]-y)<gap)return true;
+  return false;
+ };
+ const take=(x,y,keep)=>{const k=`${Math.floor(x/gap)}|${Math.floor(y/gap)}`;(cells.get(k)||cells.set(k,[]).get(k)).push([x,y]);if(keep)kept.push([x,y]);};
+ for(const l of landmarkList(doc.header))take(l.at[0],l.at[1],false);
+ for(const c of cache.churches)if(!near(c.x,c.y))take(c.x,c.y,true);
+ memo.set(key,kept);
+ if(memo.size>24)memo.delete(memo.keys().next().value);
+ return kept;
+}
+
+/**
  * Operations for the plan's own works inside `box`: walls, towers, gates, bridges,
  * harbour moles, arterials and landmark symbols. doc: {header, chunks (indexed views)}.
  */
 export function paintWorks(doc,style,lod,box,cache={}){
  const header=doc.header,ops=[],overview=lod==='overview',close=lod==='buildings'||lod==='full';
  // Arterials the plan carries as their own lines, under the streets.
- const art=header.plan?.arterials;
+ // (A city planned by districts draws them from its network chunk, cartovox-city-paint.js.)
+ const art=doc.chunks?.has?.('arterials')?null:header.plan?.arterials;
  if(art&&Array.isArray(art.edges)&&art.edges.length){
   const nodes=art.nodes||[];
   const lines=art.edges.map(e=>Array.isArray(e.points)?e.points.map(asPoint):[asPoint(nodes[e.a]),asPoint(nodes[e.b])]).filter(l=>l.length>=2&&l.every(finite)&&meets(boxOf(l,20),box));
@@ -146,8 +189,8 @@ export function paintWorks(doc,style,lod,box,cache={}){
   for(const [kind,rings] of [['polygons',closed],['lines',open]]){
    if(!rings.length)continue;
    const width=walls[0].width;
-   ops.push({layer:LAYERS.walls,kind,stroke:style.wallInk,width:width+1.6,minPx:overview?2.6:3,source:{rings}});
-   ops.push({layer:LAYERS.walls,kind,stroke:style.wall,width,minPx:overview?1.4:1.8,legend:'walls',source:{rings}});
+   ops.push({layer:LAYERS.walls,kind,stroke:style.wallInk,width:width+1.6,minPx:overview?3.4:3,source:{rings}});
+   ops.push({layer:LAYERS.walls,kind,stroke:style.wall,width,minPx:overview?1.8:1.8,legend:'walls',source:{rings}});
   }
   if(!overview){
    const towers=[],gates=[],passages=[];

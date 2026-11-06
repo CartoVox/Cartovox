@@ -67,8 +67,9 @@ function stepRungs(chunk){
 /**
  * The operations for one district inside `box` [x0, y0, x1, y1] (frame metres).
  * view is an indexed chunk (cartovox-city-index.js). extra (optional): {field, ctx:
- * {climate, core, reach}, mpp} for docks against the water, roof materials by place and
- * landmark symbols thinned to the scale.
+ * {climate, core, reach}, mpp, planned} for docks against the water, roof materials by
+ * place, and whether the city has a network chunk of its own (`planned`: then only that
+ * chunk's roads are drawn from afar).
  */
 export function paint(view,styleId,lod,box,extra={}){
  const style=styleFor(styleId),chunk=view.chunk,ops=[],art=view.art||(view.art={});
@@ -82,7 +83,7 @@ export function paint(view,styleId,lod,box,extra={}){
   const wards=chunk.enums['blocks.ward'];
   for(const i of blocks){
    const ward=wards[chunk.blocks.ward[i]],tint=style.wards[ward]||style.lot;
-   const fill=overview?mix(tint,style.mass,.55):lod==='blocks'?mix(tint,style.mass,.3):tint;
+   const fill=overview?mix(tint,style.mass,.35):lod==='blocks'?mix(tint,style.mass,.3):tint;
    (groups.get(fill)||groups.set(fill,{ward,list:[]}).get(fill)).list.push(i);
    const tex=close&&style.textures.ground?BLOCK_TEXTURE[ward]||(full?'dirt':null):null;
    if(tex)(detail.get(tex)||detail.set(tex,[]).get(tex)).push(i);
@@ -124,9 +125,12 @@ export function paint(view,styleId,lod,box,extra={}){
   const major=new Set(['royal','main'].map(name=>classes.indexOf(name)).filter(c=>c>=0));
   const bridge=enumCode(chunk,'streets.role','bridge'),quay=enumCode(chunk,'streets.role','quay');
   const groups=new Map(),quays=[];
+  // From afar a city is its high roads, ring roads and bridges: the network's lines. A
+  // district's own main streets wander and are left for a closer look.
+  const network=chunk.district==='arterials';
   for(const i of streets){
    const isMajor=major.has(chunk.streets.class[i])||chunk.streets.role[i]===bridge;
-   if(overview&&!isMajor)continue;
+   if(overview&&(network?!isMajor&&classes[chunk.streets.class[i]]!=='town':extra.planned?chunk.streets.role[i]!==bridge:!isMajor))continue;
    if(chunk.streets.role[i]===quay)quays.push(i);
    // Widths to the half metre, so a tile strokes a handful of groups.
    const width=Math.max(1,Math.round(chunk.streets.width[i]*2)/2);
@@ -143,8 +147,10 @@ export function paint(view,styleId,lod,box,extra={}){
   for(const {width,isMajor,paved,list} of groups.values()){
    const source={chunk,cls:'streets',items:Uint32Array.from(list)};
    if(overview){
-    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+3,minPx:isMajor?2.4:1.6,cap:'round',alpha:.75,source});
-    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?1.3:.8,cap:'round',legend:'arterials',source});
+    // Drawn boldly: a dark casing and a light road at least three and two pixels wide.
+    const high=width>=14;
+    ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.ink,width:width+4,minPx:isMajor?(high?4:3.2):1.8,cap:'round',alpha:isMajor?.9:.55,source});
+    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.road,width,minPx:isMajor?(high?2.4:1.8):.9,cap:'round',legend:'arterials',source});
     continue;
    }
    if(close)ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:style.roadEdge,width:width+.8,minPx:1.5,cap:'round',alpha:.7,source});
@@ -163,34 +169,14 @@ export function paint(view,styleId,lod,box,extra={}){
  }
  const buildings=close?items('buildings'):null;
  if(close&&buildings.length)ops.push(...paintBuildings(view,buildings,style,lod,extra.ctx||{climate:'temperate'}));
- if(!close){
-  // Landmarks read at a distance: churches as solid masses and symbols.
+ if(lod==='blocks'){
+  // Landmarks read at a distance: churches as solid masses (their symbols are placed for
+  // the whole city at once, cartovox-city-art-works.js landmarkPoints).
   const church=enumCode(chunk,'buildings.kind','church');
   if(church>=0){
-   if(!art.landmarks){
-    const t=chunk.buildings,list=[],points=[];
-    for(let i=0;i<t.count;i++)if(t.kind[i]===church){
-     list.push(i);
-     let x=0,y=0;const a=t.offsets[i],b=t.offsets[i+1];
-     for(let v=a;v<b;v++){x+=t.coords[2*v];y+=t.coords[2*v+1];}
-     points.push(x/(b-a),y/(b-a));
-    }
-    art.landmarks={list:Uint32Array.from(list),points:Float32Array.from(points)};
-   }
-   // One symbol to a cell of about 40 pixels, so a city of a hundred churches stays legible;
-   // the cells are fixed in the frame, so neighbouring tiles thin alike.
-   const lm=art.landmarks,inBox=[],pts=[],cell=40*(extra.mpp||3),taken=new Set();
-   lm.list.forEach((i,k)=>{
-    const x=lm.points[2*k]+origin[0],y=lm.points[2*k+1]+origin[1];
-    if(x<x0||x>x1||y<y0||y>y1)return;
-    inBox.push(i);
-    const key=`${Math.floor(x/cell)}|${Math.floor(y/cell)}`;
-    if(!taken.has(key)){taken.add(key);pts.push(lm.points[2*k],lm.points[2*k+1]);}
-   });
-   if(inBox.length){
-    if(lod==='blocks')ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.ink,style.mass,.35),source:{chunk,cls:'buildings',items:Uint32Array.from(inBox)}});
-    ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'church',sizePx:overview?8:10,fill:style.ink,stroke:style.paper,legend:'landmark',source:{points:Float32Array.from(pts),origin}});
-   }
+   if(!art.churches){const t=chunk.buildings,list=[];for(let i=0;i<t.count;i++)if(t.kind[i]===church)list.push(i);art.churches=Uint32Array.from(list);}
+   const inBox=new Set(items('buildings')),list=[...art.churches].filter(i=>inBox.has(i));
+   if(list.length)ops.push({layer:LAYERS.buildings,kind:'polygons',fill:mix(style.ink,style.mass,.35),source:{chunk,cls:'buildings',items:Uint32Array.from(list)}});
   }
  }
  // Props the engine placed: trees and wells.

@@ -195,7 +195,7 @@ function stepCost(grid,a,b,length){
  * Map(cell → {from, span})} where pred is the cell each was reached from.
  * `limit(cell, order)` returning true stops the search.
  */
-export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null,maxStair=STAIR_MAX_M,links=[]}={}){
+export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null,maxStair=STAIR_MAX_M,links=[],rough=null}={}){
  const {cols,rows,cell}=grid,n=grid.n;
  const cost=new Float64Array(n).fill(Infinity),pred=new Int32Array(n).fill(-1),done=new Uint8Array(n);
  const bridge=new Map(),stair=new Map(),heap=new Heap(),order=[];
@@ -215,7 +215,7 @@ export function travel(grid,sources,{maxSpan=200,allowed=null,limit=null,maxStai
    if(cc<0||rr<0||cc>=cols||rr>=rows)continue;
    const v=rr*cols+cc,len=d<4?cell:cell*Math.SQRT2;
    if(ok(v)){
-    const k=cost[u]+stepCost(grid,u,v,len);
+    const k=cost[u]+stepCost(grid,u,v,len)*(rough?rough[v]:1);
     if(k<cost[v]){cost[v]=k;pred[v]=u;bridge.delete(v);stair.delete(v);heap.push(k,v);}
     continue;
    }
@@ -280,6 +280,27 @@ export function causewayLinks(grid,sites,minSpan){
 export function bridgeSpan(population){return Math.round(120+.35*Math.sqrt(population));}
 
 /**
+ * How much dearer or cheaper each cell is to build out to, 0.6 to 1.4: a smooth noise
+ * a few hundred metres across, from the city's seed. Growth by travel cost alone on a
+ * grid of eight directions comes out as an octagon; with it the edge wanders in and out
+ * as a town's does, along the lanes that happened to fill first.
+ */
+export function roughness(grid,seed){
+ const out=new Float32Array(grid.n),span=Math.max(160,grid.cell*5);
+ const h=(i,j,k)=>{let x=(Math.imul(i,0x27d4eb2d)^Math.imul(j,0x165667b1)^Math.imul(k+1,0x9e3779b1)^(seed>>>0))>>>0;x=Math.imul(x^(x>>>15),0x2c1b3c6d)>>>0;x=Math.imul(x^(x>>>12),0x297a2d39)>>>0;return ((x^(x>>>15))>>>0)/4294967296*2-1;};
+ const noise=(x,y,s,k)=>{
+  const fx=x/s,fy=y/s,i=Math.floor(fx),j=Math.floor(fy),u=fx-i,v=fy-j,su=u*u*(3-2*u),sv=v*v*(3-2*v);
+  const a=h(i,j,k),b=h(i+1,j,k),c=h(i,j+1,k),d=h(i+1,j+1,k);
+  return a+(b-a)*su+(c-a)*sv+(a-b-c+d)*su*sv;
+ };
+ for(let r=0;r<grid.rows;r++)for(let c=0;c<grid.cols;c++){
+  const x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(r+.5)*grid.cell;
+  out[r*grid.cols+c]=1+.3*noise(x,y,span,0)+.12*noise(x,y,span/2.7,1);
+ }
+ return out;
+}
+
+/**
  * Grow the city. `centres` are frame points with a head start in metres of travel (the
  * main centre 0; a village the city later swallows starts later). `eras` from
  * resolveEras; `share` is the part of the population the footprint must house before
@@ -287,7 +308,7 @@ export function bridgeSpan(population){return Math.round(120+.35*Math.sqrt(popul
  * Returns {inside: Uint8Array, era: Int8Array (-1 outside), capacity: Float32Array
  * (people per cell at its era's density), cost, pred, bridge, order, placed, reached}.
  */
-export function growFootprint(grid,{centres,population,eras,gross=1,links=[]}){
+export function growFootprint(grid,{centres,population,eras,gross=1,links=[],seed=0}){
  const cellHa=grid.cell*grid.cell/10000;
  const need=population*gross;
  const cuts=[];let sum=0;
@@ -295,7 +316,7 @@ export function growFootprint(grid,{centres,population,eras,gross=1,links=[]}){
  const era=new Int8Array(grid.n).fill(-1),capacity=new Float32Array(grid.n),inside=new Uint8Array(grid.n);
  let placed=0,current=0;
  const sources=centres.map(c=>({cell:nearestBuildable(grid,c.point),start:c.start||0})).filter(s=>s.cell>=0);
- const result=travel(grid,sources,{maxSpan:bridgeSpan(population),links,limit:i=>{
+ const result=travel(grid,sources,{maxSpan:bridgeSpan(population),links,rough:roughness(grid,seed),limit:i=>{
   while(current<eras.length-1&&placed>=cuts[current])current++;
   inside[i]=1;era[i]=current;
   capacity[i]=eras[current].density*cellHa;

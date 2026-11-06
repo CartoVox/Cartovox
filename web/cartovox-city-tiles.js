@@ -8,11 +8,12 @@
  */
 import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
+import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
 import {indexChunk,query} from './cartovox-city-index.js';
 import {paint,paintGround,drawOps,lodFor,STYLES,LAYERS} from './cartovox-city-paint.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 import {climateOf} from './cartovox-city-art-roofs.js';
-import {paintWorks,wallLines,inferGates} from './cartovox-city-art-works.js';
+import {paintWorks,wallLines,inferGates,landmarkPoints} from './cartovox-city-art-works.js';
 import {placeLabels,labelOp} from './cartovox-city-labels.js';
 import {legendKeys} from './cartovox-city-furniture.js';
 import {opsToSvg} from './cartovox-city-art-svg.js';
@@ -63,12 +64,26 @@ function placeContext(header){
 }
 
 /**
+ * A sketch's ground (a city drawn on before its first plan, no districts yet): the
+ * author's terrain edits the ground does not carry yet are laid on it, so the tiles show
+ * drawn water, land and hills whether or not the page sent the edited ground. Ground
+ * carries one authored provenance row for each edit already on it (cartovox-city-plan.js
+ * cityGround reads the same rule).
+ */
+function sketchGround(header,field){
+ const edits=header.plan?.districts?.length?[]:header.intent?.terrainEdits||[];
+ const baked=field.provenance.filter(row=>row.source==='authored'&&row.op).length;
+ if(edits.length<=baked)return field;
+ try{return applyTerrainEdits(field,edits.slice(baked));}catch{return field;}
+}
+
+/**
  * A document as the tile renderer holds it: {header, field, chunks: Map(id → indexed
  * chunk), names, cache}. files: {terrain: {height (raw int16 bytes), water}, chunks:
  * {id: raw chunk bytes}, names?: names.json}.
  */
 export function loadDocView(header,files){
- const field=fieldFromDocument(header.terrain,files.terrain.height,files.terrain.water);
+ const field=sketchGround(header,fieldFromDocument(header.terrain,files.terrain.height,files.terrain.water));
  const chunks=new Map();
  for(const d of header.plan.districts)chunks.set(d.id,indexChunk(decodeChunk(files.chunks[d.id])));
  return {header,field,chunks,names:files.names?.names||{},cache:{},ctx:placeContext(header)};
@@ -98,7 +113,7 @@ export function updateDistrict(view,{districtId,bytes,sha256=null,header=null}){
   if(d)d.sha256=sha256;
  }
  view.chunks.set(districtId,indexChunk(decodeChunk(bytes)));
- delete view.cache.walls;
+ delete view.cache.walls;delete view.cache.churches;delete view.cache.symbols;
  view.cache.labels=new Map();
  view.labelCache={};
 }
@@ -128,7 +143,12 @@ export function opsForBox(view,box,mpp,style,{labels=true,labelMpp=mpp,relief=tr
  ops.push(...paintWorks(doc,styleFor(style),lod,query,view.cache));
  for(const d of tileDistricts(view.header,query)){
   const chunk=view.chunks.get(d.id);
-  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.ctx,mpp}));
+  if(chunk)ops.push(...paint(chunk,style,lod,query,{field:view.field,ctx:view.ctx,mpp,planned:view.chunks.has('arterials')}));
+ }
+ if(lod==='overview'||lod==='blocks'){
+  const pts=landmarkPoints(doc,mpp,view.cache).filter(p=>p[0]>=query[0]&&p[0]<=query[2]&&p[1]>=query[1]&&p[1]<=query[3]);
+  const art=styleFor(style);
+  if(pts.length)ops.push({layer:LAYERS.symbols,kind:'symbols',symbol:'church',sizePx:lod==='overview'?9:10,fill:art.ink,stroke:art.paper,legend:'landmark',source:{points:Float32Array.from(pts.flat())}});
  }
  const paper=styleFor(style).textures.paper;
  if(paper==='grain'||paper==='fibre')ops.push({layer:LAYERS.paper,kind:'paper',texture:paper,source:{rings:[]}});

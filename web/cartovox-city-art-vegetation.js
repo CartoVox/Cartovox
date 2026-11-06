@@ -112,11 +112,22 @@ const CELL=220;
 
 /**
  * Fields round the town: parcels on a jittered lattice that stay off the built
- * footprint and the water. Returns {parcels: [{ring, box, kind}], plots: [{ring, box,
- * colour, angle, kind}], trees: [{box, points: Float32Array [x, y, r, ...]}]}, frame metres.
+ * footprint and the water. They follow the town, not the sheet: market gardens and
+ * strips against its edge, then enclosures and pasture, thinning out to woods and open
+ * country a town's width away (a slow noise frays the line), and ground too steep to
+ * plough is wood or rough grazing. Returns {parcels: [{ring, box, kind}], plots: [{ring,
+ * box, colour, angle, kind}], trees: [{box, points: Float32Array [x, y, r, ...]}]},
+ * frame metres.
  */
 export function countryside(field,footprint,extent,seed){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
+ // How far the farmland reaches: about half the town's width, at least 1.2 km.
+ const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
+ const R=Math.sqrt(area/Math.PI)||500,reach=Math.max(1200,Math.min(3000,.45*R+800));
+ // Towards the sheet's edge the farmland thins out too, so it never stops in a square.
+ const margin=Math.max(300,Math.min(ew,eh)*.05);
+ const edgeOf=(x,y)=>Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y)/margin;
+ const fray=(x,y)=>.75+.25*Math.sin(x*.0011+salt%7)*Math.cos(y*.0013+salt%5)+.12*Math.sin((x+y)*.004);
  const i0=Math.floor(ex/CELL)-1,i1=Math.ceil((ex+ew)/CELL)+1,j0=Math.floor(ey/CELL)-1,j1=Math.ceil((ey+eh)/CELL)+1;
  const jitter=(i,j)=>{const h=hash32(salt,i,j);return [i*CELL+((h&1023)/1023-.5)*CELL*.38,j*CELL+(((h>>10)&1023)/1023-.5)*CELL*.38];};
  const rings=footprint.filter(r=>r.length>=3);
@@ -126,18 +137,38 @@ export function countryside(field,footprint,extent,seed){
  const onGrid=(x,y)=>x>=fx[0]&&y>=fx[1]&&x<=fx[0]+fx[2]&&y<=fx[1]+fx[3];
  const parcels=[],plots=[],trees=[];
  const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const fits=c=>{
+  const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
+  return [...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)].every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p));
+ };
+ const quads=[];
  for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){
   const c=[jitter(i,j),jitter(i+1,j),jitter(i+1,j+1),jitter(i,j+1)];
+  if(fits(c)){quads.push({c,key:[i,j,77]});continue;}
+  // A parcel the town's edge cuts is split in four, so the fields run up to the houses.
+  const m=(s,t)=>lerp(lerp(c[0],c[1],s),lerp(c[3],c[2],s),t);
+  for(const [a,b] of [[0,0],[1,0],[0,1],[1,1]]){
+   const q=[m(a/2,b/2),m((a+1)/2,b/2),m((a+1)/2,(b+1)/2),m(a/2,(b+1)/2)];
+   if(fits(q))quads.push({c:q,key:[i,j,78+a+2*b]});
+  }
+ }
+ for(const {c,key} of quads){
   const centre=[(c[0][0]+c[2][0])/2,(c[0][1]+c[2][1])/2];
-  const tests=[...c,centre,lerp(c[0],c[1],.5),lerp(c[1],c[2],.5),lerp(c[2],c[3],.5),lerp(c[3],c[0],.5)];
-  if(!tests.every(p=>onGrid(p[0],p[1])&&outside(p[0],p[1])&&!field.isWet(p)))continue;
-  const d=gap(centre[0],centre[1]);
-  if(d<CELL*.4)continue;
-  const h=hash32(salt,i,j,77),u=(h&0xffff)/65536,rnd=seeded(h);
-  const near=d<420,far=d>1300;
-  const kind=near?(u<.4?'allotments':u<.62?'orchard':'strips')
-   :far?(u<.35?'enclosure':u<.62?'pasture':u<.82?'wood':'strips')
+  const d=rings.length?gap(centre[0],centre[1]):reach*.5;
+  if(d<12)continue;
+  const h=hash32(salt,...key),u=(h&0xffff)/65536,rnd=seeded(h);
+  // Past the farmland's frayed edge the country is open: a wood here and there.
+  // Against the town the fields always run on; out at the sheet's edge they give out.
+  const t=Math.max(d/(reach*fray(centre[0],centre[1])),d<300?0:1.7-1.4*edgeOf(centre[0],centre[1])*fray(centre[1],centre[0]));
+  if(t>1&&((h>>>16)&255)/256>Math.max(.04,.5-(t-1)*1.2))continue;
+  const near=d<Math.min(420,reach*.3),far=t>.65;
+  const slope=field.slopeAt?field.slopeAt(centre):0;
+  let kind=near?(u<.4?'allotments':u<.62?'orchard':'strips')
+   :far?(u<.3?'enclosure':u<.58?'pasture':u<.85?'wood':'strips')
    :(u<.55?'strips':u<.78?'enclosure':u<.9?'pasture':'wood');
+  if(t>1)kind=u<.7?'wood':'pasture';
+  if(slope>.3)continue;
+  if(slope>.16&&kind!=='wood')kind=u<.5?'wood':'pasture';
   const box=ringBox(c);
   parcels.push({ring:c,box,kind});
   const axis=(h>>17)&1,[a0,a1,a2,a3]=axis?[c[1],c[2],c[3],c[0]]:c;
