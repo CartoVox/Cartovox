@@ -21,7 +21,9 @@
 .city-inline { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .city-inline input { flex: 1 1 8em; min-width: 0; }
 .city-start { display: grid; gap: var(--space-1); }
-.city-population-scale { width: 100%; }
+/* Sliders span their panel: the app's own range rule (styles.css) sizes every slider
+   108 px wide and outranks a class alone. */
+.city-builder input[type=range] { width: 100%; }
 
 /* Choices: a wrapping row of toggle buttons, never clipped. */
 .city-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -142,7 +144,6 @@
 .city-growth { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); }
 .city-growth-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .city-growth-head h3 { margin: 0 auto 0 0; }
-.city-growth-step { width: 100%; }
 .city-growth-title { margin: 0; font-size: var(--text-sm); color: var(--ink); overflow-wrap: anywhere; }
 
 /* Layers over the tiles: in frame metres, under the author's plan, never taking the pointer. */
