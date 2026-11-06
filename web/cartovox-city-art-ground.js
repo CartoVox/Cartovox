@@ -10,6 +10,9 @@
 import {LAYERS,styleFor,rgba,mix} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads} from './cartovox-city-art-vegetation.js';
 
+/* Styles, by family or id, that draw slopes with hachures as well as shading. */
+const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
+
 const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
 function boxOf(points){
  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
@@ -47,20 +50,26 @@ export function contourInterval(relief,mpp){
 export function shadeRaster(field,box,mpp,style){
  const relief=fieldRelief(field);
  const w=box[2]-box[0],h=box[3]-box[1];
- const step=Math.max(field.cellM*.5,mpp*4),n=Math.max(2,Math.min(160,Math.ceil(w/step))),m=Math.max(2,Math.min(160,Math.ceil(h/step)));
+ // About two pixels a sample, so a slope's edge is not a blur when the tile is drawn.
+ const step=Math.max(field.cellM*.5,mpp*2),n=Math.max(2,Math.min(192,Math.ceil(w/step))),m=Math.max(2,Math.min(192,Math.ceil(h/step)));
  const sx=w/n,sy=h/m,data=new Uint8ClampedArray(n*m*4);
  // Exaggerate the relief when zoomed out, so a city-wide view still reads its hills,
- // but not so far that a valley side goes dark as a smudge across the sheet.
- const zf=Math.min(4,1+mpp/4)*(style.relief.strength||1);
+ // but never past a slope of about one in two on the ground's steep parts: a steep
+ // valley side exaggerated further goes flat dark as a slab across the sheet.
+ const zoomed=Math.min(4,1+mpp/4),zf=(relief.steep>0?Math.max(1,Math.min(zoomed,.5/relief.steep)):zoomed)*(style.relief.strength||1);
  const shadow=rgba(style.relief.shadow,1).match(/\d+/g).map(Number),light=rgba(style.relief.light,1).match(/\d+/g).map(Number);
  const L=[-.5,-.5,Math.SQRT1_2],flat=L[2];
  let any=false;
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){
   const x=box[0]+(i+.5)*sx,y=box[1]+(j+.5)*sy,d=Math.max(sx,sy,field.cellM);
-  const gx=(field.heightAt([x+d,y])-field.heightAt([x-d,y]))/(2*d)*zf,gy=(field.heightAt([x,y+d])-field.heightAt([x,y-d]))/(2*d)*zf;
-  const len=Math.hypot(gx,gy,1),k=(-gx*L[0]-gy*L[1]+L[2])/len-flat,o=4*(j*n+i);
-  if(k<0){data[o]=shadow[0];data[o+1]=shadow[1];data[o+2]=shadow[2];data[o+3]=Math.min(105,-k*360);}
-  else{data[o]=light[0];data[o+1]=light[1];data[o+2]=light[2];data[o+3]=Math.min(70,k*260);}
+  const rx=(field.heightAt([x+d,y])-field.heightAt([x-d,y]))/(2*d),ry=(field.heightAt([x,y+d])-field.heightAt([x,y-d]))/(2*d);
+  const gx=rx*zf,gy=ry*zf,len=Math.hypot(gx,gy,1);
+  // The light on the slope's face, less a tone for its steepness, so a steep face is
+  // darker than a gentle one facing the same way and the foot of a hill shades off
+  // into the flat. The response is soft: a slope never saturates into one flat tone.
+  const v=(-gx*L[0]-gy*L[1]+L[2])/len-flat-.16*Math.tanh(Math.hypot(rx,ry)/.6),o=4*(j*n+i);
+  if(v<0){data[o]=shadow[0];data[o+1]=shadow[1];data[o+2]=shadow[2];data[o+3]=100*(1-Math.exp(v*4.5));}
+  else{data[o]=light[0];data[o+1]=light[1];data[o+2]=light[2];data[o+3]=65*(1-Math.exp(-v*5));}
   if(data[o+3]>2)any=true;
  }
  if(!any)return null;
@@ -108,6 +117,41 @@ function dryOnly(field,segs){
   return Float32Array.from(out);
  };
  return {minor:keep(segs.minor),index:keep(segs.index)};
+}
+
+/**
+ * Slope hachures: short strokes down the fall line on a lattice fixed in the frame for
+ * this scale, longer and closer on steeper ground, none on the flat, in water or under
+ * the town (`footprint`). Segments [x0, y0, x1, y1, ...] for steep and for gentle ground.
+ */
+export function slopeHachures(field,box,mpp,footprint=[]){
+ const step=Math.max(field.cellM*2,mpp*10),steep=[],gentle=[];
+ const gx0=Math.floor(box[0]/step),gy0=Math.floor(box[1]/step),gx1=Math.ceil(box[2]/step),gy1=Math.ceil(box[3]/step);
+ if((gx1-gx0)*(gy1-gy0)>40000)return {steep:new Float32Array(0),gentle:new Float32Array(0)};
+ const rings=footprint.filter(r=>r.length>=3).map(r=>({r,b:boxOf(r)}));
+ const inTown=(x,y)=>rings.some(({r,b})=>x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]&&pointIn(x,y,r));
+ for(let j=gy0;j<=gy1;j++)for(let i=gx0;i<=gx1;i++){
+  // A little jitter, the same at every tile: the strokes stand in loose engraved rows.
+  const h=Math.imul(i*73856093^j*19349663,0x27d4eb2d)>>>0;
+  const x=(i+.5+((h&255)/255-.5)*.2)*step,y=(j+.5+(((h>>8)&255)/255-.5)*.2)*step;
+  if(x<box[0]||x>box[2]||y<box[1]||y>box[3])continue;
+  const e=Math.max(field.cellM,step*.4);
+  const dx=(field.heightAt([x+e,y])-field.heightAt([x-e,y]))/(2*e),dy=(field.heightAt([x,y+e])-field.heightAt([x,y-e]))/(2*e);
+  const s=Math.hypot(dx,dy);
+  if(s<.08||((h>>16)&255)/255>s*3)continue;
+  if(field.isWet([x,y])||inTown(x,y))continue;
+  const len=step*Math.min(.8,.35+s*.7),ux=-dx/s,uy=-dy/s;
+  (s>.35?steep:gentle).push(x-ux*len*.5,y-uy*len*.5,x+ux*len*.5,y+uy*len*.5);
+ }
+ return {steep:Float32Array.from(steep),gentle:Float32Array.from(gentle)};
+}
+function pointIn(x,y,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
 }
 
 /* Hachures along a cliff, on its downhill side. */
@@ -190,10 +234,20 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
    if(raster)ops.push({layer:LAYERS.relief,kind:'image',alpha:overview?.9:.75,raster,source:{rings:[]}});
   }
   const contours=style.relief.contours;
-  if(contours==='always'||!overview){
+  // Real hills read at every scale: from afar a style that keeps contours for close up
+  // still draws its index contours over ground with a few tens of metres of relief.
+  const hilly=relief.range>=40;
+  if(contours==='always'||!overview||hilly){
    const interval=contourInterval(relief,mpp),segs=dryOnly(field,contourSegments(field,ground,mpp,interval));
-   if(segs.minor.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,source:{segments:segs.minor}});
-   if(segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha,legend:'contours',source:{segments:segs.index}});
+   const indexOnly=overview&&contours!=='always';
+   if(segs.minor.length&&!indexOnly)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.5,minPx:.6,alpha:style.relief.contourAlpha*.7,source:{segments:segs.minor}});
+   if(segs.index.length)ops.push({layer:LAYERS.contours,kind:'lines',stroke:style.relief.contour,width:.9,minPx:1.1,alpha:style.relief.contourAlpha*(indexOnly?.8:1),legend:'contours',source:{segments:segs.index}});
+  }
+  // The pen-drawn styles hachure their slopes down the fall line, outside the town.
+  if(hilly&&HACHURED.has(style.family)||hilly&&HACHURED.has(style.id)){
+   const marks=slopeHachures(field,ground,mpp,footprint);
+   if(marks.gentle.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.5,minPx:.55,alpha:.28,source:{segments:marks.gentle}});
+   if(marks.steep.length)ops.push({layer:LAYERS.fields,kind:'lines',stroke:style.ink,width:.8,minPx:.8,alpha:.45,source:{segments:marks.steep}});
   }
  }
  for(const line of field.cliffs){
