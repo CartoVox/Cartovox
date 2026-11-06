@@ -825,7 +825,12 @@ def carve_river(height: np.ndarray, grid: CityGrid, line: np.ndarray, width: flo
     falls downstream (never rises)."""
     import cv2
     side, cell = grid.side, grid.cell
-    pix = (line - np.array(grid.origin)) / cell - .5
+    # The level is read and drawn along a copy of the line a cell apart: each stretch of
+    # the line hands its level to the ground nearest it, so a level held over a long
+    # stretch and dropped at its end put a step in the valley sides, a straight ridge
+    # running out from the river on both banks along the bisector at that vertex.
+    dense = _resample(np.asarray(line, dtype=np.float64), cell)
+    pix = (dense - np.array(grid.origin)) / cell - .5
     cols = np.clip(np.round(pix[:, 0]).astype(int), -1, side)
     rows = np.clip(np.round(pix[:, 1]).astype(int), -1, side)
     ok = (cols >= 0) & (cols < side) & (rows >= 0) & (rows < side)
@@ -836,17 +841,26 @@ def carve_river(height: np.ndarray, grid: CityGrid, line: np.ndarray, width: flo
     if samples[:tenth].mean() + 1.0 < samples[-tenth:].mean():
         # Drawn the wrong way: a river runs from its higher end.
         return carve_river(height, grid, line[::-1].copy(), width, procedural)
-    # The level a little below the lowest ground near the line, falling downstream.
-    level = np.minimum.accumulate(samples - .5)
-    full = np.full(len(line), np.nan)
-    full[ok] = level
-    idx = np.arange(len(line))
-    good = np.isfinite(full)
-    full = np.interp(idx, idx[good], full[good])
+    # The level a little below the lowest ground near the line, falling downstream...
+    lowest = np.minimum.accumulate(samples - .5)
+    along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(dense, axis=0).T))])[ok]
+    # ...and falling smoothly: each drop is eased in upstream at a grade a little steeper
+    # than the river's own (never above the lowest ground), then softened over a few
+    # widths, so the valley sides fall with it rather than in steps.
+    grade = float(np.clip(1.5 * (lowest[0] - lowest[-1]) / max(along[-1] - along[0], cell), .004, .05))
+    level = np.minimum.accumulate((lowest + grade * along)[::-1])[::-1] - grade * along
+    sigma = max(3.0, width / cell)
+    reach = int(math.ceil(3 * sigma))
+    if len(level) > 2 and reach >= 1:
+        kernel = np.exp(-.5 * (np.arange(-reach, reach + 1) / sigma) ** 2)
+        level = np.convolve(np.pad(level, reach, mode='edge'), kernel / kernel.sum(), mode='valid')
+        level = np.minimum.accumulate(level)
+    idx = np.arange(len(dense))
+    full = np.interp(idx, idx[ok], level)
     canvas = np.zeros((side, side), dtype=np.uint8)
     levels = np.zeros((side, side), dtype=np.float32)
     pts = np.round(pix * 16).astype(np.int32)
-    for i in range(len(line) - 1):
+    for i in range(len(dense) - 1):
         cv2.line(canvas, tuple(pts[i]), tuple(pts[i + 1]), 255, 1, cv2.LINE_8, 4)
         cv2.line(levels, tuple(pts[i]), tuple(pts[i + 1]), float(full[i]), 1, cv2.LINE_8, 4)
     if not canvas.any():
@@ -855,6 +869,15 @@ def carve_river(height: np.ndarray, grid: CityGrid, line: np.ndarray, width: flo
                                                    cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
     on = np.flatnonzero(canvas.ravel() > 0)
     nearest_level = levels.ravel()[on[np.maximum(labels.ravel() - 1, 0)]].reshape(side, side)
+    # The ground takes the level of its nearest stretch of line, so the level steps a
+    # little from one stretch to the next; softened, those steps draw no rays of fine
+    # lines fanning out from a bend. The rays part as they leave the line, so the
+    # softening widens with the distance.
+    nearest_level = nearest_level.astype(np.float32)
+    near = cv2.GaussianBlur(nearest_level, (0, 0), 3, borderType=cv2.BORDER_REPLICATE)
+    far = cv2.GaussianBlur(nearest_level, (0, 0), 12, borderType=cv2.BORDER_REPLICATE)
+    t = np.clip(dist / 40.0, 0, 1)
+    nearest_level = near * (1 - t) + far * t
     d = dist * cell
     half = width / 2
     depth = float(max(.8, min(6.0, width / 15)))

@@ -271,3 +271,27 @@ def test_a_coarse_sources_straight_coast_is_drawn_straight_not_as_its_cells_stai
     assert off.max() - off.min() < .45 * cell and off.std() < .12 * cell, (off.max() - off.min(), off.std())
     fidelity = built['fidelity']
     assert fidelity['water_iou'] >= .97 and fidelity['water_iou_bilinear'] >= .9, fidelity
+
+
+def test_a_rivers_valley_sides_fall_with_its_level_without_steps():
+    # A drawn reach on a coarse world's ground: its level fell in steps at the vertices
+    # where the ground dipped, and every step ran out across both valley sides along
+    # the bisector there, a straight ridge through the hill shading and the fields.
+    grid = cs.CityGrid(400, 5.0, 40.0, 10.0, 6371.0)
+    X, Y = np.meshgrid(grid.centres, grid.centres)
+    ground = (100 - .008 * X + 3 * np.sin(X / 60) * np.cos(Y / 80)).astype(np.float32)
+    line = cs._resample(np.array([[-1100., -400], [0, 0], [300, 500], [1100, 700]]), 120)
+    width = 40.0
+    carved, _depth, _line = cs.carve_river(ground.copy(), grid, line, width, procedural=True)
+    off = np.full(X.shape, np.inf)
+    for a, b in zip(line[:-1], line[1:]):
+        ab = b - a
+        u = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / (ab @ ab), 0, 1)
+        off = np.minimum(off, np.hypot(X - a[0] - u * ab[0], Y - a[1] - u * ab[1]))
+    # The valley sides: ground the river cut, clear of its channel and banks.
+    sides = (carved < ground - .01) & (off > width / 2 + 15)
+    assert sides.sum() > 5000
+    across = np.abs(np.diff(carved, axis=1))[sides[:, 1:] & sides[:, :-1]]
+    down = np.abs(np.diff(carved, axis=0))[sides[1:] & sides[:-1]]
+    # A side at 1 in 14 rises 0.35 m a cell; a step was 2 m and more.
+    assert max(across.max(), down.max()) < .6, (across.max(), down.max())
