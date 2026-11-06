@@ -18,6 +18,7 @@ import dataclasses
 
 import numpy as np
 
+from . import disc_shape
 from .sphere import (Grid, Noise3D, ground_offsets_km, jump_flood_distance,
                      smoothstep)
 
@@ -1310,6 +1311,9 @@ class Tectonics:
         its own radius, so land reaches roughly `craton_radius_km` (~15 deg)
         further poleward than the limit itself.
         """
+        if disc_shape.is_disc(self.cfg):
+            # A disc's nuclei stand on the disc (world/disc_shape.py).
+            return disc_shape.squeeze(v, self.cfg)
         lim_deg = self.cfg.craton_max_latitude_deg
         if lim_deg >= 89.0:
             return v
@@ -1378,6 +1382,9 @@ class Tectonics:
             _note_crust_adjustment(
                 cfg.target_land_fraction, crust_fraction, min(want_crust, 0.92))
             crust_fraction = min(want_crust, 0.92)
+        if disc_shape.is_disc(cfg):
+            # The fractions are the disc's: its crust is all on the disc.
+            crust_fraction *= disc_shape.cap_share(cfg)
         self.crust_fraction = crust_fraction
         return crust_fraction
 
@@ -1507,6 +1514,8 @@ class Tectonics:
 
     def _pull_to(self, v, lim_deg):
         """`_temperate_pull` against a latitude limit other than the config's."""
+        if disc_shape.is_disc(self.cfg):
+            return disc_shape.squeeze(v, self.cfg)
         if lim_deg >= 89.0:
             return v
         lim = np.deg2rad(lim_deg)
@@ -1558,6 +1567,9 @@ class Tectonics:
             d = np.min(np.arccos(np.clip(cand @ np.array(centres).T, -1, 1)),
                        axis=1)
             centres.append(cand[int(rng.choice(np.argsort(d)[-6:]))])
+        if disc_shape.is_disc(self.cfg):
+            # A disc's zones, cold ones too, lie on the disc.
+            return disc_shape.squeeze(np.array(centres, dtype=float), self.cfg)
         return np.array(centres, dtype=float)
 
     def _zone_split(self, xyz, centres, gaps):
@@ -1670,6 +1682,8 @@ class Tectonics:
         # the temperate band.
         raw = rng.normal(size=(5000, 3))
         raw /= np.linalg.norm(raw, axis=1, keepdims=True)
+        if disc_shape.is_disc(cfg):
+            raw = disc_shape.squeeze(raw, cfg)
         pulled = self._pull_to(raw, lim_deg)
         sets = {True: (raw,) + self._zone_split(raw, centres, gaps)[:2],
                 False: (pulled,) + self._zone_split(pulled, centres, gaps)[:2]}
@@ -3323,6 +3337,9 @@ class Tectonics:
         """Pick the level that yields the configured land fraction by area."""
         g, cfg = self.grid, self.cfg
         area = g.cell_area_km2
+        if disc_shape.is_disc(cfg):
+            # A disc's land fraction is the disc's own.
+            area = np.where(disc_shape.disc_cells(g.lat2d, cfg), area, 0.0)
         total = area.sum()
         lo, hi = float(elev.min()), float(elev.max())
         for _ in range(70):
@@ -3623,6 +3640,9 @@ class Tectonics:
         elev = self.break_narrow_land(elev, level)
         self._report(0.86)
         level = self.solve_sea_level(elev)
+        if disc_shape.is_disc(self.cfg):
+            # A disc's Edge is always sea, graded as any coast.
+            elev = disc_shape.hold_rim_sea(elev, level, self.grid.lat2d, self.cfg)
         elev = self.grade_coastal_margins(elev, level)
         self._report(0.95)
         level = self.solve_sea_level(elev)

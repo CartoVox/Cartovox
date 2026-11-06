@@ -489,7 +489,9 @@
                 .join('')}</ul>` : ''}
           ${regionRows.length ? `<dl class="dashboard-region-facts" aria-label="${escapeHtml(t('The region'))}">${regionRows
             .map(([term, said]) => `<div><dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(said)}</dd></div>`).join('')}</dl>`
-            : regionWorld ? `<p class="dashboard-region-pending">${escapeHtml(t('Region · {size}', { size: regionWorld.size }))} · ${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}</p>`
+            : regionWorld ? `<p class="dashboard-region-pending">${escapeHtml(regionWorld.disc
+              ? t('Disc world · {size} km across', { size: Number(regionWorld.disc.diameter_km || 0).toLocaleString('en-US') })
+              : t('Region · {size}', { size: regionWorld.size }))} · ${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}</p>`
             : `<ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`}
           ${renderVersionUpdate(versionUpdate)}
           ${state.activeWorldId && !regionWorld ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}

@@ -55,6 +55,8 @@
         paths: Object.freeze(['import', 'draw']),
       }),
       Object.freeze({ id: 'region', label: 'A region', icon: 'i-target', paths: Object.freeze(['region']) }),
+      // A disc world is the region's sheet in its disc mode (region-create.js).
+      Object.freeze({ id: 'disc', label: 'A disc world', icon: 'i-disc', paths: Object.freeze(['disc']) }),
       // Deep Time is a section of its own in the tabs above; a segment for
       // it would be the same door twice.
     ]);

@@ -422,6 +422,10 @@ def _read_world(world_dir: str, grid, first: rm.StepFrame) -> Dict[str, Any]:
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         land = np.asarray(data["land"], dtype=bool)
     inputs = cg.world_inputs(world_dir, grid, _scale_land(grid, first, land))
+    # A disc's hub is its globe's pole: its climate read smoothed round it.
+    from .config import load_saved_config
+    from .disc_shape import smooth_round_pole
+    smooth_round_pole(inputs["fields"], load_saved_config(inputs["config"])[0])
     return inputs
 
 

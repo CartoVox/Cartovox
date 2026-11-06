@@ -23,6 +23,13 @@
    sit in the viewer's bar. The grid's on/off and spacings are this window's
    (localStorage `cartovox.continentGrid`), as the World map's are.
 
+   A disc world's map (docs/design/disc-worlds.md; the view's `disc`) has
+   no degrees: its grid is rings round the hub every chosen distance and
+   spokes every 30°, named in km and in degrees of bearing, and its own lines
+   are rings at the distances the author gives. The disc's plane is centred
+   on its hidden globe's pole, so a ring is a parallel and a spoke a
+   meridian, drawn by the same tracing.
+
    Loads with the World workspace, before continent-maps.js. */
 (function attachAtlasContinentGrid(root, factory) {
   'use strict';
@@ -50,6 +57,60 @@
   const MAJOR_INK = 'rgba(244, 236, 216, 0.7)';
   /* A meridian or parallel is traced through the frame in this many steps. */
   const SAMPLES = 96;
+
+  /* A disc's ring spacings, km, and the bearing between its spokes. */
+  const DISC_SPACINGS = Object.freeze([25, 50, 100, 200, 250, 500, 1000]);
+  const DISC_SPOKE_DEG = 30;
+
+  /* A disc's plane distance from the hub as its globe's latitude, and back:
+     the plane is equal-area round the pole, so r = 2R sin(colatitude / 2). */
+  function discLatitude(km, radiusKm) {
+    const share = Math.min(1, Math.max(0, Number(km) / (2 * (Number(radiusKm) || 1))));
+    return 90 - 2 * Math.asin(share) * 180 / Math.PI;
+  }
+
+  function discDistance(lat, radiusKm) {
+    return 2 * (Number(radiusKm) || 0) * Math.sin((90 - Number(lat)) * Math.PI / 360);
+  }
+
+  /* A spoke's bearing (clockwise from the top of the map) as its meridian:
+     the plane's top is longitude 180 (frames.LAEAFrame centred on the pole). */
+  function discLongitude(bearing) {
+    return ((((180 - Number(bearing)) + 180) % 360) + 360) % 360 - 180;
+  }
+
+  /* The ring spacings a disc offers: two to twelve rings inside its rim. */
+  function discSpacings(rimKm) {
+    const rim = Number(rimKm) || 0;
+    const fits = DISC_SPACINGS.filter(step => rim / step >= 2 && rim / step <= 12);
+    return fits.length ? fits : [DISC_SPACINGS[rim / DISC_SPACINGS[0] < 2 ? 0 : DISC_SPACINGS.length - 1]];
+  }
+
+  /* A disc's grid: rings every `step` km inside the rim, each named, and the
+     spokes, every 90° heavier. */
+  function discPlan(disc, radiusKm, step) {
+    const rim = Number(disc.rim_km) || 0;
+    const lines = [];
+    // Rings are named along the spoke to the left of the hub, spokes just
+    // past the rim, over the Edge.
+    const named = discLongitude(270);
+    const past = discLatitude(rim * 1.025, radiusKm);
+    for (let k = 1; k * step < rim - 1e-6 && lines.length < 200; k += 1) {
+      const lat = discLatitude(k * step, radiusKm);
+      lines.push({ axis: 'lat', value: lat, major: false,
+        text: `${(k * step).toLocaleString('en-US')} km`, at: [named, lat] });
+    }
+    for (let bearing = 0; bearing < 360; bearing += DISC_SPOKE_DEG) {
+      const lon = discLongitude(bearing);
+      lines.push({ axis: 'lon', value: lon, major: bearing % 90 === 0, text: `${bearing}°`, at: [lon, past] });
+    }
+    return { step, thinned: false, lines };
+  }
+
+  /* The ground a disc's lines are traced over: every bearing, hub to rim. */
+  function discSpan(disc, radiusKm) {
+    return { west: -180, arc: 360, south: discLatitude(disc.rim_km, radiusKm), north: 90 };
+  }
 
   function kmPerDegree(radiusKm) {
     return (Number(radiusKm) || 6371) * Math.PI / 180;
@@ -221,7 +282,10 @@
     if (plan) {
       const every = Extras().labelSpacing(plan.step, view.ppd);
       for (const line of plan.lines) {
-        if (every && multipleOf(line.value, every)) {
+        // A disc's lines carry their own names (km, bearing).
+        if (line.text) {
+          labels.push({ axis: line.axis, value: line.value, text: line.text, kind: 'degrees', at: line.at });
+        } else if (every && multipleOf(line.value, every)) {
           labels.push({ axis: line.axis, value: line.value, text: Extras().degreesText(line.axis, line.value), kind: 'degrees' });
         }
       }
@@ -237,7 +301,9 @@
     ctx.lineWidth = 3;
     ctx.strokeStyle = look.halo || 'rgba(8, 12, 20, 0.8)';
     for (const label of labels) {
-      const spot = Extras().lineEntry(label.axis, label.value, span, toScreen, width, height);
+      const spot = label.at ? toScreen(label.at[0], label.at[1])
+        : Extras().lineEntry(label.axis, label.value, span, toScreen, width, height);
+      if (spot && !Number.isFinite(spot[0])) continue;
       if (!spot || !label.text) continue;
       ctx.fillStyle = label.ink || (label.kind === 'degrees' ? 'rgba(244, 236, 216, 0.85)' : 'rgb(244, 236, 216)');
       ctx.textAlign = 'left';
@@ -276,7 +342,7 @@
     const el = id => doc.getElementById(id);
     const appState = () => globalThis.AtlasHelpers?.appState?.() || win.state || {};
     const worldId = () => viewer.current()?.worldId || null;
-    const grid = { on: false, size: { continent: '', region: '' }, nodes: {}, lines: null, built: false };
+    const grid = { on: false, size: { continent: '', region: '', disc: '' }, nodes: {}, lines: null, built: false };
 
     function remembered() {
       try {
@@ -285,6 +351,7 @@
         for (const kind of ['continent', 'region']) {
           if (SPACINGS.includes(Number(saved[kind]))) grid.size[kind] = String(Number(saved[kind]));
         }
+        if (DISC_SPACINGS.includes(Number(saved.disc))) grid.size.disc = String(Number(saved.disc));
       } catch (_error) { /* private mode, or a damaged record */ }
     }
 
@@ -294,11 +361,17 @@
       } catch (_error) { /* private mode */ }
     }
 
+    function disc() {
+      return viewer.current()?.info?.disc || null;
+    }
+
     function kind() {
+      if (disc()) return 'disc';
       return viewer.current()?.region ? 'region' : 'continent';
     }
 
     function offered() {
+      if (disc()) return discSpacings(disc().rim_km);
       const frame = viewer.current()?.info?.frame;
       return frame ? offeredSpacings(frameExtentDeg(frame)) : SPACINGS.slice(3);
     }
@@ -309,6 +382,8 @@
       const choices = offered();
       const asked = Number(grid.size[kind()]);
       if (choices.includes(asked)) return asked;
+      // A disc opens with about five rings.
+      if (disc()) return choices.find(step => Number(disc().rim_km) / step <= 6) || choices[choices.length - 1];
       const frame = viewer.current()?.info?.frame;
       return frame ? openingSpacing(frameExtentDeg(frame), choices) : choices[0];
     }
@@ -319,8 +394,32 @@
       return appState().mapPresentation || null;
     }
 
+    /* The marked lines: a disc's are the author's own rings (lines of its
+       globe's latitude), named by their distance from the hub; its globe's
+       tropics and meridians mean nothing on it. */
     function marks() {
-      return Extras().markedLines(presentation(), t);
+      const shown = disc();
+      if (!shown) return Extras().markedLines(presentation(), t);
+      const radius = viewer.current()?.info?.frame?.radius_km;
+      return (presentation()?.graticule?.lines || [])
+        .filter(line => line.shown !== false && line.axis !== 'lon' && Number.isFinite(Number(line.value)))
+        .map(line => ({ axis: 'lat', value: Number(line.value), kind: 'own',
+          name: line.name || t('{distance} km from the hub', {
+            distance: Math.round(discDistance(line.value, radius)).toLocaleString('en-US') }),
+          ink: Extras().GRATICULE_INKS?.[line.colour] || Extras().GRATICULE_INKS?.red || 'rgb(214, 64, 64)' }));
+    }
+
+    /* The Lines panel's rings on a disc: a distance from the hub kept as its
+       globe's latitude (map-extras.js createLinesPanel `ring`). */
+    function ring() {
+      const shown = disc();
+      if (!shown) return null;
+      const radius = viewer.current()?.info?.frame?.radius_km;
+      return {
+        rimKm: Number(shown.rim_km),
+        toLatitude: km => discLatitude(km, radius),
+        toKm: lat => discDistance(lat, radius),
+      };
     }
 
     /* The switch, spacing and Lines in the viewer's bar. */
@@ -350,7 +449,7 @@
         'data-tip': 'Squares are degrees of latitude and longitude, finer than a degree on a small region.' });
       grid.lines = Extras().createLinesPanel({
         doc, win, t, id: 'continent-grid-lines-panel', worldId,
-        presentation,
+        presentation, ring,
         changed: () => viewer.redraw(),
         measure: () => viewer.measure?.(),
       });
@@ -385,7 +484,7 @@
         grid.nodes.size.replaceChildren(...choices.map(value => {
           const option = doc.createElement('option');
           option.value = value;
-          option.textContent = spacingLabel(value);
+          option.textContent = disc() ? `${Number(value).toLocaleString('en-US')} km` : spacingLabel(value);
           return option;
         }));
         grid.nodes.size.dataset.choices = key;
@@ -412,9 +511,12 @@
         return;
       }
       const view = viewer.view();
-      const span = Extras().visibleSpan(view.width, view.height, view.unproject);
+      const shown = disc();
+      const span = shown ? discSpan(shown, current.info.frame.radius_km)
+        : Extras().visibleSpan(view.width, view.height, view.unproject);
       const ppd = pixelsPerDegree(current.info.frame, current.camera.scale);
-      const plan = gridPlan(span, chosen(), offered(), ppd);
+      const plan = shown ? discPlan(shown, current.info.frame.radius_km, chosen())
+        : gridPlan(span, chosen(), offered(), ppd);
       const drawn = paint(ctx, { ...view, span, ppd }, plan, marks(), look);
       if (grid.nodes.note) {
         grid.nodes.note.textContent = plan.thinned
@@ -435,7 +537,9 @@
 
     /* The grid an export carries: its spacing while it is on, else null. */
     function exportGrid() {
-      return grid.on && viewer.current() ? { step: chosen() } : null;
+      if (!grid.on || !viewer.current()) return null;
+      // A disc's export draws its own rings (world/large_maps.py disc_graticule).
+      return { step: disc() ? null : chosen() };
     }
 
     /* A map opened, or the viewer closed. */
@@ -459,5 +563,6 @@
   return Object.freeze({
     create, SPACINGS, kmPerDegree, frameExtentDeg, offeredSpacings, openingSpacing, pixelsPerDegree,
     majorSpacing, gridPlan, traceLine, paint, marksKey, STORAGE_KEY,
+    DISC_SPACINGS, discLatitude, discDistance, discLongitude, discSpacings, discPlan, discSpan,
   });
 }));

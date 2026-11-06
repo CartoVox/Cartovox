@@ -96,6 +96,14 @@ class PlanetConfig:
     exomoon_inclination_deg: float = 0.2    # moon's orbit to the host's equator
     exomoon_eccentricity: float = 0.0  # >0 flexes the moon: tidal heat and a tide
 
+    # A disc world (docs/design/disc-worlds.md): Create's A disc world builds
+    # its hidden globe with "disc", which puts the land, the crust and the
+    # land fraction on the cap round the north pole the disc is laid flat
+    # from (world/disc_shape.py), with sea along its rim. "globe" builds
+    # every world as before; the disc's own sheet sets these, not Advanced.
+    world_shape: str = "globe"         # "disc": the land stands on a disc round the pole
+    disc_rim_deg: float = 60.0         # the disc's rim, degrees of arc from the pole
+
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
     # level the land fraction solves, after the coasts are shaped, so the
@@ -811,6 +819,10 @@ CONFIG = PlanetConfig()
 SETTING_CHOICES = {
     "illumination_mode": (("rotating", "Rotating day and night"),
                           ("fixed", "Permanent day and night (approximate climate)")),
+    "world_shape": (
+        ("globe", "A globe"),
+        ("disc", "A disc with an Edge"),
+    ),
     "rotation_direction": (
         ("prograde", "Prograde: with its orbit, as Earth"),
         ("retrograde", "Retrograde: against its orbit, as Venus"),
@@ -974,6 +986,7 @@ LIMITS = {
     "axial_tilt_deg": (0.0, 180.0),
     "day_length_hours": (1.0, 2000.0),
     "substellar_lat_deg": (-90.0, 90.0),
+    "disc_rim_deg": (20.0, 70.0),
     "substellar_lon_deg": (-180.0, 180.0),
     "year_length_days": (2.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
@@ -1209,6 +1222,10 @@ _HIDDEN_IN_STUDIO = {
     "biome_model_version",
     "sea_level_m", "terrain_source_sea_level_m", "rift_reach_km", "subduction_reach_km",
     "globe_size", "atlas_crop_to_land",
+    # A disc world's shape is set by Create's A disc world, which builds the
+    # disc round its hidden globe; on a globe they would only crowd the land
+    # into one cap (docs/design/disc-worlds.md).
+    "world_shape", "disc_rim_deg",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
     "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
@@ -1472,7 +1489,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    exomoon_distance_km, exomoon_inclination_deg and exomoon_eccentricity.
 #: 37 adds axial precession: precession_period_years and precession_year
 #:    (0 keeps the closest approach where periapsis_phase_deg puts it).
-CONFIG_SCHEMA_VERSION = 37
+#: 38 adds world_shape ("globe" builds every world as before; "disc" puts
+#:    the land on a cap round the pole, laid flat as a disc world) and
+#:    disc_rim_deg, the disc's rim in degrees from the pole.
+CONFIG_SCHEMA_VERSION = 38
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

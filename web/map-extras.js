@@ -448,7 +448,7 @@
      and change one list. `presentation()` is the world's presentation as
      the page holds it, `changed()` redraws the grid the card belongs to and
      `measure()` starts measuring on the map shown. */
-  function createLinesPanel({ doc, win, t, id, worldId, presentation, changed, measure }) {
+  function createLinesPanel({ doc, win, t, id, worldId, presentation, changed, measure, ring = () => null }) {
     const make = (tag, className, attrs) => makeNode(doc, tag, className, attrs);
     const own = { saving: false, listed: '' };
     const n = {};
@@ -508,10 +508,37 @@
       return { parallels: Boolean(graticule.parallels), lines: (graticule.lines || []).map(line => ({ ...line })) };
     }
 
+    /* A disc world's map (continent-grid.js `ring`): its lines are rings
+       at a distance from the hub, kept as its hidden globe's latitude; its
+       globe's tropics and meridians mean nothing on it. */
+    function syncRing(rings) {
+      parallels.hidden = Boolean(rings);
+      n.parallelsNote.hidden = Boolean(rings);
+      n.axis.hidden = Boolean(rings);
+      if (rings) {
+        n.axis.value = 'lat';
+        n.value.min = '1';
+        n.value.max = String(Math.floor(rings.rimKm));
+        n.value.placeholder = String(Math.round(rings.rimKm / 2));
+        n.value.setAttribute('aria-label', t('Distance from the hub in km'));
+      } else {
+        n.value.setAttribute('aria-label', t('Degrees'));
+      }
+    }
+
+    function title(line) {
+      const rings = ring();
+      if (!rings || line.axis === 'lon') return lineTitle(line);
+      const where = t('{distance} km from the hub', {
+        distance: Math.round(rings.toKm(line.value)).toLocaleString('en-US') });
+      return line.name ? `${where} · ${line.name}` : where;
+    }
+
     function sync() {
       if (panel.hidden) return;
       const shown = presentation() || {};
       const current = saved();
+      syncRing(ring());
       const sky = shown.parallels || null;
       const tilt = Number(sky?.tilt_deg);
       n.parallels.checked = current.parallels;
@@ -527,20 +554,20 @@
       n.add.disabled = own.saving || !worldId() || current.lines.length >= MAX_OWN_LINES;
       // The list is built again only when the lines change, so a redraw
       // of the grid never takes the focus from a row.
-      const listed = `${worldId()}|${own.saving}|${JSON.stringify(current.lines)}`;
+      const listed = `${worldId()}|${own.saving}|${Boolean(ring())}|${JSON.stringify(current.lines)}`;
       if (listed === own.listed) return;
       own.listed = listed;
       n.list.replaceChildren();
       current.lines.forEach(line => {
         const row = make('li', 'map-grid-line-row');
         const box = make('input', null, { type: 'checkbox',
-          'aria-label': t('Show {line}', { line: lineTitle(line) }) });
+          'aria-label': t('Show {line}', { line: title(line) }) });
         box.checked = line.shown !== false;
         const swatch = make('span', 'map-grid-swatch');
         swatch.style.background = GRATICULE_INKS[line.colour] || GRATICULE_INKS.red;
-        const text = make('span', 'map-grid-line-name', { text: lineTitle(line) });
+        const text = make('span', 'map-grid-line-name', { text: title(line) });
         const remove = make('button', 'map-grid-link', { type: 'button', text: t('Remove'),
-          'aria-label': t('Remove {line}', { line: lineTitle(line) }) });
+          'aria-label': t('Remove {line}', { line: title(line) }) });
         box.addEventListener('change', () => {
           const next = saved();
           next.lines = next.lines.map(other => (other.id === line.id ? { ...other, shown: box.checked } : other));
@@ -559,6 +586,28 @@
     }
 
     function addLine() {
+      const rings = ring();
+      if (rings) {
+        // A ring: so many km from the hub, inside the rim.
+        const km = Number(String(n.value.value).replace(',', '.'));
+        if (String(n.value.value).trim() === '' || !Number.isFinite(km) || km <= 0 || km >= rings.rimKm) {
+          n.status.textContent = t('A ring is between 0 and {rim} km from the hub.', {
+            rim: Math.floor(rings.rimKm).toLocaleString('en-US') });
+          n.value.focus?.();
+          return;
+        }
+        const next = saved();
+        if (next.lines.length >= MAX_OWN_LINES) return;
+        const lineId = `line-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+        next.lines.push({ id: lineId, axis: 'lat', value: Math.round(rings.toLatitude(km) * 1e4) / 1e4,
+          name: n.name.value.trim().slice(0, 60), colour: n.colour.value, shown: true });
+        save(next).then(done => {
+          if (!done) return;
+          n.value.value = '';
+          n.name.value = '';
+        });
+        return;
+      }
       const axis = n.axis.value === 'lon' ? 'lon' : 'lat';
       const value = Number(String(n.value.value).replace(',', '.'));
       const limit = axis === 'lat' ? 90 : 180;

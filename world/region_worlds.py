@@ -1106,11 +1106,12 @@ def search(world_dir: str, size: Mapping[str, Any], text: Any,
 
 def host_record(size: Mapping[str, Any], level: str, text: Any,
                 latitude_band: Optional[str], choices: Any = None,
-                orbit: Any = None) -> Dict[str, Any]:
+                orbit: Any = None, disc: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """What a host planet's manifest says before its region is chosen: its
     choices too, the planet's look among them, which the region's crowning
     reads its polity from, and the star and orbit the author set
-    (:func:`clean_orbit`), only when they set one."""
+    (:func:`clean_orbit`), only when they set one. A disc world's globe
+    keeps its disc (world/disc_worlds.py ``clean_disc``)."""
     if level not in rm.DETAIL_LEVELS:
         raise RegionWorldError("Choose Standard, High or Ultra")
     chosen = clean_choices(choices)
@@ -1124,6 +1125,9 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
     own_orbit = clean_orbit(orbit)
     if own_orbit:
         record["orbit"] = own_orbit
+    if disc:
+        record["shape"] = "disc"
+        record["disc"] = dict(disc)
     return record
 
 
@@ -1349,6 +1353,12 @@ def library_summary(world_id: str, world_dir: str,
         return None
     out = {"size": size_label(record["size"]), "level": record.get("level"),
            "region": record.get("region"), "built": False, "status": "choosing"}
+    if isinstance(record.get("disc"), Mapping):
+        # A disc world: the viewer draws it as a disc, never its hidden globe.
+        from .disc_worlds import size_label as disc_label
+        out["size"] = disc_label(record["disc"])
+        out["shape"] = "disc"
+        out["disc"] = dict(record["disc"])
     rid, level = record.get("region"), record.get("level")
     if rid and level in rm.DETAIL_LEVELS:
         out["status"] = home_state(world_dir, str(rid), str(level))

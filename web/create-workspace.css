@@ -5925,7 +5925,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
      open, the marks on a sheet the column's width, a sentence and two actions. The
      sheet itself is a card-sized dialog: the brush strip, the planet at 2:1
      as large as the card allows without scrolling, and the way out. */
-  :where(body.create-workspace-ready) #tab-explorer:is([data-create-path="import"], [data-create-path="draw"], [data-create-path="region"]) #brief-group-mountain-guide { display: none; }
+  :where(body.create-workspace-ready) #tab-explorer:is([data-create-path="import"], [data-create-path="draw"], [data-create-path="region"], [data-create-path="disc"]) #brief-group-mountain-guide { display: none; }
   /* Unlike the section's standing groups this one is a real fold: closed it
      is a heading line with its state, open it says "Mark your mountains" and
      shows the marks. */

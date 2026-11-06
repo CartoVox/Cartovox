@@ -1143,6 +1143,13 @@ def _tilt_words(value: float, named: bool) -> str:
 #: point: the reading used to answer these with silence, which reads as
 #: agreement. Each is reported as author canon — kept with the world, never
 #: simulated — with the reason in the model's own words.
+#: Words that ask for a disc world rather than a globe: the reading says
+#: ``world_shape: "disc"`` and points at Create's A disc world.
+DISC_WORLD_WORDS = (r"\b(flat world|flat earth|flat disc|flat disk|disc world|discworld|"
+                    r"disc-world|disk world|diskworld|disk-world|disc-shaped world|"
+                    r"world is a disc|world is a disk|edge of the world|world's edge|"
+                    r"worlds edge|falls off the edge|fall off the edge|rimfall)\b")
+
 THESIS_UNSUPPORTED = (
     (r"\b(two moons|twin moons|three moons|second moon|many moons|"
      r"moons hang)\b",
@@ -1151,10 +1158,14 @@ THESIS_UNSUPPORTED = (
     (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
      Text("Rings aren't modelled, so they cast no shadow and add no light. Keep "
           "them in your story.")),
-    (r"\b(hollow world|flat world|world on the back of|disc ?world|"
-     r"world tree|infinite plane)\b",
-     Text("CartoVox builds round planets. A hollow, flat or stacked world can be "
-          "part of your story, but the maps can't show it.")),
+    # A flat, round world with an Edge is a disc world (world/disc_worlds.py):
+    # the reading points at its own way to begin, as it does at Exomoon mode.
+    (DISC_WORLD_WORDS,
+     Text("A flat world with an Edge is its own way to begin: Create, A disc "
+          "world. Its climate runs in rings from the hub to the rim.")),
+    (r"\b(hollow world|world on the back of|world tree|infinite plane)\b",
+     Text("CartoVox builds globes and disc worlds. A hollow or stacked world can "
+          "be part of your story, but the maps can't show it.")),
     (r"\b(no sun|sunless|starless sky|the sun went out)\b",
      Text("Without a sun there is no climate to work out: sunlight drives "
           "everything CartoVox simulates. Keep it in your story.")),
@@ -2158,6 +2169,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         "dismissed_count": sum(1 for cue in cues if cue.get("dismissed")),
         "advice": advice,
         "unsupported": unsupported,
+        # A disc world asked for (Create's A disc world builds one).
+        "world_shape": "disc" if re.search(DISC_WORLD_WORDS, lowered) else "globe",
         "echoes": sorted(echoes, key=lambda echo: echo["at"]),
         # Where two readings of the description cannot both hold, said
         # rather than settled by whichever phrase came first.

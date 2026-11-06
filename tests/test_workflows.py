@@ -25,9 +25,9 @@ class CatalogueTests(unittest.TestCase):
     def test_the_catalogue_validates(self):
         self.assertEqual(wf.validate(), [])
 
-    def test_all_five_starting_paths_are_offered(self):
+    def test_all_six_starting_paths_are_offered(self):
         self.assertEqual({row["id"] for row in wf.PATHS},
-                         {"generate", "import", "draw", "region", "deep_time"})
+                         {"generate", "import", "draw", "region", "disc", "deep_time"})
 
     def test_every_purpose_the_feedback_named_is_present(self):
         self.assertEqual({row["id"] for row in wf.PURPOSES},
@@ -264,6 +264,10 @@ class ResolveTests(unittest.TestCase):
         region = wf.resolve("region", "writing")["create_surface"]
         self.assertFalse(region["show_generation_toolbar"])
         self.assertFalse(region["show_candidate_search"])
+        # A disc world is the region's sheet in its disc mode.
+        disc = wf.resolve("disc", "writing")["create_surface"]
+        self.assertFalse(disc["show_generation_toolbar"])
+        self.assertFalse(disc["show_candidate_search"])
 
     def test_import_and_deep_time_add_a_review_step_before_the_purpose(self):
         for path_id, expected in (("import", "coastline"),

@@ -1,0 +1,197 @@
+"""Disc worlds (docs/design/disc-worlds.md): the disc's settings and its
+hidden globe, the land on the disc and the sea along its rim, the Edge drawn
+past the rim, where a place is on a disc, the hub's climate read smoothed
+round the globe's pole, and the words that ask for a disc."""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+
+import numpy as np
+import pytest
+
+from world import disc_shape as ds
+from world import disc_worlds as dw
+from world import region_maps as rm
+from world.config import CONFIG
+
+
+# ---------------------------------------------------------------------------
+# The disc's settings and its globe
+# ---------------------------------------------------------------------------
+
+def test_a_disc_has_defaults_and_its_globe_lays_its_cap_flat_at_its_size():
+    disc = dw.clean_disc({})
+    assert (disc["diameter_km"], disc["sun"], disc["span"], disc["edge"]) == (3000.0, "rim", "wide", "falls")
+    # The cap of arc rim_deg lies flat as a disc of the asked radius.
+    radius = disc["globe_radius_km"]
+    assert 2 * radius * math.sin(math.radians(disc["rim_deg"]) / 2) == pytest.approx(1500.0)
+    for size in ("2000km", "3000km", "5000km", "7500km"):
+        for span in dw.SPANS:
+            chosen = dw.clean_disc({"disc": {"size": size, "span": span}})
+            # Every preset is a globe the planet engine builds and a frame
+            # the region maps take.
+            assert dw.GLOBE_RADIUS_KM[0] <= chosen["globe_radius_km"] <= dw.GLOBE_RADIUS_KM[1]
+            shape = rm.region_shape(rm.clean_extent(dw.extent(chosen)), chosen["globe_radius_km"])
+            assert (shape.lat0, shape.lon0) == (90.0, 0.0)
+            assert shape.side_km <= rm.MAX_SIDE_KM
+
+
+def test_a_disc_too_small_for_its_span_or_a_setting_it_cannot_take_is_refused():
+    with pytest.raises(dw.DiscWorldError, match="narrower span"):
+        dw.clean_disc({"diameter_km": 1000, "span": "wide"})
+    assert dw.clean_disc({"diameter_km": 1000, "span": "narrow"})["rim_km"] == 500.0
+    with pytest.raises(dw.DiscWorldError):
+        dw.clean_disc({"sun": "moon"})
+    with pytest.raises(dw.DiscWorldError, match="at most"):
+        dw.clean_disc({"diameter_km": 9000, "span": "narrow"})
+
+
+def test_the_globe_is_shaped_for_the_disc_and_a_sun_over_the_hub_stands_over_its_pole():
+    rim = dw.host_overrides(dw.clean_disc({"sun": "rim"}))
+    assert rim["world_shape"] == "disc" and rim["disc_rim_deg"] == 70.0
+    assert "illumination_mode" not in rim
+    hub = dw.host_overrides(dw.clean_disc({"sun": "hub", "span": "middle"}))
+    assert hub["illumination_mode"] == "fixed" and hub["substellar_lat_deg"] == 90.0
+    assert hub["disc_rim_deg"] == 50.0
+    # Large discs are searched on a Quick globe.
+    assert dw.host_tier(dw.clean_disc({"size": "5000km"})) == "quick"
+    assert dw.host_tier(dw.clean_disc({"size": "2000km"})) == "sketch"
+
+
+def test_the_disc_plan_says_each_level_and_its_globe_before_there_is_a_world():
+    room = {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1000 * 1024 ** 3,
+            "memory_available_bytes": 32 * 1024 ** 3, "cpus": 8}
+    planned = dw.plan(dw.clean_disc({"size": "2000km"}), room)
+    assert planned["host"]["tier"] == "sketch"
+    standard = planned["levels"]["standard"]
+    # The frame reaches a little past the rim: about 2,120 km across.
+    assert 2000 < standard["width"] * standard["cell_m"] / 1000 < 2200
+    assert planned["label"] == "A disc 2,000 km across"
+
+
+# ---------------------------------------------------------------------------
+# Where a place is, and the Edge
+# ---------------------------------------------------------------------------
+
+def test_a_place_is_read_as_its_distance_from_the_hub_and_its_bearing():
+    assert dw.hub_reading(0, 100) == {"distance_km": 100.0, "bearing_deg": 0.0}
+    assert dw.hub_reading(100, 0)["bearing_deg"] == 90.0
+    assert dw.hub_reading(0, -50)["bearing_deg"] == 180.0
+    assert dw.hub_reading(-30, 40) == {"distance_km": 50.0, "bearing_deg": pytest.approx(323.1, abs=0.1)}
+
+
+@pytest.mark.parametrize("edge", dw.EDGES)
+def test_past_the_rim_is_the_edge_and_the_disc_inside_is_untouched(edge):
+    disc = {"rim_km": 1000.0, "edge": edge}
+    t = np.linspace(-1300.0, 1300.0, 261)
+    x, y = np.meshgrid(t, -t)
+    rgb = np.full(x.shape + (3,), 100.0)
+    out = dw.edge_paint(rgb, x, y, disc, km_per_px=10.0)
+    r = np.hypot(x, y)
+    band = max(1000.0 * dw.EDGE_BAND_SHARE, dw.EDGE_BAND_MIN_PX * 10.0)
+    assert np.array_equal(out[r < 1000.0 - band], rgb[r < 1000.0 - band])
+    assert np.allclose(out[r > 1000.0 + 2.5 * band], dw.VOID_RGB)
+    # The band itself is drawn: foam falling, or a wall of ice.
+    rim = (r > 1000.0) & (r < 1000.0 + 0.4 * band)
+    assert rim.any() and (out[rim].mean(axis=0) > 150).all()
+    assert dw.outside(x, y, disc).sum() == (r > 1000.0).sum()
+
+
+# ---------------------------------------------------------------------------
+# The ground on the globe: land on the disc, sea along the rim
+# ---------------------------------------------------------------------------
+
+def test_a_nucleus_is_squeezed_onto_the_disc_area_for_area():
+    cfg = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=60.0)
+    rng = np.random.default_rng(3)
+    v = rng.normal(size=(4000, 3))
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    squeezed = ds.squeeze(v, cfg)
+    assert np.allclose(np.linalg.norm(squeezed, axis=1), 1.0)
+    inner = math.cos(math.radians(60.0 * ds.NUCLEUS_SHARE))
+    assert squeezed[:, 2].min() >= inner - 1e-9
+    # Spread evenly over the cap: half the points in each half of its area.
+    middle = (1.0 + inner) / 2.0
+    assert 0.45 < (squeezed[:, 2] > middle).mean() < 0.55
+    assert not ds.is_disc(CONFIG)
+
+
+def test_the_rim_sea_is_always_sea_and_ground_well_inside_is_as_it_was():
+    cfg = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=50.0)
+    lat = np.deg2rad(90.0 - np.linspace(0.0, 80.0, 81))[:, None] * np.ones((1, 4))
+    elev = np.full(lat.shape, 900.0)
+    held = ds.hold_rim_sea(elev, 0.0, lat, cfg)
+    colat = 90.0 - np.rad2deg(lat)
+    assert np.all(held[colat >= 50.0 * ds.RIM_SEA_SHARE] <= -ds.RIM_SEA_DEPTH_M)
+    assert np.array_equal(held[colat <= 50.0 * ds.RIM_SLOPE_FROM], elev[colat <= 50.0 * ds.RIM_SLOPE_FROM])
+    # The ground sinks smoothly between, so a coast there is the relief's.
+    ramp = held[(colat > 50.0 * ds.RIM_SLOPE_FROM) & (colat < 50.0 * ds.RIM_SEA_SHARE)]
+    assert np.all(np.diff(ramp.reshape(-1, 4)[:, 0]) <= 0)
+
+
+def test_a_disc_globe_puts_its_land_on_the_disc_at_the_disc_s_own_land_fraction():
+    from world.sphere import Grid
+    from world.tectonics import Tectonics
+    cfg = dataclasses.replace(CONFIG, seed=811, width=180, height=90, radius_km=1300.0,
+                              world_shape="disc", disc_rim_deg=60.0, target_land_fraction=0.35)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    tectonics = Tectonics(grid, cfg, np.random.default_rng(cfg.seed))
+    tectonics.run()
+    land = np.asarray(tectonics.land, dtype=bool)
+    colat = 90.0 - grid.lat2d_deg
+    area = grid.cell_area_km2 * np.ones(land.shape)
+    on_disc = colat <= 60.0
+    # Never land past the rim sea, and about the asked share of the disc.
+    assert not land[colat >= 60.0 * ds.RIM_SEA_SHARE].any()
+    share = float(area[land & on_disc].sum() / area[on_disc].sum())
+    assert 0.25 < share < 0.45, share
+
+
+# ---------------------------------------------------------------------------
+# The hub's climate, read round the globe's pole
+# ---------------------------------------------------------------------------
+
+def test_the_hub_s_climate_is_smoothed_round_the_pole_and_a_globe_s_is_not():
+    rng = np.random.default_rng(5)
+    rain = rng.uniform(100.0, 3000.0, size=(90, 180)).astype(np.float32)
+    fields = {"land": np.ones((90, 180), dtype=bool), "precip_annual": rain.copy(),
+              "elevation": rain.copy(), "wind_u": rain.copy()}
+    globe = dict(fields)
+    ds.smooth_round_pole(globe, CONFIG)
+    assert np.array_equal(globe["precip_annual"], rain)
+    ds.smooth_round_pole(fields, dataclasses.replace(CONFIG, world_shape="disc"))
+    smoothed = fields["precip_annual"]
+    # The ring at the pole is one value; rings far from it keep their own.
+    assert smoothed[0].std() < 1.0 and rain[0].std() > 500.0
+    assert smoothed[0].mean() == pytest.approx(rain[0].mean(), rel=1e-4)
+    assert np.allclose(smoothed[40], rain[40], atol=600.0)
+    # Heights and winds are never smoothed.
+    assert np.array_equal(fields["elevation"], rain) and np.array_equal(fields["wind_u"], rain)
+
+
+# ---------------------------------------------------------------------------
+# The words
+# ---------------------------------------------------------------------------
+
+def test_the_disc_sheet_s_words_choose_its_sun_its_span_and_its_edge():
+    read = dw.read_words("a flat disc world with an icy rim")
+    assert read["settings"] == {"sun": "hub"}
+    assert read["asks"][0]["says"] == "The sun stands over the hub"
+    assert dw.read_words("a warm rim where the sea falls off the edge")["settings"] == {
+        "sun": "rim", "edge": "falls"}
+    assert dw.read_words("ringed by a wall of ice, every climate")["settings"] == {
+        "edge": "ice", "span": "wide"}
+    assert dw.read_words("a temperate kingdom")["settings"] == {}
+
+
+def test_the_thesis_reading_knows_a_disc_world_and_points_at_its_way_to_begin():
+    from world.brief import read_thesis
+    for words in ("a flat disc world with an icy rim", "sailors fear the edge of the world",
+                  "the discworld turns", "our flat world"):
+        reading = read_thesis(words)
+        assert reading["world_shape"] == "disc", words
+        assert any("A disc world" in note for note in reading["unsupported"]), words
+    assert read_thesis("a temperate kingdom of hills")["world_shape"] == "globe"
+    assert any("can't show it" in note for note in read_thesis("a hollow world")["unsupported"])

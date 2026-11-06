@@ -309,6 +309,12 @@
    behind it: the bar's grid is the one shown. */
 body.continent-map-open #app #map-viewport > .map-grid-card,
 body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
+/* A disc world (docs/design/disc-worlds.md): the disc is the world, so its
+   hidden globe's card, its toggle and the World map's degree readout give
+   way while the disc is open. */
+body.disc-world-open #app #world-planet,
+body.disc-world-open #app #btn-toggle-planet,
+body.disc-world-open #app #map-mouse-coords { display: none; }
 
 /* Measure distance (continent-measure.js): one line at the foot of the
    map, over the note. */

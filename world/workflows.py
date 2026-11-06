@@ -122,7 +122,7 @@ RUNTIME_MAP_VIEW_ROUTES = {
 WORKSPACE_ROUTES = {
     # Import/Draw's doors and Advanced settings (a section of Describe) are
     # Create's too.
-    "explorer": "path:generate, path:import, path:draw, path:region and "
+    "explorer": "path:generate, path:import, path:draw, path:region, path:disc and "
                 "capability_tour:saved_recipes",
     "history": "path:deep_time",
     "studio": "purpose tools and capability tour",
@@ -156,10 +156,11 @@ def _action(label: str, tab: str, detail: str = "",
     return {"label": label, "tab": tab, "detail": detail, "element": element}
 
 
-#: The five ways to begin. These are genuinely different pipelines, not five
+#: The six ways to begin. These are genuinely different pipelines, not six
 #: presets: one starts from a seed, one from an image the author already has,
 #: one from a blank ocean the author raises land out of by hand, one from a
-#: region of a planet built at fine detail (world/region_worlds.py), and one
+#: region of a planet built at fine detail (world/region_worlds.py), one from
+#: a disc with an Edge built the same way (world/disc_worlds.py), and one
 #: from a simulated geological history.
 PATHS: tuple = (
     {
@@ -205,6 +206,17 @@ PATHS: tuple = (
         "first_action": _action("Describe the region", "explorer",
                                 "Its size, its detail and what it is like",
                                 "region-climate"),
+    },
+    {
+        "id": "disc",
+        "name": "A disc world",
+        "summary": "One flat, round world with an Edge, not a globe.",
+        "detail": "Its climate runs in rings from the hub to the rim, and the "
+                  "sea falls away at the Edge.",
+        "tab": "explorer",
+        "first_action": _action("Describe the disc", "explorer",
+                                "Its size, where the sun goes and its Edge",
+                                "disc-span"),
     },
     {
         "id": "deep_time",
@@ -548,6 +560,12 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
                              "Pick one of the places found for it on its planet",
                              "region-candidates"))
         steps.append(_action("Build the region", "explorer",
+                             "Build it at the detail you chose", "btn-region-build"))
+    elif path["id"] == "disc":
+        steps.append(_action("See your disc", "explorer",
+                             "Its globe is built and the disc laid flat from it",
+                             "region-candidates"))
+        steps.append(_action("Build the disc", "explorer",
                              "Build it at the detail you chose", "btn-region-build"))
     elif path["id"] == "deep_time":
         steps.append(_action("Promote an era", "history",

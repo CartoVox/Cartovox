@@ -474,6 +474,10 @@ class RegionSubject(Subject):
         self.name = self.spec.get("name") or "Region"
         self.map_style = _map_style(self.world_dir)
         self.available = set(rg.available_fields(self.finest.kind))
+        # A disc world's own region is drawn as the disc, its Edge included
+        # (world/disc_worlds.py).
+        from .disc_worlds import disc_for_region
+        self.disc = disc_for_region(self.world_dir, rid)
 
     def views(self):
         from .continent_catalog import views as catalogue_views
@@ -744,10 +748,30 @@ def _catalogue_pixels(target, view: str, season: Optional[str], rows: np.ndarray
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 
+def _with_edge(subject: Subject, layout: Layout, rows: np.ndarray, x0: int,
+               rgb: np.ndarray) -> np.ndarray:
+    """A block of pixels with a disc's Edge drawn on it; any other subject's
+    as it was."""
+    disc = getattr(subject, "disc", None)
+    if disc is None:
+        return rgb
+    from .region_views import disc_edge
+    cols = _pixel_cells(x0, rgb.shape[1], layout.scale)
+    edged = disc_edge(disc, layout.frame, rows, cols, layout.scale, rgb.astype(float))
+    return np.clip(np.round(edged), 0, 255).astype(np.uint8)
+
+
 def raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[str],
                  y0: int, rows_px: int, names: Sequence[str]) -> Iterable[Tuple[int, np.ndarray]]:
     """The tiles of the band at pixel row ``y0``: each tile's left pixel and
     its RGB. Fields are read for a few tiles at a time."""
+    rows = _pixel_cells(y0, rows_px, layout.scale)
+    for tx, rgb in _raster_tiles(subject, layout, view, season, y0, rows_px, names):
+        yield tx, _with_edge(subject, layout, rows, tx, rgb)
+
+
+def _raster_tiles(subject: Subject, layout: Layout, view: str, season: Optional[str],
+                  y0: int, rows_px: int, names: Sequence[str]) -> Iterable[Tuple[int, np.ndarray]]:
     style = subject.map_style
     if hasattr(subject, "paint_pixels"):
         # The whole world: each pixel goes back through its projection.
@@ -785,13 +809,13 @@ def raster_block(subject: Subject, layout: Layout, view: str, season: Optional[s
     rows = _pixel_cells(y0, height, layout.scale)
     cols = _pixel_cells(x0, width, layout.scale)
     if names == CATALOGUE:
-        return _catalogue_pixels(subject.catalogue_target(), view, season, rows, cols,
-                                 layout.scale, subject)
+        return _with_edge(subject, layout, rows, x0, _catalogue_pixels(
+            subject.catalogue_target(), view, season, rows, cols, layout.scale, subject))
     window = _window(rows, cols, layout.frame)
     fields = subject.cells(names, window)
-    return paint_tile(fields, window, rows, cols, layout, view, season, subject.map_style,
-                      world_dir=subject.world_dir,
-                      include=getattr(subject.choices, "include", None))
+    return _with_edge(subject, layout, rows, x0, paint_tile(
+        fields, window, rows, cols, layout, view, season, subject.map_style,
+        world_dir=subject.world_dir, include=getattr(subject.choices, "include", None)))
 
 
 # ---------------------------------------------------------------------------
@@ -926,6 +950,37 @@ def graticule(layout: Layout, step: Optional[float] = None
             low = shown[np.argmax(shown[:, 1])]
             if low[1] > layout.height * 0.95 and 0 < low[0] < layout.width:
                 labels.append((_degrees(meridian, "E", "W"), low[0], min(low[1], layout.height), "lon"))
+    return lines, labels
+
+
+#: A disc's rings are drawn every one of these many km from the hub, the
+#: first that puts at most six inside the rim.
+DISC_RING_STEPS_KM = (25, 50, 100, 200, 250, 500, 1000, 2000)
+#: And its spokes every this many degrees of bearing.
+DISC_SPOKE_DEG = 30
+
+
+def disc_graticule(layout: Layout, disc: Mapping[str, Any]
+                   ) -> Tuple[List[np.ndarray], List[Tuple[str, float, float, str]]]:
+    """A disc's grid: rings round the hub at a round distance and spokes
+    every :data:`DISC_SPOKE_DEG` degrees out to the rim, each ring named in
+    km where it crosses the spoke to the top of the map. The hidden globe's
+    degrees mean nothing on a disc."""
+    rim = float(disc["rim_km"])
+    step = next((s for s in DISC_RING_STEPS_KM if rim / s <= 6), DISC_RING_STEPS_KM[-1])
+    turn = np.linspace(0.0, 2.0 * math.pi, 721)
+    lines, labels = [], []
+    for k in range(1, int(rim // step) + 1):
+        radius = k * step
+        if radius >= rim - 1e-6:
+            break
+        lines.append(layout.px(np.stack([radius * np.sin(turn), radius * np.cos(turn)], axis=-1)))
+        x, y = layout.px(np.array([0.0, radius]))
+        labels.append((f"{radius:,.0f} km", float(x), float(y), "lat"))
+    reach = np.linspace(0.0, rim, 200)
+    for bearing in range(0, 360, DISC_SPOKE_DEG):
+        angle = math.radians(bearing)
+        lines.append(layout.px(np.stack([reach * math.sin(angle), reach * math.cos(angle)], axis=-1)))
     return lines, labels
 
 
@@ -1265,6 +1320,12 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
     projection = Text("Lambert azimuthal equal-area, centred {lat} {lon} · {cell} km cells · "
                       "1 : {ratio} at 300 dpi", lat=lat0, lon=lon0, cell=f"{f.cell_km:.2f}",
                       ratio=f"{_two_figures(ratio):,.0f}")
+    disc = getattr(subject, "disc", None)
+    if disc is not None:
+        # A disc is drawn flat as it is: no globe's degrees, and no north.
+        projection = Text("A disc {size} km across, drawn flat from its hub · {cell} km cells · "
+                          "1 : {ratio} at 300 dpi", size=f"{float(disc['diameter_km']):,.0f}",
+                          cell=f"{f.cell_km:.2f}", ratio=f"{_two_figures(ratio):,.0f}")
     units = {"km": say(Text("km"), code), "miles": say(Text("miles"), code)}
     lines = [
         (title, "caps", 13.0 * u, 0.12),
@@ -1304,6 +1365,8 @@ def furniture(layout: Layout, subject: Subject, title: str, subtitle: str, *, wo
         texts.extend(bar_texts)
         y += 1.6 * u + 6.4 * u
     boxes = [(x0, y0, x0 + box_w, y1)]
+    if disc is not None:
+        return shapes, texts, boxes
     # The north arrow, pointing to the pole from where it stands.
     size = 22.0 * u
     cx, cy = layout.width - margin - size * 0.5, margin + size * 0.75
@@ -1441,13 +1504,17 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         if names:
             scene.add("graticule-labels", names)
     elif "graticule" in layers:
-        lines, labels = graticule(layout, request.get("graticule_step"))
+        disc = getattr(subject, "disc", None)
+        lines, labels = (disc_graticule(layout, disc) if disc is not None
+                         else graticule(layout, request.get("graticule_step")))
         ink = rgba(GRATICULE_INK)
         scene.add("graticule", [Line(line, ink, 0.9 * k) for line in lines])
         # The lines marked on the world's grid, as the viewer draws them,
-        # named where they enter the picture.
+        # named where they enter the picture; a disc's would be its hidden
+        # globe's.
         marked, names = [], []
-        for pieces, mark_ink, name in frame_marked_lines(subject, layout):
+        for pieces, mark_ink, name in ([] if disc is not None
+                                       else frame_marked_lines(subject, layout)):
             marked += [Line(part, rgba(mark_ink, 0.9), 1.6 * k) for part in pieces]
             inside = [point for part in pieces for point in part
                       if 0 <= point[0] <= layout.width and 0 <= point[1] <= layout.height]

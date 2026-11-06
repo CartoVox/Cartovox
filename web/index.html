@@ -359,6 +359,7 @@
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></symbol>
     <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="5.5"/><circle cx="17.5" cy="12" r="5.5"/><circle cx="6.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.5"/><path d="M3 12v1.6c0 2.5 4 4.5 9 4.5s9-2 9-4.5V12" opacity=".6"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
     <symbol id="i-voxels" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/></symbol>
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
@@ -723,23 +724,29 @@
              size, detail and character (choices, and words if the author
              wants them); choose one of the places CartoVox finds for it on a
              host planet made to match; build it. -->
+        <!-- A disc world (docs/design/disc-worlds.md, world/disc_worlds.py)
+             is the same sheet with data-region-shape="disc": its size, where
+             the sun goes, its span and its Edge instead of a region's size,
+             coast and latitude; one disc instead of places to choose. -->
         <section id="create-region" class="create-region" hidden data-region-step="describe"
-                 aria-labelledby="create-region-title">
+                 data-region-shape="region" aria-labelledby="create-region-title">
           <header class="create-region-head">
             <div class="create-region-intro">
-              <span class="eyebrow" data-i18n="A region">A region</span>
-              <h1 id="create-region-title" tabindex="-1" data-i18n="A region of your own">A region of your own</h1>
-              <p data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.</p>
+              <span class="eyebrow region-only" data-i18n="A region">A region</span>
+              <span class="eyebrow disc-only" data-i18n="A disc world">A disc world</span>
+              <h1 id="create-region-title" tabindex="-1"><span class="region-only" data-i18n="A region of your own">A region of your own</span><span class="disc-only" data-i18n="A world that is a disc">A world that is a disc</span></h1>
+              <p class="region-only" data-i18n="A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.">A county, a kingdom or a continent, simulated and drawn at the detail you choose. CartoVox builds a planet to match your choices and finds the places on it that fit.</p>
+              <p class="disc-only" data-i18n="One flat, round world with an Edge. Its climate runs in rings from the hub to the rim, and the sea falls away at the rim.">One flat, round world with an Edge. Its climate runs in rings from the hub to the rim, and the sea falls away at the rim.</p>
             </div>
             <ol class="create-region-steps" aria-label="Region steps" data-i18n-attrs="aria-label">
               <li><button type="button" class="create-region-step" id="region-step-describe" data-region-go="describe"><span class="create-step-num">1</span><span data-i18n="Describe">Describe</span></button></li>
-              <li><button type="button" class="create-region-step" id="region-step-candidates" data-region-go="candidates" disabled><span class="create-step-num">2</span><span data-i18n="Choose a place">Choose a place</span></button></li>
+              <li><button type="button" class="create-region-step" id="region-step-candidates" data-region-go="candidates" disabled><span class="create-step-num">2</span><span class="region-only" data-i18n="Choose a place">Choose a place</span><span class="disc-only" data-i18n="Your disc">Your disc</span></button></li>
               <li><button type="button" class="create-region-step" id="region-step-build" data-region-go="build" disabled><span class="create-step-num">3</span><span data-i18n="Build">Build</span></button></li>
             </ol>
           </header>
 
           <div class="create-region-stage" data-region-stage="describe">
-            <div class="region-ways" role="group" aria-label="How to make the region" data-i18n-attrs="aria-label">
+            <div class="region-ways region-only" role="group" aria-label="How to make the region" data-i18n-attrs="aria-label">
               <button type="button" class="region-way" id="btn-region-way-describe" aria-pressed="true">
                 <strong data-i18n="Choose what it is like">Choose what it is like</strong>
                 <span data-i18n="Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.">Pick its climate, land and coast; CartoVox finds the places that fit on a planet it builds to match.</span></button>
@@ -749,7 +756,21 @@
             </div>
             <div class="create-region-columns">
               <div class="create-region-main">
-                <fieldset class="region-field region-sizes">
+                <fieldset class="region-field region-sizes disc-only">
+                  <legend data-i18n="How big is the disc?">How big is the disc?</legend>
+                  <div class="region-size-options" id="disc-size-options">
+                    <label class="region-choice"><input type="radio" id="disc-size-2000km" name="disc-size" value="2000km">
+                      <strong data-i18n="2,000 km across">2,000 km across</strong><span data-i18n="A few kingdoms round a hub">A few kingdoms round a hub</span></label>
+                    <label class="region-choice"><input type="radio" id="disc-size-3000km" name="disc-size" value="3000km" checked>
+                      <strong data-i18n="3,000 km across">3,000 km across</strong><span data-i18n="A continent's worth of land and sea">A continent's worth of land and sea</span></label>
+                    <label class="region-choice"><input type="radio" id="disc-size-5000km" name="disc-size" value="5000km">
+                      <strong data-i18n="5,000 km across">5,000 km across</strong><span data-i18n="Many lands and an inner sea">Many lands and an inner sea</span></label>
+                    <label class="region-choice"><input type="radio" id="disc-size-7500km" name="disc-size" value="7500km">
+                      <strong data-i18n="7,500 km across">7,500 km across</strong><span data-i18n="A great disc of continents">A great disc of continents</span></label>
+                  </div>
+                </fieldset>
+
+                <fieldset class="region-field region-sizes region-only">
                   <legend data-i18n="How big is it?">How big is it?</legend>
                   <div class="region-size-options" id="region-size-options">
                     <label class="region-choice"><input type="radio" id="region-size-50mi" name="region-size" value="50mi" checked>
@@ -791,6 +812,29 @@
               </div>
 
               <div class="create-region-side">
+                <fieldset class="region-field disc-only" id="disc-settings">
+                  <legend data-i18n="The disc">The disc</legend>
+                  <div class="region-size-options disc-suns">
+                    <label class="region-choice"><input type="radio" id="disc-sun-rim" name="disc-sun" value="rim" checked>
+                      <strong data-i18n="The sun circles over the rim">The sun circles over the rim</strong><span data-i18n="An icy hub and a warm rim, with seasons, day and night">An icy hub and a warm rim, with seasons, day and night</span></label>
+                    <label class="region-choice"><input type="radio" id="disc-sun-hub" name="disc-sun" value="hub">
+                      <strong data-i18n="The sun stands over the hub">The sun stands over the hub</strong><span data-i18n="A warm hub and a cold rim, with no seasons and no night">A warm hub and a cold rim, with no seasons and no night</span></label>
+                  </div>
+                  <div class="region-choice-grid">
+                    <label class="region-select"><span data-i18n="Climates from hub to rim">Climates from hub to rim</span>
+                      <select id="disc-span" data-disc-setting="span">
+                        <option value="wide" data-i18n="Wide: every climate">Wide: every climate</option>
+                        <option value="middle" data-i18n="Middle: several climates">Middle: several climates</option>
+                        <option value="narrow" data-i18n="Narrow: one or two climates">Narrow: one or two climates</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="The Edge">The Edge</span>
+                      <select id="disc-edge" data-disc-setting="edge">
+                        <option value="falls" data-i18n="The sea falls over it">The sea falls over it</option>
+                        <option value="ice" data-i18n="A wall of ice">A wall of ice</option>
+                      </select></label>
+                  </div>
+                  <p class="region-level-note" id="disc-model-note" data-i18n="How it works: CartoVox simulates the disc on a hidden globe and lays the globe's cap flat round its pole, area for area. The globe's belts of sun, wind and rain become rings round the hub, and its winds circle the hub. Past the rim is the Edge: always sea, then nothing.">How it works: CartoVox simulates the disc on a hidden globe and lays the globe's cap flat round its pole, area for area. The globe's belts of sun, wind and rain become rings round the hub, and its winds circle the hub. Past the rim is the Edge: always sea, then nothing.</p>
+                </fieldset>
                 <fieldset class="region-field region-choices" id="region-choices">
                   <legend data-i18n="What is it like?">What is it like?</legend>
                   <div class="region-choice-grid">
@@ -819,7 +863,7 @@
                         <option value="mountains" data-i18n="Mountains">Mountains</option>
                         <option value="mixed" data-i18n="Mixed">Mixed</option>
                       </select></label>
-                    <label class="region-select"><span data-i18n="Coast">Coast</span>
+                    <label class="region-select region-only"><span data-i18n="Coast">Coast</span>
                       <select id="region-coast" data-region-choice="coast">
                         <option value="any" data-i18n="Any">Any</option>
                         <option value="inland" data-i18n="Inland">Inland</option>
@@ -827,7 +871,7 @@
                         <option value="island" data-i18n="Island(s)">Island(s)</option>
                         <option value="archipelago" data-i18n="Archipelago">Archipelago</option>
                       </select></label>
-                    <label class="region-select"><span data-i18n="Water">Water</span>
+                    <label class="region-select region-only"><span data-i18n="Water">Water</span>
                       <select id="region-water" data-region-choice="water">
                         <option value="any" data-i18n="Any">Any</option>
                         <option value="rivers" data-i18n="Rivers">Rivers</option>
@@ -845,7 +889,7 @@
                         <option value="tribes" data-i18n="Tribes">Tribes</option>
                         <option value="wild" data-i18n="None/wild">None/wild</option>
                       </select></label>
-                    <label class="region-select"><span data-i18n="Latitude band">Latitude band</span>
+                    <label class="region-select region-only"><span data-i18n="Latitude band">Latitude band</span>
                       <select id="region-latitude">
                         <option value="auto" data-i18n="Any">Any</option>
                         <option value="tropical" data-i18n="Tropical (0–23°)">Tropical (0–23°)</option>
@@ -895,7 +939,7 @@
                 <label class="region-field"><span class="region-label" data-i18n="Name">Name</span>
                   <input type="text" id="region-name" maxlength="120" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
                 <p class="region-host-note" id="region-host-note"></p>
-                <button type="button" class="btn btn-primary" id="btn-region-find" data-i18n="Find places for it">Find places for it</button>
+                <button type="button" class="btn btn-primary" id="btn-region-find"><span class="region-only" data-i18n="Find places for it">Find places for it</span><span class="disc-only" data-i18n="Make the disc">Make the disc</span></button>
                 <button type="button" class="btn btn-primary" id="btn-region-draw" data-i18n="Open the blank canvas">Open the blank canvas</button>
                 <p class="region-status" id="region-describe-status" role="status" aria-live="polite"></p>
               </div>
@@ -904,7 +948,7 @@
 
           <div class="create-region-stage" data-region-stage="candidates" hidden>
             <div class="region-stage-head">
-              <h2 data-i18n="Choose a place">Choose a place</h2>
+              <h2><span class="region-only" data-i18n="Choose a place">Choose a place</span><span class="disc-only" data-i18n="Your disc">Your disc</span></h2>
               <p class="region-candidates-note" id="region-candidates-note"></p>
             </div>
             <div class="region-progress" id="region-host-progress" hidden>
@@ -917,6 +961,7 @@
             <ul class="region-candidates" id="region-candidates" aria-label="Candidate regions" data-i18n-attrs="aria-label"></ul>
             <div class="region-stage-foot">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-region-go="describe" data-i18n="Back">Back</button>
+              <button type="button" class="btn btn-ghost btn-sm disc-only" id="btn-disc-another" data-i18n="Another disc">Another disc</button>
             </div>
           </div>
 
@@ -924,9 +969,9 @@
             <div class="region-build">
               <img class="region-build-preview" id="region-build-preview" alt="The chosen place on the host planet" data-i18n-attrs="alt">
               <div class="region-build-side">
-                <h2 data-i18n="Build this region">Build this region</h2>
+                <h2><span class="region-only" data-i18n="Build this region">Build this region</span><span class="disc-only" data-i18n="Build this disc">Build this disc</span></h2>
                 <dl class="region-build-facts" id="region-build-facts"></dl>
-                <button type="button" class="btn btn-primary" id="btn-region-build" data-i18n="Build the region">Build the region</button>
+                <button type="button" class="btn btn-primary" id="btn-region-build"><span class="region-only" data-i18n="Build the region">Build the region</span><span class="disc-only" data-i18n="Build the disc">Build the disc</span></button>
                 <div class="region-progress" id="region-build-progress" hidden>
                   <div class="region-progress-bar"><span id="region-build-bar"></span></div>
                   <p id="region-build-step" role="status" aria-live="polite"></p>

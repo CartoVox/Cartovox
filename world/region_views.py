@@ -239,6 +239,25 @@ def _hazards(world_dir: str, rid: str, level: str, rev: str, name: str) -> np.nd
     return classes
 
 
+def _disc(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
+    """The disc a disc world's region is drawn as (world/disc_worlds.py)."""
+    from .disc_worlds import disc_for_region
+    return disc_for_region(world_dir, rid)
+
+
+def disc_edge(disc: Optional[Mapping[str, Any]], frame, rows: np.ndarray, cols: np.ndarray,
+              pixels_per_cell: float, rgb: np.ndarray) -> np.ndarray:
+    """``rgb`` with a disc's Edge drawn on it, for pixels at the finest
+    frame's cell positions ``rows`` and ``cols`` (centres at whole numbers);
+    unchanged for a region that is not a disc."""
+    if disc is None:
+        return rgb
+    from .disc_worlds import edge_paint
+    x = frame.x_min_km + (np.asarray(cols, dtype=float) + 0.5) * frame.cell_km
+    y = frame.y_max_km - (np.asarray(rows, dtype=float) + 0.5) * frame.cell_km
+    return edge_paint(rgb, x[None, :], y[:, None], disc, frame.cell_km / pixels_per_cell)
+
+
 def _remember(key, body: bytes) -> bytes:
     with _LOCK:
         cv._remember(_TILES, key, body, _TILE_BYTES)
@@ -297,8 +316,9 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
     style = load_presentation(world_dir).get("map_style") or "natural"
     satellite = view == "relief" and style == "satellite"
     include = choices.include if choices is not None and view in cv.CLASS_FILTERS else None
+    disc = _disc(world_dir, rid)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, satellite, include,
-           z, x, y)
+           disc and disc.get("edge"), z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -342,6 +362,7 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         if include is not None:
             rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                                   sampled["_shade"], include)
+    rgb = disc_edge(disc, finest.frame, rows, cols, window["scale"], rgb)
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     alpha = np.where(outside, 0, 255).astype(np.uint8)
@@ -480,6 +501,14 @@ def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_p
         strip = strip.resize((width_px, bottom - top), filter_,
                              box=(x0 - c0, top_y - r0, x1 - c0, bottom_y - r0))
         picture.paste(strip, (0, top))
+    disc = _disc(world_dir, rid)
+    if disc is not None:
+        # The Edge, at the picture's own pixels.
+        rows = (np.arange(height_px) + 0.5) * finest.frame.h / height_px - 0.5
+        cols = (np.arange(width_px) + 0.5) * finest.frame.w / width_px - 0.5
+        rgb = disc_edge(disc, finest.frame, rows, cols, width_px / finest.frame.w,
+                        np.asarray(picture, dtype=float))
+        picture = Image.fromarray(np.clip(np.round(rgb), 0, 255).astype(np.uint8), "RGB")
     buffer = io.BytesIO()
     picture.save(buffer, format="PNG", optimize=False, compress_level=6)
     return buffer.getvalue()
@@ -492,8 +521,9 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
     if season is not None and season not in cv.SEASONS:
         raise ValueError("a season is one of " + ", ".join(cv.SEASONS))
     choices = choices or cc.DEFAULT_CHOICES
+    disc = _disc(world_dir, rid)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, choices,
-           z, x, y)
+           disc and disc.get("edge"), z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
@@ -504,6 +534,7 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
     target = catalogue_target(world_dir, rid, level, rev)
     rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
                          season=season, choices=choices)
+    rgb = disc_edge(disc, finest.frame, rows, cols, window["scale"], rgb)
     h, w = finest.frame.h, finest.frame.w
     outside = ((rows < -0.5) | (rows > h - 0.5))[:, None] | ((cols < -0.5) | (cols > w - 0.5))[None, :]
     return _remember(key, cv._png(rgb, outside))
@@ -578,7 +609,17 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         "seasons": list(cv.SEASONS),
         # Every view, grouped as on the World map (world/continent_catalog.py).
         **viewer(world_dir, cv.VIEWS, cv.CATALOG_VIEWS, region=True),
+        # A disc world's region: drawn as the disc, read from its hub.
+        "disc": _disc_info(world_dir, rid),
     }
+
+
+def _disc_info(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
+    disc = _disc(world_dir, rid)
+    if disc is None:
+        return None
+    return {key: disc[key] for key in ("diameter_km", "rim_km", "sun", "span", "edge")
+            if key in disc}
 
 
 def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dict[str, Any]:
@@ -624,6 +665,17 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
             out["koppen"] = {"code": KOPPEN_CLASSES[koppen][0], "name": KOPPEN_CLASSES[koppen][1]}
         out.update(cv._surface_reading(value))
     out["world_cell"] = cv.world_cell_reading(world_dir, frame.radius_km, lat, lon)
+    disc = _disc(world_dir, rid)
+    if disc is not None:
+        # Where a place is on a disc: its distance from the hub and its
+        # bearing, not the hidden globe's degrees, and past the rim the Edge.
+        from .disc_worlds import hub_reading
+        x = frame.x_min_km + (col + 0.5) * frame.cell_km
+        y = frame.y_max_km - (row + 0.5) * frame.cell_km
+        out["hub"] = hub_reading(x, y)
+        out["edge"] = out["hub"]["distance_km"] > float(disc["rim_km"])
+        if out["edge"]:
+            out["land"] = False
     return out
 
 

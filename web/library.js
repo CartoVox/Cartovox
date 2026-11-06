@@ -602,7 +602,10 @@
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
         const details = [
-          w.region_world ? `<span class="card-region">${escapeHtml(t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
+          // A disc world says it is a disc (world/disc_worlds.py), not a region.
+          w.region_world ? `<span class="card-region">${escapeHtml(w.region_world.disc
+            ? t('Disc world · {size} km across', { size: Number(w.region_world.disc.diameter_km || 0).toLocaleString('en-US') })
+            : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // Its region is built again as it opens (continent-maps.js openHome).
           w.region_world?.status === 'rebuild_needed' && !pending
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',

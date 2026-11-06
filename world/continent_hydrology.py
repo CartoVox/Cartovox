@@ -398,7 +398,8 @@ def world_gains(crop: WorldCrop, names: Sequence[str]) -> Dict[str, np.ndarray]:
 # Lakes
 # ---------------------------------------------------------------------------
 
-def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray):
+def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.ndarray,
+                held: bool = False):
     """The world's lakes on the fine ground, each at its own level.
 
     A lake keeps the world's level and its area follows the fine ground:
@@ -411,7 +412,13 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
     world cells whose water joins its outflow (:func:`_lake_basins`): that
     valley falls below its level too, and is its river's, not the lake's.
     Where two lakes reach the same ground, the higher holds it (one lake,
-    one level). Returns the mask, each cell's level and lake id."""
+    one level). Returns the mask, each cell's level and lake id.
+
+    ``held`` keeps each lake to its own world cells and the ring of world
+    cells round them (a disc world's, world/disc_shape.py): on a small
+    globe's steep ground a lake of four world cells high in the mountains
+    otherwise flooded a whole tile's lowland below its level, through a rim
+    the fine relief had cut. Globe worlds are routed as before."""
     import cv2
     fields = crop.fields
     level = np.asarray(fields.get("_lake_level_m"), dtype=float) if "_lake_level_m" in fields \
@@ -441,6 +448,9 @@ def world_lakes(window: TileWindow, crop: WorldCrop, z: np.ndarray, land: np.nda
         below = open_ground & ~lake & (z < surface)
         if basin is not None:
             below &= basin != -2 - found[k]
+        if held:
+            own = (ids == found[k]).astype(np.uint8)
+            below &= cv2.dilate(own, np.ones((3, 3), np.uint8)).astype(bool)[row, col]
         count, labels = cv2.connectedComponents(below.astype(np.uint8), connectivity=8)
         touched = np.zeros(count, dtype=bool)
         touched[labels[seeds & (here_id == found[k]) & below]] = True
@@ -896,7 +906,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     world_land = np.asarray(fields["land"], dtype=bool)
 
     # -- the world's lakes, held at their level -------------------------------
-    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land)
+    from .disc_shape import is_disc
+    lake_w, lake_level, lake_ids = world_lakes(window, crop, z, land, held=is_disc(cfg))
     flowing = land & ~lake_w
     lap("world_lakes")
 

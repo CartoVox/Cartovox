@@ -271,6 +271,8 @@ def post_region_world_plan(body: Mapping[str, Any]) -> JsonResponse:
     from world import region_worlds as rw
     from world.manager import worlds_dir
     from world.region_maps import RegionError, machine_room
+    if body.get("shape") == "disc":
+        return _disc_world_plan(body)
     try:
         size = rw.clean_size(body)
         planned = rw.plan(size, machine_room(worlds_dir()))
@@ -282,4 +284,25 @@ def post_region_world_plan(body: Mapping[str, Any]) -> JsonResponse:
     planned["presets"] = [dict(row, label=rw.size_label(row)) for row in rw.SIZE_PRESETS]
     planned["planets"] = rw.planet_choices()
     planned["latitude_bands"] = {key: list(value) for key, value in rw.LATITUDE_BANDS.items()}
+    return JsonResponse(planned)
+
+
+def _disc_world_plan(body: Mapping[str, Any]) -> JsonResponse:
+    """A disc world before it is made (world/disc_worlds.py): each detail
+    level's cell and estimate, its globe's tier and build time, and what the
+    menus and the words were read as, the disc's own words among them."""
+    from world import disc_worlds as dw
+    from world import region_worlds as rw
+    from world.manager import worlds_dir
+    from world.region_maps import RegionError, machine_room
+    try:
+        disc = dw.clean_disc(body)
+        planned = dw.plan(disc, machine_room(worlds_dir()))
+        planned["reading"] = rw.read_aim(body.get("brief"), None, body.get("choices"))
+        rw.clean_planet(body.get("choices"))
+    except (dw.DiscWorldError, rw.RegionWorldError, RegionError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    planned["words"] = dw.read_words(body.get("brief"))
+    planned["presets"] = [dict(row, label=dw.size_label(row)) for row in dw.SIZE_PRESETS]
+    planned["planets"] = rw.planet_choices()
     return JsonResponse(planned)

@@ -1228,6 +1228,17 @@ def post_region_world_candidates(_world_id: str, world_dir: str, body: Body,
     from world import region_worlds as rw
     from world.manifest import load_manifest
     record = (load_manifest(world_dir) or {}).get(rw.MANIFEST_KEY) or {}
+    if isinstance(record.get("disc"), Mapping):
+        # A disc world has one place on its globe: the disc itself.
+        from world import disc_worlds as dw
+        try:
+            found = dw.candidate(world_dir, record["disc"])
+        except (OSError, KeyError, EOFError, zipfile.BadZipFile) as exc:
+            return JsonResponse({"error": f"The disc's globe could not be read: {exc}"}, 409)
+        return JsonResponse({"label": dw.size_label(record["disc"]), "shape": "disc",
+                             "reading": rw.read_aim(body.get("brief", record.get("brief")), None,
+                                                    body.get("choices", record.get("choices"))),
+                             "candidates": [found]})
     asked = dict(record.get("size") or {}, **{k: body[k] for k in ("size", "width", "height", "unit")
                                               if k in body})
     try:

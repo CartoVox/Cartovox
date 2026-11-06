@@ -1430,9 +1430,15 @@
         /* What CartoVox will not model is said out loud. Silence about a
            second moon reads as agreement, and the author only finds out
            when the finished world has one moon in it. */
+        /* A description of a flat world with an Edge is a disc world's:
+           one click carries the words to Create's A disc world, whose own
+           reading chooses its sun and its Edge from them. */
+        const discWorld = data.world_shape === 'disc'
+          ? `<li class="thesis-disc"><button type="button" class="btn btn-ghost btn-sm" data-thesis-disc>${
+            escapeHtml(t('Make a disc world from these words'))}</button></li>` : '';
         const unsupported = (data.unsupported || []).length
           ? `<ul class="thesis-unsupported">${data.unsupported.map((_note, at) =>
-            `<li>${escapeHtml(sayItem(data, 'unsupported', at))}</li>`).join('')}</ul>` : '';
+            `<li>${escapeHtml(sayItem(data, 'unsupported', at))}</li>`).join('')}${discWorld}</ul>` : '';
         /* A word that was understood but did not get to set a control must
            say so. Quoting only the phrase that won teaches the author that
            their other words are not in the vocabulary, so they stop using
@@ -1594,6 +1600,19 @@
           if(selected)selectedCues.add(cueKey(cue));else selectedCues.delete(cueKey(cue));
         }
         cueApplyStatus='';syncCueSelection();
+      }
+
+      /* Carry the description to Create's A disc world (region-create.js):
+         its words open the sheet's own words, which choose the disc's sun
+         and Edge. */
+      function beginDisc() {
+        const words = doc.getElementById?.('region-brief');
+        if (words) {
+          words.value = String(doc.getElementById?.('brief-thesis')?.value || '').slice(0, 4000);
+          const fold = doc.getElementById?.('region-words');
+          if (fold) fold.open = true;
+        }
+        window.AtlasCreateWorkspaceController?.chooseSegment?.('disc');
       }
 
       function selectCues(kind = null, selected = true) {
@@ -2182,6 +2201,7 @@
         const setup=target?.closest?.('[data-setup-review-setting]');
         if(setup){trackWork(()=>context.reviewSetting?.(setup.dataset.setupReviewSetting),{control:setup,notice:false});return;}
         if (target?.closest?.('[data-thesis-select-all]')) {selectCues();return;}
+        if (target?.closest?.('[data-thesis-disc]')) {beginDisc();return;}
         const dismiss=target?.closest?.('[data-thesis-dismiss]');
         if (dismiss) {setDismissed(lastReading?.cues?.[Number(dismiss.dataset.thesisDismiss)],true);return;}
         const restore=target?.closest?.('[data-thesis-restore]');

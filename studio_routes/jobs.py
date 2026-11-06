@@ -438,16 +438,23 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     brief, on the planet chosen, with the star and orbit the author set, with
     the atlas off. Its manifest says it is a region world from the start; the
     region is chosen once it is built."""
+    from world import disc_worlds as dw
     from world import region_worlds as rw
+    disc = None
     try:
-        size = rw.clean_size(body)
+        if body.get("shape") == "disc":
+            # A disc world's globe: sized and shaped so its cap is the disc.
+            disc = dw.clean_disc(body)
+            size = dw.region_size(disc)
+        else:
+            size = rw.clean_size(body)
         level = str(body.get("level") or "standard")
         record = rw.host_record(size, level, body.get("brief"), body.get("latitude_band"),
-                                body.get("choices"), body.get("orbit"))
+                                body.get("choices"), body.get("orbit"), disc=disc)
         rw.read_aim(body.get("brief"), body.get("latitude_band"), body.get("choices"))
         planet = rw.clean_planet(body.get("choices"))
         orbit = rw.clean_orbit(body.get("orbit"))
-    except rw.RegionWorldError as exc:
+    except (rw.RegionWorldError, dw.DiscWorldError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     # The planet searched before the brief changed, and any the author left,
     # go: a host planet is never a world of its own.
@@ -461,13 +468,14 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         import secrets
         seed = secrets.randbelow(2 ** 31)
     request = {"seed": seed, "preset": "balanced", "atlas": False,
-               "tier": rw.host_tier(size),
+               "tier": dw.host_tier(disc) if disc else rw.host_tier(size),
                "brief": rw.host_brief(body.get("brief"), body.get("choices")),
                "planet_profile": planet}
     # The author's own star and orbit win last, as Create's Advanced
-    # changes do; none set leaves the request as it always was.
-    if orbit:
-        request["overrides"] = dict(orbit)
+    # changes do; none set leaves the request as it always was. A disc's
+    # shape and globe win over them.
+    if orbit or disc:
+        request["overrides"] = {**dict(orbit or {}), **(dw.host_overrides(disc) if disc else {})}
     name = body.get("name")
     if isinstance(name, str) and name.strip():
         request["name"] = name
@@ -499,6 +507,18 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": "Choose standard, high or ultra"}, 400)
     extent = {"kind": "centre", "lat": lat, "lon": lon, "width": size["width"],
               "height": size["height"], "unit": size["unit"]}
+    if isinstance(record.get("disc"), Mapping):
+        # A disc world's region is always its globe's cap round the pole.
+        # Its Edge is drawn, not built: the one chosen now is kept.
+        from world.disc_worlds import EDGES
+        from world.disc_worlds import extent as disc_extent
+        extent = disc_extent(record["disc"])
+        lat, lon = 90.0, 0.0
+        asked = body.get("disc") if isinstance(body.get("disc"), Mapping) else {}
+        if asked.get("edge") in EDGES and asked["edge"] != record["disc"].get("edge"):
+            from world.manifest import update_manifest
+            update_manifest(world_dir, {rw.MANIFEST_KEY: {
+                **record, "disc": {**record["disc"], "edge": asked["edge"]}}})
     name = body.get("name") if isinstance(body.get("name"), str) and body["name"].strip() \
         else (load_manifest(world_dir) or {}).get("name")
     # A region from the author's own map: the drawing its candidates were

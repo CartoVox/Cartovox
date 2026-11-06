@@ -20,7 +20,14 @@
 
    The sheet replaces Create's seed search while the route is a region
    (region-worlds.css). Loads with the Create workspace, not at Library
-   start. */
+   start.
+
+   A disc world (docs/design/disc-worlds.md, world/disc_worlds.py) is the
+   same sheet while the route is a disc (data-region-shape="disc"): its
+   size, where the sun goes, its span and its Edge instead of a region's
+   size, coast and latitude; its globe is built, the one disc on it is
+   shown (with Another disc for a new globe), and it is built as the
+   world's home map. Its own words choose its settings. */
 (function attachAtlasRegionCreate(root, factory) {
   'use strict';
   const api = factory();
@@ -116,6 +123,20 @@
       asks: row.loser?.asks ? t(row.loser.asks) : '' });
   }
 
+  /* What a disc's card says: its land, its hub's and its rim's climate,
+     its highest ground. */
+  function discModel(row) {
+    const degrees = value => (value === null || value === undefined ? '–' : grouped(value, 1));
+    return {
+      facts: [
+        t('{share}% land', { share: Math.round((Number(row.land_share) || 0) * 100) }),
+        t('{hub} °C at the hub, {rim} °C at the rim', { hub: degrees(row.hub_temperature_c), rim: degrees(row.rim_temperature_c) }),
+        t('{rain} mm of rain', { rain: grouped(row.precipitation_mm) }),
+        t('up to {height} m', { height: grouped(row.highest_m) }),
+      ].join(' · '),
+    };
+  }
+
   /* What a candidate's card says. Its fit is said as the asks it meets,
      not a percentage: most places that meet every ask score the same, and
      nine cards all saying "100% match" told the author nothing. */
@@ -167,6 +188,26 @@
     // "Keep the year in step" does.
     let yearLinked = true;
 
+    /* A region, or a disc world (the route says which). */
+    function shape() {
+      return section()?.dataset.regionShape === 'disc' ? 'disc' : 'region';
+    }
+
+    /* A disc's own settings (world/disc_worlds.py clean_disc). */
+    function discBody() {
+      const picked = name => section()?.querySelector(`input[name="${name}"]:checked`)?.value;
+      return {
+        size: picked('disc-size') || '3000km', sun: picked('disc-sun') || 'rim',
+        span: el('disc-span')?.value || 'wide', edge: el('disc-edge')?.value || 'falls',
+      };
+    }
+
+    /* The disc's diameter, as the sheet says it. */
+    function discSize() {
+      const diameter = Number(plan?.disc?.diameter_km) || Number(String(discBody().size).replace('km', '')) || 0;
+      return grouped(diameter);
+    }
+
     function sizeBody() {
       const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
       if (picked !== 'custom') return { size: picked };
@@ -181,10 +222,13 @@
       return section()?.querySelector('input[name="region-level"]:checked')?.value || 'standard';
     }
 
-    /* The menus' choices, without the ones on Any. */
+    /* The menus' choices, without the ones on Any; a disc's without the
+       region's own (its coast and water). */
     function choices() {
       const out = {};
+      const disc = shape() === 'disc';
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
+        if (disc && select.closest('.region-only')) continue;
         if (select.value && select.value !== 'any') out[select.dataset.regionChoice] = select.value;
       }
       return out;
@@ -192,6 +236,13 @@
 
     function inputs() {
       const own = orbitChanges();
+      if (shape() === 'disc') {
+        return {
+          shape: 'disc', disc: discBody(), level: level(), choices: choices(),
+          brief: String(el('region-brief')?.value || '').trim(),
+          ...(Object.keys(own).length ? { orbit: own } : {}),
+        };
+      }
       return {
         ...sizeBody(),
         level: level(),
@@ -293,7 +344,7 @@
         latitude_band: el('region-latitude')?.value || 'auto',
         brief: String(el('region-brief')?.value || ''),
         width: el('region-width')?.value, height: el('region-height')?.value,
-        unit: el('region-unit')?.value, orbit: orbitChanges(),
+        unit: el('region-unit')?.value, orbit: orbitChanges(), disc: discBody(),
       };
       const store = storage();
       try { store?.setItem(STORE_KEY, JSON.stringify(kept)); } catch (_error) { /* not kept */ }
@@ -321,6 +372,12 @@
         if (el(id) && kept[key]) el(id).value = kept[key];
       }
       set(el('region-unit'), kept.unit);
+      if (kept.disc && typeof kept.disc === 'object') {
+        pick('disc-size', kept.disc.size);
+        pick('disc-sun', kept.disc.sun);
+        set(el('disc-span'), kept.disc.span);
+        set(el('disc-edge'), kept.disc.edge);
+      }
       set(el('region-latitude'), kept.latitude_band);
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
         set(select, (kept.choices || {})[select.dataset.regionChoice]);
@@ -371,15 +428,30 @@
       }
     }
 
-    /* The sheet is on screen while Create's route is a region. */
+    /* The sheet is on screen while Create's route is a region or a disc;
+       moving between the two starts the sheet afresh in the other's shape. */
     function sync() {
       const host_ = section();
       const view = tab();
       if (!host_ || !view) return;
-      const on = view.dataset.createPath === 'region'
+      const path = view.dataset.createPath;
+      const on = (path === 'region' || path === 'disc')
         && view.dataset.createRouteState !== 'asking' && view.dataset.createRouteState !== 'loading';
-      if (host_.hidden === !on) return;
+      const wanted = path === 'disc' ? 'disc' : 'region';
+      const reshaped = on && host_.dataset.regionShape !== wanted;
+      if (host_.hidden === !on && !reshaped) return;
       host_.hidden = !on;
+      if (reshaped && !busy) {
+        host_.dataset.regionShape = wanted;
+        host = null;
+        candidates = null;
+        chosen = null;
+        plan = null;
+        appliedWords = '';
+        host_.dataset.regionStep = 'describe';
+        if (el('region-candidates')) el('region-candidates').innerHTML = '';
+        setWay('describe');
+      }
       if (on) {
         show(host_.dataset.regionStep || 'describe');
         schedulePlan();
@@ -395,8 +467,11 @@
 
     async function readPlan() {
       const version = ++planVersion;
-      const { ok, body } = await postJson('/api/region-world/plan', inputs()).catch(() => ({ ok: false, body: {} }));
+      const asked = inputs();
+      const { ok, body } = await postJson('/api/region-world/plan', asked).catch(() => ({ ok: false, body: {} }));
       if (version !== planVersion) return;
+      // The words this plan read, so they are applied only to themselves.
+      if (ok) body.askedBrief = asked.brief || '';
       if (!ok) {
         plan = null;
         status('region-describe-status', body.error || t('That size cannot be planned.'), 'error');
@@ -408,7 +483,32 @@
       renderPlan();
     }
 
+    /* The words of a disc's brief choose its settings (world/disc_worlds.py
+       read_words), once each time they change: a menu moved after that is
+       the author's. */
+    let appliedWords = '';
+    function applyWords() {
+      const words = plan?.words;
+      const text = String(el('region-brief')?.value || '').trim();
+      // A plan read for earlier words waits for the one read for these.
+      if (shape() !== 'disc' || !words || text === appliedWords || plan.askedBrief !== text) return;
+      appliedWords = text;
+      const settings = words.settings || {};
+      const radio = (name, value) => {
+        const input = section()?.querySelector(`input[name="${name}"][value="${value}"]`);
+        if (input) input.checked = true;
+      };
+      if (settings.sun) radio('disc-sun', settings.sun);
+      if (settings.span && el('disc-span')) el('disc-span').value = settings.span;
+      if (settings.edge && el('disc-edge')) el('disc-edge').value = settings.edge;
+      if (Object.keys(settings).length) {
+        remember();
+        schedulePlan();
+      }
+    }
+
     function renderPlan() {
+      applyWords();
       for (const card of section()?.querySelectorAll('[data-level]') || []) {
         const model = plan ? levelModel(plan.levels?.[card.dataset.level]) : null;
         card.querySelector('.region-level-cell').textContent = model ? model.cell : '';
@@ -417,12 +517,21 @@
       }
       const note = el('region-host-note');
       if (note) {
-        note.textContent = plan ? t('Its planet is built first as a {tier} world ({time}, {cell} km cells); the region is then searched for on it and built at the detail you choose.', {
-          tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
-          cell: grouped(plan.host?.cell_km) }) : '';
+        note.textContent = !plan ? '' : shape() === 'disc'
+          ? t('Its globe is built first as a {tier} world ({time}); the disc is its cap round the pole, laid flat and built at the detail you choose.', {
+            tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds) })
+          : t('Its planet is built first as a {tier} world ({time}, {cell} km cells); the region is then searched for on it and built at the detail you choose.', {
+            tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
+            cell: grouped(plan.host?.cell_km) });
       }
       const reading = el('region-reading');
-      if (reading) {
+      if (reading && shape() === 'disc') {
+        const asks = [...(plan?.words?.asks || []).map(ask => t(ask.says)),
+          ...(plan?.reading?.asks || []).filter(ask => ask.kind !== 'land' && ask.kind !== 'latitude')
+            .map(ask => askLabel(ask))];
+        reading.innerHTML = !plan ? '' : asks.length
+          ? `${escapeHtml(t('Read as:'))} <b>${asks.map(escapeHtml).join(' · ')}</b>` : '';
+      } else if (reading) {
         const asks = (plan?.reading?.asks || []).filter(ask => ask.kind !== 'land');
         reading.innerHTML = !plan ? '' : asks.length
           ? `${escapeHtml(t('Read as:'))} <b>${asks.map(ask => escapeHtml(askLabel(ask))).join(' · ')}</b>`
@@ -450,7 +559,10 @@
        new star or orbit builds it again. */
     function hostKey(values) {
       const { polity: _polity, ...steering } = values.choices || {};
-      return JSON.stringify([values.brief, plan?.host?.tier || '', steering, values.orbit || {}]);
+      // A disc's Edge is drawn, not built: a new one keeps its globe.
+      const { edge: _edge, ...disc } = values.disc || {};
+      return JSON.stringify([values.brief, plan?.host?.tier || '', steering, values.orbit || {},
+        values.shape || 'region', disc]);
     }
 
     function progress(barId, stepId, data) {
@@ -516,7 +628,8 @@
       try {
         if (!host || host.key !== hostKey(values)) {
           // The planet searched for the last choices goes with them.
-          const replaces = host?.worldId;
+          const replaces = host?.worldId || pendingReplace;
+          pendingReplace = null;
           host = null;
           const name = String(el('region-name')?.value || '').trim();
           status('region-describe-status', t('Building its planet…'));
@@ -531,8 +644,11 @@
           const cancel = el('btn-region-host-cancel');
           if (cancel) cancel.disabled = false;
           el('region-host-progress').hidden = false;
-          el('region-candidates-note').textContent = t('Building a {tier} planet to match your choices. The places that fit appear here when it is ready.', {
-            tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
+          el('region-candidates-note').textContent = shape() === 'disc'
+            ? t('Building its globe as a {tier} world. The disc appears here when it is ready.', {
+              tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') })
+            : t('Building a {tier} planet to match your choices. The places that fit appear here when it is ready.', {
+              tier: t(TIER_NAMES[plan?.host?.tier] || 'Sketch') });
           const ended = await follow(body.world_id, 'generation', 'region-host-bar', 'region-host-step',
             { dock: false });
           building = null;
@@ -562,6 +678,18 @@
         }
       }
     }
+
+    /* Another disc: a new globe from the same choices, on a new seed. */
+    async function another() {
+      if (busy || shape() !== 'disc') return;
+      const replaces = host?.worldId;
+      host = null;
+      // The globe searched for these choices goes with them when the next
+      // one is asked for (post_region_world_host "replaces").
+      if (replaces) pendingReplace = replaces;
+      await find();
+    }
+    let pendingReplace = null;
 
     /* Stop the planet being built through the build dock's own cancel: the
        server deletes its folder, and the sheet goes back to Describe. */
@@ -593,6 +721,18 @@
     function renderCandidates() {
       const list = el('region-candidates');
       if (!list || !candidates) return;
+      if (shape() === 'disc') {
+        const row = (candidates.candidates || [])[0];
+        el('region-candidates-note').textContent = row
+          ? t('A disc {size} km across, laid flat from its globe. Build it, or ask for another disc.', { size: discSize() })
+          : t('The disc could not be read from its globe.');
+        list.innerHTML = row ? `<li><button type="button" class="region-candidate" data-region-candidate="0" aria-pressed="false">
+          <img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The disc'))}">
+          <span class="region-candidate-head"><strong>${escapeHtml(t('The disc'))}</strong></span>
+          <span class="region-candidate-facts">${escapeHtml(discModel(row).facts)}</span>
+        </button></li>` : '';
+        return;
+      }
       const asks = candidates.reading?.asks || [];
       const rows = candidates.candidates || [];
       el('region-candidates-note').textContent = rows.length
@@ -620,7 +760,12 @@
       const values = inputs();
       const levelPlan = plan?.levels?.[values.level];
       el('region-build-preview').src = row.preview;
-      const facts = [
+      const facts = shape() === 'disc' ? [
+        [t('Size'), t('A disc {size} km across', { size: discSize() })],
+        [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
+        [t('Climate'), discModel(row).facts],
+        [t('Estimate'), levelPlan ? levelModel(levelPlan).estimate : ''],
+      ] : [
         [t('Size'), candidates.label],
         [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
         [t('Where'), latLonText(row.lat, row.lon)],
@@ -732,6 +877,7 @@
       if (event.target.closest?.('#btn-region-way-draw')) { setWay('draw'); return; }
       if (event.target.closest?.('#btn-region-draw')) { draw(); return; }
       if (event.target.closest?.('#btn-region-find')) { find(); return; }
+      if (event.target.closest?.('#btn-disc-another')) { another(); return; }
       if (event.target.closest?.('#btn-region-host-cancel')) { cancelHost(); return; }
       if (event.target.closest?.('#btn-region-build')) build();
     }
@@ -745,8 +891,8 @@
       host_.addEventListener('click', onClick);
       host_.addEventListener('change', event => {
         if (event.target.name === 'region-size') onSizeChange();
-        else if (['region-level', 'region-unit', 'region-latitude'].includes(event.target.name || event.target.id)
-          || event.target.dataset?.regionChoice) schedulePlan();
+        else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
+          || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();
         // The Star and orbit's baseline is the chosen planet's.
         if (event.target.id === 'region-planet' && orbit.settingsSchema.length) loadOrbit();
         remember();
@@ -770,12 +916,12 @@
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, cancelHost, choose, build, setWay, draw, loadOrbit,
-      state: () => ({ plan, host, candidates, chosen, busy, building, orbit: orbitChanges() }),
+      init, sync, show, readPlan, find, another, cancelHost, choose, build, setWay, draw, loadOrbit,
+      state: () => ({ plan, host, candidates, chosen, busy, building, orbit: orbitChanges(), shape: shape() }),
     });
   }
 
-  const api = { create, levelModel, candidateModel, askLabel, conflictText, timeText, cellText, STORE_KEY };
+  const api = { create, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, STORE_KEY };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

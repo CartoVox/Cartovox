@@ -1,0 +1,431 @@
+"""Disc worlds: one flat, round world with an Edge (docs/design/disc-worlds.md).
+
+Create's *A disc world* is a region world (world/region_worlds.py) whose
+region is the cap round its hidden globe's north pole, laid flat on the
+equal-area plane centred on the pole: the globe's parallels are rings round
+the hub, its meridians spokes, and its belts of sun, wind and rain become
+rings. This module is the disc's part of the region world:
+
+* **The disc's settings** (:func:`clean_disc`): its diameter, where the sun
+  goes (over the rim: a cold hub and a warm rim with seasons, day and night;
+  over the hub: a warm hub and a cold rim, no seasons and no night), how many
+  climates it spans from hub to rim, and how its Edge is drawn.
+* **Its hidden globe** (:func:`host_overrides`): sized so the cap is the
+  disc, with ``world_shape = "disc"`` (world/disc_shape.py) putting its land
+  on the disc and a ring of sea along the rim.
+* **Its region** (:func:`extent`): the cap, framed a little past the rim so
+  the Edge shows.
+* **The Edge** (:func:`edge_paint`): outside the rim, drawn the same on every
+  raster the region draws.
+* **Where a place is** (:func:`hub_reading`): its distance from the hub and
+  its bearing, rather than the hidden globe's degrees.
+
+The region engine does the rest unchanged.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import math
+import os
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+import numpy as np
+
+from . import disc_shape
+
+#: The diameters Create offers, km.
+SIZE_PRESETS: Tuple[Dict[str, Any], ...] = (
+    {"id": "2000km", "diameter_km": 2000.0},
+    {"id": "3000km", "diameter_km": 3000.0},
+    {"id": "5000km", "diameter_km": 5000.0},
+    {"id": "7500km", "diameter_km": 7500.0},
+)
+#: Where the sun goes: over the rim is the globe's own sun seen from above
+#: its pole; over the hub is a star standing over the pole for good.
+SUNS = ("rim", "hub")
+#: How far the disc reaches from its hub, in degrees of its globe's arc.
+SPANS: Dict[str, float] = {"wide": 70.0, "middle": 50.0, "narrow": 30.0}
+EDGES = ("falls", "ice")
+DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls"}
+
+#: A disc of this diameter or more is built on a Quick globe, a smaller one
+#: on a Sketch (region worlds' rule: world/region_worlds.py QUICK_FROM_KM).
+QUICK_FROM_KM = 5000.0
+#: The globe's radius limits (world/config.py LIMITS ``radius_km``).
+GLOBE_RADIUS_KM = (800.0, 40000.0)
+#: The frame reaches this far past the rim, so the Edge and a little of the
+#: dark beyond are on the map; never past the region frame's reach.
+FRAME_PAST_RIM = 1.06
+MAX_FRAME_ARC_DEG = 74.5
+
+#: A star standing over the hub carries less heat outward than a turning
+#: globe's belts would, so its rim is cold (measured on a Sketch disc at a
+#: 70 degree rim: 25.6 °C at the hub, about 3 °C near the rim).
+HUB_SUN_OVERRIDES = {"illumination_mode": "fixed", "substellar_lat_deg": 90.0,
+                     "substellar_lon_deg": 0.0, "heat_transport_passes": 2,
+                     "temp_profile_exponent": 1.0}
+
+#: The Edge, drawn past the rim: its band's width as a share of the rim's
+#: radius, and never under this many pixels.
+EDGE_BAND_SHARE = 0.014
+EDGE_BAND_MIN_PX = 3.0
+#: The dark beyond the Edge.
+VOID_RGB = np.array([13.0, 16.0, 24.0])
+FOAM_RGB = np.array([236.0, 244.0, 248.0])
+MIST_RGB = np.array([120.0, 150.0, 172.0])
+ICE_RGB = np.array([214.0, 232.0, 242.0])
+ICE_SHADOW_RGB = np.array([132.0, 164.0, 186.0])
+
+PREVIEW_PIXELS = 384
+
+
+class DiscWorldError(ValueError):
+    """A disc world request this app cannot make."""
+
+
+# ---------------------------------------------------------------------------
+# The disc's settings
+# ---------------------------------------------------------------------------
+
+def _choice(body: Mapping[str, Any], name: str, offered) -> str:
+    value = body.get(name)
+    if value in (None, ""):
+        return DEFAULTS[name]
+    if value not in offered:
+        raise DiscWorldError(f"Choose one of the offered options for the disc's {name}")
+    return str(value)
+
+
+def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
+    """A disc's settings from a request (``body["disc"]`` or the body):
+    ``size`` a preset id or ``diameter_km``, and ``sun``, ``span``, ``edge``,
+    each a default when not given. Raises :class:`DiscWorldError` for a disc
+    that cannot be made, saying why."""
+    raw = body.get("disc") if isinstance(body.get("disc"), Mapping) else body
+    preset = str(raw.get("size") or "")
+    row = next((p for p in SIZE_PRESETS if p["id"] == preset), None)
+    if row is not None:
+        diameter = row["diameter_km"]
+    elif raw.get("diameter_km") not in (None, ""):
+        try:
+            diameter = float(raw.get("diameter_km"))
+        except (TypeError, ValueError):
+            raise DiscWorldError("The disc's diameter must be a number of km") from None
+        if not math.isfinite(diameter):
+            raise DiscWorldError("The disc's diameter must be a number of km")
+    else:
+        diameter = next(p for p in SIZE_PRESETS if p["id"] == DEFAULTS["size"])["diameter_km"]
+    sun = _choice(raw, "sun", SUNS)
+    span = _choice(raw, "span", SPANS)
+    edge = _choice(raw, "edge", EDGES)
+    rim_deg = SPANS[span]
+    rim_km = diameter / 2.0
+    radius = globe_radius_km(rim_km, rim_deg)
+    if radius < GLOBE_RADIUS_KM[0]:
+        smallest = 2.0 * GLOBE_RADIUS_KM[0] * 2.0 * math.sin(math.radians(rim_deg) / 2.0)
+        raise DiscWorldError(f"A disc this small cannot span this many climates: "
+                             f"choose a narrower span or a disc at least "
+                             f"{math.ceil(smallest / 10.0) * 10:,.0f} km across")
+    from .region_maps import MAX_SIDE_KM
+    if 2.0 * rim_km * FRAME_PAST_RIM > MAX_SIDE_KM:
+        raise DiscWorldError(f"A disc is at most {MAX_SIDE_KM / FRAME_PAST_RIM:,.0f} km across")
+    return {"diameter_km": round(diameter, 3), "rim_km": round(rim_km, 3),
+            "sun": sun, "span": span, "rim_deg": rim_deg, "edge": edge,
+            "globe_radius_km": round(radius, 3),
+            "preset": row["id"] if row else None}
+
+
+def globe_radius_km(rim_km: float, rim_deg: float) -> float:
+    """The hidden globe's radius whose cap of arc ``rim_deg`` lies flat as a
+    disc of radius ``rim_km`` on the equal-area plane (its plane radius is
+    2R sin(arc / 2))."""
+    return float(rim_km) / (2.0 * math.sin(math.radians(rim_deg) / 2.0))
+
+
+def size_label(disc: Mapping[str, Any]) -> str:
+    """``A disc 3,000 km across``: how a card says the disc's size."""
+    return f"A disc {float(disc['diameter_km']):,.0f} km across"
+
+
+def region_size(disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """The disc's size in the region world's own terms."""
+    d = float(disc["diameter_km"])
+    return {"width": d, "height": d, "unit": "km", "width_km": d, "height_km": d,
+            "preset": None}
+
+
+def host_tier(disc: Mapping[str, Any]) -> str:
+    return "quick" if float(disc["diameter_km"]) >= QUICK_FROM_KM else "sketch"
+
+
+def host_overrides(disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """The hidden globe's settings: its radius, the disc's shape, and for a
+    sun over the hub, a star standing over the pole."""
+    out: Dict[str, Any] = {"world_shape": "disc", "disc_rim_deg": float(disc["rim_deg"]),
+                           "radius_km": float(disc["globe_radius_km"])}
+    if disc["sun"] == "hub":
+        out.update(HUB_SUN_OVERRIDES)
+    return out
+
+
+def frame_arc_deg(disc: Mapping[str, Any]) -> float:
+    """The arc from the pole the disc's frame reaches: a little past the rim."""
+    half = math.radians(float(disc["rim_deg"])) / 2.0
+    reach = min(FRAME_PAST_RIM * math.sin(half), math.sin(math.radians(MAX_FRAME_ARC_DEG) / 2.0))
+    return 2.0 * math.degrees(math.asin(reach))
+
+
+def extent(disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """The disc's region: the cap round the pole, all the way round, which
+    the region maps frame centred on the pole."""
+    return {"kind": "rectangle", "west": -180.0, "east": -180.0,
+            "south": round(90.0 - frame_arc_deg(disc), 6), "north": 90.0}
+
+
+def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
+    """Each detail level's finest cell and estimate on this machine, and the
+    globe's tier and build time, before there is a world."""
+    from . import region_maps as rm
+    from .region_worlds import HOST_GRIDS, HOST_SECONDS
+    tier = host_tier(disc)
+    rows, _cols = HOST_GRIDS[tier]
+    radius = float(disc["globe_radius_km"])
+    world_cell = math.pi * radius / rows
+    shape = rm.region_shape(rm.clean_extent(extent(disc)), radius)
+    levels = {}
+    for level in rm.LEVEL_ORDER:
+        chain = rm.level_chain(world_cell, shape.side_km, level)
+        steps = rm.frame_steps(shape, chain)
+        estimate = rm.estimate(steps, room)
+        levels[level] = {
+            "cells_across": rm.DETAIL_LEVELS[level],
+            "cell_m": round(float(steps[-1].frame.cell_km) * 1000.0, 1),
+            "width": steps[-1].frame.w, "height": steps[-1].frame.h,
+            "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
+            "estimate": estimate,
+            "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
+        }
+    return {"disc": dict(disc), "label": size_label(disc),
+            "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
+                     "cell_km": round(world_cell, 2), "radius_km": round(radius, 1)},
+            "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
+            "physics_floor_km": rm.PHYSICS_FLOOR_KM}
+
+
+# ---------------------------------------------------------------------------
+# The words
+# ---------------------------------------------------------------------------
+
+#: Words on the disc sheet that choose its settings, longest first, each read
+#: once. An icy rim is a rim far from the sun: the sun stands over the hub.
+DISC_WORDS: Tuple[Tuple[str, str, str], ...] = (
+    ("falls off the edge", "edge", "falls"), ("falling off the edge", "edge", "falls"),
+    ("pours over the edge", "edge", "falls"), ("wall of ice", "edge", "ice"),
+    ("ice wall", "edge", "ice"), ("rimfall", "edge", "falls"), ("waterfall", "edge", "falls"),
+    ("sun over the hub", "sun", "hub"), ("sun above the hub", "sun", "hub"),
+    ("sun over the rim", "sun", "rim"), ("sun circles the rim", "sun", "rim"),
+    ("icy rim", "sun", "hub"), ("frozen rim", "sun", "hub"), ("cold rim", "sun", "hub"),
+    ("warm hub", "sun", "hub"), ("hot hub", "sun", "hub"), ("warm centre", "sun", "hub"),
+    ("warm center", "sun", "hub"), ("tropical hub", "sun", "hub"),
+    ("icy hub", "sun", "rim"), ("frozen hub", "sun", "rim"), ("cold hub", "sun", "rim"),
+    ("warm rim", "sun", "rim"), ("hot rim", "sun", "rim"), ("tropical rim", "sun", "rim"),
+    ("every climate", "span", "wide"), ("all climates", "span", "wide"),
+    ("one climate", "span", "narrow"), ("single climate", "span", "narrow"),
+)
+#: What each reading says on the sheet.
+WORD_SAYS = {
+    ("sun", "hub"): "The sun stands over the hub",
+    ("sun", "rim"): "The sun circles over the rim",
+    ("edge", "falls"): "The sea falls over the Edge",
+    ("edge", "ice"): "A wall of ice at the Edge",
+    ("span", "wide"): "A wide span of climates",
+    ("span", "narrow"): "A narrow span of climates",
+}
+
+
+def read_words(text: Any) -> Dict[str, Any]:
+    """The disc settings an author's words choose, and what each was read
+    as: ``{"settings": {...}, "asks": [{"kind", "value", "says", "words"}]}``.
+    The first phrase in the text wins a setting."""
+    import re
+    lowered = " " + re.sub(r"\s+", " ", str(text or "").lower()) + " "
+    found: Dict[str, Tuple[int, str, str]] = {}
+    taken = []
+    for phrase, kind, value in DISC_WORDS:
+        for match in re.finditer(r"(?<![a-z])" + re.escape(phrase) + r"(?![a-z])", lowered):
+            span = (match.start(), match.end())
+            if any(a < span[1] and span[0] < b for a, b in taken):
+                continue
+            taken.append(span)
+            if kind not in found or span[0] < found[kind][0]:
+                found[kind] = (span[0], value, phrase)
+    settings = {kind: value for kind, (_at, value, _phrase) in found.items()}
+    asks = [{"kind": kind, "value": value, "says": WORD_SAYS.get((kind, value), value),
+             "words": phrase}
+            for kind, (_at, value, phrase) in sorted(found.items(), key=lambda kv: kv[1][0])]
+    return {"settings": settings, "asks": asks}
+
+
+# ---------------------------------------------------------------------------
+# A built disc
+# ---------------------------------------------------------------------------
+
+_CACHE: Dict[str, Tuple[float, Optional[Dict[str, Any]]]] = {}
+
+
+def disc_of(world_dir: str) -> Optional[Dict[str, Any]]:
+    """A world's disc settings, or ``None`` for a world that is not a disc
+    (read from its manifest, kept while the manifest is unchanged)."""
+    from .manifest import load_manifest, manifest_path
+    from .region_worlds import MANIFEST_KEY
+    path = manifest_path(world_dir)
+    try:
+        stamp = os.path.getmtime(path)
+    except OSError:
+        return None
+    cached = _CACHE.get(path)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    disc = record.get("disc") if isinstance(record, Mapping) else None
+    out = dict(disc) if isinstance(disc, Mapping) else None
+    if out is not None:
+        out["region"] = record.get("region")
+    _CACHE[path] = (stamp, out)
+    return out
+
+
+def disc_for_region(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
+    """The disc a region map draws, when it is a disc world's own region."""
+    disc = disc_of(world_dir)
+    if disc is None:
+        return None
+    from . import region_maps as rm
+    return disc if rm.region_id(rm.clean_extent(extent(disc))) == rid else None
+
+
+def hub_reading(x_km, y_km) -> Dict[str, float]:
+    """A plane point's distance from the hub, km, and its bearing, degrees
+    clockwise from the top of the map."""
+    x, y = float(x_km), float(y_km)
+    return {"distance_km": round(math.hypot(x, y), 1),
+            "bearing_deg": round(math.degrees(math.atan2(x, y)) % 360.0, 1)}
+
+
+def edge_paint(rgb: np.ndarray, x_km, y_km, disc: Mapping[str, Any],
+               km_per_px: float) -> np.ndarray:
+    """``rgb`` (rows, cols, 3) with the Edge drawn on it: pixels at plane
+    points ``x_km`` and ``y_km`` (broadcast to its rows and columns) past
+    the rim are the dark beyond, and a band at the rim is the sea falling
+    over it or a wall of ice, as the disc's ``edge`` says. ``km_per_px``
+    keeps the band visible at every zoom."""
+    rim = float(disc["rim_km"])
+    r = np.hypot(np.asarray(x_km, dtype=float), np.asarray(y_km, dtype=float))
+    r = np.broadcast_to(r, rgb.shape[:2])
+    band = max(rim * EDGE_BAND_SHARE, EDGE_BAND_MIN_PX * float(km_per_px))
+    out = np.asarray(rgb, dtype=float).copy()
+    if disc.get("edge") == "ice":
+        # A wall of ice standing on the rim: lit on its inner face, shadowed
+        # on its outer, then the dark.
+        t = np.clip((r - (rim - 0.5 * band)) / band, 0.0, 1.0)[..., None]
+        wall = ICE_RGB * (1.0 - t) + ICE_SHADOW_RGB * t
+        on_wall = ((r >= rim - 0.5 * band) & (r <= rim + 0.5 * band))[..., None]
+        out = np.where(on_wall, wall, out)
+        past = (r > rim + 0.5 * band)[..., None]
+    else:
+        # The rim sea whitening as it nears the lip, the falls, then mist
+        # thinning into the dark.
+        near = np.clip((r - (rim - band)) / band, 0.0, 1.0)[..., None]
+        inside = (r <= rim)[..., None]
+        out = np.where(inside, out * (1.0 - 0.75 * near) + FOAM_RGB * 0.75 * near, out)
+        t = np.clip((r - rim) / band, 0.0, 1.0)[..., None]
+        falls = FOAM_RGB * (1.0 - t) + MIST_RGB * t
+        out = np.where(((r > rim) & (r <= rim + band))[..., None], falls, out)
+        fade = np.clip((r - rim - band) / band, 0.0, 1.0)[..., None]
+        past = (r > rim + band)[..., None]
+        beyond = MIST_RGB * (1.0 - fade) * 0.35 + VOID_RGB * (1.0 - (1.0 - fade) * 0.35)
+        out = np.where(past, beyond, out)
+        return out
+    return np.where(past, VOID_RGB, out)
+
+
+def outside(x_km, y_km, disc: Mapping[str, Any]) -> np.ndarray:
+    """Plane points past the rim: the Edge and the dark beyond, never land."""
+    return np.hypot(np.asarray(x_km, dtype=float), np.asarray(y_km, dtype=float)) \
+        > float(disc["rim_km"])
+
+
+# ---------------------------------------------------------------------------
+# The disc on its globe, before it is built
+# ---------------------------------------------------------------------------
+
+def _globe_radius(world_dir: str) -> float:
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return float(config.get("radius_km") or 6100.0)
+
+
+def candidate(world_dir: str, disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """The disc on its built globe: one candidate, the cap round the pole,
+    with a picture of it (the globe's ground laid flat, the Edge drawn) and
+    what it holds: its land, the hub's and the rim's temperature, rain and
+    its highest ground."""
+    from PIL import Image
+    from .continent_views import hill_shade, signed_height
+    from .map_appearance import land_ramp, ramp, ramp_stops
+    from .region_worlds import forward_laea, inverse_laea, read_host, sample_global
+    fields = read_host(world_dir)
+    radius = _globe_radius(world_dir)
+    rim = float(disc["rim_km"])
+    half = rim * FRAME_PAST_RIM
+    pixels = PREVIEW_PIXELS
+    t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * 2.0 * half
+    gx, gy = np.meshgrid(t, -t)
+    lat, lon = inverse_laea(90.0, 0.0, gx, gy, radius)
+    signed = sample_global(signed_height(fields["elevation"], fields["land"] > 0.5), lat, lon)
+    on_disc = np.hypot(gx, gy) <= rim
+    land = (signed > 0) & on_disc
+    shade = hill_shade(signed, 2.0 * half / pixels)
+    land_stops, sea_stops = ramp_stops("natural")
+    rgb = np.where(land[..., None], land_ramp(signed, land_stops),
+                   ramp(np.minimum(signed, 0.0), sea_stops))
+    rgb = rgb * np.where(land[..., None], (0.62 + 0.5 * shade)[..., None],
+                         (0.85 + 0.25 * shade)[..., None])
+    rgb = edge_paint(rgb, gx, gy, disc, 2.0 * half / pixels)
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=88)
+    preview = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    # What it holds, read on the globe's own cells inside the rim.
+    height, width = fields["land"].shape
+    lats = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    lons = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
+    la, lo = np.meshgrid(lats, lons, indexing="ij")
+    x, y = forward_laea(90.0, 0.0, la, lo, radius)
+    r = np.hypot(x, y)
+    area = np.cos(np.deg2rad(la))
+    disc_cells = r <= rim
+    land_cells = disc_cells & (fields["land"] > 0.5)
+    land_area = float((area * land_cells).sum())
+    share = land_area / max(float((area * disc_cells).sum()), 1e-9)
+
+    def mean(name, where):
+        weight = area * where
+        return float((fields[name] * weight).sum() / max(float(weight.sum()), 1e-9))
+
+    hub_ring = disc_cells & (r <= 0.15 * rim)
+    rim_ring = disc_cells & (r >= 0.85 * rim)
+    temp = fields["temp_annual"]
+    highest = float(fields["elevation"][land_cells].max()) if land_cells.any() else 0.0
+    return {"lat": 90.0, "lon": 0.0, "rank": 1, "preview": preview,
+            "land_share": round(share, 3),
+            "temperature_c": round(mean("temp_annual", land_cells), 1) if land_cells.any() else None,
+            "hub_temperature_c": round(float((temp * area * hub_ring).sum()
+                                             / max(float((area * hub_ring).sum()), 1e-9)), 1),
+            "rim_temperature_c": round(float((temp * area * rim_ring).sum()
+                                             / max(float((area * rim_ring).sum()), 1e-9)), 1),
+            "precipitation_mm": round(mean("precip_annual", land_cells)) if land_cells.any() else 0,
+            "highest_m": round(highest), "meets": {}}

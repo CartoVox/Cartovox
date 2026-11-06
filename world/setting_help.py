@@ -154,6 +154,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "relief_guide": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
     "flat_land": "tectonics",
+    # Where a disc world's land may stand on its hidden globe.
+    "disc_shape": "tectonics",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
     # A crisp island's outline, laid on the ground the tectonics raised and
@@ -1237,6 +1239,15 @@ DEFINITIONS: Dict[str, str] = {
                             "latitude.",
     "max_tidal_range_m": "A ceiling on the tidal range any coast may reach, so "
                          "a funnelling estuary cannot run away.",
+    "world_shape": "A globe, or a disc with an Edge. Create's A disc world "
+                   "builds a disc on a hidden globe: the land stands on the "
+                   "cap round the globe's pole, which is laid flat as the "
+                   "disc, so the globe's bands of climate become rings "
+                   "round the hub.",
+    "disc_rim_deg": "How far the disc reaches from its hub, in degrees of arc "
+                    "of its hidden globe: how much of a globe's climate it "
+                    "spans from hub to rim. 70 runs from polar ice to the "
+                    "subtropics, 30 stays within one or two climates.",
     "exomoon_enabled": "Makes the world the moon of a giant planet. The host "
                        "then sets the day (one face always toward it), the "
                        "year and the tilt, eclipses the near side's noon and "
@@ -1707,6 +1718,8 @@ HINTS: Dict[str, str] = {
     "moon_orbital_period_days": "Sets the lunar month of the world's calendar.",
     "moon_inclination_deg": "Spreads the tidal bulge over more latitudes.",
     "tidal_amplification": "How much shelves and funnelled bays amplify the tide.",
+    "world_shape": "A disc puts the land on a flat round world with an Edge.",
+    "disc_rim_deg": "A wider disc spans more climates from hub to rim.",
     "exomoon_enabled": "The host sets day, year and tilt, and eclipses the near side.",
     "host_mass_jupiter": "The giant's mass; 13 Jupiters and more is a brown dwarf.",
     "host_radius_jupiter": "A bigger giant casts a wider shadow and longer eclipses.",
@@ -2222,6 +2235,8 @@ LABEL_OVERRIDES = {
     # A tester looked for "global temperature" and found only a greenhouse.
     "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
     "rotation_direction": "Spin direction",
+    "world_shape": "World shape",
+    "disc_rim_deg": "Disc's climate span",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
@@ -2349,6 +2364,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "exomoon_distance_km": 36,
     "exomoon_inclination_deg": 36,
     "exomoon_eccentricity": 36,
+    "world_shape": 38,
+    "disc_rim_deg": 38,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

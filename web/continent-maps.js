@@ -42,6 +42,11 @@
    opens it (openHome), "Planet" in the scope switch shows the host planet,
    and a chip on the planet's map goes back to the region.
 
+   A disc world's region (docs/design/disc-worlds.md; the view's `disc`) is
+   the world itself: its hidden globe is never offered (no "Show the
+   planet", Esc stays on the disc, no projection but its own plane), and a
+   reading says how far from the hub a place is and its bearing.
+
    The living world rides over the map (continent-weather.js): the Weather
    panel's year played on the map's frame with its storms, the Satellite
    look's clouds and night side, and the weather year's day in a reading and
@@ -617,7 +622,11 @@
       el('continent-find-input')?.setAttribute('placeholder',
         open.region ? t('A name in this region') : t('A name on this continent'));
       const back = el('continent-scope-world');
-      // A region world's planet is shown only when asked for, by name.
+      // A region world's planet is shown only when asked for, by name; a
+      // disc world's globe never: the disc is the world.
+      const disc = Boolean(open.home && open.info.disc);
+      back.hidden = disc;
+      stage?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
       back.textContent = open.home ? t('Show the planet') : t('World');
       back.title = open.home ? t('Show the planet this region lies on (Esc)') : t('Back to the world (Esc)');
       el('continent-view-select').innerHTML = viewOptions(open.info, open.view);
@@ -625,6 +634,9 @@
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
+      // A disc is drawn on its own plane only: its globe's projections
+      // would show the globe.
+      el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
@@ -635,7 +647,7 @@
       if (!open || !open.info.views.some(row => row.id === view)) return;
       open.view = view;
       open.season = open.info.views.find(row => row.id === view)?.seasonal ? season : null;
-      if (projection !== undefined) open.projection = projection || 'laea';
+      if (projection !== undefined) open.projection = open.info.disc ? 'laea' : projection || 'laea';
       syncBar();
       markLibrary();
       win.renderMapLayerLegend?.(null);
@@ -644,7 +656,7 @@
 
     function setProjection(projection) {
       if (!open) return;
-      open.projection = projection || 'laea';
+      open.projection = open.info.disc ? 'laea' : projection || 'laea';
       syncBar();
       draw();
     }
@@ -735,7 +747,7 @@
         level: subject.level || null, home: Boolean(subject.home),
         info: body, view: catalogue?.view || 'relief', season: catalogue?.season || null,
         // The map's own frame, or a reprojected sheet of it (and that sheet).
-        projection: catalogue?.projection || 'laea', sheet: null,
+        projection: (!body.disc && catalogue?.projection) || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
         images: new Map(), coasts: new Map(), places: null, lines: null,
         // Each view's key as its tiles draw it, by view, season and choices.
@@ -754,6 +766,9 @@
       stage.dataset.subject = open.region ? 'region' : 'continent';
       if (homeChip) homeChip.hidden = true;
       doc.body.classList.add('continent-map-open');
+      // A disc world's disc is open: its hidden globe's card and readouts
+      // give way (continent-maps.css).
+      doc.body.classList.toggle('disc-world-open', Boolean(open.info.disc));
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
@@ -805,6 +820,9 @@
        its cell_km over the camera's scale, as the frame has it there. */
     function measureScale() {
       if (!open?.camera || open.camera.pending || !canvas) return null;
+      // A disc's plane is its own ground: its km are the frame's cells,
+      // with no parallel to name.
+      if (open.info.disc) return { kmPerPixel: open.info.frame.cell_km / open.camera.scale, lat: NaN };
       const { width, height } = size();
       return frameScale(laea(), win.AtlasMapGeometry, open.info.frame, open.camera,
         width, height, Math.min(40, width / 4));
@@ -847,6 +865,7 @@
       if (worldLayer && appState().activeLayer !== worldLayer) win.selectMapView?.(worldLayer);
       if (stage) stage.hidden = true;
       doc.body.classList.remove('continent-map-open');
+      doc.body.classList.remove('disc-world-open');
       unmarkLibrary();
       // The World map's key shows the world's view again.
       win.renderMapLayerLegend?.(win.currentMapView?.());
@@ -1573,9 +1592,15 @@
       if (!inspector || !host) return;
       const title = el('cell-inspector-title');
       if (title) title.textContent = t('{name} · fine cell', { name: open?.info?.name || (open?.region ? t('Region') : t('Continent')) });
+      // On a disc a place is so far from the hub, on a bearing; past the
+      // rim is the Edge.
+      const where = cell.hub
+        ? t('{distance} km from the hub, bearing {bearing}°', {
+          distance: grouped(cell.hub.distance_km), bearing: grouped(cell.hub.bearing_deg) })
+        : `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`;
       const rows = [
-        [t('Where'), `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`],
-        [t('Ground'), cell.land ? t('Land') : t('Sea')],
+        [t('Where'), where],
+        [t('Ground'), cell.edge ? t('The Edge') : cell.land ? t('Land') : t('Sea')],
         [t('Height'), `${grouped(cell.elevation_m)} m`],
         [t('Temperature'), t('{mean} °C a year · {cold} to {warm} °C', {
           mean: grouped(cell.temperature_c, 1), cold: grouped(cell.coldest_c, 1), warm: grouped(cell.warmest_c, 1) })],
@@ -1605,7 +1630,8 @@
         : t('A {cell} km cell of the continent map', { cell: grouped(cell.cell_km, 1) });
       host.innerHTML = `<p class="continent-reading-note">${escapeHtml(lead)}</p>
         ${table(rows)}
-        <h4 class="continent-reading-head">${escapeHtml(t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
+        <h4 class="continent-reading-head">${escapeHtml(cell.hub ? t('The climate cell it lies in')
+          : t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
         ${table(worldRows)}`;
       host.dataset.continentCell = `${cell.row},${cell.col}`;
       living()?.annotateReading(host, cell);
@@ -2167,7 +2193,8 @@
       else if (exporter?.isOpen()) exporter.close();
       else if (open.focus) leaveFocus();
       else if (!el('continent-dossier')?.hidden) closeCard();
-      else close();
+      // A disc world's disc is the world: Esc does not leave it for its globe.
+      else if (!(open.home && open.info.disc)) close();
     }
 
     // -- a region world's home ---------------------------------------------
@@ -2277,7 +2304,7 @@
       init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit,
       isOpen: () => Boolean(open),
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
-        view: open.view, season: open.season, projection: open.projection } : null),
+        view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),
       setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
