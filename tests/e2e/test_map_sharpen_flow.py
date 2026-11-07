@@ -168,5 +168,36 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
     assert page.evaluate(STATS)['requests'] == back['requests']
+
+    # The biomes are sharpened too: the relief's plate goes at once, and the
+    # window's own biomes, drawn as the biome map draws them, come in its
+    # place, with its coast and rivers as lines.
+    page.evaluate("selectMapView('biomes')")
+    page.wait_for_function("() => state.activeLayer === 'biomes'", timeout=60_000)
+    page.wait_for_function(SETTLED, arg=['sharp'], timeout=120_000)
+    biomes = page.evaluate("""() => {
+      const plate = document.querySelector('.map-sharpen-layer .map-sharpen-plate');
+      return { view: plate?.dataset.view, count: document.querySelectorAll('.map-sharpen-plate').length,
+               coast: plate?.querySelectorAll('path[data-geography="coastline"]').length || 0 };
+    }""")
+    assert biomes['view'] == 'biomes' and biomes['count'] == 1, biomes
+    assert page.evaluate(COVERS)
+    # Back on the relief, its plate is found kept.
+    asked = page.evaluate(STATS)['requests']
+    page.evaluate("selectMapView('relief')")
+    page.wait_for_function("() => state.activeLayer === 'relief'", timeout=60_000)
+    page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
+    assert page.evaluate(STATS)['requests'] == asked
+    assert page.evaluate("document.querySelector('.map-sharpen-plate')?.dataset.view") == 'relief'
+    # So is the temperature map wherever its view fits one window (on the
+    # phone the view it opens at is wider).
+    page.evaluate("selectMapView('temperature')")
+    page.wait_for_function("() => state.activeLayer === 'temperature'", timeout=60_000)
+    page.wait_for_function(SETTLED, arg=['sharp', 'unavailable'], timeout=120_000)
+    shown = page.evaluate("document.querySelector('.map-sharpen-plate')?.dataset.view || ''")
+    if page.evaluate('AtlasMapSharpen.instance.status().state') == 'sharp':
+        assert shown == 'temperature' and page.evaluate(COVERS)
+    else:
+        assert shown == ''
     # Nothing was saved: the ground and every saved file are as they were.
     assert _saved(world_dir) == before

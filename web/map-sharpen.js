@@ -3,7 +3,9 @@
    with finer ground: a generated continent or region map's own where one
    holds the view, anywhere else the view re-simulated as the HD region
    re-simulates it (GET …/downscale/sharpen, world/sharpen_window.py). No
-   rectangle to draw, and nothing is saved with the world.
+   rectangle to draw, and nothing is saved with the world. The physical
+   relief, the biomes, the temperature and the rainfall maps are sharpened,
+   each plate drawn as its map is.
 
    The coarse map shows at once and the finer plate replaces it when it is
    ready. A window is asked for once the map comes to rest, one at a time,
@@ -49,6 +51,14 @@
   // a small zoom keeps the window and the widest still fits MAX_SPAN_DEG
   // with its lattice's part.
   const SIZES = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 80];
+  // The World map's views a plate is drawn for (world/downscale.py
+  // MAP_STYLES): its ground, biomes, temperature and rainfall. The others
+  // keep the world's own cells.
+  const VIEWS = ['relief', 'biomes', 'temperature', 'precipitation'];
+  // The views whose plates carry rivers, as their maps do.
+  const RIVER_VIEWS = ['relief', 'biomes'];
+  // The biome map's choices a plate follows, read off its picture's URL.
+  const CHOICES = ['include', 'lakes', 'rivers'];
 
   /* One side of the window around a view's [low, high] in degrees: the
      first size at least the view's span, laid on a lattice of a part of it
@@ -211,9 +221,8 @@
       if (!enabled) return { reason: 'off' };
       if (!host.worldId()) return { reason: 'no-world' };
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
-      // The relief is the ground the plate draws; the other maps are kept.
-      if (view?.id !== 'relief') return { reason: 'view' };
-      const cellPixels = host.cellPixels();
+      if (!VIEWS.includes(view?.id)) return { reason: 'view' };
+      const cellPixels = viewCellPixels(view);
       if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       const seen = host.visibleBounds();
       if (!seen) return { reason: 'coarse' };
@@ -226,13 +235,42 @@
       const plate = host.plateRectOnScreen();
       const pixels = platePixels(bounds, plate?.width || 0, win.devicePixelRatio || 1);
       if (!pixels) return { reason: 'coarse' };
-      const want = { bounds, seen, scale, pixels, world: host.worldId(), revision: view.resolution?.tiles?.revision || '' };
+      const want = { bounds, seen, scale, pixels, world: host.worldId(), view: view.id,
+        choices: viewChoices(view), revision: view.resolution?.tiles?.revision || '' };
       return { ...want, key: keyOf(want) };
+    }
+
+    /* A saved cell's width on screen. A map drawn as tiles says it; a
+       single picture (the temperature and rainfall maps) spans the plate
+       as the tiles do, so its cells are the plate's width over the
+       simulation's. */
+    function viewCellPixels(view) {
+      const tiled = host.cellPixels();
+      if (tiled > 0 || view?.resolution?.tiles) return tiled;
+      const columns = Number(host.simulationSize()?.width);
+      const plate = host.plateRectOnScreen();
+      return columns > 0 && plate ? plate.width / columns : 0;
+    }
+
+    /* The biome map's classes, lakes and rivers as its picture asks for
+       them, so the plate shows what the map does. */
+    function viewChoices(view) {
+      if (view?.id !== 'biomes') return '';
+      let query;
+      try {
+        query = new win.URL(host.image()?.currentSrc || host.image()?.src || '', 'http://atlas.local').searchParams;
+      } catch (_error) {
+        return '';
+      }
+      const kept = new win.URLSearchParams();
+      for (const name of CHOICES) if (query.has(name)) kept.set(name, query.get(name));
+      return kept.toString();
     }
 
     function keyOf(want) {
       const b = want.bounds;
-      return [want.world, want.revision, b.north, b.south, b.west, b.east, want.scale, want.pixels].join('|');
+      return [want.world, want.revision, want.view, want.choices, b.north, b.south, b.west, b.east,
+        want.scale, want.pixels].join('|');
     }
 
     function url(want, kind = '') {
@@ -240,6 +278,7 @@
       return `/api/worlds/${encodeURIComponent(want.world)}/downscale/sharpen`
         + `?north=${b.north}&south=${b.south}&west=${b.west}&east=${b.east}`
         + `&scale=${want.scale}&px=${want.pixels}&rev=${encodeURIComponent(want.revision)}`
+        + `&view=${encodeURIComponent(want.view)}` + (want.choices ? `&${want.choices}` : '')
         + (kind ? `&kind=${kind}` : '');
     }
 
@@ -268,7 +307,8 @@
         : cellExtent(want.bounds, host.simulationSize());
       const entry = {
         key: want.key, world: want.world, url: win.URL.createObjectURL(blob), geography, extent,
-        scale: want.scale, source: geography.source || 'downscale', name: geography.name || '',
+        scale: want.scale, view: want.view, choices: want.choices,
+        source: geography.source || 'downscale', name: geography.name || '',
         // Budget the decoded pixels as well as the compressed bytes held.
         bytes: (Number(geography.width) || 1) * (Number(geography.height) || 1) * 4 + blob.size,
       };
@@ -294,13 +334,14 @@
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.dataset.source = entry.source;
       svg.dataset.scale = String(entry.scale);
+      svg.dataset.view = entry.view;
       const image = doc.createElementNS(SVG, 'image');
       for (const [name, value] of [['href', entry.url], ['x', '0'], ['y', '0'],
         ['width', String(width)], ['height', String(height)], ['preserveAspectRatio', 'none']]) {
         image.setAttribute(name, value);
       }
       svg.appendChild(image);
-      const rivers = riversShown();
+      const rivers = riversShown(entry);
       const paths = (g.paths || []).filter(path => rivers || path.kind !== 'rivers');
       const flowing = paths.filter(path => path.kind === 'rivers');
       // Casing under every river core keeps confluences from cutting one
@@ -340,14 +381,17 @@
     }
 
     /* The World map's Rivers switch (map-catalog.js), which the plate's
-       river lines follow as the tiles' do. */
-    function riversShown() {
+       river lines follow as the tiles' do; on the biomes, its own rivers
+       choice; on the temperature and rainfall maps there are none. */
+    function riversShown(entry) {
+      if (!RIVER_VIEWS.includes(entry?.view || 'relief')) return false;
+      if (entry?.view === 'biomes' && new win.URLSearchParams(entry.choices || '').get('rivers') === '0') return false;
       return host.appState().mapPresentation?.rivers !== false;
     }
 
     async function show(entry) {
-      if (front?.key === entry.key && front.rivers === riversShown()) { place(); return; }
-      const rivers = riversShown();
+      if (front?.key === entry.key && front.rivers === riversShown(entry)) { place(); return; }
+      const rivers = riversShown(entry);
       const node = await plateNode(entry);
       // A newer view may have shown another plate, or none, meanwhile.
       if (!active || !cache.has(entry.key) || status.state === 'off') return;
@@ -390,8 +434,10 @@
       if (pending?.key === want.key) return;
       cancel();
       // Until the finer plate comes, the one on screen stays while it still
-      // covers the view; otherwise the saved map shows alone.
-      if (front && !contains(front.entry.extent, want.seen)) hide('loading');
+      // covers the view and shows the same map; otherwise the saved map
+      // shows alone.
+      if (front && (front.entry.view !== want.view || front.entry.choices !== want.choices
+        || !contains(front.entry.extent, want.seen))) hide('loading');
       setStatus('loading');
       const controller = new win.AbortController();
       pending = { key: want.key, controller };
@@ -457,6 +503,7 @@
       // Zoomed back out, or onto another map, the plate goes at once.
       const want = plan();
       if (!want.key && front) { cancel(); hide('unavailable', want.reason); }
+      else if (front && (front.entry.view !== want.view || front.entry.choices !== want.choices)) hide('loading');
       schedule();
     }
 
@@ -509,5 +556,5 @@
     });
   }
 
-  return { create, axisWindow, windowFor, wantedScale, platePixels, cellExtent, contains, STORE_KEY, CACHE_BYTES, SIZES };
+  return { create, axisWindow, windowFor, wantedScale, platePixels, cellExtent, contains, STORE_KEY, CACHE_BYTES, SIZES, VIEWS };
 }));

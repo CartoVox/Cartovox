@@ -6,8 +6,10 @@ Zoomed in past the saved cells, the World map lays finer ground over the
 window on screen. Where the author has generated a continent or region map
 that holds the whole window, that map's ground is the finer truth, built
 and kept: it is drawn here, reprojected from the map's own frame to the
-World map's latitude and longitude. Anywhere else the window is
-re-simulated as the HD region re-simulates it (world/downscale.py).
+World map's latitude and longitude, in the view the World map shows (its
+relief, biomes, temperature or rainfall), with the map's own coast and
+rivers as lines over it. Anywhere else the window is re-simulated as the HD
+region re-simulates it (world/downscale.py) and drawn as that view.
 
 Nothing here writes: the plate is returned as PNG bytes.
 """
@@ -159,6 +161,27 @@ def plate_size(bounds, pixels: int) -> Tuple[int, int]:
     return width, height
 
 
+def has_view(subject, view: str) -> bool:
+    """Whether the map draws the World map's ``view`` itself."""
+    try:
+        return any(row.get("id") == view for row in subject.views())
+    except (OSError, KeyError, ValueError):
+        return False
+
+
+def _on_frame(frame, bounds, width: int, height: int, step: int = 1):
+    """Every ``step``-th plate pixel's place on the map's frame, as fractions
+    (``fx``, ``fy``), and whether the frame holds it."""
+    north, south, west, east = bounds
+    lat = north - (np.arange(0, height, step) + 0.5) / height * (north - south)
+    lon = west + (np.arange(0, width, step) + 0.5) / width * (east - west)
+    glon, glat = np.meshgrid(lon, lat)
+    fx, fy = frame.fractions(glat, (glon + 180.0) % 360.0 - 180.0)
+    fx, fy = np.asarray(fx, dtype=float), np.asarray(fy, dtype=float)
+    on_map = np.isfinite(fx) & np.isfinite(fy) & (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
+    return fx, fy, on_map
+
+
 def built_plate(subject, bounds, pixels: int, view: str = "relief") -> bytes:
     """The map's ``view`` over the window as an RGBA PNG on the World map's
     latitude and longitude, clear where its frame does not reach."""
@@ -167,15 +190,9 @@ def built_plate(subject, bounds, pixels: int, view: str = "relief") -> bytes:
     from .continent_projections import _bilinear
     from .large_maps import Layout, raster_block
 
-    north, south, west, east = bounds
     width, height = plate_size(bounds, pixels)
-    lat = north - (np.arange(height) + 0.5) / height * (north - south)
-    lon = west + (np.arange(width) + 0.5) / width * (east - west)
-    glon, glat = np.meshgrid(lon, lat)
     frame = subject.frame
-    fx, fy = frame.fractions(glat, (glon + 180.0) % 360.0 - 180.0)
-    fx, fy = np.asarray(fx, dtype=float), np.asarray(fy, dtype=float)
-    on_map = np.isfinite(fx) & np.isfinite(fy) & (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
+    fx, fy, on_map = _on_frame(frame, bounds, width, height)
     rgba = np.zeros((height, width, 4), dtype=np.uint8)
     if on_map.any():
         fx0, fx1 = float(np.min(fx[on_map])), float(np.max(fx[on_map]))
@@ -202,10 +219,185 @@ def built_plate(subject, bounds, pixels: int, view: str = "relief") -> bytes:
     return buffer.getvalue()
 
 
-def built_geography(subject, bounds, pixels: int) -> Dict[str, Any]:
+#: Plate pixels between the samples a built map's coast is traced through.
+COAST_STEP_PX = 2
+#: A built map's coast is drawn as lines once its cell is at least this many
+#: plate pixels across; finer, its picture draws it as sharp as the screen.
+COAST_LINES_FROM_PX = 1.0
+#: The plate's lines in a re-simulated window's inks
+#: (world/downscale.py window_geography).
+COAST_INK = "#364a39"
+RIVER_INK = "#4076b0"
+#: The views whose plates carry rivers, as the World map's tiles do; its
+#: temperature and rainfall sheets draw none.
+RIVER_VIEWS = ("relief", "biomes")
+
+
+def _plate_px(lat, lon, bounds, width: int, height: int) -> np.ndarray:
+    """Latitude and longitude as plate pixels (x across, y down)."""
+    north, south, west, east = bounds
+    # Longitude from the window's west edge the short way round, so a line
+    # across the date line is not drawn back across the plate.
+    east_of = (np.asarray(lon, dtype=float) - west + 180.0) % 360.0 - 180.0
+    x = east_of / (east - west) * width
+    y = (north - np.asarray(lat, dtype=float)) / (north - south) * height
+    return np.stack([x, y], axis=-1)
+
+
+def _cells_per_px(frame, fx, fy, on_map, width: float) -> float:
+    """About how many of the map's cells one of ``width`` pixels across the
+    plate spans."""
+    if not on_map.any():
+        return 0.0
+    across = max((float(fx[on_map].max()) - float(fx[on_map].min())) * frame.w,
+                 (float(fy[on_map].max()) - float(fy[on_map].min())) * frame.h)
+    return across / max(float(width), 1.0)
+
+
+def built_coast(subject, bounds, width: int, height: int) -> list:
+    """The map's coast over the window as lines in plate pixels: the zero
+    of its signed height, as its own export traces it (world/large_maps.py
+    coast_lines), sampled on the World map's latitude and longitude. None
+    where the map's cells are finer than the plate's pixels."""
+    from .continent_projections import _bilinear
+    from .map_tiles import _contours
+
+    frame = subject.frame
+    step = COAST_STEP_PX
+    fx, fy, on_map = _on_frame(frame, bounds, width, height, step)
+    per_px = _cells_per_px(frame, fx, fy, on_map, width)
+    if not on_map.any() or per_px <= 0 or per_px > 1.0 / COAST_LINES_FROM_PX:
+        return []
+    cx, cy = fx * frame.w - 0.5, fy * frame.h - 0.5
+    r0 = max(0, int(math.floor(np.min(cy[on_map]))) - 1)
+    r1 = min(frame.h, int(math.ceil(np.max(cy[on_map]))) + 2)
+    c0 = max(0, int(math.floor(np.min(cx[on_map]))) - 1)
+    c1 = min(frame.w, int(math.ceil(np.max(cx[on_map]))) + 2)
+    if r1 - r0 < 2 or c1 - c0 < 2:
+        return []
+    signed = np.asarray(subject.cells(["_signed"], (r0, r1, c0, c1))["_signed"],
+                        dtype=np.float32)
+    sampled = _bilinear(signed[..., None], np.nan_to_num(cx) - c0,
+                        np.nan_to_num(cy) - r0)[..., 0]
+    field = np.ma.array(sampled, mask=~on_map)
+    if not (field.count() and field.min() < 0.0 < field.max()):
+        return []
+    # A sample stands at the middle of its first pixel.
+    return [line * step + 0.5 for line in _contours(field, 0.0) if len(line) >= 2]
+
+
+#: What a reach graph (world/continent_hydrology.py reach_graph) is read with.
+REACH_ARRAYS = ("points_km", "reach_start", "reach_count", "reach_order",
+                "reach_discharge_m3s", "reach_drainage_km2", "reach_downstream")
+
+
+def _reach_file(subject):
+    """Where the map's reach graph is saved: a continent's, or the finest
+    step of a region's that traced one."""
+    if subject.kind == "continent":
+        from .continent_generation import reaches_path
+        return reaches_path(subject.world_dir, subject.number)
+    from .region_generation import reaches_path
+    for step in range(len(subject.steps) - 1, -1, -1):
+        path = reaches_path(subject.world_dir, subject.rid, subject.level, step)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _reaches(subject):
+    """The map's own reach graph and each reach's extent on its plane, read
+    once and kept with the opened map; None when it has none."""
+    if hasattr(subject, "_sharpen_reaches"):
+        return subject._sharpen_reaches
+    found = None
+    path = _reach_file(subject)
+    if path and os.path.isfile(path):
+        with np.load(path, allow_pickle=False) as data:
+            if all(name in data.files for name in REACH_ARRAYS):
+                found = {name: np.asarray(data[name]) for name in REACH_ARRAYS}
+    if found is not None and found["reach_start"].size and found["points_km"].size:
+        points = found["points_km"].astype(float)
+        starts = np.clip(found["reach_start"].astype(np.int64), 0, len(points) - 1)
+        found["low"] = np.stack([np.minimum.reduceat(points[:, k], starts) for k in (0, 1)], 1)
+        found["high"] = np.stack([np.maximum.reduceat(points[:, k], starts) for k in (0, 1)], 1)
+        # Which reaches a picture draws, by the power of two of its scale.
+        found["drawn"] = {}
+    else:
+        found = None
+    subject._sharpen_reaches = found
+    return found
+
+
+def built_rivers(subject, bounds, width: int, height: int) -> list:
+    """The map's own rivers over the window as ``(points, weight)`` in plate
+    pixels: the reaches a picture at the plate's scale draws
+    (world/river_display.py drawn_lines), weighted as its viewer weights
+    them (world/large_maps.py _river_weight)."""
+    from .large_maps import _chaikin, _river_weight
+    from .river_display import drawn_lines
+
+    reaches = _reaches(subject)
+    if reaches is None:
+        return []
+    frame = subject.frame
+    step = 16
+    fx, fy, on_map = _on_frame(frame, bounds, width, height, step)
+    if not on_map.any():
+        return []
+    # The window's edges on the map's plane, a little grown: only the
+    # reaches that reach it are read back to latitude and longitude.
+    north, south, west, east = bounds
+    edge = np.linspace(0.0, 1.0, 17)
+    lat = np.concatenate([np.full(17, north), np.full(17, south),
+                          north - edge * (north - south), north - edge * (north - south)])
+    lon = np.concatenate([west + edge * (east - west), west + edge * (east - west),
+                          np.full(17, west), np.full(17, east)])
+    x, y = frame.forward_km(lat, (lon + 180.0) % 360.0 - 180.0)
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    if not ok.any():
+        return []
+    grow = 0.05 * max(float(np.ptp(x[ok])), float(np.ptp(y[ok])))
+    low = np.array([x[ok].min() - grow, y[ok].min() - grow])
+    high = np.array([x[ok].max() + grow, y[ok].max() + grow])
+    km_per_px = frame.cell_km * _cells_per_px(frame, fx, fy, on_map, width)
+    bucket = round(math.log2(max(km_per_px, 1e-6)))
+    drawn = reaches["drawn"].get(bucket)
+    if drawn is None:
+        drawn = reaches["drawn"][bucket] = drawn_lines(reaches, 2.0 ** bucket)
+    near = (drawn & (reaches["reach_count"] >= 2)
+            & np.all(reaches["high"] >= low, axis=1) & np.all(reaches["low"] <= high, axis=1))
+    points = reaches["points_km"]
+    out = []
+    for k in np.flatnonzero(near):
+        start, count = int(reaches["reach_start"][k]), int(reaches["reach_count"][k])
+        plane = points[start:start + count].astype(float)
+        lat_r, lon_r = frame.inverse_km(plane[:, 0], plane[:, 1])
+        line = _plate_px(lat_r, lon_r, bounds, width, height)
+        line = line[np.isfinite(line).all(axis=1)]
+        if len(line) < 2:
+            continue
+        weight = _river_weight(float(reaches["reach_order"][k]),
+                               float(reaches["reach_discharge_m3s"][k]))
+        out.append((_chaikin(line), weight))
+    return out
+
+
+def built_geography(subject, bounds, pixels: int, view: str = "relief") -> Dict[str, Any]:
     """What the browser draws over a built plate: the plate's size and where
-    it lies, and the map it came from. The map's coast is in its picture."""
+    it lies, the map it came from, and the map's own coast and (on the
+    relief and the biomes) rivers as lines in the plate's pixels, sharp at
+    any zoom."""
+    from .map_tiles import _path
+
     width, height = plate_size(bounds, pixels)
-    return {"width": width, "height": height, "factor": 1, "paths": [],
+    paths = [{"d": _path(line), "kind": "coastline", "colour": COAST_INK, "width": 0.7}
+             for line in built_coast(subject, bounds, width, height)]
+    if view in RIVER_VIEWS:
+        paths += [{"d": _path(line), "kind": "rivers", "colour": RIVER_INK,
+                   "width": round(float(np.clip(0.8 * weight, 0.55, 3.2)), 2)}
+                  for line, weight in built_rivers(subject, bounds, width, height)]
+    return {"width": width, "height": height, "factor": 1, "paths": paths,
             "extent": [float(value) for value in bounds],
-            "source": subject.kind, "name": subject.name}
+            "source": subject.kind, "name": subject.name, "view": view}

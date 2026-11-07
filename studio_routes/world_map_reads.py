@@ -139,11 +139,13 @@ def _downscale_window(query: Query):
 
 
 def _downscale(world_dir: str, query: Query):
-    """Re-simulate the window the query names."""
+    """Re-simulate the window the query names, with its biomes when it is
+    drawn as them (``style=biomes``)."""
     from world.downscale import resimulate_bounds
 
     bounds, scale, _token = _downscale_window(query)
-    return resimulate_bounds(world_dir, *bounds, scale)
+    return resimulate_bounds(world_dir, *bounds, scale,
+                             biomes=query_value(query, "style", "") == "biomes")
 
 
 def _downscale_cache(world_dir: str, query: Query, suffix: str) -> Path:
@@ -232,14 +234,34 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
             if not target.is_file():
                 _store(target, json.dumps(window_geography(
                     _downscale(world_dir, query), pixels)).encode("utf-8"))
-            return JsonResponse(json.loads(target.read_text(encoding="utf-8")))
+            body = json.loads(target.read_text(encoding="utf-8"))
+            if style not in ("relief", "drainage", "biomes"):
+                # The World map's temperature and rainfall sheets draw no rivers.
+                body["paths"] = [path for path in body["paths"] if path["kind"] != "rivers"]
+            return JsonResponse(body)
+        # The biome view's choices: the classes shown, its lakes, and the
+        # map's look its plain ground is drawn in.
+        include, lakes, look = None, True, ("natural", "glow")
         suffix = ("" if style == "relief" else f"_{style}") + drawn
+        if style == "biomes":
+            import hashlib
+
+            from world.presentation import load_presentation
+            raw_include = query_value(query, "include")
+            include = None if raw_include is None else (
+                [] if raw_include == "_none" else sorted(raw_include.split(",")))
+            lakes = query_flag(query, "lakes", True)
+            presented = load_presentation(world_dir)
+            look = (presented["map_style"], presented["shallows"])
+            choice = json.dumps([include, lakes, look])
+            suffix += "_" + hashlib.sha256(choice.encode("utf-8")).hexdigest()[:10]
         target = _downscale_cache(world_dir, query, f"{suffix}.png")
         if not target.is_file():
             with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
                 image = os.path.join(scratch, target.name)
                 render_window(_downscale(world_dir, query), image,
-                              max_width=2400, style=style, pixels=pixels)
+                              max_width=2400, style=style, pixels=pixels,
+                              include=include, lakes=lakes, look=look)
                 _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
@@ -254,28 +276,38 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
     (web/map-sharpen.js), as a plate (PNG) or, with ``kind=geography``, the
     lines drawn over it and where it lies.
 
-    A generated continent or region map that holds the window (all or
-    nearly all of it) draws it from its own ground (world/sharpen_window.py);
-    anywhere else the window is re-simulated as the HD region's relief.
+    ``view`` is the World map's view on screen: its relief, biomes,
+    temperature or rainfall (world/downscale.py MAP_STYLES). A generated
+    continent or region map that holds the window (all or nearly all of it)
+    and draws that view draws it from its own ground, with its own coast and
+    rivers as lines (world/sharpen_window.py); anywhere else the window is
+    re-simulated as the HD region re-simulates it, and drawn as that view.
     Plates are kept in the world's tile cache, never beside its saved files.
     """
-    from world.sharpen_window import built_cover, built_geography, built_plate, subject_token
+    from world.downscale import MAP_STYLES
+    from world.sharpen_window import (built_cover, built_geography, built_plate, has_view,
+                                      subject_token)
 
     try:
+        view = query_value(query, "view", "relief") or "relief"
+        if view not in MAP_STYLES:
+            raise ValueError(f"view must be one of {', '.join(MAP_STYLES)}")
         bounds, _scale, token = _downscale_window(query)
         subject = built_cover(world_dir, bounds)
-        if subject is None:
-            return get_downscale_image(world_id, world_dir, query, params)
+        if subject is None or not has_view(subject, view):
+            return get_downscale_image(world_id, world_dir,
+                                       {**query, "style": [MAP_STYLES[view]]}, params)
         pixels = _integer_query(query, "px", "1024")
         if not 64 <= pixels <= 65536:
             raise ValueError("px must be 64 to 65536")
         pixels = 2 ** math.ceil(math.log2(pixels))
         if (query_value(query, "kind", "") or "") == "geography":
-            return JsonResponse(built_geography(subject, bounds, pixels))
+            return JsonResponse(built_geography(subject, bounds, pixels, view))
+        drawn = "" if view == "relief" else f"-{view}"
         target = _downscale_cache(world_dir, query, "").with_name(
-            f"sharpen-{subject_token(subject)}-{token}_{pixels}px.png")
+            f"sharpen-{subject_token(subject)}{drawn}-{token}_{pixels}px.png")
         if not target.is_file():
-            _store(target, built_plate(subject, bounds, pixels))
+            _store(target, built_plate(subject, bounds, pixels, view))
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)

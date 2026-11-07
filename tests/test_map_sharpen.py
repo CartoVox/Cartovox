@@ -160,3 +160,216 @@ def test_the_sharpen_route_draws_the_window_and_leaves_the_world_as_saved(tmp_pa
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
     bad = get_downscale_sharpen("w", str(world), {**query, "scale": ["3"]}, {})
     assert isinstance(bad, JsonResponse) and bad.status == 400
+
+
+# ---------------------------------------------------------------------------
+# Fewer seams: a window's generated ground is the world's, not the window's
+# ---------------------------------------------------------------------------
+
+def _hilly_fields(seed=4):
+    """A continent of hills and a range on a 2-degree world, with the
+    climate and biomes a saved world carries."""
+    from world.biomes import BIOME_INDEX
+
+    rng = np.random.default_rng(seed)
+    height, width = 90, 180
+    elevation = np.full((height, width), -2500.0)
+    elevation[25:65, 40:140] = 300.0 + rng.uniform(0.0, 900.0, (40, 100))
+    elevation[40:46, 60:120] += 2200.0
+    latitude = np.linspace(89.0, -89.0, height)[:, None] + np.zeros((1, width))
+    temperature = 28.0 - 0.5 * np.abs(latitude) - 0.0065 * np.maximum(elevation, 0.0)
+    biome = np.where(elevation > 0.0, BIOME_INDEX["temperate_forest"], BIOME_INDEX["ocean"])
+    biome = np.where((elevation > 0.0) & (np.arange(width)[None, :] > 90),
+                     BIOME_INDEX["temperate_grass"], biome)
+    biome = np.where(elevation > 2000.0, BIOME_INDEX["alpine"], biome)
+    biome = np.where((elevation <= 0.0) & (elevation > -200.0), BIOME_INDEX["shelf"], biome)
+    return {
+        "elevation": elevation, "land": (elevation > 0.0).astype(float),
+        "temp_annual": temperature, "temp_warmest": temperature + 8.0,
+        "temp_coldest": temperature - 8.0,
+        "precip_annual": np.full((height, width), 900.0),
+        "wind_u": np.full((height, width), 8.0), "wind_v": np.zeros((height, width)),
+        "biome_id": biome.astype(float),
+    }
+
+
+def _overlap(a, b, scale, step=2.0):
+    """Each window's slices of the fine cells both hold."""
+    ea, eb = a["extent"], b["extent"]
+    dr = int(round((eb[0] - ea[0]) / step * scale))
+    dc = int(round((eb[2] - ea[2]) / step * scale))
+    ha, wa = a["elevation"].shape
+    hb, wb = b["elevation"].shape
+    r0, r1 = max(0, -dr), min(ha, hb - dr)
+    c0, c1 = max(0, dc), min(wa, wb + dc)
+    return ((slice(r0, r1), slice(c0, c1)),
+            (slice(r0 + dr, r1 + dr), slice(c0 - dc, c1 - dc)))
+
+
+def test_the_lattice_noise_is_the_same_wherever_a_window_lies():
+    whole = ds.lattice_noise(9, ds.RELIEF_SALT, 10, 20, (64, 96), 4, 4)
+    part = ds.lattice_noise(9, ds.RELIEF_SALT, 13, 25, (32, 40), 4, 4)
+    assert np.allclose(part, whole[12:44, 20:60], atol=1e-12)
+    # Another field of the window draws other numbers.
+    assert not np.allclose(ds.lattice_noise(9, ds.WEAR_SALT, 10, 20, (64, 96), 4, 4), whole)
+
+
+def test_overlapping_windows_draw_the_same_ground_where_they_overlap():
+    """A pan to a neighbouring window kept the land but moved every hill:
+    the generated relief was drawn on the window. Drawn on the world's
+    lattice, two windows agree in their overlap within a few metres
+    (erosion and drainage are still gathered window by window)."""
+    fields = _hilly_fields()
+    scale = 4
+    first = ds.downscale_window(fields, bounds=(30.0, 2.0, -60.0, -20.0), scale=scale, seed=5)
+    second = ds.downscale_window(fields, bounds=(26.0, -2.0, -50.0, -10.0), scale=scale, seed=5)
+    a, b = _overlap(first, second, scale)
+    land = first["land"][a] & second["land"][b]
+    assert land.sum() > 2000
+    dz = np.abs(first["elevation"][a] - second["elevation"][b])[land]
+    assert float(np.median(dz)) < 10.0
+    assert float(np.mean(first["land"][a] != second["land"][b])) < 0.005
+    assert float(np.mean(first["biome_id"][a] == second["biome_id"][b])) > 0.95
+
+
+def test_a_window_carries_the_biomes_of_its_refined_ground():
+    """Each fine cell takes a biome its saved cell or a neighbour has, the
+    tree line read off the fine relief; the sea is shelf or ocean by depth."""
+    from world.biomes import BIOME_INDEX
+
+    fields = _hilly_fields()
+    result = ds.downscale_window(fields, bounds=(20.0, -4.0, -110.0, -50.0), scale=4, seed=5)
+    biome = result["biome_id"]
+    land = result["land"]
+    assert biome.shape == land.shape
+    # Or, on a ridge whose warmest month the fine relief holds under 10 C,
+    # the polar side's class (biomes.on_polar_side).
+    parents = {BIOME_INDEX[key] for key in ("temperate_forest", "temperate_grass", "alpine",
+                                            "ice_cap", "tundra")}
+    assert set(np.unique(biome[land]).tolist()) <= parents
+    assert len(np.unique(biome[land])) >= 2 and (~land).any()
+    assert set(np.unique(biome[~land]).tolist()) <= {
+        BIOME_INDEX["ocean"], BIOME_INDEX["shelf"], BIOME_INDEX["reef"]}
+    assert "biomes" in result["provenance"]["solved_on_generated_terrain"]
+    assert ds.downscale_window(fields, bounds=(20.0, -4.0, -110.0, -50.0), scale=2, seed=5,
+                               biomes=False)["biome_id"] is None
+
+
+def test_a_window_is_drawn_as_the_world_maps_views(tmp_path):
+    from PIL import Image
+
+    from world.render import PRECIPITATION_OCEAN_COLOR
+
+    result = ds.downscale_window(_hilly_fields(), bounds=(20.0, -4.0, -110.0, -50.0), scale=4, seed=5)
+    sizes = set()
+    for view, style in ds.MAP_STYLES.items():
+        path = tmp_path / f"{view}.png"
+        ds.render_window(result, str(path), style=style, pixels=1024)
+        with Image.open(path) as image:
+            sizes.add(image.size)
+            pixels = np.asarray(image.convert("RGB"))
+        if view == "precipitation":
+            # The rainfall sheet's own sea colour.
+            sea = tuple(int(PRECIPITATION_OCEAN_COLOR[k:k + 2], 16) for k in (1, 3, 5))
+            assert tuple(int(value) for value in pixels[2, 2]) == sea
+        assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 4
+    assert len(sizes) == 1
+
+
+def test_the_sharpen_route_draws_the_world_maps_other_views(tmp_path):
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    ds._RECENT.clear()
+    query = {"north": ["24"], "south": ["0"], "west": ["-36"], "east": ["0"],
+             "scale": ["2"], "px": ["600"]}
+    names = set()
+    for view in ("biomes", "temperature", "precipitation"):
+        picture = get_downscale_sharpen("w", str(world), {**query, "view": [view]}, {})
+        assert isinstance(picture, FileResponse), view
+        names.add(Path(picture.path).name)
+        lines = get_downscale_sharpen("w", str(world), {**query, "view": [view],
+                                                        "kind": ["geography"]}, {})
+        if view != "biomes":
+            assert all(path["kind"] != "rivers" for path in lines.body["paths"]), view
+    assert len(names) == 3
+    # The biome map's chosen classes are the plate's.
+    some = get_downscale_sharpen("w", str(world), {**query, "view": ["biomes"],
+                                                   "include": ["taiga"]}, {})
+    assert Path(some.path).name not in names
+    bad = get_downscale_sharpen("w", str(world), {**query, "view": ["soils"]}, {})
+    assert isinstance(bad, JsonResponse) and bad.status == 400
+
+
+# ---------------------------------------------------------------------------
+# A built map's coast and rivers as lines
+# ---------------------------------------------------------------------------
+
+class _PlaneFrame(_Frame):
+    """A built map's frame: a latitude and longitude box of square cells,
+    its plane 100 km a degree."""
+
+    def __init__(self, north, south, west, east, cells_per_degree):
+        super().__init__(north, south, west, east)
+        self.w = int((east - west) * cells_per_degree)
+        self.h = int((north - south) * cells_per_degree)
+        self.cell_km = 100.0 / cells_per_degree
+
+    def forward_km(self, lat, lon):
+        return np.asarray(lon, dtype=float) * 100.0, np.asarray(lat, dtype=float) * 100.0
+
+    def inverse_km(self, x, y):
+        return np.asarray(y, dtype=float) / 100.0, np.asarray(x, dtype=float) / 100.0
+
+
+class _Built:
+    """A built continent: a round island in its frame."""
+
+    kind = "continent"
+    name = "Test continent"
+
+    def __init__(self):
+        self.frame = _PlaneFrame(50.0, 30.0, 0.0, 20.0, 8)
+        rows, cols = np.mgrid[0:self.frame.h, 0:self.frame.w]
+        lat = 50.0 - (rows + 0.5) / 8.0
+        lon = (cols + 0.5) / 8.0
+        self.signed = (6.0 - np.hypot(lat - 40.0, lon - 10.0)) * 100.0
+
+    def cells(self, names, window):
+        r0, r1, c0, c1 = window
+        return {"_signed": self.signed[r0:r1, c0:c1]}
+
+
+def test_a_built_maps_coast_and_rivers_are_lines_on_its_plate(tmp_path, monkeypatch):
+    built = _Built()
+    reaches = tmp_path / "reaches.npz"
+    points = np.array([[1000.0, 4000.0], [1100.0, 4050.0], [1300.0, 4100.0], [1500.0, 4050.0]])
+    np.savez(reaches, points_km=points, reach_start=np.array([0]), reach_count=np.array([4]),
+             reach_order=np.array([3]), reach_discharge_m3s=np.array([400.0]),
+             reach_drainage_km2=np.array([50000.0]), reach_downstream=np.array([-1]))
+    monkeypatch.setattr(sw, "_reach_file", lambda subject: str(reaches))
+    bounds = (46.0, 34.0, 4.0, 16.0)
+    body = sw.built_geography(built, bounds, 512, "relief")
+    coast = [path for path in body["paths"] if path["kind"] == "coastline"]
+    rivers = [path for path in body["paths"] if path["kind"] == "rivers"]
+    assert coast and len(rivers) == 1
+    # The coast runs where the island's edge is, 6 degrees round its centre.
+    width, height = body["width"], body["height"]
+    numbers = [float(value) for path in coast for value in
+               path["d"].replace("M", " ").replace("L", " ").replace(",", " ").split()]
+    xy = np.array(numbers).reshape(-1, 2)
+    lon = 4.0 + xy[:, 0] / width * 12.0
+    lat = 46.0 - xy[:, 1] / height * 12.0
+    assert np.allclose(np.hypot(lat - 40.0, lon - 10.0), 6.0, atol=0.1)
+    # The river starts where its first point lies on the plate.
+    first = [float(value) for value in rivers[0]["d"][1:].split(" ")[0].split(",")]
+    assert first == pytest.approx([(10.0 - 4.0) / 12.0 * width, (46.0 - 40.0) / 12.0 * height],
+                                  abs=0.5)
+    # The temperature and rainfall sheets draw no rivers.
+    assert all(path["kind"] != "rivers"
+               for path in sw.built_geography(built, bounds, 512, "temperature")["paths"])
+    # Seen from far enough that its cells are finer than the plate's pixels,
+    # the picture draws the coast.
+    assert sw.built_coast(built, bounds, 64, 64) == []
