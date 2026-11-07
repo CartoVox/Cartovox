@@ -242,13 +242,15 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
         response = _dispatch(tmp_path, "export/vector-map/pdf", query={
             "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
             "layers": ["land,labels,winds"], "centre_lon": ["30"],
-            "wind_season": ["midsummer"]})
+            "wind_season": ["midsummer"], "graticule_step": ["1"]})
     assert isinstance(response, FileResponse)
     assert response.download_name == f"{WORLD_ID}_vector_map.pdf"
     assert response.content_type == "application/pdf"
     assert seen == {"fmt": "pdf", "projection": "robinson", "centre_lon": "30",
                     "land": "biomes", "layers": "land,labels,winds", "size": "a2",
-                    "wind_season": "midsummer"}
+                    "wind_season": "midsummer",
+                    # The grid's step joined the choices in 6622388b5.
+                    "graticule_step": "1"}
 
 
 def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):
