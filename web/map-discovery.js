@@ -144,7 +144,8 @@
       });
     }
     function dispose() { for (const remove of listeners.splice(0)) remove(); initialized = false; }
-    return {init, dispose, syncWorld, filtering, filter, orderEntries, record, render, toggleFavourite};
+    function recent() { return [...preferences().recent]; }
+    return {init, dispose, syncWorld, filtering, filter, orderEntries, record, recent, render, toggleFavourite};
   }
   return {create};
 }));

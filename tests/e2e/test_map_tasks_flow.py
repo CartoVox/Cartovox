@@ -76,15 +76,24 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
     assert tasks.evaluate("el => el.open") is False
     page.locator("#map-tasks > summary").click()
     questions = page.locator("#map-task-row [data-map-task]")
-    assert questions.all_inner_texts() == [
-        "Terrain & water", "Climate & seasons", "Life & land use",
-        "Peoples & borders", "Hazards", "Travel & trade", "Story & lore"]
+    # Only questions this world answers with a view it has are offered (the
+    # small fixture has no roads or drawn sheets to travel or print by).
+    answered = page.evaluate("""() => state.mapCatalogTasks
+      .filter(task => task.views.some(row => state.mapCatalog.some(
+        view => view.id === row.id && view.available)))
+      .map(task => task.title)""")
+    assert questions.all_inner_texts() == answered
+    assert answered[:3] == ["Terrain & water", "Climate & seasons", "Life & land use"]
+    assert len(answered) < len(page.evaluate("state.mapCatalogTasks"))
+    # Plain looking picks no question for the author.
+    expect(page.locator('#map-task-row [aria-pressed="true"]')).to_have_count(0)
 
     climate = page.locator('[data-map-task="climate"]')
     climate.click()
     expect(climate).to_have_attribute("aria-pressed", "true")
     rows = page.locator("#map-task-views .map-task-view")
-    assert 4 <= rows.count() <= 8
+    # Up to eight, fewer where this world lacks some of them.
+    assert 1 <= rows.count() <= 8
     lines = page.locator("#map-task-views .map-task-view-line").all_inner_texts()
     assert len(lines) == rows.count() and all(lines)
     assert "How much rain falls in a year, and where the rain shadows lie" in lines
@@ -113,6 +122,69 @@ def test_climate_question_lists_its_views_and_opens_one(atlas_page):
     # Asking the same question again puts the list away.
     climate.click()
     expect(page.locator("#map-task-views")).to_be_hidden()
+
+
+def test_the_work_in_hand_picks_the_question_and_the_choice_is_kept(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    # Sculpting, then looking for a map: the shortlist opens on the ground.
+    atlas_page.open_world_tool("#btn-open-sculptor")
+    page.locator("#editor-toolbar[open]").wait_for(state="visible")
+    atlas_page.open_map_library()
+    tasks = page.locator("#map-tasks")
+    if not tasks.evaluate("el => el.open"):
+        page.locator("#map-tasks > summary").click()
+    terrain = page.locator('[data-map-task="terrain_water"]')
+    expect(terrain).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#map-task-views")).to_be_visible()
+    # Every view listed is one this world has.
+    assert page.evaluate("""() => [...document.querySelectorAll('#map-tasks [data-map-task-view]')]
+      .every(button => state.mapCatalog.some(view => view.id === button.dataset.mapTaskView
+        && view.available))""")
+
+    # Two maps opened from it come back under "Opened lately".
+    first = page.locator('#map-task-views .map-task-view').nth(0)
+    first_id = first.get_attribute("data-map-task-view")
+    first.click()
+    page.wait_for_function("id => state.activeLayer === id", arg=first_id)
+    second = page.locator('#map-task-views .map-task-view').nth(1)
+    second_id = second.get_attribute("data-map-task-view")
+    second.click()
+    page.wait_for_function("id => state.activeLayer === id", arg=second_id)
+    atlas_page.wait_for_map_ready()
+    recent = page.locator(f'#map-task-recent [data-map-task-view="{first_id}"]')
+    expect(recent).to_be_visible()
+    expect(page.locator(f'#map-task-recent [data-map-task-view="{second_id}"]')).to_have_count(0)
+    _not_clipped(page, "#map-tasks")
+
+    # The author asks what grows instead while sculpting; that is what
+    # sculpting opens on from now on.
+    page.locator('[data-map-task="life_land"]').click()
+    expect(page.locator('[data-map-task="life_land"]')).to_have_attribute("aria-pressed", "true")
+    stored = page.evaluate("JSON.parse(localStorage.getItem('cartovox.mapTaskChoice.v1'))")
+    assert stored == {"sculpt": "life_land"}
+
+    # A climate tool opens Climate & seasons.
+    atlas_page.open_world_tool("#btn-climate-lab")
+    page.locator("#climate-lab-panel:not(.hidden)").wait_for(state="visible")
+    atlas_page.open_map_library()
+    expect(page.locator('[data-map-task="climate"]')).to_have_attribute("aria-pressed", "true")
+
+    # Campaigning would open Travel & trade, which this small world cannot
+    # answer: back on the map no question is picked and no list is shown.
+    page.locator('.tab-btn[data-tab="campaign"]').click()
+    page.locator("#tab-campaign.active").wait_for()
+    page.locator('.tab-btn[data-tab="studio"]').click()
+    page.locator("#tab-studio.active").wait_for()
+    atlas_page.open_map_library()
+    expect(page.locator('#map-task-row [aria-pressed="true"]')).to_have_count(0)
+    expect(page.locator("#map-task-views")).to_be_hidden()
+
+    # Sculpting again opens on the author's own choice.
+    atlas_page.open_world_tool("#btn-open-sculptor")
+    page.locator("#editor-toolbar[open]").wait_for(state="visible")
+    atlas_page.open_map_library()
+    expect(page.locator('[data-map-task="life_land"]')).to_have_attribute("aria-pressed", "true")
 
 
 def test_essentials_opens_on_the_questions(atlas_page):

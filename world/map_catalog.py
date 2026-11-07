@@ -166,22 +166,40 @@ MAP_TASKS = (
         "title": "Story & lore",
         "description": "Named places and scenarios to build a story on.",
     },
+    {
+        "id": "print",
+        "title": "Print & atlas",
+        "description": "Finished sheets to print, frame or hand to players.",
+    },
 )
+
+#: The drawn sheets are made in build_map_catalog rather than defined in
+#: STATIC_MAP_VIEWS, so their shortlist places are kept here, by view id.
+SHEET_VIEW_TASKS = {
+    "atlas_world_named": {"print": "The illustrated world sheet with its names and title"},
+    "atlas_world_unlabelled": {"print": "The same sheet without names, for your own lettering"},
+    "style_tolkien": {"print": "A warm hand-drawn fantasy sheet"},
+    "style_nautical": {"print": "An antique sea chart"},
+    "style_modern": {"print": "A clean reference atlas page"},
+    "style_ink": {"print": "Black-and-white line art to print or paint over"},
+    "vector_sheet": {"print": "Sharp at any size, and opens in Illustrator or Inkscape"},
+}
 
 
 def map_tasks(views) -> list[dict]:
-    """The question shortlist for one catalogue, in task and catalogue order.
+    """The question shortlist for one catalogue, in task and definition order.
 
     Only views the catalogue actually lists are named, so the shortlist can
     never offer a map the full list does not also hold.
     """
     listed = {view.get("id") for view in views}
+    lines = {view["id"]: view.get("tasks") or {} for view in STATIC_MAP_VIEWS}
+    lines.update(SHEET_VIEW_TASKS)
     tasks = []
     for task in MAP_TASKS:
-        rows = [{"id": view["id"], "line": view["tasks"][task["id"]]}
-                for view in STATIC_MAP_VIEWS
-                if task["id"] in (view.get("tasks") or {})
-                and view["id"] in listed]
+        rows = [{"id": view_id, "line": tagged[task["id"]]}
+                for view_id, tagged in lines.items()
+                if task["id"] in tagged and view_id in listed]
         tasks.append({**task, "views": rows})
     return tasks
 

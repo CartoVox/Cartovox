@@ -219,8 +219,9 @@
       function mapTasks() {
         if (!tasks) {
           tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
-            state, document: doc, escapeHtml,
+            state, document: doc, window: win, storage: context.storage, escapeHtml,
             surfaceDepth: () => context.surfaceDepth,
+            recentViews: () => discovery?.recent?.() || [],
             selectMapView: viewId => selectMapView(viewId, {revealIn: 'shortlist'}),
           }) || null;
           if (tasks && initialized) tasks.init();

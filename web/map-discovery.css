@@ -78,6 +78,14 @@
   outline: 2px solid var(--dock-accent-hi); outline-offset: 1px;
 }
 #generated-map-library .map-task-views { padding-top: var(--space-2); }
+/* Opened lately: the same stamps, under a caption like the shortlist's. */
+#generated-map-library .map-task-recent { display: grid; gap: var(--space-1); padding-top: var(--space-2); }
+#generated-map-library .map-task-recent[hidden] { display: none; }
+#generated-map-library .map-task-recent-label {
+  color: var(--dock-ink-3); font: 600 var(--text-xs)/1.3 var(--sans);
+  letter-spacing: .14em; text-transform: uppercase; font-stretch: 88%;
+}
+#generated-map-library .map-task-recent-btn { overflow-wrap: anywhere; }
 #generated-map-library .map-task-intro {
   margin: 0 0 6px; color: var(--dock-ink-2); font: 400 var(--text-sm)/1.4 var(--sans);
 }

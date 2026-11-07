@@ -78,6 +78,7 @@ STATE_OWNERSHIP = {
         "workspace-navigation.js", CLEAR, ""),
     "cartovox.mapClassesCollapsed": ("map-catalog.js", CLEAR, ""),
     "cartovox.mapDiscovery.v1": ("map-discovery.js", CLEAR, ""),
+    "cartovox.mapTaskChoice.v1": ("map-tasks.js", CLEAR, ""),
     "cartovox.advancedGroup.v1": ("advanced-settings.js", CLEAR, ""),
     "cartovox.generationOptions": (
         "create-generation-controls.js", CLEAR, ""),

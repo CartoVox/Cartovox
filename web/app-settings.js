@@ -587,6 +587,7 @@
       'cartovox.worldPanelCollapsed',
       'cartovox.mapClassesCollapsed',
       'cartovox.mapDiscovery.v1',
+      'cartovox.mapTaskChoice.v1',
       'cartovox.worldPlanetVisible',
       'cartovox.worldPlanetFolded',
       'cartovox.sculptFolded',
