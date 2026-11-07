@@ -25,8 +25,9 @@ def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_pa
     _open_tuning(page)
     assert day.is_visible()
     # 16 settings (with the closest approach and precession) plus the giant
-    # host's eight (world/exomoon.py).
-    assert page.locator('#celestial-controls [data-celestial-setting]').count()==24
+    # host's nine (world/exomoon.py; Delta V15 added the longitude under the
+    # host, 8da1b6a01).
+    assert page.locator('#celestial-controls [data-celestial-setting]').count()==25
     spin=page.locator('[data-celestial-setting="rotation_direction"]')
     assert spin.evaluate('node=>node.scrollWidth<=node.clientWidth+1'), 'the spin direction is never cut off'
     day.fill('30');day.press('Tab')
@@ -68,7 +69,7 @@ def test_biome_thresholds_named_in_prose_point_at_advanced_which_sets_and_keeps_
     assert page.evaluate('state.briefReading.cues')==[]
     notes=page.locator('.thesis-unsupported li')
     for index,where in enumerate(['Treeline fall, under Biomes','Reef minimum temperature, under Biomes',
-            'Tropical wet floor, under Biomes','Coastal plain, under Tectonics — relief']):
+            'Rainforest line, under Rules of the world','Coastal plain, under Tectonics — relief']):
         assert f'Advanced has this one: {where}' in notes.nth(index).inner_text()
     assert page.evaluate('structuredClone(state.settingsValues)')==before
     assert normalize_brief(page.evaluate('state.activeBrief'))['climate']==climate

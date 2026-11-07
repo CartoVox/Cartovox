@@ -46,9 +46,9 @@ def _build_world():
     world_dir = Path(worlds_root()) / WORLD_ID
     if not (world_dir / "world_data.npz").exists():
         cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
-        cfg = dataclasses.replace(cfg, seed=11, out_dir=str(world_dir))
+        cfg = dataclasses.replace(cfg, seed=24, out_dir=str(world_dir))
         build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
-        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=11,
+        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=24,
                         name="River Lines Journey", project_status="completed")
         record_revision(str(world_dir), kind="generate", label="Sketch",
                         resolved_config=read_json(str(world_dir / "world_config.json"), {}))
@@ -359,8 +359,10 @@ def _course_move(world_dir, page):
                 bow = row * width + col % width
                 line = (leave, bow, meet)
                 points = [screen.get(cell) for cell in line]
+                # Three clicks 14 px apart stay three distinct points (the
+                # 12 px snap closes polygons, not river lines).
                 if not (land.flat[bow] and all(points) and all(
-                        ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 20
+                        ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 14
                         for a, b in zip(points, points[1:]))):
                     continue
                 places = [_centre(cell, width, height) for cell in line]
@@ -390,9 +392,10 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
     # Offered only for a line that leaves a river and rejoins it.
     assert offer.is_hidden()
     page.locator("#btn-minimize-sculptor").click()
-    # Delta V13's river changes moved seed 11's courses: its one movable
-    # course now lies under the Planet card, a floating card the author
-    # closes to draw under it; so does the journey.
+    # Delta V15's rain and erosion (epochs 113-119) cut seed 11's valleys so
+    # deep that no line bowed off a river runs downhill all the way; seed 24
+    # has two such courses. The Planet card is closed so that nothing floats
+    # over the sheet the journey draws on.
     page.get_by_role("button", name="Close planet", exact=True).click()
     page.locator("#world-planet").wait_for(state="hidden")
     places, course = _course_move(world_dir, page)

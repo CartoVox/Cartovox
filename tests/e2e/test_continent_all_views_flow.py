@@ -182,12 +182,18 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     page.locator("#continent-view-select").select_option("biomes")
     _settled(page, "biomes")
 
-    # A click on a projection sheet reads the map's own cell there.
+    # A click on a projection sheet reads the map's own cell there. A click
+    # on a name opens that name's card instead, and from Delta V15 the
+    # continent's own name is drawn across its middle, so the names are
+    # switched off for the reading.
     page.locator("#continent-projection-select").select_option("albers")
+    _settled(page, "biomes", "albers")
+    page.locator("#continent-labels-toggle").uncheck()
     _settled(page, "biomes", "albers")
     box = page.locator("#continent-canvas").bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.6)
     page.locator("#cell-inspector").get_by_text("fine cell").first.wait_for(state="visible")
+    page.locator("#continent-labels-toggle").check()
     page.locator("#continent-projection-select").select_option("laea")
     _settled(page, "biomes")
 
