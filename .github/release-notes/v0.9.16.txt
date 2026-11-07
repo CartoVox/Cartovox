@@ -176,6 +176,11 @@ This note grows as the work lands.
 - On the drawing desk, hand-drawn rivers, roads, towns and realm borders
   stop growing past twice the zoom, so deep in they no longer cover the
   ground you are drawing on.
+- On an imported or drawn world, every simulation-health warning now says
+  whose ground it is about: the relief or coastline you supplied, ground
+  CartoVox simulated around it, or partly both. Climate, biome and
+  settlement warnings say they are about what CartoVox simulated on your
+  ground. Only warnings in your own ground are listed last.
 
 ## Editing a built world
 
@@ -247,6 +252,19 @@ This note grows as the work lands.
   names you chose yourself stay as they are. The Languages map, the
   Compendium, the lexicon and finer continent and region maps all follow the
   new languages, and Undo in the waiting list takes a choice back.
+- The climate questions in the World overview's findings (ice on warm
+  ground, rain with no traced source, seasons out of order, temperature or
+  rainfall the causes do not explain) now have Show on map, which frames and
+  outlines the cells around the worst place, and the rain and unexplained-
+  climate questions have Explain this cell, which opens the cell inspector's
+  climate explanation at that place.
+- The Planet Advisor's findings now match the World overview: Show me frames
+  the whole place a warning is about, each warning says whose ground it is
+  on or that it is about the whole world, and a setting repair offers
+  Preview repair, which shows what would change before anything is rebuilt.
+- When a place's unexplained rain is both recycled over land and partly
+  untraced, Explain this cell now links to each share on the moisture map,
+  not only the first.
 
 ## Maps and exports
 
