@@ -3139,54 +3139,13 @@ class Tectonics:
                 p = pinned_hotspots[k]["seed_xyz"]
             elif k - len(pinned_hotspots) < len(history_roots):
                 p = history_roots[k - len(pinned_hotspots)]
-            # Which plate is currently over the plume?
-            dots = np.array([np.dot(p, pl.seed_xyz) for pl in self.plates])
-            plate = self.plates[int(np.argmax(dots))]
-
-            # Trail runs *backwards* along plate motion: the oldest island is
-            # furthest along the direction the plate has already travelled.
-            w = np.deg2rad(plate.omega) * plate.euler
-            v = np.cross(w, p)
-            vn = np.linalg.norm(v)
-            if vn < 1e-9:
-                continue
-            v /= vn
-
-            chain = []
             links = cfg.hotspot_chain_length
             if k < len(pinned_hotspots):
                 links = (pinned_hotspots[k].get("chain_length")
                          or cfg.hotspot_chain_length)
-            for j in range(links):
-                # Angular step ~ 2.1 deg per link (about 225 km), jittered, so
-                # neighbouring edifices sit in deep water rather than touching.
-                ang = np.deg2rad(2.1 * j + rng.uniform(-0.45, 0.45))
-                pos = p * np.cos(ang) + v * np.sin(ang)
-                pos /= np.linalg.norm(pos)
-                age_frac = j / max(links - 1, 1)
-                chain.append((pos, age_frac))
-
-            # The swell is a property of the *chain*, not of each island in it.
-            # Adding it per link put seven overlapping 260 m swells along one
-            # line, which built a continuous ridge some 1,800 m high -- so the
-            # chain breached the surface as one long welt and every island in
-            # it came out a sliver parallel to its neighbours. Summed once,
-            # gently, it stays what it is: a broad rise the volcanoes sit on.
-            swell = np.zeros(elev.shape)
-            for pos, age_frac in chain:
-                d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, pos), -1, 1)) * g.radius_km
-                # Young volcanoes are tall; old ones subside into guyots/atolls.
-                height = (4700.0 * cfg.volcanism * (1.0 - 0.72 * age_frac)
-                          * rng.uniform(0.75, 1.25))
-                # Discrete edifices: a shield volcano is ~100 km across, and the
-                # links are ~225 km apart, so they must not overlap or the chain
-                # fuses into a ridge instead of reading as a string of islands.
-                radius = cfg.hotspot_island_km * (1.0 + 0.55 * age_frac)
-                contrib += height * np.exp(-((d / radius) ** 2))
-                swell = np.maximum(swell, np.exp(-((d / 520.0) ** 2)))
-            contrib += cfg.hotspot_swell_m * swell
-
-            entry = {"root": p, "plate": plate.id, "chain": chain}
+            entry = self._plume_chain(p, links, rng, contrib)
+            if entry is None:
+                continue
             if k < len(pinned_hotspots):
                 entry["intent_id"] = pinned_hotspots[k]["id"]
                 entry["intent_name"] = pinned_hotspots[k]["name"]
@@ -3194,6 +3153,87 @@ class Tectonics:
 
         contrib = contrib * ocean.astype(float) + contrib * 0.35 * (~ocean)
         return contrib + self._igneous_provinces()
+
+    def _plume_chain(self, p, links, rng, contrib):
+        """One plume's chain of edifices on the plate riding over ``p``,
+        added into ``contrib``; its record, or None when the plate stands
+        still over it."""
+        cfg, g = self.cfg, self.grid
+        # Which plate is currently over the plume?
+        dots = np.array([np.dot(p, pl.seed_xyz) for pl in self.plates])
+        plate = self.plates[int(np.argmax(dots))]
+
+        # Trail runs *backwards* along plate motion: the oldest island is
+        # furthest along the direction the plate has already travelled.
+        w = np.deg2rad(plate.omega) * plate.euler
+        v = np.cross(w, p)
+        vn = np.linalg.norm(v)
+        if vn < 1e-9:
+            return None
+        v /= vn
+
+        chain = []
+        for j in range(links):
+            # Angular step ~ 2.1 deg per link (about 225 km), jittered, so
+            # neighbouring edifices sit in deep water rather than touching.
+            ang = np.deg2rad(2.1 * j + rng.uniform(-0.45, 0.45))
+            pos = p * np.cos(ang) + v * np.sin(ang)
+            pos /= np.linalg.norm(pos)
+            age_frac = j / max(links - 1, 1)
+            chain.append((pos, age_frac))
+
+        # The swell is a property of the *chain*, not of each island in it.
+        # Adding it per link put seven overlapping 260 m swells along one
+        # line, which built a continuous ridge some 1,800 m high -- so the
+        # chain breached the surface as one long welt and every island in
+        # it came out a sliver parallel to its neighbours. Summed once,
+        # gently, it stays what it is: a broad rise the volcanoes sit on.
+        swell = np.zeros(contrib.shape)
+        for pos, age_frac in chain:
+            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, pos), -1, 1)) * g.radius_km
+            # Young volcanoes are tall; old ones subside into guyots/atolls.
+            height = (4700.0 * cfg.volcanism * (1.0 - 0.72 * age_frac)
+                      * rng.uniform(0.75, 1.25))
+            # Discrete edifices: a shield volcano is ~100 km across, and the
+            # links are ~225 km apart, so they must not overlap or the chain
+            # fuses into a ridge instead of reading as a string of islands.
+            radius = cfg.hotspot_island_km * (1.0 + 0.55 * age_frac)
+            contrib += height * np.exp(-((d / radius) ** 2))
+            swell = np.maximum(swell, np.exp(-((d / 520.0) ** 2)))
+        contrib += cfg.hotspot_swell_m * swell
+        return {"root": p, "plate": plate.id, "chain": chain}
+
+    def add_tidal_plumes(self):
+        """Io-like volcanism on the moon of a giant: the plumes its tidal
+        heat raises (world/exomoon.py ``tidal_plume_count``), where the
+        eccentricity tide flexes the ground most, each building a chain on
+        the plate over it as any plume does.
+
+        Run on the map's own frame, after the seam is placed, because the
+        host hangs over a longitude of the finished map. Drawn from a stream
+        of their own, so nothing else about the world moves. Returns how many
+        were added; 0 changes nothing.
+        """
+        from .exomoon import tidal_plume_count, tidal_plume_sites
+        from .sea_basins import land_mask
+        count = tidal_plume_count(self.cfg)
+        if count <= 0:
+            return 0
+        rng = np.random.default_rng([int(self.cfg.seed) * 7919 + 33391, count])
+        contrib = np.zeros(self.elevation.shape)
+        added = 0
+        for p in tidal_plume_sites(self.cfg, count, rng):
+            entry = self._plume_chain(p, self.cfg.hotspot_chain_length, rng, contrib)
+            if entry is None:
+                continue
+            entry["source"] = "tidal"
+            self.hotspots.append(entry)
+            added += 1
+        ocean = ~np.asarray(self.land, dtype=bool)
+        contrib = contrib * ocean + contrib * 0.35 * (~ocean)
+        self.elevation = (self.elevation + contrib).astype(self.elevation.dtype)
+        self.land = land_mask(self.grid, self.elevation)
+        return added
 
     def _foundation_mantle(self):
         """The kept Deep Time era's mantle record, or None."""

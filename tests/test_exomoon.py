@@ -337,3 +337,175 @@ def test_the_sky_shows_the_host_fixed_over_the_near_side(tmp_path):
     saved["exomoon_enabled"] = False
     path.write_text(json.dumps(saved))
     assert "host" not in sky.view(str(tmp_path))
+
+
+# ---------------------------------------------------------------------------
+# Delta V15: where the host hangs, the node's turn, tidal volcanism and the
+# views that draw its light
+# ---------------------------------------------------------------------------
+
+def test_the_host_hangs_where_the_author_puts_it():
+    east = {**MOON, "exomoon_sub_host_lon_deg": 90.0}
+    facts = em.describe(east)
+    assert facts["host"]["sub_host_longitude_deg"] == 90.0
+    assert "90° E" in em.notes_for(facts)[0]
+    assert "0° E" in em.notes_for(em.describe(MOON))[0]
+    # The near side moves with it: the eclipsed noon is now at 90 E.
+    grid = Grid(72, 36, 6371.0)
+    cfg = apply_dict_overrides(CONFIG, east)
+    host = em.HostLight(cfg, grid.lat2d, grid.lon2d)
+    from world.orbit import daily_mean_insolation
+    q = daily_mean_insolation(grid.lat2d, 0.0, 1395.0)
+    changed = host.apply(q, 0.0, 1395.0) != q
+    assert changed.any()
+    assert np.all(np.abs(grid.lon2d_deg[changed] - 90.0) < 90.0)
+    # Its eclipses and the sunlight they cost are the same anywhere.
+    assert facts["insolation"]["near_side_change"] == pytest.approx(
+        em.describe(MOON)["insolation"]["near_side_change"], abs=1e-6)
+    assert em.derived_fields(east) == em.derived_fields(MOON)
+
+
+def test_the_node_regresses_at_the_textbook_rates():
+    # J2 alone: a sun-synchronous orbit, 800 km up at 98.6 degrees, turns
+    # 0.9856 degrees a day (Earth's J2 = 1.08263e-3).
+    a = 7178.0
+    period = 2.0 * math.pi * math.sqrt(a ** 3 / 398600.4418) / 86400.0
+    rate = em.node_regression_rate(6378.137, a, period, 1e30, 0.0, 98.6, 0.0, j2=1.08263e-3)
+    assert math.degrees(rate) == pytest.approx(-0.9856, abs=0.002)
+    # The star alone: the Moon's node, 18.6 years measured, 17.9 at first order.
+    moon = em.node_regression_rate(1.0, 384_400.0, 27.3217, 365.2564, 0.0167, 5.145, 5.145,
+                                   j2=0.0)
+    assert 2.0 * math.pi / moon / 365.25 == pytest.approx(18.6, rel=0.05)
+    # Io: Jupiter's bulge turns it in about seven and a half years.
+    io = em.describe({"exomoon_enabled": True, "radius_km": 1821.6, "gravity": 1.796,
+                      "exomoon_distance_km": 421_700.0, "orbital_distance_au": 5.2})
+    node = io["orbit"]["node_precession"]
+    assert 7.0 < node["period_earth_years"] < 8.0
+    assert "host's equator" in node["note"]
+    # Jupiter's Laplace radius is about 28 of its radii (Tremaine et al. 2009).
+    assert node["laplace_radius_km"] / em.JUPITER_RADIUS_KM == pytest.approx(28.0, rel=0.1)
+
+
+def test_the_tilt_wobbles_over_the_precession_cycle():
+    node = em.describe(MOON)["orbit"]["node_precession"]
+    assert node["tilt_range_deg"] == [pytest.approx(2.9), pytest.approx(3.3)]
+    period = node["period_local_years"]
+    # Year 0 is the sum, exactly as before; half a turn on, the difference.
+    assert em.derived_fields(MOON)["axial_tilt_deg"] == 3.3
+    half = em.derived_fields({**MOON, "precession_year": period / 2.0})
+    assert half["axial_tilt_deg"] == pytest.approx(2.9, abs=1e-3)
+    quarter = em.derived_fields({**MOON, "precession_year": period / 4.0})
+    assert 2.9 < quarter["axial_tilt_deg"] < 3.3
+    assert em.derived_fields({**MOON, "precession_year": period})[
+        "axial_tilt_deg"] == pytest.approx(3.3, abs=1e-3)
+    # Still idempotent once the year is part of it.
+    once = em.resolve(apply_dict_overrides(CONFIG, {**MOON, "precession_year": period / 3.0}))
+    assert asdict(em.resolve(once)) == asdict(once)
+
+
+def test_the_tide_flexes_the_ground_most_on_the_equator_off_the_host_meridians():
+    lat = np.radians(np.linspace(-89.75, 89.75, 360))
+    lon = np.radians(np.linspace(-179.75, 179.75, 720))
+    la, lo = np.meshgrid(lat, lon, indexing="ij")
+    flex = em.tidal_flexing(la, lo)
+    assert np.average(flex, weights=np.cos(la)) == pytest.approx(1.0, rel=1e-4)
+    row, column = np.unravel_index(int(flex.argmax()), flex.shape)
+    assert abs(math.degrees(lat[row])) < 1.0
+    offset = abs(math.degrees(lon[column])) % 180.0
+    assert min(abs(offset - 32.3), abs(180.0 - offset - 32.3)) < 1.0
+    assert float(flex.max()) == pytest.approx(em.FLEX_PEAK / em.FLEX_MEAN, rel=1e-3)
+    # The P2 node: no flexing at 54.7 degrees on the sub-host meridian.
+    assert float(em.tidal_flexing(math.atan(math.sqrt(2.0)), 0.0)) < 1e-9
+    # It turns with the host.
+    assert float(em.tidal_flexing(0.0, math.radians(122.3), 90.0)) == pytest.approx(
+        em.FLEX_PEAK / em.FLEX_MEAN, rel=1e-3)
+
+
+def test_tidal_heat_raises_plumes_only_on_an_eccentric_moon():
+    assert em.tidal_plume_count(CONFIG) == 0
+    assert em.tidal_plume_count(MOON) == 0
+    assert em.tidal_plume_count({**MOON, "exomoon_eccentricity": 0.002}) == 0
+    hot = {**MOON, "exomoon_eccentricity": 0.01}
+    heat = em.describe(hot)["tidal_heating"]["flux_wm2"]
+    assert em.tidal_plume_count(hot) == math.floor(9 * heat / em.EARTH_HEAT_FLOW_WM2)
+    assert em.tidal_plume_count({**MOON, "exomoon_eccentricity": 0.1}) == em.TIDAL_PLUME_CAP
+    assert em.describe(hot)["volcanism"]["tidal_plumes"] == em.tidal_plume_count(hot)
+    sites = em.tidal_plume_sites(hot, 20, np.random.default_rng(3))
+    assert len(sites) == 20
+    latitudes = np.degrees(np.arcsin([p[2] for p in sites]))
+    assert float(np.mean(np.abs(latitudes))) < 30.0
+
+
+def test_the_ground_sees_the_eclipse_and_the_hosts_light():
+    cfg = apply_dict_overrides(CONFIG, MOON)
+    lat = np.radians([0.0, 0.0, 45.0])
+    lon = np.radians([0.0, 180.0, 0.0])
+    xyz = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)],
+                   axis=-1)
+    # Equinox noon under the host: the sun stands behind it.
+    sun = np.array([1.0, 0.0, 0.0])
+    seen, eclipsed = em.ground_light(cfg, xyz, sun, np.degrees(np.arcsin(xyz @ sun)))
+    assert eclipsed and np.all(seen <= -12.0)
+    # Midnight under the host: it is full, and the near side's night is a
+    # twilight about a degree deep; the far side has the sun overhead.
+    sun = np.array([-1.0, 0.0, 0.0])
+    seen, eclipsed = em.ground_light(cfg, xyz, sun, np.degrees(np.arcsin(xyz @ sun)))
+    assert not eclipsed
+    assert -2.0 < seen[0] < -0.5
+    assert seen[1] == pytest.approx(90.0)
+    assert seen[0] > seen[2] > -12.0
+    # Out of the eclipse seasons the star clears the shadow.
+    tilted = apply_dict_overrides(CONFIG, {**MOON, "host_obliquity_deg": 30.0})
+    sun = np.array([math.cos(math.radians(30.0)), 0.0, math.sin(math.radians(30.0))])
+    assert not em.ground_light(tilted, xyz, sun, np.degrees(np.arcsin(xyz @ sun)))[1]
+    geometry = em.eclipse_geometry(tilted)
+    assert em.eclipse_share(geometry, 0.0) > 0.0
+    assert em.eclipse_share(geometry, 90.0) == 0.0
+
+
+def _moon_world(tmp_path, **settings):
+    from test_weather_year import build_world
+    build_world(str(tmp_path))
+    path = tmp_path / "world_config.json"
+    saved = json.loads(path.read_text())
+    values = {**MOON, **settings}
+    saved.update(values, **em.derived_fields({**saved, **values}))
+    path.write_text(json.dumps(saved))
+    return saved
+
+
+def test_the_weather_year_marks_the_eclipse_seasons(tmp_path):
+    from world import weather_year as wy
+    _moon_world(tmp_path, host_obliquity_deg=30.0)
+    dates = wy.year_index(str(tmp_path), steps=12)["dates"]
+    seasons = [row for row in dates if row["eclipse_share_of_orbit"] > 0.0]
+    assert 0 < len(seasons) < len(dates)
+    assert all("eclipse season" in json.dumps(row["i18n"]) for row in seasons)
+    assert not any("eclipse season" in json.dumps(row["i18n"]) for row in dates
+                   if row["eclipse_share_of_orbit"] == 0.0)
+    # A planet's dates carry no eclipse key at all.
+    path = tmp_path / "world_config.json"
+    saved = json.loads(path.read_text())
+    saved["exomoon_enabled"] = False
+    path.write_text(json.dumps(saved))
+    wy._year_data.cache_clear()
+    assert all("eclipse_share_of_orbit" not in row
+               for row in wy.year_index(str(tmp_path), steps=12)["dates"])
+
+
+def test_day_and_night_puts_the_day_out_and_lights_the_near_night(tmp_path):
+    from world import sky_observatory as sky
+    saved = _moon_world(tmp_path, exomoon_sub_host_lon_deg=40.0)
+    day = saved["day_length_hours"]
+    # Equinox noon under the host, at 40 E: eclipsed, its daylight out.
+    noon = sky.view(str(tmp_path), day=0, hour=day / 2, lat=0, lon=40, layer="daylight")
+    assert noon["host"]["altitude_deg"] > 89.0
+    assert noon["host"]["local_solar_eclipse"] == "total"
+    assert -math.pi <= noon["local_sun_azimuth"] <= math.pi
+    cfg, setup = sky.saved_sky(str(tmp_path))
+    from world.satellite_overlays import sun_elevation
+    sun = sky.sun_direction(cfg, setup, 0.0, day / 2 - 40.0 / 360.0 * day)
+    xyz = sky.unit(np.array([0.0, 0.0]), np.array([40.0, -140.0]))
+    seen, eclipsed = em.ground_light(cfg, xyz, sun, sun_elevation(
+        np.array([0.0, 0.0]), np.array([40.0, -140.0]), sun))
+    assert eclipsed and seen[0] < -12.0

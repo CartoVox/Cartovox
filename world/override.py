@@ -1449,6 +1449,16 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
              f"{seam_shift * 360.0 / grid.w:+.0f}° of longitude")
     elif frame_record.get("held"):
         step("  seam left where it is so the pinned longitudes still hold")
+    # The moon of a giant: its tidal heat raises volcanoes where the host's
+    # tide flexes the ground, which is a place on the finished map, so after
+    # the seam. Imported and levelled ground is the author's, untouched.
+    if terrain_import is None and not levelled:
+        tidal_plumes = tec.add_tidal_plumes()
+        if tidal_plumes:
+            elev, land = tec.elevation, tec.land
+            step(f"  tidal volcanism: {tidal_plumes} plume"
+                 f"{'' if tidal_plumes == 1 else 's'} raised by the giant host's tide",
+                 phase="tectonics")
     # Coasts worn back by the waves that reach them (0 skips this entirely).
     # After the frame, so the seam a world was given does not move with the
     # setting and the author's kept areas line up with the ground they hold.

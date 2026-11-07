@@ -391,6 +391,11 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         # model's own ratio; the saved coastal range is the spring range).
         "spring_to_neap": spring_to_neap,
     }
+    from .exomoon import eclipse_geometry, enabled as is_exomoon
+    if is_exomoon(cfg):
+        # A moon's host eclipses the sun once an orbit in its eclipse
+        # seasons; the dates say which steps fall in one (world/exomoon.py).
+        orbit["exomoon_eclipses"] = eclipse_geometry(cfg)
     bounds, reference = _layer_bounds(frames, coastal_tide)
     bounds['ice_albedo'] = (0., max(1., diagnostic_inputs['ice_albedo_cooling_c']))
     from .orbit import fixed_orbital_state
@@ -546,16 +551,19 @@ def season_words(hemisphere: str, season: str) -> Any:
     return SEASON_WORDS.get((hemisphere, season)) or f"{hemisphere} {season}"
 
 
-def date_label(day: float, date: Dict[str, Any]) -> Joined:
+def date_label(day: float, date: Dict[str, Any], eclipse_season: bool = False) -> Joined:
     """"Day 302 · month 11, day 9 · northern winter": a day of the year as
     the weather year, its storms and a journey's weather write it, each
-    piece a message (world/ui_text.py) the reader's language says."""
+    piece a message (world/ui_text.py) the reader's language says. A moon's
+    day in one of its host's eclipse seasons says so."""
     parts: List[Any] = [Text("Day {day}", day=int(math.floor(day)) + 1)]
     if "month_index" in date:
         parts.append(Text("month {month}, day {day}", month=int(date["month_index"]) + 1,
                           day=int(math.floor(date["day_of_month"])) + 1))
     if date.get("season"):
         parts.append(season_words("northern", date["season"]))
+    if eclipse_season:
+        parts.append(Text("eclipse season"))
     return Joined(parts, " · ")
 
 
@@ -575,7 +583,13 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
     southern = {"spring": "autumn", "summer": "winter",
                 "autumn": "spring", "winter": "summer"}.get(northern)
     month = year.calendar.get("month") or {}
-    label = date_label(day, date)
+    eclipses = year.orbit.get("exomoon_eclipses")
+    share = 0.0
+    if eclipses:
+        from .exomoon import eclipse_share
+        share = eclipse_share(eclipses, longitude)
+    label = date_label(day, date, eclipse_season=share > 0.0)
+    extra = {"eclipse_share_of_orbit": round(share, 5)} if eclipses else {}
     return {
         "index": step,
         "phase": round(phase, 4),
@@ -591,6 +605,7 @@ def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
         "solved_seasons": [year.seasons[low], year.seasons[high]],
         "blend": round(weight, 3),
         "solved": weight <= 1e-9,
+        **extra,
         "i18n": {"label": label.message()},
     }
 
@@ -952,6 +967,11 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         note.append(Text("The star never moves over this world, so no step "
                          "has a day or a night: the lit side, the twilight "
                          "band and the dark side stay where they are all year."))
+    if year.orbit.get("exomoon_eclipses"):
+        note.append(Text("The giant host eclipses the near side's noon once an orbit "
+                         "on the dates marked eclipse season. The frames are seasonal "
+                         "means: they hold its eclipses and its light as averages, not "
+                         "as hours."))
     payload["note"] = Joined(note, " ")
     payload["i18n"] = {"note": payload["note"].message()}
     assert_year_current(year)

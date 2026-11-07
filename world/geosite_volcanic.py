@@ -40,6 +40,10 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
     for plume in plumes or []:
         chain = list(plume.get("chain") or [])
         seen = set()
+        # A moon's tidal plume is kept hot by its giant host's tide
+        # (world/exomoon.py); every other is a mantle plume.
+        source = ("a plume the giant host's tide keeps hot"
+                  if plume.get("source") == "tidal" else "a mantle plume")
         for k, link in enumerate(chain):
             try:
                 lat, lon = float(link["lat"]), float(link["lon"])
@@ -68,7 +72,7 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
                 continue
             if on_continent:
                 out.append(_record(g, "caldera", r, c, status=status, setting="continental_plume",
-                                   reason=("A mantle plume under a continent: a supervolcano's caldera"
+                                   reason=(f"{source.capitalize()} under a continent: a supervolcano's caldera"
                                            if k == 0 else
                                            f"An older caldera on the plume's track, about {age:.0f} "
                                            "million years old"), **common))
@@ -80,8 +84,8 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
                                            "below warm water while its reef kept growing"), **common))
             elif g.land[r, c]:
                 out.append(_record(g, "shield", r, c, status=status, setting="hotspot",
-                                   reason=("Standing over a mantle plume today" if k == 0 else
-                                           "Built over a mantle plume; the plate has carried it "
+                                   reason=(f"Standing over {source} today" if k == 0 else
+                                           f"Built over {source}; the plate has carried it "
                                            f"about {age:.1f} million years away"), **common))
             elif _atoll(g, r, c, tropical, z) and k > 0:
                 out.append(_record(g, "atoll", r, c, status="extinct", setting="hotspot",
@@ -94,7 +98,7 @@ def _hotspot_volcanoes(g: _Ground, plumes: Sequence[Mapping[str, Any]], seed: in
             elif z > -4500.0:
                 out.append(_record(g, "seamount", r, c, status=status if k == 0 else "extinct",
                                    setting="hotspot",
-                                   reason=("Rising over a mantle plume, still below the sea" if k == 0 else
+                                   reason=(f"Rising over {source}, still below the sea" if k == 0 else
                                            f"A hotspot volcano about {age:.1f} million years old, "
                                            "under the sea"), **common))
     return out

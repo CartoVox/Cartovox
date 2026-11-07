@@ -9,14 +9,21 @@ and its tilt:
   the host (Heller & Barnes 2013, Astrobiology 13:18-46, sec. 2). Its solar
   day is then the *synodic* period: the orbit around the host, lengthened by
   the host's own motion around the star, 1/P_day = 1/P_orbit - 1/P_year.
-  The host stands fixed in the near side's sky (over longitude 0 here) and
-  never rises on the far side.
+  The host stands fixed in the near side's sky, over the equator at the
+  longitude the author chooses (``exomoon_sub_host_lon_deg``, 0 by
+  default), and never rises on the far side. It hangs over the equator
+  because a locked moon's equator lies in its orbit, which the host is in.
 * **Nested planes.** A moon in a Cassini state keeps its equator in its
   orbit, so its axial tilt is its orbit's tilt to the host's orbit: the
-  host's obliquity plus the moon's inclination to the host's equator (the
-  moon's node is taken on the host's equinox line, so the two add). The
-  same geometry makes the moon's equinoxes its eclipse seasons: the star is
-  in the moon's orbital plane exactly when it crosses the moon's equator.
+  host's obliquity combined with the moon's inclination to the host's
+  equator. The host's flattening (its J2) and the star's pull turn the
+  moon's orbital node round the host's equator once every
+  ``node_period``, years to centuries for a close moon, so the tilt wobbles
+  between the difference and the sum of the two: the sum in year 0 of the
+  precession cycle, as the climate's own ``precession_year`` counts it.
+  The same geometry makes the moon's equinoxes its eclipse seasons: the
+  star is in the moon's orbital plane exactly when it crosses the moon's
+  equator.
 * **Eclipses.** Once per orbit, while the star lies within the host's
   angular reach of that plane, the moon passes through the host's shadow.
   It is in shadow for ``arccos(sqrt(1 - rho^2) / cos(beta)) / pi`` of the
@@ -36,6 +43,14 @@ and its tilt:
   k2/Q = 0.3/100. The heat enters the climate's energy balance evenly, and
   never more than Io's 2.5 W/m^2 (Veeder et al. 1994): past ~2 W/m^2 a
   moon is a "tidal Venus" (Barnes et al. 2013), which the report says.
+* **Tidal volcanism.** Tidal heat is what melted Io (Peale, Cassen &
+  Reynolds 1979, Science 203:892), so it raises plumes: the generator's
+  nine hotspots stand for an Earth-like interior's 0.087 W/m^2, and the
+  tide adds plumes in proportion to the heat it delivers over the moon's
+  surface (``tidal_plume_count``). They rise where the eccentricity tide
+  flexes the ground most, the orbit-mean square of its potential: low
+  latitudes, strongest some 32 degrees either side of the meridians under
+  and opposite the host (``tidal_flexing``).
 * **Tides.** The host raises a static bulge -- a fixed shape, not a tide. A
   periodic tide comes only from the eccentricity: the bulge breathes with
   the distance (3e) and rocks east-west with the libration (2e radians),
@@ -97,34 +112,57 @@ IO_HEAT_FLOW_WM2 = 2.5
 #: Above this a moon's tidal heat drives a runaway greenhouse (Barnes et
 #: al. 2013, Astrobiology 13:225; Heller & Barnes 2013).
 TIDAL_VENUS_WM2 = 2.0
-#: The longitude under the host. The near side is centred on the map.
+#: The longitude under the host when the author has not moved it.
 SUB_HOST_LON_DEG = 0.0
+#: The host's flattening, J2: Jupiter's (Iess et al. 2018, Nature 555:220).
+#: Saturn's is 0.0163, so one figure serves every giant here.
+HOST_J2 = 0.0146965
+#: The plumes the generator gives an Earth-like world (config n_hotspots) for
+#: Earth's own interior heat, and the most the host's tide may add to them.
+EARTH_LIKE_PLUMES = 9
+TIDAL_PLUME_CAP = 30
+#: Sunlight's luminous efficacy, lumens per watt (127,000 lux from 1,361
+#: W/m^2): the host's reflected light is taken to have the star's colour.
+LUX_PER_WM2 = 93.0
+#: Clear-sky light with the sun on the horizon, lux, and how it fades as the
+#: sun sinks: tenfold every 2.5 degrees, which gives the usual 2-3 lux at the
+#: end of civil twilight (-6) and 0.008 at the end of nautical (-12).
+HORIZON_LUX = 500.0
+TWILIGHT_DECADE_DEG = 2.5
 #: The settings that describe the host and the moon's orbit around it.
 HOST_SETTINGS = frozenset((
     "host_mass_jupiter", "host_radius_jupiter", "host_internal_temperature_k",
     "host_obliquity_deg", "exomoon_distance_km", "exomoon_inclination_deg",
-    "exomoon_eccentricity"))
+    "exomoon_eccentricity", "exomoon_sub_host_lon_deg"))
 
 APPROXIMATIONS = (
-    "Host-locked rotation is assumed: one face always toward the host. The "
-    "face's own libration is not modelled; it only sets the tide.",
-    "The moon's equator lies in its orbit (a Cassini state), and its orbital "
-    "node is taken on the host's equinox line, so the host's obliquity and the "
-    "moon's inclination add into one tilt.",
+    "Host-locked rotation is assumed: one face always toward the host, which "
+    "hangs over the equator. The face's own libration is not modelled; it only "
+    "sets the tide.",
+    "The moon's equator lies in its orbit (a Cassini state). Its node turns round "
+    "the host's equator under the host's flattening (Jupiter's J2) and the star's "
+    "pull, the two rates added; the host's equator stands in for the Laplace "
+    "plane, which is right well inside the Laplace radius. The equinox's small "
+    "swing against the closest approach is not applied.",
     "Eclipses use the host's shadow as a cylinder: no penumbra, no light bent "
     "through the host's atmosphere, no star of finite size.",
-    "The host's reflected light and glow are orbit means from a Lambert sphere "
-    "of Bond albedo 0.343; their cycle through the host's phases is not resolved.",
+    "The climate takes the host's reflected light and glow as orbit means from a "
+    "Lambert sphere of Bond albedo 0.343; Day and night and the Satellite look's "
+    "night side draw its phase and its eclipses hour by hour, as the twilight "
+    "that would light the ground as much.",
     "Tidal heating uses one k2/Q of 0.003 (Earth-like rock) and warms the whole "
-    "moon evenly through the climate's energy balance, at most Io's 2.5 W/m²; "
-    "it raises no volcanoes.",
+    "moon evenly through the climate's energy balance, at most Io's 2.5 W/m². Its "
+    "volcanoes are extra hotspot plumes, drawn as the generator's own chains and "
+    "placed by a uniform moon's flexing; Io's lie 30-60° east of where models "
+    "put the heat, a shift not modelled.",
     "Host tides are equilibrium heights from the eccentricity's breathing and "
     "rocking; the host's static bulge is a fixed shape, not a tide.",
     "Orbital stability is a Hill-sphere and Roche-limit screen, not an N-body "
     "integration; the resonances that would keep the eccentricity are not "
     "modelled.",
-    "The Weather year, the ground's day and night and Deep Time use the "
-    "synodic day but not the host's eclipses or light.",
+    "The Weather year marks the eclipse seasons on its dates; its frames are "
+    "seasonal means. Deep Time runs before a host is chosen and knows nothing "
+    "of it.",
 )
 
 REFERENCES = (
@@ -137,6 +175,13 @@ REFERENCES = (
     "Hanel et al. 1981, J. Geophys. Res. 86:8705: Jupiter's albedo and "
     "internal heat.",
     "Kollmeier & Raymond 2019, MNRAS 483:L80: moons of moons are rarely stable.",
+    "Peale, Cassen & Reynolds 1979, Science 203:892: tidal heat melts Io and "
+    "drives its volcanism.",
+    "Iess et al. 2018, Nature 555:220: Jupiter's J2; Murray & Dermott 1999, "
+    "Solar System Dynamics: a node's secular precession under an oblate planet "
+    "and a distant perturber.",
+    "Tremaine, Touma & Namouni 2009, AJ 137:3706: the Laplace surface and radius.",
+    "Hamilton et al. 2013, EPSL 361:272: where Io's volcanoes lie.",
 )
 
 
@@ -225,6 +270,62 @@ def effective_inclination_deg(host_obliquity_deg: float,
                               inclination_deg: float) -> float:
     """The moon's orbit's tilt to the host's orbit: the two planes added."""
     return min(180.0, max(0.0, float(host_obliquity_deg) + float(inclination_deg)))
+
+
+def node_tilt_deg(host_obliquity_deg: float, inclination_deg: float,
+                  node_deg: float) -> float:
+    """The moon's orbit's tilt to the host's orbit, its node ``node_deg``
+    round the host's equator from where the two tilts add.
+
+    The moon's orbit pole sits ``inclination`` from the host's pole, which
+    sits ``obliquity`` from the host's orbit pole; the spherical triangle
+    between them gives ``cos t = cos e cos i - sin e sin i cos node``: the
+    sum at node 0, the difference half a turn on.
+    """
+    if float(node_deg) % 360.0 == 0.0:
+        return effective_inclination_deg(host_obliquity_deg, inclination_deg)
+    obliquity = math.radians(float(host_obliquity_deg))
+    inclination = math.radians(float(inclination_deg))
+    cosine = (math.cos(obliquity) * math.cos(inclination)
+              - math.sin(obliquity) * math.sin(inclination)
+              * math.cos(math.radians(float(node_deg))))
+    return math.degrees(math.acos(min(1.0, max(-1.0, cosine))))
+
+
+def node_regression_rate(host_radius_km: float, distance_km: float,
+                         orbit_days: float, year_days: float,
+                         host_eccentricity: float, inclination_deg: float,
+                         tilt_deg: float, j2: float = HOST_J2) -> float:
+    """How fast the moon's orbital node turns back round the host, radians
+    per Earth day.
+
+    Two secular torques, each the standard first-order rate (Murray &
+    Dermott 1999): the host's equatorial bulge, ``(3/2) n J2 (R/a)^2 cos i``,
+    and the star, as a ring the host's year spreads along its orbit,
+    ``(3/4) (n_star^2 / n) cos t / (1 - e^2)^(3/2)``. The two are added as if
+    they turned the node about one pole. Earth's Moon, which the Sun alone
+    turns, comes out at 17.9 years (18.6 measured, the rest higher order).
+    """
+    n = 2.0 * math.pi / float(orbit_days)
+    n_star = 2.0 * math.pi / float(year_days)
+    oblate = (1.5 * n * j2 * (float(host_radius_km) / float(distance_km)) ** 2
+              * math.cos(math.radians(float(inclination_deg))))
+    star = (0.75 * n_star ** 2 / n * math.cos(math.radians(float(tilt_deg)))
+            / max(1.0 - float(host_eccentricity) ** 2, 1e-9) ** 1.5)
+    return oblate + star
+
+
+def laplace_radius_km(host_radius_km: float, host_mass_earth: float,
+                      star_mass_solar: float, distance_au: float,
+                      host_eccentricity: float, j2: float = HOST_J2) -> float:
+    """Where the star's pull on a moon's orbit overtakes the host's bulge:
+    ``r_L^5 = J2 R^2 a^3 (1 - e^2)^(3/2) M_host / M_star`` (Tremaine, Touma
+    & Namouni 2009). Well inside it a moon's orbit keeps to the host's
+    equator; well outside, to the host's own orbit."""
+    a = float(distance_au) * AU_KM
+    ratio = float(host_mass_earth) / (float(star_mass_solar) * SOLAR_MASS_EARTH)
+    return (j2 * float(host_radius_km) ** 2 * a ** 3
+            * max(1.0 - float(host_eccentricity) ** 2, 0.0) ** 1.5 * ratio) ** 0.2
 
 
 def hill_radius_km(distance_au: float, eccentricity: float,
@@ -348,6 +449,36 @@ def host_tide_height_m(host_mass_earth: float, moon_mass_earth: float,
             * (radius / float(distance_km)) ** 3)
 
 
+#: The orbit-mean square of the eccentricity tide's potential (in units of
+#: n^2 R^2 e, squared): its mean over the sphere and its peak.
+FLEX_MEAN = 2.1
+FLEX_PEAK = 36.0 / 7.0
+
+
+def tidal_flexing(lat_rad, lon_rad, sub_host_lon_deg: float = SUB_HOST_LON_DEG):
+    """Where an eccentric orbit flexes a locked moon's ground most, as a
+    share of the moon's mean (1 on average over the sphere).
+
+    The part of the host's tidal potential that changes round an eccentric
+    orbit is ``n^2 R^2 e [-(3/2) P20 cos M + (1/4) P22 (3 cos M cos 2phi +
+    4 sin M sin 2phi)]``, with phi the longitude from the sub-host meridian
+    and M the mean anomaly (the standard form; e.g. Wahr et al. 2009,
+    Icarus 200:188). Its mean square over an orbit is ``(A^2 + B^2) / 2``
+    for the amplitudes of cos M and sin M: the radial flexing the ground
+    goes through. It peaks on the equator 32 degrees either side of the
+    meridians under and opposite the host (36/7), is 9/8 at the poles and
+    on the quarter meridians, and vanishes at 55 degrees of latitude on the
+    meridians under and opposite the host; its sphere mean is 2.1.
+    """
+    lat = np.asarray(lat_rad, dtype=float)
+    phi = np.asarray(lon_rad, dtype=float) - math.radians(float(sub_host_lon_deg))
+    sin2 = np.sin(lat) ** 2
+    cos2 = 1.0 - sin2
+    a = -0.75 * (3.0 * sin2 - 1.0) + 2.25 * cos2 * np.cos(2.0 * phi)
+    b = 3.0 * cos2 * np.sin(2.0 * phi)
+    return 0.5 * (a * a + b * b) / FLEX_MEAN
+
+
 def host_kind(mass_jupiter: float) -> str:
     if mass_jupiter >= BROWN_DWARF_MASS_JUPITER:
         return "brown dwarf"
@@ -377,12 +508,29 @@ class _Orbit:
         self.distance_au = cfg.orbital_distance_au
         self.host_eccentricity = cfg.orbital_eccentricity
         self.periapsis_deg = precessed_periapsis_phase_deg(cfg)
-        self.tilt_deg = effective_inclination_deg(cfg.host_obliquity_deg,
-                                                  cfg.exomoon_inclination_deg)
-        self.retrograde = self.tilt_deg > 90.0
+        self.sub_host_lon_deg = cfg.exomoon_sub_host_lon_deg
+        self.host_obliquity_deg = cfg.host_obliquity_deg
+        self.inclination_deg = cfg.exomoon_inclination_deg
         self.orbit_days = orbital_period_days(self.host_mass, self.moon_mass,
                                               self.distance_km)
         self.year_days = host_year_days(self.star_mass, self.distance_au)
+        # The node turns back round the host's equator; year 0 of the
+        # precession cycle has the two tilts adding, as the build always had.
+        self.max_tilt_deg = effective_inclination_deg(self.host_obliquity_deg,
+                                                      self.inclination_deg)
+        rate = node_regression_rate(self.host_radius_km, self.distance_km,
+                                    self.orbit_days, self.year_days,
+                                    self.host_eccentricity, self.inclination_deg,
+                                    self.max_tilt_deg)
+        self.node_period_days = 2.0 * math.pi / rate if rate > 0.0 else math.inf
+        year = cfg.precession_year
+        self.node_deg = 0.0
+        if year != 0.0 and math.isfinite(self.node_period_days):
+            self.node_deg = (-360.0 * year * self.year_days
+                             / self.node_period_days) % 360.0
+        self.tilt_deg = node_tilt_deg(self.host_obliquity_deg, self.inclination_deg,
+                                      self.node_deg)
+        self.retrograde = self.tilt_deg > 90.0
         self.day_hours = synodic_day_hours(self.orbit_days, self.year_days,
                                            self.retrograde)
         self.shadow_ratio = min(self.host_radius_km / self.distance_km, 1.0)
@@ -408,6 +556,51 @@ class _Orbit:
             # No moon of its own (Kollmeier & Raymond 2019).
             "moon_mass_lunar": 0.0,
         }
+
+    def tidal_heating(self) -> float:
+        return tidal_heating_wm2(self.host_mass, self.radius_km, self.distance_km,
+                                 self.eccentricity, self.orbit_days)
+
+    def node_precession(self) -> Dict[str, Any]:
+        """The node's turn, the tilt it gives this year and over the cycle,
+        and whether the host's equator is the plane it turns about."""
+        laplace = laplace_radius_km(self.host_radius_km, self.host_mass, self.star_mass,
+                                    self.distance_au, self.host_eccentricity)
+        low = abs(self.host_obliquity_deg - self.inclination_deg)
+        if self.distance_km < 0.5 * laplace:
+            note = ("The orbit keeps to the host's equator: the host's bulge "
+                    "turns it far more than the star does.")
+        elif self.distance_km < 2.0 * laplace:
+            note = ("Near the Laplace radius the star's pull matters as much as the "
+                    "host's bulge: a real orbit would settle between the host's "
+                    "equator and its orbit, which the tilt here does not follow.")
+        else:
+            note = ("Far beyond the Laplace radius the star sets the plane, not the "
+                    "host's equator; the tilt here, taken on the host's equator, "
+                    "overstates the wobble.")
+        return {
+            "period_earth_years": round(self.node_period_days / EARTH_YEAR_DAYS, 3),
+            "period_local_years": round(self.node_period_days / self.year_days, 3),
+            "node_deg": round(self.node_deg, 3),
+            "tilt_now_deg": round(self.tilt_deg, 3),
+            "tilt_range_deg": [round(low, 3), round(self.max_tilt_deg, 3)],
+            "laplace_radius_km": round(laplace),
+            "note": note,
+        }
+
+    def volcanism(self) -> Dict[str, Any]:
+        heat = self.tidal_heating()
+        plumes = tidal_plume_count_for(heat, self.radius_km)
+        if plumes:
+            note = (f"The tide's heat raises {plumes} more volcanic plume"
+                    f"{'' if plumes == 1 else 's'}, along the equator either side "
+                    "of the meridians under and opposite the host.")
+        elif heat > 0.0:
+            note = "Too little tidal heat to raise a volcano of its own."
+        else:
+            note = "A circular orbit raises no tidal volcanoes."
+        return {"tidal_plumes": plumes, "earth_like_plumes": EARTH_LIKE_PLUMES,
+                "cap": TIDAL_PLUME_CAP, "note": note}
 
     def plausibility(self) -> Dict[str, Any]:
         hill = hill_radius_km(self.distance_au, self.host_eccentricity,
@@ -447,6 +640,58 @@ def derived_fields(source: Mapping[str, Any] | object) -> Dict[str, Any]:
     return _Orbit(source).derived()
 
 
+def tidal_plume_count_for(heat_wm2: float, radius_km: float) -> int:
+    """The plumes a moon's tidal heat adds: the generator's nine for an
+    Earth-like interior's heat, scaled by the heat the tide delivers over
+    the moon's whole surface, whole plumes only, at most ``TIDAL_PLUME_CAP``."""
+    area = (float(radius_km) / EARTH_RADIUS_KM) ** 2
+    plumes = EARTH_LIKE_PLUMES * float(heat_wm2) / EARTH_HEAT_FLOW_WM2 * area
+    return int(min(TIDAL_PLUME_CAP, math.floor(plumes + 1e-9)))
+
+
+def tidal_plume_count(source: Mapping[str, Any] | object) -> int:
+    """How many volcanic plumes the host's tide raises on this world; 0 for
+    a planet and for a moon in a circular orbit."""
+    if not enabled(source):
+        return 0
+    orbit = _Orbit(source)
+    return tidal_plume_count_for(orbit.tidal_heating(), orbit.radius_km)
+
+
+def tidal_plume_sites(source: Mapping[str, Any] | object, count: int, rng,
+                      separation_deg: float = 6.0, tries: int = 20000) -> List[np.ndarray]:
+    """Where the tidal plumes rise: ``count`` unit vectors in the map's own
+    frame, drawn in proportion to ``tidal_flexing`` and kept
+    ``separation_deg`` apart so two never build one edifice."""
+    lon0 = sub_host_lon_deg(source)
+    limit = math.cos(math.radians(separation_deg))
+    sites: List[np.ndarray] = []
+    for _ in range(int(tries)):
+        if len(sites) >= count:
+            break
+        point = rng.normal(size=3)
+        point /= max(float(np.linalg.norm(point)), 1e-12)
+        weight = float(tidal_flexing(math.asin(float(np.clip(point[2], -1.0, 1.0))),
+                                     math.atan2(float(point[1]), float(point[0])), lon0))
+        if rng.random() * FLEX_PEAK / FLEX_MEAN > weight:
+            continue
+        if any(float(np.dot(point, other)) > limit for other in sites):
+            continue
+        sites.append(point)
+    return sites
+
+
+def sub_host_lon_deg(source: Mapping[str, Any] | object) -> float:
+    """The longitude the host hangs over, on the equator."""
+    return _number(source, "exomoon_sub_host_lon_deg")
+
+
+def host_direction(source: Mapping[str, Any] | object) -> np.ndarray:
+    """The unit vector toward the host in the moon's own frame."""
+    lon = math.radians(sub_host_lon_deg(source))
+    return np.array([math.cos(lon), math.sin(lon), 0.0])
+
+
 def resolve(cfg):
     """A config with its host's day, year and tilt in place; ``cfg`` itself,
     untouched, for a world that is not a moon."""
@@ -470,16 +715,15 @@ class HostLight:
         light = host_light_wm2(orbit.stellar_flux, orbit.shadow_ratio,
                                orbit.host_temperature_k)
         self.host_wm2 = light["total_wm2"]
-        heat = tidal_heating_wm2(orbit.host_mass, orbit.radius_km, orbit.distance_km,
-                                 orbit.eccentricity, orbit.orbit_days)
+        heat = orbit.tidal_heating()
         self.tidal_heating_wm2 = heat
         self.climate_tidal_heating_wm2 = min(heat, IO_HEAT_FLOW_WM2)
-        lon_host = math.radians(SUB_HOST_LON_DEG)
+        lon_host = math.radians(orbit.sub_host_lon_deg)
         self.sin_lat = np.sin(lat_rad)
         self.cos_lat = np.cos(lat_rad)
         self.cos_lon = np.cos(np.asarray(lon_rad) - lon_host)
-        # The host stands at the zenith over (0, 0): its light falls on the
-        # near hemisphere by the cosine of its height there.
+        # The host stands at the zenith over the sub-host point: its light
+        # falls on the near hemisphere by the cosine of its height there.
         self.facing = np.maximum(self.cos_lat * self.cos_lon, 0.0)
 
     def apply(self, daily_mean, declination, stellar_flux):
@@ -564,10 +808,11 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
         "star_mass_solar", "orbital_distance_au", "orbital_eccentricity",
         "host_obliquity_deg", "exomoon_inclination_deg", "solar_constant",
         "star_luminosity_solar", "periapsis_phase_deg",
-        "precession_period_years", "precession_year")}, **derived)
+        "precession_period_years", "precession_year",
+        "exomoon_sub_host_lon_deg")}, **derived)
     state = fixed_orbital_state(cfg)
     lat = np.zeros(2)
-    lon = np.radians([SUB_HOST_LON_DEG, SUB_HOST_LON_DEG + 180.0])
+    lon = np.radians([orbit.sub_host_lon_deg, orbit.sub_host_lon_deg + 180.0])
     near, far = annual_insolation(lat, lon, cfg, state, samples=96)
 
     return {
@@ -578,7 +823,7 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
             "mass_earth": round(orbit.host_mass, 2),
             "radius_km": round(orbit.host_radius_km),
             "internal_temperature_k": round(orbit.host_temperature_k, 1),
-            "sub_host_longitude_deg": SUB_HOST_LON_DEG,
+            "sub_host_longitude_deg": round(orbit.sub_host_lon_deg, 4),
         },
         "orbit": {
             "distance_km": round(orbit.distance_km),
@@ -587,6 +832,7 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
             "host_year_earth_days": round(orbit.year_days, 3),
             "synodic_day_hours": round(orbit.day_hours, 4),
             "inclination_to_host_orbit_deg": round(orbit.tilt_deg, 3),
+            "node_precession": orbit.node_precession(),
             "retrograde": orbit.retrograde,
             "eccentricity": orbit.eccentricity,
         },
@@ -613,6 +859,7 @@ def describe(source: Mapping[str, Any] | object) -> Dict[str, Any]:
             "class": heat_class,
             "note": heat_note,
         },
+        "volcanism": orbit.volcanism(),
         "tides": {
             "static_bulge_m": round(2.0 * height, 2),
             "periodic_range_m": round(6.0 * orbit.eccentricity * height, 4),
@@ -635,13 +882,72 @@ def tide_terms(cfg) -> Dict[str, float]:
 
 
 def sky_host(cfg) -> Dict[str, Any]:
-    """The host as the sky explorer draws it: a body fixed over the near
-    side's (0, 0), with its size, albedo and the orbit's numbers."""
+    """The host as the sky explorer draws it: a body fixed over the
+    sub-host point, with its size, albedo and the orbit's numbers."""
     orbit = _Orbit(cfg)
     return {"name": "Giant host", "radius_km": orbit.host_radius_km,
+            "sub_host_lon_deg": orbit.sub_host_lon_deg,
             "distance_km": orbit.distance_km, "albedo": HOST_BOND_ALBEDO,
             "shadow_ratio": orbit.shadow_ratio, "tilt_deg": orbit.tilt_deg,
             "plausibility": orbit.plausibility()}
+
+
+def ground_light(cfg, xyz, sun, elevation_deg):
+    """The sun's height as the ground sees its light, for the views that
+    draw day and night: none while the host eclipses it, and never less than
+    the host's own reflected light.
+
+    ``xyz`` are the ground's unit vectors (..., 3) in the moon's frame,
+    ``sun`` the substellar unit vector, ``elevation_deg`` the sun's height
+    over each. The moon is in the host's shadow when the host lies sunward
+    within ``rho`` of the line to the star (the climate's cylinder). The host
+    is lit to its phase: a Lambert sphere of geometric albedo ``2A/3`` seen
+    at phase angle ``alpha``, full when the sun is behind the moon, so the
+    near side's midnight is the brightest. Its light on the ground,
+    ``F (2A/3) rho^2 Phi(alpha) cos z``, is drawn as the sun at the height
+    that lights clear ground as much (``HORIZON_LUX``, tenfold fainter every
+    ``TWILIGHT_DECADE_DEG``). Its infrared glow lights nothing a reader sees.
+    """
+    orbit = _Orbit(cfg)
+    toward = host_direction(cfg)
+    cosine = float(np.clip(np.dot(np.asarray(sun, dtype=float), toward), -1.0, 1.0))
+    eclipsed = cosine > 0.0 and math.sqrt(max(1.0 - cosine * cosine, 0.0)) < orbit.shadow_ratio
+    elevation = np.asarray(elevation_deg, dtype=float)
+    if eclipsed:
+        elevation = np.full(elevation.shape, -90.0)
+    alpha = math.acos(-cosine)
+    phase = (math.sin(alpha) + (math.pi - alpha) * math.cos(alpha)) / math.pi
+    flux = (orbit.stellar_flux * (2.0 / 3.0) * HOST_BOND_ALBEDO
+            * orbit.shadow_ratio ** 2 * max(phase, 0.0))
+    facing = np.maximum(np.asarray(xyz, dtype=float) @ toward, 0.0)
+    lux = flux * LUX_PER_WM2 * facing
+    host = np.where(lux > 0.0,
+                    TWILIGHT_DECADE_DEG * np.log10(np.maximum(lux, 1e-30) / HORIZON_LUX),
+                    -90.0)
+    return np.maximum(elevation, np.clip(host, -90.0, 0.0)), eclipsed
+
+
+def eclipse_geometry(cfg) -> Dict[str, float]:
+    """What decides when the host eclipses the sun: its shadow's reach
+    (R_host / a) and the moon's tilt, which is its orbit's."""
+    orbit = _Orbit(cfg)
+    return {"shadow_ratio": orbit.shadow_ratio, "tilt_deg": orbit.tilt_deg}
+
+
+def eclipse_share(geometry: Mapping[str, float], solar_longitude_deg: float) -> float:
+    """The share of each orbit spent in the host's shadow on this solar
+    longitude (from the moon's spring equinox): above 0 in an eclipse
+    season, when the star stands close enough to the moon's orbital plane."""
+    tilt = math.radians(effective_obliquity(geometry["tilt_deg"]))
+    declination = math.asin(math.sin(tilt) * math.sin(math.radians(float(solar_longitude_deg))))
+    return float(eclipse_fraction(geometry["shadow_ratio"], declination))
+
+
+def _longitude_text(lon_deg: float) -> str:
+    lon = round(float(lon_deg), 1)
+    if lon == 0.0:
+        return "0° E"
+    return f"{abs(lon):g}° {'E' if lon > 0 else 'W'}"
 
 
 def notes_for(describe_result: Mapping[str, Any]) -> List[str]:
@@ -654,9 +960,10 @@ def notes_for(describe_result: Mapping[str, Any]) -> List[str]:
     else:
         when = (f"every orbit for {eclipses['season_length_local_days']:g} days "
                 "around each equinox")
+    where = _longitude_text(describe_result["host"].get("sub_host_longitude_deg", 0.0))
     return [
-        f"The {describe_result['host']['kind']} hangs fixed over the near side "
-        "and never rises on the far side.",
+        f"The {describe_result['host']['kind']} hangs fixed over the near side, "
+        f"above the equator at {where}, and never rises on the far side.",
         f"It eclipses the sun {when}, for up to "
         f"{eclipses['longest_hours']:g} hours at the near side's noon.",
     ]

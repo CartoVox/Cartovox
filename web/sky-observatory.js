@@ -117,14 +117,29 @@
     }
    }
    /* A moon's giant host: a disc as wide as it looks, lit to its phase, fixed
-      where it hangs (world/sky_observatory.py _host_body). */
+      where it hangs (world/sky_observatory.py _host_body), its lit side
+      turned toward the sun: a short step from the host along the great
+      circle to the sun, drawn on the chart, gives that bearing. */
    const giant=data.host;
    if(giant&&giant.geometry_available!==false&&giant.altitude_deg>=0){
-    const[x,y]=point({altitude:giant.altitude_deg*Math.PI/180,azimuth:giant.azimuth});
+    const altitude=giant.altitude_deg*Math.PI/180;
+    const[x,y]=point({altitude,azimuth:giant.azimuth});
     const size=Math.max(6,Math.min(r*.3,giant.angular_diameter_deg/180*r)),lit=giant.illuminated_fraction;
-    ctx.fillStyle='#3a3226';ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);ctx.fill();
-    ctx.fillStyle='#e8c98f';ctx.beginPath();ctx.arc(x,y,size,-Math.PI/2,Math.PI/2);
-    ctx.ellipse(x,y,size*Math.abs(1-2*lit),size,0,Math.PI/2,-Math.PI/2,lit<.5);ctx.fill();
+    const local=(alt,az)=>[Math.cos(alt)*Math.sin(az),Math.cos(alt)*Math.cos(az),Math.sin(alt)];
+    const h=local(altitude,giant.azimuth),s=local(data.local_sun_altitude_deg*Math.PI/180,data.local_sun_azimuth||0);
+    const along=s[0]*h[0]+s[1]*h[1]+s[2]*h[2],toward=s.map((v,i)=>v-along*h[i]);
+    const length=Math.hypot(...toward);
+    let turn=0;
+    if(length>1e-6){
+     const step=h.map((v,i)=>v+.02*toward[i]/length),norm=Math.hypot(...step);
+     const[sx,sy]=point({altitude:Math.asin(step[2]/norm),azimuth:Math.atan2(step[0],step[1])});
+     turn=Math.atan2(sy-y,sx-x);
+    }
+    ctx.save();ctx.translate(x,y);ctx.rotate(turn);
+    ctx.fillStyle='#3a3226';ctx.beginPath();ctx.arc(0,0,size,0,2*Math.PI);ctx.fill();
+    ctx.fillStyle='#e8c98f';ctx.beginPath();ctx.arc(0,0,size,-Math.PI/2,Math.PI/2);
+    ctx.ellipse(0,0,size*Math.abs(1-2*lit),size,0,Math.PI/2,-Math.PI/2,lit<.5);ctx.fill();
+    ctx.restore();
     label(t('Giant host'),x+size-7,y,'#e8c98f',Math.min(160,width*.4));
    }
    for(const moon of data.moons){if(moon.geometry_available===false||moon.altitude_deg<0)continue;

@@ -48,6 +48,7 @@
           Object.freeze({name: 'exomoon_distance_km', label: 'Orbit around the host', unit: 'km'}),
           Object.freeze({name: 'exomoon_inclination_deg', label: 'Tilt to the host equator', unit: '°'}),
           Object.freeze({name: 'exomoon_eccentricity', label: 'Orbit eccentricity', unit: ''}),
+          Object.freeze({name: 'exomoon_sub_host_lon_deg', label: 'Longitude under the host', unit: '°'}),
         ]),
       }),
       Object.freeze({
@@ -331,6 +332,7 @@
       function hostConsequence(moon) {
         if (!moon) return '';
         const warn = moon.plausibility.plausible ? '' : ' celestial-consequence-warn';
+        const node = moon.orbit.node_precession;
         const change = Math.round(moon.insolation.near_side_change * 1000) / 10;
         const eclipses = moon.eclipses.every_orbit
           ? 'every orbit'
@@ -342,7 +344,13 @@
               eclipses}, up to ${numberText(moon.eclipses.longest_hours)} h · near side ${
               change > 0 ? '+' : ''}${numberText(change)}% sunlight</strong>
             <p${warn ? '' : ' class="side-note"'}>${escapeHtml(moon.plausibility.note)}</p>
-            <p class="side-note">${escapeHtml(moon.tidal_heating.note)}</p>
+            <p class="side-note">${escapeHtml(moon.tidal_heating.note)} ${
+              escapeHtml(moon.volcanism?.note || '')}</p>
+            ${node ? `<p class="side-note" data-celestial-host-node>The orbit's node turns once every ${
+              numberText(node.period_earth_years)} years, so the tilt wobbles between ${
+              numberText(node.tilt_range_deg[0])}° and ${numberText(node.tilt_range_deg[1])}°: ${
+              numberText(node.tilt_now_deg)}° in the year of the precession cycle built. ${
+              escapeHtml(node.note)}</p>` : ''}
           </article>`;
       }
 

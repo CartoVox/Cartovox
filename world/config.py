@@ -94,7 +94,8 @@ class PlanetConfig:
     host_obliquity_deg: float = 3.1    # host's equator to its orbit; Jupiter 3.1
     exomoon_distance_km: float = 1000000.0  # moon's orbit radius around the host
     exomoon_inclination_deg: float = 0.2    # moon's orbit to the host's equator
-    exomoon_eccentricity: float = 0.0  # >0 flexes the moon: tidal heat and a tide
+    exomoon_eccentricity: float = 0.0  # >0 flexes the moon: tidal heat, a tide and, close in, volcanoes
+    exomoon_sub_host_lon_deg: float = 0.0  # longitude the host hangs over; the near side is centred there
 
     # A disc world (docs/design/disc-worlds.md): Create's A disc world builds
     # its hidden globe with "disc", which puts the land, the crust and the
@@ -1032,6 +1033,7 @@ LIMITS = {
     "exomoon_distance_km": (20000.0, 50000000.0),
     "exomoon_inclination_deg": (0.0, 90.0),
     "exomoon_eccentricity": (0.0, 0.3),
+    "exomoon_sub_host_lon_deg": (-180.0, 180.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 1.0),
     "glacial_sea_level_drop_m": (0.0, 300.0),
@@ -1539,7 +1541,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 39 adds the rules of the world: wind_strength, wind_belt_strength,
 #:    stream_power_area_exponent and dry_line_scale (1, 1, 0.45 and 1 keep
 #:    every world's winds, valleys and deserts as they were).
-CONFIG_SCHEMA_VERSION = 39
+#: 40 adds exomoon_sub_host_lon_deg, the longitude a moon's giant host hangs
+#:    over (0 keeps it over 0° N 0° E, as before).
+CONFIG_SCHEMA_VERSION = 40
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

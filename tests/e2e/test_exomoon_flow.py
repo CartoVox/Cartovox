@@ -43,6 +43,9 @@ def test_a_moon_of_a_giant_is_built_and_its_host_is_in_the_sky(atlas_page, candi
     expect(host).to_be_visible(timeout=20_000)
     expect(host).to_contain_text('h day')
     expect(page.locator('#celestial-summary-chip')).to_contain_text('Moon of a gas giant')
+    # Where the giant hangs, and the tilt's wobble over the node's turn.
+    expect(page.locator('[data-celestial-setting="exomoon_sub_host_lon_deg"]')).to_be_visible()
+    expect(page.locator('[data-celestial-host-node]')).to_contain_text('wobbles between')
     # The host sets the day, year and tilt: shown, and locked.
     values = page.evaluate('state.settingsValues')
     expected = derived_fields(values)

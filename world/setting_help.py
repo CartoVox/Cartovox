@@ -710,7 +710,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
     "exomoon_enabled": (
         "host_mass_jupiter", "host_radius_jupiter", "host_internal_temperature_k",
         "host_obliquity_deg", "exomoon_distance_km", "exomoon_inclination_deg",
-        "exomoon_eccentricity",
+        "exomoon_eccentricity", "exomoon_sub_host_lon_deg",
     ),
     "glaciation_enabled": (
         "glacial_history_strength", "glacial_max_cooling_c",
@@ -1274,7 +1274,13 @@ DEFINITIONS: Dict[str, str] = {
                                "giant's equator. Added to the giant's own tilt.",
     "exomoon_eccentricity": "How far the moon's orbit is from a circle. Above 0 it "
                             "flexes the moon, heating its interior and raising a "
-                            "tide once an orbit; 0 gives neither.",
+                            "tide once an orbit; 0 gives neither. Close to a "
+                            "heavy host the heat raises volcanoes, as on Io.",
+    "exomoon_sub_host_lon_deg": "The longitude the giant hangs over. A moon that "
+                                "keeps one face toward its host sees it fixed "
+                                "there, on the equator, and never on the far "
+                                "side; the near side's eclipses and volcanoes "
+                                "follow it.",
 
     # --- tectonics ---
     "n_plates": "How many tectonic plates the lithosphere is broken into. Few "
@@ -1788,6 +1794,7 @@ HINTS: Dict[str, str] = {
     "exomoon_distance_km": "The moon's orbit around the giant; sets the day length.",
     "exomoon_inclination_deg": "The moon's orbit tilt to the giant's equator.",
     "exomoon_eccentricity": "Above 0, tidal heat inside and a tide once an orbit.",
+    "exomoon_sub_host_lon_deg": "Where the giant hangs in the sky, over the equator.",
     "max_tidal_range_m": "A cap, so funnelling estuaries cannot run away.",
     "target_land_fraction": "Sea level is solved to reach this share of land.",
     "glacial_sea_level_drop_m": "Sea lowered by water held in ice; dries the shelves.",
@@ -2439,6 +2446,7 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "exomoon_distance_km": 36,
     "exomoon_inclination_deg": 36,
     "exomoon_eccentricity": 36,
+    "exomoon_sub_host_lon_deg": 40,
     "world_shape": 38,
     "disc_rim_deg": 38,
     "wind_belt_strength": 39,

@@ -60,6 +60,9 @@ def plume_records(tectonics) -> List[Dict[str, Any]]:
                                "plate": int(hotspot.get("plate", -1)), "chain": chain}
         if hotspot.get("intent_name"):
             row["name"] = str(hotspot["intent_name"])
+        if hotspot.get("source") == "tidal":
+            # Raised by a giant host's tide (world/exomoon.py), not the mantle.
+            row["source"] = "tidal"
         out.append(row)
     return out
 

@@ -289,11 +289,15 @@ def saved_sky(world_dir):
 
 def _surface(cfg, setup, layer, sun_geo, fixed):
     """The overview grid and its painted daylight, polar, aurora or impact layer."""
+    from .exomoon import enabled as is_exomoon, ground_light
     h, w = OVERVIEW_SHAPE
     la = 90 - (np.arange(h) + .5) * 180 / h
     lo = -180 + (np.arange(w) + .5) * 360 / w
     xyz = unit(la[:, None], lo[None, :])
     elevation = np.rad2deg(np.arcsin(np.clip(np.sum(xyz * sun_geo, axis=-1), -1, 1)))
+    # A moon's daylight goes out while its host eclipses the sun, and its
+    # near side's night is lit by the host's phase (world/exomoon.py).
+    seen = ground_light(cfg, xyz, sun_geo, elevation)[0] if is_exomoon(cfg) else elevation
     # Geometric horizon without refraction; result in local hours.
     dec = math.asin(float(sun_geo[2]))
     daylight = daylight_hours(np.deg2rad(la[:, None]), dec, cfg.day_length_hours)
@@ -302,7 +306,7 @@ def _surface(cfg, setup, layer, sun_geo, fixed):
     rgb = np.zeros((h, w, 3), dtype=float)
     rgb[:] = (12, 22, 40)
     if layer == 'daylight':
-        rgb += np.clip((elevation + 12) / 60, 0, 1)[..., None] * np.array([150, 165, 140])
+        rgb += np.clip((seen + 12) / 60, 0, 1)[..., None] * np.array([150, 165, 140])
     if layer == 'polar':
         rgb[:] = (95, 105, 120)
         rgb[np.broadcast_to(daylight <= 1e-7, (h, w))] = (7, 12, 32)
@@ -359,16 +363,17 @@ def _moon_report(cfg, moon, pos, sun_geo, sun_position, dist, star_radius, local
 def _host_body(cfg, theta):
     """A moon's giant host as one more body, or None for a planet.
 
-    Host-locked, it stands still in the moon's own frame, over the near
-    side's (0, 0) at its orbit's distance; the frame turns by ``theta``, so
-    its position in the sky's frame turns with it. Its phases then come
-    round once a local day, and it eclipses the sun at the near side's noon.
+    Host-locked, it stands still in the moon's own frame, over the
+    sub-host point on the equator at its orbit's distance; the frame turns
+    by ``theta``, so its position in the sky's frame turns with it. Its
+    phases then come round once a local day, and it eclipses the sun at the
+    near side's noon.
     """
-    from .exomoon import SUB_HOST_LON_DEG, enabled, sky_host
+    from .exomoon import enabled, sky_host
     if not enabled(cfg):
         return None
     body = sky_host(cfg)
-    fixed = unit(0.0, SUB_HOST_LON_DEG) * body['distance_km']
+    fixed = unit(0.0, body['sub_host_lon_deg']) * body['distance_km']
     return dict(name=body['name'], radius_km=body['radius_km'],
                 distance_km=body['distance_km'], albedo=body['albedo'],
                 period=1.0, position=rz(fixed, theta), host=body)
@@ -388,8 +393,9 @@ def _host_report(cfg, report):
 
 
 #: What the host's sky does not do; said beside LIMITS for a moon.
-HOST_LIMITS = ('Giant host: host-locked, fixed over the near side at 0° N 0° E; eclipses use a '
-               'cylindrical shadow without penumbra, and the host\'s own light is not drawn on the map. '
+HOST_LIMITS = ('Giant host: host-locked, fixed over the near side on the equator; eclipses use a '
+               'cylindrical shadow without penumbra, and the host\'s reflected light is drawn on '
+               'Day and night as the twilight that would light the ground as much. '
                'These are approximations.')
 
 
@@ -586,6 +592,10 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     if star_radius + cfg.radius_km >= dist:
         suitability['warnings'].append(
             'Star intersects the planetary orbit position; test-body sky is not physically viable')
+    # The sun's bearing, so the chart can turn a phase disc's lit side to it.
+    east = unit(0, lon + 90)
+    sun_azimuth = math.atan2(float(np.dot(sun_geo, east)),
+                             float(np.dot(sun_geo, np.cross(zenith, east))))
     if fixed:
         local_daylight = cfg.day_length_hours if float(np.dot(zenith, sun_geo)) > 0 else 0.
     else:
@@ -599,6 +609,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
             np.dot(zenith, sun_geo), -1, 1)))), 2),
+        local_sun_azimuth=round(sun_azimuth, 6),
         year_days=cfg.year_length_days,
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
         **({'host': host_report} if host_report else {}))

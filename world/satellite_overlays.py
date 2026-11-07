@@ -11,7 +11,9 @@ sheet is, never saved; ``world_data.npz`` is only read.
   fixed sun where the world has one), so the two always agree. The ground
   darkens through a soft twilight band from the sun's rim on the horizon
   to the end of nautical twilight (12° below), with a faint warm dusk along
-  the terminator.
+  the terminator. On the moon of a giant the host's eclipse puts the day
+  out, and the host's reflected light lifts the near side's night to the
+  twilight it matches (``exomoon.ground_light``).
 * **Town lights** come on as it darkens: every saved settlement, its glow
   sized and brightened by its residents (the saved number where the world
   keeps one, Settlement Studio's design estimate by tier where it does
@@ -245,12 +247,14 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     day on the prime meridian. Drawn a band of rows at a time; only the
     lights are a whole sheet.
     """
+    from .exomoon import enabled as is_exomoon, ground_light
     from .satellite_clouds import normalise_season, season_day
-    from .sky_observatory import saved_sky, sun_direction
+    from .sky_observatory import saved_sky, sun_direction, unit
     season = normalise_season(season)
     cfg, setup = saved_sky(world_dir)
     hour = normalise_hour(hour, cfg.day_length_hours)
     sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour)
+    moon = is_exomoon(cfg)
     height = width // 2
     lit_all = light_field(town_lights(world_dir), _roads(world_dir), width, height)
     lat_all = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
@@ -259,6 +263,11 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     for top in range(0, height, NIGHT_BAND_ROWS):
         rows = slice(top, top + NIGHT_BAND_ROWS)
         elevation = sun_elevation(lat_all[rows][:, None], lon[None, :], sun)
+        if moon:
+            # A moon's host eclipses its daylight and lights its near
+            # side's nights to the host's phase (world/exomoon.py).
+            elevation = ground_light(cfg, unit(lat_all[rows][:, None], lon[None, :]),
+                                     sun, elevation)[0]
         night_pixels(elevation, lit_all[rows], out[rows])
     return out
 
