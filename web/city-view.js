@@ -9,8 +9,8 @@
  * redraws only that district's tiles.
  *
  * Over the tiles the view keeps the map furniture (scale bar and compass, and the map
- * key and title when asked for) and a small strip of map tools: the style, the key and
- * Export, which opens city-export.js on demand.
+ * key and title when asked for) and a small strip of map tools: the style, the key, the
+ * tilted view (city-oblique.js) and Export (city-export.js), each opened on demand.
  *
  * Events (EventTarget): 'viewport' {centre, mpp, box, z, lod}; 'pick' {point, feature};
  * 'hover' {point}; 'tile' {key, ms}; 'style' {style}.
@@ -356,7 +356,16 @@ export class CityView extends EventTarget{
    const {openExportDialog}=await import('./city-export.js');
    openExportDialog(this,{opener:exp});
   });
-  bar.append(label,key,exp);
+  const tilt=document.createElement('button');
+  tilt.type='button';tilt.id='city-oblique-open';tilt.className='btn btn-ghost';
+  tilt.textContent=t('Tilted view');tilt.dataset.i18n='Tilted view';
+  tilt.title=t('See the city tilted: its ground in relief, its buildings, walls and towers standing');tilt.dataset.i18nAttrs='title';
+  tilt.setAttribute('aria-haspopup','dialog');
+  tilt.addEventListener('click',async()=>{
+   const {openObliqueDialog}=await import('./city-oblique.js');
+   openObliqueDialog(this,{opener:tilt});
+  });
+  bar.append(label,key,tilt,exp);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
   this.host.append(bar);

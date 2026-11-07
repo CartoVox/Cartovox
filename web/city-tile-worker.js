@@ -13,11 +13,14 @@
  * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
  * {action: 'pdf', payload: {area, sheet, margin, cols, rows, style, furniture, title}} → {bytes}
  * {action: 'features', payload: {box, doors, classes}} → GeoJSON FeatureCollection
+ * {action: 'oblique', payload: {area, width, height, style, part, labels}} → {pixels, ground, lift, kind},
+ *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  */
 import {loadDocView,renderTile,setNames,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
+import {sheetPart} from './cartovox-city-oblique.js';
 
 let view=null;
 
@@ -76,6 +79,11 @@ self.onmessage=async event=>{
   }
   if(action==='features'){
    self.postMessage({id,result:areaFeatures(view,payload.box,payload)});
+   return;
+  }
+  if(action==='oblique'){
+   const part=sheetPart(view,payload);
+   self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.kind.buffer]);
    return;
   }
   throw Error('Unknown tile operation.');
