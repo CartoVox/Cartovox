@@ -124,8 +124,6 @@ def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     return result
 
 
-@library_transaction
-@documents.synchronized
 def clean_city(value):
     """A scene's city: the city document it shows and the view of it.
 
@@ -156,6 +154,8 @@ def clean_city(value):
     return out
 
 
+@library_transaction
+@documents.synchronized
 def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None, link=None,
            atlas_source=None, imported_appearance=None, grid=None, table=None, city=None):
     """A new scene. ``table`` is a region world's campaign table
