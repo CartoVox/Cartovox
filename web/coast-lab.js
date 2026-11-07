@@ -66,10 +66,43 @@
       none: () => t('No outlet glacier reached this world’s sea, so no fjord depth cuts one here.'),
     });
 
+    /* Where the cross-section runs on a disc (world/coast_lab.py
+       _disc_heading): toward its hub, its rim or round it. */
+    const DISC_DIRECTIONS = Object.freeze({
+      hub: () => t('From inland out to sea, toward the hub.'),
+      rim: () => t('From inland out to sea, toward the rim.'),
+      round: () => t('From inland out to sea, round the disc.'),
+    });
+    // The depth view's reach past a disc's rim (world/disc_worlds.py FRAME_PAST_RIM).
+    const DISC_PAST_RIM = 1.06;
+
+    /* A disc's plane (web/continent-maps.js discPlane): the hidden globe's
+       cap laid flat round its pole, km right of the hub and toward the top. */
+    function discForward(disc, lat, lon) {
+      const rho = 2 * Number(disc.globe_radius_km) * Math.sin((90 - Number(lat)) * Math.PI / 360);
+      const turn = Number(lon) * Math.PI / 180;
+      return { x: rho * Math.sin(turn), y: -rho * Math.cos(turn) };
+    }
+
+    function discInverse(disc, x, y) {
+      const rho = Math.hypot(x, y);
+      const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
+      return { lat: 90 - arc * 180 / Math.PI, lon: rho > 1e-9 ? Math.atan2(x, -y) * 180 / Math.PI : 0 };
+    }
+
     /* The window a zoom shows around a centre: equirectangular, the whole
-       world at zoom 1, kept inside the poles. */
-    function windowFor(zoom, centre = { lat: 0, lon: 0 }) {
+       world at zoom 1, kept inside the poles. On a disc world (`disc` its
+       record) a square of the disc's own plane, the whole disc at zoom 1. */
+    function windowFor(zoom, centre = { lat: 0, lon: 0 }, disc = null) {
       const level = ZOOMS.includes(zoom) ? zoom : 1;
+      if (disc?.globe_radius_km) {
+        const whole = 2 * Number(disc.rim_km) * DISC_PAST_RIM;
+        const span = whole / level;
+        const at = level === 1 ? { x: 0, y: 0 } : discForward(disc, centre.lat, centre.lon);
+        const reach = (whole - span) / 2;
+        const clamp = value => Math.max(-reach, Math.min(reach, value));
+        return { x_km: clamp(at.x), y_km: clamp(at.y), span_km: span, disc };
+      }
       const spanLon = 360 / level;
       const spanLat = 180 / level;
       if (level === 1) return { west: -180, south: -90, span_lon: 360, span_lat: 180 };
@@ -82,6 +115,9 @@
     /* The longitude and latitude under a point of the depth view, from where
        it falls in the picture (0..1 across, 0..1 down). */
     function pointAt(view, fx, fy) {
+      if (view.span_km) {
+        return discInverse(view.disc, view.x_km + (fx - 0.5) * view.span_km, view.y_km + (0.5 - fy) * view.span_km);
+      }
       const lon = view.west + fx * view.span_lon;
       return {
         lat: view.south + view.span_lat - fy * view.span_lat,
@@ -91,6 +127,12 @@
 
     /* Where a place falls in the picture (0..1), or null outside it. */
     function placeIn(view, lat, lon) {
+      if (view.span_km) {
+        const at = discForward(view.disc, lat, lon);
+        const fx = (at.x - view.x_km) / view.span_km + 0.5;
+        const fy = 0.5 - (at.y - view.y_km) / view.span_km;
+        return fx < 0 || fx > 1 || fy < 0 || fy > 1 ? null : { fx, fy };
+      }
       let dx = ((lon - view.west) % 360 + 360) % 360;
       const fx = dx / view.span_lon;
       const fy = (view.south + view.span_lat - lat) / view.span_lat;
@@ -181,6 +223,13 @@
         return initialized && version === expected && state.activeWorldId === worldId;
       }
 
+      /* The world's disc, when it is a built disc world. */
+      function worldDisc() {
+        const record = state.activeWorldData?.region_world;
+        return record?.built && record.disc?.globe_radius_km
+          && state.activeWorldData?.id === state.activeWorldId ? record.disc : null;
+      }
+
       function setStatus(text) {
         const status = el('coast-lab-status');
         if (status) status.textContent = text || '';
@@ -231,7 +280,7 @@
 
       function reset(worldId) {
         Object.assign(coast, { worldId, summary: null, tried: null, mode: 'saved', settings: null,
-          divisor: null, section: null, zoom: 1, centre: { lat: 0, lon: 0 } });
+          divisor: null, section: null, zoom: 1, centre: worldDisc() ? { lat: 90, lon: 0 } : { lat: 0, lon: 0 } });
         const section = el('coast-lab-section');
         if (section) {
           section.innerHTML = `<p class="side-note">${escapeHtml(
@@ -445,13 +494,13 @@
       function refreshImage() {
         const image = el('coast-lab-depth');
         if (!image || !state.activeWorldId || !coast.summary) return;
-        coast.view = windowFor(coast.zoom, coast.centre);
+        coast.view = windowFor(coast.zoom, coast.centre, worldDisc());
         const ratio = Math.min(2, win.devicePixelRatio || 1);
         const width = Math.max(240, Math.min(1600, Math.round((image.clientWidth || 360) * ratio)));
         const query = viewQuery();
         query.set('overlay', coast.overlay);
         query.set('width', String(width));
-        Object.entries(coast.view).forEach(([key, value]) => query.set(key, String(value)));
+        Object.entries(coast.view).forEach(([key, value]) => { if (key !== 'disc') query.set(key, String(value)); });
         image.src = `${base()}/image?${query.toString()}`;
         drawSectionLine();
       }
@@ -470,7 +519,9 @@
         if (!place) return;
         marker.style.left = `${(place.fx * 100).toFixed(2)}%`;
         marker.style.top = `${(place.fy * 100).toFixed(2)}%`;
-        marker.style.transform = `translate(-50%, -50%) rotate(${Number(section.bearing_deg) - 90}deg)`;
+        // On a disc the line's bearing is the map's, not the globe's.
+        const bearing = section.disc ? section.disc.bearing_deg : section.bearing_deg;
+        marker.style.transform = `translate(-50%, -50%) rotate(${Number(bearing) - 90}deg)`;
       }
 
       async function showSection(lat, lon) {
@@ -492,7 +543,7 @@
           }
           coast.section = data;
           const moved = Number(data.shore_moved_km) || 0;
-          const words = [DIRECTIONS[data.toward]?.() || ''];
+          const words = [(data.disc ? DISC_DIRECTIONS[data.disc.toward] : DIRECTIONS[data.toward])?.() || ''];
           words.push(moved > 0 ? t('The shore here moved {distance} inland.', { distance: displayUnit('distance-km', moved) })
             : moved < 0 ? t('The shore here moved {distance} out to sea.', { distance: displayUnit('distance-km', -moved) })
               : t('The shore here did not move.'));

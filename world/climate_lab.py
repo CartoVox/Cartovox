@@ -748,6 +748,10 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         read_json(os.path.join(world_dir, "world_config.json"), {}))
     season_names = list(getattr(cfg, "seasons", ()) or
                         ("midwinter", "spring", "midsummer", "autumn"))
+    # A disc world's hidden globe is read on the disc alone: past its rim is
+    # sea the disc never shows.
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
 
     frames = []
     point_series = []
@@ -803,6 +807,11 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             latitudes = np.pi / 2 - (np.arange(values.shape[0]) + .5) * np.pi / values.shape[0]
             area = np.broadcast_to(np.cos(latitudes)[:, None], values.shape)
             region = values
+            if disc is not None:
+                on_disc = np.broadcast_to(
+                    (np.degrees(latitudes) >= 90.0 - float(disc["rim_deg"]))[:, None], values.shape)
+                area = np.where(on_disc, area, 0.0)
+                region = values[on_disc]
             if SEASONAL_LAYERS[layer].get("land_only") and "land" in available:
                 if land_frame is None:
                     from .grid_sampling import box_grid
@@ -810,7 +819,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                                           values.shape) > 0
                 if land_frame.any():
                     area = np.where(land_frame, area, 0.0)
-                    region = values[land_frame]
+                    region = values[land_frame & (area > 0.0)]
             frames.append({
                 "season": name,
                 "shape": list(values.shape),
@@ -855,6 +864,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
         "layers": [{"id": key, **value}
                    for key, value in SEASONAL_LAYERS.items()],
         "frames": frames,
+        "disc": disc is not None,
         "at_point": point_series or None,
         "resolution_note": (_frame_resolution_note(frames[0]["shape"], native_shape)
                             + (" These legacy frames use a cropped extent; re-simulate for full coverage."
@@ -867,6 +877,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
             "frame_grid_shape": frames[0]["shape"], "simulation_grid_shape": list(native_shape),
             "mean_scope": ("land, weighted by spherical cell area"
                            if SEASONAL_LAYERS[layer].get("land_only")
+                           else "the disc, weighted by its cells' area" if disc is not None
                            else "whole globe, weighted by spherical cell area"),
             "point_scope": ("bounded seasonal rainfall sample at native cell, scaled to its annual total"
                             if point_rain is not None else "containing saved seasonal cell"),
@@ -1068,16 +1079,31 @@ def apply_plan(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
     from .config import load_saved_config
     from .manifest import read_json
 
+    from .disc_worlds import RING_CHANGES, disc_of, ring_changes
+
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     base_cfg, _migration = load_saved_config(saved)
-    fields, changed, rejected = requested_changes(base_cfg, changes)
+    # A built disc's warmest ring and warm band (world/disc_worlds.py), moved
+    # on its terrain like the rainfall and temperature.
+    rings = {name: value for name, value in (changes or {}).items() if name in RING_CHANGES}
+    fields, changed, rejected = requested_changes(
+        base_cfg, {name: value for name, value in (changes or {}).items() if name not in RING_CHANGES})
+    disc = None
+    if rings:
+        current = disc_of(world_dir)
+        if current is None:
+            raise ValueError("Only a disc world has a warm ring to move.")
+        ring_fields, ring_changed, disc = ring_changes(current, rings)
+        fields.update(ring_fields)
+        changed.update(ring_changed)
     if rejected:
         raise ValueError("; ".join(f"{name}: {why}" for name, why in rejected.items()))
     if not fields:
         raise ValueError("Nothing was changed. Pick a parameter and a value.")
     if all(getattr(base_cfg, field, None) == value for field, value in fields.items()):
         raise ValueError("This world already has that climate setting.")
-    return {"fields": fields, "changed": changed, "label": change_label(changed)}
+    return {"fields": fields, "changed": changed, "label": change_label(changed),
+            **({"disc": disc} if disc is not None else {})}
 
 
 #: Working grid for a comparison. Climate is re-solved twice, so this trades
@@ -1088,11 +1114,13 @@ COMPARE_HEIGHT = 90
 
 
 def _comparison_maps(first: np.ndarray, second: np.ndarray,
-                     land: np.ndarray, field: str) -> Dict[str, Any]:
+                     land: np.ndarray, field: str,
+                     within: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Pictures of the two already-solved arrays, with shared colour scales.
 
     No field is stretched independently and the difference is computed before
     colour mapping. These preview pixels retain the comparison grid's extent.
+    ``within`` keeps the scales to a disc world's disc, the cells it shows.
     """
     import base64
     import io
@@ -1104,8 +1132,10 @@ def _comparison_maps(first: np.ndarray, second: np.ndarray,
         return {"available": False,
                 "note": "Map previews are unavailable because the solved fields contain missing or nonfinite values."}
     difference = second - first
-    low, high = float(min(first.min(), second.min())), float(max(first.max(), second.max()))
-    maximum_change = float(np.max(np.abs(difference)))
+    shown = np.ones(first.shape, dtype=bool) if within is None else within
+    low = float(min(first[shown].min(), second[shown].min()))
+    high = float(max(first[shown].max(), second[shown].max()))
+    maximum_change = float(np.max(np.abs(difference[shown])))
     absolute_colours = ([(40, 85, 163), (238, 231, 197), (177, 47, 53)]
                         if field == "temp_annual" else
                         [(242, 231, 187), (61, 159, 131), (32, 76, 131)])
@@ -1201,6 +1231,15 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
         after = Climate(grid, changed_cfg, elevation, land).run()
 
     area = np.asarray(grid.cell_area_km2, dtype=float)
+    # A disc world is compared on its disc alone: past its rim is sea the
+    # disc never shows.
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    within = None
+    if disc is not None:
+        within = np.broadcast_to(np.asarray(grid.lat2d_deg) >= 90.0 - float(disc["rim_deg"]),
+                                 area.shape)
+        area = np.where(within, area, 0.0)
     comparisons = []
     for key, label, unit, digits in (
             ("temp_annual", "Annual mean temperature", "C", 2),
@@ -1227,7 +1266,7 @@ def compare_climate(world_dir: str, changes: Mapping[str, Any],
                 round(float(np.average(difference[land], weights=area[land])),
                       digits) if land.any() else None),
             "largest_changes": found["locations"],
-            **({"maps": _comparison_maps(first, second, land, key)}
+            **({"maps": _comparison_maps(first, second, land, key, within)}
                if key in ("temp_annual", "precip_annual") else {}),
         })
 

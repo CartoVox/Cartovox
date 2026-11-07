@@ -137,6 +137,10 @@ class ErosionAcceptSpec:
     #: Measure the world's climate and water before and after, for the
     #: review a climate change shows when it finishes (world/climate_lab.py).
     review: bool = False
+    #: A disc world's record as the change leaves it (its warmest ring and
+    #: warm band moved: world/disc_worlds.py ring_changes), written into its
+    #: manifest once the rebuild has finished.
+    disc: Mapping[str, Any] | None = None
 
 
 def _measured(world_dir: str) -> Mapping[str, Any] | None:
@@ -211,6 +215,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             repair_attempts=[spec.repair] if spec.repair else ())
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
+        if spec.disc:
+            _update_disc(world_dir, spec.disc)
         extra: dict = {f"{spec.subject}_settings": dict(spec.settings)}
         outputs = None
         after = _measured(world_dir) if before is not None else None
@@ -241,6 +247,16 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         unchanged = _left_as_it_was(world_dir, committed, _put_back_previous_settings)
         _set_project_status(world_dir, before_status if unchanged else "incomplete")
         _fail(handle, exc, committed and unchanged)
+
+
+def _update_disc(world_dir: str, disc: Mapping[str, Any]) -> None:
+    """The disc world's record says where its warm ring now falls, as its
+    rebuilt climate has it; its region is built again when it next opens."""
+    from .manifest import load_manifest, update_manifest
+    from .region_worlds import MANIFEST_KEY
+    record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
+    if isinstance(record, Mapping) and isinstance(record.get("disc"), Mapping):
+        update_manifest(world_dir, {MANIFEST_KEY: {**record, "disc": dict(disc)}})
 
 
 @dataclass(frozen=True)

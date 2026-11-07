@@ -12,6 +12,9 @@
   if (root) root.AtlasWorldExploration = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function worldExplorationModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function markerGlyph(icon) {
     const glyphs = {
@@ -101,6 +104,20 @@
       ? (state[`${politicalKey()}OverlayCategories`] || politicalDefaults(currentMapView()?.id))
       : (state.loreOverlayCategories || new Set());
     let renderedMapView = null;
+    // A map of its own open over the World map (a disc, a continent, a
+    // region: continent-maps.js): the landmarks are drawn on it.
+    const ownMap = () => {
+      const maps = globalThis.AtlasContinentMaps?.instance;
+      return maps?.isOpen?.() ? maps : null;
+    };
+    /* What such a map draws from its own ground, with its own switches: its
+       towns, roads and borders, which the World map's would only double. */
+    const OWN_MAP_DRAWS = new Set(['capitals', 'settlements', 'ports', 'roads', 'sea_lanes',
+      'realm_borders', 'provinces']);
+    const ownMapDraws = category => OWN_MAP_DRAWS.has(category) || String(category).startsWith('divisions');
+    // Named on such a map beside their mark: the author's and the rare ones.
+    const OWN_MAP_NAMED = new Set(['hotspots', 'wonders', 'story_pins', 'author_labels', 'passes',
+      'drawn_cities', 'imported_notes']);
 
     function saveLoreOverlayChoices() {
       if (!state.activeWorldId) return;
@@ -179,7 +196,7 @@
         || Boolean(state.hotspotAreaDraft && !state.hotspotAreaDraft.map);
       const editing = sculpting();
       const enabled = overlayEnabled();
-      const visible = (enabled || hotspots || editing) && canPlace && state.loreMapData;
+      const visible = (enabled || hotspots || editing) && canPlace && state.loreMapData && !ownMap();
       elements.loreMapOverlay?.classList.toggle('is-sculpting', editing);
       // While a hotspot is being placed, a click inside an area places, not opens.
       elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
@@ -192,7 +209,7 @@
         button.textContent = enabled
           ? 'Landmarks on' : 'Landmarks';
       }
-      if (enabled && !canPlace) {
+      if (enabled && !canPlace && !ownMap()) {
         const note = doc.getElementById('lore-overlay-note');
         if (note) {
           note.textContent =
@@ -288,7 +305,8 @@
         <label>
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
                  ${selected.has(category.id) ? 'checked' : ''}
-                 ${category.count ? '' : `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`}>
+                 ${!category.count ? `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`
+                   : ownMap() && ownMapDraws(category.id) ? `disabled data-disabled-reason="${escapeHtml(t('This map draws its own towns, roads and borders: use the switches on the map.'))}"` : ''}>
           <i class="${category.geometry === 'line' ? 'is-route' : ''}"
              style="--marker-colour:${escapeHtml(category.colour)}"></i>
           <span>${escapeHtml(category.label)}</span>
@@ -389,11 +407,27 @@
         </g>` : '';
       svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
       syncLoreOverlay();
+      syncOwnMap(visible, visibleRoutes, colour);
       // The server's note explains the overlay; the panel keeps the line
       // for the one state worth saying (a map it cannot place on).
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = '';
       refreshLoreOverlayVisibility();
+    }
+
+    /* The landmarks on a map of its own, drawn through its plane: those it
+       does not draw itself, a click on one opening its card. */
+    function syncOwnMap(features, routes, colour) {
+      const maps = ownMap();
+      if (!maps?.setToolLayer) return;
+      const points = features.filter(feature => !ownMapDraws(feature.category)).map(feature => ({
+        id: feature.id, lat: Number(feature.lat), lon: Number(feature.lon),
+        colour: colour.get(feature.category) || '#e4b85f',
+        label: OWN_MAP_NAMED.has(feature.category) ? feature.name : '' }));
+      const lines = routes.filter(route => !ownMapDraws(route.category)).flatMap(route =>
+        (route.segments || []).map(points => ({ points, colour: colour.get(route.category) || '#c0956d', width: 1.6 })));
+      maps.setToolLayer('landmarks', points.length || lines.length
+        ? { points, lines, onPick: id => openLoreFeature(id) } : null);
     }
 
     function setMapLettering(value) {
@@ -643,6 +677,15 @@
       elements.loreFeatureCard?.classList.add('hidden');
     }
 
+    /* Where a mapped thing is: on a disc so far from its hub, else its
+       latitude and longitude. */
+    function featureWhere(feature) {
+      const disc = ownMap()?.disc?.();
+      const plane = globalThis.AtlasContinentMaps?.discPlane;
+      if (disc?.globe_radius_km && plane) return plane.where(disc, feature.lat, feature.lon);
+      return `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`;
+    }
+
     function openLoreFeature(featureId) {
       const feature = state.loreMapData?.features?.find(
         row => row.id === featureId);
@@ -652,8 +695,7 @@
         feature.kind || 'Mapped lore';
       doc.getElementById('lore-feature-name').textContent = feature.name;
       const meta = [
-        feature.realm, feature.culture, feature.canon_status,
-        `${Math.abs(feature.lat).toFixed(1)}°${feature.lat >= 0 ? 'N' : 'S'} · ${Math.abs(feature.lon).toFixed(1)}°${feature.lon >= 0 ? 'E' : 'W'}`,
+        feature.realm, feature.culture, feature.canon_status, featureWhere(feature),
       ].filter(Boolean);
       if (feature.category === 'hotspots') {
         const opens = globalThis.AtlasWorldHotspots?.OPENS?.[feature.target?.kind] || 'Open';
@@ -1006,6 +1048,8 @@
         elements.regionExplorer?.classList.add('hidden'));
       listen(doc.getElementById('btn-close-lore-feature'),
         'click', closeLoreFeature);
+      // A map of its own opened or closed: the landmarks move to it or back.
+      listen(doc, 'cartovox:own-map', () => { if (state.loreMapData) renderLoreOverlay(); });
       listen(doc.getElementById('lore-overlay-relations'), 'change', event => {
         state.relationsRealm = event.target.value || '';
         renderLoreOverlay();

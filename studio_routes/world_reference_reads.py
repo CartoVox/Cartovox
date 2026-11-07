@@ -793,7 +793,9 @@ def get_coast_lab_image(_world_id: str, world_dir: str, query: Query,
     from world.coast_lab import depth_image
     try:
         view = _coast_lab_view(query)
-        window = {key: query_value(query, key) for key in ("west", "south", "span_lon", "span_lat")
+        # A disc world's window is a square of its plane, in km from the hub.
+        window = {key: query_value(query, key) for key in ("west", "south", "span_lon", "span_lat",
+                                                           "x_km", "y_km", "span_km")
                   if query_value(query, key) is not None}
         image = depth_image(world_dir, overlay=query_value(query, "overlay", "none") or "none",
                             window=window, width=query_value(query, "width", "720"), **view)

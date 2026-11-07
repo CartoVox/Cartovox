@@ -403,3 +403,84 @@ def test_world_facts_on_a_disc_keep_to_the_disc_and_read_from_the_hub(tmp_path):
     assert "km from the hub" in rows[0]["source"] and rows[0]["hub"] == dw.hub_of(disc, *inside)
     assert read["planet"]["surface_km2"] == round(math.pi * disc["rim_km"] ** 2)
     assert section["notes"]
+
+
+# ---------------------------------------------------------------------------
+# Round three: the warm ring moved on a built disc, and the tools on the disc
+# ---------------------------------------------------------------------------
+
+def test_a_built_disc_s_warmest_ring_and_band_move_by_their_choices():
+    disc = dw.clean_disc({"size": "2000km"})
+    fields, changed, after = dw.ring_changes(disc, {"disc_warm": "middle"})
+    ring, scale = dw.climate_rings("rim", "middle", "usual", disc["rim_deg"])
+    assert fields == {"disc_warm_ring_deg": round(ring, 4), "disc_climate_scale": round(scale, 4)}
+    assert changed == {"disc_warm": {"label": "The warmest ring", "field": "disc_warm_ring_deg",
+                                     "from": "toward the rim", "to": "halfway out"}}
+    assert after["warm"] == "middle" and after["band"] == "usual"
+    assert after["warm_ring_deg"] == fields["disc_warm_ring_deg"]
+    # Only what moves is written: the band alone keeps the ring where it was.
+    fields, changed, _after = dw.ring_changes(disc, {"disc_band": "narrow"})
+    assert set(fields) == {"disc_climate_scale"} and set(changed) == {"disc_band"}
+    assert dw.ring_changes(disc, {"disc_warm": "rim"})[0] == {}
+    hub = dw.clean_disc({"size": "2000km", "sun": "hub"})
+    with pytest.raises(dw.DiscWorldError):
+        dw.ring_changes(hub, {"disc_warm": "middle"})
+    with pytest.raises(dw.DiscWorldError):
+        dw.ring_changes(disc, {"disc_band": "huge"})
+
+
+def test_a_disc_s_rings_are_keyed_with_its_climate_and_every_other_key_is_as_it_was(tmp_path):
+    from types import SimpleNamespace
+    from world import stage_checkpoint as checkpoint
+
+    def inputs(cfg):
+        return checkpoint.terrain_inputs(SimpleNamespace(
+            cfg=cfg, seed=7, out_dir=str(tmp_path), overrides_data={}, terrain_protection=None,
+            previous_summary={}, names_before=None, name_continuity=False, story_seed=7))
+
+    disc = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=70.0)
+    moved = dataclasses.replace(disc, disc_warm_ring_deg=35.0, disc_climate_scale=2.5714)
+    assert inputs(moved)["config"] == inputs(disc)["config"]
+    assert inputs(moved)["climate"] != inputs(disc)["climate"]
+    # A globe's and an unmoved disc's climate key is the rainfall and warmth
+    # alone, as before the rings were keyed.
+    assert set(checkpoint._climate_config(disc)) == checkpoint.CLIMATE_ONWARD_FIELDS
+    assert checkpoint._terrain_config(CONFIG)["disc_warm_ring_deg"] == 90.0
+    assert checkpoint.would_resume_climate(str(tmp_path), {"disc_warm_ring_deg": 35.0})[1] \
+        != "a setting the terrain reads would change"
+
+
+def test_the_coast_lab_draws_a_disc_s_own_plane_and_reads_its_lines_from_the_hub():
+    from world import coast_lab as cl
+    from world.sphere import Grid
+    disc = dw.clean_disc({"size": "2000km"})
+    whole = cl.plane_window_from({}, disc)
+    assert whole == {"x_km": 0.0, "y_km": 0.0, "span_km": pytest.approx(2 * 1000 * dw.FRAME_PAST_RIM)}
+    # A closer window is held on the disc's picture.
+    near = cl.plane_window_from({"x_km": 5000, "y_km": 0, "span_km": 500}, disc)
+    assert near["x_km"] == pytest.approx((whole["span_km"] - 500) / 2)
+    grid = Grid(120, 60, disc["globe_radius_km"])
+    rows, _cols, gx, gy = cl._plane_sample(grid, disc, whole, 64)
+    # The middle of the picture is the hub: the globe's top row.
+    assert rows[32, 32] == 0 and gx.shape == (64, 64)
+    assert dw.outside(gx[0, 0], gy[0, 0], disc)
+    # Toward the globe's pole is toward the hub; east is round the disc.
+    assert cl._disc_heading(60.0, 0.0, 0.0, 1.0)["toward"] == "hub"
+    assert cl._disc_heading(60.0, 0.0, 0.0, -1.0) == {"bearing_deg": 180.0, "toward": "rim"}
+    assert cl._disc_heading(60.0, 90.0, 1.0, 0.0)["toward"] == "round"
+
+
+def test_a_ring_change_is_planned_for_a_disc_and_refused_on_a_globe(tmp_path):
+    import json
+    from world import climate_lab as lab
+    disc = _disc_world(tmp_path, "rim")
+    with open(tmp_path / "world_config.json", "w", encoding="utf-8") as handle:
+        json.dump({"seed": 3, "world_shape": "disc", "disc_rim_deg": disc["rim_deg"]}, handle)
+    plan = lab.apply_plan(str(tmp_path), {"disc_warm": "outer"})
+    assert plan["fields"]["disc_warm_ring_deg"] == pytest.approx(2.0 / 3.0 * disc["rim_deg"], abs=1e-3)
+    assert plan["disc"]["warm"] == "outer"
+    assert plan["label"] == "Climate: the warmest ring toward the rim → two-thirds of the way out"
+    (tmp_path / "world.json").write_text(json.dumps({"id": "w1", "name": "Globe"}))
+    dw._CACHE.clear()
+    with pytest.raises(ValueError):
+        lab.apply_plan(str(tmp_path), {"disc_warm": "outer"})

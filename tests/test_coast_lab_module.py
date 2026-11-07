@@ -116,6 +116,27 @@ def test_the_window_and_the_picture_agree_on_where_a_click_falls():
     assert result["outside"] is None
 
 
+def test_on_a_disc_the_window_is_a_square_of_its_plane_round_the_hub():
+    result = _run("""
+      const disc = {globe_radius_km: 871.723, rim_km: 1000};
+      const whole = coastLab.windowFor(1, {lat: 0, lon: 0}, disc);
+      const near = coastLab.windowFor(4, {lat: 70, lon: 90}, disc);
+      const point = coastLab.pointAt(near, 0.3, 0.6);
+      const back = coastLab.placeIn(near, point.lat, point.lon);
+      const hub = coastLab.pointAt(whole, 0.5, 0.5);
+      return {whole: {x: whole.x_km, y: whole.y_km, span: whole.span_km},
+              near: {x: near.x_km, y: near.y_km, span: near.span_km}, back, hub};
+    """)
+    # The whole disc and a little past its rim, centred on the hub.
+    assert result["whole"] == {"x": 0, "y": 0, "span": pytest.approx(2120)}
+    assert result["hub"]["lat"] == pytest.approx(90)
+    # Closer in, round the place asked for: 70° on the globe, a quarter turn
+    # round, lies right of the hub on the map.
+    assert result["near"]["span"] == pytest.approx(530)
+    assert result["near"]["x"] > 250 and abs(result["near"]["y"]) < 1e-6
+    assert result["back"]["fx"] == pytest.approx(0.3) and result["back"]["fy"] == pytest.approx(0.6)
+
+
 def test_the_cross_section_draws_before_dashed_after_solid_and_the_sea():
     result = _run("""
       return coastLab.sectionSvg({distance_km:[-10, 0, 10], before_m:[50, 20, -5],

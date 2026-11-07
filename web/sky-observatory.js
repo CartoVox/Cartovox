@@ -21,6 +21,9 @@
   impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']],
   craters:[['crater','rgb(255,179,92)','Fresh crater'],['crater','rgb(217,192,138)','Worn crater'],['crater','rgb(143,154,166)','Eroded crater'],['ring','','Observer']]};
  const SEASONS={spring:'Northern spring',summer:'Northern summer',autumn:'Northern autumn',winter:'Northern winter'};
+ // A disc has no north: its year is the hub's, and a sun standing over the
+ // hub brings no seasons at all.
+ const DISC_SEASONS={spring:'Spring at the hub',summer:'Summer at the hub',autumn:'Autumn at the hub',winter:'Winter at the hub'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
   let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null;
@@ -37,7 +40,8 @@
   }
   /* The date in the world's own calendar: its moon's months when it has a
      moon (world/calendar.py), else the day of its year, with the northern
-     season either way. */
+     season either way; on a disc the hub's season, or none under a sun
+     standing over the hub. */
   function yearDays(){return Number(data?.year_days||calendar?.year?.days)||365;}
   function dateText(day){
    const synodic=Number(calendar?.month?.synodic_days),whole=Math.floor(day);
@@ -46,7 +50,8 @@
     :t('Day {day} of {days}',{day:whole+1,days:Math.round(yearDays())});
    const year=yearDays();
    const season=(calendar?.seasons||[]).find(row=>((day-Number(row.starts_on_day))%year+year)%year<Number(row.length_days));
-   return season&&SEASONS[season.id]?`${said} · ${t(SEASONS[season.id])}`:said;
+   const names=data?.disc?(data.disc.sun==='hub'?{}:DISC_SEASONS):SEASONS;
+   return season&&names[season.id]?`${said} · ${t(names[season.id])}`:said;
   }
   /* Local solar time: midnight is 0 and noon is half the world's day. */
   function hourText(hour){

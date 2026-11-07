@@ -56,6 +56,13 @@
     let activeId = null;
 
     const node = id => doc.getElementById?.(id) || null;
+    // A map of its own open over the World map (a disc, a continent, a
+    // region: continent-maps.js): the pins are drawn on it.
+    const ownMap = () => {
+      const maps = globalThis.AtlasContinentMaps?.instance;
+      return maps?.isOpen?.() ? maps : null;
+    };
+    const discPlane = () => globalThis.AtlasContinentMaps?.discPlane || null;
 
     function listen(target, type, handler, options) {
       if (!target?.addEventListener) return;
@@ -156,7 +163,7 @@
     function canShow() {
       const view = currentMapView();
       return Boolean(enabled && data && view && view.layout === 'world-map'
-        && view.inspectable !== false);
+        && view.inspectable !== false && !ownMap());
     }
 
     function renderFilters() {
@@ -204,7 +211,20 @@
         : '<li class="deposits-more">No deposit matches.</li>';
     }
 
+    /* The pins on a map of its own: drawn through its plane, a click on
+       one opening its card. */
+    function syncOwnMap(rows) {
+      const maps = ownMap();
+      if (!maps) return;
+      maps.setToolLayer?.('deposits', enabled && data && rows.length ? {
+        points: rows.map(row => ({ id: row.id, lat: Number(row.lat), lon: Number(row.lon),
+          colour: mineral(row.mineral)?.colour || '#999', shape: shape(row.group) })),
+        onPick: id => open(id),
+      } : null);
+    }
+
     function renderPins(rows) {
+      syncOwnMap(rows);
       const svg = node('deposit-map-overlay');
       if (!svg) return;
       svg.innerHTML = rows.map(row => {
@@ -312,6 +332,9 @@
 
     function coordinates(row) {
       const lat = Number(row.lat), lon = Number(row.lon);
+      // A disc is flat: a place on it is so far from its hub.
+      const disc = ownMap()?.disc?.();
+      if (disc?.globe_radius_km && discPlane()) return discPlane().where(disc, lat, lon);
       return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
     }
 
@@ -359,7 +382,7 @@
         </dl>
         <div class="deposit-card-actions">
           <button type="button" class="btn btn-primary btn-sm" data-deposit-action="centre">Centre</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure">Measure from here</button>
+          ${ownMap() ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-deposit-action="measure">Measure from here</button>'}
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-action="inspect">Inspect the ground</button>
         </div>`;
       card.classList.remove('hidden');
@@ -372,6 +395,8 @@
       const row = (data?.deposits || []).find(item => item.id === activeId);
       if (action === 'close') { closeCard(); return; }
       if (!row) return;
+      // On a map of its own the place is found there, and read.
+      if ((action === 'centre' || action === 'inspect') && ownMap()?.focusPlace?.(row.lat, row.lon)) return;
       if (action === 'centre') context.focusCoordinate?.(row.lat, row.lon);
       if (action === 'measure') context.measureFrom?.(row.lat, row.lon);
       if (action === 'inspect') context.inspectCell?.(row.lat, row.lon, row.label);
@@ -459,7 +484,7 @@
         const id = event.target.closest?.('[data-deposit-open]')?.dataset.depositOpen;
         if (!id || !open(id)) return;
         const row = data.deposits.find(item => item.id === id);
-        context.focusCoordinate?.(row.lat, row.lon);
+        if (!ownMap()?.focusPlace?.(row.lat, row.lon)) context.focusCoordinate?.(row.lat, row.lon);
       });
       listen(node('deposit-card'), 'click', event => {
         const action = event.target.closest?.('[data-deposit-action]')?.dataset.depositAction;
@@ -479,6 +504,7 @@
         }
       });
       listen(doc, 'cartovox:projection-changed', sync);
+      listen(doc, 'cartovox:own-map', render);
       listen(doc, 'cartovox:map-turned', sync);
       listen(doc, 'cartovox:map-moved', refit);
       return controller;

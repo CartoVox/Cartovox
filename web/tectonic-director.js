@@ -1660,6 +1660,14 @@
         const boundaries = (saved.boundaries || []).filter(row => row.cells > 0);
         const scope = saved.model_scope || {};
         const settings = saved.settings || {};
+        // On a disc its hidden globe's plates are read on the disc: the map
+        // laid flat round the hub, a pole so far from it.
+        const maps = globalThis.AtlasContinentMaps;
+        const disc = maps?.instance?.disc?.();
+        const pole = row => (disc?.globe_radius_km && maps.discPlane
+          ? `Euler pole ${maps.discPlane.where(disc, row.latitude_deg, row.longitude_deg)}`
+          : `Euler pole ${number(row.latitude_deg)}° latitude,
+                ${number(row.longitude_deg)}° longitude`);
         host.innerHTML = `
           ${saved.map_available ? `<img class="director-world-map"
             src="/api/worlds/${encodeURIComponent(worldId)}/file/04_tectonics.png"
@@ -1692,13 +1700,25 @@
                 ? ` · ${number(Math.round(plate.continental_crust_share * 100))}% continental crust` : ''}${
               finite(plate.angular_speed_deg_per_myr)
                 ? ` · ${number(plate.angular_speed_deg_per_myr)}°/Myr` : ''}${
-              plate.euler_pole ? ` · Euler pole ${number(plate.euler_pole.latitude_deg)}° latitude,
-                ${number(plate.euler_pole.longitude_deg)}° longitude` : ''}</li>`).join('')}</ul></details>` : ''}`;
+              plate.euler_pole ? ` · ${pole(plate.euler_pole)}` : ''}</li>`).join('')}</ul></details>` : ''}`;
+        const picture = host.querySelector?.('.director-world-map');
+        if (picture && disc?.globe_radius_km && maps.discPicture) {
+          picture.hidden = true;
+          // The plate map itself, edge to edge, laid flat round the hub.
+          maps.discPicture(`/api/worlds/${encodeURIComponent(worldId)}/dynamic-map?view=tectonics&projection=equirectangular`,
+            disc, 320).then((url) => {
+            picture.src = url;
+            picture.alt = 'Saved tectonic plate map of this disc';
+            picture.hidden = false;
+          }).catch(() => { picture.hidden = false; });
+        }
         // This node is replaced on every load; its handler has the same lifetime.
         host.querySelector?.('[data-director-saved-map]')?.addEventListener('click', () => {
           if (state.activeWorldId === worldId) {
             closeAudit();
-            context.selectMapView?.('tectonics');
+            // A disc's own map shows its plates as its Tectonic plates view.
+            if (disc) maps.instance.setView?.('plates');
+            else context.selectMapView?.('tectonics');
           }
         });
       }

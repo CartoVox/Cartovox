@@ -48,7 +48,14 @@ def test_rainfall_and_temperature_are_their_own_key_component(tmp_path):
     assert checkpoint.CLIMATE_ONWARD_FIELDS <= {f.name for f in dataclasses.fields(CONFIG)}
 
 
-def test_nothing_before_the_first_climate_solve_reads_them(tmp_path, monkeypatch):
+#: A disc whose warmest ring is moved (world/disc_shape.py): its rings are
+#: read from the climate on as well.
+DISC = {"world_shape": "disc", "disc_rim_deg": 70.0, "disc_warm_ring_deg": 35.0,
+        "disc_climate_scale": 2.5714}
+
+
+@pytest.mark.parametrize("shape", [{}, DISC], ids=["globe", "disc"])
+def test_nothing_before_the_first_climate_solve_reads_them(tmp_path, monkeypatch, shape):
     """The proof behind keeping the terrain: record every setting read from
     tectonics to the moment the first climate is solved."""
     from world import override
@@ -64,7 +71,8 @@ def test_nothing_before_the_first_climate_solve_reads_them(tmp_path, monkeypatch
 
     monkeypatch.setattr(override, "Climate", stop)
     cfg = dataclasses.replace(CONFIG, seed=5, width=64, height=32, out_dir=str(tmp_path),
-                              moisture_iterations=10, current_iterations=20, erosion_passes=1)
+                              moisture_iterations=10, current_iterations=20, erosion_passes=1,
+                              **shape)
     ctx = SimpleNamespace(
         generation=False, seed=5, out_dir=str(tmp_path), cfg=_recording(cfg),
         grid=Grid(cfg.width, cfg.height, cfg.radius_km), overrides_data={},
@@ -81,8 +89,10 @@ def test_nothing_before_the_first_climate_solve_reads_them(tmp_path, monkeypatch
     finally:
         _Reads.on = False
     assert "seed" in _Reads.names and "erosion_passes" not in checkpoint.CLIMATE_ONWARD_FIELDS
-    assert not _Reads.names & checkpoint.CLIMATE_ONWARD_FIELDS, sorted(
-        _Reads.names & checkpoint.CLIMATE_ONWARD_FIELDS)
+    onward = checkpoint.CLIMATE_ONWARD_FIELDS | set(checkpoint.DISC_RING_FIELDS)
+    assert not _Reads.names & onward, sorted(_Reads.names & onward)
+    if shape:
+        assert "disc_rim_deg" in _Reads.names
 
 
 def test_a_rainfall_change_is_a_share_of_the_planets_water_budget():

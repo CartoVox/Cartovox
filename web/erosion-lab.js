@@ -42,6 +42,13 @@
       let panelObserver = null;
       let resizeObserver = null;
 
+      // A map of its own open over the World map (a disc, a continent, a
+      // region: continent-maps.js): the overlay is laid on it.
+      const ownMap = () => {
+        const maps = win.AtlasContinentMaps?.instance || globalThis.AtlasContinentMaps?.instance;
+        return maps?.isOpen?.() ? maps : null;
+      };
+
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
         target.addEventListener(type, handler, options);
@@ -331,6 +338,7 @@
         overlayWorld = null;
         const layer = doc.getElementById?.('erosion-overlay-img');
         if (layer) layer.classList.add('hidden');
+        ownMap()?.setToolLayer?.('erosion', null);
         const scale = doc.getElementById?.('erosion-overlay-scale');
         if (scale) scale.textContent = '';
         doc.querySelectorAll?.('.erosion-overlay-btn').forEach(
@@ -348,12 +356,18 @@
         Object.entries(erosion.settings || {}).forEach(([key, value]) => {
           parameters.set(key, String(value));
         });
-        parameters.set('projection', context.projection?.activeId?.() || 'equirectangular');
-        parameters.set('centre', String(context.projection?.centreLongitude?.() || 0));
+        const maps = ownMap();
+        // On a map of its own the whole globe's sheet is laid on its plane
+        // (continent-maps.js setToolLayer); on the World map it is drawn in
+        // the map's projection.
+        parameters.set('projection', maps ? 'equirectangular' : context.projection?.activeId?.() || 'equirectangular');
+        parameters.set('centre', String(maps ? 0 : context.projection?.centreLongitude?.() || 0));
+        const url = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
+          + `/erosion-lab/overlay?${parameters.toString()}`;
         const layer = overlayLayer();
         layer.classList.add('hidden');
-        layer.src = `/api/worlds/${encodeURIComponent(state.activeWorldId)}`
-          + `/erosion-lab/overlay?${parameters.toString()}`;
+        if (maps) maps.setToolLayer?.('erosion', { picture: { url, opacity: 1 } });
+        else layer.src = url;
         doc.querySelectorAll?.('.erosion-overlay-btn').forEach((button) => {
           button.classList.toggle('active', button.textContent === overlay.label);
         });
@@ -507,6 +521,11 @@
         listen(doc.getElementById?.('active-map-img'), 'load', refreshOverlay);
         listen(doc, 'cartovox:projection-changed', hideOverlayWhileMapChanges);
         listen(doc, 'cartovox:map-turned', hideOverlayWhileMapChanges);
+        // A map of its own opened or closed: the overlay moves to it or back.
+        listen(doc, 'cartovox:own-map', () => {
+          doc.getElementById?.('erosion-overlay-img')?.classList.add('hidden');
+          refreshOverlay();
+        });
         listen(win, 'resize', fitOverlay);
         if (win.ResizeObserver) {
           resizeObserver = new win.ResizeObserver(fitOverlay);

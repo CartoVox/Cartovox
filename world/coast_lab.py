@@ -753,6 +753,44 @@ def window_from(values: Mapping[str, Any]) -> Dict[str, float]:
     return {"west": west, "south": south, "span_lon": span_lon, "span_lat": span_lat}
 
 
+def plane_window_from(values: Mapping[str, Any], disc: Mapping[str, Any]) -> Dict[str, float]:
+    """A square window of a disc world's plane: its centre ``x_km`` and
+    ``y_km`` from the hub (right and toward the top of the map) and its
+    side ``span_km``; the whole disc and a little of the dark past its rim
+    when not given."""
+    from .disc_worlds import FRAME_PAST_RIM
+    whole = 2.0 * float(disc["rim_km"]) * FRAME_PAST_RIM
+
+    def number(key, default):
+        try:
+            value = float(values.get(key, default))
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number")
+        if not math.isfinite(value):
+            raise ValueError(f"{key} must be a number")
+        return value
+    span = max(whole / 64.0, min(whole, number("span_km", whole)))
+    reach = (whole - span) / 2.0
+    return {"x_km": max(-reach, min(reach, number("x_km", 0.0))),
+            "y_km": max(-reach, min(reach, number("y_km", 0.0))), "span_km": span}
+
+
+def _plane_sample(grid, disc: Mapping[str, Any], window: Mapping[str, float], width: int):
+    """The grid cells under a disc plane window's pixels, and each pixel's
+    plane point: the disc's map is its globe's cap laid flat round the pole
+    (world/disc_worlds.py plane_km)."""
+    from .region_worlds import inverse_laea
+    half = window["span_km"] / 2.0
+    steps = (np.arange(width) + 0.5) / width * 2.0 * half - half
+    gx, gy = np.meshgrid(window["x_km"] + steps, window["y_km"] - steps)
+    lat, lon = inverse_laea(90.0, 0.0, gx, gy, float(disc["globe_radius_km"]))
+    lat = np.nan_to_num(np.asarray(lat, dtype=float), nan=-90.0)
+    lon = np.nan_to_num(np.asarray(lon, dtype=float))
+    cols = np.floor((lon + 180.0) / 360.0 * grid.w).astype(np.int64) % grid.w
+    rows = np.clip(np.floor((90.0 - lat) / 180.0 * grid.h).astype(np.int64), 0, grid.h - 1)
+    return rows, cols, gx, gy
+
+
 def _sample_index(grid, window: Mapping[str, float], width: int, height: int):
     lon = window["west"] + (np.arange(width) + 0.5) / width * window["span_lon"]
     lat = window["south"] + window["span_lat"] - (np.arange(height) + 0.5) / height * window["span_lat"]
@@ -796,7 +834,9 @@ def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",
                 width: Any = 720, settings=None, divisor=None):
     """The depth view: shaded sea depth with its contours, the shore before
     (dashed) and after (solid) at the chosen sea level, and an overlay of
-    what changed or of the landforms."""
+    what changed or of the landforms. On a disc world the window is a
+    square of the disc's own plane (:func:`plane_window_from`), the Edge
+    drawn past its rim."""
     from PIL import Image
     from .map_appearance import land_ramp
     from .render import LAND_RAMP_STOPS
@@ -804,20 +844,28 @@ def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",
 
     if overlay not in OVERLAYS:
         raise ValueError("overlay must be one of " + ", ".join(OVERLAYS))
+    from .disc_worlds import disc_of, edge_paint
     coast, saved = view_coast(world_dir, mode, settings, divisor)
     level = clean_sea_level(sea_level)
-    frame = window_from(window or {})
     try:
         width = int(width)
     except (TypeError, ValueError):
         raise ValueError("width must be a whole number of pixels")
     width = max(64, min(MAX_IMAGE_WIDTH, width))
-    height = max(32, min(MAX_IMAGE_WIDTH, int(round(width * frame["span_lat"] / frame["span_lon"]))))
-    rows, cols = _sample_index(coast.grid, frame, width, height)
+    disc = disc_of(world_dir)
+    if disc is not None:
+        plane = plane_window_from(window or {}, disc)
+        height = width
+        rows, cols, gx, gy = _plane_sample(coast.grid, disc, plane, width)
+        pick = (rows, cols)
+    else:
+        frame = window_from(window or {})
+        height = max(32, min(MAX_IMAGE_WIDTH, int(round(width * frame["span_lat"] / frame["span_lon"]))))
+        rows, cols = _sample_index(coast.grid, frame, width, height)
+        pick = np.ix_(rows, cols)
 
     after_land = scenario_coast(coast.after, coast.after_land, level)
     before_land = scenario_coast(coast.before, coast.before_land, level)
-    pick = np.ix_(rows, cols)
     land_px = after_land[pick]
     ground = coast.after[pick]
     depth = np.maximum(level - ground, 0.0)
@@ -852,6 +900,8 @@ def depth_image(world_dir: str, *, mode: str = "saved", overlay: str = "none",
     dashed = _thick(_edges(before_land[pick])) & (((xx + yy) // 6) % 2 == 0)
     _blend(pixels, dashed, _BEFORE_INK, 1.0)
     _blend(pixels, _thick(_edges(land_px)), _SHORE_INK, 0.95)
+    if disc is not None:
+        pixels = edge_paint(pixels, gx, gy, disc, plane["span_km"] / width)
     image = np.clip(pixels, 0, 255).astype(np.uint8)
     return Image.fromarray(image, mode="RGB")
 
@@ -953,6 +1003,9 @@ def cross_section(world_dir: str, lat: Any, lon: Any, *, mode: str = "saved",
     tide = None
     if coast.tide is not None:
         tide = round(float(coast.tide[r0, c0]), 2)
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    on_disc = _disc_heading(lat0, lon0, east, north) if disc is not None else None
     return {
         "schema_version": SCHEMA_VERSION,
         "mode": mode,
@@ -967,7 +1020,21 @@ def cross_section(world_dir: str, lat: Any, lon: Any, *, mode: str = "saved",
         "marks": marks,
         "shore_moved_km": round(moved_km, 1),
         "km_per_cell": round(cell_km, 1),
+        **({"disc": on_disc} if on_disc else {}),
     }
+
+
+def _disc_heading(lat: float, lon: float, east: float, north: float) -> Dict[str, Any]:
+    """Where a line heading ``east`` and ``north`` on a disc's hidden globe
+    points on the disc: its bearing on the map (degrees clockwise from the
+    top), and whether it runs toward the hub, toward the rim or round the
+    disc. The globe's north is toward the hub, its pole."""
+    turn = math.radians(lon)
+    x = east * math.cos(turn) - north * math.sin(turn)
+    y = east * math.sin(turn) + north * math.cos(turn)
+    toward = "hub" if north > 0.7 else "rim" if north < -0.7 else "round"
+    return {"bearing_deg": round((math.degrees(math.atan2(x, y)) + 360.0) % 360.0, 1),
+            "toward": toward}
 
 
 # ---------------------------------------------------------------------------

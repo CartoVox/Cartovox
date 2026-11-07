@@ -1130,8 +1130,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             ctx.build_kind = "rebuild"
     elif climate_ground is not None:
         from . import climate_rebuild
-        step("  only the planet's rainfall or temperature changed since the last rebuild, "
-             "so this one keeps the terrain and starts at the climate")
+        step("  only the planet's rainfall or temperature, or a disc's warm ring, changed "
+             "since the last rebuild, so this one keeps the terrain and starts at the climate")
         try:
             ground = climate_rebuild.rebuild_ground(ctx, climate_ground)
             climate_ground = None

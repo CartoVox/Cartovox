@@ -340,6 +340,8 @@
     "btn-zoom-reset": "PERSISTENT",
     "candidate-preview-generate": "NESTED:map-viewport",
     "capability-task:render_studio": "MODE:view",
+    "climate-adjust-disc-band": "NESTED:btn-climate-adjust",
+    "climate-adjust-disc-warm": "NESTED:btn-climate-adjust",
     "climate-adjust-rain": "NESTED:btn-climate-adjust",
     "climate-adjust-temperature": "NESTED:btn-climate-adjust",
     "climate-lab-layer": "NESTED:btn-climate-lab",

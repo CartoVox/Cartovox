@@ -1634,16 +1634,28 @@ RECIPE_ROAD_PARTS = (("drawn_canvas", "roads"), ("drawn_canvas", "sea_lanes"),
 #: climate, water, life and peoples on it again (world/climate_rebuild.py).
 #: They have a key component of their own for that reason.
 CLIMATE_ONWARD_FIELDS = frozenset({"global_mean_precip_mm", "atmospheric_greenhouse_c"})
+#: Where a disc world's warm and cold rings fall (world/disc_shape.py
+#: ``climate_lat_deg``), with the globe's own belts as defaults: read only
+#: from the climate onward too (tests/test_climate_rebuild.py), so a built
+#: disc's warmest ring moves on its terrain. They are keyed in the climate
+#: component only when moved, and in the terrain's as their defaults, so
+#: every other world's key is as it was.
+DISC_RING_FIELDS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0}
 
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
-    return {key: value for key, value in dataclasses.asdict(cfg).items()
-            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
-            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS}
+    out = {key: value for key, value in dataclasses.asdict(cfg).items()
+           if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
+           and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS}
+    out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
+    return out
 
 
 def _climate_config(cfg: Any) -> Dict[str, Any]:
-    return {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
+    out = {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
+    out.update({key: getattr(cfg, key) for key, default in DISC_RING_FIELDS.items()
+                if getattr(cfg, key, default) != default})
+    return out
 
 
 def terrain_edits(overrides: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1711,7 +1723,7 @@ def terrain_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = No
 _TERRAIN_REASONS = dict(
     _REASONS, edits="a terrain, river, lake or biome edit changed",
     config="a setting the ground reads changed",
-    climate="the planet's rainfall or temperature changed",
+    climate="the planet's rainfall or temperature, or a disc's warm ring, changed",
     files="the world brief's climate zones or the import recipe changed")
 
 
@@ -1912,7 +1924,8 @@ def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[b
     it, for the estimate shown before a climate change is applied.
     """
     from .override import get_world_overrides
-    if any(key not in CLIMATE_ONWARD_FIELDS for key in settings or {}):
+    if any(key not in CLIMATE_ONWARD_FIELDS and key not in DISC_RING_FIELDS
+           for key in settings or {}):
         return False, "a setting the terrain reads would change"
     if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):
         return False, "there is no saved ground"

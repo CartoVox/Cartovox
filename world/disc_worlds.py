@@ -212,6 +212,50 @@ def climate_rings(sun: str, warm: str, band: str, rim_deg: float) -> Tuple[float
     return ring, usual * factor
 
 
+#: A built disc's warm ring and band, as the Climate panel asks to move them
+#: (world/climate_lab.py apply_plan), and how a change of each is written.
+RING_CHANGES = {"disc_warm": ("warm", WARM_RINGS, "The warmest ring"),
+                "disc_band": ("band", BANDS, "The warm band")}
+RING_WORDS = {"rim": "toward the rim", "outer": "two-thirds of the way out",
+              "middle": "halfway out", "hub": "at the hub",
+              "usual": "usual", "narrow": "narrow", "wide": "wide"}
+
+
+def ring_changes(disc: Mapping[str, Any], asked: Mapping[str, Any]
+                 ) -> Tuple[Dict[str, float], Dict[str, Any], Dict[str, Any]]:
+    """Moving a built disc's warmest ring or widening its warm band:
+    ``asked`` holds ``disc_warm`` and ``disc_band`` choices (WARM_RINGS,
+    BANDS). Returns the config fields that change, each change as the
+    Climate panel describes it (``{"label", "field", "from", "to"}``), and
+    the disc's record as it will be. Raises :class:`DiscWorldError` for a
+    choice not offered; a sun standing over the hub always warms the hub."""
+    out = dict(disc)
+    changed: Dict[str, Any] = {}
+    for name, (key, offered, label) in RING_CHANGES.items():
+        if name not in asked:
+            continue
+        value = str(asked[name])
+        if value not in offered:
+            raise DiscWorldError(f"Choose one of the offered options for the disc's {key}")
+        if key == "warm" and disc["sun"] == "hub" and value != DEFAULTS["warm"]:
+            raise DiscWorldError("A sun standing over the hub always warms the hub")
+        before = disc.get(key) or DEFAULTS[key]
+        if value != before:
+            out[key] = value
+            changed[name] = {"label": label, "field": "disc_warm_ring_deg" if key == "warm"
+                             else "disc_climate_scale",
+                             "from": RING_WORDS[before], "to": RING_WORDS[value]}
+    ring, scale = climate_rings(disc["sun"], out.get("warm") or DEFAULTS["warm"],
+                                out.get("band") or DEFAULTS["band"], float(disc["rim_deg"]))
+    out.update(warm_ring_deg=round(ring, 4), climate_scale=round(scale, 4))
+    fields = {}
+    if out["warm_ring_deg"] != disc.get("warm_ring_deg", 90.0):
+        fields["disc_warm_ring_deg"] = out["warm_ring_deg"]
+    if out["climate_scale"] != disc.get("climate_scale", 1.0):
+        fields["disc_climate_scale"] = out["climate_scale"]
+    return fields, changed, out
+
+
 def climate_says(disc: Mapping[str, Any]) -> Tuple[str, Optional[str]]:
     """What a disc's climate will be, in a sentence, and what its warm
     band adds (``None`` for the usual band)."""

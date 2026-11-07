@@ -618,7 +618,11 @@ def _disc_info(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
     disc = _disc(world_dir, rid)
     if disc is None:
         return None
-    return {key: disc[key] for key in ("diameter_km", "rim_km", "sun", "span", "edge")
+    # The globe's radius lays its degrees on the disc's plane
+    # (web/continent-maps.js discPlane); the warm ring and band are what the
+    # Climate panel offers to change.
+    return {key: disc[key] for key in ("diameter_km", "rim_km", "sun", "span", "edge",
+                                       "rim_deg", "globe_radius_km", "warm", "band")
             if key in disc}
 
 

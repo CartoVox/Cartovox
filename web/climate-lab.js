@@ -138,7 +138,7 @@
         readout.innerHTML = `<strong>${escapeHtml(frame.season)}</strong> — `
           + `${escapeHtml(displayMetricUnit(frame.min, data.unit, 2))} to `
           + `${escapeHtml(displayMetricUnit(frame.max, data.unit, 2))}, `
-          + `global mean ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
+          + `${escapeHtml(data.disc ? t('mean over the disc') : 'global mean')} ${escapeHtml(displayMetricUnit(frame.mean, data.unit, 2))}. `
           + `<em>${escapeHtml(data.resolution_note || '')}</em>`;
       }
 
@@ -177,6 +177,30 @@
             ${legend(maps.difference_scale, true)}</figure>
           <p class="side-note">${escapeHtml(maps.note || '')} Comparison grid: ${maps.width} × ${maps.height}; current is recalculated at this resolution.</p>
         </details>`;
+      }
+
+      /* The world's disc, when it is a built disc world. */
+      function worldDisc() {
+        const record = state.activeWorldData?.region_world;
+        return record?.built && record.disc?.globe_radius_km
+          && state.activeWorldData?.id === state.activeWorldId ? record.disc : null;
+      }
+
+      /* On a disc the comparison's pictures of the whole hidden globe are
+         laid flat as the disc (web/continent-maps.js discPicture). */
+      function layDiscPictures(host) {
+        const disc = worldDisc();
+        const lay = globalThis.AtlasContinentMaps?.discPicture;
+        if (!disc || !lay) return;
+        host.querySelectorAll?.('.climate-comparison-maps img').forEach((image) => {
+          const source = image.getAttribute('src');
+          image.setAttribute('alt', String(image.getAttribute('alt') || '').replace('full globe', 'the whole disc'));
+          lay(source, disc, 240).then((url) => {
+            image.setAttribute('width', '240');
+            image.setAttribute('height', '240');
+            image.src = url;
+          }).catch(() => {});
+        });
       }
 
       async function runComparison() {
@@ -218,6 +242,7 @@
               ? '<p class="side-note climate-comparison-unavailable">This comparison has summary values only. Compare again with a version that provides map previews.</p>' : '')
             + `<p class="side-note">${escapeHtml(data.note || '')}</p>`;
           climate.compared = { worldId, changes: { [parameter]: Number(raw) } };
+          layDiscPictures(host);
           showApply(true);
         } catch (error) {
           if (currentWorld(version, comparisonVersion, worldId)) {

@@ -6,7 +6,9 @@ icy rim is far from it). Make the disc builds its hidden globe and shows the
 one disc on it; Build makes it the world's home map. The disc opens as the
 world: no "Show the planet", no projections but its own plane, Esc stays on
 it; its grid is rings in km round the hub and spokes; a click reads how far
-from the hub a place is; the Library card says it is a disc world.
+from the hub a place is; the World tools read the disc itself (the Coast Lab's
+depth view, Deposits on its map, the Climate panel's rings, the Advisor's
+question); the Library card says it is a disc world.
 """
 import os
 import shutil
@@ -32,6 +34,54 @@ def _stage_ready(page, view=None):
       return stage && !stage.hidden && stage.dataset.subject === 'region'
         && stage.getAttribute('aria-busy') === 'false' && (!view || stage.dataset.view === view);
     }""", arg=view, timeout=90_000)
+
+
+def _tools_read_the_disc(atlas_page):
+    """The World tools read and draw the disc itself, never its hidden globe
+    (docs/design/disc-worlds.md §2, round three)."""
+    page = atlas_page.page
+    for name in ("btn-director-audit", "btn-erosion-lab", "btn-coast-lab", "btn-climate-lab",
+                 "btn-lore-overlay", "btn-deposits"):
+        assert page.locator(f"#{name}").get_attribute("aria-disabled") != "true", name
+    # The Coast Lab's depth view is a square of the disc's own plane.
+    atlas_page.open_world_tool("#btn-coast-lab")
+    page.wait_for_function("""() => {
+      const image = document.getElementById('coast-lab-depth');
+      return image && image.complete && image.naturalWidth > 0 && image.src.includes('span_km=');
+    }""", timeout=60_000)
+    width, height = page.evaluate("""() => {
+      const image = document.getElementById('coast-lab-depth');
+      return [image.naturalWidth, image.naturalHeight];
+    }""")
+    assert width == height, (width, height)
+    _shot(page, "03c-disc-coast-lab")
+    page.locator("#btn-close-coast-lab").click()
+    # Deposits are pinned on the disc itself.
+    view = page.locator("#map-view-menu")
+    if view.get_attribute("open") is None:
+        page.locator("#map-view-menu > summary").click()
+    page.locator("#map-view-menu #btn-deposits").click()
+    page.locator("#deposits-summary").filter(has_text="deposit").wait_for(timeout=60_000)
+    if "Showing 0 " not in page.locator("#deposits-summary").inner_text() \
+            and "holds no deposit" not in page.locator("#deposits-summary").inner_text():
+        page.wait_for_function("""() => Number(document.getElementById('continent-stage')
+          .dataset.toolPoints || 0) > 0""")
+    _shot(page, "03d-disc-deposits")
+    page.locator("#btn-close-deposits").click()
+    # The Climate panel moves the disc's rings; under a sun over the hub only
+    # its warm band, since that sun always warms the hub.
+    atlas_page.open_world_tool("#btn-climate-adjust")
+    page.locator("#climate-adjust-disc").wait_for(state="visible")
+    assert page.locator("#climate-adjust-disc-warm").get_attribute("aria-disabled") == "true"
+    page.locator("#climate-adjust-disc-band").select_option("narrow")
+    assert page.locator("#btn-climate-adjust-apply").is_enabled()
+    page.locator("#btn-climate-adjust-reset").click()
+    page.locator("#btn-close-climate-adjust").click()
+    # The Advisor asks of the disc's rings, not of its latitudes.
+    atlas_page.open_world_tool("#btn-planet-advisor")
+    page.locator('#planet-advisor-body [data-tip*="distance from the hub"]').first.wait_for(
+        state="attached", timeout=30_000)
+    page.locator("#btn-close-planet-advisor").click()
 
 
 @pytest.mark.viewports('desktop', reason='a real disc build is the point; one viewport is enough')
@@ -125,12 +175,12 @@ def _journey(atlas_page):
     page.locator("#sky-stage.is-disc").wait_for(state="visible")
     page.locator("#sky-disc-note").filter(has_text="always day").wait_for(state="visible")
     assert page.locator("#sky-position").is_hidden()
+    # Under a sun standing over the hub the date names no season.
+    date = page.locator("#sky-day-label").inner_text()
+    assert date and "Northern" not in date and "hub" not in date, date
     _shot(page, "03b-disc-day-night")
     page.locator("#sky-observatory .sky-close").click()
-    # The tools that show only the hidden globe are disabled, saying why.
-    tectonics = page.locator("#btn-director-audit")
-    assert tectonics.get_attribute("aria-disabled") == "true"
-    assert "hidden globe" in (tectonics.get_attribute("data-disabled-reason") or "")
+    _tools_read_the_disc(atlas_page)
 
     # Its grid: rings round the hub in km, and spokes.
     page.locator("#continent-grid-toggle").check()

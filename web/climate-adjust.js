@@ -9,7 +9,10 @@
    written into the world and it is rebuilt, which for these two keeps the
    terrain to the byte and starts at the climate (world/climate_rebuild.py).
    The finished job brings a review of what changed, before and after.
-   Created by the Climate Lab's controller, which shares its plumbing. */
+   On a disc world the panel also moves its warmest ring and widens or
+   narrows its warm band (world/disc_worlds.py ring_changes), the same
+   rebuild on the same terrain. Created by the Climate Lab's controller,
+   which shares its plumbing. */
 (function attachAtlasClimateAdjust(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -20,6 +23,9 @@
     'use strict';
     const RAINFALL = 'global_rainfall_change_pct';
     const TEMPERATURE = 'global_temperature_change_c';
+    // A disc's warmest ring and warm band, as Create's disc sheet offers them.
+    const DISC_WARM = 'disc_warm';
+    const DISC_BAND = 'disc_band';
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -63,13 +69,54 @@
         ownedListeners.push({ target, type, handler, options });
       }
 
+      /* The world's disc, when it is a built disc world. */
+      function worldDisc() {
+        const record = state.activeWorldData?.region_world;
+        return record?.built && record.disc && state.activeWorldData?.id === state.activeWorldId
+          ? record.disc : null;
+      }
+
       function changes() {
         const rain = Number(el('climate-adjust-rain')?.value || 0);
         const warmth = Number(el('climate-adjust-temperature')?.value || 0);
         const out = {};
         if (rain) out[RAINFALL] = rain;
         if (warmth) out[TEMPERATURE] = warmth;
+        const disc = worldDisc();
+        if (disc) {
+          const warm = el('climate-adjust-disc-warm')?.value;
+          const band = el('climate-adjust-disc-band')?.value;
+          if (warm && warm !== (disc.warm || 'rim')) out[DISC_WARM] = warm;
+          if (band && band !== (disc.band || 'usual')) out[DISC_BAND] = band;
+        }
         return out;
+      }
+
+      /* A disc's rings, shown only on a disc and started from its own: a sun
+         standing over the hub always warms the hub, so only its band moves. */
+      function syncDisc({ fromWorld = false } = {}) {
+        const disc = worldDisc();
+        const box = el('climate-adjust-disc');
+        if (box) box.hidden = !disc;
+        if (!disc) return;
+        const warm = el('climate-adjust-disc-warm');
+        const band = el('climate-adjust-disc-band');
+        if (fromWorld) {
+          if (warm) warm.value = disc.warm || 'rim';
+          if (band) band.value = disc.band || 'usual';
+        }
+        const hubSun = disc.sun === 'hub';
+        const reason = hubSun ? t('A sun standing over the hub always warms the hub.') : '';
+        const setDisabled = globalThis.AtlasInteractionState?.setDisabled;
+        if (warm && setDisabled) setDisabled(warm, hubSun, reason);
+        else if (warm) warm.disabled = hubSun;
+        const note = el('climate-adjust-disc-note');
+        if (note) {
+          const moved = Boolean(changes()[DISC_WARM] || changes()[DISC_BAND]);
+          note.textContent = hubSun ? reason
+            : moved ? t('The climates, seasons and tree line move to the new rings; the ground stays as it is.')
+              : t('Where the disc’s warmest ring lies, and how quickly it cools away from it.');
+        }
       }
 
       /* The two readouts and their notes say what the sliders ask for, in
@@ -100,6 +147,7 @@
               change: signed(warmth, 1), from: signed(greenhouse, 1), to: signed(greenhouse + warmth, 1) })
               : t('This world: greenhouse warming {value} °C', { value: signed(greenhouse, 1) });
         }
+        syncDisc();
         const asked = Object.keys(changes()).length > 0;
         const apply = el('btn-climate-adjust-apply');
         if (apply) apply.disabled = !asked || !state.activeWorldId;
@@ -112,6 +160,7 @@
           const input = el(id);
           if (input) input.value = '0';
         }
+        syncDisc({ fromWorld: true });
         sync();
       }
 
@@ -257,6 +306,8 @@
           panel.classList.toggle('hidden', !opening);
           toggle.setAttribute('aria-pressed', String(opening));
           if (opening) {
+            syncDisc({ fromWorld: true });
+            sync();
             renderReview();
             load();
           }
@@ -264,6 +315,8 @@
         listen(el('btn-close-climate-adjust'), 'click', close);
         listen(el('climate-adjust-rain'), 'input', sync);
         listen(el('climate-adjust-temperature'), 'input', sync);
+        listen(el('climate-adjust-disc-warm'), 'change', sync);
+        listen(el('climate-adjust-disc-band'), 'change', sync);
         listen(el('btn-climate-adjust-apply'), 'click', apply);
         listen(el('btn-climate-adjust-reset'), 'click', reset);
         listen(el('btn-climate-adjust-region'), 'click', describeRegion);

@@ -1571,7 +1571,7 @@ def post_climate_apply(world_id: str, world_dir: str, body: Body,
         return refused
     spec = world_update_job_runners.ErosionAcceptSpec(
         world_id, world_dir, seed, preset, label, plan["fields"], updated,
-        revision_kind="climate", subject="climate", review=True)
+        revision_kind="climate", subject="climate", review=True, disc=plan.get("disc"))
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] re-simulating {world_id} — {label}",

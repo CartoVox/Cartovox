@@ -224,6 +224,120 @@
     return null;
   }
 
+  /* A disc world's plane (docs/design/disc-worlds.md): its hidden globe's
+     cap laid flat round its pole, the equal-area plane the disc's map is
+     drawn on (world/disc_worlds.py plane_km). `disc` is the world's disc
+     record (globe_radius_km, rim_km). A place in the globe's degrees is
+     km right of the hub and toward the top of the map, and back. */
+  const discPlane = Object.freeze({
+    forward(disc, lat, lon) {
+      const rho = 2 * Number(disc.globe_radius_km) * Math.sin((90 - Number(lat)) * Math.PI / 360);
+      const turn = Number(lon) * Math.PI / 180;
+      return { x: rho * Math.sin(turn), y: -rho * Math.cos(turn) };
+    },
+    inverse(disc, x, y) {
+      const rho = Math.hypot(x, y);
+      const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
+      return { lat: 90 - arc * 180 / Math.PI, lon: rho > 1e-9 ? Math.atan2(x, -y) * 180 / Math.PI : 0 };
+    },
+    /* Its distance from the hub, km, and its bearing, degrees clockwise
+       from the top of the map (world/disc_worlds.py hub_reading). */
+    reading(disc, lat, lon) {
+      const { x, y } = discPlane.forward(disc, lat, lon);
+      return { distance_km: Math.hypot(x, y), bearing_deg: (Math.atan2(x, y) * 180 / Math.PI + 360) % 360 };
+    },
+    where(disc, lat, lon) {
+      const at = discPlane.reading(disc, lat, lon);
+      return t('{distance} km from the hub, bearing {bearing}°', {
+        distance: grouped(Math.round(at.distance_km)), bearing: Math.round(at.bearing_deg) % 360 });
+    },
+    inside(disc, lat, lon) {
+      return discPlane.reading(disc, lat, lon).distance_km <= Number(disc.rim_km);
+    },
+  });
+  /* The disc picture's reach past the rim (world/disc_worlds.py FRAME_PAST_RIM). */
+  const DISC_PAST_RIM = 1.06;
+  const DISC_VOID = [13, 16, 24];
+
+  /* The pixels of an equirectangular picture of a whole globe, or null. */
+  function globePixels(image) {
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!(width > 0 && height > 0) || typeof document === 'undefined') return null;
+    const source = document.createElement('canvas');
+    source.width = width;
+    source.height = height;
+    const ctx = source.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+  }
+
+  /* A picture of a hidden globe laid onto a plane: `place(fx, fy)` gives
+     the globe's degrees under a fraction of the picture, or null where it
+     shows nothing; those pixels keep `empty` (RGBA). */
+  function layFlat(pixels, size, place, empty) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const ctx = canvas.getContext('2d');
+    const out = ctx.createImageData(size.width, size.height);
+    for (let row = 0; row < size.height; row += 1) {
+      for (let col = 0; col < size.width; col += 1) {
+        const at = place((col + 0.5) / size.width, (row + 0.5) / size.height);
+        const index = (row * size.width + col) * 4;
+        if (!at || !Number.isFinite(at.lat)) {
+          out.data[index] = empty[0]; out.data[index + 1] = empty[1];
+          out.data[index + 2] = empty[2]; out.data[index + 3] = empty[3];
+          continue;
+        }
+        // Between the four pixels round the place, so a coarse picture is
+        // not drawn in blocks; longitude wraps, latitude stops at the poles.
+        const u = ((((at.lon + 180) % 360) + 360) % 360) / 360 * pixels.width - 0.5;
+        const v = Math.min(pixels.height - 1, Math.max(0, (90 - at.lat) / 180 * pixels.height - 0.5));
+        const u0 = Math.floor(u);
+        const v0 = Math.floor(v);
+        const du = u - u0;
+        const dv = v - v0;
+        const c0 = ((u0 % pixels.width) + pixels.width) % pixels.width;
+        const c1 = (c0 + 1) % pixels.width;
+        const r1 = Math.min(pixels.height - 1, v0 + 1);
+        const corner = (row, col) => (row * pixels.width + col) * 4;
+        const [a, b, c, d] = [corner(v0, c0), corner(v0, c1), corner(r1, c0), corner(r1, c1)];
+        for (let k = 0; k < 4; k += 1) {
+          out.data[index + k] = (pixels.data[a + k] * (1 - du) + pixels.data[b + k] * du) * (1 - dv)
+            + (pixels.data[c + k] * (1 - du) + pixels.data[d + k] * du) * dv;
+        }
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+    return canvas;
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('the picture could not load'));
+      image.src = url;
+    });
+  }
+
+  /* A panel's picture of the hidden globe (the Climate Lab's maps, the
+     saved plate map), as the disc: a square round the hub a little past
+     the rim, the dark beyond the Edge outside it. Resolves to a PNG data
+     URL. */
+  async function discPicture(url, disc, pixels = 320) {
+    const source = globePixels(await loadImage(url));
+    if (!source) throw new Error('the picture could not be read');
+    const half = Number(disc.rim_km) * DISC_PAST_RIM;
+    const canvas = layFlat(source, { width: pixels, height: pixels }, (fx, fy) => {
+      const x = (2 * fx - 1) * half;
+      const y = (1 - 2 * fy) * half;
+      return Math.hypot(x, y) > Number(disc.rim_km) ? null : discPlane.inverse(disc, x, y);
+    }, [...DISC_VOID, 255]);
+    return canvas.toDataURL('image/png');
+  }
+
   /* Tiles of a level covering a rectangle of frame cells. */
   function tilesFor(info, level, x0, y0, x1, y1) {
     const perCell = info.base_pixels_per_cell * 2 ** level;
@@ -282,6 +396,8 @@
     // distance (continent-measure.js), made with the stage.
     let gridLayer = null;
     let measurer = null;
+    // What the World tools draw on the open map, by tool (setToolLayer).
+    const toolLayers = new Map();
 
     function announce(text) {
       const status = el('continents-status');
@@ -525,6 +641,143 @@
           return place && Number.isFinite(place.lat) ? place : null;
         },
       };
+    }
+
+    /* -- the World tools on the open map ---------------------------------
+
+       Landmarks, Deposits and the Erosion Lab's overlay are drawn on the
+       World map; while this map is open over it (a disc, whose hidden globe
+       is never shown, or a continent or region), each hands its things here
+       in the globe's degrees and they are drawn through the map's own
+       plane, as its rivers and places are:
+
+         points  [{ id, lat, lon, colour, shape?, radius?, label? }], a
+                 `shape` an SVG path (a deposit's cut) round the place;
+         lines   [{ points: [[lon, lat], ...], colour, width?, dash? }];
+         picture { url, opacity? }, an equirectangular picture of the whole
+                 globe, laid on the frame;
+         onPick  (id) => void, for a point clicked.
+
+       Nothing past the rim is drawn. `null` takes the tool's layer away. */
+    function setToolLayer(id, spec) {
+      if (spec) toolLayers.set(id, { ...spec, laid: toolLayers.get(id)?.laid || null });
+      else toolLayers.delete(id);
+      draw();
+    }
+
+    function onMap(lat, lon) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      const disc = open?.info.disc;
+      if (disc?.globe_radius_km) return discPlane.inside(disc, lat, lon);
+      const at = laea()?.toFraction(open.info.frame, lat, lon);
+      return Boolean(at && at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1);
+    }
+
+    /* A tool's picture of the globe laid on the frame once, masked to the
+       disc; redrawn when it is ready. */
+    function laidPicture(layer) {
+      const url = layer.picture?.url;
+      if (!url) return null;
+      if (layer.laid?.url === url) return layer.laid.canvas;
+      const current = open;
+      layer.laid = { url, canvas: null };
+      loadImage(url).then(image => {
+        if (open !== current || layer.laid?.url !== url) return;
+        const pixels = globePixels(image);
+        const frame = current.info.frame;
+        const scale = Math.min(1, 768 / Math.max(frame.width, frame.height));
+        const disc = current.info.disc;
+        layer.laid.canvas = pixels && layFlat(pixels, {
+          width: Math.max(1, Math.round(frame.width * scale)), height: Math.max(1, Math.round(frame.height * scale)),
+        }, (fx, fy) => {
+          const place = laea()?.fromFraction(frame, fx, fy);
+          return place && (!disc?.globe_radius_km || discPlane.inside(disc, place.lat, place.lon)) ? place : null;
+        }, [0, 0, 0, 0]);
+        draw();
+      }).catch(() => { if (layer.laid?.url === url) layer.laid = null; });
+      return null;
+    }
+
+    function paintToolLayers(ctx, view) {
+      for (const layer of toolLayers.values()) {
+        const laid = laidPicture(layer);
+        if (laid) {
+          ctx.save();
+          ctx.globalAlpha = Number(layer.picture.opacity ?? 0.75);
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(laid, view.frame.x, view.frame.y, view.frame.width, view.frame.height);
+          ctx.restore();
+        }
+        for (const line of layer.lines || []) {
+          ctx.save();
+          ctx.strokeStyle = line.colour || 'rgba(120, 82, 44, 0.85)';
+          ctx.lineWidth = line.width || 1.4;
+          ctx.setLineDash(line.dash || []);
+          ctx.beginPath();
+          let pen = false;
+          for (const [lon, lat] of line.points || []) {
+            const at = onMap(lat, lon) ? view.project(lon, lat) : null;
+            if (!at) { pen = false; continue; }
+            if (pen) ctx.lineTo(at[0], at[1]); else ctx.moveTo(at[0], at[1]);
+            pen = true;
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+        const taken = [];
+        layer.drawn = [];
+        for (const point of layer.points || []) {
+          if (!onMap(point.lat, point.lon)) continue;
+          const at = view.project(point.lon, point.lat);
+          if (!at || at[0] < -20 || at[1] < -20 || at[0] > view.width + 20 || at[1] > view.height + 20) continue;
+          const [x, y] = at;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.fillStyle = point.colour || '#e4b85f';
+          ctx.strokeStyle = 'rgba(250, 247, 238, 0.95)';
+          ctx.lineWidth = 2;
+          if (point.shape && typeof Path2D !== 'undefined') {
+            const path = new Path2D(point.shape);
+            ctx.stroke(path);
+            ctx.fill(path);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, point.radius || 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fill();
+          }
+          ctx.restore();
+          layer.drawn.push({ id: point.id, x, y });
+          if (!point.label) continue;
+          ctx.font = '500 12px Archivo, sans-serif';
+          const textWidth = ctx.measureText(point.label).width;
+          const box = [x + 6, y - 8, x + 10 + textWidth, y + 8];
+          if (taken.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
+          taken.push(box);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(250, 247, 238, 0.9)';
+          ctx.fillStyle = 'rgba(24, 26, 30, 0.95)';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.strokeText(point.label, x + 8, y);
+          ctx.fillText(point.label, x + 8, y);
+        }
+      }
+    }
+
+    /* A click on a tool's point: the last drawn, nearest, within reach. */
+    function pickToolPoint(x, y) {
+      let best = null;
+      for (const layer of toolLayers.values()) {
+        if (!layer.onPick) continue;
+        for (const point of layer.drawn || []) {
+          const far = Math.hypot(point.x - x, point.y - y);
+          if (far <= 9 && (!best || far <= best.far)) best = { layer, id: point.id, far };
+        }
+      }
+      if (!best) return false;
+      best.layer.onPick(best.id);
+      return true;
     }
 
     function viewerFor() {
@@ -771,7 +1024,7 @@
       // A disc world's disc is open: its hidden globe's card and readouts
       // give way (continent-maps.css).
       doc.body.classList.toggle('disc-world-open', Boolean(open.info.disc));
-      markDiscTools(Boolean(open.info.disc));
+      announceMap();
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
@@ -808,25 +1061,15 @@
       return true;
     }
 
-    /* World tools that show or change the hidden globe behind a disc, which
-       a disc never shows: while a disc is open they are disabled, each
-       saying why and where the disc's own way to do it is. */
-    const DISC_GLOBE_TOOLS = {
-      'btn-director-audit': 'Tectonics draws the hidden globe the disc is cut from. The disc’s own plates are its map’s Tectonic plates view.',
-      'btn-erosion-lab': 'The Erosion Lab previews on the hidden globe, which a disc never shows. Shape the disc’s ground with Sculpt on its map.',
-      'btn-coast-lab': 'The Coast Lab works on the hidden globe’s coasts, which a disc never shows. Shape the disc’s coasts with Sculpt on its map.',
-      'btn-climate-lab': 'The Climate Lab compares pictures of the whole hidden globe. On a disc, read its climate in its map’s views and with Explain climate.',
-      'btn-lore-overlay': 'A disc’s map draws its own towns, roads and borders: use the switches on its map.',
-      'btn-deposits': 'Deposits are drawn on the hidden globe’s map, which a disc never shows; a disc does not draw them yet.',
-    };
-
-    function markDiscTools(disc) {
-      const setDisabled = win.AtlasInteractionState?.setDisabled;
-      for (const [id, reason] of Object.entries(DISC_GLOBE_TOOLS)) {
-        const button = el(id);
-        if (!button) continue;
-        if (setDisabled) setDisabled(button, disc, disc ? t(reason) : '');
-        else button.disabled = disc;
+    /* The map opened or closed: the World tools that draw on the World
+       map (Landmarks, Deposits, the Erosion Lab's overlay) draw on this one
+       instead while it is open (setToolLayer), and the tools that read the
+       hidden globe behind a disc read it as the disc. */
+    function announceMap() {
+      toolLayers.clear();
+      const detail = { open: Boolean(open), disc: open?.info.disc || null };
+      if (typeof win.CustomEvent === 'function') {
+        doc.dispatchEvent?.(new win.CustomEvent('cartovox:own-map', { detail }));
       }
     }
 
@@ -891,7 +1134,7 @@
       if (stage) stage.hidden = true;
       doc.body.classList.remove('continent-map-open');
       doc.body.classList.remove('disc-world-open');
-      markDiscTools(false);
+      announceMap();
       unmarkLibrary();
       // The World map's key shows the world's view again.
       win.renderMapLayerLegend?.(win.currentMapView?.());
@@ -1262,6 +1505,10 @@
       paintLines(ctx, toScreen);
       // Clouds, night and storms over the ground, under the names.
       if (living()?.paintOver(ctx, width, height, toScreen)) waiting += 1;
+      if (toolLayers.size) paintToolLayers(ctx, screenView());
+      // How many of the World tools' points are drawn, for the journeys.
+      stage?.setAttribute('data-tool-points', String([...toolLayers.values()]
+        .reduce((sum, row) => sum + (row.drawn?.length || 0), 0)));
       sculptor?.paint(ctx, toScreen);
       paintFocus(ctx, toScreen, width, height);
       if (open.region) paintPlaces(ctx, toScreen, width, height);
@@ -2171,6 +2418,7 @@
           // Measuring takes the click as a point; else a name, or a
           // place's mark, opens its card; elsewhere, a reading.
           if (measurer?.click(x, y)) return;
+          if (pickToolPoint(x, y)) return;
           const label = open && open.overlays.labels ? layer().hit(x, y) : null;
           if (label) openCard(label.feature || label.place || label.id);
           else readAt(x, y);
@@ -2392,7 +2640,9 @@
       setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
-      openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace,
+      openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
+      /* The open disc's own record, or null when no disc is open. */
+      disc: () => (open?.info.disc || null),
       focused: () => open?.focus?.id || null,
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload,
       sculpt: () => sculpt(),
@@ -2401,7 +2651,8 @@
     });
   }
 
-  const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale };
+  const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
+    discPlane, discPicture };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

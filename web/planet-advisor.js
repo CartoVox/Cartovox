@@ -53,6 +53,11 @@
     ['Civilization', 'People', 'Do settlements sit where people could actually live?'],
     ['Data integrity', 'Data', 'Are the saved fields whole and consistent?'],
   ]);
+  /* On a disc there are no latitudes: its climate is laid in rings round
+     the hub. */
+  const DISC_QUESTIONS = Object.freeze({
+    Climate: 'Do temperature, rainfall and wind agree with the distance from the hub, altitude and the sea?',
+  });
 
   // Interface text and a health check's saved words in the reader's
   // language (web/interface-language.js, world/ui_text.py).
@@ -82,9 +87,10 @@
       text: 'The saved report flags no issues in the checks it ran. Physical accuracy requires independent calibration.' };
   }
 
-  function groupChecks(report) {
+  function groupChecks(report, disc = null) {
     const checks = Array.isArray(report?.checks) ? report.checks : [];
-    return SYSTEMS.map(([system, label, question]) => {
+    return SYSTEMS.map(([system, label, asked]) => {
+      const question = (disc && DISC_QUESTIONS[system]) || asked;
       const rows = checks.filter(check => check.system === system);
       const findings = rows.filter(check => ['error', 'warning'].includes(check.status));
       const passed = rows.filter(check => check.status === 'pass');
@@ -149,9 +155,21 @@
       if (!host) return;
       const verdict = verdictFor(report);
       if (title) title.textContent = verdict.title;
-      const groups = groupChecks(report);
-      const hearths = cradles().slice(0, 6);
       const world = appState().activeWorldData || {};
+      // A disc world's findings are placed on the disc: so far from its hub,
+      // on a bearing (web/continent-maps.js discPlane), never a latitude.
+      const record = world.region_world;
+      const disc = record?.built && record.disc?.globe_radius_km ? record.disc : null;
+      const plane = globalThis.AtlasContinentMaps?.discPlane;
+      const known = (lat, lon) => Boolean(disc && plane && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)));
+      // Past the rim is the hidden globe's sea, which the disc never shows.
+      const beyond = (lat, lon) => known(lat, lon) && !plane.inside(disc, Number(lat), Number(lon));
+      const onDisc = (lat, lon) => (!known(lat, lon) ? ''
+        : `<small class="advisor-finding-place">${escapeHtml(beyond(lat, lon)
+          ? t('Past the rim, on the hidden globe the disc is cut from: not on the disc')
+          : plane.where(disc, Number(lat), Number(lon)))}</small>`);
+      const groups = groupChecks(report, disc);
+      const hearths = cradles().slice(0, 6);
 
       /* The same place, ground and repair the World overview's Simulation
          health shows (world/health_places.py, web/health-repairs.js): Show
@@ -163,7 +181,7 @@
         const place = Array.isArray(check.place?.cells) && check.place.cells.length ? check.place : null;
         const centre = place?.center || location;
         const actions = [];
-        if (centre) {
+        if (centre && !beyond(centre.latitude, centre.longitude)) {
           actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
         }
         const repair = check.repair || null;
@@ -176,12 +194,15 @@
         const ground = check.ground
           ? `<small class="advisor-finding-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
         const whole = check.place?.kind === 'world'
-          ? `<small class="advisor-finding-place">${escapeHtml(t('This is about the whole world, so there is no one place to show.'))}</small>` : '';
+          ? `<small class="advisor-finding-place">${escapeHtml(disc
+            ? t('This is about the whole disc, so there is no one place to show.')
+            : t('This is about the whole world, so there is no one place to show.'))}</small>` : '';
+        const where = centre ? onDisc(centre.latitude, centre.longitude) : '';
         return `<li class="advisor-finding is-${escapeHtml(check.status)}">
           <span class="advisor-finding-icon" aria-hidden="true">${check.status === 'error' ? '!' : '△'}</span>
           <span class="advisor-finding-text"><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong>
             <small>${escapeHtml(checkText(check, 'message') || '')}</small>
-            ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}${ground}${whole}</span>
+            ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}${ground}${whole}${where}</span>
           ${actions.length ? `<span class="advisor-finding-actions">${actions.join('')}</span>` : ''}
         </li>`;
       };
@@ -204,7 +225,7 @@
 
       const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
           <i>${index + 1}</i>
-          <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || `Hearth ${index + 1}`)}</strong><small>${escapeHtml(cradleLine(cradle))}</small></span>
+          <span><strong>${escapeHtml(cradle.name || titleCase(cradle.kind) || `Hearth ${index + 1}`)}</strong><small>${escapeHtml(cradleLine(cradle))}</small>${onDisc(cradle.lat, cradle.lon)}</span>
           <button type="button" class="advisor-action" data-advisor="focus" data-latitude="${Number(cradle.lat)}" data-longitude="${Number(cradle.lon)}" data-layer="civilization" data-i18n="Show me">Show me</button>
         </li>`).join('');
 
