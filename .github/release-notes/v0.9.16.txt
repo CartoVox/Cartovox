@@ -455,6 +455,21 @@ This note grows as the work lands.
   Automatically switch; it offers "Show real detail" when sharpening is off.
 - An HD region's picture now lies exactly on its ground. A rectangle dragged
   across the middle of the world's cells could sit up to a cell off.
+- Sharpen as I zoom now works on the Biomes, Annual temperature and Annual
+  rainfall maps as well as Physical relief. Zoomed in, biome edges follow
+  the finer ground (tree lines up the valleys, forest giving way to alpine
+  on the ridges), temperature follows every hill and valley, and rainfall
+  shows the wet windward slopes, each in that map's own colours. The biome
+  map's chosen classes and lakes are respected.
+- Where a generated continent or region map covers the view, its coast and
+  its own rivers are now drawn as crisp lines over the sharpened ground at
+  any zoom. Before, its coast went soft at the deepest zoom and its rivers
+  were not shown at all.
+- Panning a sharpened view no longer reshapes the ground: neighbouring
+  windows now draw the same hills, coves and biome edges where they overlap,
+  and zooming from 2x to 4x to 8x adds detail without moving what was
+  already there. The HD region's ground follows the same rule. Small rivers
+  near a window's edge can still differ.
 
 ## Campaigns and the tabletop
 
