@@ -398,6 +398,16 @@ This note grows as the work lands.
   the Erosion, Coast and Climate Labs, Landmarks and Deposits, which only
   show the hidden globe behind the disc, are greyed out while the disc is
   open and say why and what to use instead.
+- Maps by question, at the top of the map layers, now opens on the question
+  that fits what you were just doing: Sculpt and the terrain labs open
+  Terrain & water, the climate tools Climate & seasons, Campaign and Travel
+  open Travel & trade, the writing tabs Story & lore, and the Atlas or
+  Render Studio a new Print & atlas question listing the illustrated world
+  sheet, the styled sheets and the vector sheet. Pick another question (or
+  close the list) and that choice is remembered for that kind of work. The
+  maps you opened lately on this world are offered underneath, and only maps
+  this world actually has are listed; a question it cannot answer is left
+  out.
 
 ## Campaigns and the tabletop
 
