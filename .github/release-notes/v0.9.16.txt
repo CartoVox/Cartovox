@@ -403,6 +403,10 @@ This note grows as the work lands.
 
 - On the Travel map, a journey's route, its start and end, the towns you can
   pick and the weather marks keep their size as you zoom in.
+- Journey weather on the Travel tab flags gusts on storm days and heatwave
+  and cold-snap days along the way, and gives the journey's strongest gust.
+  A journey saved to a campaign keeps all of these, and they appear in its
+  downloaded weather timeline.
 
 ## The living world
 
@@ -429,6 +433,24 @@ This note grows as the work lands.
   that it is always day there and how high the sun stands at the rim, and
   the map's night layer now draws that light dimming toward the rim instead
   of only describing it.
+- The Weather year has four new map layers: heatwave days a year, the
+  hottest afternoon of a typical year, the gust a place sees about once a
+  year, and the gust it sees about once a decade. Hover over the map to read
+  them at any place.
+- Each year of weather now lists its heatwaves and winter cold snaps on
+  their dates, as rings on the map and as lines in the log you can jump to.
+  The summary names the year's hottest heatwave and its coldest cold snap.
+- The Weather year now follows the winter polar vortex in each hemisphere:
+  how strong it is at each step, and when it weakens or breaks down. Cold
+  snaps hit the mid-latitudes in the weeks after it weakens, most often in a
+  hemisphere where continents and oceans stir the air.
+- Every storm now shows its strongest gusts, which are stronger ashore and
+  on exposed summits than at sea.
+- Hovering over the Weather year's map shows the reading at the pointer
+  again; the storm layer had been hiding it.
+- Continent and region maps show the year's heatwaves and cold snaps, and a
+  place's weather reading now includes its heatwave days, its strongest
+  gusts and any heat or cold spell that day.
 
 ## Known limits
 
