@@ -1,8 +1,20 @@
-CartoVox Delta V15 — in development
+CartoVox Delta V15 — 7 November 2026
 
 Delta V15 is the fifteenth Delta release. Everything below is new or fixed
 since Delta V14, which was shared with invited testers on 5 November 2026.
-This note grows as the work lands.
+Its headline is a city builder: any town opens as a city on its real ground,
+growing from a village to a metropolis of two million with walls, docks,
+districts and names in its own tongue, and it can be tilted into a 3D view
+and seen on the world's maps as you left it. A world can now be a flat disc
+with an Edge. The World map sharpens as you zoom in, and a world's straits
+and land bridges hold on every finer map. Nations can be given the languages
+they speak, islands can come from an SVG drawing, and Create gains Rules of
+the world that change how winds, erosion, rivers and biomes work. Rain now
+reaches deep into continents and piles up against mountains, with sharper
+rain shadows behind them; lakes that meet at one level are one lake. The
+Weather year adds heatwaves, gusts, the polar vortex, moving sea ice,
+icebergs and plankton blooms, and every world has an impact history. Moons
+of gas giants get eclipses, the giant's light and tidal volcanoes.
 
 ## The city builder
 
