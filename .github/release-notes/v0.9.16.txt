@@ -470,6 +470,13 @@ This note grows as the work lands.
   and zooming from 2x to 4x to 8x adds detail without moving what was
   already there. The HD region's ground follows the same rule. Small rivers
   near a window's edge can still differ.
+- A narrow strait or land bridge on the World map stays a strait or a bridge
+  on its continent, region and child maps and in the closer look: where two
+  seas or two landmasses meet through a gap one or two world cells wide, the
+  finer map keeps a channel of open water, or a neck of land, at least three
+  of its own cells wide between them, so a voyage or a march that works on
+  the World map works on every finer map too. Rebuild a continent, region or
+  child map to see it.
 
 ## Campaigns and the tabletop
 
@@ -577,3 +584,8 @@ This note grows as the work lands.
   and other maps stay at the world's own detail. Two neighbouring sharpened
   windows are separate re-simulations, so small details can shift when a
   long pan moves to the next one.
+- A Create candidate card can still show a thin land bridge or strait that
+  the built world draws differently: the finished world solves its terrain
+  at its own detail, and keeping the card's narrow joins would mean
+  overriding that terrain. Compare the candidates at the detail you will
+  build to check before choosing.
