@@ -430,6 +430,21 @@ This note grows as the work lands.
   maps you opened lately on this world are offered underneath, and only maps
   this world actually has are listed; a question it cannot answer is left
   out.
+- Zoom that keeps going: zoomed into the World map past the point where its
+  cells show as blocks, the ground on screen sharpens by itself, with no
+  rectangle to draw. Coasts, rivers and relief come in finer as you go in
+  (up to eight times the world's own grid), drawn from a continent or region
+  map you have generated where one covers the view and re-simulated like an
+  HD region everywhere else. The map you had stays on screen until the finer
+  ground is ready, a small pan keeps it, and ground you have already looked
+  at comes back at once. Markers, labels, the grid and edit handles stay
+  crisp on top of it, and the line at the top of the map says where the
+  detail came from. The saved world is never changed.
+- View › Sharpen as I zoom turns it off (it is on to start with), and the HD
+  region works as before. The real-detail card no longer has its
+  Automatically switch; it offers "Show real detail" when sharpening is off.
+- An HD region's picture now lies exactly on its ground. A rectangle dragged
+  across the middle of the world's cells could sit up to a cell off.
 
 ## Campaigns and the tabletop
 
@@ -495,3 +510,8 @@ This note grows as the work lands.
   the disc again.
 - Deep Time still knows nothing of a giant host: it runs before a world has
   one.
+- Sharpen as I zoom works on the Stretched projection and on the Physical
+  relief map; on other projections the map says so and offers to stretch it,
+  and other maps stay at the world's own detail. Two neighbouring sharpened
+  windows are separate re-simulations, so small details can shift when a
+  long pan moves to the next one.
