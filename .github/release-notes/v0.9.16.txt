@@ -74,6 +74,19 @@ This note grows as the work lands.
 - A new reference page, The city builder, walks through opening a city,
   drawing its ground, districts, roads, walls, castles, styles, exports,
   growth, food and water, and the builder's limits.
+- Tilted view: a city can be seen from an angle, its ground in relief and
+  every building standing at its height, with its walls, towers and
+  gatehouses, on a slab of cut ground. Drag the picture or use the arrow
+  keys to turn and tilt it, raise the ground and the buildings, and save it
+  as a PNG up to 4,096 pixels across. A metropolis of a million people opens
+  whole in a fraction of a second, standing in its blocks; zoom in for the
+  houses one by one.
+- A city you build or edit now shows on the world's maps as you left it: the
+  town carries the city's name, and its mark grows with its people on the
+  World map, continent maps and region maps, and on the World map a town
+  grown to a metropolis draws larger than a capital. Zoomed in on a
+  continent or region map, the city's built outline and its walls are drawn
+  too.
 
 ## Create
 
@@ -181,6 +194,14 @@ This note grows as the work lands.
   centuries. The Giant host card gives the cycle's length and the tilt's
   range, and "Year of the precession cycle" picks where in it a world is
   built.
+- A disc world whose sun circles over the rim now lets you choose where its
+  warmest ring falls: toward the rim (an icy hub, as before), two-thirds of
+  the way out, halfway (a cold hub and a cold rim with a warm ring between
+  them) or at the hub (a warm hub with seasons and nights). A second menu
+  makes the warm band usual, narrow or wide, under either sun. The sunlight,
+  the seasons, the rain belts and the tree line follow your choice, and the
+  sheet says what the disc's climate becomes. Left alone, discs are made
+  exactly as before.
 
 ## Imported and drawn worlds
 
@@ -367,6 +388,16 @@ This note grows as the work lands.
   Continent, region and child maps built before this read out of date and
   are built again.
 - In Sky & planet's star chart, the giant host's lit side now faces the sun.
+- On a disc world the World tools read the disc. Measure runs straight
+  across the disc in its own kilometres, matching the scale bar. Explain
+  climate explains the place you click on the disc, against the average at
+  that distance from the hub. World facts keeps to the disc: nothing past
+  the rim, places by distance and bearing from the hub, shares of the disc
+  and the disc's own area, highest and deepest points. Show on map in World
+  facts and Show me in the Advisor fly to the place on the disc. Tectonics,
+  the Erosion, Coast and Climate Labs, Landmarks and Deposits, which only
+  show the hidden globe behind the disc, are greyed out while the disc is
+  open and say why and what to use instead.
 
 ## Campaigns and the tabletop
 
@@ -390,14 +421,23 @@ This note grows as the work lands.
   side's nights are lit by the giant's reflected light, brightest when it is
   full.
 - The Weather year marks a moon's eclipse seasons on its dates.
+- Day & night now works on a disc world. The sky explorer draws the disc
+  itself with its Edge: the lit side sweeps round the hub with the hours,
+  and the seasons move it toward the hub and away. Click the disc to stand
+  somewhere on it; where you stand reads as a distance from the hub and a
+  bearing. Under a sun that stands over the hub the explorer says plainly
+  that it is always day there and how high the sun stands at the rim, and
+  the map's night layer now draws that light dimming toward the rim instead
+  of only describing it.
 
 ## Known limits
 
 - On a disc world, a mountain range that crosses the hub runs straight
   through it, and a few lakes and salt flats right at the hub draw as narrow
   wedges pointing at the centre. Tectonics, the Erosion, Coast and Climate
-  Labs, the Advisor and World facts still read the hidden globe behind the
-  disc, and under a sun over the hub the light falling away toward the rim
-  is described rather than drawn.
+  Labs, Landmarks and Deposits are not drawn on a disc yet (they are greyed
+  out while it is open, saying why), the Advisor's findings still speak of
+  latitudes, and a built disc's warmest ring can only be changed by making
+  the disc again.
 - Deep Time still knows nothing of a giant host: it runs before a world has
   one.
