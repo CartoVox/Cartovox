@@ -256,6 +256,56 @@ BLOCKING_NORMAL_SMOOTHING_KM = 500.0
 BLOCKING_REFERENCE_K = 288.0
 DRY_AIR_CP = 1004.0
 
+#: Lee descent (packet docs/scientific-evidence/rain-shadows-2026-11-07).
+#: Air that crossed a range sinks down its lee and warms at the dry
+#: adiabatic rate, g / c_p, so it reaches the lee far from saturation:
+#: brought down D from a saturated crest, its relative humidity falls by
+#: exp(-D / H), H = 1 / (g / c_p * L / (R_v T^2)) by Clausius-Clapeyron,
+#: some 1.6 km on the default planet. The dried layer is the air below the
+#: crest, which holds 1 - exp(-D / ``VAPOUR_SCALE_HEIGHT_KM``) of the
+#: column's vapour, and rain falls off steeply as the column's humidity
+#: does, by e for every 1 / ``LEE_DESCENT_RAIN_STEEPNESS`` of it (Bretherton,
+#: Peters & Back 2004, J. Climate 17:1517-1528). A front, or any lift beyond
+#: the inner tropics (``_inner_tropics``), raising the air of a range's lee
+#: rains that share of what it would: the foehn and the rain shadow (Smith
+#: 1979, Adv. Geophys. 21:87-230; Durran 1990, Meteor. Monogr. 23:59-81),
+#: Patagonia and the Great Basin behind the Andes and the Sierra Nevada.
+#: Inside the inner tropics the convection and convergence keep their rain:
+#: applied there too, the descent dried the subtropics' land and seas (land
+#: 25-30° 613 to 511 mm, zonal 15-20° 898 to 849).
+#:
+#: The descent a cell's air has made is read back along the moisture's
+#: carrier at ``LEE_DESCENT_LOOKBACK_KM``, from the high ground it crossed
+#: down to its own, and fades with the distance as the air mixes with its
+#: surroundings and the ground returns its water, over the distance the
+#: carrier covers in ``LEE_DESCENT_RECOVERY_HOURS``: some 1,000 km under
+#: the westerlies, the breadth of Patagonia's steppe and the Great Basin.
+#: The read fades out over the last ``LEE_DESCENT_TAPER_KM`` of it, so a
+#: fast wind's shadow ends gradually, not at the last step.
+LEE_DESCENT_LOOKBACK_KM = tuple(75.0 * k for k in range(1, 21))
+LEE_DESCENT_TAPER_KM = 500.0
+LEE_DESCENT_RECOVERY_HOURS = 24.0
+LEE_DESCENT_RAIN_STEEPNESS = 15.6
+WATER_VAPOUR_GAS_CONSTANT = 461.5
+LATENT_HEAT_VAPORISATION = 2.5e6
+
+#: Moist air lifted up a slope at w loses w dt / H of its vapour in a step,
+#: H the vapour's scale height (``VAPOUR_SCALE_HEIGHT_KM``), and a share of
+#: that condensate falls on the windward slope. The drying ratio, the share
+#: of the incoming vapour a range takes out, is about a third to a half for
+#: the Alps and Patagonia's Andes (Smith et al. 2003, QJRMS 129:433-454;
+#: Smith & Evans 2007, J. Hydrometeor. 8:3-19). The ``orographic_gain`` term
+#: was some 600 times weaker than this condensation and left the windward
+#: slopes of the westerlies as wet as their lowlands. It rains with the
+#: front's dependence on the air's humidity (``STORM_TRACK_SATURATION``)
+#: and only beyond the inner tropics (``_inner_tropics``): inside them the
+#: trades are shallow under their inversion, the blocking turns their low
+#: air along the ranges, and the slopes rain from the convection and
+#: convergence terms. Counted there too, it rained the trades' vapour onto
+#: the coastal cordilleras and the basins behind them dried (deep interior
+#: rain less evaporation 690 to 558 mm).
+SLOPE_CONDENSATION = 0.15
+
 #: Land ice cover by warmest-season temperature, °C: none at the first value,
 #: complete at the second. The ramp starts just above a glacier's equilibrium
 #: line (summer mean near 0 °C; Ohmura, Kasser & Funk 1992, J. Glaciology
@@ -1318,6 +1368,27 @@ class Climate:
         return (into * normal_e - along * normal_n,
                 into * normal_n + along * normal_e)
 
+    def _lee_descent_keep(self, u, v, envelope):
+        """The share of a lift that still rains in air come down a
+        range's lee (``LEE_DESCENT_RAIN_STEEPNESS``): 1 where the air has not
+        sunk. ``u``/``v`` are the moisture's carrier, ``envelope`` the high
+        ground in metres that ``_blocking_barrier`` reads."""
+        speed, heading_e, heading_n = self._heading(u, v)
+        recovery_km = np.maximum(speed, 0.5) * LEE_DESCENT_RECOVERY_HOURS * 3.6
+        descent = np.zeros(u.shape)
+        for step_km in LEE_DESCENT_LOOKBACK_KM:
+            drop = self._along_wind(envelope, -heading_e, -heading_n, step_km) - envelope
+            taper = min(1.0, (LEE_DESCENT_LOOKBACK_KM[-1] - step_km) / LEE_DESCENT_TAPER_KM)
+            np.maximum(descent, drop * taper * np.exp(-step_km / recovery_km),
+                       out=descent)
+        descent = self.g.smooth(descent, passes=2, weight=0.5)
+        clausius = LATENT_HEAT_VAPORISATION / (
+            WATER_VAPOUR_GAS_CONSTANT * BLOCKING_REFERENCE_K ** 2)
+        humidity_m = 1.0 / (float(self.cfg.gravity) / DRY_AIR_CP * clausius)
+        dried = (1.0 - np.exp(-descent / (VAPOUR_SCALE_HEIGHT_KM * 1000.0))) * (
+            1.0 - np.exp(-descent / humidity_m))
+        return np.exp(-LEE_DESCENT_RAIN_STEEPNESS * dried)
+
     def surface_wind(self, u, v, *, _ratio=None):
         """The 10 m wind over the ground: ``winds`` solves it over the sea,
         and rough land slows it (``SURFACE_WIND_LAND``)."""
@@ -1890,7 +1961,7 @@ class Climate:
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       _terrain_gradient=None, _pace=None, _cancel=None,
                       _initial=None, _window=None, sunlight=None,
-                      _land_evaporation=None):
+                      _land_evaporation=None, _barrier=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -2119,11 +2190,23 @@ class Climate:
             # (``VAPOUR_SCALE_HEIGHT_KM``).
             * self._vapour_above_ground()
         ) * suppress * RAINOUT_EFFICIENCY
+        # Air come down a range's lee rains less of what a front lifts, and
+        # beyond the inner tropics of every lift (``LEE_DESCENT_RAIN_STEEPNESS``).
+        barrier = _barrier if _barrier is not None else self._blocking_barrier()
+        front_keep = self._lee_descent_keep(u, v, barrier["envelope"])
+        base_lift = base_lift * (1.0 - (1.0 - front_keep) * (1.0 - self._inner_tropics()))
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
         storm_lift = (cfg.convergence_gain
-                      * (storm * STORM_TRACK_LIFT + waves * TROPICAL_WAVE_LIFT)
+                      * (storm * STORM_TRACK_LIFT * front_keep
+                         + waves * TROPICAL_WAVE_LIFT)
                       * suppress * RAINOUT_EFFICIENCY)
+        # Moist air forced up a slope beyond the inner tropics condenses as
+        # it climbs (``SLOPE_CONDENSATION``), as near saturation as a front
+        # needs it.
+        storm_lift = storm_lift + (
+            SLOPE_CONDENSATION * upslope * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
+            * (1.0 - self._inner_tropics()) * suppress * RAINOUT_EFFICIENCY)
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
         recycle = cfg.land_recycle * np.clip(
@@ -3005,7 +3088,8 @@ class Climate:
                                           _initial=initial_state(si, offset),
                                           sunlight=worker.insolation(decl, ph),
                                           _window=window_inputs,
-                                          _land_evaporation=season_evaporation(si))
+                                          _land_evaporation=season_evaporation(si),
+                                          _barrier=barrier)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = worker._last_moisture_diagnostic
