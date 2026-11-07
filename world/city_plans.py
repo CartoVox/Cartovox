@@ -1063,19 +1063,16 @@ def sheet_facts(plan: dict) -> List[str]:
 
 
 def _paper_texture(tooth: np.ndarray) -> Image.Image:
-    """The paper's pixels for its tooth (uint8 levels).
-
-    Each pixel's colour is the paper's shaded by its level alone, in
-    float32, so the 256 levels are shaded once and each channel looked up
-    (``Image.point``): the same arithmetic on the same numbers as shading
-    every pixel, without a floating RGB plane the size of the sheet.
-    """
-    levels = np.arange(256, dtype=np.float32)
-    factor = 1.0 + (levels - 128.0) / 900.0
-    band = np.array(PAPER, dtype=np.float32) * factor[..., None]
-    shades = np.clip(band, 0, 255, out=band).astype(np.uint8)
-    level = Image.fromarray(np.asarray(tooth, dtype=np.uint8))
-    return Image.merge("RGB", [level.point(shades[:, channel].tolist()) for channel in range(3)])
+    """The identical paper pixels, without full-size floating RGB copies."""
+    height, width = tooth.shape
+    pixels = np.empty((height, width, 3), np.uint8)
+    paper = np.array(PAPER, dtype=np.float32)
+    for start in range(0, height, 128):
+        rows = slice(start, start + 128)
+        factor = 1.0 + (tooth[rows] - 128.0) / 900.0
+        band = paper * factor[..., None]
+        pixels[rows] = np.clip(band, 0, 255, out=band).astype(np.uint8)
+    return Image.fromarray(pixels)
 
 
 def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX,
@@ -1119,7 +1116,7 @@ def draw_city_plan(plan: dict, width_px: int = DEFAULT_WIDTH_PX, seed: int = 0):
     # Paper tooth.
     tooth = rng.normal(0.0, 1.0, (Hp // 8, Wp // 8))
     tooth = np.asarray(Image.fromarray(np.clip(128 + tooth * 6, 0, 255).astype(np.uint8))
-                       .resize((Wp, Hp), Image.BILINEAR))
+                       .resize((Wp, Hp), Image.BILINEAR), dtype=np.float32)
     sheet = _paper_texture(tooth)
     d = ImageDraw.Draw(img, "RGBA")
 
