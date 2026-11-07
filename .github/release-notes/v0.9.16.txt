@@ -548,6 +548,11 @@ This note grows as the work lands.
 - The Sculptor's Crater tool can stamp a crater from that history: choose
   one from the list and it is placed as an impact crater of its size where
   it struck.
+- Rain shadows run deeper behind rugged mountain ranges: air coming down
+  into the lee now falls from the range's ridges and not from its average
+  height, so the dry country behind high, broken ranges is drier and the
+  desert edge sits closer to the mountains. Plains, valleys and the windward
+  slopes rain as they did.
 
 ## Speed and memory
 
