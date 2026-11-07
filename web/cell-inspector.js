@@ -996,11 +996,18 @@
         }).filter(Boolean);
         if (!reasons.length) return '';
         const view = (state.mapCatalog || []).find(row => row.id === note.view);
-        const link = view?.available
-          ? `<button type="button" class="btn btn-ghost btn-sm cell-why-next-link"
+        /* Rain both recycled and untraced gets a door to each share: the
+           map's "recycled" and "unresolved" layers are the reasons' keys. */
+        const traced = (note.reasons || []).filter(reason =>
+          ['recycled', 'unresolved'].includes(reason.source));
+        const button = (variant, label) => `<button type="button" class="btn btn-ghost btn-sm cell-why-next-link"
                data-cell-trace-moisture="${escapeHtml(view.id)}"
-               data-cell-trace-variant="${escapeHtml(note.variant || '')}">${escapeHtml(t('Trace where this moisture comes from'))}</button>`
-          : '';
+               data-cell-trace-variant="${escapeHtml(variant || '')}">${escapeHtml(label)}</button>`;
+        const link = !view?.available ? ''
+          : traced.length > 1
+            ? traced.map(reason => button(reason.source, reason.source === 'recycled'
+              ? t('Trace the recycled moisture') : t('Trace the untraced moisture'))).join('')
+            : button(note.variant, t('Trace where this moisture comes from'));
         return `<div class="cell-why-next" data-cell-rain-source>
             <span class="cell-why-next-kicker">${escapeHtml(t('Why so much is unexplained'))}</span>
             ${reasons.map(text => `<p>${escapeHtml(text)}</p>`).join('')}

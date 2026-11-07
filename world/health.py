@@ -1845,8 +1845,9 @@ def _settle_places(report: _Report, grid: Grid, author: Optional[AuthorGround]) 
     """Give every finding a place, and say whose ground it is on.
 
     A finding about the whole world says so; one that only knows its cell
-    gets that cell. A finding in the author's own ground carries the words
-    for it, and a repair that works through the rebuild's drainage repair is
+    gets that cell. On an imported or drawn world a finding carries the
+    words for whose ground it is about -- the author's, CartoVox's, or
+    both -- and a repair that works through the rebuild's drainage repair is
     withdrawn where the author's kept ground holds the drainage as drawn:
     the rebuild would leave it as it is.
     """
@@ -1863,6 +1864,9 @@ def _settle_places(report: _Report, grid: Grid, author: Optional[AuthorGround]) 
                     check["place"] = found
         reading = ground_reading(check["id"], check.get("place"), author)
         if reading is None:
+            continue
+        if reading["source"] in {"simulated", "partly"} and check["status"] not in {"warning", "error"}:
+            # Only a finding needs saying whose ground it is about.
             continue
         check["ground"] = reading
         repair = check.get("repair") or {}

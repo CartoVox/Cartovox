@@ -10293,6 +10293,19 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   font-size: inherit;
 }
 .project-finding .health-action { margin-top: var(--space-2); }
+/* A plausibility finding's place and explanation, side by side, and whose
+   ground it is on (world/climate_lab.py plausibility). */
+.project-finding-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
+.project-finding-actions .health-action { margin-top: 0; white-space: normal; }
+.project-finding small.health-check-ground {
+  display: block;
+  margin-top: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--ink-2);
+  font-size: var(--text-2xs);
+  line-height: 1.35;
+}
 .project-findings-more { margin-top: var(--space-2); }
 .project-findings-more > summary {
   cursor: pointer; font-size: var(--text-xs); color: var(--accent);

@@ -2390,6 +2390,8 @@ body.cmdk-open .ui-tip { display: none; }
 #app .advisor-finding-text small { font: 450 var(--text-xs)/1.4 var(--sans); color: var(--dock-ink-2); }
 #app .advisor-finding-text em { font: italic 450 var(--text-xs)/1.4 var(--sans); color: var(--dock-ink-3); }
 #app .advisor-finding-actions { grid-column: 2; display: flex; gap: 6px; flex-wrap: wrap; }
+/* Whose ground a finding is about (world/health_places.py), as the World overview says it. */
+#app .advisor-finding-text small.advisor-finding-ground { padding-left: var(--space-2); border-left: 2px solid color-mix(in srgb, var(--dock-accent) 45%, transparent); }
 #app .advisor-action, #app .advisor-link {
   display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-2);
   border: 1px solid var(--dock-line); border-radius: 0; background: transparent;

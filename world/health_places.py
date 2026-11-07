@@ -14,7 +14,9 @@ A place on an imported or drawn world can lie in ground the author supplied:
 heights they imported, a coastline they drew, ground they preserved. A
 warning there is about their drawing, which CartoVox keeps, not about the
 generator, so the finding says so in plain words (``ground``) and the panel
-ranks it below the warnings about generated ground.
+ranks it below the warnings about generated ground. On such a world a
+warning elsewhere says just as plainly that it is about ground, or climate,
+CartoVox simulated.
 
 Nothing here reads or writes a world file except the author-ground readers,
 which only read.
@@ -96,8 +98,9 @@ PLACE_KINDS: Dict[str, str] = {
 
 #: Which of the author's ground a located finding is about: its heights
 #: ("relief") or where land meets water ("coast"). A finding about climate,
-#: biomes, settlements or data is about neither, so an import never changes
-#: how it reads.
+#: biomes, settlements or data is about neither: on an imported world it
+#: says it is about what CartoVox simulated (SIMULATED_SYSTEMS), and a data
+#: finding says nothing of ground at all.
 GROUND_ASPECT: Dict[str, str] = {
     "terrain.elevation_range": "relief",
     "terrain.compact_inland_seas": "coast",
@@ -116,6 +119,14 @@ GROUND_ASPECT: Dict[str, str] = {
 
 #: A place counts as the author's when at least this share of its cells is.
 AUTHOR_MAJORITY = 0.5
+
+#: Below this share of the author's cells a place is in simulated ground;
+#: between it and the majority it is partly the author's.
+AUTHOR_MINORITY = 0.1
+
+#: Findings about what the simulation made of the ground -- its climate, its
+#: life, its peoples -- rather than about the ground itself.
+SIMULATED_SYSTEMS = ("climate.", "ecology.", "civilization.")
 
 
 def _wrapped_box_sum(mask: np.ndarray, rows: int, columns: int) -> np.ndarray:
@@ -347,6 +358,31 @@ _GROUND_WORDS = {
     ("coast", "drew", True): Text("This is in the coastline you drew; CartoVox keeps it as drawn."),
     ("preserved", None, True): Text(
         "This is in ground you preserved or built; CartoVox keeps it as it stands."),
+    # On an imported or drawn world, a finding outside the author's ground.
+    ("simulated", "imported", "relief"): Text(
+        "This is in ground CartoVox simulated, outside the relief you imported."),
+    ("simulated", "drew", "relief"): Text(
+        "This is in ground CartoVox simulated, outside the relief you drew."),
+    ("simulated", "imported", "heights"): Text(
+        "This is in heights CartoVox simulated; you imported the coastline, not the relief."),
+    ("simulated", "drew", "heights"): Text(
+        "This is in heights CartoVox simulated; you drew the coastline, not the relief."),
+    ("simulated", "imported", "coast"): Text(
+        "This is on a coast CartoVox simulated, outside the coastline you imported."),
+    ("simulated", "drew", "coast"): Text(
+        "This is on a coast CartoVox simulated, outside the coastline you drew."),
+    ("partly", "imported", "relief"): Text(
+        "This is partly in the relief you imported and partly in ground CartoVox simulated."),
+    ("partly", "drew", "relief"): Text(
+        "This is partly in the relief you drew and partly in ground CartoVox simulated."),
+    ("partly", "imported", "coast"): Text(
+        "This is partly on the coastline you imported and partly on coast CartoVox simulated."),
+    ("partly", "drew", "coast"): Text(
+        "This is partly on the coastline you drew and partly on coast CartoVox simulated."),
+    ("simulated", "imported"): Text(
+        "This is about what CartoVox simulated on your ground, not about the relief you imported."),
+    ("simulated", "drew"): Text(
+        "This is about what CartoVox simulated on your ground, not about the relief you drew."),
 }
 
 
@@ -453,9 +489,25 @@ def author_ground(cfg: Any, out_dir: Optional[str], land: np.ndarray, *,
 
 def ground_reading(check_id: str, place: Optional[Mapping[str, Any]],
                    author: Optional[AuthorGround]) -> Optional[Dict[str, Any]]:
-    """Whether a finding's place is in the author's ground, in plain words."""
+    """Whose ground a finding's place is in, in plain words.
+
+    On an imported or drawn world every located finding says which it is
+    about: the author's ground, ground CartoVox simulated around or inside
+    it, or both. A climate, biome or settlement finding is about what
+    CartoVox simulated on the author's ground, wherever it is. A generated
+    world says nothing: all of it is simulated.
+    """
+    if author is None:
+        return None
+    # An imported or drawn sheet; a generated world with preserved ground
+    # has no import for a finding to be outside of.
+    sheet = author.coast is not None
     aspect = GROUND_ASPECT.get(check_id)
-    if author is None or aspect is None or not place:
+    if aspect is None:
+        if sheet and check_id.startswith(SIMULATED_SYSTEMS):
+            return _reading("simulated", None, False, 0.0, ("simulated", author.verb))
+        return None
+    if not place:
         return None
     cells = place_cells(place)
     if cells is None or not cells.any():
@@ -466,16 +518,29 @@ def ground_reading(check_id: str, place: Optional[Mapping[str, Any]],
             return 0.0
         return float(mask[cells].mean())
 
+    own = author.relief if aspect == "relief" else author.coast
     preserved = share(author.preserved)
-    supplied = share(author.relief if aspect == "relief" else author.coast)
+    supplied = share(own)
     if preserved >= AUTHOR_MAJORITY:
-        key, source, amount, kept = ("preserved", None, True), "preserved", preserved, True
-    elif supplied >= AUTHOR_MAJORITY:
+        return _reading("preserved", aspect, True, preserved, ("preserved", None, True))
+    if supplied >= AUTHOR_MAJORITY:
         kept = author.kept or aspect == "coast"
-        key = (aspect, author.verb, kept)
-        source, amount = ("drawn" if author.verb == "drew" else "imported"), supplied
-    else:
+        source = "drawn" if author.verb == "drew" else "imported"
+        return _reading(source, aspect, kept, supplied, (aspect, author.verb, kept))
+    if not sheet:
         return None
+    either = share(own if author.preserved is None else (
+        author.preserved if own is None else own | author.preserved))
+    if aspect == "relief" and author.relief is None:
+        # The author supplied a coastline only: every height is CartoVox's.
+        return _reading("simulated", aspect, False, 0.0, ("simulated", author.verb, "heights"))
+    if either >= AUTHOR_MINORITY:
+        return _reading("partly", aspect, False, either, ("partly", author.verb, aspect))
+    return _reading("simulated", aspect, False, either, ("simulated", author.verb, aspect))
+
+
+def _reading(source: str, aspect: Optional[str], kept: bool, amount: float,
+             key: tuple) -> Dict[str, Any]:
     reading: Dict[str, Any] = {
         "source": source, "aspect": aspect, "kept": kept,
         "share": round(amount, 3), "message": _GROUND_WORDS[key],

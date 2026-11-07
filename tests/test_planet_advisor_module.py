@@ -80,3 +80,31 @@ def test_the_advisor_is_placed_in_the_world_surface_and_managed_as_a_panel():
     palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
     assert "['btn-planet-advisor', 'Planet Advisor', 'a']" in palette
     assert "['btn-map-hd', 'HD region', 'd']" in palette
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_a_finding_shows_its_place_its_ground_and_its_repair_as_the_overview_does():
+    # Warnings as a repair workflow (author-experience audit): the advisor's
+    # finding frames the saved place's centre, says whose ground it is on,
+    # says when it is about the whole world, and previews a setting repair.
+    result = _run("""
+      const host={innerHTML:''};
+      const doc={getElementById:id=>(id==='planet-advisor-body'?host:null)};
+      const api=advisor.create(doc,{});
+      api.render({status:'review',score:90,counts:{warnings:3},checks:[
+        {system:'Hydrology',status:'warning',id:'hydrology.hairpin_turns',title:'Hairpins',message:'m',
+         location:{latitude:1,longitude:2,layer:'rivers'},
+         place:{kind:'cells',cells:[3],center:{latitude:5,longitude:6}},
+         repair:{kind:'prepared_sculpt'},
+         ground:{source:'simulated',message:'This is in ground CartoVox simulated, outside the relief you imported.'}},
+        {system:'Ecology',status:'warning',id:'ecology.biome_speckle',title:'Speckle',message:'m',
+         place:{kind:'world'},repair:{kind:'generation_setting'}},
+      ]});
+      process.stdout.write(JSON.stringify(host.innerHTML));
+    """)
+    assert 'data-latitude="5" data-longitude="6" data-layer="rivers"' in result
+    assert "This is in ground CartoVox simulated, outside the relief you imported." in result
+    assert "This is about the whole world, so there is no one place to show." in result
+    # A setting repair is offered without a cell to stand on, as a preview.
+    assert result.count('data-advisor="repair"') == 2
+    assert result.count(">Preview repair<") == 2

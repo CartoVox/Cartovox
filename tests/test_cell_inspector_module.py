@@ -517,6 +517,24 @@ def test_a_recycled_rain_surplus_is_said_and_traced_on_its_own_share(available):
     assert result["picked"] == ["moisture_provenance"]
 
 
+def test_rain_both_recycled_and_untraced_opens_each_share():
+    result = _run("""
+      state.mapCatalog=[{id:'moisture_provenance',title:'Moisture provenance',available:true}];
+      const controller=cellInspector.create({...baseContext});
+      controller.init();
+      const target={innerHTML:''};
+      controller.renderClimateWhy(target,{precipitation:{label:'Annual rainfall',unit:'mm',
+        value:1916,latitude_average:1065,unexplained:851,attribution:[],fit:{r_squared:0.05},
+        source_note:{view:'moisture_provenance',variant:'recycled',reasons:[
+          {source:'recycled',share:0.55,mm:1050},{source:'unresolved',share:0.2,mm:380}]}}});
+      process.stdout.write(JSON.stringify(target.innerHTML));
+    """)
+    assert "Trace the recycled moisture" in result and "Trace the untraced moisture" in result
+    assert 'data-cell-trace-variant="recycled"' in result
+    assert 'data-cell-trace-variant="unresolved"' in result
+    assert "Trace where this moisture comes from" not in result
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-inspection', 'cellInspectorDomain', [

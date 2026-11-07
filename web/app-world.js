@@ -359,6 +359,40 @@
         return repairs()?.showReach();
       }
 
+      /* A climate plausibility finding (world/climate_lab.py plausibility)
+         saves the same kind of place a health finding does, around its
+         worst cell: framed and outlined like one, or shown at that cell. */
+      function plausibilityFinding(checkId) {
+        return (state.climatePlausibility?.checks || []).find(check => check.id === checkId) || null;
+      }
+
+      function focusPlausibilityFinding(checkId) {
+        const check = plausibilityFinding(checkId);
+        if (!check) return false;
+        const layer = check.layer || 'relief';
+        if (check.place?.cells?.length
+            && services.mapInteractionsDomain?.focusArea?.(check.place, layer, { label: check.title })) {
+          return true;
+        }
+        const worst = check.locations?.[0];
+        if (!worst) return false;
+        return actions.focusWorldMapCoordinate(
+          Number(worst.latitude_deg), Number(worst.longitude_deg), layer, true);
+      }
+
+      /* Explain this cell at a finding's worst place: the cell inspector's
+         climate attribution, which links a large rainfall surplus on to the
+         moisture map that traces it (web/cell-inspector.js rainSourceNote). */
+      function explainPlausibilityFinding(checkId) {
+        const check = plausibilityFinding(checkId);
+        const worst = check?.locations?.[0];
+        if (!worst) return false;
+        return openWorldFinding({
+          place: { latitude: worst.latitude_deg, longitude: worst.longitude_deg },
+          title: check.title, map: { view: check.layer || 'relief' }, why: { kind: 'climate' },
+        }, { why: true });
+      }
+
       return {
         composeVoxelViewer,
         composeWorldDashboardDomain,
@@ -389,6 +423,8 @@
         applyHealthRepair,
         discardHealthRepair,
         showHealthRepairReach,
+        focusPlausibilityFinding,
+        explainPlausibilityFinding,
       };
     }
     return { create };

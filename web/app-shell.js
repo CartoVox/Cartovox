@@ -366,6 +366,12 @@
             case 'health-repair-show':
               actions.showHealthRepairReach();
               break;
+            case 'plausibility-focus':
+              actions.focusPlausibilityFinding(control.dataset.checkId || '');
+              break;
+            case 'plausibility-explain':
+              actions.explainPlausibilityFinding(control.dataset.checkId || '');
+              break;
             case 'open-codex-view':
               actions.openCodexView(control.dataset.view);
               break;

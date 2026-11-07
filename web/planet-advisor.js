@@ -54,6 +54,13 @@
     ['Data integrity', 'Data', 'Are the saved fields whole and consistent?'],
   ]);
 
+  // Interface text and a health check's saved words in the reader's
+  // language (web/interface-language.js, world/ui_text.py).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
+  const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
+
   // formatting.js loads after this module, so it is looked up when used.
   function escapeHtml(value) {
     return (typeof module !== 'undefined' && module.exports
@@ -146,21 +153,35 @@
       const hearths = cradles().slice(0, 6);
       const world = appState().activeWorldData || {};
 
+      /* The same place, ground and repair the World overview's Simulation
+         health shows (world/health_places.py, web/health-repairs.js): Show
+         me frames and outlines the place, a repair is previewed before
+         anything changes, and an imported world's finding says whose
+         ground it is about. */
       const checkRow = check => {
         const location = check.location || null;
+        const place = Array.isArray(check.place?.cells) && check.place.cells.length ? check.place : null;
+        const centre = place?.center || location;
         const actions = [];
-        if (location) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(location.latitude)}" data-longitude="${Number(location.longitude)}" data-layer="${escapeHtml(location.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
+        if (centre) {
+          actions.push(`<button type="button" class="advisor-action" data-advisor="focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}" data-i18n="Show me">Show me</button>`);
         }
-        if (location && check.repair) {
-          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="Prepare repair">Prepare repair</button>`);
+        const repair = check.repair || null;
+        if (repair && (location || repair.kind === 'generation_setting')) {
+          const label = repair.kind === 'guided_sculpt' ? 'Prepare repair' : 'Preview repair';
+          actions.push(`<button type="button" class="advisor-action" data-advisor="repair" data-check-id="${escapeHtml(check.id)}" data-i18n="${label}">${label}</button>`);
         }
-        const detail = check.expectation || check.suggested_action || check.recommended_action || '';
+        const detail = checkText(check, 'expectation') || checkText(check, 'suggested_action')
+          || checkText(check, 'recommended_action') || '';
+        const ground = check.ground
+          ? `<small class="advisor-finding-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
+        const whole = check.place?.kind === 'world'
+          ? `<small class="advisor-finding-place">${escapeHtml(t('This is about the whole world, so there is no one place to show.'))}</small>` : '';
         return `<li class="advisor-finding is-${escapeHtml(check.status)}">
           <span class="advisor-finding-icon" aria-hidden="true">${check.status === 'error' ? '!' : '△'}</span>
-          <span class="advisor-finding-text"><strong>${escapeHtml(check.title || check.id)}</strong>
-            <small>${escapeHtml(check.message || '')}</small>
-            ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}</span>
+          <span class="advisor-finding-text"><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong>
+            <small>${escapeHtml(checkText(check, 'message') || '')}</small>
+            ${detail ? `<em>${escapeHtml(detail)}</em>` : ''}${ground}${whole}</span>
           ${actions.length ? `<span class="advisor-finding-actions">${actions.join('')}</span>` : ''}
         </li>`;
       };

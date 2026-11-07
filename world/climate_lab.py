@@ -304,6 +304,42 @@ def _locations_from(mask: np.ndarray, strength: np.ndarray, shape,
     }
 
 
+def _author_ground(world_dir: str, land: np.ndarray):
+    """The ground the author supplied on an imported or drawn world, or None."""
+    from .config import load_saved_config
+    from .health_places import author_ground
+    from .manifest import read_json
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    try:
+        cfg, _migration = load_saved_config(saved)
+    except (TypeError, ValueError):
+        return None
+    return author_ground(cfg, world_dir, land)
+
+
+def _finding_place(mask, strength, check_id: str, author) -> Dict[str, Any]:
+    """A finding's place around its worst cell, and whose ground it is on.
+
+    The same place the Simulation health findings save
+    (world/health_places.py), so Show on map frames and outlines it.
+    """
+    from .health_places import ground_reading, mask_place
+    if mask is None or not np.asarray(mask).any():
+        return {}
+    mask = np.asarray(mask, dtype=bool)
+    focus = None
+    if strength is not None:
+        rows, columns = np.nonzero(mask)
+        worst = int(np.argmax(np.abs(np.asarray(strength)[rows, columns])))
+        focus = (int(rows[worst]), int(columns[worst]))
+    place = mask_place(mask, "cells", focus=focus)
+    out: Dict[str, Any] = {"place": place} if place else {}
+    reading = ground_reading(check_id, place, author)
+    if reading is not None:
+        out["ground"] = reading
+    return out
+
+
 def plausibility(world_dir: str) -> Dict[str, Any]:
     """Climate checks that name coordinates rather than scoring a planet.
 
@@ -325,15 +361,21 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
     checks: List[Dict[str, Any]] = []
 
     land_cells = max(int(land.sum()), 1)
+    author = _author_ground(world_dir, land)
 
     def add(check_id, title, status, summary, found, note="", *,
             category="plausibility_warning", confidence="medium",
             score_effect=0, units=None, evidence=None,
             recommended_action="Inspect the named cells and their climate explanation.",
-            layer="relief"):
+            layer="relief", mask=None, strength=None, explain=False):
         # A check whose own note admits the finding can be legitimate should
         # not shout. Severity follows how much of the world is involved.
         share = found.get("count", 0) / land_cells
+        located = _finding_place(mask, strength, check_id, author) if found.get("count") else {}
+        if explain and found.get("count"):
+            # Explain this cell at the worst place (web/cell-inspector.js),
+            # where a large rainfall surplus links on to the moisture map.
+            located["explain"] = {"kind": "climate"}
         if status == "warning" and share < 0.02:
             status = "note"
         if status == "pass":
@@ -365,6 +407,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             "note": note,
             "share_of_land": affected_share,
             **found,
+            **located,
         })
 
     # 1. Ice where it is comfortably above freezing.
@@ -387,7 +430,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             recommended_action=(
                 "Inspect the temperature and ice layers at the named cells; "
                 "compare the coldest season before changing the world."),
-            layer="temperature")
+            layer="temperature", mask=mask, strength=temperature)
 
     # 2. Heavy rain whose saved moisture accounting cannot explain.
     model = cached_model(world_dir)
@@ -417,7 +460,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             recommended_action=(
                 "Inspect the moisture path and source fractions; treat a broad "
                 "unresolved field as a solver-calibration issue."),
-            layer="precipitation")
+            layer="precipitation", mask=mask, strength=unresolved, explain=True)
     elif "precip_annual" in fields and upwind:
         precipitation = np.asarray(fields["precip_annual"], dtype=float)
         dry_fetch = upwind["ocean_fetch_share"] < 0.02
@@ -440,7 +483,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             recommended_action=(
                 "Open the precipitation layer and inspect the moisture path; "
                 "look for continental recycling before treating it as a fault."),
-            layer="precipitation")
+            layer="precipitation", mask=mask, strength=precipitation, explain=True)
 
     # 3. A summer colder than the annual mean, or a winter warmer than it.
     if "temp_warmest" in fields and "temp_coldest" in fields:
@@ -464,7 +507,7 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             recommended_action=(
                 "Regenerate the climate fields and inspect seasonal aggregation "
                 "at the first named cell."),
-            layer="temperature")
+            layer="temperature", mask=mask, strength=warm - cold)
 
     # 4. Where this world's own explanation runs out.
     for key, unit, label in (("temperature", "C", "Temperature"),
@@ -498,7 +541,8 @@ def plausibility(world_dir: str) -> Dict[str, Any]:
             recommended_action=(
                 f"Inspect the {key} explanation at the named cells and compare "
                 "it with neighboring terrain and moisture paths."),
-            layer="temperature" if key == "temperature" else "precipitation")
+            layer="temperature" if key == "temperature" else "precipitation",
+            mask=mask, strength=values, explain=True)
 
     counts: Dict[str, int] = {}
     for check in checks:

@@ -261,6 +261,50 @@ class PlausibilityTests(Fixture):
         self.assertEqual(finding["score_effect"], -18)
         self.assertEqual(finding["confidence"], "high")
 
+    def test_a_finding_outlines_its_worst_place_and_says_whose_ground_it_is(self):
+        # Warnings as a repair workflow (author-experience audit): the same
+        # outlined place the Simulation health findings save, centred on the
+        # worst cell; on an imported world a climate finding says it is about
+        # what CartoVox simulated; a rain finding offers Explain this cell.
+        with tempfile.TemporaryDirectory() as root:
+            build_world(root)
+            path = os.path.join(root, "world_data.npz")
+            with np.load(path) as archive:
+                fields = {key: np.asarray(archive[key]) for key in archive.files}
+            rain = np.where(fields["land"], 1800.0, 700.0)
+            fields["precip_annual"] = rain
+            fields["moisture_unresolved_fraction"] = np.where(fields["land"], 0.25, 0.0)
+            fields["moisture_unresolved_fraction"][fields["land"].nonzero()[0][0],
+                                                   fields["land"].nonzero()[1][0]] = 0.9
+            fields["temp_warmest"] = fields["temp_annual"] - 1.0
+            np.savez_compressed(path, **fields)
+            with patch.object(lab, "residual_field", return_value={"available": False}):
+                generated = lab.plausibility(root)
+            with open(os.path.join(root, "world_config.json"), "w") as handle:
+                json.dump({"terrain_heightmap_path": "relief.png"}, handle)
+            with patch.object(lab, "residual_field", return_value={"available": False}):
+                imported = lab.plausibility(root)
+        rain_check = next(check for check in generated["checks"]
+                          if check["id"] == "climate.rain_without_source")
+        place = rain_check["place"]
+        self.assertEqual(place["kind"], "cells")
+        worst = rain_check["locations"][0]
+        self.assertAlmostEqual(place["center"]["latitude"], worst["latitude_deg"], places=2)
+        self.assertAlmostEqual(place["center"]["longitude"], worst["longitude_deg"], places=2)
+        self.assertEqual(rain_check["explain"], {"kind": "climate"})
+        seasons = next(check for check in generated["checks"]
+                       if check["id"] == "climate.season_ordering")
+        self.assertNotIn("explain", seasons)
+        self.assertNotIn("ground", seasons)
+        # A passing check keeps no place.
+        self.assertTrue(all("place" not in check for check in generated["checks"]
+                            if check["status"] == "pass"))
+        said = next(check for check in imported["checks"]
+                    if check["id"] == "climate.season_ordering")["ground"]
+        self.assertEqual(said["source"], "simulated")
+        self.assertEqual(said["message"], "This is about what CartoVox simulated on your "
+                                          "ground, not about the relief you imported.")
+
 
 class SeasonalTests(Fixture):
     def test_pressure_keeps_signed_hpa_values_and_declares_reader_version(self):

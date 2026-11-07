@@ -433,6 +433,12 @@
             evidence: check.evidence || {},
             caveat: check.caveat || check.note || '',
             recommendedAction: check.recommended_action || '',
+            // Its outlined place, whose ground it is on, and whether the
+            // cell inspector can explain its worst cell (world/climate_lab.py).
+            plausibilityId: check.id,
+            place: check.place || null,
+            ground: check.ground || null,
+            explain: check.explain?.kind === 'climate',
             location: {
               latitude: Number(place.latitude_deg),
               longitude: Number(place.longitude_deg),
@@ -1272,21 +1278,32 @@
           ? `${finding.confidence} confidence` : '';
         const metadata = [affected, confidence].filter(Boolean).join(' · ');
         const place = finding.location;
-        const locationAction = place && Number.isFinite(place.latitude)
+        /* A plausibility finding with a saved place frames and outlines it,
+           as a health finding does; one without is shown at its worst cell. */
+        const locationAction = finding.plausibilityId && finding.place?.cells?.length
+          ? `<button type="button" class="health-action" data-ui-action="plausibility-focus" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Show on map'))}</button>`
+          : place && Number.isFinite(place.latitude)
           && Number.isFinite(place.longitude)
           ? `<button type="button" class="health-action" data-ui-action="health-focus" data-latitude="${place.latitude}" data-longitude="${place.longitude}" data-layer="${escapeHtml(place.layer || 'relief')}" data-i18n="Show me where">Show me where</button>`
+          : '';
+        const explainAction = finding.explain && finding.plausibilityId
+          ? `<button type="button" class="health-action" data-ui-action="plausibility-explain" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Explain this cell'))}</button>`
           : '';
         const namedAction = finding.action?.id
           ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
           : '';
+        const ground = finding.ground
+          ? `<small class="health-check-ground">${escapeHtml(say(finding.ground.i18n?.message, finding.ground.message || ''))}</small>` : '';
+        const placeActions = [locationAction, explainAction].filter(Boolean).join('');
         return `<div class="project-finding">
           <span class="project-finding-kind finding-${escapeHtml(category)}">${escapeHtml(kindLabel)}</span>
           <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
           <p>${escapeHtml(finding.detail || '')}</p>
           ${metadata ? `<span class="project-finding-meta">${escapeHtml(metadata)}</span>` : ''}
+          ${ground}
           ${finding.caveat ? `<p class="project-finding-caveat"><strong data-i18n="Why this may be legitimate">Why this may be legitimate</strong>${escapeHtml(finding.caveat)}</p>` : ''}
           ${finding.recommendedAction ? `<p class="project-finding-action"><strong data-i18n="Next check">Next check</strong>${escapeHtml(finding.recommendedAction)}</p>` : ''}
-          ${locationAction || namedAction}
+          ${placeActions ? `<span class="project-finding-actions">${placeActions}</span>` : namedAction}
         </div>`;
       }
 
@@ -1361,10 +1378,12 @@
         const checks = Array.isArray(report.checks) ? report.checks : [];
         /* A finding in ground the author supplied is about their drawing,
            which CartoVox keeps, so it reads after the findings about
-           generated ground (world/health_places.py). */
+           generated ground (world/health_places.py). On an imported world
+           every finding says whose ground it is; only the author's ranks last. */
+        const authored = check => ['imported', 'drawn', 'preserved'].includes(check.ground?.source);
         const findings = checks.filter(check =>
           ['error', 'warning'].includes(check.status))
-          .map((check, index) => ({ check, index, authored: Boolean(check.ground) }))
+          .map((check, index) => ({ check, index, authored: authored(check) }))
           .sort((a, b) => (a.authored - b.authored) || (a.index - b.index))
           .map(row => row.check);
         /* An Earth-like world set beside the real Earth: information, kept
@@ -1453,7 +1472,7 @@
           }
           const ground = check.ground
             ? `<small class="health-check-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
-          return `<div class="health-check health-${escapeHtml(check.status)}${check.ground ? ' is-authored' : ''}">
+          return `<div class="health-check health-${escapeHtml(check.status)}${authored(check) ? ' is-authored' : ''}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
             <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${repairCard(check)}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}

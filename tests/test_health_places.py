@@ -171,8 +171,13 @@ def test_imported_heights_are_the_authors_relief_and_say_whether_they_are_kept(t
     assert reading["i18n"]["message"]["key"] == reading["message"]
     assert ground_reading("hydrology.hairpin_turns", place, rebuilt)["message"] == (
         "This is in the relief you imported; CartoVox rebuilt its heights from your picture.")
-    # Climate and biomes are not the author's ground, wherever they are.
-    assert ground_reading("ecology.biome_speckle", place, kept) is None
+    # Climate and biomes are what CartoVox simulated on the author's ground,
+    # wherever they are; a data finding is about no ground at all.
+    biome = ground_reading("ecology.biome_speckle", place, kept)
+    assert biome["source"] == "simulated" and biome["kept"] is False
+    assert biome["message"] == ("This is about what CartoVox simulated on your ground, "
+                                "not about the relief you imported.")
+    assert ground_reading("climate.water_budget", {"kind": "world"}, kept)["source"] == "simulated"
     assert ground_reading("data.production_resolution", {"kind": "world"}, kept) is None
 
 
@@ -183,7 +188,11 @@ def test_a_coastline_import_keeps_the_coast_but_not_the_relief(tmp_path):
                       recipe={"drawn_canvas": {"width": 40}})
     author = author_ground(_cfg(terrain_heightmap_path="mask.png"), world, land)
     sea = mask_place(~land & (np.arange(40)[None, :] >= 8), "region", whole=True)
-    assert ground_reading("hydrology.hairpin_turns", sea, author) is None
+    # The author drew the coastline only, so every height is CartoVox's.
+    heights = ground_reading("hydrology.hairpin_turns", sea, author)
+    assert heights["source"] == "simulated" and heights["kept"] is False
+    assert heights["message"] == (
+        "This is in heights CartoVox simulated; you drew the coastline, not the relief.")
     coast = ground_reading("terrain.compact_inland_seas", sea, author)
     assert coast["source"] == "drawn" and coast["aspect"] == "coast"
     assert coast["message"] == "This is in the coastline you drew; CartoVox keeps it as drawn."
@@ -201,8 +210,17 @@ def test_a_sheet_placed_as_a_region_is_the_authors_only_inside_its_placement(tmp
     outside[15:17, 30:32] = True
     assert ground_reading("terrain.elevation_range", mask_place(inside, "cells", whole=True),
                           author)["source"] == "imported"
-    assert ground_reading("terrain.elevation_range", mask_place(outside, "cells", whole=True),
-                          author) is None
+    # Outside it the ground is CartoVox's, and across its edge it is both.
+    simulated = ground_reading("terrain.elevation_range", mask_place(outside, "cells", whole=True),
+                               author)
+    assert simulated["source"] == "simulated" and simulated["message"] == (
+        "This is in ground CartoVox simulated, outside the relief you imported.")
+    across = np.zeros(land.shape, dtype=bool)
+    across[8:12, 18:22] = True
+    partly = ground_reading("terrain.elevation_range", mask_place(across, "cells", whole=True),
+                            author)
+    assert partly["source"] == "partly" and partly["message"] == (
+        "This is partly in the relief you imported and partly in ground CartoVox simulated.")
 
 
 def test_preserved_ground_is_the_authors_on_any_world_and_drops_a_breach_repair(tmp_path):
@@ -281,14 +299,22 @@ def test_the_panel_ranks_the_authors_ground_last_and_reads_old_unlocated_finding
          "message": "", "location": location},
         {"id": "climate.water_budget", "status": "warning", "title": "Old and unlocated",
          "message": ""},
+        # Said to be CartoVox's ground, so it reads with the generated ground.
+        {"id": "hydrology.orthogonal_turns", "status": "warning", "title": "Simulated corners",
+         "message": "", "location": location, "place": place,
+         "ground": {"source": "simulated", "message": "This is in ground CartoVox simulated, "
+                                                     "outside the relief you imported."}},
     ]}
     html = _render_health(report)
     order = [html.index(title) for title in
-             ("Whole world", "Old record", "Old and unlocated", "Authored hairpins")]
+             ("Whole world", "Old record", "Old and unlocated", "Simulated corners",
+              "Authored hairpins")]
     assert order == sorted(order), "the author's ground reads after generated ground"
+    assert "This is in ground CartoVox simulated, outside the relief you imported." in html
+    assert html.count("is-authored") == 1
     assert "This is in the relief you imported; CartoVox keeps it as drawn." in html
     assert "This is about the whole world, so there is no one place to show." in html
-    assert html.count('data-ui-action="health-focus"') == 2
+    assert html.count('data-ui-action="health-focus"') == 3
     old = html[html.index("Old record"):html.index("Old and unlocated")]
     assert 'data-latitude="10"' in old and "Show on map" in old
 
@@ -321,3 +347,34 @@ def test_a_pit_finding_offers_the_breach_setting_where_the_drainage_is_generated
     assert repair["kind"] == "generation_setting" and repair["setting"] == "hydro_breach_max_depth_m"
     assert repair["value"] > repair["current"]
     assert repair["reach"]["pits"] == 3 and 1 <= repair["reach"]["drained_pits"] <= 3
+
+
+def test_a_plausibility_finding_outlines_its_place_and_offers_explain_this_cell():
+    from node_helpers import run_commonjs
+
+    place = mask_place(np.eye(20, 40, dtype=bool), "cells", whole=True)
+    findings = [{
+        "title": "Rain with unresolved moisture source", "detail": "d",
+        "category": "plausibility_warning", "plausibilityId": "climate.rain_without_source",
+        "place": place, "explain": True,
+        "ground": {"source": "simulated", "message": "This is about what CartoVox simulated "
+                                                    "on your ground, not about the relief you imported."},
+        "location": {"latitude": 1, "longitude": 2, "layer": "precipitation"},
+    }, {
+        # A finding with only its worst cell is still shown there.
+        "title": "Older", "detail": "d", "plausibilityId": "climate.warm_ice",
+        "location": {"latitude": 3, "longitude": 4, "layer": "temperature"},
+    }]
+    html = run_commonjs(ROOT / "web" / "world-dashboard.js", f"""
+      const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+      const dashboard = api.create({{escapeHtml, value: value => String(value), state: {{}}}});
+      return dashboard.renderFindings({json.dumps(findings)});
+    """)
+    first = html[:html.index("Older")]
+    assert 'data-ui-action="plausibility-focus" data-check-id="climate.rain_without_source"' in first
+    assert 'data-ui-action="plausibility-explain"' in first and "Explain this cell" in first
+    assert "not about the relief you imported." in first
+    older = html[html.index("Older"):]
+    assert 'data-ui-action="health-focus" data-latitude="3"' in older
+    assert "plausibility-explain" not in older
