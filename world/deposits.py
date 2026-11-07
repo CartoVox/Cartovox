@@ -1549,9 +1549,9 @@ def build(world_dir: str) -> Dict[str, Any]:
         fields = {name: data[name] for name in FIELDS if name in data.files}
     graph = _read_json(os.path.join(world_dir, "hydrology_graph.json")) or {}
     splits = (graph.get("lake_routing") or {}).get("distributary_splits") or []
-    records = place(fields, seed=seed, radius_km=radius_km, abundance=abundance,
-                    distributaries=[(row["cell"], row["arm"]) for row in splits],
-                    mountain_bias=float(config.get('resource_mountain_bias', 0.0) or 0.0))
+    records = _placed(fields, seed=seed, radius_km=radius_km, abundance=abundance,
+                      distributaries=[(row["cell"], row["arm"]) for row in splits],
+                      mountain_bias=float(config.get('resource_mountain_bias', 0.0) or 0.0))
     authored, requests = _authored_deposits(world_dir, fields, seed, radius_km)
     records.extend(authored)
     shape = fields["land"].shape
@@ -1643,6 +1643,37 @@ def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None) -> List[
 _LOCK = threading.Lock()
 _MEMORY: Dict[str, tuple] = {}
 _BUILDING: Dict[str, threading.Lock] = {}
+#: :func:`place`'s records by the digest of everything it read (``_placed``).
+_PLACED: Dict[str, List[Dict[str, Any]]] = {}
+
+
+def _placed(fields: Mapping[str, Any], **settings: Any) -> List[Dict[str, Any]]:
+    """:func:`place`, remembered for the same fields and settings.
+
+    A rename or a lore save rebuilds a world's deposits two or three times,
+    because the names and roads they are labelled with are rewritten between
+    the builds; the ground they are placed on is not, and placing them is
+    most of a build. The key is every array and setting ``place`` reads, by
+    content, so a changed field places them again. Each caller gets its own
+    copy of the records (their values are numbers and words, so a copy of
+    each row is enough), which :func:`build` then labels.
+    """
+    import json
+    digest = hashlib.sha256(json.dumps(settings, sort_keys=True).encode("utf-8"))
+    for name in sorted(fields):
+        value = np.ascontiguousarray(fields[name])
+        digest.update(f"|{name}:{value.dtype.str}:{value.shape}|".encode("utf-8"))
+        digest.update(value.tobytes())
+    key = digest.hexdigest()
+    with _LOCK:
+        held = _PLACED.get(key)
+    if held is None:
+        held = place(fields, **settings)
+        with _LOCK:
+            _PLACED[key] = held
+            if len(_PLACED) > 4:
+                _PLACED.pop(next(iter(_PLACED)))
+    return [dict(row) for row in held]
 
 
 def world_deposits(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any]:

@@ -188,6 +188,49 @@ class _SimilarityScreen:
         return any(similar_at_least(name, self.names[index], threshold)
                    for index in self.candidates(name, threshold))
 
+    def truncate(self, count: int) -> None:
+        """Forget every name after the first ``count``."""
+        del self.names[count:]
+
+
+class _Taken:
+    """The names a list of alternatives must differ from: exactly, and by
+    the similarity screen.
+
+    A registry asks for the alternatives of every name in turn, each kept
+    clear of all the names before it, and used to build both afresh for
+    each, sorting and screening every earlier name again: on a world of
+    seven hundred names, a quarter of a million screen entries. Held for the
+    whole registry instead, it grows by one name a record, and the
+    alternatives drawn for one record are let go before the next
+    (:meth:`mark`, :meth:`release`). Whether a name is taken or similar to
+    a taken one does not depend on the order they were added in, so the
+    answers are the ones the fresh set and screen gave.
+    """
+
+    def __init__(self, names: Iterable[str] = ()) -> None:
+        self.used: set = set()
+        self.screen = _SimilarityScreen()
+        self._added: List[str] = []
+        for name in sorted({str(item) for item in names}):
+            self.add(name)
+
+    def add(self, name: str) -> None:
+        if name not in self.used:
+            self.used.add(name)
+            self.screen.add(name)
+            self._added.append(name)
+
+    def mark(self) -> int:
+        return len(self._added)
+
+    def release(self, mark: int) -> None:
+        """Let go of every name added since ``mark``."""
+        for name in self._added[mark:]:
+            self.used.discard(name)
+        del self._added[mark:]
+        self.screen.truncate(mark)
+
 
 def _collision_types(left: str, right: str) -> List[str]:
     a = collision_signature(left)
@@ -316,11 +359,23 @@ def choose_names(world_dir: str, selections: Iterable[Dict[str, Any]],
 
 
 def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
-                         existing: Iterable[str], count: int = 8) -> List[Dict[str, Any]]:
+                         existing: Iterable[str], count: int = 8, *,
+                         taken: Optional[_Taken] = None) -> List[Dict[str, Any]]:
+    """Alternatives clear of ``existing``, or of ``taken`` when a registry
+    holds those names for every record (:class:`_Taken`)."""
+    taken = _Taken(existing) if taken is None else taken
+    mark = taken.mark()
+    try:
+        return _draw_alternatives(entity_id, etymology, seed, count, taken)
+    finally:
+        taken.release(mark)
+
+
+def _draw_alternatives(entity_id: str, etymology: Dict[str, Any], seed: int,
+                       count: int, taken: _Taken) -> List[Dict[str, Any]]:
     language = etymology.get("lang") or "khorash"
     kind = etymology.get("kind") or "continent"
-    used = {str(item) for item in existing}
-    screen = _SimilarityScreen(sorted(used))
+    used, screen = taken.used, taken.screen
     output = []
     # Stable integer independent of Python's randomized hash implementation.
     identity_seed = sum((i + 1) * ord(char) for i, char in enumerate(entity_id))
@@ -337,8 +392,7 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
         if not name or name in used or screen.any_similar(name, 0.78):
             continue
         candidate = generator.record(kind, draft)
-        used.add(name)
-        screen.add(name)
+        taken.add(name)
         output.append({
             "name": name,
             "stem": candidate.get("stem"),
@@ -355,11 +409,21 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
 
 def _culture_alternative_records(entity_id: str, language: str, seed: int,
                                  existing: Iterable[str],
-                                 count: int = 8) -> List[Dict[str, Any]]:
+                                 count: int = 8, *,
+                                 taken: Optional[_Taken] = None) -> List[Dict[str, Any]]:
     """Generate people-name alternatives instead of unrelated place labels."""
+    taken = _Taken(existing) if taken is None else taken
+    mark = taken.mark()
+    try:
+        return _draw_culture_alternatives(entity_id, language, seed, count, taken)
+    finally:
+        taken.release(mark)
+
+
+def _draw_culture_alternatives(entity_id: str, language: str, seed: int,
+                               count: int, taken: _Taken) -> List[Dict[str, Any]]:
     import numpy as np
-    used = {str(item) for item in existing}
-    screen = _SimilarityScreen(sorted(used))
+    used, screen = taken.used, taken.screen
     output = []
     identity_seed = sum((i + 1) * ord(char) for i, char in enumerate(entity_id))
     try:
@@ -372,8 +436,7 @@ def _culture_alternative_records(entity_id: str, language: str, seed: int,
         name = f"The {generator.demonym(city.get('name'))}"
         if (not name or name in used or screen.any_similar(name, 0.78)):
             continue
-        used.add(name)
-        screen.add(name)
+        taken.add(name)
         output.append({
             "name": name,
             "stem": name.removeprefix("The "),
@@ -396,6 +459,7 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     etymologies = named.get("etymology") or {}
     records: List[Dict[str, Any]] = []
     all_primary: List[str] = []
+    taken = _Taken()
     for bucket in NAME_BUCKETS:
         values = named.get(bucket) or {}
         if not isinstance(values, dict):
@@ -437,14 +501,16 @@ def build_name_registry(named: Dict[str, Any], seed: int,
                 "review_warnings": (list(etymology.get("review_warnings") or [])
                                     if not choice.get("selected") else []),
             }
+            # Clear of this name and every name before it.
+            taken.add(str(canonical))
             if bucket == "cultures":
                 record["alternatives"] = _culture_alternative_records(
                     entity_id, (named.get("languages") or {}).get(key, "khorash"),
-                    seed, all_primary + [canonical], count=8)
+                    seed, (), count=8, taken=taken)
             else:
                 record["alternatives"] = _alternative_records(
-                    entity_id, etymology, seed, all_primary + [canonical],
-                    count=8 if major else 2)
+                    entity_id, etymology, seed, (),
+                    count=8 if major else 2, taken=taken)
             records.append(record)
             all_primary.append(canonical)
 

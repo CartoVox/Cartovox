@@ -2488,14 +2488,27 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     # The parsed graph is let go before the courses are drawn, and the
     # routing fields once they are: both were held to the end.
     del graph, reaches
-    courses_for_reaches(
-        rebuilt, width, height, land=fields.get("land"), water=fields.get("water"),
+    settings = dict(
+        land=fields.get("land"), water=fields.get("water"),
         elevation=fields.get("elevation"), lake=fields.get("lake"),
         flow_angle=fields.get("flow_angle"), dlon_km=getattr(grid, "dlon_km", None),
-        dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale),
+        dlat_km=float(getattr(grid, "dlat_km", 1.0)),
         meander_scale=float(config.get("channel_meander_scale", 1.0)),
         seed=int(config.get("seed", 0) or 0))
-    del fields
+    key = _course_key(rebuilt, width, height, settings)
+    drawn = _held_courses(key)
+    if drawn is None:
+        courses_for_reaches(rebuilt, width, height, **settings)
+        drawn = _hold_courses(key, rebuilt)
+    del fields, settings
+    for reach, course in zip(rebuilt, drawn):
+        if course is None:
+            continue
+        geometry, fallback, fallback_legs = course
+        # As courses_for_reaches scales a course drawn for a larger sheet.
+        reach["geometry_xy"] = geometry * float(scale) if scale != 1 else geometry
+        reach["geometry_terrain_fallback"] = fallback
+        reach["geometry_terrain_fallback_legs"] = fallback_legs
     for reach in rebuilt:
         if as_lists:
             reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
@@ -2503,6 +2516,70 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
             reach["geometry_xy"] = np.asarray(reach["geometry_xy"], dtype=float)
             reach["geometry_xy"].setflags(write=False)
     return rebuilt
+
+
+#: The courses :func:`saved_river_reaches` drew last, by what they were drawn from.
+_COURSES: dict = {}
+_COURSES_LOCK = threading.Lock()
+#: The most course geometry held between calls, bytes.
+COURSES_HELD_BYTES = 256 * 1024 * 1024
+
+
+def _course_key(rows: list, width: int, height: int, settings: dict) -> str:
+    """Everything the river-course model reads, by content.
+
+    The World map's tiles, the large and continent maps, the vector sheets
+    and the town plans each rebuild every course of a world from its saved
+    graph, and a rebuild that changed no river (a name, a realm, a story)
+    rewrites the graph with the same reaches in it: a Full world's courses
+    took longer to draw again than the rest of a names-only rebuild. The
+    key is each reach as rebuilt from the graph and every field and number
+    the model is given, so whatever changes a course changes the key.
+    """
+    import hashlib
+    digest = hashlib.sha256(f"{int(width)}x{int(height)}".encode("ascii"))
+
+    def update(label, value):
+        if isinstance(value, np.ndarray):
+            value = np.ascontiguousarray(value)
+            digest.update(f"|{label}:{value.dtype.str}:{value.shape}|".encode("utf-8"))
+            digest.update(value.tobytes())
+        else:
+            digest.update(f"|{label}={value!r}".encode("utf-8"))
+
+    for name in sorted(settings):
+        update(name, settings[name])
+    for row in rows:
+        digest.update(b"|reach")
+        for name in sorted(row):
+            update(name, row[name])
+    return digest.hexdigest()
+
+
+def _held_courses(key: str):
+    with _COURSES_LOCK:
+        return _COURSES.get(key)
+
+
+def _hold_courses(key: str, rows: list) -> list:
+    """Each reach's (course, fallback, fallback legs), or None for a reach
+    given no course, kept read-only for the next call with the same key."""
+    drawn = []
+    size = 0
+    for row in rows:
+        if "geometry_xy" not in row:
+            drawn.append(None)
+            continue
+        geometry = np.asarray(row["geometry_xy"])
+        geometry.setflags(write=False)
+        size += geometry.nbytes
+        drawn.append((geometry, row["geometry_terrain_fallback"],
+                      row["geometry_terrain_fallback_legs"]))
+    with _COURSES_LOCK:
+        _COURSES.clear()
+        if size <= COURSES_HELD_BYTES:
+            _COURSES[key] = drawn
+    return drawn
 
 
 def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
