@@ -210,6 +210,20 @@ This note grows as the work lands.
   filled and out of balance with their rivers. A typical world has a few
   such lakes, so it has slightly fewer lakes than before. Rebuilding a world
   may join lakes like these.
+- Rain now reaches deep into big continents. The trade winds carry the sea's
+  moisture far inland instead of blowing in from the dry country beside the
+  rain belt. Equatorial lowland basins 800 km or more from the sea are
+  wetter (about 2,100 mm a year against 1,850 before), more of their rain
+  comes from the sea instead of their own forests, and the wettest coasts
+  are back to their old strength.
+- Low winds that meet a mountain range they cannot climb now slow down in
+  front of it and turn to run along it. A lowland basin facing a high range
+  gets the heavy rain that falls where the trades pile up against the
+  mountains (one test world's basin went from about 1,700 to 2,000 mm a
+  year), and the land behind most mid-latitude coastal ranges is a little
+  drier against the windward side.
+- Equatorial land has a wetter dry season, closer to the Amazon and the
+  Congo, and still one clearly drier time of year.
 
 ## Imported and drawn worlds
 
