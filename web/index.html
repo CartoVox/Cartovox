@@ -3122,10 +3122,22 @@
                           <option value="ring" data-i18n="Ring">Ring</option>
                           <option value="sided" data-i18n="Polygon">Polygon</option>
                           <option value="polygon" data-i18n="Freeform polygon">Freeform polygon</option>
+                          <option value="svg" data-i18n="From an SVG file">From an SVG file</option>
                         </select>
                         <label class="sculpt-inline-check" title="The coast follows the shape exactly, straight sides and sharp corners at every zoom, with none of the natural coast's bays and headlands" data-i18n-attrs="title">
                           <input type="checkbox" id="editor-island-crisp"> <span data-i18n="Crisp edge">Crisp edge</span>
                         </label>
+                      </div>
+                      <div class="slider sculpt-target-control sculpt-svg-islands" data-sculpt-control="island-svg" hidden>
+                        <div class="sculpt-svg-islands-file">
+                          <button type="button" class="btn btn-ghost btn-sm" id="editor-island-svg-choose" title="Every closed shape in the drawing becomes an island: paths, rectangles, circles, ellipses and polygons, through every group's transform. Shapes inside another, open lines and specks are left out." data-i18n="Choose an SVG…" data-i18n-attrs="title">Choose an SVG…</button>
+                          <input type="file" id="editor-island-svg-file" accept=".svg,image/svg+xml" hidden>
+                          <output id="editor-island-svg-status" aria-live="polite"></output>
+                        </div>
+                        <label for="editor-island-svg-size" title="How far the drawing's longer side reaches on the ground when you click to place it; a drag sets it to the pointer instead" data-i18n="Across (km)" data-i18n-attrs="title">Across (km)</label>
+                        <input type="number" id="editor-island-svg-size" min="1" max="20000" step="10" value="400">
+                        <label for="editor-island-svg-turn" title="How far the drawing is turned clockwise from north; a drag turns it to the pointer instead" data-i18n="Turn (°)" data-i18n-attrs="title">Turn (°)</label>
+                        <input type="number" id="editor-island-svg-turn" min="0" max="359" step="5" value="0">
                       </div>
                       <div class="slider sculpt-target-control" data-sculpt-control="polygon-sides" hidden>
                         <label for="editor-polygon-sides" title="How many sides the polygon has, 3 to 64" data-i18n="Sides" data-i18n-attrs="title">Sides</label>
@@ -9768,6 +9780,7 @@
   <script src="atlas-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-geometry.js" defer></script>
   <script src="sculpt-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="svg-islands.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deep-time-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="geologic-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="map-density.js" defer></script>

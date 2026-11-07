@@ -520,13 +520,22 @@ class MapEditor {
     // An island's shape and whether its coast is the shape exactly
     // (world/crisp_coasts.py).
     this.listen(document.getElementById('editor-island-shape'), 'change', () => {
-      if (['polygon', 'shape'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the shape'));
+      if (['polygon', 'shape', 'svg'].includes(this.gesture?.phase)) this.cancelGesture(editorText('Cancelled the shape'));
       this.updateToolControls();
       this.refreshImmediatePreview();
     });
     this.listen(document.getElementById('editor-island-crisp'), 'change', () => {
       this.updateToolControls();
       this.refreshImmediatePreview();
+    });
+    // Islands from an SVG drawing: the file is read once, here.
+    this.listen(document.getElementById('editor-island-svg-file'), 'change', event => {
+      const file = event.target.files?.[0];
+      if (file) this.readSvgIslands(file);
+      event.target.value = '';
+    });
+    this.listen(document.getElementById('editor-island-svg-choose'), 'click', () => {
+      document.getElementById('editor-island-svg-file')?.click();
     });
 
     // A polygon dragged out from its centre: how many sides, and whether
@@ -1244,6 +1253,11 @@ class MapEditor {
       ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
       if (this.islandShape() === 'sided') controls.add('polygon-sides');
     }
+    if (this.activeTool === 'land' && this.islandShape() === 'svg') {
+      // A drawing's islands keep the drawing's outlines: no brush shape.
+      ['aspect', 'bearing', 'irregularity', 'size'].forEach(name => controls.delete(name));
+      controls.add('island-svg');
+    }
     if ((profile.kind === 'paint' && this.brushShape() === 'sided')
         || (controls.has('region')
           && document.getElementById('editor-region-shape')?.value === 'sided')) {
@@ -1338,7 +1352,12 @@ class MapEditor {
           ? editorText('Drag out from the centre · release to fill it · Shift snaps the angle')
           : editorText('Drag out from the centre · release to fill it · Shift keeps it in proportion')),
       })[this.islandShape()]() : '';
-      hint.textContent = narration || shaped || island
+      const fromSvg = this.activeTool === 'land' && this.islandShape() === 'svg'
+        ? (this.svgIslands?.rings?.length
+          ? editorText('Click to place the drawing at the size typed above · drag from its centre to size and turn it')
+          : editorText('Choose an SVG drawing: every closed shape in it becomes an island'))
+        : '';
+      hint.textContent = narration || shaped || island || fromSvg
         || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
       hint.classList.toggle('is-live', Boolean(narration));
       hint.hidden = !hint.textContent;
@@ -1439,10 +1458,11 @@ class MapEditor {
   }
 
   /** The Add island tool's shape: round, ring, a polygon dragged out from
-      its centre ('sided') or one clicked corner by corner ('polygon'). */
+      its centre ('sided'), one clicked corner by corner ('polygon') or the
+      shapes of an SVG drawing ('svg', web/svg-islands.js). */
   islandShape() {
     const value = document.getElementById('editor-island-shape')?.value;
-    return ['ring', 'sided', 'polygon'].includes(value) ? value : 'round';
+    return ['ring', 'sided', 'polygon', 'svg'].includes(value) ? value : 'round';
   }
 
   /** True when the island's coast is to be the drawn shape exactly. */
@@ -2050,6 +2070,121 @@ class MapEditor {
     this.flashFeedback(editorText('{name} · filled polygon, {count} corners', { name: editorText(profile.name), count: corners.length }));
     this.updateToolControls();
     this.scheduleBrushCursor();
+  }
+
+  /* ----- islands from an SVG drawing (web/svg-islands.js) -------------- */
+
+  /** Read the drawing the author chose; its islands wait to be placed. */
+  async readSvgIslands(file) {
+    const status = document.getElementById('editor-island-svg-status');
+    const say = text => { if (status) status.textContent = text; };
+    try {
+      if (file.size > (window.AtlasSvgIslands?.MAX_BYTES || 8 * 1024 * 1024)) {
+        throw new Error(editorText('This SVG is too large to read as islands (over 8 MB).'));
+      }
+      const reading = window.AtlasSvgIslands.readSvg(await file.text(), document);
+      this.svgIslands = { ...reading, name: file.name };
+      const left = reading.skipped || {};
+      const out = [
+        left.holes ? (left.holes === 1 ? editorText('1 shape inside another')
+          : editorText('{count} shapes inside another', { count: left.holes })) : '',
+        left.open ? (left.open === 1 ? editorText('1 open line')
+          : editorText('{count} open lines', { count: left.open })) : '',
+        left.specks ? (left.specks === 1 ? editorText('1 speck')
+          : editorText('{count} specks', { count: left.specks })) : '',
+        left.over ? editorText('{count} past the first {limit}', { count: left.over, limit: window.AtlasSvgIslands.MAX_ISLANDS }) : '',
+      ].filter(Boolean);
+      const count = reading.rings.length;
+      say((count === 1 ? editorText('{name}: 1 island', { name: file.name })
+        : editorText('{name}: {count} islands', { name: file.name, count }))
+        + (out.length ? ` · ${editorText('left out: {what}', { what: out.join(', ') })}` : ''));
+      this.flashFeedback(editorText('Click the map where the drawing goes'));
+    } catch (error) {
+      this.svgIslands = null;
+      say(editorText(error?.message || 'This file is not an SVG drawing CartoVox can read.'));
+      this.flashFeedback(editorText(error?.message || 'This file is not an SVG drawing CartoVox can read.'));
+    }
+    this.updateToolControls();
+  }
+
+  /** The size the drawing is placed at with a plain click, in km across. */
+  svgIslandAcrossKm() {
+    const value = Number(document.getElementById('editor-island-svg-size')?.value);
+    return Number.isFinite(value) && value > 0 ? Math.min(20000, Math.max(1, value)) : 400;
+  }
+
+  svgIslandTurnDeg() {
+    const value = Number(document.getElementById('editor-island-svg-turn')?.value);
+    return Number.isFinite(value) ? ((value % 360) + 360) % 360 : 0;
+  }
+
+  beginSvgPlacement(event, point) {
+    const focused = document.activeElement;
+    if (focused?.closest?.('input, textarea, select')) focused.blur();
+    this.gesture = {
+      tool: 'land', phase: 'svg',
+      anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      currentClient: { x: event.clientX, y: event.clientY },
+      dragged: false, snap: false, islands: [],
+    };
+    this.gesture.islands = this.svgPlacement(this.gesture);
+    this.pointerCoordinate = point;
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** Each island's corners where the press puts them: the typed size and
+      turn for a click; for a drag, the pointer is a corner of the drawing's
+      longer side away from its centre, and the drag's bearing its turn. */
+  svgPlacement(gesture) {
+    const planet = this.live?.grid?.radiusKm || this.currentPlanetRadiusKm() || 6371;
+    let across = this.svgIslandAcrossKm();
+    let turn = this.svgIslandTurnDeg();
+    if (gesture.dragged) {
+      const rect = this.sheetRect();
+      const geometry = window.AtlasMapGeometry;
+      const place = rect && geometry.pointToLatLon(rect, gesture.currentClient.x, gesture.currentClient.y, { clamp: true });
+      if (place) {
+        across = Math.max(1, 2 * (geometry.greatCircleDistanceKm(gesture.anchor, place, planet) || 0));
+        const dx = gesture.currentClient.x - gesture.anchorClient.x;
+        const dy = gesture.currentClient.y - gesture.anchorClient.y;
+        turn = ((Math.atan2(dx, -dy) * 180 / Math.PI) + 360) % 360;
+        if (gesture.snap) turn = (Math.round(turn / 15) * 15) % 360;
+      }
+    }
+    gesture.acrossKm = across;
+    gesture.turnDeg = turn;
+    return window.AtlasSvgIslands.place(this.svgIslands, {
+      lat: gesture.anchor.lat, lon: gesture.anchor.lon, acrossKm: across, turnDeg: turn, radiusKm: planet,
+    });
+  }
+
+  /** Raise the drawing's islands where the press left them: one drawn
+      island each, so Crisp edge, Undo and the Edits list treat them alike. */
+  finishSvgPlacement() {
+    const gesture = this.gesture;
+    if (gesture?.phase !== 'svg') return;
+    const islands = this.svgPlacement(gesture);
+    this.gesture = null;
+    this.suppressNextMapClick();
+    this.refreshImmediatePreview();
+    let raised = 0;
+    let refused = 0;
+    for (const corners of islands) {
+      if (this.addDrawnIsland(corners)) raised += 1; else refused += 1;
+    }
+    if (gesture.dragged) {
+      const size = document.getElementById('editor-island-svg-size');
+      const turn = document.getElementById('editor-island-svg-turn');
+      if (size) size.value = String(Math.round(gesture.acrossKm));
+      if (turn) turn.value = String(Math.round(gesture.turnDeg));
+    }
+    this.flashFeedback(refused
+      ? editorText('{count} islands from {name}; {refused} could not be raised there', { count: raised, name: this.svgIslands?.name || 'SVG', refused })
+      : (raised === 1 ? editorText('1 island from {name}', { name: this.svgIslands?.name || 'SVG' })
+        : editorText('{count} islands from {name}', { count: raised, name: this.svgIslands?.name || 'SVG' })));
+    this.updateToolControls();
   }
 
   /** An island raised inside the corners the author drew, with its edge
@@ -3407,6 +3542,22 @@ class MapEditor {
       this.beginRegionDrag(event, point);
       return;
     }
+    if (this.activeTool === 'land' && this.islandShape() === 'svg') {
+      // A drawing's islands: a click places them at the typed size, a drag
+      // sizes them to the pointer and turns them.
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!this.svgIslands?.rings?.length) {
+        this.flashFeedback(editorText('Choose an SVG drawing first'));
+        document.getElementById('editor-island-svg-file')?.click();
+        return;
+      }
+      this.capturePointer(event);
+      this.beginSvgPlacement(event, point);
+      return;
+    }
     if (this.islandDrawsOutline()) {
       // An island drawn as a polygon, as a brush polygon is drawn.
       const point = this.mapCoordinate(event, true);
@@ -3609,6 +3760,20 @@ class MapEditor {
       }
       return;
     }
+    if (gesture.phase === 'svg') {
+      const point = this.mapCoordinate(event, true);
+      if (point) this.pointerCoordinate = point;
+      gesture.currentClient = { x: event.clientX, y: event.clientY };
+      gesture.snap = event.shiftKey;
+      if (Math.hypot(event.clientX - gesture.anchorClient.x,
+        event.clientY - gesture.anchorClient.y) > GESTURE_MOVE_PX) {
+        gesture.dragged = true;
+      }
+      gesture.islands = this.svgPlacement(gesture);
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+      return;
+    }
     if (gesture.phase === 'shape') {
       const point = this.mapCoordinate(event, true);
       if (point) this.pointerCoordinate = point;
@@ -3735,6 +3900,11 @@ class MapEditor {
       this.flashFeedback(editorText('Brush {radius}', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }));
       this.updateToolControls();
       this.scheduleBrushCursor();
+      return;
+    }
+    if (gesture.phase === 'svg') {
+      if (event?.type === 'pointercancel') this.cancelGesture(editorText('Cancelled the drawing'));
+      else this.finishSvgPlacement();
       return;
     }
     if (gesture.phase === 'shape') {
@@ -4219,6 +4389,17 @@ class MapEditor {
         editorText('Built island outline'),
         count === 1 ? editorText('{count} corner', { count }) : editorText('{count} corners', { count }),
       ], editorText('release to close it, Esc cancels'));
+    }
+    if (gesture.phase === 'svg') {
+      const count = gesture.islands?.length || 0;
+      return said([
+        editorText('Islands from {name}', { name: this.svgIslands?.name || 'SVG' }),
+        count === 1 ? editorText('{count} island', { count }) : editorText('{count} islands', { count }),
+        editorText('{distance} across', { distance: editorDisplayUnit('distance-km', gesture.acrossKm || 0, 0) }),
+        editorText('turned {degrees}°', { degrees: Math.round(gesture.turnDeg || 0) }),
+      ], gesture.dragged
+        ? editorText('release to raise them, Shift snaps the turn to 15°, Esc cancels')
+        : editorText('drag to size and turn them, or release to use the size typed in the panel'));
     }
     if (gesture.phase === 'shape') {
       const brush = gesture.tool !== 'region';
@@ -7623,6 +7804,10 @@ class MapEditor {
       : '';
     const dragging = this.gesture?.phase === 'line'
       ? this.lineGestureMarkup(plate) + this.gestureReadoutMarkup(plate)
+      : this.gesture?.phase === 'svg'
+      ? (this.gesture.islands || []).map(points => (points.length >= 3
+        ? this.regionMarkup({ shape: 'polygon', points, ...this.polygonCentre(points) }, plate, { prospective: true })
+        : '')).join('') + this.gestureReadoutMarkup(plate)
       : this.gesture?.phase === 'shape'
       ? (this.regionFromGesture()
         ? this.regionMarkup(this.regionFromGesture(), plate, { prospective: true }) : '')

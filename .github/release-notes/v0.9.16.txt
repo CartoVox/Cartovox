@@ -220,6 +220,18 @@ This note grows as the work lands.
   Nations brush ring stay a few pixels across instead of swelling to
   hundreds and hiding the ground. A town is grabbed from the same short
   distance at any zoom, so a click beside it reaches the ground.
+- Add island can raise islands from an SVG drawing. Pick Shape → From an SVG
+  file and choose a drawing from Inkscape, Illustrator, Affinity or any other
+  vector app. Every closed shape in it becomes an island: paths (each separate
+  part of a path), rectangles, circles, ellipses and polygons, including those
+  moved, scaled or rotated inside groups. The panel says how many islands it
+  found and what it left out: a shape inside another (such as a lake), an open
+  line (such as a river drawn as a stroke) and specks. Click the map to place
+  the drawing at the width typed in Across (km), turned by Turn (°), or drag
+  out from its centre to size and turn it with the pointer (Shift snaps the
+  turn to 15°). Each shape is an ordinary drawn island, so Crisp edge, Undo,
+  the Edits list and Apply treat it like one drawn by hand. Nothing in the file
+  is run or kept: only the outlines are read.
 - You can now choose the language any nation speaks on a built world, not
   only the realms you placed in Create before building. Open Nations, select
   a nation and pick its language under Language: any built-in family or a
