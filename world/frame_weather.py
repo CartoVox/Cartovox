@@ -592,12 +592,34 @@ def prime_meridian_hour(fm: FrameMap, hour: float, day_hours: float, spin: float
     return (float(hour) - spin * fm.frame.lon0 / 360.0 * float(day_hours)) % float(day_hours)
 
 
+#: Under a sun standing over a disc's hub the light is lower toward the
+#: rim: the ground is shaded by up to this much where the sun is on the
+#: horizon (none where it is overhead), in the dusk's colour.
+LOW_SUN_OPACITY = 0.55
+LOW_SUN_RGB = (40.0, 34.0, 52.0)
+
+
+def low_sun_pixels(elevation, out):
+    """The light of a sun that never sets, lower toward a disc's rim: the
+    ground shaded by how far the sun stands from overhead, written into
+    ``out`` (RGBA uint8, the same shape)."""
+    height = np.clip(np.sin(np.deg2rad(np.asarray(elevation, dtype=np.float64))), 0.0, 1.0)
+    alpha = LOW_SUN_OPACITY * (1.0 - height) ** 2
+    out[..., :3] = np.array(LOW_SUN_RGB, dtype=np.float64)
+    out[..., 3] = np.clip(alpha * 255.0, 0, 255)
+    return out
+
+
 def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any) -> bytes:
     """The night side over the map's frame, as PNG: the season's date (the
     weather year's day for it) at ``hour`` of local solar time at the
-    frame's centre, with the map's own places lit."""
+    frame's centre, with the map's own places lit. A disc's sun is placed
+    over its climate's latitudes (world/disc_shape.py climate_lat_deg), and
+    under a sun standing over its hub there is no night, only the light
+    lower toward the rim (:func:`low_sun_pixels`)."""
     from . import satellite_overlays as so
     from .config import rotation_sign
+    from .disc_shape import climate_lat_deg
     from .satellite_clouds import normalise_season, season_day
     from .sky_observatory import saved_sky, sun_direction
     season = normalise_season(season)
@@ -609,15 +631,21 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any) -> bytes:
         return held
     hour_pm = prime_meridian_hour(fm, local, cfg.day_length_hours, rotation_sign(cfg))
     sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour_pm)
+    disc = fm.disc()
+    held_up = disc is not None and disc.get("sun") == "hub"
     lights, roads = map_lights(fm)
-    lit = light_field(fm, lights, roads)
+    lit = None if held_up else light_field(fm, lights, roads)
     lat, lon = fm.geo()
     h, w = lat.shape
     out = np.zeros((h, w, 4), dtype=np.uint8)
     for top in range(0, h, BAND_ROWS):
         rows = slice(top, top + BAND_ROWS)
-        elevation = so.sun_elevation(np.nan_to_num(lat[rows]), np.nan_to_num(lon[rows]), sun)
-        so.night_pixels(elevation, lit[rows], out[rows])
+        at = climate_lat_deg(np.nan_to_num(lat[rows]), cfg)
+        elevation = so.sun_elevation(at, np.nan_to_num(lon[rows]), sun)
+        if held_up:
+            low_sun_pixels(elevation, out[rows])
+        else:
+            so.night_pixels(elevation, lit[rows], out[rows])
     out[~np.isfinite(lat)] = 0
     return _keep(key, _png(out))
 
@@ -639,7 +667,8 @@ def sky_info(world_dir: str, fm: FrameMap, season: str) -> Dict[str, Any]:
     disc = fm.disc()
     if disc is not None and disc.get("sun") == "hub":
         # A sun standing over the hub never sets: there is no night side to
-        # sweep, only the light lower toward the rim.
+        # sweep, only the light lower toward the rim, which the night layer
+        # draws instead (night_png), the same at every hour.
         night.update({"available": False, "permanent_day": True})
     return {**body, "night": night, "sheet": list(fm.shape())}
 

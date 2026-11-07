@@ -816,7 +816,7 @@
                   <legend data-i18n="The disc">The disc</legend>
                   <div class="region-size-options disc-suns">
                     <label class="region-choice"><input type="radio" id="disc-sun-rim" name="disc-sun" value="rim" checked>
-                      <strong data-i18n="The sun circles over the rim">The sun circles over the rim</strong><span data-i18n="An icy hub and a warm rim, with seasons, day and night">An icy hub and a warm rim, with seasons, day and night</span></label>
+                      <strong data-i18n="The sun circles over the rim">The sun circles over the rim</strong><span data-i18n="Seasons, day and night, and a warm ring you place">Seasons, day and night, and a warm ring you place</span></label>
                     <label class="region-choice"><input type="radio" id="disc-sun-hub" name="disc-sun" value="hub">
                       <strong data-i18n="The sun stands over the hub">The sun stands over the hub</strong><span data-i18n="A warm hub and a cold rim, with no seasons and no night">A warm hub and a cold rim, with no seasons and no night</span></label>
                   </div>
@@ -826,6 +826,19 @@
                         <option value="wide" data-i18n="Wide: every climate">Wide: every climate</option>
                         <option value="middle" data-i18n="Middle: several climates">Middle: several climates</option>
                         <option value="narrow" data-i18n="Narrow: one or two climates">Narrow: one or two climates</option>
+                      </select></label>
+                    <label class="region-select" id="disc-warm-field"><span data-i18n="The warmest ring">The warmest ring</span>
+                      <select id="disc-warm" data-disc-setting="warm">
+                        <option value="rim" data-i18n="Toward the rim: an icy hub">Toward the rim: an icy hub</option>
+                        <option value="outer" data-i18n="Two-thirds of the way out">Two-thirds of the way out</option>
+                        <option value="middle" data-i18n="Halfway out: cold hub and rim">Halfway out: cold hub and rim</option>
+                        <option value="hub" data-i18n="At the hub: a warm hub">At the hub: a warm hub</option>
+                      </select></label>
+                    <label class="region-select"><span data-i18n="The warm band">The warm band</span>
+                      <select id="disc-band" data-disc-setting="band">
+                        <option value="usual" data-i18n="Usual width">Usual width</option>
+                        <option value="narrow" data-i18n="Narrow: close rings">Narrow: close rings</option>
+                        <option value="wide" data-i18n="Wide: broad rings">Wide: broad rings</option>
                       </select></label>
                     <label class="region-select"><span data-i18n="The Edge">The Edge</span>
                       <select id="disc-edge" data-disc-setting="edge">

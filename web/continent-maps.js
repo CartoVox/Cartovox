@@ -769,6 +769,7 @@
       // A disc world's disc is open: its hidden globe's card and readouts
       // give way (continent-maps.css).
       doc.body.classList.toggle('disc-world-open', Boolean(open.info.disc));
+      markDiscTools(Boolean(open.info.disc));
       // C6's names and Find on a continent; a region's own places and
       // divisions (R4) on a region map, and Focus on its divisions (R5).
       layer().reset(worldId, open.region ? { region: open.region, level: open.level } : open.number);
@@ -803,6 +804,28 @@
         });
       }
       return true;
+    }
+
+    /* World tools that show or change the hidden globe behind a disc, which
+       a disc never shows: while a disc is open they are disabled, each
+       saying why and where the disc's own way to do it is. */
+    const DISC_GLOBE_TOOLS = {
+      'btn-director-audit': 'Tectonics draws the hidden globe the disc is cut from. The disc’s own plates are its map’s Tectonic plates view.',
+      'btn-erosion-lab': 'The Erosion Lab previews on the hidden globe, which a disc never shows. Shape the disc’s ground with Sculpt on its map.',
+      'btn-coast-lab': 'The Coast Lab works on the hidden globe’s coasts, which a disc never shows. Shape the disc’s coasts with Sculpt on its map.',
+      'btn-climate-lab': 'The Climate Lab compares pictures of the whole hidden globe. On a disc, read its climate in its map’s views and with Explain climate.',
+      'btn-lore-overlay': 'A disc’s map draws its own towns, roads and borders: use the switches on its map.',
+      'btn-deposits': 'Deposits are drawn on the hidden globe’s map, which a disc never shows; a disc does not draw them yet.',
+    };
+
+    function markDiscTools(disc) {
+      const setDisabled = win.AtlasInteractionState?.setDisabled;
+      for (const [id, reason] of Object.entries(DISC_GLOBE_TOOLS)) {
+        const button = el(id);
+        if (!button) continue;
+        if (setDisabled) setDisabled(button, disc, disc ? t(reason) : '');
+        else button.disabled = disc;
+      }
     }
 
     /* What a region's detail is: simulated down to about 1 km, drawn finer. */
@@ -866,6 +889,7 @@
       if (stage) stage.hidden = true;
       doc.body.classList.remove('continent-map-open');
       doc.body.classList.remove('disc-world-open');
+      markDiscTools(false);
       unmarkLibrary();
       // The World map's key shows the world's view again.
       win.renderMapLayerLegend?.(win.currentMapView?.());
@@ -1586,6 +1610,22 @@
       showReading(body);
     }
 
+    /* A place given in the world's degrees (a World facts record, an
+       Advisor finding, a deposit), found on the open map: flown to and
+       read there. False when no map is open on its own plane or the place
+       lies off it, so the World map finds it instead. */
+    function focusPlace(lat, lon) {
+      if (!open || open.projection !== 'laea' || !open.camera) return false;
+      const frame = open.info.frame;
+      const at = laea()?.toFraction(frame, Number(lat), Number(lon));
+      if (!at || !(at.fx >= 0 && at.fx <= 1 && at.fy >= 0 && at.fy <= 1)) return false;
+      flyTo(at.fx, at.fy, Math.max(open.camera.scale, open.camera.fit * 4));
+      const current = open;
+      getJson(`${subjectRoute(current, 'cell')}&fx=${at.fx.toFixed(6)}&fy=${at.fy.toFixed(6)}`)
+        .then(({ ok, body }) => { if (open === current && ok) showReading(body); });
+      return true;
+    }
+
     function showReading(cell) {
       const inspector = el('cell-inspector');
       const host = el('cell-inspector-body');
@@ -1634,6 +1674,13 @@
           : t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
         ${table(worldRows)}`;
       host.dataset.continentCell = `${cell.row},${cell.col}`;
+      // On a disc the World map is never shown, so Explain climate reads
+      // the place clicked on the disc: its climate cell's causes, each a
+      // departure from the ring at its distance from the hub.
+      if (cell.hub && !cell.edge && appState().climateExplainArmed && win.explainCellClimate) {
+        host.insertAdjacentHTML('beforeend', '<div id="cell-why" class="cell-why"></div>');
+        win.explainCellClimate(cell.latitude, cell.longitude);
+      }
       living()?.annotateReading(host, cell);
       if (inspector.classList.contains('hidden')) {
         inspector.classList.remove('hidden');
@@ -2308,7 +2355,7 @@
       setProjection,
       camera: () => (open ? { ...open.camera, frame: { width: open.info.frame.width, height: open.info.frame.height } } : null),
       labelsDrawn: () => (open ? layer().drawn() : []),
-      openCard, closeCard, find, enterFocus, leaveFocus, flyTo,
+      openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace,
       focused: () => open?.focus?.id || null,
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload,
       sculpt: () => sculpt(),

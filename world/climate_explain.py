@@ -506,6 +506,10 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
 
     band = _band_mask(elevation.shape, row)
     upwind = trace_upwind(fields, row, column, radius_km)
+    # A disc world's latitudes are rings round its hub (world/disc_worlds.py):
+    # the same baseline, said as the disc reads it.
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
 
     result: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -523,6 +527,14 @@ def explain_cell(world_dir: str, latitude: float, longitude: float,
             "not account for is reported as unexplained rather than folded "
             "into the largest term."),
     }
+    if disc is not None:
+        result["disc"] = True
+        result["method"] = Text(
+            "Each figure is a departure from the average round the disc at this "
+            "distance from the hub, attributed to a named cause. These are "
+            "diagnostics read from the solved fields rather than a re-run of the "
+            "model, so what they do not account for is reported as unexplained "
+            "rather than folded into the largest term.")
 
     prepared = model if model is not None else build_model(world_dir)
     models = prepared["models"]

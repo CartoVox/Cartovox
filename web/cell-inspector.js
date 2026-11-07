@@ -1042,7 +1042,8 @@
                 <strong>${escapeHtml(reading(b.value))}</strong>
               </div>
               <div class="cell-reading cell-why-base">
-                <span data-i18n="average for this latitude">average for this latitude</span>
+                ${data.disc ? `<span data-i18n="average for this distance from the hub">${escapeHtml(t('average for this distance from the hub'))}</span>`
+                  : '<span data-i18n="average for this latitude">average for this latitude</span>'}
                 <strong>${escapeHtml(reading(b.latitude_average))}</strong>
               </div>
               ${terms}

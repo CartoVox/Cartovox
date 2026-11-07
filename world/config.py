@@ -104,6 +104,12 @@ class PlanetConfig:
     # every world as before; the disc's own sheet sets these, not Advanced.
     world_shape: str = "globe"         # "disc": the land stands on a disc round the pole
     disc_rim_deg: float = 60.0         # the disc's rim, degrees of arc from the pole
+    # Where a disc's warm and cold rings fall (world/disc_shape.py
+    # climate_lat_deg): the arc from the hub of its warmest ring, which has
+    # the climate of the equator, and the degrees of climate a degree of arc
+    # crosses. 90 and 1 are the globe's own belts: every disc as before.
+    disc_warm_ring_deg: float = 90.0   # 0: a warm hub; 90: the globe's equator, past any rim
+    disc_climate_scale: float = 1.0    # >1 packs the rings closer; <1 spreads them out
 
     target_land_fraction: float = 0.30  # sea level is solved to hit this
     # Water locked in ice sheets: the sea then stands this far below the
@@ -1002,6 +1008,8 @@ LIMITS = {
     "day_length_hours": (1.0, 2000.0),
     "substellar_lat_deg": (-90.0, 90.0),
     "disc_rim_deg": (20.0, 70.0),
+    "disc_warm_ring_deg": (0.0, 90.0),
+    "disc_climate_scale": (0.4, 6.0),
     "substellar_lon_deg": (-180.0, 180.0),
     "year_length_days": (2.0, 100000.0),
     "solar_constant": (50.0, 6000.0),
@@ -1252,7 +1260,7 @@ _HIDDEN_IN_STUDIO = {
     # A disc world's shape is set by Create's A disc world, which builds the
     # disc round its hidden globe; on a globe they would only crowd the land
     # into one cap (docs/design/disc-worlds.md).
-    "world_shape", "disc_rim_deg",
+    "world_shape", "disc_rim_deg", "disc_warm_ring_deg", "disc_climate_scale",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
     "n_firelands", "fire_radius_km", "n_fungal_forests", "fungal_radius_km",
     "n_feywoods", "feywood_radius_km", "n_frostbound", "frost_radius_km",
@@ -1543,7 +1551,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    every world's winds, valleys and deserts as they were).
 #: 40 adds exomoon_sub_host_lon_deg, the longitude a moon's giant host hangs
 #:    over (0 keeps it over 0° N 0° E, as before).
-CONFIG_SCHEMA_VERSION = 40
+#: 41 adds disc_warm_ring_deg and disc_climate_scale, where a disc's
+#:    warm and cold rings fall (90 and 1 keep its globe's own belts, as
+#:    before).
+CONFIG_SCHEMA_VERSION = 41
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

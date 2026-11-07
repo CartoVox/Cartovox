@@ -971,6 +971,10 @@
         inspectorOptions = undefined,
       ) {
         if (!state.activeWorldId) return;
+        // A disc world's disc is its map: its hidden globe is never shown,
+        // so the place is found on the disc (continent-maps.js).
+        const maps = globalThis.AtlasContinentMaps?.instance;
+        if (maps?.current?.()?.disc && maps.focusPlace?.(latitude, longitude)) return;
         showFocusMarker(null);
         showFocusArea(null);
         const requestedView = state.mapCatalog?.find(view =>

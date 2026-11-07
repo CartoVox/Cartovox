@@ -1252,6 +1252,17 @@ DEFINITIONS: Dict[str, str] = {
                     "of its hidden globe: how much of a globe's climate it "
                     "spans from hub to rim. 70 runs from polar ice to the "
                     "subtropics, 30 stays within one or two climates.",
+    "disc_warm_ring_deg": "How far from a disc's hub its warmest ring lies, in "
+                          "degrees of arc of its hidden globe: the ring with "
+                          "the climate of the equator, under the circling "
+                          "sun. 90 is the globe's own equator, past any rim "
+                          "(an icy hub, the warmth growing toward the rim); "
+                          "0 is a warm hub. Past the warmest ring the disc "
+                          "cools again.",
+    "disc_climate_scale": "How many degrees of climate one degree of arc out "
+                          "from a disc's hub crosses: 1 is its globe's own "
+                          "belts, more packs the warm and cold rings closer "
+                          "(a narrower warm band), less spreads them out.",
     "exomoon_enabled": "Makes the world the moon of a giant planet. The host "
                        "then sets the day (one face always toward it), the "
                        "year and the tilt, eclipses the near side's noon and "
@@ -1786,6 +1797,8 @@ HINTS: Dict[str, str] = {
     "tidal_amplification": "How much shelves and funnelled bays amplify the tide.",
     "world_shape": "A disc puts the land on a flat round world with an Edge.",
     "disc_rim_deg": "A wider disc spans more climates from hub to rim.",
+    "disc_warm_ring_deg": "Lower brings the warmest ring in from the rim toward the hub.",
+    "disc_climate_scale": "Higher makes the warm band narrower and the rings closer.",
     "exomoon_enabled": "The host sets day, year and tilt, and eclipses the near side.",
     "host_mass_jupiter": "The giant's mass; 13 Jupiters and more is a brown dwarf.",
     "host_radius_jupiter": "A bigger giant casts a wider shadow and longer eclipses.",
@@ -2308,6 +2321,8 @@ LABEL_OVERRIDES = {
     "rotation_direction": "Spin direction",
     "world_shape": "World shape",
     "disc_rim_deg": "Disc's climate span",
+    "disc_warm_ring_deg": "Disc's warmest ring",
+    "disc_climate_scale": "Disc's climate ring spacing",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
@@ -2453,6 +2468,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "wind_strength": 39,
     "stream_power_area_exponent": 39,
     "dry_line_scale": 39,
+    "disc_warm_ring_deg": 41,
+    "disc_climate_scale": 41,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

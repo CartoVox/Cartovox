@@ -9,6 +9,13 @@ from pathlib import Path
 from .manifest import load_manifest, update_manifest
 
 
+#: Settings that arrived after worlds were named, left out of the key while
+#: they hold their defaults so a world that leaves them alone is named as it
+#: was before them: where a disc's warm and cold rings fall
+#: (world/disc_shape.py climate_lat_deg).
+LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0}
+
+
 def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,
                terrain_bytes=None, foundation_path="") -> str:
     # Presentation, output paths and machine budgets cannot name a planet.
@@ -18,6 +25,8 @@ def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,
     for name, value in fields.items():
         if name == "out_dir":
             output = True
+        if name in LATER_DEFAULTS and value == LATER_DEFAULTS[name]:
+            continue
         # These simulation switches live beside rendering settings in config.
         simulation_switch = name in {
             "biome_vocabulary", "extensions_enabled", "use_domestication_hearths"}

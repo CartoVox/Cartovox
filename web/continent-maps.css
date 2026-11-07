@@ -315,12 +315,11 @@ body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
 body.disc-world-open #app #world-planet,
 body.disc-world-open #app #btn-toggle-planet,
 body.disc-world-open #app #map-mouse-coords { display: none; }
-/* So do the tools that turn, cut or light the hidden globe, the World
+/* So do the tools that turn or cut the hidden globe, the World
    map's exports of it (the disc's own are its map's Export and the Atlas;
    its GeoJSON is the disc's, in km from the hub), and the globe's
    pictures in Saved views and Find places. */
 body.disc-world-open #app #btn-turn-world,
-body.disc-world-open #app #btn-day-night,
 body.disc-world-open #app #btn-continents,
 body.disc-world-open #app #btn-region-lens,
 body.disc-world-open #app #btn-atlas-rectangle,

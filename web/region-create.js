@@ -199,7 +199,15 @@
       return {
         size: picked('disc-size') || '3000km', sun: picked('disc-sun') || 'rim',
         span: el('disc-span')?.value || 'wide', edge: el('disc-edge')?.value || 'falls',
+        warm: el('disc-warm')?.value || 'rim', band: el('disc-band')?.value || 'usual',
       };
+    }
+
+    /* A sun standing over the hub always warms the hub: where the warmest
+       ring falls is a choice only under a sun circling over the rim. */
+    function syncDiscSun() {
+      const field = el('disc-warm-field');
+      if (field) field.hidden = discBody().sun === 'hub';
     }
 
     /* The disc's diameter, as the sheet says it. */
@@ -377,7 +385,10 @@
         pick('disc-sun', kept.disc.sun);
         set(el('disc-span'), kept.disc.span);
         set(el('disc-edge'), kept.disc.edge);
+        set(el('disc-warm'), kept.disc.warm);
+        set(el('disc-band'), kept.disc.band);
       }
+      syncDiscSun();
       set(el('region-latitude'), kept.latitude_band);
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
         set(select, (kept.choices || {})[select.dataset.regionChoice]);
@@ -501,6 +512,8 @@
       if (settings.sun) radio('disc-sun', settings.sun);
       if (settings.span && el('disc-span')) el('disc-span').value = settings.span;
       if (settings.edge && el('disc-edge')) el('disc-edge').value = settings.edge;
+      if (settings.warm && el('disc-warm')) el('disc-warm').value = settings.warm;
+      syncDiscSun();
       if (Object.keys(settings).length) {
         remember();
         schedulePlan();
@@ -524,9 +537,13 @@
             tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
             cell: grouped(plan.host?.cell_km) });
       }
-      // What the disc's climate will be, from its sun and its span.
+      // What the disc's climate will be, from its sun, its span and where
+      // its warm ring falls.
       const climate = el('disc-climate-note');
-      if (climate) climate.textContent = plan?.climate_says ? t(plan.climate_says) : '';
+      if (climate) {
+        climate.textContent = [plan?.climate_says, plan?.climate_band_says]
+          .filter(Boolean).map(said => t(said)).join(' ');
+      }
       const reading = el('region-reading');
       if (reading && shape() === 'disc') {
         const asks = [...(plan?.words?.asks || []).map(ask => t(ask.says)),
@@ -894,6 +911,7 @@
       host_.addEventListener('click', onClick);
       host_.addEventListener('change', event => {
         if (event.target.name === 'region-size') onSizeChange();
+        if (event.target.name === 'disc-sun') syncDiscSun();
         else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();
         // The Star and orbit's baseline is the chosen planet's.

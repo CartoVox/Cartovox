@@ -262,7 +262,10 @@ def season_insolation(grid, cfg, climate, declination, land):
     seasons = getattr(climate, "seasons", None) or {}
     records = list(seasons.values()) if seasons else [{}] * len(declination)
     mean_flux = None
-    lat = np.broadcast_to(grid.lat2d, land.shape)[land]
+    # A disc whose rings are moved has its sunlight at its climate latitude
+    # (world/disc_shape.py climate_lat_rad), as its climate read it.
+    from .disc_shape import climate_lat_rad
+    lat = np.broadcast_to(climate_lat_rad(grid.lat2d, cfg), land.shape)[land]
     lon = np.broadcast_to(grid.lon2d, land.shape)[land]
     out = []
     for record, decl in zip(records, declination):

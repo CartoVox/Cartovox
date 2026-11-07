@@ -6,8 +6,10 @@
    "Measure distance" link, measure here instead. Each click on the map
    adds a point; the path is the great circle between them, traced through
    the map's own frame, and its length is said in the author's units as it
-   grows. Undo takes the last point back, Clear starts again and Done (or
-   Esc) stops measuring. A path is for reading the map, so it is not kept.
+   grows. A disc world is flat: on its disc the path runs straight and is
+   measured on the disc's own plane, as its scale bar is. Undo takes the
+   last point back, Clear starts again and Done (or Esc) stops measuring. A
+   path is for reading the map, so it is not kept.
 
    Loads with the World workspace, before continent-maps.js. */
 (function attachAtlasContinentMeasure(root, factory) {
@@ -62,6 +64,43 @@
     return out;
   }
 
+  /* A disc world's disc is its hidden globe's cap laid flat round the pole
+     on the equal-area plane (world/disc_worlds.py plane_km): a point of the
+     globe is so many km right of and above the hub, and back. */
+  function discPlane(p, radiusKm) {
+    const rho = 2 * radiusKm * Math.sin((90 - p.lat) * RAD / 2);
+    return { x: rho * Math.sin(p.lon * RAD), y: -rho * Math.cos(p.lon * RAD) };
+  }
+
+  function discPoint(x, y, radiusKm) {
+    const rho = Math.hypot(x, y);
+    const arc = 2 * Math.asin(Math.min(1, rho / (2 * radiusKm)));
+    return { lat: 90 - arc / RAD, lon: rho > 1e-9 ? Math.atan2(x, -y) / RAD : 0 };
+  }
+
+  /* The length of a path straight across a disc, in km. */
+  function discPathKm(points, radiusKm) {
+    let km = 0;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = discPlane(points[i - 1], radiusKm);
+      const b = discPlane(points[i], radiusKm);
+      km += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    return km;
+  }
+
+  /* Points along the straight line from a to b on a disc. */
+  function discLine(a, b, radiusKm, steps = 24) {
+    const p = discPlane(a, radiusKm);
+    const q = discPlane(b, radiusKm);
+    const out = [];
+    for (let k = 1; k <= steps; k += 1) {
+      const f = k / steps;
+      out.push(discPoint(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, radiusKm));
+    }
+    return out;
+  }
+
   /* `viewer`: current() (the open map), view() (project, unproject),
      redraw(), stage(). */
   function create({ doc, win, viewer }) {
@@ -70,6 +109,14 @@
 
     function radiusKm() {
       return Number(viewer.current()?.info?.frame?.radius_km) || 6371;
+    }
+
+    function onDisc() {
+      return Boolean(viewer.current()?.info?.disc);
+    }
+
+    function lengthKm() {
+      return onDisc() ? discPathKm(measure.points, radiusKm()) : pathKm(measure.points, radiusKm());
     }
 
     function distanceText(km) {
@@ -127,7 +174,7 @@
       if (!measure.card) return;
       measure.card.hidden = !measure.on;
       if (measure.on) place();
-      const km = pathKm(measure.points, radiusKm());
+      const km = lengthKm();
       measure.nodes.total.textContent = measure.points.length < 2
         ? t('Click the map to set points')
         : t('{distance} over {count} points', { distance: distanceText(km), count: measure.points.length });
@@ -171,7 +218,8 @@
       ctx.lineCap = 'round';
       const path = [];
       measure.points.forEach((point, i) => {
-        const run = i ? greatCircle(measure.points[i - 1], point) : [point];
+        const run = !i ? [point] : onDisc() ? discLine(measure.points[i - 1], point, radiusKm())
+          : greatCircle(measure.points[i - 1], point);
         for (const at of run) path.push(project(at.lon, at.lat));
       });
       for (const [ink, width] of [['rgba(8, 12, 20, 0.75)', 4.5], [INK, 2]]) {
@@ -209,9 +257,9 @@
         viewer.stage()?.removeAttribute('data-measure');
         viewer.stage()?.removeAttribute('data-measure-km');
       },
-      totalKm: () => pathKm(measure.points, radiusKm()),
+      totalKm: () => lengthKm(),
     };
   }
 
-  return Object.freeze({ create, arcKm, pathKm, greatCircle });
+  return Object.freeze({ create, arcKm, pathKm, greatCircle, discPathKm });
 }));

@@ -719,6 +719,13 @@ class Climate:
         self.spin = rotation_sign(cfg)
         omega = self.spin * 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
+        # A disc's warm and cold rings may be placed apart from its globe's
+        # belts (world/disc_shape.py climate_lat_deg): its sunlight and its
+        # belts then read the climate latitude, while the turning of its
+        # winds keeps the globe's own. Every other world reads the grid's.
+        from .disc_shape import climate_lat_deg, climate_lat_rad
+        self.sun_lat2d = climate_lat_rad(grid.lat2d, cfg)
+        self.belt_lat_deg = climate_lat_deg(grid.lat2d_deg, cfg)
         # Meridional Coriolis gradient, per metre.
         self.beta = 2.0 * omega * np.cos(grid.lat2d) / (grid.radius_km * 1000.0)
 
@@ -763,10 +770,10 @@ class Climate:
         """Daily-mean top-of-atmosphere flux, W/m^2. Handles polar day/night."""
         if self.cfg.illumination_mode == "fixed":
             return fixed_stellar_insolation(
-                self.g.lat2d, self.g.lon2d, self.cfg.substellar_lat_deg,
+                self.sun_lat2d, self.g.lon2d, self.cfg.substellar_lat_deg,
                 self.cfg.substellar_lon_deg, float(stellar_flux_wm2(self.orbit, phase)))
         flux = float(stellar_flux_wm2(self.orbit, phase))
-        q = daily_mean_insolation(self.g.lat2d, decl, flux)
+        q = daily_mean_insolation(self.sun_lat2d, decl, flux)
         if self.host_light is not None:
             q = self.host_light.apply(q, float(decl), flux)
         return q
@@ -983,7 +990,7 @@ class Climate:
         the surface's heating above its annual level (``_monsoon_trough``).
         """
         cfg, g = self.cfg, self.g
-        lat = g.lat2d_deg
+        lat = self.belt_lat_deg
 
         # ITCZ follows the sun, and overshoots further over land because land
         # heats faster than sea.
@@ -1088,7 +1095,7 @@ class Climate:
         the year's: the temperature drop from the subtropical ridge to the
         subpolar trough this season over the drop in the annual mean."""
         g, cfg = self.g, self.cfg
-        lat = g.lat2d_deg
+        lat = self.belt_lat_deg
         sea_level = temp + self.surface_km * cfg.lapse_rate_c_per_km
         area = np.broadcast_to(g.cell_area_km2, lat.shape)
         he, fe = cfg.hadley_edge_deg, cfg.ferrel_edge_deg
@@ -1113,7 +1120,7 @@ class Climate:
 
     def _thermal_pressure_weight(self):
         return np.where(self.land, 1.0, 0.28) * smoothstep(
-            78.0, 45.0, np.abs(self.g.lat2d_deg))
+            78.0, 45.0, np.abs(self.belt_lat_deg))
 
     def winds(self, pressure, *, _constants=None):
         """Balance of pressure gradient, Coriolis and surface friction: the
@@ -1877,7 +1884,7 @@ class Climate:
                                              equatorward=True))
         # Easterly waves and tropical cyclones in the warm trades
         # (``TROPICAL_WAVE_LIFT``), read with the same spin.
-        alat = np.abs(g.lat2d_deg)
+        alat = np.abs(self.belt_lat_deg)
         lo, full, fade, gone = TROPICAL_WAVE_LAT_DEG
         waves = (np.clip(-westerly / TROPICAL_WAVE_EASTERLY_MS, 0.0, 1.0)
                  * smoothstep(*TROPICAL_WAVE_SST_C, temp)
@@ -2308,7 +2315,7 @@ class Climate:
         edge = float(self.cfg.hadley_edge_deg)
         inner, outer = (edge - TROPICAL_CONVERGENCE_EDGE_DEG[1],
                         edge - TROPICAL_CONVERGENCE_EDGE_DEG[0])
-        return smoothstep(outer, inner, np.abs(self.g.lat2d_deg))
+        return smoothstep(outer, inner, np.abs(self.belt_lat_deg))
 
     def _deep_convergence(self):
         """How much harder converging air rains inside the Hadley cells
@@ -2345,14 +2352,14 @@ class Climate:
         length = self._wave_length_deg() / np.sqrt(2.0)
         reach = float(self.cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
         return smoothstep(min(2.0 * length, reach), min(length, reach),
-                          np.abs(self.g.lat2d_deg))
+                          np.abs(self.belt_lat_deg))
 
     def _monsoon_edge(self):
         """1 inside the Hadley cells, fading out across their edge
         (``MONSOON_TROUGH_POLEWARD_DEG``)."""
         edge = float(self.cfg.hadley_edge_deg)
         return smoothstep(edge + MONSOON_TROUGH_POLEWARD_DEG[1],
-                          edge + MONSOON_TROUGH_POLEWARD_DEG[0], np.abs(self.g.lat2d_deg))
+                          edge + MONSOON_TROUGH_POLEWARD_DEG[0], np.abs(self.belt_lat_deg))
 
     def _annual_level(self):
         """The surface temperature's annual level, the seasons' mean, at the
@@ -2379,7 +2386,7 @@ class Climate:
         radius = self._wave_length_deg()
         reach = float(cfg.hadley_edge_deg) - TROPICAL_CONVERGENCE_EDGE_DEG[0]
         window = smoothstep(min(radius, reach), min(2.0 * radius, reach),
-                            np.abs(g.lat2d_deg)) * self._monsoon_edge()
+                            np.abs(self.belt_lat_deg)) * self._monsoon_edge()
         lows = {}
         for name, rain in season_rain_mm.items():
             heat = np.asarray(rain, dtype=float) / 365.25 * window

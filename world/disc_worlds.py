@@ -9,7 +9,8 @@ rings. This module is the disc's part of the region world:
 * **The disc's settings** (:func:`clean_disc`): its diameter, where the sun
   goes (over the rim: a cold hub and a warm rim with seasons, day and night;
   over the hub: a warm hub and a cold rim, no seasons and no night), how many
-  climates it spans from hub to rim, and how its Edge is drawn.
+  climates it spans from hub to rim, where its warmest ring falls and how
+  wide its warm band is (:func:`climate_rings`), and how its Edge is drawn.
 * **Its hidden globe** (:func:`host_overrides`): sized so the cap is the
   disc, with ``world_shape = "disc"`` (world/disc_shape.py) putting its land
   on the disc and a ring of sea along the rim.
@@ -50,8 +51,9 @@ SPANS: Dict[str, float] = {"wide": 70.0, "middle": 50.0, "narrow": 30.0}
 EDGES = ("falls", "ice")
 #: What a disc's climate will be, from where its sun goes and its span: said
 #: on the sheet beside the menus (measured on Sketch globes, docs/scientific-
-#: evidence/disc-worlds-2026-11-05). A sun over the rim always leaves the hub
-#: polar: a narrow disc is the cold cap of its globe.
+#: evidence/disc-worlds-2026-11-05). A sun over the rim with its warmest ring
+#: left toward the rim leaves the hub polar: a narrow disc is then the cold
+#: cap of its globe (WARM_SAYS for a ring moved in).
 CLIMATE_SAYS = {
     ("rim", "wide"): "From polar ice at the hub to warm, dry subtropics at the rim.",
     ("rim", "middle"): "From polar ice at the hub to a mild temperate rim.",
@@ -60,7 +62,38 @@ CLIMATE_SAYS = {
     ("hub", "middle"): "From a hot hub to a cool temperate rim.",
     ("hub", "narrow"): "Warm all over, a little cooler toward the rim.",
 }
-DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls"}
+#: Where the warmest ring falls under a sun circling over the rim, as a
+#: share of the rim's arc out from the hub: ``rim`` is the globe's own belts
+#: (an icy hub, the warmth growing toward the rim, the warmest ring at the
+#: rim or past it), ``hub`` a warm hub under the circling sun, with seasons
+#: and nights. Past the warmest ring the disc cools again. A sun standing
+#: over the hub always warms the hub.
+WARM_RINGS: Dict[str, Optional[float]] = {"rim": None, "outer": 2.0 / 3.0,
+                                          "middle": 0.5, "hub": 0.0}
+#: How wide the warm band is: the usual band runs from the warmest ring to
+#: polar cold at the hub (or, round a warm hub, at the rim), and a narrow or
+#: wide one packs or spreads the climates by this much (world/disc_shape.py
+#: ``climate_lat_deg``). The globe's own belts are the usual band round its
+#: equator.
+BANDS: Dict[str, float] = {"usual": 1.0, "narrow": 1.5, "wide": 0.65}
+#: Under a sun standing over the hub the light never fails before the rim:
+#: it stands at least this high there, however narrow the warm band.
+HUB_SUN_RIM_ALTITUDE_DEG = 5.0
+#: What a disc's climate will be when its warmest ring is moved in from the
+#: rim, and what a narrow or wide warm band adds.
+WARM_SAYS = {
+    "outer": "A cold hub, a warm ring two-thirds of the way out, and a cooler rim past it.",
+    "middle": "A cold hub and a cold rim, with a warm ring halfway between them.",
+    "hub": "A warm hub under the circling sun, cooling toward the rim, with seasons and nights.",
+}
+BAND_SAYS = {
+    ("rim", "narrow"): "The warm band is narrow: the climates lie in close rings.",
+    ("rim", "wide"): "The warm band is wide: the climates are spread out in broad rings.",
+    ("hub", "narrow"): "The warmth falls away quickly out from the hub.",
+    ("hub", "wide"): "The warmth reaches far out toward the rim.",
+}
+DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls",
+            "warm": "rim", "band": "usual"}
 
 #: A disc of this diameter or more is built on a Quick globe, a smaller one
 #: on a Sketch (region worlds' rule: world/region_worlds.py QUICK_FROM_KM).
@@ -132,7 +165,11 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
     sun = _choice(raw, "sun", SUNS)
     span = _choice(raw, "span", SPANS)
     edge = _choice(raw, "edge", EDGES)
+    # A sun standing over the hub always warms the hub.
+    warm = DEFAULTS["warm"] if sun == "hub" else _choice(raw, "warm", WARM_RINGS)
+    band = _choice(raw, "band", BANDS)
     rim_deg = SPANS[span]
+    ring, scale = climate_rings(sun, warm, band, rim_deg)
     rim_km = diameter / 2.0
     radius = globe_radius_km(rim_km, rim_deg)
     if radius < GLOBE_RADIUS_KM[0]:
@@ -145,8 +182,44 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
         raise DiscWorldError(f"A disc is at most {MAX_SIDE_KM / FRAME_PAST_RIM:,.0f} km across")
     return {"diameter_km": round(diameter, 3), "rim_km": round(rim_km, 3),
             "sun": sun, "span": span, "rim_deg": rim_deg, "edge": edge,
+            "warm": warm, "band": band,
+            "warm_ring_deg": round(ring, 4), "climate_scale": round(scale, 4),
             "globe_radius_km": round(radius, 3),
             "preset": row["id"] if row else None}
+
+
+def climate_rings(sun: str, warm: str, band: str, rim_deg: float) -> Tuple[float, float]:
+    """Where a disc's warm and cold rings fall, as its globe reads them
+    (``disc_warm_ring_deg``, ``disc_climate_scale``): the arc from the hub
+    of the ring with the climate of the equator, and the degrees of climate
+    a degree of arc crosses. The defaults are the globe's own belts, 90 and
+    1: its equator past the rim, its pole the hub."""
+    factor = BANDS[band]
+    if sun == "hub":
+        # The star stands over the hub: the climate falls from the pole's
+        # sunlight there, faster for a narrow band, but the star stays above
+        # the rim's horizon (HUB_SUN_RIM_ALTITUDE_DEG).
+        reach = (90.0 - HUB_SUN_RIM_ALTITUDE_DEG) / float(rim_deg)
+        scale = min(factor, max(reach, BANDS["usual"]))
+        return 90.0 / scale, scale
+    share = WARM_RINGS[warm]
+    if share is None:
+        # The globe's equator, past the rim; the hub its pole.
+        return 90.0, factor
+    ring = share * float(rim_deg)
+    # The usual band is polar at the hub, or round a warm hub at the rim.
+    usual = 90.0 / (ring if ring > 0.0 else float(rim_deg))
+    return ring, usual * factor
+
+
+def climate_says(disc: Mapping[str, Any]) -> Tuple[str, Optional[str]]:
+    """What a disc's climate will be, in a sentence, and what its warm
+    band adds (``None`` for the usual band)."""
+    sun = disc["sun"]
+    warm = disc.get("warm") or DEFAULTS["warm"]
+    band = disc.get("band") or DEFAULTS["band"]
+    said = WARM_SAYS.get(warm) if sun == "rim" else None
+    return said or CLIMATE_SAYS[(sun, disc["span"])], BAND_SAYS.get((sun, band))
 
 
 def globe_radius_km(rim_km: float, rim_deg: float) -> float:
@@ -179,6 +252,12 @@ def host_overrides(disc: Mapping[str, Any]) -> Dict[str, Any]:
                            "radius_km": float(disc["globe_radius_km"])}
     if disc["sun"] == "hub":
         out.update(HUB_SUN_OVERRIDES)
+    # Warm and cold rings placed apart from the globe's belts; left alone,
+    # the request is as it always was.
+    ring = float(disc.get("warm_ring_deg", 90.0))
+    scale = float(disc.get("climate_scale", 1.0))
+    if ring != 90.0 or scale != 1.0:
+        out.update({"disc_warm_ring_deg": ring, "disc_climate_scale": scale})
     return out
 
 
@@ -219,8 +298,9 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "estimate": estimate,
             "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
         }
+    says, band_says = climate_says(disc)
     return {"disc": dict(disc), "label": size_label(disc),
-            "climate_says": CLIMATE_SAYS[(disc["sun"], disc["span"])],
+            "climate_says": says, "climate_band_says": band_says,
             "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
                      "cell_km": round(world_cell, 2), "radius_km": round(radius, 1)},
             "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
@@ -244,6 +324,8 @@ DISC_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("warm center", "sun", "hub"), ("tropical hub", "sun", "hub"),
     ("icy hub", "sun", "rim"), ("frozen hub", "sun", "rim"), ("cold hub", "sun", "rim"),
     ("warm rim", "sun", "rim"), ("hot rim", "sun", "rim"), ("tropical rim", "sun", "rim"),
+    ("warm middle", "warm", "middle"), ("warm ring", "warm", "middle"),
+    ("warm belt", "warm", "middle"),
     ("every climate", "span", "wide"), ("all climates", "span", "wide"),
     ("one climate", "span", "narrow"), ("single climate", "span", "narrow"),
 )
@@ -255,6 +337,7 @@ WORD_SAYS = {
     ("edge", "ice"): "A wall of ice at the Edge",
     ("span", "wide"): "A wide span of climates",
     ("span", "narrow"): "A narrow span of climates",
+    ("warm", "middle"): "A warm ring halfway out",
 }
 
 

@@ -296,9 +296,10 @@
         stage?.removeAttribute('data-clouds');
       }
       if (look && (settings.clouds || settings.night)) loadSky(open, settings.season);
-      // A sun standing over a disc's hub never sets: no night side to draw.
-      if (look && settings.night && sky && !sky.night?.permanent_day) {
-        const hour = satellite().stepHour(settings.hourStep, dayHours());
+      // A sun standing over a disc's hub never sets: its night layer is the
+      // light lower toward the rim, the same at every hour.
+      if (look && settings.night && sky) {
+        const hour = sky.night?.permanent_day ? 0 : satellite().stepHour(settings.hourStep, dayHours());
         const url = weatherUrl(open, { kind: 'night', season: settings.season, hour: hour.toFixed(3) });
         const shown = showing('night', url, `${subjectKey(open)}|night`);
         if (shown.entry) ctx.drawImage(shown.entry.image, box.x, box.y, box.width, box.height);

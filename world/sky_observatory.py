@@ -34,6 +34,9 @@ LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'stars')
 SUN_RADIUS_KM = 695700
 #: The overview raster: one-degree cells, whatever the saved grid.
 OVERVIEW_SHAPE = (180, 360)
+#: A disc world's overview: the disc itself, this many pixels across, its
+#: frame reaching a little past the rim (world/disc_worlds.py).
+DISC_PIXELS = 360
 STAR_COUNT = 480
 LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric '
           'extinction, nodal precession, N-body stability or climate/tide changes. Aurora and '
@@ -287,20 +290,48 @@ def saved_sky(world_dir):
     return _saved_sky(world_dir)
 
 
-def _surface(cfg, setup, layer, sun_geo, fixed):
-    """The overview grid and its painted daylight, polar, aurora or impact layer."""
-    from .exomoon import enabled as is_exomoon, ground_light
+def _overview_grid():
+    """The overview's latitudes (a column) and longitudes (a row)."""
     h, w = OVERVIEW_SHAPE
     la = 90 - (np.arange(h) + .5) * 180 / h
     lo = -180 + (np.arange(w) + .5) * 360 / w
-    xyz = unit(la[:, None], lo[None, :])
-    elevation = np.rad2deg(np.arcsin(np.clip(np.sum(xyz * sun_geo, axis=-1), -1, 1)))
+    return la[:, None], lo[None, :]
+
+
+def _disc_grid(disc):
+    """A disc world's overview: its hidden globe's latitude and longitude
+    under each pixel of the disc laid flat (rows down the map), and the
+    plane's km, as world/disc_worlds.py ``candidate`` draws it."""
+    from .disc_worlds import FRAME_PAST_RIM
+    from .region_worlds import inverse_laea
+    half = float(disc["rim_km"]) * FRAME_PAST_RIM
+    t = ((np.arange(DISC_PIXELS) + .5) / DISC_PIXELS - .5) * 2 * half
+    gx, gy = np.meshgrid(t, -t)
+    la, lo = inverse_laea(90., 0., gx, gy, float(disc["globe_radius_km"]))
+    return la, lo, gx, gy, half
+
+
+def _surface(cfg, setup, layer, sun_geo, fixed, la=None, lo=None):
+    """The overview grid and its painted daylight, polar, aurora or impact
+    layer: the whole world, or the latitudes ``la`` and longitudes ``lo``
+    of a disc's pixels. A disc's sun stands over its climate's latitudes
+    (world/disc_shape.py climate_lat_deg), so its day and night fall where
+    its climate has them."""
+    from .disc_shape import climate_lat_deg
+    from .exomoon import enabled as is_exomoon, ground_light
+    if la is None:
+        la, lo = _overview_grid()
+    h, w = np.broadcast_shapes(np.shape(la), np.shape(lo))
+    xyz = unit(la, lo)
+    sun_at = climate_lat_deg(la, cfg)
+    lit_xyz = xyz if sun_at is la else unit(sun_at, lo)
+    elevation = np.rad2deg(np.arcsin(np.clip(np.sum(lit_xyz * sun_geo, axis=-1), -1, 1)))
     # A moon's daylight goes out while its host eclipses the sun, and its
     # near side's night is lit by the host's phase (world/exomoon.py).
     seen = ground_light(cfg, xyz, sun_geo, elevation)[0] if is_exomoon(cfg) else elevation
     # Geometric horizon without refraction; result in local hours.
     dec = math.asin(float(sun_geo[2]))
-    daylight = daylight_hours(np.deg2rad(la[:, None]), dec, cfg.day_length_hours)
+    daylight = daylight_hours(np.deg2rad(sun_at), dec, cfg.day_length_hours)
     if fixed:
         daylight = np.where(elevation > 0, cfg.day_length_hours, 0.)
     rgb = np.zeros((h, w, 3), dtype=float)
@@ -401,7 +432,7 @@ HOST_LIMITS = ('Giant host: host-locked, fixed over the near side on the equator
 
 def _moons(cfg, moons, theta, observer, sun_geo, sun_position, dist, star_radius, lat, lon):
     """Every moon's report, and the overview's eclipse classes."""
-    eclipse = np.zeros(OVERVIEW_SHAPE, dtype=np.uint8)
+    eclipse = np.zeros(observer.shape[:-1], dtype=np.uint8)
     reports = []
     local_observer = unit(lat, lon) * cfg.radius_km
     for moon in moons:
@@ -454,36 +485,56 @@ def _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius):
     return tracks
 
 
-def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count):
-    """The painted layer over the saved land, with its marks, as PNG bytes."""
+def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, disc=None,
+                  grid=None):
+    """The painted layer over the saved land, with its marks, as PNG bytes:
+    the whole world, or a disc world's disc with its Edge (``grid`` its
+    :func:`_disc_grid`)."""
     from PIL import Image, ImageDraw
     from .grid_sampling import box_grid
-    h, w = OVERVIEW_SHAPE
+    h, w = rgb.shape[:2]
     # Surface context drawn without opening or rewriting any project map.
     with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
-        land = box_grid(data['land'].astype(float), (h, w))
+        if disc is None:
+            land = box_grid(data['land'].astype(float), (h, w))
+        else:
+            from .region_worlds import sample_global
+            land = sample_global(data['land'].astype(float), grid[0], grid[1])
     # Lightened by the share of each pixel that is land, so a coast is drawn
     # as smoothly as the overview allows rather than in whole-pixel steps.
     rgb *= 1 + .22 * np.clip(land, 0, 1)[..., None]
+    if disc is None:
+        def place(la, lo):
+            return (lo + 180) % 360 / 360 * w, np.clip((90 - la) / 180 * h, 0, h - 1)
+    else:
+        # The disc laid flat, its Edge drawn past the rim.
+        from .disc_worlds import edge_paint, plane_km
+        half = grid[4]
+        rgb = edge_paint(rgb, grid[2], grid[3], disc, 2 * half / w)
+
+        def place(la, lo):
+            x, y = plane_km(disc, la, lo)
+            return (float(x) + half) / (2 * half) * w, (half - float(y)) / (2 * half) * h
     image = Image.fromarray(np.uint8(np.clip(rgb, 0, 255)))
     draw = ImageDraw.Draw(image)
     if layer == 'impacts':
         # A 25 km footprint is subpixel on this overview. Mark its centre
         # separately instead of enlarging the physical footprint silently.
         for impact in setup['impacts']:
-            x = (impact['lon'] + 180) % 360 / 360 * w
-            y = np.clip((90 - impact['lat']) / 180 * h, 0, h - 1)
+            x, y = place(impact['lat'], impact['lon'])
             draw.line((x - 2, y, x + 2, y), fill='#ffe4ac', width=1)
             draw.line((x, y - 2, x, y + 2), fill='#ffe4ac', width=1)
     # The selected observer remains visible even in the unlit hemisphere.
-    x = (lon + 180) % 360 / 360 * w
-    y = np.clip((90 - lat) / 180 * h, 0, h - 1)
+    x, y = place(lat, lon)
     draw.ellipse((x - 2, y - 2, x + 2, y + 2), outline='#ffffff', width=1)
     for i in range(moon_count if tracks else 0):
         previous = None
         for point in (p for p in tracks if p['moon'] == i):
-            xy = ((point['lon'] + 180) / 360 * w, (90 - point['lat']) / 180 * h)
-            if (previous and abs(point['lon'] - previous[0]['lon']) < 180
+            xy = (place(point['lat'], point['lon']) if disc is not None
+                  else ((point['lon'] + 180) / 360 * w, (90 - point['lat']) / 180 * h))
+            # A track crossing the world map's edge is not joined across it;
+            # a disc has no such edge.
+            if (previous and (disc is not None or abs(point['lon'] - previous[0]['lon']) < 180)
                     and point['offset_local_days'] - previous[0]['offset_local_days'] < .02):
                 draw.line((previous[1], xy), fill='#faf0ae', width=1)
             previous = (point, xy)
@@ -565,7 +616,12 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     sun, dist, moons, mass, solar_lon, _tilt = bodies(cfg, setup, time)
     fixed = cfg.illumination_mode == 'fixed'
     theta, sun_geo = _star_direction(cfg, sun, clock_fraction)
-    rgb, observer, elevation, dec = _surface(cfg, setup, layer, sun_geo, fixed)
+    # A disc world's overview is the disc itself (world/disc_worlds.py).
+    from .disc_worlds import disc_of
+    disc = disc_of(str(world_dir))
+    grid = _disc_grid(disc) if disc is not None else None
+    rgb, observer, elevation, dec = _surface(cfg, setup, layer, sun_geo, fixed,
+                                             *(grid[:2] if grid else ()))
     sun_position = sun_geo * dist
     star_radius = setup['star_radius_solar'] * SUN_RADIUS_KM
     host = _host_body(cfg, theta)
@@ -581,7 +637,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         for code, color in [(1, (144, 123, 213)), (2, (241, 168, 64)), (3, (249, 239, 168))]:
             rgb[eclipse == code] = color
         tracks = _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius)
-    png = _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, len(moons))
+    png = _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, len(moons),
+                        disc=disc, grid=grid)
     points, constellations, catalogue, zenith = _star_chart(cfg, setup, theta, lat, lon)
     companions = _companions(cfg, setup, time, solar_lon, dist)
     if revision(world_dir) != stamp:
@@ -596,10 +653,14 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     east = unit(0, lon + 90)
     sun_azimuth = math.atan2(float(np.dot(sun_geo, east)),
                              float(np.dot(sun_geo, np.cross(zenith, east))))
+    # The observer's sun: on a disc, over its climate's latitude.
+    from .disc_shape import climate_lat_deg
+    sun_lat = float(climate_lat_deg(float(lat), cfg))
+    sun_zenith = zenith if sun_lat == lat else unit(sun_lat, lon)
     if fixed:
-        local_daylight = cfg.day_length_hours if float(np.dot(zenith, sun_geo)) > 0 else 0.
+        local_daylight = cfg.day_length_hours if float(np.dot(sun_zenith, sun_geo)) > 0 else 0.
     else:
-        local_daylight = round(float(daylight_hours(math.radians(lat), dec,
+        local_daylight = round(float(daylight_hours(math.radians(sun_lat), dec,
                                                     cfg.day_length_hours)), 3)
     return dict(
         schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
@@ -608,8 +669,26 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         moons=reports, planets=companions, screen=suitability, eclipse_tracks=tracks,
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
-            np.dot(zenith, sun_geo), -1, 1)))), 2),
+            np.dot(sun_zenith, sun_geo), -1, 1)))), 2),
         local_sun_azimuth=round(sun_azimuth, 6),
         year_days=cfg.year_length_days,
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
-        **({'host': host_report} if host_report else {}))
+        **({'host': host_report} if host_report else {}),
+        **({'disc': _disc_reading(disc, cfg, lat, lon)} if disc is not None else {}))
+
+
+def _disc_reading(disc, cfg, lat, lon):
+    """What the explorer says on a disc world: the disc's size on its
+    picture, where the observer stands on it, and where its sun goes. Under
+    a sun standing over the hub it is always day: the sun stands overhead
+    at the hub and lower toward the rim, as high there as ``rim_altitude``."""
+    from .disc_shape import climate_lat_deg
+    from .disc_worlds import FRAME_PAST_RIM, hub_of
+    rim_lat = 90.0 - float(disc["rim_deg"])
+    out = {"sun": disc.get("sun"), "rim_km": float(disc["rim_km"]),
+           "half_km": round(float(disc["rim_km"]) * FRAME_PAST_RIM, 3),
+           "globe_radius_km": float(disc["globe_radius_km"]),
+           "observer": hub_of(disc, lat, lon)}
+    if disc.get("sun") == "hub":
+        out["rim_altitude_deg"] = round(float(climate_lat_deg(rim_lat, cfg)), 1)
+    return out

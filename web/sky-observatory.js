@@ -55,11 +55,28 @@
    const minutes=Math.round(hour*60);
    return `${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
   }
+  /* A disc world's picture is the disc laid flat round its hub
+     (world/sky_observatory.py _disc_grid): a latitude and longitude of its
+     hidden globe is a point on it, km right of and above the hub, and back. */
+  function discPoint(lat,lon){const disc=data?.disc;if(!disc)return null;
+   const rho=2*disc.globe_radius_km*Math.sin((90-lat)*Math.PI/360),turn=lon*Math.PI/180;
+   return{x:rho*Math.sin(turn),y:-rho*Math.cos(turn)};}
+  function discLatLon(x,y){const disc=data.disc,far=Math.hypot(x,y),rho=Math.min(far,disc.rim_km),k=far>1e-9?rho/far:0;
+   const arc=2*Math.asin(Math.min(1,rho/(2*disc.globe_radius_km)));
+   return{lat:90-arc*180/Math.PI,lon:Math.atan2(x*k,-y*k)*180/Math.PI};}
   function observerText(){
    const lat=Number(node('sky-lat').value)||0,lon=Number(node('sky-lon').value)||0;
+   // On a disc: how far from the hub and on what bearing, as its map says it.
+   const at=discPoint(lat,lon);
+   if(at)return t('{distance} km from the hub, bearing {bearing}°',{distance:Math.round(Math.hypot(at.x,at.y)).toLocaleString(),bearing:Math.round((Math.atan2(at.x,at.y)*180/Math.PI+360)%360)});
    // Written as the planet card writes its coordinates (globe.js).
    return `${Math.abs(lat).toFixed(1)}°${lat<0?'S':'N'} ${Math.abs(lon).toFixed(1)}°${lon<0?'W':'E'}`;
   }
+  /* What the sun does on a disc, said plainly beside its picture. */
+  function discSays(){const disc=data?.disc;if(!disc)return'';
+   return disc.sun==='hub'
+    ?t('The sun stands over the hub: it is always day on this disc. It stands overhead at the hub and lower toward the rim, {angle}° high at the rim.',{angle:disc.rim_altitude_deg})
+    :t('The sun circles over the disc once a day: the lit side sweeps round the hub with the hours, and the seasons move it toward the hub and away.');}
   function readouts(){
    const day=Number(node('sky-day').value)||0,hour=Number(node('sky-hour').value)||0;
    const date=dateText(day),time=hourText(hour);
@@ -69,6 +86,8 @@
    node('sky-hour-caption').textContent=Math.abs(dayHours-24)<.01?t('Local solar time'):t('Local solar time · {hours}-hour day',{hours:Number(dayHours.toFixed(2))});
    node('sky-observer-readout').textContent=observerText();
    const marker=node('sky-marker'),lat=Math.max(-90,Math.min(90,Number(node('sky-lat').value)||0)),lon=Number(node('sky-lon').value)||0;
+   const at=discPoint(lat,lon),half=data?.disc?.half_km;
+   if(at){marker.style.left=`${(at.x+half)/(2*half)*100}%`;marker.style.top=`${(half-at.y)/(2*half)*100}%`;return;}
    marker.style.left=`${((lon+180)%360+360)%360/3.6}%`;marker.style.top=`${(90-lat)/1.8}%`;
   }
   function key(){
@@ -156,6 +175,9 @@
   function render() {
    if(!data)return;
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
+   // A disc's picture is the disc, square; its hidden globe's degrees are not offered.
+   node('sky-stage').classList.toggle('is-disc',Boolean(data.disc));node('sky-position').hidden=Boolean(data.disc);
+   node('sky-disc-note').hidden=!data.disc;node('sky-disc-note').textContent=discSays();
    if(stars)drawStars();else node('sky-map').src=data.image;
    node('sky-hour').max=String(data.day_length_hours);node('sky-hour').step=String(data.day_length_hours/96);node('sky-day').max=String(Math.max(0,Math.ceil(data.year_days)-1));
    readouts();
@@ -188,7 +210,10 @@
    const query=new URLSearchParams(Object.fromEntries(['day','hour','lat','lon','layer'].map(k=>[k,node('sky-'+k)?.value||'0'])));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory?${query}`);const body=await response.json();
     if(token!==version||state.activeWorldId!==id||!host.open)return;if(!response.ok)throw Error(body.error||t('Could not load sky'));
-    data=body;if(first||!draft){revision=body.revision;draft=body.setup;form();node('sky-save').disabled=false;}node('sky-play').disabled=false;node('sky-export').disabled=false;render();status('');return true;
+    data=body;if(first||!draft){revision=body.revision;draft=body.setup;form();node('sky-save').disabled=false;}
+    // On a disc the observer starts on it: halfway out, below the hub.
+    const at=discPoint(Number(node('sky-lat').value)||0,Number(node('sky-lon').value)||0);
+    if(first&&at&&Math.hypot(at.x,at.y)>body.disc.rim_km){const start=discLatLon(0,-body.disc.rim_km/2);node('sky-lat').value=start.lat.toFixed(3);node('sky-lon').value=start.lon.toFixed(3);return refresh();}node('sky-play').disabled=false;node('sky-export').disabled=false;render();status('');return true;
    }catch(error){if(token===version&&state.activeWorldId===id){data=null;node('sky-play').disabled=true;node('sky-map').hidden=true;node('sky-stars').hidden=true;node('sky-report').textContent='';status(error.message);node('sky-refresh').hidden=false;}}
    finally{if(token===version)node('sky-stage').setAttribute('aria-busy','false');}
   }
@@ -229,11 +254,15 @@
    translate();loadCalendar(state.activeWorldId);refresh(true);
   }
   /* The observer stands where the map is clicked: the picture is the whole
-     world, equirectangular, so a point on it is a latitude and longitude. */
+     world, equirectangular, so a point on it is a latitude and longitude;
+     on a disc world it is the disc, and a point on it is so far from the hub
+     (never past the rim). */
   function placeObserver(event){
    if(node('sky-layer').value==='stars'||!data)return;
    const box=node('sky-map').getBoundingClientRect();if(!box.width||!box.height)return;
    const x=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width)),y=Math.max(0,Math.min(1,(event.clientY-box.top)/box.height));
+   if(data.disc){const half=data.disc.half_km,at=discLatLon((2*x-1)*half,(1-2*y)*half);
+    node('sky-lat').value=at.lat.toFixed(3);node('sky-lon').value=at.lon.toFixed(3);pause();readouts();refresh();return;}
    node('sky-lat').value=(90-y*180).toFixed(1);node('sky-lon').value=(x*360-180).toFixed(1);
    pause();readouts();refresh();
   }
@@ -244,7 +273,7 @@
     <div class="modal-body sky-body">
      <div class="sky-main">
       <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
-      <div id="sky-legend" class="sky-key"></div>
+      <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" hidden></p>
       <div class="sky-time">
        <button id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
        <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>

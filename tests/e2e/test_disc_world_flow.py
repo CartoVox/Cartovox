@@ -69,11 +69,19 @@ def _journey(atlas_page):
     page.locator('#disc-size-options input[value="2000km"]').check(force=True)
     page.locator('#region-level-options input[value="standard"]').check(force=True)
     assert page.locator("#disc-sun-rim").is_checked()
+    # Under a sun circling over the rim the warmest ring is placed, and the
+    # sheet says what the disc's climate becomes.
+    assert page.locator("#disc-warm").is_visible()
+    page.locator("#disc-warm").select_option("middle")
+    page.locator("#disc-climate-note").filter(has_text="a warm ring halfway").wait_for()
+    page.locator("#disc-warm").select_option("rim")
     # The words choose the disc's settings: an icy rim is far from the sun.
     page.locator("#region-words summary").click()
     page.locator("#region-brief").fill("a flat disc world with an icy rim")
     page.locator("#region-reading").filter(has_text="The sun stands over the hub").wait_for(state="visible")
     page.wait_for_function("() => document.getElementById('disc-sun-hub').checked")
+    # A sun standing over the hub always warms the hub.
+    page.locator("#disc-warm-field").wait_for(state="hidden")
     standard = page.locator('#region-level-options [data-level="standard"]')
     standard.locator(".region-level-estimate").filter(has_text="on disk").wait_for()
     assert "globe" in page.locator("#region-host-note").inner_text()
@@ -110,6 +118,19 @@ def _journey(atlas_page):
     page.locator("#continent-view-select").select_option("natural_colour")
     _stage_ready(page, "natural_colour")
     _shot(page, "03-disc-natural")
+
+    # Day and night is drawn on the disc: under a sun over the hub it is
+    # always day, and the explorer says so beside the disc's own picture.
+    atlas_page.open_world_tool("#btn-day-night")
+    page.locator("#sky-stage.is-disc").wait_for(state="visible")
+    page.locator("#sky-disc-note").filter(has_text="always day").wait_for(state="visible")
+    assert page.locator("#sky-position").is_hidden()
+    _shot(page, "03b-disc-day-night")
+    page.locator("#sky-observatory .sky-close").click()
+    # The tools that show only the hidden globe are disabled, saying why.
+    tectonics = page.locator("#btn-director-audit")
+    assert tectonics.get_attribute("aria-disabled") == "true"
+    assert "hidden globe" in (tectonics.get_attribute("data-disabled-reason") or "")
 
     # Its grid: rings round the hub in km, and spokes.
     page.locator("#continent-grid-toggle").check()

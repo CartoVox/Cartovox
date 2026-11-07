@@ -89,6 +89,8 @@
   background: var(--dock-bg); border: 1px solid var(--line); overflow: hidden; cursor: crosshair;
 }
 .sky-stage.is-sky-chart { cursor: default; }
+/* A disc world's picture is the disc, square. */
+.sky-stage.is-disc { aspect-ratio: 1; width: min(100%, calc(100dvh - 48px - var(--sky-chrome))); }
 .sky-stage img,.sky-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; font-size: var(--text-sm); }
 .sky-stage [hidden] { display: none; }
 .sky-stage[aria-busy="true"] img { opacity: .75; }

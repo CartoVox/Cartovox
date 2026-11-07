@@ -263,3 +263,143 @@ def test_the_thesis_reading_knows_a_disc_world_and_points_at_its_way_to_begin():
         assert any("A disc world" in note for note in reading["unsupported"]), words
     assert read_thesis("a temperate kingdom of hills")["world_shape"] == "globe"
     assert any("can't show it" in note for note in read_thesis("a hollow world")["unsupported"])
+
+
+# ---------------------------------------------------------------------------
+# Where the warm and cold rings fall
+# ---------------------------------------------------------------------------
+
+def test_a_disc_s_rings_are_its_globe_s_belts_unless_moved_and_then_untouched():
+    lat = np.linspace(90.0, -90.0, 19)
+    globe = dataclasses.replace(CONFIG, disc_warm_ring_deg=35.0, disc_climate_scale=2.0)
+    usual = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=70.0)
+    # A globe, and a disc whose rings are its globe's, read the very array.
+    assert ds.climate_lat_deg(lat, globe) is lat
+    assert ds.climate_lat_deg(lat, usual) is lat
+    moved = dataclasses.replace(usual, disc_warm_ring_deg=35.0, disc_climate_scale=90.0 / 35.0)
+    at = ds.climate_lat_deg(np.array([90.0, 72.5, 55.0, 37.5, 20.0]), moved)
+    # Polar at the hub, the equator's climate on the warm ring, polar at the rim.
+    assert np.allclose(at, [90.0, 45.0, 0.0, -45.0, -90.0])
+
+
+def test_the_warmest_ring_and_the_warm_band_are_chosen_and_left_alone_by_default():
+    usual = dw.clean_disc({})
+    assert (usual["warm"], usual["band"]) == ("rim", "usual")
+    assert (usual["warm_ring_deg"], usual["climate_scale"]) == (90.0, 1.0)
+    # Left alone, the globe's request is as it always was.
+    assert "disc_warm_ring_deg" not in dw.host_overrides(usual)
+    middle = dw.clean_disc({"warm": "middle"})
+    assert middle["warm_ring_deg"] == 35.0
+    assert middle["climate_scale"] == pytest.approx(90.0 / 35.0, abs=1e-3)
+    assert dw.host_overrides(middle)["disc_warm_ring_deg"] == 35.0
+    assert "halfway" in dw.climate_says(middle)[0]
+    hub = dw.clean_disc({"warm": "hub"})
+    assert hub["warm_ring_deg"] == 0.0
+    assert hub["climate_scale"] == pytest.approx(90.0 / 70.0, abs=1e-3)
+    narrow = dw.clean_disc({"warm": "middle", "band": "narrow"})
+    assert narrow["climate_scale"] == pytest.approx(1.5 * 90.0 / 35.0, abs=1e-3)
+    assert dw.climate_says(narrow)[1].startswith("The warm band is narrow")
+    # A sun standing over the hub always warms the hub, and never sets
+    # before the rim, however narrow its warm band.
+    over = dw.clean_disc({"sun": "hub", "warm": "middle", "band": "narrow"})
+    assert over["warm"] == "rim"
+    cfg = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=70.0,
+                              disc_warm_ring_deg=over["warm_ring_deg"],
+                              disc_climate_scale=over["climate_scale"])
+    assert float(ds.climate_lat_deg(np.array([20.0]), cfg)[0]) == pytest.approx(
+        dw.HUB_SUN_RIM_ALTITUDE_DEG, abs=0.01)
+    with pytest.raises(dw.DiscWorldError):
+        dw.clean_disc({"warm": "somewhere"})
+
+
+def test_moving_the_warm_ring_moves_the_sunlight_and_names_stay_put_by_default():
+    from world.creation_names import recipe_key
+    from world.orbit import daily_mean_insolation
+    cfg = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=70.0,
+                              disc_warm_ring_deg=35.0, disc_climate_scale=90.0 / 35.0)
+    lat = np.linspace(89.5, 20.5, 70)
+    year = np.mean([daily_mean_insolation(ds.climate_lat_rad(np.deg2rad(lat), cfg),
+                                          math.radians(23.4 * math.sin(2 * math.pi * k / 12)),
+                                          1361.0) for k in range(12)], axis=0)
+    assert abs((90.0 - lat[int(np.argmax(year))]) - 35.0) < 2.0
+    # A world that leaves the rings alone is named as before they existed.
+    usual = dataclasses.replace(CONFIG, world_shape="disc")
+    assert recipe_key(usual) != recipe_key(cfg)
+    assert recipe_key(usual) == recipe_key(dataclasses.replace(usual, disc_climate_scale=1.0))
+
+
+# ---------------------------------------------------------------------------
+# Day and night drawn on the disc
+# ---------------------------------------------------------------------------
+
+def _disc_world(directory, sun):
+    import json
+    from test_weather_year import build_world
+    build_world(str(directory))
+    disc = dw.clean_disc({"size": "2000km", "sun": sun})
+    with open(directory / "world.json", "w", encoding="utf-8") as handle:
+        json.dump({"id": "w1", "name": "Disc", "region_world": {"disc": disc, "region": "r1"}},
+                  handle)
+    if sun == "hub":
+        with np.load(directory / "world_data.npz") as saved:
+            fields = {key: saved[key] for key in saved.files}
+        fields.update(illumination_fixed=np.array(1), substellar_lat_deg=np.array(90.0),
+                      substellar_lon_deg=np.array(0.0))
+        np.savez_compressed(directory / "world_data.npz", **fields)
+    return disc
+
+
+def test_day_and_night_are_drawn_on_the_disc_with_the_observer_on_it(tmp_path):
+    import base64
+    import io
+    from PIL import Image
+    from world import sky_observatory as sky
+    disc = _disc_world(tmp_path, "rim")
+    lat, lon = 90.0 - 35.0, 0.0
+    view = sky.view(str(tmp_path), day=0, hour=12, lat=lat, lon=lon)
+    image = Image.open(io.BytesIO(base64.b64decode(view["image"].split(",", 1)[1])))
+    assert image.size == (sky.DISC_PIXELS, sky.DISC_PIXELS)
+    # Past the rim is the dark beyond the Edge, in the picture's corners.
+    assert tuple(image.convert("RGB").getpixel((0, 0))) == tuple(int(c) for c in dw.VOID_RGB)
+    assert view["disc"]["sun"] == "rim" and view["disc"]["rim_km"] == disc["rim_km"]
+    assert view["disc"]["observer"] == dw.hub_of(disc, lat, lon)
+    # The lit side sweeps round the hub with the hours.
+    night = sky.view(str(tmp_path), day=0, hour=0, lat=lat, lon=lon)
+    assert view["local_sun_altitude_deg"] > night["local_sun_altitude_deg"]
+
+
+def test_under_a_sun_over_the_hub_it_is_always_day_and_lower_toward_the_rim(tmp_path):
+    from world import frame_weather as fw
+    from world import sky_observatory as sky
+    _disc_world(tmp_path, "hub")
+    near = sky.view(str(tmp_path), day=0, hour=0, lat=85.0, lon=0.0)
+    far = sky.view(str(tmp_path), day=100, hour=7, lat=25.0, lon=120.0)
+    assert near["local_daylight_hours"] == far["local_daylight_hours"] == near["day_length_hours"]
+    assert near["local_sun_altitude_deg"] == pytest.approx(85.0, abs=0.01)
+    assert far["local_sun_altitude_deg"] == pytest.approx(25.0, abs=0.01)
+    assert near["disc"]["rim_altitude_deg"] == pytest.approx(20.0)
+    # On the map the light is shaded toward the rim, none where the sun is overhead.
+    out = np.zeros((1, 3, 4), dtype=np.uint8)
+    fw.low_sun_pixels(np.array([[90.0, 50.0, 20.0]]), out)
+    assert out[0, 0, 3] == 0 and 0 < out[0, 1, 3] < out[0, 2, 3]
+
+
+def test_world_facts_on_a_disc_keep_to_the_disc_and_read_from_the_hub(tmp_path):
+    from world.world_facts import _disc_facts
+    disc = _disc_world(tmp_path, "rim")
+    inside, outside = (90.0 - 30.0, 10.0), (0.0, 10.0)
+    facts = {"grid": {"radius_km": disc["globe_radius_km"]}, "planet": {},
+             "sections": [{"key": "land", "notes": [], "highlights": [
+                 {"label": "Near", "lat": inside[0], "lon": inside[1]},
+                 {"label": "Far", "lat": outside[0], "lon": outside[1]}],
+                 "tables": [{"key": "rivers", "columns": [], "rows": [
+                     {"name": "In", "source": "60.0°N 10.0°E", "lat": inside[0], "lon": inside[1]},
+                     {"name": "Out", "lat": outside[0], "lon": outside[1]}]}]}]}
+    read = _disc_facts(str(tmp_path), facts, disc)
+    section = read["sections"][0]
+    assert [row["label"] for row in section["highlights"]] == ["Near"]
+    rows = section["tables"][0]["rows"]
+    assert [row["name"] for row in rows] == ["In"]
+    assert "km from the hub" in rows[0]["source"] and rows[0]["hub"] == dw.hub_of(disc, *inside)
+    assert read["planet"]["surface_km2"] == round(math.pi * disc["rim_km"] ** 2)
+    assert section["notes"]

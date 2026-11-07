@@ -520,6 +520,9 @@ def calculate(view_id, fields, world_dir=None, radius_km=6371., *, origin=None, 
             cfg, _ = load_saved_config(json.load(handle))
         orbit = fixed_orbital_state(cfg, saved_orbit(fields))
         lat = np.deg2rad(90 - (np.arange(land.shape[0]) + .5) * 180 / land.shape[0])
+        # A disc whose rings are moved: its sunlight at its climate latitude.
+        from .disc_shape import climate_lat_rad
+        lat = climate_lat_rad(lat, cfg)
         light = saved_illumination(fields)
         if light["illumination_mode"] == "fixed":
             longitude = np.deg2rad(-180 + (np.arange(land.shape[1]) + .5) * 360 / land.shape[1])

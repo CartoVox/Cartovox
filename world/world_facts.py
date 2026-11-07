@@ -1476,9 +1476,100 @@ def measure(world_dir: str) -> Dict[str, Any]:
     }
 
 
+def _disc_biomes(biome: np.ndarray, area: np.ndarray, cells: np.ndarray, land: np.ndarray,
+                 disc_km2: float, land_km2: float) -> List[Dict[str, Any]]:
+    """The Biomes table's rows over a disc's own cells (``cells``)."""
+    from .biomes import BIOME_NAMES
+    ids = np.clip(biome.astype(np.int64), 0, None)
+    total = np.bincount(ids[cells], weights=area[cells], minlength=len(BIOME_NAMES))
+    held = cells & land
+    on_land = np.bincount(ids[held], weights=area[held], minlength=len(BIOME_NAMES))
+    rows = []
+    for value in np.flatnonzero(total).tolist():
+        name = Text(BIOME_NAMES[value]) if value < len(BIOME_NAMES) else Text("Biome {number}", number=value)
+        rows.append({"name": name, "area_km2": _round(total[value], 0),
+                     "land_share": _round(100.0 * on_land[value] / max(land_km2, 1e-9), 2)
+                     if on_land[value] > 0 else None,
+                     "surface_share": _round(100.0 * total[value] / disc_km2, 2)})
+    return rows
+
+
+def _disc_facts(world_dir: str, facts: Mapping[str, Any], disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """World facts as a disc world reads them (docs/design/disc-worlds.md):
+    a disc is the cap of a hidden globe, so its records are the globe's on
+    the disc only. Places past the rim are left out, a place's where is its
+    distance from the hub and its bearing, a share of the planet is a share
+    of the disc, and the disc's surface, land, highest and deepest points
+    are the disc's own."""
+    from .disc_worlds import hub_of
+    rim_km = float(disc["rim_km"])
+
+    def on_disc(row: Mapping[str, Any]) -> bool:
+        if row.get("lat") is None or row.get("lon") is None:
+            return True
+        return hub_of(disc, row["lat"], row["lon"])["distance_km"] <= rim_km
+
+    def hub_text(lat: float, lon: float) -> Text:
+        at = hub_of(disc, lat, lon)
+        return Text("{distance} km from the hub, bearing {bearing}°",
+                    distance=f"{at['distance_km']:,.0f}", bearing=f"{at['bearing_deg']:.0f}")
+
+    def row_of(row: Mapping[str, Any]) -> Dict[str, Any]:
+        out = dict(row)
+        for key, value in row.items():
+            # A place written in the globe's degrees (a river's source).
+            lat, lon = _parse_coord(value) if isinstance(value, str) else (None, None)
+            if lat is not None and lon is not None:
+                out[key] = hub_text(lat, lon)
+        if row.get("lat") is not None and row.get("lon") is not None:
+            out["hub"] = hub_of(disc, row["lat"], row["lon"])
+        return out
+
+    # The disc's own ground, read on the globe's cells inside the rim.
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        land = np.asarray(data["land"]) > 0.5
+        elevation = np.asarray(data["elevation"], dtype=float)
+        biome = np.asarray(data["biome_id"]) if "biome_id" in data.files else None
+    grid = _Grid(land.shape[0], land.shape[1], float(facts["grid"]["radius_km"]))
+    inside = (90.0 - grid.lat)[:, None] <= float(disc["rim_deg"])
+    cells = np.broadcast_to(inside, land.shape)
+    area = np.broadcast_to(grid.row_area[:, None], land.shape)
+    disc_km2 = math.pi * rim_km ** 2
+    land_km2 = float(area[cells & land].sum())
+    sections = []
+    for section in facts["sections"]:
+        tables = []
+        for table in section.get("tables") or []:
+            rows = [row_of(row) for row in table.get("rows") or [] if on_disc(row)]
+            columns = list(table.get("columns") or [])
+            if table.get("key") == "biomes" and biome is not None:
+                # The biomes' ground on the disc, its sea within the rim.
+                rows = _disc_biomes(biome, area, cells, land, disc_km2, land_km2)
+                columns = [dict(column, label=Text("Share of the disc"))
+                           if column.get("key") == "surface_share" else column for column in columns]
+            tables.append({**table, "columns": columns, "rows": rows})
+        highlights = [row_of(item) for item in section.get("highlights") or [] if on_disc(item)]
+        notes = list(section.get("notes") or [])
+        if section.get("key") == "land":
+            notes.insert(0, Text("A disc world's facts are its disc's own: places past the rim "
+                                 "are left out, and where a place lies is its distance from "
+                                 "the hub and its bearing."))
+        sections.append({**section, "tables": tables, "highlights": highlights, "notes": notes})
+    planet = dict(facts.get("planet") or {})
+    planet.update({
+        "surface_km2": _round(disc_km2, 0), "land_km2": _round(land_km2, 0),
+        "land_share": _round(100.0 * land_km2 / disc_km2, 2),
+        "highest_m": _round(float(elevation[cells & land].max()), 0) if (cells & land).any() else None,
+        "deepest_m": _round(float(elevation[cells & ~land].min()), 0) if (cells & ~land).any() else None,
+    })
+    return {**facts, "planet": planet, "sections": sections,
+            "disc": {"rim_km": rim_km, "sun": disc.get("sun")}}
+
+
 def world_facts(world_dir: str) -> Dict[str, Any]:
     """The World facts panel's tables for one saved world, kept until any
-    file they are read from changes."""
+    file they are read from changes. A disc world's are its disc's
+    (:func:`_disc_facts`)."""
     world_dir = os.path.abspath(world_dir)
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         raise FileNotFoundError(Text("This world has no saved cell data"))
@@ -1489,6 +1580,10 @@ def world_facts(world_dir: str) -> Dict[str, Any]:
             _CACHE.move_to_end(key)
             return {**cached, "cached": True}
     result = measure(world_dir)
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    if disc is not None:
+        result = _disc_facts(world_dir, result, disc)
     with _CACHE_LOCK:
         _CACHE[key] = result
         while len(_CACHE) > _CACHE_SIZE:

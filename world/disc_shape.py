@@ -83,14 +83,62 @@ def squeeze(v, cfg):
     return np.stack([across * np.cos(lon), across * np.sin(lon), z], axis=-1)
 
 
+#: Where a disc's warm and cold rings fall (``disc_warm_ring_deg``,
+#: ``disc_climate_scale``): its warmest ring, with the climate of the
+#: equator, lies this far in degrees of arc from the hub, and each degree of
+#: arc crosses this many degrees of climate. These two are the globe's own
+#: belts: its equator 90 degrees from the pole.
+WARM_RING_DEG = 90.0
+CLIMATE_SCALE = 1.0
+
+
+def rings_moved(cfg) -> bool:
+    """Whether a disc's warm and cold rings are placed other than where its
+    globe's belts put them."""
+    if not is_disc(cfg):
+        return False
+    ring = float(getattr(cfg, "disc_warm_ring_deg", WARM_RING_DEG))
+    scale = float(getattr(cfg, "disc_climate_scale", CLIMATE_SCALE))
+    return ring != WARM_RING_DEG or scale != CLIMATE_SCALE
+
+
+def climate_lat_deg(lat_deg, cfg):
+    """The latitude whose sunlight and belts a disc's ground at globe
+    latitude ``lat_deg`` has: the scale times its arc short of the warmest
+    ring, held to -90..90. The sun, the seasons, the pressure belts and the
+    tree line read it; the turning of the winds (Coriolis) keeps the globe's
+    own latitude.
+
+    Below zero is the far side of the warm ring, with the seasons of the
+    other hemisphere: the sun circles over the warm ring, nearer the hub in
+    the hub's summer, so past it the year is turned round. ``lat_deg`` is
+    returned itself, untouched, unless the rings are moved, so every disc
+    whose rings are its globe's is built exactly as before."""
+    if not rings_moved(cfg):
+        return lat_deg
+    ring = float(getattr(cfg, "disc_warm_ring_deg", WARM_RING_DEG))
+    scale = float(getattr(cfg, "disc_climate_scale", CLIMATE_SCALE))
+    arc = 90.0 - np.asarray(lat_deg, dtype=float)
+    return np.clip(scale * (ring - arc), -90.0, 90.0)
+
+
+def climate_lat_rad(lat_rad, cfg):
+    """:func:`climate_lat_deg` in radians; ``lat_rad`` itself unless the
+    rings are moved."""
+    if not rings_moved(cfg):
+        return lat_rad
+    return np.deg2rad(climate_lat_deg(np.rad2deg(np.asarray(lat_rad, dtype=float)), cfg))
+
+
 def treeline_lat_deg(lat_deg, cfg) -> np.ndarray:
     """The latitude a world's tree line falls with (``treeline_base_m`` at
     0, less ``treeline_fall_m_per_deg`` each degree): the globe's own, but
     on a disc whose sun stands over the hub, the arc from the hub, since
     there the warmth falls off from the hub as a turning globe's does from
     its equator. Read by latitude, such a disc's warm hub was held below the
-    tree line and its mountains a ring of bare rock beyond it."""
-    lat = np.asarray(lat_deg, dtype=float)
+    tree line and its mountains a ring of bare rock beyond it. A disc whose
+    rings are moved reads its climate latitude (:func:`climate_lat_deg`)."""
+    lat = np.asarray(climate_lat_deg(np.asarray(lat_deg, dtype=float), cfg), dtype=float)
     if is_disc(cfg) and str(getattr(cfg, "illumination_mode", "")) == "fixed":
         return 90.0 - lat
     return np.abs(lat)
