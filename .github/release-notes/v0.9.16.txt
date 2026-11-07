@@ -498,6 +498,31 @@ This note grows as the work lands.
 - Continent and region maps show the year's heatwaves and cold snaps, and a
   place's weather reading now includes its heatwave days, its strongest
   gusts and any heat or cold spell that day.
+- Sea ice in the Weather year now grows and melts through the year from the
+  world's seasons, so it lags the cold: it is widest after midwinter and
+  least after midsummer, and ice that outlives the summer stays as pack. A
+  new Sea ice cover reading shows it, and the ice edge on every layer is its
+  edge.
+- Ice drift now moves the pack with the wind and the ocean currents
+  together, turned to the right of the wind in the north and to the left in
+  the south, as polar explorers measured it.
+- Icebergs calve where ice sheets and glaciers meet the sea, drift on the
+  currents and melt as the water warms. They show with the storms in the
+  Weather year, on continent and region maps too, and sea journeys now count
+  the icebergs met along the way.
+- Plankton blooms: a new Weather year reading shows where the sea turns
+  green in each season, fed by winter mixing, upwelling coasts and river
+  mouths and grown by the returning sun, so temperate seas bloom in spring
+  and the warm open ocean stays clear. A second reading shows where a bloom
+  could turn toxic, and the year's notable blooms appear in its log and on
+  the map.
+- Every world now has an impact history: how many craters its sky has left,
+  how big and how old, thinned by its air and worn by its rain and erosion.
+  Sky & planet shows them as a map layer of fresh, worn and eroded craters,
+  and World facts lists the largest with their age and state.
+- The Sculptor's Crater tool can stamp a crater from that history: choose
+  one from the list and it is placed as an impact crater of its size where
+  it struck.
 
 ## Known limits
 
