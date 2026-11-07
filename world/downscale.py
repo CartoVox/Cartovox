@@ -102,7 +102,9 @@ import numpy as np
 #: overlapping windows and a window's 2x, 4x and 8x agree; a result carries
 #: the refined ground's biomes (``biome_id``), and a plate can be drawn as
 #: the World map's biomes, temperature and rainfall (MAP_STYLES).
-SCHEMA_VERSION = 17
+#: 18 (7 November 2026): the world's narrow straits stay open and its narrow
+#: land bridges whole (regional_coasts.block_links).
+SCHEMA_VERSION = 18
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -1046,9 +1048,13 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # cell reports. What the coast forms drew holds its ground; the rest of
     # its coarse cell carries the mean. Sea the generated coast closed off
     # is opened again or made land, and a coarse sea cell stays mostly sea.
+    # The parent's narrow straits stay open and its land bridges whole.
+    links = coasts.block_links(coarse_land, scale)
+    if links is not None and crisp is not None:
+        links = (links[0] & ~crisp["land"], links[1] & ~crisp["sea"])
     fine_elevation, _settled = coasts.settle(
         fine_elevation, coarse_elevation, scale, keep_land=keep_land, keep_sea=keep_sea,
-        held=held, sea_level=sea, shaped=shaped, coarse_land=coarse_land)
+        held=held, sea_level=sea, shaped=shaped, coarse_land=coarse_land, links=links)
     # A lone fine cell of land in the parent's sea is noise, not an island.
     fine_elevation, _sunk = sink_islets(
         fine_elevation, scale, sea_level=sea, coarse_land=coarse_land,

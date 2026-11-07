@@ -101,7 +101,7 @@ def test_a_child_map_with_no_coast_is_the_same_bytes(worlds, monkeypatch):
     assert settled["coast_settled"]["rounds"] == 0
 
     def before(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land,
-               floor=None):
+               floor=None, links=None):
         # v10: the means put back, then the guard.
         return regional_coasts.guard(
             conserve(z, target, factor, fixed=None if shaped is None else shaped.hold),

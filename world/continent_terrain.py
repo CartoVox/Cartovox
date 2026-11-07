@@ -24,7 +24,10 @@ generalised to the continent's equal-area frame:
 * **The world's cells kept.** Last, the world's coast is kept at its own
   cells (:func:`world_coast`), and every world cell's mean height is put
   back on its fine cells, exactly, with land kept land and sea kept sea:
-  the fine map's mean over a world cell is the world's value. Out in the
+  the fine map's mean over a world cell is the world's value. A strait
+  or land bridge one or two world cells across keeps a band of its own
+  kind between its cells' centres (:func:`world_links`), so what joins on
+  the world joins on the tile. Out in the
   open sea, far from land and deeper than a shelf, the means are eased
   between the world's cells by at most :data:`SEA_FLOOR_EASE_CAP_M`
   (:func:`sea_floor_ease`), so the world's 1 degree floor does not draw
@@ -477,7 +480,8 @@ def guard_by_room(values: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.n
 
 def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.ndarray, *,
                 held: np.ndarray, built: np.ndarray, shaped,
-                set_down: Optional[np.ndarray] = None) -> np.ndarray:
+                set_down: Optional[np.ndarray] = None,
+                links: Optional[tuple] = None) -> np.ndarray:
     """The fine land with the world's coast kept at the world's own cells.
 
     The parent blocks' coast guard (its keep-land and keep-sea bands) is
@@ -495,8 +499,11 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
       land cells sunk first, as the child maps' parent cells are.
 
     The land a moved island or a raise stroke out at sea set down
-    (``set_down``) is kept as what the sea built is. Returns the land the world's means are then put back
-    on.
+    (``set_down``) is kept as what the sea built is. Last, ``links``
+    (:func:`world_links`) keep the world's narrow straits sea and its
+    narrow land bridges land, so a strait one world cell wide stays open
+    and a bridge stays whole. Returns the land the world's means are then
+    put back on.
     """
     from .regional_deposits import MAX_SEA_BLOCK_LAND
     world_land = np.asarray(crop.fields["land"], dtype=bool)
@@ -544,7 +551,30 @@ def world_coast(window: TileWindow, crop: WorldCrop, land: np.ndarray, z: np.nda
     candidates = (flat_land & ~world[block] & ~raised.ravel() & ~held.ravel() & ~built.ravel()
                   & reached.ravel())
     flat_land[flip(candidates & (over[block] > 0), over, heights)] = False
-    return flat_land.reshape(land.shape)
+    land = flat_land.reshape(land.shape)
+    if links is not None:
+        # The world's narrow straits stay open and its land bridges whole
+        # (regional_coasts.narrow_links): each link only adds its own world
+        # cell's kind, so the counts above still hold.
+        # What the sea built stands (its lagoons keep their own ways out).
+        sea_link, land_link = links
+        land = (land | (land_link & ~built & reached)) & ~(sea_link & ~built & ~held & ~raised
+                                                            & reached)
+    return land
+
+
+def world_links(window: TileWindow, crop: WorldCrop):
+    """The fine cells keeping the world's (or the step above's) narrow
+    straits and land bridges on the tile: ``regional_coasts.narrow_links``
+    on its cells, ``(sea, land)`` or ``(None, None)``."""
+    row, col = crop.cell_of(window.lat, window.lon)
+    fy, fx = crop.local(window.lat, window.lon)
+    sea, land = coasts.narrow_links(np.asarray(crop.fields["land"], dtype=bool), row, col,
+                                    fy, fx, wrap_width=crop.width if crop.full else None)
+    if sea is None:
+        return None
+    reached = window.reached
+    return sea & reached, land & reached
 
 
 
@@ -889,14 +919,19 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     held = held | (np.asarray(crop.fields["land"], dtype=bool)[row, col]
                    & (np.asarray(crop.fields["elevation"])[row, col] <= sea_level)
                    & window.reached)
+    links = world_links(window, crop)
     land = world_coast(window, crop, land | held, z, held=held, built=fine_built, shaped=shaped,
-                       set_down=set_down)
+                       set_down=set_down, links=links)
     low = np.where(land & ~held, sea_level + SHORE_MARGIN_M, -np.inf)
     high = np.where(land, np.inf, sea_level - SHORE_MARGIN_M)
     fixed = fine_built.copy()
     if shaped is not None and shaped.hold is not None:
         # What the coast forms drowned keeps its floor, as in the settle.
         fixed |= shaped.hold & ~land
+    if shaped is not None and links is not None:
+        # A fjord or drowned valley across a kept bridge is not drawn there.
+        shaped.kind = np.where(links[1] & coasts.drawn_water(shaped.kind),
+                               0, shaped.kind).astype(np.int8)
     target = crop.fields["elevation"]
     if held_means is not None:
         target = np.asarray(target, dtype=float) + held_means

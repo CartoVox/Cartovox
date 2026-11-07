@@ -217,8 +217,163 @@ def bounds(*, keep_land, keep_sea, held, sea_level, shaped=None, margin=GUARD_MA
     return low, high
 
 
+#: A strait or land bridge is narrow, and its link is kept, when the other
+#: kind lies within this many parent cells on both sides across it.
+LINK_REACH_CELLS = 2
+#: Half the width of a kept link, fine cells: three cells wide, so it is
+#: joined side to side however the fine grid lies across the parent's.
+LINK_HALF_WIDTH_CELLS = 1.5
+
+
+def _shifted(mask, dy, dx, wrap):
+    """``mask`` read ``dy`` rows and ``dx`` columns away: edges repeat,
+    columns wrap when ``wrap``."""
+    h, w = mask.shape
+    rows = np.clip(np.arange(h) + dy, 0, h - 1)
+    cols = np.arange(w) + dx
+    cols = np.mod(cols, w) if wrap else np.clip(cols, 0, w - 1)
+    return mask[rows][:, cols]
+
+
+def narrow_pairs(parent_land, reach=LINK_REACH_CELLS, wrap=False):
+    """The parent's narrow links: ``(east, south)``, true at a cell whose
+    pair with its east (south) neighbour is one kind, sea or land, with the
+    other kind within ``reach`` cells on both sides across the pair. A
+    strait one parent cell wide is a row of such pairs, and so is a land
+    bridge. Pairs are side to side, as the world joins its sea and its land
+    (world/analysis.py label_components); columns wrap when ``wrap``."""
+    land = np.asarray(parent_land, dtype=bool)
+    h, w = land.shape
+    east = np.zeros(land.shape, dtype=bool)
+    south = np.zeros(land.shape, dtype=bool)
+    for kind in (False, True):
+        mine = land == kind
+        other = ~mine
+        near = {}
+        for name, (dy, dx) in (("north", (-1, 0)), ("south", (1, 0)),
+                               ("west", (0, -1)), ("east", (0, 1))):
+            found = np.zeros(land.shape, dtype=bool)
+            for k in range(1, int(reach) + 1):
+                found |= _shifted(other, dy * k, dx * k, wrap)
+            near[name] = found
+        # The pair beside: with no wrap the last column (row) has none.
+        mine_e = _shifted(mine, 0, 1, wrap)
+        north_e = _shifted(near["north"], 0, 1, wrap)
+        south_e = _shifted(near["south"], 0, 1, wrap)
+        pair = mine & mine_e & (near["north"] | north_e) & (near["south"] | south_e)
+        if not wrap:
+            pair[:, -1] = False
+        east |= pair
+        mine_s = _shifted(mine, 1, 0, False)
+        west_s = _shifted(near["west"], 1, 0, False)
+        east_s = _shifted(near["east"], 1, 0, False)
+        pair = mine & mine_s & (near["west"] | west_s) & (near["east"] | east_s)
+        pair[-1, :] = False
+        south |= pair
+    return east, south
+
+
+def _per_cell(values, wrap_width=None):
+    """How far ``values`` (fine-shaped parent coordinates) move per fine
+    cell, in any direction: the length of its gradient."""
+    values = np.asarray(values, dtype=float)
+    out = np.zeros(values.shape)
+    for axis in (0, 1):
+        if values.shape[axis] < 2:
+            continue
+        step = np.diff(values, axis=axis)
+        if wrap_width:
+            step = (step + wrap_width / 2.0) % wrap_width - wrap_width / 2.0
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (0, 1)
+        forward = np.pad(step, pad, mode="edge")
+        out += forward * forward
+    return np.sqrt(out)
+
+
+def narrow_links(parent_land, row, col, fy, fx, *, wrap_width=None,
+                 reach=LINK_REACH_CELLS, half_width=LINK_HALF_WIDTH_CELLS):
+    """The fine cells that keep the parent's narrow straits open and its
+    narrow land bridges whole: ``(sea, land)`` masks, or ``(None, None)``.
+
+    Each narrow pair (:func:`narrow_pairs`) is joined by a band
+    ``2 * half_width`` fine cells wide from one cell's centre to the other's,
+    on those two cells only: sea for a strait, land for a bridge. The fine
+    coast may move anywhere else within its cells, but cannot close a
+    strait the parent has open or cut a bridge it has whole, so what joins
+    on the parent joins at every finer level. ``row`` and ``col`` are each
+    fine cell's parent cell, ``fy`` and ``fx`` its parent coordinates (cell
+    centres at whole numbers); ``wrap_width``, when the parent's columns
+    wrap, is their count."""
+    land = np.asarray(parent_land, dtype=bool)
+    east, south = narrow_pairs(land, reach, wrap=bool(wrap_width))
+    if not east.any() and not south.any():
+        return None, None
+    h, w = land.shape
+    row = np.asarray(row, dtype=np.int64)
+    col = np.asarray(col, dtype=np.int64)
+    dy = np.asarray(fy, dtype=float) - row
+    dx = np.asarray(fx, dtype=float) - col
+    if wrap_width:
+        dx = (dx + wrap_width / 2.0) % wrap_width - wrap_width / 2.0
+    # Half the band, in parent cells, at each fine cell.
+    half_y = np.minimum(half_width * _per_cell(fy), 0.5)
+    half_x = np.minimum(half_width * _per_cell(fx, wrap_width), 0.5)
+    west_col = np.mod(col - 1, w) if wrap_width else np.maximum(col - 1, 0)
+    has_west = np.ones(col.shape, dtype=bool) if wrap_width else col > 0
+    across = (np.abs(dy) <= half_y) & (np.abs(dx) <= 0.5)
+    band = across & (((dx >= 0.0) & east[row, col])
+                     | ((dx <= 0.0) & has_west & east[row, west_col]))
+    along = (np.abs(dx) <= half_x) & (np.abs(dy) <= 0.5)
+    band |= along & (((dy >= 0.0) & south[row, col])
+                     | ((dy <= 0.0) & (row > 0) & south[np.maximum(row - 1, 0), col]))
+    if not band.any():
+        return None, None
+    parent = land[row, col]
+    sea, kept = _side_to_side(band & ~parent), _side_to_side(band & parent)
+    # A corner taken for one link is never taken from another's band.
+    return sea & ~(band & parent), kept & ~(band & ~parent) & ~sea
+
+
+def _side_to_side(band):
+    """``band`` with a cell added at every corner its cells meet only at,
+    so it is joined side to side: near the poles a world cell is narrower
+    than a fine cell, and a band one cell across steps diagonally."""
+    out = band.copy()
+    for dx in (-1, 1):
+        # Cells that touch diagonally (down a row and dx along), with
+        # neither cell between them on the band: take the one below.
+        diagonal = np.zeros(band.shape, dtype=bool)
+        below = np.zeros(band.shape, dtype=bool)
+        beside = np.zeros(band.shape, dtype=bool)
+        if dx > 0:
+            diagonal[:-1, :-1] = band[1:, 1:]
+            beside[:, :-1] = band[:, 1:]
+        else:
+            diagonal[:-1, 1:] = band[1:, :-1]
+            beside[:, 1:] = band[:, :-1]
+        below[:-1] = band[1:]
+        lone = band & diagonal & ~below & ~beside
+        out[1:] |= lone[:-1]
+    return out
+
+
+def block_links(coarse_land, factor):
+    """:func:`narrow_links` on a window refined ``factor`` times in plain
+    blocks (a child map, the HD region)."""
+    rows, cols = np.asarray(coarse_land).shape
+    fy = np.broadcast_to(((np.arange(rows * factor) + 0.5) / factor - 0.5)[:, None],
+                         (rows * factor, cols * factor))
+    fx = np.broadcast_to(((np.arange(cols * factor) + 0.5) / factor - 0.5)[None, :],
+                         (rows * factor, cols * factor))
+    row = np.broadcast_to((np.arange(rows * factor) // factor)[:, None], fy.shape)
+    col = np.broadcast_to((np.arange(cols * factor) // factor)[None, :], fy.shape)
+    sea, land = narrow_links(coarse_land, row, col, fy, fx)
+    return None if sea is None else (sea, land)
+
+
 def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, coarse_land,
-           margin=GUARD_MARGIN_M, conserve=None, floor=None):
+           margin=GUARD_MARGIN_M, conserve=None, floor=None, links=None):
     """The finished ground: each parent cell's mean put back exactly
     (``target``) with the coast guard kept, and the coast tidied at the
     parent's scale. Rounds, each ending exact
@@ -242,7 +397,12 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     are lifted and land sunk by. ``conserve`` keeps the means (by default
     ``conserve_within``, which clips to the bounds); ``floor``, when given,
     is the deepest its sea may go: a bound the default clips to, or passed
-    on to ``conserve`` (one that takes it: ``conserve_within_room``)."""
+    on to ``conserve`` (one that takes it: ``conserve_within_room``).
+
+    ``links`` (:func:`block_links`, sea and land) keep the parent's narrow
+    straits sea and its narrow land bridges land: a fjord or drowned valley
+    across a bridge is not drawn there; what the sea built stands, its
+    lagoons open to the sea by their own ways."""
     import cv2
     from .regional_deposits import _open_lagoons
     from .regional_refinement_geometry import conserve_within, release_pinned
@@ -250,6 +410,29 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     low, high = bounds(keep_land=keep_land, keep_sea=keep_sea, held=held,
                        sea_level=sea_level, shaped=shaped, margin=margin)
     fixed = None if shaped is None else shaped.hold
+    # A kept land bridge is never cut to open a lagoon.
+    bridge = np.zeros(z.shape, dtype=bool)
+    if links is not None:
+        sea_link, land_link = links
+        sea_link = sea_link & ~held
+        land_link = land_link & ~held
+        bridge = land_link
+        drawn_wet = np.zeros(z.shape, dtype=bool) if shaped is None else shaped.water
+        drawn_dry = (np.zeros(z.shape, dtype=bool) if shaped is None or shaped.raised is None
+                     else shaped.raised)
+        # What the sea built (barriers, spits, cays) stands: its lagoons
+        # keep their own ways to the sea (_open_lagoons). A fjord or drowned
+        # valley the coast forms cut across a bridge is not drawn there.
+        sea_link = sea_link & ~drawn_dry
+        crossing = land_link & drawn_wet
+        low = np.where(land_link, np.maximum(low, sea_level + margin), low)
+        high = np.where(land_link & drawn_wet, np.inf, high)
+        high = np.where(sea_link, np.minimum(high, sea_level - margin), high)
+        if fixed is not None:
+            fixed = fixed & ~crossing
+        if shaped is not None:
+            shaped.kind = np.where(crossing, 0, shaped.kind).astype(np.int8)
+            shaped.water = shaped.water & ~land_link
     edge = np.zeros(z.shape, dtype=bool)
     edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = True
     rows, cols = coarse_land.shape
@@ -330,7 +513,7 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
             # own ground; never through the parent's interior or what the
             # coast forms otherwise hold.
             opened, channel, stranded = _open_lagoons(
-                raised, land, theirs, keep_sea, keep_land | (land & ~free & ~raised),
+                raised, land, theirs, keep_sea, keep_land | (land & ~free & ~raised) | bridge,
                 parent_sea, near_held, theirs)
             kept |= stranded
             cut = opened | channel

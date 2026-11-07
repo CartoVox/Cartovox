@@ -93,7 +93,10 @@ from .windows_safe import rename_path, replace_file
 #: continent-tiles-14: that margin widened under a cell its neighbours
 #: stand above (continent_terrain.sea_floor_margin, up to SEA_FLOOR_LIFT_CAP_M
 #: more), so a shelf's edge slopes rather than stepping at world cells.
-TERRAIN_ALGORITHM = "continent-tiles-14"
+#: continent-tiles-15: the world's narrow straits stay open and its narrow
+#: land bridges whole (continent_terrain.world_links): a band three fine
+#: cells wide joins each such pair of world cells' centres.
+TERRAIN_ALGORITHM = "continent-tiles-15"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

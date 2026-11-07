@@ -225,9 +225,11 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     # land of their parent cells carries the mean. Sea the generated coast
     # closed off is opened to the sea again or, on the parent's land, made
     # land, and a parent sea cell stays mostly sea.
+    # The parent's narrow straits stay open and its land bridges whole.
     z, settled = coasts.settle(z, target_z, factor, keep_land=keep_land, keep_sea=keep_sea,
                                held=held, sea_level=sea_level, shaped=shaped,
-                               coarse_land=coarse_land, floor=deepest)
+                               coarse_land=coarse_land, floor=deepest,
+                               links=coasts.block_links(coarse_land, factor))
     fine_built = np.zeros(shape, dtype=bool)
     if platform is not None:
         z, fine_built = built_islands.stand_platform(z, platform_z, platform, factor)

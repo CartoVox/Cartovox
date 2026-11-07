@@ -68,7 +68,10 @@ SCHEMA_VERSION = 1
 #: v16 (6 November 2026): that margin widened under a parent cell its
 #: neighbours stand above (``continent_terrain.sea_floor_margin``), so the
 #: sea floor slopes off a shelf rather than stepping at the parent's cells.
-ALGORITHM = "cartovox-regional-refinement-v16"
+#: v17 (7 November 2026): the parent's narrow straits stay open and its
+#: narrow land bridges whole (``regional_coasts.block_links``): a band three
+#: fine cells wide joins each such pair of parent cells' centres.
+ALGORITHM = "cartovox-regional-refinement-v17"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

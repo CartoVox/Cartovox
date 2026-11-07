@@ -100,7 +100,9 @@ from .windows_safe import rename_path
 #: the world's own deepest cells (read from the world, not the step above).
 #: region-tiles-16: the continent-tiles-14 margin, wider under a cell its
 #: neighbours stand above: a shelf's edge slopes, not world-cell steps.
-TILE_ALGORITHM = "region-tiles-16"
+#: region-tiles-17: the continent-tiles-15 links on every step: the step
+#: above's narrow straits stay open and its land bridges whole.
+TILE_ALGORITHM = "region-tiles-17"
 BUILD_NAME = "build.json"
 
 
