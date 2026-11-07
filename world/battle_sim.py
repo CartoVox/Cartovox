@@ -345,7 +345,8 @@ def read_weather(world_dir: str, latitude: float, longitude: float, day_of_year:
     temperature = _blend_at(year, "temperature", phase, row, col)
     rain = _blend_at(year, "precip_raw", phase, row, col) / _rain_reference(year)
     try:
-        storms = StormField(weather_events(world_dir, revision=year.source_revision).get("events") or [])
+        storms = StormField(weather_events(world_dir, revision=year.source_revision,
+                                           storms_only=True).get("events") or [])
         near = storms.near(day, latitude, longitude, clock.year_days, year.radius_km)
     except (LookupError, ValueError):
         near = []

@@ -493,11 +493,15 @@ def _expected_counts(windows: List[Dict[str, Any]], year_days: float,
 
 def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                    frequency: Any = None, intensity: Any = None,
-                   variability: Any = None, *, revision: str | None = None) -> Dict[str, Any]:
+                   variability: Any = None, *, revision: str | None = None,
+                   storms_only: bool = False) -> Dict[str, Any]:
     """One seeded year of storms for a saved world.
 
     Anything left blank is taken from the world's saved weather sheet, when
-    one exists; anything stated wins.
+    one exists; anything stated wins. ``storms_only`` reads the storms and
+    their gusts alone, for readers that meet nothing else (the Satellite
+    look's clouds, battles, scenes): the year's heatwaves, cold snaps,
+    vortex, ice and blooms are neither drawn nor returned.
     """
     count = normalise_steps(steps)
     from .weather_year import _source_stamp, assert_year_current
@@ -603,8 +607,12 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     landfalls = [lf for e in events for lf in e["landfalls"]]
     strongest = max(cyclones, key=lambda e: e["peak_wind"], default=None)
 
-    extremes = _extremes(year, clock, seed_value, variability_value, dates, step_days, year_days)
-    sea = _sea_events(year, clock, seed_value, dates, step_days, year_days)
+    extras = {}
+    if not storms_only:
+        extras["extremes"] = _extremes(year, clock, seed_value, variability_value, dates,
+                                       step_days, year_days)
+        sea = _sea_events(year, clock, seed_value, dates, step_days, year_days)
+        extras.update(ice=sea["ice"], blooms=sea["blooms"])
     assert_year_current(year)
     note = Text("A plausible year from weather seed {seed}; not a forecast.", seed=seed_value)
     return {
@@ -638,9 +646,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                           if strongest else None),
         },
         "events": events,
-        "extremes": extremes,
-        "ice": sea["ice"],
-        "blooms": sea["blooms"],
+        **extras,
         "note": note,
         "i18n": {"note": note.message()},
     }

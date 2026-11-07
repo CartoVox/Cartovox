@@ -138,7 +138,8 @@ def _storms(world_dir: str):
     key = (os.path.realpath(world_dir), *parts)
     if key not in _STORM_CACHE:
         try:
-            _STORM_CACHE[key] = StormField(weather_events(world_dir).get("events") or [])
+            _STORM_CACHE[key] = StormField(
+                weather_events(world_dir, storms_only=True).get("events") or [])
         except Exception:  # noqa: BLE001 - storms are an extra, never a blocker
             _STORM_CACHE[key] = None
     return _STORM_CACHE[key]

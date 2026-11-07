@@ -478,7 +478,10 @@ def test_reading_the_storm_year_holds_no_native_grid(year_world):
     from world.weather_events import weather_events
     # Was ~40 MB here: a native-resolution grid and its smoothing planes for
     # a layer the storms never read, and every genesis window's potential map.
-    assert _peak_mb(lambda: weather_events(year_world)) < 22
+    # Read as the Satellite look reads it (world/satellite_clouds.py): the
+    # storms alone. The year's extremes (97b6a219c) and its ice and blooms
+    # (28490b43d) took this read to 63 MB until storm-only readers left them.
+    assert _peak_mb(lambda: weather_events(year_world, storms_only=True)) < 22
     year = weather_year.load_year(year_world)
     assert callable(year.land_pull_source)
     assert year.itcz_land_pull.shape == year.shape

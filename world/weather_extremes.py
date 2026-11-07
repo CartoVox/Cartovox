@@ -251,9 +251,32 @@ def _by_persistence(key: str, phi: np.ndarray) -> np.ndarray:
 def climatology(year) -> Dict[str, Any]:
     """Every per-place extreme of the world's own climate, held with the
     year it was read from (a few seconds' work at most, done once)."""
-    if year.extremes is None:
+    if year.extremes is None or "vortex" not in year.extremes:
         year.extremes = _climatology(year)
     return year.extremes
+
+
+def gust_scale(year) -> np.ndarray:
+    """Each place's gust factor with its summit speed-up: all a storm's
+    gusts read (:func:`gust_at`), so a reader of the storms alone does not
+    build the rest of the climatology. Held with the year."""
+    if year.extremes is None:
+        year.extremes = {}
+    if "gust_scale" not in year.extremes:
+        year.extremes["gust_scale"] = _gust_scale(year)
+    return year.extremes["gust_scale"]
+
+
+def _gust_scale(year) -> np.ndarray:
+    from .year_diagnostics import blur
+    land = year.land
+    # Gust factor and summit speed-up.
+    elevation = np.where(land, np.maximum(year.diagnostics["elevation"], 0.0), 0.0)
+    local = blur(elevation, 1)
+    rugged = np.clip(np.sqrt(np.maximum(blur(elevation ** 2, 1) - local ** 2, 0.0)) / 600.0, 0.0, 1.0)
+    summit = np.clip((elevation - blur(elevation, 4)) / 800.0, 0.0, 1.0)
+    gust_factor = np.where(land, GUST_FACTOR_LAND + GUST_FACTOR_RUGGED_EXTRA * rugged, GUST_FACTOR_SEA)
+    return gust_factor * np.where(land, 1.0 + SUMMIT_SPEEDUP * summit, 1.0)
 
 
 def _climatology(year) -> Dict[str, Any]:
@@ -301,13 +324,7 @@ def _climatology(year) -> Dict[str, Any]:
     heat_typical = np.where(has_heat, warm_high + warm_spread * _by_persistence("mean_z", persistence), np.nan)
     heat_peak = np.where(has_heat, warm_high + warm_spread * _by_persistence("max_z", persistence), np.nan)
 
-    # Gust factor and summit speed-up.
-    elevation = np.where(land, np.maximum(year.diagnostics["elevation"], 0.0), 0.0)
-    local = blur(elevation, 1)
-    rugged = np.clip(np.sqrt(np.maximum(blur(elevation ** 2, 1) - local ** 2, 0.0)) / 600.0, 0.0, 1.0)
-    summit = np.clip((elevation - blur(elevation, 4)) / 800.0, 0.0, 1.0)
-    gust_factor = np.where(land, GUST_FACTOR_LAND + GUST_FACTOR_RUGGED_EXTRA * rugged, GUST_FACTOR_SEA)
-    gust_scale = gust_factor * np.where(land, 1.0 + SUMMIT_SPEEDUP * summit, 1.0)
+    scale = gust_scale(year)
 
     # Background winds: Weibull about the seasonal wind plus synoptic spread.
     samples = WIND_SAMPLES_PER_DAY * year_days / len(seasons)
@@ -327,7 +344,7 @@ def _climatology(year) -> Dict[str, Any]:
               * np.where(land, 1.0, 0.4))
 
     def rate(gust):
-        sustained = gust / gust_scale
+        sustained = gust / scale
         total = sum(samples * np.exp(-(sustained / c) ** WEIBULL_SHAPE) for c in weibull)
         at_sea = sustained / np.where(land, CYCLONE_LAND_WIND, 1.0)
         total = total + cyclone_rate * np.minimum(1.0, np.exp(-(at_sea - CYCLONE_GALE_MS) / CYCLONE_TAIL_MS))
@@ -347,7 +364,7 @@ def _climatology(year) -> Dict[str, Any]:
         "spread": spread, "highs": highs, "diurnal": diurnal, "temperature": temperature,
         "persistence": persistence, "has_heat": has_heat, "continental": continental,
         "heatwave_days": heat_days, "heatwave_typical_c": heat_typical, "heatwave_peak_c": heat_peak,
-        "gust_scale": gust_scale, "gust_1yr": return_gust(1.0), "gust_10yr": return_gust(10.0),
+        "gust_scale": scale, "gust_1yr": return_gust(1.0), "gust_10yr": return_gust(10.0),
         "cyclone_passages": cyclone_rate, "storm_days": storms,
         "vortex": polar_vortex(year, temperature),
     }
@@ -473,7 +490,7 @@ def gust_at(year, row: int, col: int, wind: float) -> float:
     """A storm's sustained wind (an over-water figure) as the gust a place
     feels: slowed by rough ground ashore, then times its gust factor."""
     ashore = CYCLONE_LAND_WIND if year.land[row, col] else 1.0
-    return float(wind) * ashore * float(climatology(year)["gust_scale"][row, col])
+    return float(wind) * ashore * float(gust_scale(year)[row, col])
 
 
 def sample_extremes(year, clock, seed: int, variability: float) -> Dict[str, Any]:

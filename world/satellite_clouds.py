@@ -357,7 +357,7 @@ def storm_year(world_dir):
         from .weather_events import weather_events
         cfg = _saved_config(world_dir)
         try:
-            events = weather_events(world_dir)
+            events = weather_events(world_dir, storms_only=True)
         except LookupError:
             events = {"available": False}
         out = {"revision": stamp, "available": bool(events.get("available")),
