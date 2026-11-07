@@ -675,6 +675,15 @@
     let active = false;
     let observer = null;
     let resizer = null;
+    /* The cards at the top right grow and shrink with what they say (an HD
+       region's title, its caption, a note), and the planet below them has
+       to follow, or a card that grew after it was measured covers it. */
+    let cardResizer = null;
+    function watchCard(node) {
+      if (!node || typeof win.ResizeObserver !== 'function') return;
+      if (!cardResizer) cardResizer = new win.ResizeObserver(() => syncCardClearance());
+      cardResizer.observe(node);
+    }
     const nodes = {};
     const appState = Helpers.appState;
     const g = name => (typeof win[name] === 'function' ? win[name] : null);
@@ -873,6 +882,7 @@
       handle.setAttribute('data-tip', 'Drag to move the divider');
       split.divider.appendChild(handle);
       split.labels = make('div', 'map-split-labels', { hidden: '' });
+      watchCard(split.labels);
       const left = make('span', 'map-split-label map-split-label-left');
       const rightWrap = make('div', 'map-split-label map-split-label-right');
       const rightCaption = make('span', null, { text: 'Compare with' });
@@ -1413,6 +1423,7 @@
       host.appendChild(hd.select);
 
       hd.card = make('div', 'map-hd-card', { hidden: '', role: 'group', 'aria-label': t('HD region') });
+      watchCard(hd.card);
       const head = make('div', 'map-hd-head');
       hd.nodes.title = make('strong', null, { text: t('HD region') });
       hd.nodes.caption = make('span', 'map-hd-caption', { text: '' });
@@ -1938,6 +1949,7 @@
       const host = viewport();
       if (!host) return null;
       real.card = make('div', 'map-real-detail', { hidden: '', role: 'group', 'aria-label': t('Real detail') });
+      watchCard(real.card);
       real.nodes.text = make('span', 'map-real-detail-text', { role: 'status' });
       real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: t('Show real detail'),
         'data-tip': 'Re-simulate the ground on screen as an HD region. The saved world stays unchanged.' });
@@ -2440,6 +2452,12 @@
       }
     }
 
+    // The line above the cards changed height: they moved, so the planet
+    // under them is placed again once the new layout is drawn.
+    function onChromeMoved() {
+      (win.requestAnimationFrame || (fn => win.setTimeout(fn, 16)))(() => syncCardClearance());
+    }
+
     function onStageChange() {
       syncMinimap();
       if (split.on) syncSplit();
@@ -2519,6 +2537,7 @@
       doc.addEventListener('keydown', onHdKey, true);
       doc.addEventListener('cartovox:map-turned', onMapTurned);
       doc.addEventListener('cartovox:projection-changed', onMapTurned);
+      win.addEventListener?.('atlas:map-chrome-moved', onChromeMoved);
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(onStageChange);
         observer.observe(st, { attributes: true, attributeFilter: ['style'] });
@@ -2544,6 +2563,7 @@
       doc.removeEventListener('keydown', onHdKey, true);
       doc.removeEventListener('cartovox:map-turned', onMapTurned);
       doc.removeEventListener('cartovox:projection-changed', onMapTurned);
+      win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
       setPlaying(false);
       setHd(false);
       if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }

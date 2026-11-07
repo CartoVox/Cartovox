@@ -484,8 +484,14 @@
         // The resolution line stands above the planet card's column; the
         // card starts under it (world-workspace.css).
         const line = resolution?.getBoundingClientRect();
-        layout.style.setProperty('--map-resolution-clearance',
-          line && line.height > 0 ? `${Math.ceil(line.height) + 6}px` : '0px');
+        const lineClearance = line && line.height > 0 ? `${Math.ceil(line.height) + 6}px` : '0px';
+        const lineBefore = layout.style.getPropertyValue?.('--map-resolution-clearance');
+        layout.style.setProperty('--map-resolution-clearance', lineClearance);
+        // The cards at the top right start under the line, so they move
+        // without changing size: the planet under them is measured again.
+        if (lineBefore !== lineClearance) {
+          win.dispatchEvent?.(new (win.CustomEvent || CustomEvent)('atlas:map-chrome-moved'));
+        }
         // The Maps drawer sits on this clearance, so a legend that grows
         // raises the drawer's floor after the list was scrolled for the old
         // one -- and the map just pressed at the bottom of the list slid

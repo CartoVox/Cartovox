@@ -102,7 +102,8 @@ def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page)
 
     _appearance(page, '#btn-map-grid')
     expect(page.locator('.map-grid-overlay')).to_be_visible()
-    page.locator('.map-grid-mode').click()
+    # The Hexes switch; Lines (the world's lines, 6622388b5) shares its look.
+    page.get_by_role('button', name='Hexes', exact=True).click()
     assert page.locator('.map-grid-overlay pattern').count() == 1
     page.locator('.map-grid-off').click()
     expect(page.locator('.map-grid-overlay')).to_be_hidden()

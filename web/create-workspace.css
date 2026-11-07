@@ -4850,12 +4850,15 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     gap: var(--space-2) var(--space-3);
   }
 
+  /* Four ways to begin do not fit one narrow row in every language: the
+     segments wrap to a second row rather than run past the window. */
   :where(body.create-workspace-ready) #tab-explorer .create-strip-routes {
     flex: 1 1 100%;
+    flex-wrap: wrap;
   }
 
   :where(body.create-workspace-ready) #tab-explorer .create-route-segment {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     justify-content: center;
     padding: 0 6px;
   }
