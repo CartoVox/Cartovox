@@ -186,6 +186,26 @@ SURFACE_WIND_LAND = 0.7
 #: the sea the 10 m wind is about 0.7 of the wind above the surface layer, so
 #: the moisture moves 1.4 times as fast as the saved surface wind.
 MOISTURE_CARRIER_GAIN = 1.4
+#: The carrier turns across the isobars 0.7 as far as the 10 m wind does
+#: (packet docs/scientific-evidence/interior-rain-2026-11-06). The friction
+#: shares above are the 10 m wind's. The vapour rides the boundary layer
+#: and the kilometre above it, where the wind veers back toward the isobars
+#: with height (the Ekman spiral: Wallace & Hobbs 2006, ch. 7; Stull 1988,
+#: An Introduction to Boundary Layer Meteorology, ch. 8), so its
+#: vapour-weighted wind crosses them at a smaller angle than the surface's.
+#:
+#: Carried at the 10 m wind's turning, the trades over equatorial land blew
+#: almost straight down the pressure gradient toward the rain belt, across
+#: thousands of kilometres of land, and not in from the sea along the
+#: isobars. The deep lowland interiors then rained their own water: 0.68 of
+#: it recycled, against about half for the western Amazon in continental
+#: recycling (van der Ent et al. 2010, Water Resour. Res. 46:W09525), and
+#: their rain less evaporation was 428 mm, against the Amazon's 900-1,100.
+#: At 0.7 they are 0.53 recycled and 690 mm. At 0.6 the dry season of
+#: equatorial land rained 1,220 mm. Turned less over land alone, the change
+#: in turning at every coast drew the subtropical coasts' rain inland and
+#: the subtropical seas dried (zonal 15-20° 824 mm).
+MOISTURE_CARRIER_TURNING = 0.7
 #: The fastest the moisture's carrier may move, m/s. Earth's strongest
 #: seasonal-mean winds in the lower troposphere, the low-level jets, peak near
 #: 15-20 m/s (the Somali jet; Findlater 1969, QJRMS 95:362-380), while the
@@ -1165,10 +1185,12 @@ class Climate:
         return np.where(self.land, 1.0, 0.28) * smoothstep(
             78.0, 45.0, np.abs(self.belt_lat_deg))
 
-    def winds(self, pressure, *, _constants=None, _barrier=None):
+    def winds(self, pressure, *, carrier=False, _constants=None, _barrier=None):
         """Balance of pressure gradient, Coriolis and surface friction: the
         wind 10 m above the sea, blocked and turned by the ranges it meets
-        (``_mountain_blocking``). ``surface_wind`` slows it over land."""
+        (``_mountain_blocking``). ``surface_wind`` slows it over land.
+        ``carrier`` asks for the moisture's carrier instead, turned less
+        across the isobars (``MOISTURE_CARRIER_TURNING``)."""
         g = self.g
         # Pressure in Pa per km -> per m
         dpe, dpn = g.gradient(pressure * 100.0)
@@ -1185,6 +1207,8 @@ class Climate:
         # the value a 48-hour day would give leaves Earth-like worlds exactly
         # as they were and stops a slow rotator amplifying itself.
         f_eff, k = _constants if _constants is not None else self._wind_constants()
+        if carrier:
+            k = k * MOISTURE_CARRIER_TURNING
 
         # Geostrophic: v = (z_hat x grad p) / (rho f)
         ug = -dpn / (self.air_density * f_eff)
@@ -2940,6 +2964,9 @@ class Climate:
                     _monsoon=season_monsoon(si), _ridge_weakening=ridge_weakening)
                 uu, vv = worker.winds(p, _constants=wind_constants, _barrier=barrier)
                 su, sv = worker.surface_wind(uu, vv, _ratio=surface_ratio)
+                # The moisture rides its own, less turned wind.
+                cu, cv = worker.winds(p, carrier=True, _constants=wind_constants,
+                                      _barrier=barrier)
                 window_inputs = None
                 if crop is not None:
                     # Outside the window the saved world's air holds.
@@ -2953,8 +2980,8 @@ class Climate:
                     if saved_u is not None and saved_v is not None:
                         su = np.where(outside, saved_u, su)
                         sv = np.where(outside, saved_v, sv)
-                        uu = np.where(outside, saved_u / surface_ratio, uu)
-                        vv = np.where(outside, saved_v / surface_ratio, vv)
+                        cu = np.where(outside, saved_u / surface_ratio, cu)
+                        cv = np.where(outside, saved_v / surface_ratio, cv)
                     window_inputs = {
                         "crop": crop,
                         "precip_scale": float(boundary.precip_scale),
@@ -2969,7 +2996,7 @@ class Climate:
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
-                pr = worker.precipitation(uu, vv, t, sst,
+                pr = worker.precipitation(cu, cv, t, sst,
                                           sst_anomaly=circulation_sst,
                                           _wander=wander,
                                           _terrain_gradient=terrain_gradient,

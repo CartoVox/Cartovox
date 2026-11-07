@@ -162,11 +162,15 @@ class RainBeltPlacementTests(unittest.TestCase):
 
     def test_the_land_is_drier_than_the_sea(self):
         # Before: land rain 0.69 of sea rain on this world (0.86 on the
-        # 720 x 360 Balanced worlds); Earth about 0.7-0.75.
+        # 720 x 360 Balanced worlds); Earth about 0.7-0.75. Since the
+        # moisture's carrier turns less across the isobars than the 10 m wind
+        # and the trades carry the sea's water into the deep interiors
+        # (docs/scientific-evidence/interior-rain-2026-11-06), 0.653 here
+        # (0.631 before) and 0.85 on those worlds (0.835).
         area = np.broadcast_to(self.grid.cell_area_km2, self.rain.shape)
         land = np.average(self.rain[self.land], weights=area[self.land])
         sea = np.average(self.rain[~self.land], weights=area[~self.land])
-        self.assertLess(land / sea, 0.65)
+        self.assertLess(land / sea, 0.67)
 
 
 class SeaIceTests(unittest.TestCase):

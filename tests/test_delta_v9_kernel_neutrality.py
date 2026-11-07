@@ -103,8 +103,9 @@ class UnsharedClimate(Climate):
         # The sea's lagged sun is the sample's own input, not a shared plane.
         return super().pressure_field(temp, decl, _sea_decl=_sea_decl)
 
-    def winds(self, pressure, **_kwargs):
-        return super().winds(pressure)
+    def winds(self, pressure, *, carrier=False, **_kwargs):
+        # Which wind is asked for is the sample's own input.
+        return super().winds(pressure, carrier=carrier)
 
     def precipitation(self, u, v, temp, sst, *, sst_anomaly=None, _wander=None,
                       sunlight=None, **_kwargs):
