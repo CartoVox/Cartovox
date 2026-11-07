@@ -79,6 +79,8 @@
   const VECTOR_SHEET = 'vector_sheet';
   /* The world's landmarks drawn on a region map; its settlements are the
      region's own names (R4, world/region_gazetteer.py). */
+  // A built city's outline shows once it is this many screen pixels across.
+  const CITY_OUTLINE_PX = 14;
   const PLACE_RANKS = Object.freeze({
     wonders: 2, passes: 2, volcanoes: 3, active_volcanoes: 3, caves: 3, hot_springs: 3,
   });
@@ -749,7 +751,7 @@
         // The map's own frame, or a reprojected sheet of it (and that sheet).
         projection: (!body.disc && catalogue?.projection) || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
-        images: new Map(), coasts: new Map(), places: null, lines: null,
+        images: new Map(), coasts: new Map(), places: null, lines: null, cities: null,
         // Each view's key as its tiles draw it, by view, season and choices.
         keys: new Map(),
         // The map's own classes of a view classed by its own things.
@@ -1127,9 +1129,10 @@
       const peoples = current.region
         ? `/api/worlds/${worldId}/region-maps/${encodeURIComponent(current.region)}` : null;
       const level = encodeURIComponent(current.level || 'standard');
+      // The world's lore map: a region's landmarks, and on both the cities
+      // the author built (world/city_world.py map_marks).
       const [places, lines, roads, divisions] = await Promise.all([
-        current.region ? getJson(`/api/worlds/${worldId}/lore-map`).catch(() => ({ ok: false, body: {} }))
-          : Promise.resolve(null),
+        getJson(`/api/worlds/${worldId}/lore-map`).catch(() => ({ ok: false, body: {} })),
         getJson(subjectRoute(current, 'overlays')).catch(() => ({ ok: false, body: {} })),
         peoples ? getJson(`${peoples}/roads?level=${level}`).catch(() => missing) : missing,
         peoples ? getJson(`${peoples}/places?level=${level}&class=division`).catch(() => missing) : missing,
@@ -1142,7 +1145,15 @@
           ? [point.fx * frame.width, point.fy * frame.height] : null;
       };
       const line = points => points.map(([lat, lon]) => project(lat, lon));
-      current.places = (places?.ok ? places.body.features || [] : []).map(row => {
+      const lore = places?.ok ? places.body.features || [] : [];
+      // A built city's outline and standing walls, on the frame.
+      const lonlat = points => points.map(([lon, lat]) => project(lat, lon));
+      current.cities = lore.filter(row => row.city?.footprint?.length || row.city?.walls?.length).map(row => ({
+        id: row.id,
+        footprint: (row.city.footprint || []).map(ring => lonlat([...ring, ring[0]])),
+        walls: (row.city.walls || []).map(lonlat),
+      }));
+      current.places = (current.region ? lore : []).map(row => {
         const rank = PLACE_RANKS[row.category];
         if (rank === undefined) return null;
         const at = project(Number(row.lat), Number(row.lon));
@@ -1551,6 +1562,32 @@
       }
       stage?.setAttribute('data-borders-drawn', String(borders));
       stage?.setAttribute('data-routes-drawn', String(routes));
+      paintCities(ctx, toScreen);
+    }
+
+    /* The cities the author built: each town's built outline and its walls,
+       once the outline is big enough on screen to be more than its mark. */
+    function paintCities(ctx, toScreen) {
+      let drawn = 0;
+      for (const city of open.overlays.places ? open.cities || [] : []) {
+        const screen = city.footprint.flat().filter(Boolean).map(p => toScreen(p[0], p[1]));
+        if (!screen.length) continue;
+        const xs = screen.map(p => p[0]), ys = screen.map(p => p[1]);
+        if (Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < CITY_OUTLINE_PX) continue;
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(70, 54, 38, 0.85)';
+        ctx.fillStyle = 'rgba(186, 150, 112, 0.28)';
+        for (const ring of city.footprint) {
+          polyline(ctx, ring, toScreen);
+          ctx.fill();
+        }
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = 'rgba(92, 78, 60, 0.95)';
+        for (const wall of city.walls) polyline(ctx, wall, toScreen);
+        drawn += 1;
+      }
+      stage?.setAttribute('data-cities-drawn', String(drawn));
     }
 
     /* A bridge as a short bar across the road, a ford as a ring, a ferry as

@@ -283,7 +283,17 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     areas: list[dict] = []
     seen: set[tuple[str, int, int]] = set()
 
+    # The cities the author built (world/city_world.py): a town is drawn by the
+    # name and the size its city has now, wherever the overlay finds it.
+    from .city_world import map_marks
+    city_marks = map_marks(world_dir)
+
     def add(row: dict) -> None:
+        mark = city_marks.get(row["id"]) if row.get("category") in ("capitals", "settlements", "ports") else None
+        if mark:
+            row["name"] = mark["name"]
+            # Its outline and walls ([lon, lat] lines) for the maps that can show them.
+            row["city"] = {key: mark[key] for key in ("people", "size", "footprint", "walls") if key in mark}
         marker = (row["name"].strip().lower(), round(row["lat"] * 20),
                   round(row["lon"] * 20))
         if marker in seen:
@@ -395,13 +405,15 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         if limit is not None:
             ranked = sorted(rows, key=lambda pair: float(pair[1].get("suitability") or 0.0), reverse=True)
             rows = [pair for index, pair in enumerate(ranked)
-                    if index < limit or f"{prefix}{pair[0]}" in capital_ids]
+                    if index < limit or f"{prefix}{pair[0]}" in capital_ids
+                    or f"{prefix}{pair[0]}" in city_marks]
         for index, item in rows:
             point = _point(item)
             if not point:
                 continue
             feature_id = f"{prefix}{index}"
-            name = str(city_names.get(feature_id) or item.get("name") or feature_id)
+            name = str((city_marks.get(feature_id) or {}).get("name") or city_names.get(feature_id)
+                       or item.get("name") or feature_id)
             properties = {**item, "id": feature_id, "type": tier}
             category = ("capitals" if feature_id in capital_ids or (not capital_ids and prefix == "C")
                         else "ports" if item.get("port") else "settlements")

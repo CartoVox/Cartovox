@@ -2439,7 +2439,7 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
         held = _CACHE.get(cache_key)
         if held is not None and held[0] == stamp:
             _CACHE.move_to_end(cache_key)
-            return held[1]
+            return _with_cities(world_dir, held[1])
         building = _BUILDING.setdefault(path, threading.Lock())
     with building:
         from .manifest import read_json
@@ -2453,7 +2453,47 @@ def read(world_dir: str, rid: str, level: str, *, build_missing: bool = True) ->
             _CACHE[cache_key] = (stamp, record)
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
-    return record
+    return _with_cities(world_dir, record)
+
+
+#: The class a world's town takes on a region map from the size of the city the
+#: author built for it (world/city_world.py size_class).
+CITY_CLASSES = {"metropolis": "city", "city": "city", "town": "town", "village": "village"}
+_CITY_VIEWS: "OrderedDict[tuple, tuple]" = OrderedDict()
+
+
+def _with_cities(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    """The record as the maps read it once the author has built cities: each
+    world town with a city takes its name, its people and the class they make
+    it, and the labels are laid out again with them. The saved record is the
+    region as it was settled and is never written here; nothing else of the
+    region is settled again."""
+    from .city_world import index_stamp, map_marks
+    marks = map_marks(world_dir)
+    if not any(p.get("id") in marks for p in record.get("places") or []):
+        return record
+    key = (id(record), index_stamp(world_dir))
+    with _LOCK:
+        held = _CITY_VIEWS.get(key)
+        if held is not None and held[0] is record:
+            return held[1]
+    places = []
+    for p in record["places"]:
+        mark = marks.get(p.get("id"))
+        if mark:
+            p = {**p, "name": mark["name"], "city": {"people": mark["people"], "size": mark["size"]}}
+            if p.get("class") != "capital":
+                p["class"] = CITY_CLASSES[mark["size"]]
+            if "population" in p:
+                p["population"] = mark["people"]
+        places.append(p)
+    view = {**record, "places": places}
+    view["labels"] = _labels(view)
+    with _LOCK:
+        _CITY_VIEWS[key] = (record, view)
+        while len(_CITY_VIEWS) > _KEPT:
+            _CITY_VIEWS.popitem(last=False)
+    return view
 
 
 def place_of(record: Mapping[str, Any], place_id: str) -> Optional[Dict[str, Any]]:

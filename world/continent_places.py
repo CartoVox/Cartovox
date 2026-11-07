@@ -170,6 +170,10 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
     names = (summary.get("names") or {}).get("cities") or {}
     realm_names = (summary.get("names") or {}).get("realms") or {}
     realm = np.asarray(sheet["fields"].get("realm", np.full((frame.h, frame.w), -1)))
+    # The cities the author built (world/city_world.py): a town takes its city's
+    # name and the class its people make it.
+    from .city_world import map_marks
+    marks = map_marks(world_dir)
     out: List[Dict[str, Any]] = []
 
     def realm_of(row, col):
@@ -184,7 +188,8 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
             if not isinstance(row, Mapping) or row.get("row") is None:
                 continue
             place_id = f"{prefix}{index}"
-            name = names.get(place_id) or row.get("name")
+            mark = marks.get(place_id)
+            name = (mark or {}).get("name") or names.get(place_id) or row.get("name")
             if not name:
                 continue
             site = ground.site(int(row["row"]), int(row["col"]), port=bool(row.get("port")),
@@ -196,17 +201,24 @@ def places(world_dir: str, sheet: Mapping[str, Any], *, summary: Optional[Mappin
             world_lat = 90.0 - (int(row["row"]) + 0.5) * 180.0 / grid.h
             world_lon = -180.0 + (int(row["col"]) + 0.5) * 360.0 / grid.w
             place_class = "capital" if place_id in capital_ids else kind
+            size = float(row.get("suitability") or 0.0)
+            if mark:
+                if place_class != "capital":
+                    place_class = "city" if mark["size"] in ("metropolis", "city") else "town"
+                # Ranked by its people, ahead of every town the world only sampled.
+                size = 1.0 + mark["people"] / 1e6
             out.append({
                 "id": place_id, "name": str(name), "class": place_class,
                 "category": (shown.get(place_id) or {}).get("category")
                 or ("ports" if row.get("port") else "settlements"),
-                "port": bool(row.get("port")), "size": float(row.get("suitability") or 0.0),
+                "port": bool(row.get("port")), "size": size,
                 "lat": round(lat, 5), "lon": round(lon, 5), "cell": [r, c],
                 "at": _fractions(frame, r, c), "world_cell": [int(row["row"]), int(row["col"])],
                 "sited_by": site["sited_by"],
                 "moved_km": round(_haversine_km(world_lat, world_lon, lat, lon, radius), 1),
                 "realm": realm_of(r, c),
                 "actions": ["plan_settlement", "write_scene"],
+                **({"city": {"people": mark["people"], "size": mark["size"]}} if mark else {}),
             })
     settled = {p["id"] for p in out}
     for feature in overlay.get("features") or []:

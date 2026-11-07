@@ -355,8 +355,13 @@
                     <title>${escapeHtml(feature.name)}</title>
                   </g>`;
         }
-        const radius = feature.category === 'capitals'
-          || feature.category === 'wonders' ? 6.2 : 4.6;
+        // A town the author built as a city is drawn at the size its city
+        // holds now (world/city_world.py map_marks): a town grown to a
+        // metropolis outranks the capitals round it.
+        const built = feature.city?.size;
+        const radius = built === 'metropolis' ? 7.8
+          : feature.category === 'capitals' || feature.category === 'wonders' || built === 'city' ? 6.2
+            : 4.6;
         return `<g class="lore-marker" tabindex="0" role="button"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
@@ -365,7 +370,7 @@
                     <circle class="lore-marker-ring" r="${radius}"></circle>
                     <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
                     ${isPoliticalMap() && ['capitals', 'settlements', 'ports'].includes(feature.category)
-                      ? `<text class="lore-label-text lore-place-name" data-rank="${feature.category === 'capitals' ? 1e10 : 0}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
+                      ? `<text class="lore-label-text lore-place-name" data-rank="${(feature.category === 'capitals' ? 1e10 : 0) + (Number(feature.city?.people) || 0)}" x="10" dy="4">${escapeHtml(feature.name)}</text>` : ''}
                   </g>
                   <title>${escapeHtml(feature.name)}</title>
                 </g>`;

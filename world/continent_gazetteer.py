@@ -87,12 +87,12 @@ def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str,
     with _LOCK:
         if key in _CACHE:
             _CACHE.move_to_end(key)
-            return _CACHE[key]
+            return _with_cities(world_dir, _CACHE[key])
         building = _BUILDING.setdefault(key, threading.Lock())
     with building:
         with _LOCK:
             if key in _CACHE:
-                return _CACHE[key]
+                return _with_cities(world_dir, _CACHE[key])
         result = _build(world_dir, number, level)
         with _LOCK:
             _CACHE[key] = result
@@ -100,6 +100,38 @@ def catalogue(world_dir: str, number: int, level: str = "standard") -> Dict[str,
             while len(_CACHE) > _KEPT:
                 _CACHE.popitem(last=False)
     return result
+
+
+def _settle_places(world_dir: str, cat: Dict[str, Any], overlay: Mapping[str, Any]) -> None:
+    """The world's places on the catalogue's sheet, and the labels laid out with them."""
+    from .city_world import index_stamp
+    from .continent_labels import candidates, place
+    from .continent_places import places as world_places
+    sheet, shape = cat["sheet"], cat["shape"]
+    land = np.asarray(sheet["fields"]["land"], dtype=bool) & sheet["inside"]
+    places = world_places(world_dir, sheet, summary=cat["summary"], overlay=overlay)
+    width = shape[1]
+    cat.update({"places": places, "places_by_id": {p["id"]: p for p in places},
+                "place_cells": np.array([p["cell"][0] * width + p["cell"][1] for p in places], dtype=np.int64),
+                "labels": place(candidates(cat["features"], places, shape), shape, land),
+                "cities": index_stamp(world_dir)})
+
+
+def _with_cities(world_dir: str, cat: Dict[str, Any]) -> Dict[str, Any]:
+    """A built catalogue whose places follow the cities the author has built since:
+    a city saved, grown or renamed changes a town's name and size, so its places and
+    labels are laid out again; the named ground, the heavy part, is kept."""
+    from .city_world import index_stamp
+    if cat.get("cities") == index_stamp(world_dir):
+        return cat
+    from .lore_map import build_lore_overlay
+    try:
+        overlay = build_lore_overlay(world_dir, prepare=False)
+    except (FileNotFoundError, OSError, ValueError):
+        overlay = {"features": [], "routes": []}
+    with _LOCK:
+        _settle_places(world_dir, cat, overlay)
+    return cat
 
 
 def _realm_lookup(realm: np.ndarray, land: np.ndarray, cell_km: float):
@@ -132,9 +164,7 @@ def _world_lake_ids(world_dir: str) -> Optional[np.ndarray]:
 
 
 def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
-    from .continent_labels import candidates, place
     from .continent_names import ContinentNamer, name_features
-    from .continent_places import places as world_places
     from .lore_map import build_lore_overlay
     from .manifest import read_json
     sheet = cf.load_sheet(world_dir, number, level)
@@ -179,19 +209,16 @@ def _build(world_dir: str, number: int, level: str) -> Dict[str, Any]:
     for feature in features:
         value = realm_at(feature)
         feature["realm_index"] = value if value is not None else -1
-    places = world_places(world_dir, sheet, summary=summary, overlay=overlay)
-    labels = place(candidates(features, places, shape), shape, land)
     realm_names = {int(k[1:]) - 1: v for k, v in ((summary.get("names") or {}).get("realms") or {}).items()
                    if str(k).startswith("C") and str(k)[1:].isdigit()}
     by_id = {f["id"]: f for f in features}
     width = shape[1]
     anchors = np.array([f["anchor"][0] * width + f["anchor"][1] for f in features], dtype=np.int64)
-    place_cells = np.array([p["cell"][0] * width + p["cell"][1] for p in places], dtype=np.int64)
-    return {"sheet": sheet, "features": features, "by_id": by_id, "places": places,
-            "anchors": anchors, "place_cells": place_cells,
-            "places_by_id": {p["id"]: p for p in places}, "labels": labels,
-            "realm_names": realm_names, "summary": summary, "number": int(number),
-            "level": level, "shape": shape}
+    cat = {"sheet": sheet, "features": features, "by_id": by_id, "anchors": anchors,
+           "realm_names": realm_names, "summary": summary, "number": int(number),
+           "level": level, "shape": shape}
+    _settle_places(world_dir, cat, overlay)
+    return cat
 
 
 # ---------------------------------------------------------------------------

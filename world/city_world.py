@@ -231,6 +231,95 @@ def cities_index(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+#: The size a city reads as on the maps, by the people it holds: the city builder's
+#: presets (web/city-editor.js: village 800, town 8,000, city 60,000, great city
+#: 250,000, metropolis 1,000,000), divided between them.
+SIZE_CLASSES = ((200_000, 'metropolis'), (20_000, 'city'), (2_000, 'town'), (0, 'village'))
+#: The most points a footprint or wall line keeps for the maps.
+MAP_POINTS = 240
+_MARKS: Dict[tuple, Dict[str, Dict[str, Any]]] = {}
+
+
+def size_class(people: int) -> str:
+    """'metropolis', 'city', 'town' or 'village', by the people a city holds."""
+    return next(name for floor, name in SIZE_CLASSES if int(people or 0) >= floor)
+
+
+def _thinned(line: List[Any]) -> List[List[float]]:
+    points = [p for p in line if isinstance(p, (list, tuple)) and len(p) >= 2]
+    step = max(1, math.ceil(len(points) / MAP_POINTS))
+    return [[float(p[0]), float(p[1])] for p in points[::step]]
+
+
+def frame_lonlat(points: Iterable, lonlat: Iterable, north_rad: float, radius_km: float) -> List[List[float]]:
+    """City frame metres (x east, y south of the town, turned ``north_rad`` from true
+    north, world/city_site.py) as [lon, lat] on the world's sphere, on the tangent
+    plane at the town: what the maps draw a city's outline and walls with."""
+    lon0, lat0 = (float(v) for v in lonlat)
+    k = math.pi * float(radius_km) * 1000 / 180
+    coslat = max(.05, math.cos(math.radians(lat0)))
+    s, c = math.sin(north_rad), math.cos(north_rad)
+    out = []
+    for x, y in points:
+        up = -y
+        north, east = x * s + up * c, x * c - up * s
+        out.append([round(lon0 + east / (k * coslat), 6), round(lat0 + north / k, 6)])
+    return out
+
+
+def _wall_lines(plan: Mapping[str, Any]) -> List[List[Any]]:
+    """The standing walls of a plan as lines (a circuit closed on itself)."""
+    lines = []
+    for wall in plan.get('walls') or []:
+        if not isinstance(wall, Mapping) or wall.get('demolished'):
+            continue
+        if isinstance(wall.get('runs'), list):
+            lines += [run for run in wall['runs'] if isinstance(run, list) and len(run) >= 2]
+            continue
+        circuit = wall.get('ring') or wall.get('circuit') or wall.get('points') or wall.get('polygon')
+        if isinstance(circuit, list) and len(circuit) >= 2:
+            lines.append(circuit + circuit[:1] if wall.get('closed', True) else circuit)
+    return lines
+
+
+def map_marks(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """What the maps draw of each city the author built, by place id: its ``name``,
+    the ``people`` it holds and the ``size`` they make it (:func:`size_class`), and,
+    where its site is known, its built ``footprint`` and standing ``walls`` as
+    [lon, lat] lines. A sketch (ground drawn, nothing planned) is not on the maps yet.
+    Read once for each state of the world's cities (:func:`index_stamp`)."""
+    key = (os.path.realpath(world_dir), index_stamp(world_dir))
+    if key in _MARKS:
+        return _MARKS[key]
+    radius = float((read_json(os.path.join(world_dir, 'world_config.json'), {}) or {}).get('radius_km') or 6371)
+    marks: Dict[str, Dict[str, Any]] = {}
+    for row in documents.listing(world_dir):
+        place_id = row.get('place_id') or row['id']
+        folder = city_folder(world_dir, row['id'])
+        if folder is None:
+            continue
+        try:
+            header = documents.read_header(folder)
+        except (OSError, ValueError):
+            continue
+        plan = header.get('plan') or {}
+        if not plan.get('districts'):
+            continue
+        people = int((header.get('population') or {}).get('placed') or 0)
+        mark: Dict[str, Any] = {'name': header['name'], 'people': people, 'size': size_class(people)}
+        site = (header.get('frame') or {}).get('site') or {}
+        lonlat = site.get('lonlat')
+        if isinstance(lonlat, list) and len(lonlat) == 2 and all(isinstance(v, (int, float)) for v in lonlat):
+            turn = float(site.get('north_rad') or 0.0)
+            mark['footprint'] = [frame_lonlat(_thinned(ring), lonlat, turn, radius)
+                                 for ring in plan.get('footprint') or [] if isinstance(ring, list) and len(ring) >= 3]
+            mark['walls'] = [frame_lonlat(_thinned(line), lonlat, turn, radius) for line in _wall_lines(plan)]
+        marks[str(place_id)] = mark
+    _MARKS.clear()
+    _MARKS[key] = marks
+    return marks
+
+
 def index_stamp(world_dir: str) -> tuple:
     """What changes when a city is saved, renamed or trashed: for caches keyed on the world."""
     root = documents.world_root(world_dir)
