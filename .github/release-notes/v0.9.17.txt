@@ -1,0 +1,12 @@
+CartoVox Delta V16 — in development
+
+Delta V16 is the sixteenth Delta release. Everything below is new or fixed
+since Delta V15, which was shared with invited testers on 7 November 2026.
+This note grows as the work lands.
+
+## The city builder
+
+- A long, narrow town of thousands of people opened in the city builder is
+  laid out as a high street with back lanes and cross streets behind it. In
+  Delta V15 such a town could come out as a band of jagged slivers, its high
+  street kinking every few metres and its back lanes crossing each other.

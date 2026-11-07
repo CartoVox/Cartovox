@@ -1,5 +1,5 @@
 CartoVox — in development
 
-The next release is Delta V15 after the published Delta V14. Work toward
-Delta V15 is collected in v0.9.16.txt until every included installer passes
+The next release is Delta V16 after the published Delta V15. Work toward
+Delta V16 is collected in v0.9.17.txt until every included installer passes
 exact-candidate checks and the release is actually shared.
