@@ -379,14 +379,14 @@ This note grows as the work lands.
   read out of date and are built again.
 - Continent, region, disc and child maps no longer dig ocean trenches
   kilometres deeper than anything on the world beneath them. Their sea floor
-  now stays within a few hundred metres of the deepest part of the world
-  nearby and still averages out to the world's own depth, so the deepest
-  point a relief key reports is the world's real trench: a 2,000 km disc
-  read about -16,100 m before and about -10,100 m now, over a world whose
-  deepest sea there is -9,900 m. Low dry basins below sea level no longer
-  hold lone pits 4 km deep or towers beside them on High and Ultra detail.
-  Continent, region and child maps built before this read out of date and
-  are built again.
+  stays within a few hundred metres of the deepest part of the world nearby
+  (up to about a kilometre beside a steep drop or a narrow trench, so the
+  floor slopes smoothly off a shelf instead of stepping at the world's
+  squares) and still averages out to the world's own depth, so the deepest
+  point a relief key reports is close to the world's real trench. Low dry
+  basins below sea level no longer hold lone pits 4 km deep or towers beside
+  them on High and Ultra detail. Continent, region and child maps built
+  before this read out of date and are built again.
 - In Sky & planet's star chart, the giant host's lit side now faces the sun.
 - On a disc world the World tools read the disc. Measure runs straight
   across the disc in its own kilometres, matching the scale bar. Explain
