@@ -304,7 +304,20 @@ LATENT_HEAT_VAPORISATION = 2.5e6
 #: convergence terms. Counted there too, it rained the trades' vapour onto
 #: the coastal cordilleras and the basins behind them dried (deep interior
 #: rain less evaporation 690 to 558 mm).
+#:
+#: ``SLOPE_CONDENSATION`` is the share in fair weather. In a storm track
+#: (packet docs/scientific-evidence/vapour-crossing-2026-11-07) the slope
+#: lifts the fronts' saturated air on the storms' own onshore winds, the
+#: low-level jets of the atmospheric rivers that bring most of the
+#: westerlies' orographic rain (Neiman et al. 2008, J. Hydrometeor.
+#: 9:22-47), and the share rises toward ``SLOPE_CONDENSATION_STORM`` in
+#: full storm activity (``STORM_TRACK_WESTERLY_MS``): all that the lift
+#: cools out of the air. It rains a share 1 - exp(-lift) of what the other
+#: lifts leave in a step, so it never takes more than the air holds. Summed
+#: with the other lifts under their 0.9 cap, the steep subtropical
+#: escarpments under onshore trades rained 13-15 m a year in a cell.
 SLOPE_CONDENSATION = 0.15
+SLOPE_CONDENSATION_STORM = 1.0
 
 #: Sub-grid crests (packet docs/scientific-evidence/crest-heights-2026-11-07).
 #: Air crossing a range comes down into its lee from the ridges, not from
@@ -2222,10 +2235,11 @@ class Climate:
                          + waves * TROPICAL_WAVE_LIFT)
                       * suppress * RAINOUT_EFFICIENCY)
         # Moist air forced up a slope beyond the inner tropics condenses as
-        # it climbs (``SLOPE_CONDENSATION``), as near saturation as a front
-        # needs it.
-        storm_lift = storm_lift + (
-            SLOPE_CONDENSATION * upslope * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
+        # it climbs, harder in the storms (``SLOPE_CONDENSATION_STORM``). It
+        # rains with the other lifts, below.
+        slope_lift = (
+            (SLOPE_CONDENSATION + (SLOPE_CONDENSATION_STORM - SLOPE_CONDENSATION) * storm)
+            * upslope * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
             * (1.0 - self._inner_tropics()) * suppress * RAINOUT_EFFICIENCY)
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
@@ -2257,12 +2271,12 @@ class Climate:
         if crop is not None:
             # Everything above is the planet's; the steps run on the crop.
             take = crop.take
-            base_lift, storm_lift, front_capacity, qsat_sea, qsat_cap, \
+            base_lift, storm_lift, slope_lift, front_capacity, qsat_sea, qsat_cap, \
                 land_recycle, sea_uptake, eddy_weight, qsat_ice, ice_uptake = (
                     take(np.broadcast_to(x, self.elev.shape))
-                    for x in (base_lift, storm_lift, front_capacity, qsat_sea,
-                              qsat_cap, land_recycle, sea_uptake, eddy_weight,
-                              qsat_ice, ice_uptake))
+                    for x in (base_lift, storm_lift, slope_lift, front_capacity,
+                              qsat_sea, qsat_cap, land_recycle, sea_uptake,
+                              eddy_weight, qsat_ice, ice_uptake))
             if land_store is not None:
                 land_store = take(land_store)
             domain = crop.grid
@@ -2394,13 +2408,17 @@ class Climate:
             # air: over a storm-track sea, fully; in the dry lee of a range
             # the westerlies have already wrung out, barely, so a storm track
             # keeps its rain shadows.
-            lift = lift + storm_lift * np.clip(q / front_capacity, 0.0, 1.0)
+            saturation = np.clip(q / front_capacity, 0.0, 1.0)
+            lift = lift + storm_lift * saturation
             # Over dry ground part of it evaporates on the way down and stays
             # in the passing air.
             lift = lift * ground_keep
-
-            p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
-            rain_fraction = np.divide(p, q, out=np.zeros_like(q), where=q > 0)
+            # Air climbing a slope condenses as it climbs, as near saturation
+            # as a front needs it, and never more than it holds
+            # (``SLOPE_CONDENSATION``).
+            rain_fraction = 1.0 - (1.0 - np.clip(lift, 0.0, 0.9)) * np.exp(
+                -slope_lift * ground_keep * saturation)
+            p = q * rain_fraction
             for key in source_q:
                 part = source_q[key] * rain_fraction
                 source_precip[key] += part
