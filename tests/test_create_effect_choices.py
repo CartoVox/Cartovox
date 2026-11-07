@@ -92,7 +92,11 @@ def test_explicit_choices_drive_the_actual_masks_brushes_and_reading_endpoint():
         'wetland':'marsh','hydrology':'sealed','surface':'basalt','fantasy':'firelands','delta':'on'},
         terrain_strength=.4,terrain_amount_m=700)
     before=copy.deepcopy(area)
-    assert terrain_operations([area])[0]['mode']=='mountain_guide'
+    # Since 8e6e37f0d strength scales the height before a guide strength is
+    # picked: 0.4 x 700 m is too low for even hills, so the stamped brush
+    # carries it; at full strength the Hills choice is the plates' guide.
+    assert terrain_operations([area])[0]['mode']=='stroke'
+    assert terrain_operations([dict(area,terrain_strength=1)])[0]['mode']=='mountain_guide'
     assert terrain_operations([area],mountain_guide=False)[0]['delta_m']==700
     assert climate_masks(grid,[area])[1]==['wet']
     assert woodland_field(grid,[area]).max()==2
