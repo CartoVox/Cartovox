@@ -600,9 +600,8 @@ This note grows as the work lands.
   seconds saved on a Quick world, more on Full), and renaming a place no
   longer works out the world's mineral deposits two or three times over.
 - Rivers are drawn about a third faster, so building a world takes a little
-  less time, opening its World map, large maps and vector sheets in a new
-  session is quicker, and town plans finish sooner; every river, plan and
-  map comes out exactly as before.
+  less time and opening its World map, large maps and vector sheets in a new
+  session is quicker; every river and map comes out exactly as before.
 
 ## Known limits
 
