@@ -97,7 +97,12 @@ import numpy as np
 #: 16 (6 November 2026): a result names the rectangle its raster covers
 #: (``extent``, the window grown to whole saved cells), where the map lays
 #: the plate. The arrays are the same.
-SCHEMA_VERSION = 16
+#: 17 (7 November 2026): the generated relief, worn coasts, flat grain and
+#: ecotone warp are drawn on the world's lattice (lattice_noise), so
+#: overlapping windows and a window's 2x, 4x and 8x agree; a result carries
+#: the refined ground's biomes (``biome_id``), and a plate can be drawn as
+#: the World map's biomes, temperature and rainfall (MAP_STYLES).
+SCHEMA_VERSION = 17
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -162,9 +167,10 @@ def _rng(seed: int, lat0: float, lon0: float, scale: int):
     """Deterministic stream for one window of one world at one scale.
 
     Keyed on the window itself, so asking for the same patch twice returns
-    the same landscape — and asking for an overlapping patch returns the
-    same landscape in the overlap only if the window matches. That is a real
-    limit and it is stated in the report.
+    the same landscape. A window's generated ground is drawn on the world's
+    lattice instead (lattice_noise); this stream is left to what the sea
+    builds on a coast (world/regional_deposits.py), where two overlapping
+    windows can still differ.
     """
     key = (int(seed) * 0x9E3779B97F4A7C15
            + int(round(lat0 * 1000)) * 0xBF58476D1CE4E5B9
@@ -212,6 +218,39 @@ def _fbm(rng, shape: Tuple[int, int], hurst: float = HURST,
     return total - total.mean()
 
 
+#: Salts of a window's generated fields on the world's lattice
+#: (lattice_noise), so no two fields draw the same numbers.
+RELIEF_SALT = 0x5EA1D7
+WEAR_SALT = 0x3EA2B4F
+BIOME_WARP_SALTS = (0xB10E01, 0xB10E02)
+#: About the largest a field of lattice_noise reaches, for a flat grain
+#: that must stay within its bounds wherever a window lies.
+_LATTICE_RANGE = 1.2
+
+
+def lattice_noise(seed: int, salt: int, row0: int, col0: int, shape: Tuple[int, int],
+                  scale: int, octaves: int, start_cells: float = 1.0,
+                  hurst: float = HURST) -> np.ndarray:
+    """Fractional Brownian noise over a window's fine cells, drawn on the
+    world's own lattice of saved cells rather than on the window.
+
+    ``row0`` and ``col0`` are the saved row and column of the window's first
+    (margin) cell and ``scale`` the fine cells across a saved cell. The
+    first octave's lattice points are ``start_cells`` saved cells apart and
+    each octave halves it, as _fbm's are with ``start`` its window's cells
+    across. _fbm's points were the window's, so two overlapping windows drew
+    different ground in their overlap and a pan moved small hills and
+    coves; these are the world's (world/continent_tiles.py coordinate_fbm),
+    so overlapping windows draw the same numbers there, and a window at 4x
+    reads 2x's lattice with one octave more.
+    """
+    from .continent_tiles import coordinate_fbm
+    rows = float(row0) + (np.arange(shape[0]) + 0.5) / scale
+    cols = float(col0) + (np.arange(shape[1]) + 0.5) / scale
+    return coordinate_fbm(int(seed) ^ int(salt), -rows, cols, float(start_cells),
+                          int(octaves), hurst)
+
+
 def _block_mean(field: np.ndarray, scale: int) -> np.ndarray:
     """Mean of each `scale` by `scale` block, at the coarse shape."""
     height, width = field.shape
@@ -256,7 +295,7 @@ def _coarse_relief(field: np.ndarray, radius: int = 1) -> np.ndarray:
 
 def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
                      detail_fraction: float = DETAIL_FRACTION,
-                     shape_detail=None) -> Dict[str, np.ndarray]:
+                     shape_detail=None, noise=None) -> Dict[str, np.ndarray]:
     """Add sub-grid relief that averages back to the coarse field exactly.
 
     Two properties make this disciplined rather than arbitrary:
@@ -281,8 +320,12 @@ def refine_elevation(coarse: np.ndarray, scale: int, rng, *,
     # scale**-H got that backwards and made 8x smoother than 2x. The octave
     # count carries the scale dependence instead: a finer grid has room for
     # more octaves, so it recovers more of the same sub-grid relief.
-    octaves = max(1, int(round(math.log2(scale))) + 2)
-    noise = _fbm(rng, base.shape, octaves=octaves, start=max(coarse.shape))
+    #
+    # ``noise`` is that field drawn by the caller (a window draws it from the
+    # world's lattice, lattice_noise); otherwise it is drawn from ``rng``.
+    if noise is None:
+        octaves = max(1, int(round(math.log2(scale))) + 2)
+        noise = _fbm(rng, base.shape, octaves=octaves, start=max(coarse.shape))
     detail = noise * relief * float(detail_fraction) / _FBM_RANGE
     if shape_detail is not None:
         detail = shape_detail(detail, relief)
@@ -794,19 +837,57 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
     return row0, row1, col0, col1
 
 
+def _window_biomes(fields, window, cfg, coarse_biome, elevation, land, lake, temp, precip,
+                   built, shaped, months, fine_lat, warp) -> np.ndarray:
+    """The biomes of a window's refined ground, as a child map draws its own
+    (world/regional_refinement_simulation.py _downscale_biomes): each fine
+    cell takes the parent biome nearby whose climate is nearest its own, on
+    its own side of the polar line, with the tree line read off the fine
+    relief and the sea by depth. ``months`` gives a saved warmest or
+    coldest month's temperature on the fine ground."""
+    from .biomes import BIOME_INDEX
+    from .regional_coasts import REEF_KINDS
+    from .regional_refinement_simulation import _downscale_biomes
+
+    scale = int(window["factor"])
+    climate = {"temp_annual": temp}
+    for name in ("temp_warmest", "temp_coldest"):
+        value = months(name)
+        if value is not None:
+            climate[name] = value
+    lake = np.zeros(land.shape, dtype=bool) if lake is None else np.asarray(lake, dtype=bool)
+    # A salt pan keeps its place as a child map's does: the parent's pans
+    # interpolated, nudged into the fine hollows and off the rises.
+    coarse_pan = (np.asarray(coarse_biome) == BIOME_INDEX["salt_pan"]).astype(float)
+    pan = np.zeros(land.shape, dtype=bool)
+    if coarse_pan.any():
+        rows, cols = window["rows"], window["cols"]
+        coarse_z = np.asarray(fields["elevation"], dtype=float)[np.ix_(rows, cols)]
+        hollow = ((_bilinear(coarse_z, scale) - elevation)
+                  / (2.0 * _expand(_coarse_relief(coarse_z), scale) * DETAIL_FRACTION + 50.0))
+        pan = land & ~lake & (_bilinear(coarse_pan, scale) + 0.5 * np.clip(hollow, -1.0, 1.0) > 0.5)
+    reefs = None
+    if fields.get("reef_kind") is not None:
+        reefs = (np.zeros(land.shape, dtype=bool) if shaped is None
+                 else np.isin(shaped.kind, REEF_KINDS))
+    return _downscale_biomes(fields, window, cfg, elevation, land, lake, climate, precip,
+                             fine_lat, None, pan=pan, reefs=reefs, built=built, warp=warp)
+
+
 def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
                      scale: int, seed: int, planet_radius_km: float = 6100.0,
                      lapse_c_per_km: float = 6.2,
                      sea_level_m: float = 0.0,
                      margin: int = MARGIN_CELLS, cfg=None,
-                     edges=None) -> Dict[str, Any]:
+                     edges=None, biomes: bool = True) -> Dict[str, Any]:
     """Re-simulate one lat/lon window at `scale` times the global resolution.
 
     `fields` needs `elevation` and may carry `temp_annual`, `precip_annual`,
     `wind_u` and `wind_v`. `bounds` is (lat_north, lat_south, lon_west,
     lon_east) in degrees. `edges` are the world's crisp island edges
     (world/crisp_coasts.py edge_shapes): within a cell and a half of one the
-    window's coast is the edge itself.
+    window's coast is the edge itself. With ``biomes`` and the world's
+    ``biome_id``, the result carries the biomes of the refined ground.
     """
     if int(scale) not in ALLOWED_SCALES:
         raise ValueError(
@@ -868,15 +949,22 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         if coast is not None:
             coast = coasts.without_wall(coast, crisp["zone"])
     flat = np.ones(coarse_elevation.shape[0] * scale)
+    fine_shape = (coarse_elevation.shape[0] * scale, coarse_elevation.shape[1] * scale)
+
+    def lattice(salt, octaves, start_cells=1.0):
+        # Generated detail on the world's lattice, not the window's: two
+        # windows that overlap draw the same ground there (lattice_noise).
+        return lattice_noise(seed, salt, row0, col0, fine_shape, scale, octaves, start_cells)
 
     def worn(detail, relief):
         shaped_detail = coasts.worn_detail(
             coast, coarse_land, keep_land, keep_sea, detail, relief,
-            _rng(seed ^ coasts.WEAR_SEED_SALT, bounds[0], bounds[2], scale), scale, flat)
+            None, scale, flat, pattern=lattice(WEAR_SALT, 2))
         return detail if shaped_detail is None else shaped_detail
 
     refined = refine_elevation(coarse_elevation, scale, rng,
-                               shape_detail=None if coast is None else worn)
+                               shape_detail=None if coast is None else worn,
+                               noise=lattice(RELIEF_SALT, max(1, int(round(math.log2(scale))) + 2)))
     fine_elevation = refined["elevation"]
     # A hollow below the datum the world holds as land (world/sea_basins.py)
     # -- a dry depression or a terminal lake's basin -- stays land here.
@@ -916,10 +1004,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # even rise made that a ruled line, several side by side. The rise is
     # varied by a smooth grain a few cells across, so a course across a flat
     # wanders as one down a slope does; every flat still drains out.
-    grain = _fbm(_rng(seed ^ FLAT_GRAIN_SALT, bounds[0], bounds[2], scale),
-                 fine_elevation.shape, octaves=3,
-                 start=max(2, fine_elevation.shape[1] // FLAT_GRAIN_CELLS))
-    flat_rise = FLAT_RISE_M * (1.0 + FLAT_GRAIN * grain / max(float(np.abs(grain).max()), 1e-9))
+    # On the world's lattice too, its spread a fixed bound rather than the
+    # window's own largest value, so overlapping windows fill alike.
+    grain = lattice(FLAT_GRAIN_SALT, 3, FLAT_GRAIN_CELLS / scale)
+    flat_rise = FLAT_RISE_M * (1.0 + FLAT_GRAIN * np.clip(grain / _LATTICE_RANGE, -1.0, 1.0))
 
     # Cut valleys into the generated relief, then put the coarse means back.
     # Erosion is what gives ground its ridge-and-valley organisation, and
@@ -989,6 +1077,16 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
 
     filled = fill_depressions(fine_elevation, drains, epsilon=flat_rise)
     fine_lake = standing_lakes(take("lake"), fine_elevation, filled, fine_land, scale)
+    coarse_biome = take("biome_id") if biomes else None
+    fine_biome = None
+    if coarse_biome is not None:
+        fine_biome = _window_biomes(
+            fields, window, cfg, coarse_biome, fine_elevation, fine_land, fine_lake,
+            fine_temp, fine_precip, fine_built if platform is not None else None, shaped,
+            lambda name: None if take(name) is None else downscale_temperature(
+                take(name), fine_elevation, coarse_elevation, scale, lapse_c_per_km, sea),
+            90.0 - (row0 + (np.arange(fine_elevation.shape[0]) + 0.5) / scale) * lat_step,
+            (lattice(BIOME_WARP_SALTS[0], 3), lattice(BIOME_WARP_SALTS[1], 3)))
     runoff = np.ones(fine_elevation.shape)
     if fine_precip is not None:
         reference = float(np.mean(fine_precip)) or 1.0
@@ -1043,6 +1141,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "flow_accumulation_km2": crop(accumulation),
         "is_river": crop(rivers),
         "lake": crop(fine_lake),
+        "biome_id": crop(fine_biome),
         "receiver": reported_receiver,
         "filled_elevation": crop(filled),
         "provenance": {
@@ -1051,13 +1150,15 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
             "solved_on_generated_terrain": sorted(
                 name for name, value in (("temperature", fine_temp),
                                          ("precipitation", fine_precip),
-                                         ("drainage", accumulation))
+                                         ("drainage", accumulation),
+                                         ("biomes", fine_biome))
                 if value is not None),
             "note": (
                 "Sub-grid relief is generated, conditioned on the coarse "
-                "landscape and mean-preserving. Everything derived from it "
-                "is solved on that terrain, not drawn. Two overlapping "
-                "windows agree only where their bounds match."),
+                "landscape and mean-preserving, on the world's own lattice, "
+                "so overlapping windows draw the same relief. Everything "
+                "derived from it is solved on that terrain, not drawn; "
+                "drainage is gathered within the window."),
         },
         "conservation": {
             "coarse_mean_elevation_m": round(float(coarse_inner.mean()), 6),
@@ -1101,9 +1202,10 @@ MAX_SPAN_DEG = 90.0
 MIN_SPAN_DEG = 2.0
 
 #: ``biome_id`` is read for the built islands' Built ground
-#: (world/built_islands.py saved_platform).
+#: (world/built_islands.py saved_platform) and, with the warmest and coldest
+#: months, for the window's own biomes (_window_biomes).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
-                 "wind_u", "wind_v", "biome_id", "lake")
+                 "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
@@ -1150,7 +1252,7 @@ MAX_FINE_CELLS = 700_000
 
 #: Windows just built, so the JSON summary and the image drawn from the
 #: same request do not re-simulate the ground twice.
-_RECENT: Dict[tuple, Dict[str, Any]] = {}
+_RECENT: Dict[tuple, Tuple[Dict[str, Any], bool]] = {}
 _RECENT_LIMIT = 6
 
 
@@ -1190,7 +1292,10 @@ def _saved_fields(world_dir: str):
     return fields, cfg, os.stat(data_path).st_mtime_ns
 
 
-def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
+def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dict[str, Any]:
+    """A window of the saved world re-simulated, kept for the next request
+    for it. Its biomes are solved only when ``biomes`` asks for them (a
+    quarter more work at 8x); a window kept with them serves either."""
     import os
 
     data_path = os.path.join(world_dir, "world_data.npz")
@@ -1198,8 +1303,9 @@ def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
     key = (SCHEMA_VERSION, os.path.abspath(world_dir), stamp,
            tuple(round(float(value), 4) for value in bounds), int(scale))
     cached = _RECENT.get(key)
-    if cached is not None:
-        return cached
+    if cached is not None and (cached[1] or not biomes):
+        return cached[0]
+    _RECENT.pop(key, None)
     fields, cfg, _stamp = _saved_fields(world_dir)
     height, width = fields["elevation"].shape
     served = fit_scale(bounds, scale, height, width)
@@ -1210,11 +1316,11 @@ def _resimulate(world_dir: str, bounds, scale: int) -> Dict[str, Any]:
         planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
         sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg,
-        edges=world_edges(world_dir)[0])
+        edges=world_edges(world_dir)[0], biomes=biomes)
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))
-    _RECENT[key] = result
+    _RECENT[key] = (result, bool(biomes))
     return result
 
 
@@ -1226,10 +1332,11 @@ def resimulate_region(world_dir: str, lat: float, lon: float,
 
 
 def resimulate_bounds(world_dir: str, north: float, south: float,
-                      west: float, east: float, scale: int = 4
+                      west: float, east: float, scale: int = 4, biomes: bool = False
                       ) -> Dict[str, Any]:
-    """Re-simulate a rectangle of a saved world at higher resolution."""
-    return _resimulate(world_dir, clamp_bounds(north, south, west, east), scale)
+    """Re-simulate a rectangle of a saved world at higher resolution, with
+    its biomes when ``biomes`` asks for them."""
+    return _resimulate(world_dir, clamp_bounds(north, south, west, east), scale, biomes)
 
 
 def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
@@ -1262,15 +1369,22 @@ def summarise(result: Mapping[str, Any]) -> Dict[str, Any]:
     out["limits"] = [
         "Catchments are accumulated inside the window only, so a river "
         "entering from outside it carries no upstream area.",
-        "Sub-grid relief is generated. Two windows agree in their overlap "
-        "only when their bounds match.",
+        "Sub-grid relief is generated, on the world's own lattice: two "
+        "windows draw the same relief where they overlap, but their rivers "
+        "can differ near either window's edge.",
     ]
     return out
 
 
 #: Ways a re-simulated window can be drawn. Relief is the ground itself;
 #: the others are the fields solved on it, shaded by the same ground.
-WINDOW_STYLES = ("relief", "temperature", "rainfall", "drainage")
+WINDOW_STYLES = ("relief", "temperature", "rainfall", "drainage",
+                 "biomes", "temperature_map", "rainfall_bands")
+#: The World map's views a window is drawn as when the map sharpens as the
+#: author zooms (world/sharpen_window.py): the window's own biomes, and its
+#: temperature and rainfall in the World map's own colours.
+MAP_STYLES = {"relief": "relief", "biomes": "biomes",
+              "temperature": "temperature_map", "precipitation": "rainfall_bands"}
 
 
 def _ramp(values: np.ndarray, stops) -> np.ndarray:
@@ -1536,6 +1650,7 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
            "temperature_c": result.get("temperature_c"),
            "precip_mm": result.get("precip_mm"),
            "flow_accumulation_km2": result.get("flow_accumulation_km2"),
+           "biome_id": result.get("biome_id"),
            "sign": None, "factor": 1}
     if factor <= 1:
         return out
@@ -1578,22 +1693,137 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
                      (cubic(_sign_field(np.asarray(out["lake"], dtype=bool), wrap=False)) > 0)
                      & drawn_land),
                rivers=None)
+    biome = out["biome_id"]
+    if biome is not None:
+        out["biome_id"] = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
+                                         sx, sy, nearest)
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
     return out
 
 
+def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarray:
+    """``classes`` on ``known`` cells, carried ``steps`` cells beyond them
+    from a known neighbour, for a plate drawn finer than its cells."""
+    out = np.asarray(classes).copy()
+    known = np.asarray(known, dtype=bool).copy()
+    for _ in range(steps):
+        if known.all():
+            break
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            near = np.roll(known, shift, axis)
+            # Nothing is carried round the window's edges.
+            edge = slice(0, shift) if shift > 0 else slice(shift, None)
+            if axis == 0:
+                near[edge] = False
+            else:
+                near[:, edge] = False
+            reached = ~known & near
+            out = np.where(reached, np.roll(out, shift, axis), out)
+            known = known | reached
+    return out
+
+
+def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray,
+                   sx: np.ndarray, sy: np.ndarray, nearest) -> np.ndarray:
+    """A window's classes on a plate drawn finer than its cells, their
+    edges curves between cell centres as the World map's biome tiles draw
+    theirs (world/map_tiles.py _smoothed_classes), not a staircase of
+    cells. Each side's classes are carried across the coast, so a pixel the
+    drawn coast puts on land takes a land class and one at sea a sea class.
+    Only the pixels of cells beside another class are interpolated."""
+    from .map_tiles import _class_sampler, _smoothed_classes
+
+    drawn = np.where(drawn_land, nearest(_carried(classes, land)),
+                     nearest(_carried(classes, ~land))).astype(np.int64)
+    # The cells beside another class or across the coast.
+    differs = np.zeros(classes.shape, dtype=bool)
+    for dy, dx in _COMPASS:
+        differs |= np.roll(np.roll(classes, dy, 0), dx, 1) != classes
+        differs |= np.roll(np.roll(land, dy, 0), dx, 1) != land
+    pixels = nearest(differs.astype(np.float32)) > 0.5
+    if not pixels.any():
+        return drawn.astype(np.int16)
+    # Padded with its edge cells, so the sampler's wrap reads the edge.
+    pad = 2
+    padded = np.pad(classes, pad, mode="edge")
+    sampler = _class_sampler(sx[pixels] + pad, sy[pixels] + pad, 0, padded.shape[1])
+    drawn[pixels] = _smoothed_classes(padded, np.pad(land, pad, mode="edge"), drawn[pixels],
+                                      drawn_land[pixels], sampler)
+    return drawn.astype(np.int16)
+
+
+def _map_colours(style: str, drawn: Mapping[str, Any], land: np.ndarray,
+                 elevation: np.ndarray, shade: np.ndarray, include=None, lakes=True,
+                 look=("natural", "glow"), soften_px: float = 0.0) -> Optional[np.ndarray]:
+    """A window in the colours of the World map's own view (MAP_STYLES):
+    the biome tiles' classes lit over the plain ground (world/map_tiles.py),
+    the temperature sheet's ramp and the rainfall sheet's bands
+    (world/render.py), or None when the window lacks the field. The bands
+    read the rain smoothed over ``soften_px`` pixels."""
+    if style == "biomes":
+        classes = drawn.get("biome_id")
+        if classes is None:
+            return None
+        from .biomes import BIOME_COLORS, BIOME_INDEX
+        from .dynamic_map_paint import neutral_colours
+        rgb = neutral_colours(elevation, land, shade, *look)
+        classes = np.clip(np.asarray(classes, dtype=np.int64), 0, len(BIOME_COLORS) - 1)
+        chosen = np.ones(len(BIOME_COLORS), dtype=bool)
+        if include is not None:
+            chosen[:] = False
+            chosen[[BIOME_INDEX[key] for key in include if key in BIOME_INDEX]] = True
+        lit = BIOME_COLORS.astype(float)[classes] * (0.76 + 0.31 * shade)[..., None]
+        rgb = np.where(chosen[classes][..., None], lit, rgb)
+        lake = drawn.get("lake")
+        if lakes and lake is not None:
+            rgb = np.where(np.asarray(lake, dtype=bool)[..., None],
+                           np.array([65.0, 120.0, 176.0]), rgb)
+        return rgb
+    if style == "temperature_map":
+        temperature = drawn.get("temperature_c")
+        if temperature is None:
+            return None
+        from matplotlib import colormaps
+        field = np.clip((np.asarray(temperature, dtype=float) + 45.0) / 80.0, 0.0, 1.0)
+        return colormaps["RdYlBu_r"](field)[..., :3] * 255.0
+    if style == "rainfall_bands":
+        rain = drawn.get("precip_mm")
+        if rain is None:
+            return None
+        from PIL import ImageColor
+        from .render import (PRECIPITATION_BOUNDS_MM, PRECIPITATION_COLORS,
+                             PRECIPITATION_OCEAN_COLOR, PRECIPITATION_OVER_COLOR)
+        palette = np.array([ImageColor.getrgb(colour) for colour in
+                            (*PRECIPITATION_COLORS, PRECIPITATION_OVER_COLOR)], dtype=float)
+        rain = np.asarray(rain, dtype=np.float32)
+        if soften_px > 0.5:
+            # The bands read the rain over half a saved cell: drawn round
+            # every hillside's windward face they striped the plate.
+            import cv2
+            rain = cv2.GaussianBlur(rain, (0, 0), float(soften_px), borderType=cv2.BORDER_REFLECT)
+        band = np.digitize(np.maximum(rain.astype(float), 0.0),
+                           PRECIPITATION_BOUNDS_MM[1:], right=False)
+        rgb = palette[np.clip(band, 0, len(palette) - 1)]
+        return np.where(land[..., None], rgb,
+                        np.array(ImageColor.getrgb(PRECIPITATION_OCEAN_COLOR), dtype=float))
+    return None
+
+
 def render_window(result: Mapping[str, Any], out_path: str,
                   max_width: int = 1600, style: str = "relief",
-                  pixels=None) -> str:
+                  pixels=None, include=None, lakes: bool = True,
+                  look=("natural", "glow")) -> str:
     """A shaded plate of a re-simulated window, with its own rivers.
 
     `style` picks what the shading carries: the ground's own height,
     or the temperature, rainfall or drainage solved on that ground.
     `pixels` asks for a plate that wide or wider (drawing_factor); drawn
     finer than its cells it has no river pixels, its rivers and coast are
-    window_geography's lines.
+    window_geography's lines. The MAP_STYLES draw it as the World map's own
+    views; ``include`` (biome keys), ``lakes`` and ``look`` (its map style
+    and shallows) are the biome view's choices.
     """
     from PIL import Image
 
@@ -1634,7 +1864,11 @@ def render_window(result: Mapping[str, Any], out_path: str,
     temperature = drawn["temperature_c"]
     precip = drawn["precip_mm"]
     flow = drawn["flow_accumulation_km2"]
-    if style == "temperature" and temperature is not None:
+    mapped = _map_colours(style, drawn, land, elevation, shade, include, lakes, look,
+                          0.5 * int(result.get("scale") or 1) * int(drawn.get("factor") or 1))
+    if mapped is not None:
+        rgb = mapped
+    elif style == "temperature" and temperature is not None:
         field = np.clip((np.asarray(temperature, dtype=float) + 25.0) / 60.0,
                         0.0, 1.0)
         tint = _ramp(field, [
@@ -1693,7 +1927,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
             # The world's lakes, still water lit like the sea's shallows.
             rgb = np.where(np.asarray(lake, dtype=bool)[..., None],
                            LAKE_RGB * (0.86 + 0.18 * shade)[..., None], rgb)
-    if rivers is not None and style in ("relief", "drainage"):
+    if rivers is not None and style in ("relief", "drainage", "biomes"):
         rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
 
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))

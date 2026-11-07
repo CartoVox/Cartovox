@@ -495,7 +495,7 @@ def _lake_backwater(lake: np.ndarray, drainage: np.ndarray) -> np.ndarray:
 
 
 def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_lat, rng,
-                      pan=None, reefs=None, built=None):
+                      pan=None, reefs=None, built=None, warp=None):
     """Analogue downscaling of the parent's biomes onto the fine climate.
 
     Built ground is no cell's analogue: only a built island's own cells
@@ -507,6 +507,10 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     and no forest, steppe or desert where none does. The fine relief moves
     the line as it moves the tree line: a valley under a tundra cell can
     reach 10 °C and a ridge in a forest cell fall short of it.
+
+    ``warp`` is the two noise fields that bend the ecotones, when the caller
+    draws them (a World map window draws them on the world's lattice,
+    world/downscale.py lattice_noise); otherwise they are drawn from ``rng``.
     """
     from .biomes import BIOME_INDEX, POLAR_WARMEST_C, on_polar_side
 
@@ -527,9 +531,11 @@ def _downscale_biomes(fields, window, cfg, z, land, lake, climate, rain, fine_la
     # generated noise so an ecotone the climate says nothing about is not a
     # straight line along the parent grid.
     fine_rows, fine_cols = np.indices(shape).astype(float)
-    warp = 0.35 * factor
-    fine_rows += ds._fbm(rng, shape, octaves=3, start=max(rows, cols)) * warp
-    fine_cols += ds._fbm(rng, shape, octaves=3, start=max(rows, cols)) * warp
+    if warp is None:
+        warp = (ds._fbm(rng, shape, octaves=3, start=max(rows, cols)),
+                ds._fbm(rng, shape, octaves=3, start=max(rows, cols)))
+    fine_rows += warp[0] * 0.35 * factor
+    fine_cols += warp[1] * 0.35 * factor
     home_row = np.clip((np.arange(shape[0]) // factor), 0, rows - 1)
     home_col = np.clip((np.arange(shape[1]) // factor), 0, cols - 1)
     home_row = np.broadcast_to(home_row[:, None], shape)

@@ -989,7 +989,7 @@ def refined_preview(saved: Tuple[Mapping[str, np.ndarray], Any], lat: float, lon
         fields, bounds=bounds, scale=scale, seed=int(getattr(cfg, "seed", 0)),
         planet_radius_km=float(getattr(cfg, "radius_km", 6100.0)),
         lapse_c_per_km=float(getattr(cfg, "lapse_rate_c_per_km", 6.2)),
-        sea_level_m=sea, cfg=cfg)
+        sea_level_m=sea, cfg=cfg, biomes=False)
     # Where the result's fine cells lie: its first row and column are the
     # window's first coarse cell inside the margin.
     row0, _row1, col0, _col1 = ds._window_slice(bounds, height, width, lat_step, lon_step,

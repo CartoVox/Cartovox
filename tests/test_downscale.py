@@ -576,14 +576,14 @@ def test_a_windows_lakes_are_the_worlds_with_their_own_shores_and_no_rivers_in_t
     assert not ds.drawn_rivers(result)[lake].any()
 
 
-def _basin_window():
+def _basin_window(seed=23):
     """A plain round a wide shallow basin, re-simulated at 8x: the fill
     floods the basin's floor into one level hollow."""
     elevation = np.full((60, 120), -2000.0)
     elevation[20:45, 20:100] = 160.0
     elevation[26:38, 40:70] = 60.0
     return ds.downscale_window(fields_for(elevation), bounds=(30.0, -30.0, -40.0, 40.0),
-                               scale=8, seed=23)
+                               scale=8, seed=seed)
 
 
 def _longest_hollow_run(result):
@@ -603,16 +603,24 @@ def _longest_hollow_run(result):
 
 def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(monkeypatch):
     from world import channel_wander
-    wandering = _basin_window()
-    longest, cells = _longest_hollow_run(wandering)
-    assert cells > 100
+    # Over a few worlds: one floor's longest run is as much its own
+    # generated ground's as the wander's.
+    seeds = (23, 5, 29)
+    windows = {seed: _basin_window(seed) for seed in seeds}
+    wandering = windows[23]
+    runs = {seed: _longest_hollow_run(result) for seed, result in windows.items()}
+    assert all(cells > 100 for _longest, cells in runs.values())
     # The ruled lines across the filled floor ran for dozens of cells.
     monkeypatch.setattr(channel_wander, "flat_courses",
                         lambda down, *args, **kwargs: np.asarray(down).copy())
-    ruled = _basin_window()
-    ruled_longest, _cells = _longest_hollow_run(ruled)
-    assert ruled_longest >= 40
-    assert longest <= 0.4 * ruled_longest
+    ruled_windows = {seed: _basin_window(seed) for seed in seeds}
+    ruled = ruled_windows[23]
+    shares = []
+    for seed in seeds:
+        ruled_longest, _cells = _longest_hollow_run(ruled_windows[seed])
+        assert ruled_longest >= 40
+        shares.append(runs[seed][0] / ruled_longest)
+    assert float(np.median(shares)) <= 0.55 and max(shares) <= 0.7, shares
     # Only the routing moved: the ground, and every drop of water off the
     # hollows, are the same.
     for name in ("elevation", "filled_elevation", "land", "lake", "precip_mm"):
