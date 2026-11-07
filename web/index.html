@@ -5592,6 +5592,12 @@
                   </label>
                   <span id="map-detail-status" class="map-detail-status hidden"
                         role="status" aria-live="polite"></span>
+                  <!-- Finer ground over the view once its cells show as blocks (map-sharpen.js). -->
+                  <label class="map-detail-control map-sharpen-control" for="map-sharpen-zoom"
+                         title="Zoomed in past the saved cells, finer ground is laid over the view by itself: a generated continent or region map's where one holds it, otherwise re-simulated like an HD region. The saved world stays unchanged." data-i18n-attrs="title">
+                    <input id="map-sharpen-zoom" type="checkbox" checked disabled>
+                    <span data-i18n="Sharpen as I zoom">Sharpen as I zoom</span>
+                  </label>
                   <button type="button" id="map-refine-region" class="text-btn" hidden
                           title="Choose an HD region to generate finer terrain and solve its water and climate. The saved world stays unchanged." data-i18n="Add terrain detail" data-i18n-attrs="title">Add terrain detail</button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
@@ -9669,6 +9675,7 @@
   <script src="continent-weather.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="region-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="large-map-export.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-sharpen.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="persistent-undo.js" defer></script>
   <script src="render-command-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>
   <script src="render-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="render"></script>

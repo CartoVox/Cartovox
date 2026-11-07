@@ -244,10 +244,18 @@
           // Past the tiles' finest level the same tiles are only zoomed, so
           // the cell is measured at the zoom on screen, not at the drawing's.
           const cellPixels = drawn.cellPixels * (drawn.zoom > 0 ? (state.mapZoom || 1) / drawn.zoom : 1);
-          const scale = cellPixels >= 2
-            ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
-              : 'One cell = {pixels} px, magnified', { pixels: Math.round(cellPixels) })
-            : `Viewport tiles · ${drawn.width.toLocaleString()} px world scale`;
+          // Sharpen as I zoom (map-sharpen.js) has laid finer ground over
+          // the view: the line names where it came from instead.
+          const sharpened = state.mapSharpened;
+          const values = { pixels: Math.round(cellPixels), scale: sharpened?.scale };
+          const scale = cellPixels >= 2 && sharpened
+            ? t(sharpened.source === 'continent' ? 'One cell = {pixels} px, continent map ground'
+              : sharpened.source === 'region' ? 'One cell = {pixels} px, region map ground'
+                : 'One cell = {pixels} px, sharpened {scale}×', values)
+            : cellPixels >= 2
+              ? t(drawn.classEdges ? 'One cell = {pixels} px, magnified, edges smoothed'
+                : 'One cell = {pixels} px, magnified', values)
+              : `Viewport tiles · ${drawn.width.toLocaleString()} px world scale`;
           // A town plan on screen is designed, not simulated, and the line
           // says so in place of the grid's size.
           summary.textContent = state.mapTownPlansShown > 0
@@ -259,6 +267,9 @@
           || 'This product does not claim detail below the saved simulation grid.';
         if (drawn) {
           explanation.textContent += ' Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use HD region or a refined child map.';
+          if (state.mapSharpened) {
+            explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like an HD region. The saved world is unchanged.');
+          }
           if (drawn.classEdges) {
             explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');
           }

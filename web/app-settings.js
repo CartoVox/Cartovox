@@ -606,7 +606,7 @@
       'cartovox.manuscriptLenses.v1',
       'cartovox.manuscriptDim.v1',
       'cartovox.mapMinimap',
-      'cartovox.mapRealDetailAuto',
+      'cartovox.mapSharpen',
       'cartovox.mapGrid',
       'cartovox.continentGrid',
       'cartovox.satellite.clouds',

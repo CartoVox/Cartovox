@@ -2232,6 +2232,12 @@ body.cmdk-open .ui-tip { display: none; }
   position: absolute; z-index: 2; pointer-events: none; overflow: visible;
 }
 #app .map-hd-ink[hidden] { display: none; }
+/* Sharpen as I zoom (map-sharpen.js): finer ground over the view, under
+   every overlay drawn on the map, as the saved tiles are. */
+#app .map-sharpen-layer {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: visible;
+}
+#app .map-sharpen-plate { position: absolute; overflow: visible; }
 
 #app .map-hd-select {
   position: absolute; inset: 0; z-index: 8; cursor: crosshair;
@@ -2296,8 +2302,7 @@ body.cmdk-open .ui-tip { display: none; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
 }
 /* The close stays in the card's corner, as every map card's does: in a
-   phone's width the offer wraps, and the close went with Automatically onto
-   the second line. */
+   phone's width the offer wraps, and the close went onto the second line. */
 #app .map-real-detail-close { position: absolute; top: 6px; right: var(--space-1); }
 #app .map-real-detail[hidden],
 #app .map-real-detail > [hidden] { display: none; }
@@ -2309,10 +2314,6 @@ body.cmdk-open .ui-tip { display: none; }
   font: 600 var(--text-sm)/1 var(--sans); cursor: pointer; white-space: nowrap;
 }
 #app .map-real-detail-show:hover { background: color-mix(in srgb, var(--dock-accent) 18%, transparent); }
-#app .map-real-detail-auto {
-  display: inline-flex; align-items: center; gap: 6px;
-  font: 500 var(--text-sm)/1 var(--sans); color: var(--dock-ink-2); cursor: pointer;
-}
 #app .map-real-detail-close {
   min-height: 26px; width: 26px; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--dock-ink-3); font: 600 var(--text-base)/1 var(--sans); cursor: pointer;

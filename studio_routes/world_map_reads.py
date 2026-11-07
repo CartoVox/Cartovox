@@ -248,6 +248,41 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
+                          params: Mapping[str, str]) -> RouteResponse:
+    """The World map's ground over a window it is zoomed into
+    (web/map-sharpen.js), as a plate (PNG) or, with ``kind=geography``, the
+    lines drawn over it and where it lies.
+
+    A generated continent or region map that holds the window (all or
+    nearly all of it) draws it from its own ground (world/sharpen_window.py);
+    anywhere else the window is re-simulated as the HD region's relief.
+    Plates are kept in the world's tile cache, never beside its saved files.
+    """
+    from world.sharpen_window import built_cover, built_geography, built_plate, subject_token
+
+    try:
+        bounds, _scale, token = _downscale_window(query)
+        subject = built_cover(world_dir, bounds)
+        if subject is None:
+            return get_downscale_image(world_id, world_dir, query, params)
+        pixels = _integer_query(query, "px", "1024")
+        if not 64 <= pixels <= 65536:
+            raise ValueError("px must be 64 to 65536")
+        pixels = 2 ** math.ceil(math.log2(pixels))
+        if (query_value(query, "kind", "") or "") == "geography":
+            return JsonResponse(built_geography(subject, bounds, pixels))
+        target = _downscale_cache(world_dir, query, "").with_name(
+            f"sharpen-{subject_token(subject)}-{token}_{pixels}px.png")
+        if not target.is_file():
+            _store(target, built_plate(subject, bounds, pixels))
+        return FileResponse(str(target), content_type="image/png")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Mapping,
            options: Mapping, query: Query) -> RouteResponse:
     """With ``key=1``, the downloaded picture gains its key in a band beneath

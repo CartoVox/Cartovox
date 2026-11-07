@@ -390,7 +390,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif pattern.startswith("/api/cities/") and pattern.endswith(("/terrain", "/chunks/{district_id}")):
         media_type, shape = "application/gzip", "binary"
-    elif pattern.endswith("/map-tile"):
+    elif pattern.endswith(("/map-tile", "/downscale/sharpen")):
         media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith(("/nations/field", "/nations/preview")):
         media_type, shape = "application/x-cartovox-nations-field", "binary"
@@ -481,7 +481,7 @@ def _side_effect(method: str, pattern: str) -> str:
             # Opening legacy political maps may complete missing saved divisions.
             return "derived-artifact-write"
         if pattern.endswith((
-                "/downscale/image", "/erosion-lab/overlay",
+                "/downscale/image", "/downscale/sharpen", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
                 "/export/vector-map/svg", "/export/vector-map/pdf",
                 "/manuscript/export",

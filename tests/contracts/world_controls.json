@@ -448,6 +448,7 @@
     "map-satellite-night": "MODE:view",
     "map-satellite-season": "MODE:view",
     "map-shallows-select": "MODE:view",
+    "map-sharpen-zoom": "MODE:view",
     "map-style-select": "MODE:view",
     "map-symbols-toggle": "MODE:view",
     "map-tasks": "MODE:library",

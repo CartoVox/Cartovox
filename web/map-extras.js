@@ -1767,7 +1767,10 @@
         hd.img.src = url;
         hd.img.hidden = false;
         hd.img.classList.remove('is-loading');
-        hd.shown = bounds;
+        // Where the raster lies: the window grown to whole saved cells.
+        const extent = geography?.extent;
+        hd.shown = Array.isArray(extent) && extent.length === 4
+          ? { north: extent[0], south: extent[1], west: extent[2], east: extent[3] } : bounds;
         hd.served = served;
         hd.pixels = pixels;
         drawHdInk(geography);
@@ -1847,6 +1850,8 @@
       }
       hdButton()?.setAttribute('aria-pressed', 'true');
       viewport()?.classList.add('has-hd');
+      // The HD region holds the view now; the sharpened plate steps aside.
+      win.AtlasMapSharpen?.instance?.sync?.();
       hd.nodes.title.textContent = t('Re-simulating at {scale}×…', { scale: hd.scale });
       hd.nodes.caption.textContent = t('generated relief, solved climate and drainage');
       hd.nodes.note.textContent = '';
@@ -1915,6 +1920,7 @@
       disarmHd();
       viewport()?.classList.remove('has-hd');
       hdButton()?.setAttribute('aria-pressed', 'false');
+      win.AtlasMapSharpen?.instance?.sync?.();
       syncRealDetail();
     }
 
@@ -1931,18 +1937,18 @@
 
     /* ======================================================= real detail */
     /* A few screen pixels per simulation cell on, the map can only magnify
-       what was saved: its tiles interpolate between cells. Offer the real
-       thing for the ground on screen -- the HD region, re-simulated there
-       -- or, if the author ticks Automatically, start it once the map
-       settles. Never while the map is moving. */
+       what was saved: its tiles interpolate between cells. Sharpen as I
+       zoom (web/map-sharpen.js) lays finer ground over the view by itself;
+       where it does not (turned off, a curved map, a map other than the
+       relief), offer the real thing for the ground on screen -- the HD
+       region, re-simulated there. */
     const REAL_DETAIL_CELL_PX = 5;
-    const REAL_DETAIL_AUTO_KEY = 'cartovox.mapRealDetailAuto';
     const REAL_DETAIL_SNAP_DEG = 2;
     // A tenth of the view on every side: a small pan stays on refined ground.
     const REAL_DETAIL_MARGIN = 0.1;
     // world/downscale.py MAX_SPAN_DEG, the widest window re-simulated whole.
     const REAL_DETAIL_MAX_SPAN_DEG = 90;
-    const real = { card: null, nodes: {}, dismissed: false, timer: null, text: '' };
+    const real = { card: null, nodes: {}, dismissed: false, text: '' };
 
     function ensureRealDetail() {
       if (real.card) return real.card;
@@ -1953,28 +1959,14 @@
       real.nodes.text = make('span', 'map-real-detail-text', { role: 'status' });
       real.nodes.show = make('button', 'map-real-detail-show', { type: 'button', text: t('Show real detail'),
         'data-tip': 'Re-simulate the ground on screen as an HD region. The saved world stays unchanged.' });
-      const automatic = make('label', 'map-real-detail-auto', {
-        'data-tip': 'Re-simulate the ground on screen whenever the map settles this far in.' });
-      real.nodes.auto = make('input', null, { type: 'checkbox' });
-      real.nodes.automatic = automatic;
-      automatic.append(real.nodes.auto, make('span', null, { text: t('Automatically') }));
       real.nodes.close = make('button', 'map-real-detail-close', { type: 'button', text: '×',
         'aria-label': t('Close real detail'), 'data-tip': 'Hide this offer until you zoom out', 'data-panel-close': '' });
-      real.card.append(real.nodes.text, real.nodes.show, automatic, real.nodes.close);
+      real.card.append(real.nodes.text, real.nodes.show, real.nodes.close);
       host.appendChild(real.card);
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         real.card.addEventListener(type, event => event.stopPropagation());
       });
-      // On unless the author turned it off: zoomed in past the saved cells,
-      // the map refines what is on screen by itself.
-      try { real.nodes.auto.checked = win.localStorage.getItem(REAL_DETAIL_AUTO_KEY) !== 'off'; } catch (_error) { real.nodes.auto.checked = true; }
       real.nodes.show.addEventListener('click', showRealDetail);
-      real.nodes.auto.addEventListener('change', () => {
-        try { win.localStorage.setItem(REAL_DETAIL_AUTO_KEY, real.nodes.auto.checked ? 'on' : 'off'); } catch (_error) {
-          // Private browsing can refuse it; the choice holds for this visit.
-        }
-        syncRealDetail();
-      });
       real.nodes.close.addEventListener('click', () => {
         real.dismissed = true;
         syncRealDetail();
@@ -2048,35 +2040,29 @@
       const bounds = pixels >= REAL_DETAIL_CELL_PX && worldId() ? realDetailBounds() : null;
       // Zooming back out ends a dismissal; the next deep zoom offers again.
       if (!bounds) real.dismissed = false;
-      // A window being built, or one already covering the view, is not offered.
-      const wanted = Boolean(bounds && !hd.arming && !refined(bounds) && !(hd.on && !hd.summary));
+      // A window being built, one already covering the view, or a view
+      // Sharpen as I zoom is sharpening, is not offered.
+      const sharpen = win.AtlasMapSharpen?.instance;
+      const wanted = Boolean(bounds && !hd.arming && !refined(bounds) && !(hd.on && !hd.summary)
+        && !sharpen?.handles?.());
       if (!wanted && !real.card) return;
       ensureRealDetail();
       // Wider than one HD region, the view would be only partly refined:
       // say how to get there rather than offer half of it.
       const fits = wanted && fitsRealDetail(bounds);
-      const automatic = fits && real.nodes.auto.checked && hdUsesFlatMap();
-      if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }
-      if (automatic) {
-        real.timer = win.setTimeout(() => {
-          real.timer = null;
-          const s = appState();
-          // A map turned or reprojected since is left as it is: refining it
-          // by itself would reset the view to draw on the flat map.
-          if (s.isPanning || s.zoomDrag || !hdUsesFlatMap()) syncRealDetail(); else showRealDetail();
-        }, 700);
-      }
       // The HD card, when it is up, is where its region is managed.
       const show = wanted && !real.dismissed && (!hd.card || hd.card.hidden);
       if (show) {
         const values = { pixels: Math.round(pixels) };
-        const text = fits ? t('Magnified: one cell is {pixels} px', values)
-          : t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values);
+        // On a curved map Sharpen as I zoom stands aside, and says so.
+        const curved = sharpen?.enabled?.() && sharpen.reason?.() === 'projection';
+        const text = !fits ? t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values)
+          : curved ? t('Magnified: one cell is {pixels} px. Sharpen as I zoom works on the Stretched map.', values)
+            : t('Magnified: one cell is {pixels} px', values);
         if (real.text !== text) { real.text = text; real.nodes.text.textContent = text; }
         const label = hdUsesFlatMap() ? t('Show real detail') : t('Stretch and show real detail');
         if (real.nodes.show.textContent !== label) real.nodes.show.textContent = label;
         real.nodes.show.hidden = !fits;
-        real.nodes.automatic.hidden = !fits;
       }
       if (real.card.hidden === show) {
         real.card.hidden = !show;
@@ -2462,6 +2448,7 @@
       syncMinimap();
       if (split.on) syncSplit();
       if (hd.on) fitHdImage();
+      win.AtlasMapSharpen?.instance?.sync?.();
       syncRealDetail();
       if (grid.mode !== 'off') {
         fitGrid();
@@ -2479,6 +2466,7 @@
     /* A turned sheet, or one drawn in another projection, puts every
        meridian somewhere else. */
     function onMapTurned() {
+      win.AtlasMapSharpen?.instance?.sync?.();
       if (grid.mode !== 'off') renderGrid();
       if (split.on && split.img) split.img.hidden = true;
       if ((hd.on || hd.arming) && !hdUsesFlatMap()) hdProjectionPrompt();
@@ -2566,12 +2554,24 @@
       win.removeEventListener?.('atlas:map-chrome-moved', onChromeMoved);
       setPlaying(false);
       setHd(false);
-      if (real.timer) { win.clearTimeout(real.timer); real.timer = null; }
+    }
+
+    /* What Sharpen as I zoom (web/map-sharpen.js, loaded with the world
+       workspace) reads of the map: where the plate lies, how large a cell
+       is on screen, and whether the HD region holds the view. */
+    function sharpenHost() {
+      return Object.freeze({
+        appState, worldId, stage, image, currentPlate, plateRectOnScreen, visibleBounds, cellPixels, simulationSize,
+        flatMap: hdUsesFlatMap,
+        fits: hdFits,
+        hdBusy: () => Boolean(hd.on || hd.arming),
+        syncRealDetail,
+      });
     }
 
     return Object.freeze({
       init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
-      syncRealDetail, showRealDetail,
+      syncRealDetail, showRealDetail, sharpenHost,
       syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
       captureGrid, applyGrid, gridDrawing,
       transientView, showMainMap,

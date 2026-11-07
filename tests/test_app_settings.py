@@ -110,10 +110,10 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.manuscriptDim.v1": ("manuscript-tools.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
-    "cartovox.mapRealDetailAuto": (
-        "map-extras.js", CLEAR,
-        "whether zooming in past the simulation re-simulates the ground on "
-        "screen without asking; a reset makes it ask again"),
+    "cartovox.mapSharpen": (
+        "map-sharpen.js", CLEAR,
+        "whether zooming in past the saved cells lays finer ground over the "
+        "view (View, Sharpen as I zoom); a reset turns it back on"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
     "cartovox.continentGrid": ("continent-grid.js", CLEAR, ""),
     "cartovox.sculptChangeHeat": ("sculpt-changes.js", CLEAR, ""),

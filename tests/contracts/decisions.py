@@ -462,6 +462,11 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "cartovox.mapRealDetailAuto": (
+        "cartovox.mapSharpen",
+        "Delta V15 zoom that keeps going: the real-detail card's Automatically switch became "
+        "View, Sharpen as I zoom (web/map-sharpen.js), on by default, which lays finer ground "
+        "over the view without opening the HD region."),
     "00-world.png": (
         "00-world.webp",
         "Delta V9 saves atlas plates as lossless WebP (owner, 15 October 2026): the same pixels at about a quarter less disk."),

@@ -94,7 +94,10 @@ import numpy as np
 #: 15 (5 November 2026): a crisp island's edge is the window's coast within a
 #: cell and a half of it, drawn as the outline the author drew
 #: (world/crisp_coasts.py). A window without one is the same arrays.
-SCHEMA_VERSION = 15
+#: 16 (6 November 2026): a result names the rectangle its raster covers
+#: (``extent``, the window grown to whole saved cells), where the map lays
+#: the plate. The arrays are the same.
+SCHEMA_VERSION = 16
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -1026,6 +1029,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
         "bifurcation_ratio": network["bifurcation_ratio"],
         "strahler_order": reported_orders,
         "bounds": list(bounds),
+        # The raster's own rectangle: the window grown to whole saved cells,
+        # less the margin (north, south, west, east).
+        "extent": [90.0 - (row0 + margin) * lat_step, 90.0 - (row1 - margin) * lat_step,
+                   (col0 + margin) * lon_step - 180.0, (col1 - margin) * lon_step - 180.0],
         "km_per_cell": round(km_per_cell, 3),
         "shape": list(reported_elevation.shape),
         "elevation": reported_elevation,
@@ -1459,7 +1466,7 @@ def window_geography(result: Mapping[str, Any], pixels=None) -> Dict[str, Any]:
         paths.append({"d": _path(line["points"] * factor), "kind": "rivers",
                       "colour": "#4076b0", "width": round(weight, 2)})
     return {"width": width * factor, "height": height * factor, "factor": factor,
-            "paths": paths}
+            "paths": paths, "extent": result.get("extent"), "source": "downscale"}
 
 
 def _crisp_sign(result: Mapping[str, Any], sign: np.ndarray, factor: int) -> np.ndarray:
