@@ -27,6 +27,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import river_kernel
+
 #: Samples along the course per routed cell: enough for a smooth stroke at
 #: four times the grid without a polyline showing its joints.
 SAMPLES_PER_CELL = 6
@@ -673,9 +675,13 @@ def _room_within(points, normal, side, cells, width, height, reach=0.6, step=0.0
     """How far each point may move along ``side`` times its normal, cells,
     before it leaves ``cells`` (flat indices)."""
     cells = np.unique(np.asarray(cells, dtype=np.int64))
+    steps = np.arange(step, reach + step / 2, step)
+    room = river_kernel.room_within(points, normal, side, cells, steps, width, height)
+    if room is not None:
+        return room
     room = np.zeros(len(points))
     open_ = np.ones(len(points), dtype=bool)
-    for t in np.arange(step, reach + step / 2, step):
+    for t in steps:
         moved = points + normal * (side * t)[:, None]
         rows, cols = _cells_under(moved, width, height)
         index = rows * int(width) + cols
@@ -852,6 +858,12 @@ def _terrain_fields(elevation, land, water):
 
 
 def _course_climbs_prepared(points, z, ground, wet):
+    points = np.asarray(points, dtype=float)
+    if points.ndim == 2 and points.shape[1] == 2:
+        # The compiled walk stops at the first climb (world/river_kernel.py).
+        found = river_kernel.climbs(points, z, ground, wet, first=True)
+        if found is not None:
+            return bool(found)
     return next(_climbing_segments(points, z, ground, wet), None) is not None
 
 
@@ -861,8 +873,11 @@ def _climbing_cells(points, z, ground, wet, step=0.02):
     that cell (as a flat index). Vectorised, for the searches that try a
     course many times; a sample this fine can miss a corner sliver, so what
     they settle on is walked again exactly."""
-    h, w = z.shape
     points = np.asarray(points, dtype=float)
+    found = river_kernel.climbing_cells(points, z, ground, wet, step)
+    if found is not None:
+        return found
+    h, w = z.shape
     lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
     count = np.maximum(np.ceil(lengths / step).astype(np.int64), 1)
     segment = np.repeat(np.arange(len(lengths)), count)
@@ -895,6 +910,13 @@ def _climbing_segments(points, z, ground, wet):
     points = np.asarray(points, dtype=float)
     if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
         raise ValueError("River artwork needs finite (x, y) points")
+    # The compiled walk (world/river_kernel.py), which is the walk below
+    # and so also what the vectorised form computes.
+    found = river_kernel.climbs(points, z, ground, wet)
+    if found is not None:
+        for index, cell in found:
+            yield index, divmod(cell, w)
+        return
     # A short course (a leg) is walked; a long one at once.
     if len(points) < 64 or np.any(np.abs(np.diff(points, axis=0)) >= 1.0):
         yield from _climbing_walk(points, z, ground, wet)

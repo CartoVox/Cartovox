@@ -142,9 +142,10 @@ def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
                    "-o", str(library), str(source)]
     else:
         # -pthread: the kernel starts its own threads, and before glibc 2.34
-        # pthread_create lived in a library of its own.
+        # pthread_create lived in a library of its own. -lm: the river walks
+        # call nextafter, which glibc keeps in libm.
         command = ["cc", "-O3", "-fPIC", "-shared", "-pthread", "-ffp-contract=off",
-                   "-o", str(library), str(source)]
+                   "-o", str(library), str(source), "-lm"]
     if shutil.which(command[0]) is None:
         return f"no {command[0]} on this host"
     run(command)

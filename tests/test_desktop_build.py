@@ -1554,7 +1554,9 @@ def test_the_kernel_source_exports_every_entry_point_on_windows():
     for entry in ("int cvx_transport_parallel(void)", "int cvx_transport_max_threads(void)",
                   "int cvx_transport_max_tracers(void)", "int cvx_substeps_packed_threads(",
                   "int cvx_gather_packed_threads(", "int cvx_scatter_packed_threads(",
-                  "int cvx_exchange_offset_threads("):
+                  "int cvx_exchange_offset_threads(", "int cvx_river_version(void)",
+                  "int64_t cvx_river_climbs(", "int64_t cvx_river_climbing_cells(",
+                  "int cvx_river_room("):
         assert f"CVX_EXPORT {entry}" in source
     # Win32 threads on Windows, pthreads elsewhere; never OpenMP, which
     # Apple's clang does not ship.

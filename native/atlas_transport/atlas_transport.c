@@ -38,9 +38,11 @@
  * started has its band run on the calling thread instead, which changes
  * nothing but the time.
  */
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -512,4 +514,382 @@ CVX_EXPORT int cvx_exchange_offset_threads(const double *const *sources,
     args.o = o;
     min_rows = (CVX_MIN_BAND_CELLS + w - 1) / w;
     return cvx_run_bands(cvx_exchange_band, &args, h, threads, min_rows);
+}
+
+/* ------------------------------------------------------------------ */
+/* River courses: the climbing walks of world/river_course.py.         */
+/* ------------------------------------------------------------------ */
+
+/* The river-course search asks, thousands of times a world, whether a
+ * drawn polyline climbs into a cell it has not crossed before. Its Python
+ * forms are `_climbing_walk` (exact: every cell interior each segment
+ * crosses) and `_climbing_cells` (the course sampled every `step` cells).
+ * The two routines below are those functions line for line: the same
+ * double arithmetic in the same order (no FMA, see the build flags),
+ * Python's floor and modulo, and math.ulp, so every cell visited and every
+ * climb found is the one the Python finds. They keep no state between
+ * calls and run on the calling thread. world/river_kernel.py loads them;
+ * `cvx_river_version` lets it refuse a library built from other source. */
+
+#define CVX_RIVER_VERSION 1
+
+CVX_EXPORT int cvx_river_version(void) {
+    return CVX_RIVER_VERSION;
+}
+
+/* A set of flat cell indices (all >= 0), open addressing; -1 is empty. */
+typedef struct {
+    int64_t *keys;
+    int64_t mask;
+    int64_t used;
+} cvx_cellset;
+
+static int cvx_set_init(cvx_cellset *set, int64_t expected) {
+    int64_t size = 64;
+    while (size < 2 * expected) size *= 2;
+    set->keys = (int64_t *)malloc((size_t)size * sizeof(int64_t));
+    if (!set->keys) return 1;
+    memset(set->keys, 0xff, (size_t)size * sizeof(int64_t));
+    set->mask = size - 1;
+    set->used = 0;
+    return 0;
+}
+
+static int64_t cvx_set_slot(const cvx_cellset *set, int64_t key) {
+    uint64_t mixed = (uint64_t)key * 0x9E3779B97F4A7C15ULL;
+    int64_t slot = (int64_t)(mixed >> 24) & set->mask;
+    while (set->keys[slot] != -1 && set->keys[slot] != key) slot = (slot + 1) & set->mask;
+    return slot;
+}
+
+static int cvx_set_has(const cvx_cellset *set, int64_t key) {
+    return set->keys[cvx_set_slot(set, key)] == key;
+}
+
+/* 1 when added, 0 when already present, -1 when out of memory. */
+static int cvx_set_add(cvx_cellset *set, int64_t key) {
+    int64_t slot = cvx_set_slot(set, key);
+    if (set->keys[slot] == key) return 0;
+    set->keys[slot] = key;
+    set->used += 1;
+    if (2 * set->used > set->mask) {
+        int64_t old_size = set->mask + 1, i;
+        int64_t *old = set->keys;
+        if (cvx_set_init(set, old_size)) {
+            set->keys = old;
+            return -1;
+        }
+        for (i = 0; i < old_size; ++i) {
+            if (old[i] != -1) {
+                set->keys[cvx_set_slot(set, old[i])] = old[i];
+                set->used += 1;
+            }
+        }
+        free(old);
+    }
+    return 1;
+}
+
+/* Python's math.ulp for a finite x. */
+static double cvx_ulp(double x) {
+    double next;
+    x = fabs(x);
+    next = nextafter(x, INFINITY);
+    if (isinf(next)) return x - nextafter(x, -INFINITY);
+    return next - x;
+}
+
+/* Python's math.floor(v) % w for a finite v and w > 0. */
+static int64_t cvx_column(double v, int64_t w) {
+    int64_t c = (int64_t)floor(v) % w;
+    return c < 0 ? c + w : c;
+}
+
+/* min(h - 1, max(0, math.floor(v))). */
+static int64_t cvx_row(double v, int64_t h) {
+    double r = floor(v);
+    if (r < 0.0) return 0;
+    if (r > (double)(h - 1)) return h - 1;
+    return (int64_t)r;
+}
+
+static int cvx_compare_doubles(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+typedef struct {
+    const float *z;
+    const uint8_t *ground;
+    const uint8_t *wet;
+    cvx_cellset crossed;
+    int64_t previous;  /* -1 before the first cell */
+    int64_t *out_index;
+    int64_t *out_cell;
+    int64_t cap;
+    int64_t found;
+    int failed;
+} cvx_walk;
+
+/* `climbs(current)` of _climbing_walk: whether stepping onto `cell` climbs;
+ * the walk then stands on it. */
+static int cvx_walk_step(cvx_walk *walk, int64_t cell) {
+    int64_t previous = walk->previous;
+    int rising = 0;
+    if (previous >= 0) {
+        rising = !cvx_set_has(&walk->crossed, cell)
+                 && walk->ground[previous] && walk->ground[cell]
+                 && !walk->wet[previous] && !walk->wet[cell]
+                 && (double)walk->z[cell] - (double)walk->z[previous] > .001;
+        if (cvx_set_add(&walk->crossed, previous) < 0) walk->failed = 1;
+    }
+    walk->previous = cell;
+    return rising;
+}
+
+static void cvx_walk_found(cvx_walk *walk, int64_t index) {
+    if (walk->found < walk->cap) {
+        walk->out_index[walk->found] = index;
+        walk->out_cell[walk->found] = walk->previous;
+    }
+    walk->found += 1;
+}
+
+/* _climbing_walk over `n` (x, y) points: each segment index and flat cell
+ * where the course climbs into a cell not crossed before, in order. Writes
+ * at most `cap` of them and returns how many there are (with `first_only`,
+ * it stops at the first): -1 for a non-finite point or a bad grid, -2 when
+ * memory runs out. */
+CVX_EXPORT int64_t cvx_river_climbs(const double *points, int64_t n,
+                                    const float *z, const uint8_t *ground,
+                                    const uint8_t *wet, int64_t h, int64_t w,
+                                    int first_only, int64_t *out_index,
+                                    int64_t *out_cell, int64_t cap) {
+    double *xs, *ys, *times = NULL;
+    double half = (double)w / 2.0, top = (double)h;
+    int64_t i, j, index, times_cap = 0;
+    cvx_walk walk;
+    if (n < 0 || h < 1 || w < 1) return -1;
+    for (i = 0; i < 2 * n; ++i) {
+        if (!isfinite(points[i])) return -1;
+    }
+    if (n == 0) return 0;
+    xs = (double *)malloc((size_t)(2 * n) * sizeof(double));
+    if (!xs) return -2;
+    ys = xs + n;
+    for (i = 0; i < n; ++i) {
+        xs[i] = points[2 * i];
+        ys[i] = points[2 * i + 1];
+    }
+    /* Accept wrapped saved geometry as well as the unwrapped live spline:
+     * every later point is shifted once per jump, as the Python does. */
+    for (i = 1; i < n; ++i) {
+        double dx = xs[i] - xs[i - 1];
+        if (dx > half) {
+            for (j = i; j < n; ++j) xs[j] -= (double)w;
+        } else if (dx < -half) {
+            for (j = i; j < n; ++j) xs[j] += (double)w;
+        }
+    }
+    walk.z = z;
+    walk.ground = ground;
+    walk.wet = wet;
+    walk.previous = -1;
+    walk.out_index = out_index;
+    walk.out_cell = out_cell;
+    walk.cap = cap;
+    walk.found = 0;
+    walk.failed = 0;
+    if (cvx_set_init(&walk.crossed, 2 * n)) {
+        free(xs);
+        return -2;
+    }
+#define CVX_CELL(x, y) (cvx_row((y), h) * w + cvx_column((x), w))
+#define CVX_DONE() (walk.failed || (first_only && walk.found))
+    if (cvx_walk_step(&walk, CVX_CELL(xs[0], ys[0]))) cvx_walk_found(&walk, 0);
+    for (index = 0; index + 1 < n && !CVX_DONE(); ++index) {
+        double ax = xs[index], ay = ys[index], bx = xs[index + 1], by = ys[index + 1];
+        double dx, dy, scale, reach, tolerance, last;
+        int64_t count = 2, need = 2, k, axis;
+        /* A segment on a pole is one physical point, not a trip through
+         * the neighbouring latitude row. */
+        if (ay == by && (ay == 0.0 || ay == top)) continue;
+        dx = bx - ax;
+        dy = by - ay;
+        /* Room for 0, 1 and every boundary either axis crosses. */
+        for (axis = 0; axis < 2; ++axis) {
+            double start = axis ? ay : ax, stop = axis ? by : bx;
+            double low = start < stop ? start : stop, high = start < stop ? stop : start;
+            int64_t span = (int64_t)ceil(high) - ((int64_t)floor(low) + 1);
+            if (span > 0) need += span;
+        }
+        if (need > times_cap) {
+            double *grown = (double *)realloc(times, (size_t)need * sizeof(double));
+            if (!grown) {
+                walk.failed = 1;
+                break;
+            }
+            times = grown;
+            times_cap = need;
+        }
+        times[0] = 0.0;
+        times[1] = 1.0;
+        for (axis = 0; axis < 2; ++axis) {
+            double start = axis ? ay : ax, stop = axis ? by : bx, step = axis ? dy : dx;
+            double low, high;
+            int64_t boundary, end;
+            if (fabs(step) < 1e-14) continue;
+            low = start < stop ? start : stop;
+            high = start < stop ? stop : start;
+            end = (int64_t)ceil(high);
+            for (boundary = (int64_t)floor(low) + 1; boundary < end; ++boundary) {
+                double t = ((double)boundary - start) / step;
+                if (0 < t && t < 1) times[count++] = t;
+            }
+        }
+        if (count <= 16) {
+            for (k = 1; k < count; ++k) {
+                double value = times[k];
+                int64_t m = k - 1;
+                while (m >= 0 && times[m] > value) {
+                    times[m + 1] = times[m];
+                    --m;
+                }
+                times[m + 1] = value;
+            }
+        } else {
+            qsort(times, (size_t)count, sizeof(double), cvx_compare_doubles);
+        }
+        /* Coalesce only floating-point corner slivers within coordinate
+         * ULPs: max(1., |ax|, |ay|, |bx|, |by|) and max(|dx|, |dy|, 1e-14). */
+        scale = 1.0;
+        if (fabs(ax) > scale) scale = fabs(ax);
+        if (fabs(ay) > scale) scale = fabs(ay);
+        if (fabs(bx) > scale) scale = fabs(bx);
+        if (fabs(by) > scale) scale = fabs(by);
+        reach = fabs(dx);
+        if (fabs(dy) > reach) reach = fabs(dy);
+        if (1e-14 > reach) reach = 1e-14;
+        tolerance = 4 * cvx_ulp(scale) / reach;
+        last = times[0];
+        for (k = 1; k < count && !CVX_DONE(); ++k) {
+            double middle;
+            if (!(times[k] - last > tolerance)) continue;
+            middle = (last + times[k]) / 2;
+            last = times[k];
+            if (cvx_walk_step(&walk, CVX_CELL(ax + dx * middle, ay + dy * middle)))
+                cvx_walk_found(&walk, index);
+        }
+    }
+    if (!CVX_DONE() && cvx_walk_step(&walk, CVX_CELL(xs[n - 1], ys[n - 1])))
+        cvx_walk_found(&walk, n >= 2 ? n - 2 : 0);
+#undef CVX_DONE
+#undef CVX_CELL
+    free(walk.crossed.keys);
+    free(times);
+    free(xs);
+    return walk.failed ? -2 : walk.found;
+}
+
+/* _climbing_cells over `n` >= 2 points: the course sampled every `step`
+ * cells, and each segment and flat cell where it climbs into a cell it has
+ * not been in before, in order. Writes at most `cap` and returns how many
+ * there are: -1 for a non-finite point, fewer than two points or a bad
+ * grid, -2 when memory runs out. */
+CVX_EXPORT int64_t cvx_river_climbing_cells(const double *points, int64_t n,
+                                            const float *z, const uint8_t *ground,
+                                            const uint8_t *wet, int64_t h, int64_t w,
+                                            double step, int64_t *out_segment,
+                                            int64_t *out_cell, int64_t cap) {
+    cvx_cellset seen;
+    int64_t segment, k, found = 0, previous = -1;
+    if (n < 2 || h < 1 || w < 1) return -1;
+    for (k = 0; k < 2 * n; ++k) {
+        if (!isfinite(points[k])) return -1;
+    }
+    if (cvx_set_init(&seen, 4 * n)) return -2;
+    /* Every sample, then the last point (as the last segment's). */
+    for (segment = 0; segment < n; ++segment) {
+        double ax = points[2 * segment], ay = points[2 * segment + 1];
+        double dx = 0.0, dy = 0.0;
+        int64_t count = 1, at = segment;
+        if (segment + 1 < n) {
+            double length;
+            dx = points[2 * segment + 2] - ax;
+            dy = points[2 * segment + 3] - ay;
+            length = sqrt(dx * dx + dy * dy);
+            count = (int64_t)ceil(length / step);
+            if (count < 1) count = 1;
+        } else {
+            at = n - 2;
+        }
+        for (k = 0; k < count; ++k) {
+            double t = (double)k / (double)count;
+            double x = segment + 1 < n ? ax + dx * t : ax;
+            double y = segment + 1 < n ? ay + dy * t : ay;
+            int64_t cell = cvx_row(y, h) * w + cvx_column(x, w);
+            int fresh;
+            if (cell == previous) continue;
+            fresh = cvx_set_add(&seen, cell);
+            if (fresh < 0) {
+                free(seen.keys);
+                return -2;
+            }
+            if (fresh && previous >= 0 && ground[cell] && ground[previous]
+                    && !wet[cell] && !wet[previous]
+                    && (double)z[cell] - (double)z[previous] > .001) {
+                if (found < cap) {
+                    out_segment[found] = at;
+                    out_cell[found] = cell;
+                }
+                found += 1;
+            }
+            previous = cell;
+        }
+    }
+    free(seen.keys);
+    return found;
+}
+
+/* _room_within: for each of `n` points, the largest of the ascending
+ * `steps` (all of them before it too) by which the point moved along
+ * `side` times its normal stays in `cells` (flat indices, sorted and
+ * unique, at least one), else 0. The move is points + normal * (side * t),
+ * the cell `_cells_under`'s. Returns 0, or 1 for a non-finite input or a
+ * bad grid. */
+CVX_EXPORT int cvx_river_room(const double *points, const double *normal,
+                              const double *side, int64_t n, const int64_t *cells,
+                              int64_t count, const double *steps, int64_t taken,
+                              int64_t h, int64_t w, double *room) {
+    int64_t i, k;
+    if (h < 1 || w < 1 || count < 1) return 1;
+    for (i = 0; i < 2 * n; ++i) {
+        if (!isfinite(points[i]) || !isfinite(normal[i])) return 1;
+    }
+    for (i = 0; i < n; ++i) {
+        if (!isfinite(side[i])) return 1;
+    }
+    for (k = 0; k < taken; ++k) {
+        if (!isfinite(steps[k])) return 1;
+    }
+    for (i = 0; i < n; ++i) {
+        double best = 0.0;
+        for (k = 0; k < taken; ++k) {
+            double shift = side[i] * steps[k];
+            double x = points[2 * i] + normal[2 * i] * shift;
+            double y = points[2 * i + 1] + normal[2 * i + 1] * shift;
+            int64_t cell = cvx_row(y, h) * w + cvx_column(x, w);
+            int64_t low = 0, high = count;
+            /* np.searchsorted (left) then the equality test. */
+            while (low < high) {
+                int64_t middle = low + (high - low) / 2;
+                if (cells[middle] < cell) low = middle + 1;
+                else high = middle;
+            }
+            if (low >= count || cells[low] != cell) break;
+            best = steps[k];
+        }
+        room[i] = best;
+    }
+    return 0;
 }

@@ -149,6 +149,34 @@ and up; smaller preview grids take the NumPy path).
 It is verified by `tests/test_moisture_transport_kernel.py` and the end-to-end
 comparison in the batch record.
 
+## River-course walks (November 2026)
+
+The same library carries three routines for `world/river_course.py`, loaded by
+`world/river_kernel.py`: `cvx_river_climbs` (`_climbing_walk`, every cell
+interior a polyline crosses, and where it climbs into a cell not crossed
+before), `cvx_river_climbing_cells` (`_climbing_cells`, the course sampled
+every `step` cells) and `cvx_river_room` (`_room_within`). Drawing a world's
+rivers asks these questions tens of thousands of times on short arrays, and the
+Python and small NumPy calls were about half of a Quick world's river courses.
+
+Each routine is its Python function line for line: the same double arithmetic
+in the same order, Python's floor and modulo, `math.ulp`, the same sample
+times and the same first-occurrence rule, so every visited cell and every climb
+is the Python's. Their answers are discrete (indices and cells), and the
+course drawn from them is byte-identical: the courses of a Sketch and a Quick
+world hash the same, and every saved field and file of both worlds is
+unchanged (docs/scientific-evidence/river-walk-kernel-2026-11-07/).
+
+`cvx_river_version` must equal `world/river_kernel.VERSION`; a library without
+the routines (built from older source) keeps the moisture kernel working and
+the walks run in Python. `ATLAS_RIVER_KERNEL=0` forces the Python walks.
+`transport_kernel.self_check()` also walks a fixed set of courses both ways
+(`river_kernel.self_check`), so a build only bundles a library whose walks
+match. `tests/test_river_kernel.py` compares them on random terrain and courses
+(legs, long courses, the seam, the poles, long strides). They run on the
+calling thread and keep no state between calls. On Linux the compile links
+`-lm` for `nextafter`.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
@@ -177,7 +205,7 @@ That runs the same commands as a release build:
 
 ```sh
 cc -O3 -fPIC -dynamiclib -ffp-contract=off -mmacosx-version-min=14.0 -o libcartovox_transport.dylib atlas_transport.c   # macOS
-cc -O3 -fPIC -shared -pthread -ffp-contract=off -o libcartovox_transport.so atlas_transport.c   # Linux
+cc -O3 -fPIC -shared -pthread -ffp-contract=off -o libcartovox_transport.so atlas_transport.c -lm   # Linux
 ```
 
 On Windows it does not call `cl` from PATH, which an ordinary PowerShell does not

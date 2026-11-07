@@ -318,6 +318,11 @@ def self_check() -> dict[str, Any]:
         return {"ok": False, "path": _path, "reason": f"a threaded call failed ({exc})"}
     if banded is not None:
         return {"ok": False, "path": _path, "reason": banded}
+    # The same library carries the river-course walks (world/river_kernel.py).
+    from . import river_kernel
+    rivers = river_kernel.self_check()
+    if rivers is not None:
+        return {"ok": False, "path": _path, "reason": rivers}
     return {"ok": True, "path": _path, "reason": "loaded", "threads": CHECK_THREADS}
 
 
