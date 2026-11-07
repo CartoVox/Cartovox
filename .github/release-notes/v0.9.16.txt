@@ -534,6 +534,13 @@ This note grows as the work lands.
   one from the list and it is placed as an impact crater of its size where
   it struck.
 
+## Speed and memory
+
+- After renaming a place, changing realms or editing the story, the World
+  map reopens almost at once instead of redrawing every river (about 3.5
+  seconds saved on a Quick world, more on Full), and renaming a place no
+  longer works out the world's mineral deposits two or three times over.
+
 ## Known limits
 
 - On a disc world, a mountain range that crosses the hub runs straight
