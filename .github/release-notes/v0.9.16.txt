@@ -202,6 +202,14 @@ This note grows as the work lands.
   the seasons, the rain belts and the tree line follow your choice, and the
   sheet says what the disc's climate becomes. Left alone, discs are made
   exactly as before.
+- Two or more lakes that fill to the same height and meet across flat ground
+  at that height are now one lake, with one shoreline, one name and one
+  outflow, instead of neighbours that passed water back and forth across the
+  shared flat. Their rivers now settle on one course every build, even on
+  very terraced or stepped ground, where some lakes used to be left part-
+  filled and out of balance with their rivers. A typical world has a few
+  such lakes, so it has slightly fewer lakes than before. Rebuilding a world
+  may join lakes like these.
 
 ## Imported and drawn worlds
 
