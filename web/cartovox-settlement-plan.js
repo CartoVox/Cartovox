@@ -129,21 +129,32 @@ export function planSeed(archetype,radius,rng,context={}){
   // long rather than a place.
   const tiers=Math.max(1,Math.min(9,Math.round(Math.sqrt((context.lots??60)/90))));
   const L=radius*Math.max(.55,1.9-tiers*.16),depth=block*(.85+rng()*.4);
-  const spine=wander([-L/2,0],[L/2,0],rng,main,radius*.09);
+  // The spine bends once a block along its own length, eased like a district's main
+  // street. Counted across the whole town's width and drawn raw, a short spine of a
+  // large town kinked every dozen metres by up to a tenth of the town's radius.
+  const spine=wander([-L/2,0],[L/2,0],rng,Math.max(6,Math.round(L/block)),radius*.09,true);
   add2(spine,5,9,'main');
-  for(const side of [-1,1])for(let tier=1;tier<=tiers;tier++){
-   const reach=depth*tier;
-   const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach*(1+.12*Math.sin(i+tier))]);
-   add2(lane,3,5,'back');
-   const inner=tier===1?spine:spine.map(([x,y],i)=>[x*(.92-rng()*.04-(tier-1)*.03),y+side*depth*(tier-1)*(1+.12*Math.sin(i+tier-1))]);
-   const steps=Math.max(2,Math.round(spine.length/2));
-   for(let k=1;k<steps;k++){
-    const i=Math.round(k*(spine.length-1)/steps);
-    add2([inner[i],lane[i]],3,4.5,'cross');
+  // Each back lane stands one block deep beyond the lane inside it, and the cross
+  // streets join a lane to that same inner lane. Measured from the spine with a wobble
+  // that grew with the tier, lanes five or more deep crossed their neighbours and the
+  // inner lane was drawn again from fresh numbers, so a town of thousands folded into
+  // slivers and slanted cross streets.
+  for(const side of [-1,1]){
+   let inner=spine,reach=spine.map(()=>0);
+   for(let tier=1;tier<=tiers;tier++){
+    reach=reach.map((r,i)=>r+depth*(1+.12*Math.sin(i+tier)));
+    const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach[i]]);
+    add2(lane,3,5,'back');
+    const steps=Math.max(2,Math.round(spine.length/2));
+    for(let k=1;k<steps;k++){
+     const i=Math.round(k*(spine.length-1)/steps);
+     add2([inner[i],lane[i]],3,4.5,'cross');
+    }
+    // close the ladder at both tips, so the end blocks are enclosed rather than open
+    add2([inner[0],lane[0]],3,4,'cross');
+    add2([inner[inner.length-1],lane[lane.length-1]],3,4,'cross');
+    inner=lane;
    }
-   // close the ladder at both tips, so the end blocks are enclosed rather than open
-   add2([inner[0],lane[0]],3,4,'cross');
-   add2([inner[inner.length-1],lane[lane.length-1]],3,4,'cross');
   }
   anchors.push({kind:'green',pt:place([L*.08,0]),importance:.7},{kind:'church',pt:place([-L*.22,depth*.5]),importance:.8});
  }else if(archetype==='green'){
