@@ -108,10 +108,14 @@ def test_a_lake_floods_the_ground_joined_to_it_below_its_level_and_no_other():
     land = np.ones((h, w), dtype=bool)
     lake, lake_level, lake_id = world_lakes(window, crop, z, land)
     assert lake[4:8, 4:8].sum() == 15 and not lake[5, 5]
-    assert lake[6, 8:14].all(), "ground below the lake's level beside it stays dry"
+    assert lake[6, 8:12].all(), "ground below the lake's level beside it stays dry"
+    # The valley's far end lies in the second parent cell east of the
+    # lake's: a lake reaches no further than the ring of world cells round
+    # its own (410dea6c3, a mountain lake no longer floods the lowland).
+    assert not lake[6, 12:14].any(), "the lake reaches past the ring round its world cells"
     assert not lake[8:12, 6].any(), "the lake drowns the valley below its outlet"
     assert not lake[13, 2], "a separate hollow is a basin of its own"
-    assert lake.sum() == 15 + 6
+    assert lake.sum() == 15 + 4
     assert np.all(lake_level[lake] == 10.0) and np.all(lake_id[lake] == 3)
     assert np.all(lake_id[~lake] == -1)
 
