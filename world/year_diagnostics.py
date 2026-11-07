@@ -23,8 +23,12 @@ SPECS = {
         Text('Seasonal surface winds at or above 17 m/s. Gusts and storms exceed the mean; the gust layers give the yearly and once-a-decade gusts.')),
     'ice_albedo': (Text('Ice-albedo cooling contribution'), 'C', 'all', (0., 10.), 'temperature', ('ice_fraction',),
         Text('Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.')),
-    'bloom': (Text('Algal bloom environment'), 'index', 'sea', (0., 1.), 'itcz', ('sst_anomaly',),
-        Text('Relative light, thermal and nutrient-environment proxy from season, cool-water anomalies (possible upwelling) and coastal runoff. No species, toxins, red tide or actual bloom occurrence is predicted.')),
+    'sea_ice': (Text('Sea ice cover'), '%', 'sea', (0., 100.), 'ice', (),
+        Text('Sea ice grown and melted through the year from the saved seasonal temperatures, so it lags the cold: thickest after midwinter, least after midsummer. Cover comes from thickness, an approximation; the extent line is 15% cover. Turn on the ice drift to see it move.')),
+    'bloom': (Text('Plankton blooms'), 'index', 'sea', (0., 1.), 'bloom', ('sst_anomaly',),
+        Text('Seasonal phytoplankton blooms from a small nutrient and light model: winter mixing, upwelling and river mouths feed the nutrients; sunlight, a shallow mixed layer and warmth let them grow; the bloom uses them up. A relative index, not measured chlorophyll.')),
+    'toxic_bloom': (Text('Toxic-bloom risk'), 'index', 'sea', (0., 1.), 'storm', ('sst_anomaly',),
+        Text('Where a bloom meets warm, stratified, calm water rich in nutrients from rivers or upwelling, the conditions harmful algal blooms favour. A risk index; no species or toxin is predicted.')),
     'heatwave_days': (Text('Heatwave days a year'), 'days', 'land', (0., 30.), 'storm', (),
         Text('Typical days a year in heatwaves: three or more days in a row above the local 90th percentile for the time of year. Day-to-day spread and persistence are estimated from the saved seasons; a climatology, not this year.')),
     'heatwave_peak': (Text('Heatwave peak temperature'), 'C', 'land', (20., 50.), 'temperature', (),
@@ -120,22 +124,15 @@ def field(year, layer, phase):
             upwind = np.maximum(upwind, sample(height, r, c))
         shadow = np.clip((upwind - height - 300.) / 1700., 0., 1.)
         return np.where(year.land, np.where(lift > .05, lift, np.minimum(lift, -shadow)), np.nan)
+    if layer == 'sea_ice':
+        from .sea_ice_year import concentration
+        return np.where(year.land, np.nan, 100. * concentration(year, phase))
     if layer == 'bloom':
-        from .orbit import solar_declination
-        dec = solar_declination(year.obliquity_deg, phase)
-        light = np.maximum(0., np.cos(np.deg2rad(year.latitude_deg[:, None]) - dec))
-        if year.orbit.get('illumination_mode') == 'fixed':
-            longitude = -180 + (np.arange(year.shape[1]) + .5) * 360 / year.shape[1]
-            a = np.deg2rad(year.latitude_deg[:, None])
-            b = np.deg2rad(year.orbit['substellar_lat_deg'])
-            light = np.maximum(0., np.sin(a)*np.sin(b) + np.cos(a)*np.cos(b)*np.cos(
-                np.deg2rad(longitude-year.orbit['substellar_lon_deg'])))
-        nutrient = np.clip(-d['sst_anomaly'] / 4., 0., 1.)
-        runoff = d.get('discharge_mean_m3s', np.zeros(year.shape))
-        coastal_supply = blur(np.log1p(np.maximum(runoff, 0.)), 5)
-        nutrient = np.clip(.1 + .7 * nutrient + .2 * np.clip(coastal_supply / 8., 0., 1.), 0., 1.)
-        warmth = np.exp(-((t - 18.) / 16.) ** 2)
-        return np.where(~year.land & (t > year.freezing_onset_c), light * nutrient * warmth, np.nan)
+        from .ocean_blooms import bloom_index
+        return bloom_index(year, phase)
+    if layer == 'toxic_bloom':
+        from .ocean_blooms import toxic_risk
+        return toxic_risk(year, phase)
     raise ValueError('Unknown diagnostic')
 
 

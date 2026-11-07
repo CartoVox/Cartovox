@@ -604,6 +604,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     strongest = max(cyclones, key=lambda e: e["peak_wind"], default=None)
 
     extremes = _extremes(year, clock, seed_value, variability_value, dates, step_days, year_days)
+    sea = _sea_events(year, clock, seed_value, dates, step_days, year_days)
     assert_year_current(year)
     note = Text("A plausible year from weather seed {seed}; not a forecast.", seed=seed_value)
     return {
@@ -638,6 +639,8 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
         },
         "events": events,
         "extremes": extremes,
+        "ice": sea["ice"],
+        "blooms": sea["blooms"],
         "note": note,
         "i18n": {"note": note.message()},
     }
@@ -694,6 +697,50 @@ def _extremes(year: YearData, clock: DayClock, seed: int, variability: float,
         "grid": reading_grid(year),
         "note": NOTE,
         "i18n": {"note": NOTE.message()},
+    }
+
+
+def _sea_events(year: YearData, clock: DayClock, seed: int, dates: List[Dict[str, Any]],
+                step_days: List[float], year_days: float) -> Dict[str, Any]:
+    """This year's icebergs and plankton blooms, with the sea ice's extent
+    at each step (world/sea_ice_year.py, world/ocean_blooms.py). Drawn from a
+    generator of their own, so the storms of a seed stay as they were."""
+    from .ocean_blooms import sample_blooms
+    from .sea_ice_year import extent_km2, sample_icebergs
+    rng = np.random.default_rng([seed, 7151])
+    bergs = sample_icebergs(year, clock, rng)
+    for index, berg in enumerate(bergs):
+        berg["id"] = f"iceberg-{index + 1}"
+        berg["days"] = len(berg["track"])
+        berg["end_day"] = berg["track"][-1]["day"]
+        berg["steps"] = steps_alive(berg["start_day"], berg["days"], step_days, year_days)
+        berg["date"] = _date_label(year, clock, berg["start_day"])
+        berg["i18n"] = {"date": berg["date"].message()}
+    blooms = sample_blooms(year, clock, rng)
+    for index, bloom in enumerate(blooms):
+        bloom["id"] = f"bloom-{index + 1}"
+        bloom["steps"] = steps_alive(bloom["start_day"], bloom["days"], step_days, year_days)
+        bloom["date"] = _date_label(year, clock, bloom["start_day"])
+        bloom["i18n"] = {"date": bloom["date"].message()}
+    extent = [{"step": row["index"], **extent_km2(year, row["phase"])} for row in dates]
+    return {
+        "ice": {
+            "icebergs": bergs,
+            "extent": extent,
+            "summary": {
+                "icebergs": len(bergs),
+                "longest_drift_days": max((b["days"] for b in bergs), default=0),
+                "north_max_km2": max((row["north_km2"] for row in extent), default=0.0),
+                "north_min_km2": min((row["north_km2"] for row in extent), default=0.0),
+                "south_max_km2": max((row["south_km2"] for row in extent), default=0.0),
+                "south_min_km2": min((row["south_km2"] for row in extent), default=0.0),
+            },
+        },
+        "blooms": {
+            "events": blooms,
+            "summary": {"blooms": len(blooms),
+                        "toxic": sum(1 for b in blooms if b["toxic"])},
+        },
     }
 
 

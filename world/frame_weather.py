@@ -343,8 +343,12 @@ def radar_png(world_dir: str, fm: FrameMap, layer: str, step: Any = 0,
         values = resample(world, lat, lon)
     temperature = None
     if ice and layer != "tide":
-        temperature = resample(wy.blended_field(year, "temperature", wy.step_phase(index, count)),
-                               lat, lon)
+        # The sea ice the year grew (world/sea_ice_year.py), as its cover, where
+        # the World map draws its 15% line.
+        from .sea_ice_year import EXTENT_CONCENTRATION, concentration
+        phase = wy.step_phase(index, count)
+        temperature = resample(wy.blended_field(year, "temperature", phase), lat, lon)
+        cover = resample(concentration(year, phase), lat, lon)
     lo, hi = year.bounds[layer]
     h, w = values.shape
     land = np.zeros((h, w), dtype=bool)
@@ -379,7 +383,7 @@ def radar_png(world_dir: str, fm: FrameMap, layer: str, step: Any = 0,
     rgb = rgb * (1.0 - alpha) + colour * alpha
     if temperature is not None:
         sea = (~land) & np.isfinite(temperature)
-        frozen = sea & (temperature < year.freezing_onset_c)
+        frozen = sea & (np.nan_to_num(cover) >= EXTENT_CONCENTRATION)
         edge = _ice_edge(frozen, sea & ~frozen)
         rgb[edge] = rgb[edge] * (1.0 - wy.ICE_ALPHA) + np.array(wy.ICE_RGB) * wy.ICE_ALPHA
     if layer == "hydrography":
@@ -731,7 +735,9 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
             float(date["day_of_year"]), lat, lon, clock_days, year.radius_km)
     from .weather_extremes import point_reading
     extremes = point_reading(year, lat, lon)
-    frozen = (not cell["land"]) and temperature < year.freezing_onset_c
+    from .sea_ice_year import EXTENT_CONCENTRATION, concentration
+    cover = float(bilinear(concentration(year, phase), point_lat, point_lon)[0])
+    frozen = (not cell["land"]) and cover >= EXTENT_CONCENTRATION
     wy.assert_year_current(year)
     disc = fm.disc()
     if disc is not None:

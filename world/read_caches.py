@@ -40,6 +40,7 @@ READ_MODULES = (
     "world.history_ground", "world.dynamic_map_paint", "world.divisions",
     "world.goods", "world.layer_reading", "world.realm_shapes", "world.satellite",
     "world.satellite_clouds", "world.uv_exposure", "world.weather_year",
+    "world.impact_history",
 )
 #: Saved-world read caches kept as dictionaries: (module, cache, the lock the
 #: module takes around it, or None).

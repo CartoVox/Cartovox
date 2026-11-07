@@ -14,8 +14,10 @@ What is derived, and how honestly:
   step between two seasons is a blend of two real solved moments, not a
   fifth solved one, and the index says so.
 * **Wind and currents** are the saved vector fields, thinned for drawing.
-* **The ice edge** is where the sea is colder than its own freezing point in
-  that step. It is a temperature contour, not sea-ice dynamics.
+* **The ice edge** is the 15% cover line of sea ice grown and melted through
+  the year from the saved temperatures (world/sea_ice_year.py), so it lags the
+  cold; the ice drifts with the wind and the currents, and icebergs calve
+  from land ice in the seeded year (world/weather_events.py).
 * **Storm-prone sea** is a climatology, not a storm: sea warm enough to feed
   a cyclone, far enough from the equator for one to spin, scored 0 to 1.
   Where such storms would go is phase two's job.
@@ -42,7 +44,7 @@ from .ui_text import Joined, Text, messages
 from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, precessed_periapsis_phase_deg
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
-WEATHER_READING_VERSION = 4
+WEATHER_READING_VERSION = 5
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -98,8 +100,8 @@ LAYERS: Dict[str, Dict[str, Any]] = {
 }
 
 OVERLAYS: Dict[str, Dict[str, Any]] = {
-    'ice_drift': {'label':'Sea-ice free drift', 'kind':'vectors',
-                  'note':'Wind-only free-drift estimate: 2% of wind speed, turned 30° with the rotation/hemisphere. Frozen sea only; no ice stress, iceberg mass, calving or trajectories.'},
+    'ice_drift': {'label':'Sea-ice drift', 'kind':'vectors',
+                  'note':'Free drift after Nansen: about 2% of the wind, turned 30° to the right of it in the north and to the left in the south, plus the surface current. Where the year\'s grown ice covers at least 15% of the sea; no internal ice stress.'},
     'cloud': {'label':'Cloud illustration', 'kind':'vectors',
               'note':'Rain-linked cloud puffs follow surface wind for illustration. Cloud formation, cloud height and individual cloud forecasts are not simulated.'},
     "wind": {"label": "Wind", "kind": "vectors",
@@ -107,8 +109,8 @@ OVERLAYS: Dict[str, Dict[str, Any]] = {
     "current": {"label": "Ocean currents", "kind": "vectors",
                 "note": "Particles ride the annual surface circulation."},
     "ice": {"label": "Sea ice edge", "kind": "mask",
-            "note": "Pale line between freezing and open sea in that step. "
-                    "A temperature contour, not ice dynamics."},
+            "note": "Pale line where the sea ice grown through the year "
+                    "thins below 15% cover in that step."},
 }
 
 #: Colour ramps as (position, hex) stops. Hand-written on purpose: these are
@@ -128,6 +130,8 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
               (1.0, "#9d0208")),
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
+    "ice": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
+    "bloom": ((0.0, "#1b2432"), (0.35, "#1f6f6b"), (0.7, "#5fb84a"), (1.0, "#e3f26b")),
 }
 
 from .year_diagnostics import SPECS as DIAGNOSTICS, STILL as STILL_DIAGNOSTICS
@@ -221,6 +225,10 @@ class YearData:
     #: Heatwave, gust and polar-vortex climatology, read once on first use
     #: (world/weather_extremes.py).
     extremes: Optional[dict] = field(default=None, repr=False)
+    #: The year's sea ice and ocean blooms, grown once on first use
+    #: (world/sea_ice_year.py, world/ocean_blooms.py).
+    sea_ice: Optional[dict] = field(default=None, repr=False)
+    blooms: Optional[dict] = field(default=None, repr=False)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -366,7 +374,8 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
                              'hadley_edge_deg': float(cfg.hadley_edge_deg),
                              'ferrel_edge_deg': float(cfg.ferrel_edge_deg),
                              'ice_albedo_cooling_c': float(cfg.ice_albedo_cooling_c)}
-        for key in ('ice_fraction', 'sst_anomaly', 'discharge_mean_m3s', 'is_river', 'lake'):
+        for key in ('ice_fraction', 'ice_thickness_m', 'sst_anomaly', 'discharge_mean_m3s',
+                    'is_river', 'lake'):
             if key in available:
                 diagnostic_inputs[key] = context(data[key], maximum=key in {'is_river', 'lake'})
 
@@ -641,13 +650,18 @@ def ice_mask(year: YearData, temperature: np.ndarray) -> np.ndarray:
     return (~year.land) & (temperature < year.freezing_onset_c)
 
 
-def ice_edge_mask(year: YearData, temperature: np.ndarray) -> np.ndarray:
+def ice_edge_mask(year: YearData, temperature: np.ndarray,
+                  frozen: Optional[np.ndarray] = None) -> np.ndarray:
     """Frozen sea bordering open sea, without filling the polar ice caps.
 
-    Longitude wraps; latitude ends at the poles. Land and the edge of the
-    sheet are not an ice front, even when the entire ocean is frozen.
+    ``frozen`` is the sea counted as ice, the sea below its freezing point
+    when not given. Longitude wraps; latitude ends at the poles. Land and
+    the edge of the sheet are not an ice front, even when the entire ocean
+    is frozen.
     """
-    frozen = ice_mask(year, temperature)
+    if frozen is None:
+        frozen = ice_mask(year, temperature)
+    frozen = frozen & ~year.land
     open_sea = (~year.land) & np.isfinite(temperature) & ~frozen
     adjacent = np.roll(open_sea, 1, axis=1) | np.roll(open_sea, -1, axis=1)
     adjacent[1:] |= open_sea[:-1]
@@ -768,8 +782,10 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     rgb = rgb * (1.0 - alpha) + colour * alpha
 
     if ice and layer != "tide":
-        edge = ice_edge_mask(year, blended_field(
-            year, "temperature", step_phase(step, steps)))
+        from .sea_ice_year import extent_mask
+        phase = step_phase(step, steps)
+        edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
+                             extent_mask(year, phase))
         ice_alpha = np.where(edge, ICE_ALPHA, 0.0)[..., None]
         rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
 
@@ -840,9 +856,9 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         v = blended_field(year, "wind_v", phase)
         sea_only = False
         if kind == 'ice_drift':
-            turn=np.deg2rad(-30.*np.sign(year.latitude_deg[:,None])*year.rotation_sign)
-            u,v=.02*(u*np.cos(turn)-v*np.sin(turn)),.02*(u*np.sin(turn)+v*np.cos(turn))
-            sea_only=True
+            from .sea_ice_year import drift
+            u, v = drift(year, phase)
+            sea_only = True
     else:
         if year.current_u is None:
             raise LookupError("This world has no saved ocean currents")
@@ -862,14 +878,19 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         "steps": count,
         "rows": int(u_thin.shape[0]),
         "cols": int(u_thin.shape[1]),
-        "speed_reference": round(float(year.speed_reference.get('wind',1.)*.02 if kind=='ice_drift' else year.speed_reference.get(kind, 1.0)), 3),
+        "speed_reference": round(float(_ice_speed_reference(year) if kind == 'ice_drift'
+                                       else year.speed_reference.get(kind, 1.0)), 3),
         "units": CURRENT_UNITS if kind == 'current' else 'm/s',
         "basis": OVERLAYS['ice_drift']['note'] if kind=='ice_drift' else "Saved seasonal near-surface wind" if kind == "wind" else CURRENT_BASIS,
         "u": np.round(u_thin, decimals).tolist(),
         "v": np.round(v_thin, decimals).tolist(),
     }
     if sea_only:
-        domain=(ice_mask(year,blended_field(year,'temperature',phase)) & ~year.coast) if kind=='ice_drift' else ~year.land
+        if kind == 'ice_drift':
+            from .sea_ice_year import extent_mask
+            domain = extent_mask(year, phase) & ~year.land & ~year.coast
+        else:
+            domain = ~year.land
         sea = _thin_to(domain.astype(np.float32), rows, width) > (0.75 if kind=='ice_drift' else 0.5)
         payload["sea"] = sea.astype(int).tolist()
     if kind=='wind':
@@ -877,6 +898,14 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
         payload['cloud']=np.round(np.clip(_thin_to(rain,rows,width)/max(year.bounds['rain'][1],1e-6),0,1),2).tolist()
     assert_year_current(year)
     return payload
+
+
+def _ice_speed_reference(year: YearData) -> float:
+    """A typical fast ice drift, m/s: Nansen's share of a strong wind plus a
+    strong current."""
+    from .sea_ice_year import CURRENT_MS_PER_UNIT, WIND_SHARE
+    current = year.speed_reference.get("current", 0.0) if year.current_u is not None else 0.0
+    return year.speed_reference.get("wind", 1.0) * WIND_SHARE + CURRENT_MS_PER_UNIT * current
 
 
 # ---------------------------------------------------------------------------

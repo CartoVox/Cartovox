@@ -400,6 +400,9 @@
         t('{share}% wet days', { share: percent(summary.wet_share) }),
         t('storm-prone sea {share}%', { share: percent(summary.storm_index_mean) }),
         isShip ? t('headwinds {share}%', { share: percent(summary.headwind_share) }) : '',
+        // Icebergs drifting within sight of the course (world/sea_ice_year.py).
+        summary.icebergs === 1 ? t('1 iceberg sighted')
+          : summary.icebergs ? t('{count} icebergs sighted', { count: summary.icebergs }) : '',
         spellsLine,
       ].filter(Boolean).join(' · ');
       const windEffect = isShip ? t('{change}% from the wind along the course', {

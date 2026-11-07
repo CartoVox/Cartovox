@@ -30,8 +30,10 @@ DEFAULT = {'schema_version': VERSION, 'star_radius_solar': 1., 'primary_radius_k
            'primary_node_deg': 0., 'primary_phase_deg': 0., 'magnetic_lat': 80.,
            'magnetic_lon': -72., 'activity': 2., 'star_seed': 0,
            'moons': [], 'planets': [], 'impacts': [], 'constellation_names': []}
-LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'stars')
+LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'craters', 'stars')
 SUN_RADIUS_KM = 695700
+#: The impact history's crater states and their colours on the overview.
+CRATER_COLOURS = {'fresh': '#ffb35c', 'worn': '#d9c08a', 'eroded': '#8f9aa6'}
 #: The overview raster: one-degree cells, whatever the saved grid.
 OVERVIEW_SHAPE = (180, 360)
 #: A disc world's overview: the disc itself, this many pixels across, its
@@ -40,7 +42,8 @@ DISC_PIXELS = 360
 STAR_COUNT = 480
 LIMITS = ('Geometric test-body sky; circular moon/companion orbits, no refraction, atmospheric '
           'extinction, nodal precession, N-body stability or climate/tide changes. Aurora and '
-          'impact zones are authored scenarios, not forecasts or a simulated impact history.')
+          'impact zones are authored scenarios, not forecasts. The impact history is drawn from a '
+          'size-frequency law and the world\'s air and erosion, not a record of this world\'s past.')
 
 
 def number(value, low, high, name):
@@ -486,7 +489,7 @@ def _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius):
 
 
 def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, disc=None,
-                  grid=None):
+                  grid=None, radius_km=6371.0):
     """The painted layer over the saved land, with its marks, as PNG bytes:
     the whole world, or a disc world's disc with its Edge (``grid`` its
     :func:`_disc_grid`)."""
@@ -524,6 +527,20 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, di
             x, y = place(impact['lat'], impact['lon'])
             draw.line((x - 2, y, x + 2, y), fill='#ffe4ac', width=1)
             draw.line((x, y - 2, x, y + 2), fill='#ffe4ac', width=1)
+    if layer == 'craters':
+        # The world's impact history (world/impact_history.py): each listed
+        # crater at its place, as wide as it is where the overview can show
+        # that, coloured by how worn it is; a crater under the sea is a
+        # ring without a centre.
+        from .impact_history import impact_history
+        km_per_px = (2 * grid[4] / w) if disc is not None else math.pi * radius_km / h
+        for crater in reversed(impact_history(world_dir)['craters']):
+            x, y = place(crater['lat'], crater['lon'])
+            r = max(1.5, crater['diameter_km'] / 2 / km_per_px)
+            colour = CRATER_COLOURS[crater['state']]
+            draw.ellipse((x - r, y - r, x + r, y + r), outline=colour, width=1)
+            if not crater['sea']:
+                draw.point((x, y), fill=colour)
     # The selected observer remains visible even in the unlit hemisphere.
     x, y = place(lat, lon)
     draw.ellipse((x - 2, y - 2, x + 2, y + 2), outline='#ffffff', width=1)
@@ -638,7 +655,12 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
             rgb[eclipse == code] = color
         tracks = _eclipse_tracks(cfg, setup, time, clock_fraction, fixed, star_radius)
     png = _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, len(moons),
-                        disc=disc, grid=grid)
+                        disc=disc, grid=grid, radius_km=float(cfg.radius_km))
+    history = None
+    if layer == 'craters':
+        from .impact_history import impact_history
+        found = impact_history(world_dir)
+        history = {key: found[key] for key in ('total', 'under_sea', 'states', 'counted_from_km')}
     points, constellations, catalogue, zenith = _star_chart(cfg, setup, theta, lat, lon)
     companions = _companions(cfg, setup, time, solar_lon, dist)
     if revision(world_dir) != stamp:
@@ -673,6 +695,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         local_sun_azimuth=round(sun_azimuth, 6),
         year_days=cfg.year_length_days,
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
+        **({'impact_history': history} if history else {}),
         **({'host': host_report} if host_report else {}),
         **({'disc': _disc_reading(disc, cfg, lat, lon)} if disc is not None else {}))
 

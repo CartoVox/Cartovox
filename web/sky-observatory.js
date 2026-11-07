@@ -9,7 +9,7 @@
  impacts:[['name','Name'],['lat','Latitude'],['lon','Longitude'],['radius_km','Radius (km)']]};
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
  planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
- const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones']];
+ const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones'],['craters','Impact history']];
  /* The key for each picture, in the colours world/sky_observatory.py paints
     with: a swatch, a line or the observer's ring. */
  const KEYS={
@@ -18,7 +18,8 @@
   aurora:[['swatch','rgb(77,242,210)','Auroral oval'],['swatch','rgb(12,22,40)','Night'],['ring','','Observer']],
   eclipse:[['swatch','rgb(144,123,213)','Partial eclipse'],['swatch','rgb(241,168,64)','Annular eclipse'],['swatch','rgb(249,239,168)','Total eclipse'],['line','rgb(250,240,174)','Eclipse track'],['ring','','Observer']],
   stars:[['dot','rgb(227,234,250)','Star'],['line','rgb(84,134,148)','Constellation'],['dot','rgb(240,217,161)','Moon']],
-  impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']]};
+  impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']],
+  craters:[['crater','rgb(255,179,92)','Fresh crater'],['crater','rgb(217,192,138)','Worn crater'],['crater','rgb(143,154,166)','Eroded crater'],['ring','','Observer']]};
  const SEASONS={spring:'Northern spring',summer:'Northern summer',autumn:'Northern autumn',winter:'Northern winter'};
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
@@ -189,7 +190,12 @@
    const hostReading=!giant?'':giant.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(t('Giant host'))}</strong><p>${escape(giant.note)}</p></article>`:
     reading('host',t('Giant host'),giant.visible?`${Math.round(giant.illuminated_fraction*100)}% ${t('illuminated')} · ${t('fixed in the sky')}`:t('Never rises here, on the far side'),[['Altitude',`${giant.altitude_deg}°`],['Angular diameter',`${giant.angular_diameter_deg}°`],['Phases repeat',t('Once a local day')],['Solar eclipse',giant.local_solar_eclipse],
      ['Eclipses',seasons.every_orbit?t('Every orbit, all year'):t('Around each equinox, {days} days',{days:seasons.season_length_local_days})],['Longest eclipse',`${seasons.longest_hours} h`]])+`<p class="side-note" data-sky-host-notes>${giant.notes.map(escape).join(' ')}</p>`;
-   report.innerHTML=metrics([['Daylight',`${data.local_daylight_hours} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+hostReading+
+   // The impact history's numbers (world/impact_history.py); a ring
+   // without a centre on the map lies under the sea.
+   const craters=data.impact_history;
+   const history=!craters?'':reading('impacts',t('Impact history'),t('{count} craters from {size} km, {sea} under the sea',{count:craters.total,size:craters.counted_from_km,sea:craters.under_sea}),
+    [['Fresh crater',craters.states.fresh],['Worn crater',craters.states.worn],['Eroded crater',craters.states.eroded]]);
+   report.innerHTML=metrics([['Daylight',`${data.local_daylight_hours} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+history+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:

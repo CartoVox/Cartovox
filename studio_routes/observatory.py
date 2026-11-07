@@ -17,6 +17,19 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
         return JsonResponse({'error':str(exc)},400)
 
 
+def get_impact_history(_world_id: str, world_dir: str, _query: QueryParams,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """The world's impact history (world/impact_history.py): its craters,
+    largest first, and their numbers by size and age."""
+    from world.impact_history import impact_history
+    try:
+        return JsonResponse(impact_history(world_dir))
+    except (FileNotFoundError, LookupError) as exc:
+        return JsonResponse({'error': str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def patch_observatory(_world_id: str, world_dir: str, body: Mapping[str, Any],
                       _params: Mapping[str, str]) -> JsonResponse:
     from world.sky_observatory import StaleSky, save

@@ -358,6 +358,8 @@
     "editor-built-name": "MODE:sculpt",
     "editor-cliff-flip": "MODE:sculpt",
     "editor-crater-depth": "MODE:sculpt",
+    "editor-crater-history": "MODE:sculpt",
+    "editor-crater-history-stamp": "MODE:sculpt",
     "editor-crater-keep-lake": "MODE:sculpt",
     "editor-crater-kind": "MODE:sculpt",
     "editor-hardness-slider": "MODE:sculpt",

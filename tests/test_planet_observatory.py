@@ -116,7 +116,7 @@ def test_all_available_diagnostics_render_and_keep_saved_data(world):
         if spec['available']:
             image=Image.open(io.BytesIO(year.frame_png(str(world),spec['id'],6,12)))
             assert image.size==(60,30)
-    for layer in ('daylight','polar','aurora','eclipse','stars','impacts'):
+    for layer in ('daylight','polar','aurora','eclipse','stars','impacts','craters'):
         result=sky.view(str(world),layer=layer)
         assert Image.open(io.BytesIO(base64.b64decode(result['image'].split(',')[1]))).size==(360,180)
     assert before=={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in world.iterdir() if p.is_file()}
@@ -131,11 +131,17 @@ def test_waterways_show_lakes_before_rivers_and_no_names(world):
     assert np.all(rgb[values==0]==[229,231,232])
 
 
-def test_ice_drift_has_physical_units_frozen_mask_and_no_current_conversion(world):
+def test_ice_drift_is_nansen_wind_drift_plus_the_current(world):
     result=year.vectors(str(world),'ice_drift')
-    assert result['units']=='m/s' and 'Wind-only' in result['basis']
-    assert np.any(result['sea'])
-    np.testing.assert_allclose(np.hypot(result['u'],result['v']),.02*math.hypot(4,-1),atol=.002)
+    assert result['units']=='m/s' and 'Nansen' in result['basis']
+    sea=np.array(result['sea'],dtype=bool)
+    assert sea.any()
+    # 2% of the (4, -1) m/s wind, turned, plus 0.4 m/s per unit of the
+    # (0.3, -0.1) relative current: the sum's speed lies between their
+    # difference and their sum, whatever the turn.
+    speed=np.hypot(result['u'],result['v'])[sea]
+    wind,current=.02*math.hypot(4,-1),.4*math.hypot(.3,-.1)
+    assert np.all(speed<=wind+current+.002) and np.all(speed>=abs(current-wind)-.002)
     assert 'cloud' in year.vectors(str(world),'wind')
 
 

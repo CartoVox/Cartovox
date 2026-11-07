@@ -19,6 +19,9 @@ function keepButtonText(feature) {
     : feature?.type === 'lake' ? 'Keep its basin' : 'Keep in place';
 }
 
+/* How many of the impact history's craters the Crater tool offers. */
+const CRATER_HISTORY_ROWS = 30;
+
 function editorAppBridge() {
   return window.AtlasEditorBridge || {};
 }
@@ -559,6 +562,13 @@ class MapEditor {
     ['editor-crater-kind', 'editor-crater-keep-lake'].forEach(id =>
       this.listen(document.getElementById(id), 'change', craterChanged));
     this.listen(craterDepth, 'input', craterChanged);
+    // A crater of the world's impact history, stamped where it struck.
+    this.listen(document.getElementById('editor-crater-history'), 'change', () => {
+      const stamp = document.getElementById('editor-crater-history-stamp');
+      if (stamp) stamp.disabled = !document.getElementById('editor-crater-history')?.value;
+    });
+    this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
+      () => this.stampHistoryCrater());
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
@@ -1295,6 +1305,7 @@ class MapEditor {
     // follow their size.
     const craterDepth = document.getElementById('editor-crater-depth-row');
     if (craterDepth) craterDepth.hidden = !controls.has('crater') || this.craterSettings().kind !== 'caldera';
+    if (controls.has('crater')) this.loadCraterHistory();
     const autoTarget = document.getElementById('editor-target-auto')
       ?.closest('.sculpt-inline-check');
     if (autoTarget) autoTarget.hidden = this.activeTool !== 'flatten';
@@ -1484,6 +1495,64 @@ class MapEditor {
       depthShare: Number.isFinite(share) ? share / 100 : 0.3,
       keepLake: document.getElementById('editor-crater-keep-lake')?.checked !== false,
     };
+  }
+
+  /** The world's impact history (world/impact_history.py), read once per
+      world for the Crater tool's list: its largest craters, each with its
+      size, age and how worn it is. */
+  async loadCraterHistory() {
+    const worldId = editorAppBridge().state?.activeWorldId;
+    const select = document.getElementById('editor-crater-history');
+    if (!worldId || !select || this._craterHistoryWorld === worldId) return;
+    this._craterHistoryWorld = worldId;
+    this._craterHistory = [];
+    try {
+      const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/impact-history`);
+      if (!response.ok) throw new Error('unavailable');
+      const body = await response.json();
+      if (editorAppBridge().state?.activeWorldId !== worldId) return;
+      this._craterHistory = (body.craters || []).slice(0, CRATER_HISTORY_ROWS);
+    } catch (error) {
+      if (error?.name === 'AbortError') this._craterHistoryWorld = null;
+    }
+    const states = { fresh: 'fresh', worn: 'worn', eroded: 'eroded' };
+    select.innerHTML = '';
+    const first = document.createElement('option');
+    first.value = '';
+    first.textContent = editorText(this._craterHistory.length ? 'Choose a crater' : 'No crater to stamp');
+    select.append(first);
+    this._craterHistory.forEach((crater, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = editorText(crater.sea
+        ? '{size} · {age} million years · {state} · under the sea'
+        : '{size} · {age} million years · {state}', {
+        size: editorDisplayUnit('distance-km', crater.diameter_km, 0),
+        age: crater.age_myr,
+        state: editorText(states[crater.state] || crater.state),
+      });
+      select.append(option);
+    });
+    const stamp = document.getElementById('editor-crater-history-stamp');
+    if (stamp) stamp.disabled = true;
+  }
+
+  /** Stamps the chosen crater of the impact history as an impact crater of
+      its size at its place: an ordinary Crater edit, reviewed and applied
+      like any other. */
+  stampHistoryCrater() {
+    const index = Number(document.getElementById('editor-crater-history')?.value);
+    const crater = Number.isInteger(index) ? this._craterHistory?.[index] : null;
+    if (!crater) return;
+    const kind = document.getElementById('editor-crater-kind');
+    if (kind) kind.value = 'impact';
+    this.setBrushRadiusKm(crater.diameter_km / 2);
+    this.updateToolControls();
+    const operation = this.operationForActiveTool();
+    if (!operation) return;
+    const { lat: _lat, lon: _lon, ...rest } = operation;
+    this.addTerrainOperation(parseFloat(Number(crater.lat).toFixed(2)),
+      parseFloat(Number(crater.lon).toFixed(2)), rest);
   }
 
   /* ----- one brush, several ways to set it ------------------------------ */

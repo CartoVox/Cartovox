@@ -35,7 +35,7 @@ from .weather_year import (
 )
 
 WEATHER_ROUTE_SCHEMA_VERSION = 1
-WEATHER_ROUTE_READING_VERSION = 2
+WEATHER_ROUTE_READING_VERSION = 3
 
 # Ground annotations also read the forcing sidecar; weather options read the
 # saved sheet. These guards cover a single calculation, not portable provenance.
@@ -45,6 +45,8 @@ ROUTE_INPUTS = ('world_data.npz', 'world_config.json', 'orbital_forcing.json',
 #: How close a storm's daily position must pass to count as an encounter.
 CYCLONE_REACH_KM = 450.0
 FRONTAL_REACH_KM = 350.0
+#: An iceberg this close to a ship's day counts as one sighted in its lanes.
+ICEBERG_REACH_KM = 80.0
 
 #: Sailing speed responds to the wind along the course, as the travel
 #: planner already assumes for prevailing winds; land modes do not.
@@ -217,6 +219,37 @@ class StormField:
         return sorted(found.values(), key=lambda row: row["distance_km"])
 
 
+class IcebergField:
+    """This year's drifting icebergs (world/sea_ice_year.py), day by day."""
+
+    def __init__(self, bergs: Sequence[Dict[str, Any]]):
+        days, lats, lons, owners = [], [], [], []
+        for index, berg in enumerate(bergs):
+            for point in berg.get("track") or []:
+                days.append(float(point["day"]))
+                lats.append(float(point["lat"]))
+                lons.append(float(point["lon"]))
+                owners.append(index)
+        self.bergs = list(bergs)
+        self.days = np.asarray(days, dtype=float)
+        self.lats = np.asarray(lats, dtype=float)
+        self.lons = np.asarray(lons, dtype=float)
+        self.owners = np.asarray(owners, dtype=int)
+
+    def near(self, day: float, lat: float, lon: float, year_days: float,
+             radius_km: float) -> List[str]:
+        if self.days.size == 0:
+            return []
+        gap = np.abs(((self.days - day + year_days / 2.0) % year_days) - year_days / 2.0)
+        candidates = np.nonzero(gap <= 0.5)[0]
+        if candidates.size == 0:
+            return []
+        distance = np.atleast_1d(_haversine_km(lat, lon, self.lats[candidates],
+                                               self.lons[candidates], radius_km))
+        return sorted({self.bergs[int(self.owners[i])]["id"]
+                       for i, km in zip(candidates, distance) if km <= ICEBERG_REACH_KM})
+
+
 class ExtremeField:
     """This year's heatwaves and cold snaps, for "is this place in one today"."""
 
@@ -249,7 +282,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                    storms: StormField, radius_km: float, mode: str,
                    departure_day: float, travel_days: float,
                    detail: bool, sea_at=None,
-                   extremes: Optional[ExtremeField] = None) -> Dict[str, Any]:
+                   extremes: Optional[ExtremeField] = None,
+                   bergs: Optional[IcebergField] = None) -> Dict[str, Any]:
     """One departure: the day-by-day weather and its summary. ``sea_at(lat,
     lon)`` says whether a point is at sea on finer ground than the world's
     (a region's), or None to ask the world's cell."""
@@ -265,6 +299,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
     encounters: Dict[str, Dict[str, Any]] = {}
     worst_wind = worst_gust = 0.0
     heat_days = cold_days = 0.0
+    sighted: set = set()
+    from .sea_ice_year import EXTENT_CONCENTRATION, concentration_at
 
     while True:
         k = round(elapsed, 3)
@@ -281,7 +317,11 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         alignment = ((u * east + v * north) / speed) if speed > 1e-9 else 0.0
         temperature = _blend_at(year, "temperature", phase, row, col)
         rain = _blend_at(year, "precip_raw", phase, row, col) / rain_reference
-        ice = at_sea and temperature < year.freezing_onset_c
+        # Sea ice as the year grew it (world/sea_ice_year.py), not a contour.
+        ice = at_sea and concentration_at(year, phase, row, col) >= EXTENT_CONCENTRATION
+        bergs_near = (bergs.near(day, lat, lon, year_days, radius_km)
+                      if bergs is not None and at_sea else [])
+        sighted.update(bergs_near)
         fuel = storm_fuel(temperature, lat) if at_sea else 0.0
         near = storms.near(day, lat, lon, year_days, radius_km)
         for hit in near:
@@ -328,6 +368,7 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                 "storms": near,
                 "gust_ms": max((hit["gust"] for hit in near), default=None),
                 "extremes": spells,
+                "icebergs": bergs_near,
             })
 
         if fraction >= 1.0:
@@ -346,7 +387,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
     fronts = [row for row in encounters.values() if row["kind"] == "frontal"]
     risk = min(1.0, 0.55 * storm_mean + 0.3 * ice_share
                + (0.15 * headwind_share if ship else 0.15 * wet_share)
-               + 0.12 * min(3, len(cyclones)) + 0.03 * min(4, len(fronts)))
+               + 0.12 * min(3, len(cyclones)) + 0.03 * min(4, len(fronts))
+               + 0.06 * min(3, len(sighted)))
     verdict = ("fair" if risk < 0.18 else "unsettled" if risk < 0.42
                else "dangerous")
     arrival_day = (departure_day + adjusted_days) % year_days
@@ -364,6 +406,7 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         "headwind_share": round(headwind_share, 3),
         "sea_days": round(sea_days, 1),
         "ice_days": round(ice_days, 1),
+        "icebergs": len(sighted),
         "wet_share": round(wet_share, 3),
         "storm_index_mean": round(storm_mean, 3),
         "cyclones": len(cyclones),
@@ -521,10 +564,12 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                                  variability=variability, revision=year.source_revision)
     storms = StormField(storms_year.get("events") or [])
     spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or [])
+    bergs = IcebergField((storms_year.get("ice") or {}).get("icebergs") or [])
     walk = RouteWalk(route, radius_km)
 
     chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
-                            departure, days, detail=True, sea_at=sea_at, extremes=spells)
+                            departure, days, detail=True, sea_at=sea_at, extremes=spells,
+                            bergs=bergs)
     # Open desert ashore: how hot the ground is at midday on each day of it,
     # which is what decides whether a party can walk through the middle of
     # the day (black sand cannot be crossed at noon; white gypsum can).
@@ -538,7 +583,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     for index in range(sweep_count):
         day = (index / sweep_count) * year_days
         row = walk_departure(year, clock, walk, storms, radius_km, mode,
-                             day, days, detail=False, sea_at=sea_at)["summary"]
+                             day, days, detail=False, sea_at=sea_at, bergs=bergs)["summary"]
         sweep_rows.append({
             "index": index,
             "departure_day": row["departure_day"],
@@ -548,6 +593,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
             "adjusted_days": row["adjusted_days"],
             "wind_effect_pct": row["wind_effect_pct"],
             "ice_days": row["ice_days"],
+            "icebergs": row["icebergs"],
             "cyclones": row["cyclones"],
             "fronts": row["fronts"],
             "storm_index_mean": row["storm_index_mean"],

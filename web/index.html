@@ -3203,6 +3203,11 @@
                         <input type="range" id="editor-crater-depth" min="5" max="90" step="5" value="30">
                         <output id="editor-crater-depth-value">30%</output>
                       </label>
+                      <div class="slider sculpt-crater-history" data-sculpt-control="crater" hidden>
+                        <label for="editor-crater-history" title="The craters this world's sky has left, largest first: its impact history. Stamp one to place an impact crater of its size where it struck" data-i18n="From the impact history" data-i18n-attrs="title">From the impact history</label>
+                        <select id="editor-crater-history"><option value="" data-i18n="Choose a crater">Choose a crater</option></select>
+                        <button type="button" class="btn btn-ghost btn-sm" id="editor-crater-history-stamp" disabled data-i18n="Stamp it">Stamp it</button>
+                      </div>
                       <div class="slider" data-sculpt-control="crater" hidden>
                         <label class="sculpt-inline-check" title="Hold the bowl and its rim as placed through the rebuild, as a kept lake basin is held, so the rain fills it wherever it can" data-i18n-attrs="title">
                           <input type="checkbox" id="editor-crater-keep-lake" checked> <span data-i18n="Keep a lake">Keep a lake</span>
@@ -4967,7 +4972,7 @@
                     <label class="weather-year-toggle"><input id="weather-year-ice"
                         type="checkbox" checked> <span data-i18n="Ice edge">Ice edge</span></label>
                     <label class="weather-year-toggle" title="Rain-linked illustration advected by surface winds" data-i18n-attrs="title"><input id="weather-year-cloud" type="checkbox"> <span data-i18n="Clouds">Clouds</span></label>
-                    <label class="weather-year-toggle" title="Wind-only free sea-ice drift estimate; not iceberg trajectories" data-i18n-attrs="title"><input id="weather-year-drift" type="checkbox"> <span data-i18n="Ice drift">Ice drift</span></label>
+                    <label class="weather-year-toggle" title="Sea ice drifting with the wind and the currents, after Nansen; icebergs drift with the storms" data-i18n-attrs="title"><input id="weather-year-drift" type="checkbox"> <span data-i18n="Ice drift">Ice drift</span></label>
                   </div>
                   <div id="weather-year-stage" class="weather-year-stage">
                     <canvas id="weather-year-canvas" width="720" height="360"

@@ -125,8 +125,13 @@
       gale: 'rgba(190, 225, 255, 0.85)',
     });
 
-    /* Heatwaves and cold snaps: a warm and a cold ring. */
-    const SPELL_COLOURS = Object.freeze({ heatwave: '#ff7b39', cold_snap: '#8fe3ff' });
+    /* Heatwaves and cold snaps: a warm and a cold ring; plankton blooms a
+       green one, a bloom with a toxic risk a rust one. */
+    const SPELL_COLOURS = Object.freeze({
+      heatwave: '#ff7b39', cold_snap: '#8fe3ff', bloom: '#7fd65b', toxic_bloom: '#d9643a',
+    });
+    /* An iceberg's drift (world/sea_ice.py). */
+    const ICEBERG_COLOUR = '#e8f7ff';
 
     /* The extremes layers and which of the pointer's readings they show. */
     const EXTREME_READINGS = Object.freeze({
@@ -517,6 +522,20 @@
         const window = stepWindow(year.step);
         if (!window) return [];
         const marks = [];
+        // Icebergs adrift this step: each one's drift so far and where it is.
+        activeEvents(year.events.ice?.icebergs, year.step, year.index.dates, window.yearDays).forEach(berg => {
+          const elapsed = elapsedInWindow(berg, window.start, window.end, window.yearDays);
+          if (elapsed === null) return;
+          const track = berg.track || [];
+          const shown = Math.max(1, Math.min(track.length, Math.floor(elapsed) + 1));
+          const head = track[shown - 1];
+          marks.push({
+            kind: 'iceberg', colour: ICEBERG_COLOUR, name: '',
+            path: track.slice(0, shown).map(point => ({ lat: point.lat, lon: point.lon })),
+            head: head ? { lat: head.lat, lon: head.lon, length: head.length_m } : null,
+            landfalls: [],
+          });
+        });
         currentEvents().forEach(event => {
           const elapsed = elapsedInWindow(event, window.start, window.end, window.yearDays);
           if (elapsed === null) return;
@@ -539,9 +558,10 @@
       /* This step's heatwaves and cold snaps, for drawing as rings. */
       function spellMarks() {
         if (!stormsShown() || !year.events) return [];
-        return activeSpells(year.events.extremes, year.step).map(event => ({
-          kind: event.kind, colour: SPELL_COLOURS[event.kind], lat: event.lat, lon: event.lon,
-          radius_deg: event.radius_deg,
+        const blooms = (year.events.blooms?.events || []).filter(event => (event.steps || []).includes(year.step));
+        return [...activeSpells(year.events.extremes, year.step), ...blooms].map(event => ({
+          kind: event.kind, lat: event.lat, lon: event.lon, radius_deg: event.radius_deg,
+          colour: SPELL_COLOURS[event.toxic ? 'toxic_bloom' : event.kind],
         }));
       }
 
@@ -589,6 +609,10 @@
         ctx.globalAlpha = 1;
         marks.forEach(mark => {
           const colour = mark.colour;
+          if (mark.kind === 'iceberg') {
+            drawIceberg(ctx, canvas, mark);
+            return;
+          }
           const cyclone = mark.kind === 'cyclone';
           // The path so far, broken at the seam.
           ctx.lineWidth = cyclone ? 1.6 : 1.1;
@@ -633,6 +657,35 @@
         ctx.globalAlpha = 1;
       }
 
+      /* An iceberg: its drift so far, faint, and a small pale diamond where
+         it is now, larger for a larger berg. */
+      function drawIceberg(ctx, canvas, mark) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = mark.colour;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        let previous = null;
+        for (const point of mark.path) {
+          const [x, y] = toCanvas(canvas, point.lat, point.lon);
+          if (!previous || Math.abs(point.lon - previous.lon) > 180) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+          previous = point;
+        }
+        ctx.stroke();
+        if (!mark.head) return;
+        const [x, y] = toCanvas(canvas, mark.head.lat, mark.head.lon);
+        const size = 2 + Math.min(3, (Number(mark.head.length) || 0) / 400);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = mark.colour;
+        ctx.beginPath();
+        ctx.moveTo(x, y - size);
+        ctx.lineTo(x + size, y);
+        ctx.lineTo(x, y + size);
+        ctx.lineTo(x - size, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       function renderSummary() {
         const host = node('weather-year-summary');
         if (!host) return;
@@ -663,6 +716,17 @@
             parts.push(escapeHtml(extremes.cold_snaps === 1 ? t('1 cold snap, coldest {temperature} °C', { temperature: coldest })
               : t('{count} cold snaps, coldest {temperature} °C', { count: extremes.cold_snaps, temperature: coldest })));
           }
+        }
+        const ice = data.ice?.summary;
+        if (ice?.icebergs) {
+          parts.push(escapeHtml(ice.icebergs === 1 ? t('1 iceberg')
+            : t('{count} icebergs', { count: ice.icebergs })));
+        }
+        const blooms = data.blooms?.summary;
+        if (blooms?.blooms) {
+          parts.push(escapeHtml(blooms.toxic
+            ? t('{count} plankton blooms, {toxic} with a toxic risk', { count: blooms.blooms, toxic: blooms.toxic })
+            : t('{count} plankton blooms', { count: blooms.blooms })));
         }
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
@@ -701,6 +765,7 @@
             + `<span class="side-note">${escapeHtml(crossing)}</span></li>`);
         }
         rows.push(...extremeRows());
+        rows.push(...seaRows());
         if (!rows.length) rows.push(`<li><span class="side-note">${escapeHtml(t('A quiet stretch of the year.'))}</span></li>`);
         host.innerHTML = rows.join('');
       }
@@ -738,8 +803,42 @@
         return rows;
       }
 
+      /* This step's sea ice, icebergs and plankton blooms, for the log. */
+      function seaRows() {
+        const data = year.events;
+        if (!data) return [];
+        const rows = [];
+        const swatch = colour => `<span class="weather-year-swatch" style="background:${escapeHtml(colour)}"></span>`;
+        const extent = (data.ice?.extent || [])[year.step];
+        if (extent && (extent.north_km2 || extent.south_km2)) {
+          const million = value => (Number(value) / 1e6).toFixed(1);
+          rows.push(`<li>${swatch(ICEBERG_COLOUR)}<span class="side-note">${escapeHtml(t(
+            'Sea ice: {north} million km² in the north, {south} million km² in the south',
+            { north: million(extent.north_km2), south: million(extent.south_km2) }))}</span></li>`);
+        }
+        const window = stepWindow(year.step);
+        const bergs = window ? activeEvents(data.ice?.icebergs, year.step, year.index?.dates, window.yearDays) : [];
+        if (bergs.length) {
+          const largest = bergs.reduce((best, berg) => (berg.length_m > best.length_m ? berg : best));
+          rows.push(`<li>${swatch(ICEBERG_COLOUR)}`
+            + `<button type="button" data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
+            + `<span class="side-note">${escapeHtml(bergs.length === 1
+              ? t('1 adrift, calved {length} m long', { length: largest.length_m })
+              : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: largest.length_m }))}</span></li>`);
+        }
+        (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
+          const line = [say(event.i18n?.date, event.date),
+            t('{days} days', { days: Math.round(event.days) })].join(' · ');
+          rows.push(`<li>${swatch(SPELL_COLOURS[event.toxic ? 'toxic_bloom' : 'bloom'])}`
+            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.toxic ? t('Bloom with a toxic risk') : t('Plankton bloom'))}</button>`
+            + `<span class="side-note">${escapeHtml(line)}</span></li>`);
+        });
+        return rows;
+      }
+
       function jumpToEvent(eventId) {
-        const event = [...(year.events?.events || []), ...(year.events?.extremes?.events || [])]
+        const event = [...(year.events?.events || []), ...(year.events?.extremes?.events || []),
+          ...(year.events?.ice?.icebergs || []), ...(year.events?.blooms?.events || [])]
           .find(row => row.id === eventId);
         if (!event || !event.steps?.length) return;
         pause();

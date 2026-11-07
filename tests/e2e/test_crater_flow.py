@@ -162,3 +162,38 @@ def test_a_caldera_on_a_wet_summit_fills_with_a_crater_lake(atlas_page):
         c = int((record["lon"] + 180.0) / 360.0 * w) % w
         assert int(saved["lake_id"][r, c]) >= 0, "the caldera holds a crater lake"
     shutil.rmtree(world_dir, ignore_errors=True)
+
+
+@pytest.mark.viewports("desktop", reason="the stamped record does not depend on the layout")
+def test_a_crater_of_the_impact_history_is_stamped_where_it_struck(atlas_page):
+    """The Crater tool lists the world's impact history (world/impact_history.py);
+    Stamp it places an impact crater of the chosen one's size at its place."""
+    from world.impact_history import impact_history
+    page = atlas_page.page
+    world_dir = _fresh_world()
+    first = impact_history(str(world_dir))["craters"][0]
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("crater")
+    history = page.locator("#editor-crater-history")
+    history.wait_for(state="visible")
+    page.wait_for_function(
+        "document.querySelectorAll('#editor-crater-history option').length > 1", timeout=60_000)
+    assert page.locator("#editor-crater-history-stamp").is_disabled()
+    history.select_option("0")
+    # The list's words, the chosen crater's and the button's, all show.
+    from clipped_text import format_rows, scan
+    cut = [row for row in scan(page) if "crater-history" in row["selector"]]
+    assert not cut, format_rows(cut)
+    page.locator("#editor-crater-history-stamp").click()
+    page.wait_for_function("window.mapEditor.pendingEdits.elevation_nudges.length === 1")
+    record = page.evaluate("window.mapEditor.pendingEdits.elevation_nudges[0]")
+    assert record["tool"] == "crater" and record["crater_kind"] == "impact"
+    assert abs(record["lat"] - first["lat"]) < 0.01 and abs(record["lon"] - first["lon"]) < 0.01
+    rim = page.evaluate("window.AtlasSculptPreview.craterRimKm(window.mapEditor.pendingEdits.elevation_nudges[0])")
+    assert abs(rim - first["diameter_km"] / 2) <= max(1.0, 0.05 * first["diameter_km"])
+    assert page.locator("#editor-crater-kind").input_value() == "impact"
+    shutil.rmtree(world_dir, ignore_errors=True)

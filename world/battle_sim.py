@@ -349,7 +349,8 @@ def read_weather(world_dir: str, latitude: float, longitude: float, day_of_year:
         near = storms.near(day, latitude, longitude, clock.year_days, year.radius_km)
     except (LookupError, ValueError):
         near = []
-    ice = at_sea and temperature < year.freezing_onset_c
+    from .sea_ice_year import EXTENT_CONCENTRATION, concentration_at
+    ice = at_sea and concentration_at(year, phase, row, col) >= EXTENT_CONCENTRATION
     storm = bool(near) or wind >= GALE_MS
     if storm:
         condition = "storm"

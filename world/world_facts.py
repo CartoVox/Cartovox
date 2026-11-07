@@ -476,6 +476,10 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
         highlights.append(_highlight(Text("Longest range"), longest["length_km"], "distance-km", longest))
     if landmasses:
         highlights.append(_highlight(Text("Largest landmass"), landmasses[0]["area_km2"], "area-km2", landmasses[0]))
+    craters, crater_note = _impact_craters(world)
+    if craters:
+        highlights.append(_highlight(Text("Largest impact crater"), craters[0]["diameter_km"],
+                                     "distance-km", craters[0]))
     return {
         "key": "land", "label": Text("Land"), "highlights": highlights,
         "tables": [
@@ -510,9 +514,48 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
                           listed=measure_token('area-km2', LANDMASS_LIST_MIN_AREA_KM2),
                           continent=measure_token('area-km2', CONTINENT_MIN_AREA_KM2),
                           island=measure_token('area-km2', ISLAND_MIN_AREA_KM2))),
+            table("impact_craters", Text("Impact craters"), [
+                column("name", Text("Crater")),
+                column("diameter_km", Text("Diameter"), "distance-km"),
+                column("age_myr", Text("Age (million years)"), "number"),
+                column("state", Text("State")),
+                column("realm", Text("Where")),
+            ], craters, sort="diameter_km", note=crater_note,
+                empty=Text("No crater of this world's impact history is left to see.")),
         ],
         "notes": [],
     }
+
+
+#: How many of the impact history's craters the facts list.
+CRATER_ROWS = 40
+CRATER_STATES = {"fresh": Text("Fresh"), "worn": Text("Worn"), "eroded": Text("Eroded")}
+
+
+def _impact_craters(world: _World) -> Tuple[List[Dict[str, Any]], Any]:
+    """The largest craters of the world's impact history
+    (world/impact_history.py), and a line of its numbers."""
+    from .impact_history import impact_history
+    try:
+        history = impact_history(world.dir)
+    except (LookupError, OSError, ValueError):
+        return [], ""
+    rows = []
+    for index, crater in enumerate(history["craters"][:CRATER_ROWS]):
+        row, col = world.grid.rowcol(crater["lat"], crater["lon"])
+        name = Text("Crater {number}", number=index + 1)
+        where = Text("Under the sea") if crater["sea"] else world.realm_at(row, col)
+        rows.append({"name": name, "diameter_km": crater["diameter_km"],
+                     "age_myr": crater["age_myr"], "state": CRATER_STATES[crater["state"]],
+                     "realm": where, **_place(crater["lat"], crater["lon"], f"Crater {index + 1}")})
+    note = Text("Drawn from an impact rate scaled to this world's gravity, air and erosion: "
+                "{total} craters of {size} and wider survive, {sea} of them under the sea; "
+                "{fresh} fresh, {worn} worn and {eroded} eroded to a ring. "
+                "A history, not a survey; the Sculptor's Crater tool can stamp one.",
+                total=history["total"], size=measure_token("distance-km", history["counted_from_km"]),
+                sea=history["under_sea"], fresh=history["states"]["fresh"],
+                worn=history["states"]["worn"], eroded=history["states"]["eroded"])
+    return rows, note
 
 
 def _range_name(names: Mapping[str, Any], fid: str) -> str:

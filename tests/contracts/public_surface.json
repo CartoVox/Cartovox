@@ -1111,6 +1111,8 @@
     "id:editor-built-name": "input",
     "id:editor-cliff-flip": "input",
     "id:editor-crater-depth": "input",
+    "id:editor-crater-history": "select",
+    "id:editor-crater-history-stamp": "button",
     "id:editor-crater-keep-lake": "input",
     "id:editor-crater-kind": "select",
     "id:editor-hardness-slider": "input",
