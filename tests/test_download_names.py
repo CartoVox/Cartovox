@@ -292,6 +292,10 @@ COMPUTED_PAGE_NAMES = {
     ("flag-editor.js", "`${name.replace(/[^a-zA-Z0-9_-]/g,'_')}-flag.${format}`"): "format is svg or png",
     ("travel.js", "`journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.${kind}`"):
         "kind is csv or gpx",
+    # The V15 city builder's downloads.
+    ("city-panels.js", "filename"): "`${name}.${kind}`, kind svg or png (the illustrated sheet)",
+    ("city-export.js", "filename"):
+        "ends `.${out.ext}`: png, zip, svg, pdf, dd2vtt or geojson; city-oblique.js passes '(tilted view).png'",
 }
 
 
