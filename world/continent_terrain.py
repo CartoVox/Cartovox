@@ -30,9 +30,12 @@ generalised to the continent's equal-area frame:
   (:func:`sea_floor_ease`), so the world's 1 degree floor does not draw
   a staircase; nothing else moves.
 * **The world's deepest sea kept.** No fine cell's sea floor goes more
-  than :data:`SEA_FLOOR_MARGIN_M` below the deepest world cell round it
-  (:func:`sea_floor_bound`): the detail and the means put back draw a
-  trench's floor, never a deeper one.
+  than its margin below the deepest world cell round it
+  (:func:`sea_floor_bound`): :data:`SEA_FLOOR_MARGIN_M`, and up to
+  :data:`SEA_FLOOR_LIFT_CAP_M` more under a cell its neighbours stand
+  above (:func:`sea_floor_margin`), so the means put back can slope a
+  shelf's edge smoothly. The detail draws a trench's floor, never one
+  kilometres deeper.
 
 A tile reads the world and never writes it. It is a pure function of the
 world, the frame and the tile, so tiles can be built in any order, on any
@@ -132,13 +135,29 @@ EASE_PASSES = 48
 #: to each world cell's mean, zero where it is kept exactly.
 SEA_FLOOR_EASE_FIELD = "_sea_floor_ease_m"
 #: The deepest a fine cell's sea floor may go below the deepest world cell
-#: round it, metres (the 3 x 3 round each world cell, read between their
-#: centres: within two cells at a cell's corner). Unbounded, the detail
+#: round it, metres, before :data:`SEA_FLOOR_LIFT_SHARE` widens it (the
+#: 3 x 3 round each world cell, read between their centres: within two
+#: cells at a cell's corner). Unbounded, the detail
 #: (scaled by the local relief, kilometres beside a trench) and the means
 #: put back between a trench's cell and its shallower neighbours drew sea
 #: floors 4 to 7 km deeper than any world cell over them
 #: (docs/scientific-evidence/trench-depth-2026-11-06).
 SEA_FLOOR_MARGIN_M = 300.0
+#: A world cell below its neighbours has its mean lifted where the world is
+#: read between its cells (bilinearly between their centres, a cell's mean
+#: is 36/64 its own height, 6/64 each side neighbour's and 1/64 each
+#: corner's), and the means put back sink its middle by about this many
+#: times that lift so its edges can meet its neighbours: held within the
+#: margin alone, a cell under a shelf was a flat square at its floor and the
+#: shelf's edge a world-cell staircase (trench-depth-2026-11-06, "The
+#: shelf's edge as steps").
+SEA_FLOOR_LIFT_SHARE = 2.0
+#: The most that lift adds to the margin, metres: a trench a world cell wide
+#: is drawn at most this much deeper than the margin allows elsewhere.
+SEA_FLOOR_LIFT_CAP_M = 700.0
+#: A neighbour's share of a cell's mean read bilinearly between centres, by
+#: how many steps away it is (one: a side, two: a corner).
+_READ_WEIGHT = {1: 6.0 / 64.0, 2: 1.0 / 64.0}
 #: The world-shaped field the tiles read that floor from
 #: (:func:`sea_floor_bound`), between the world's cells.
 SEA_FLOOR_BOUND_FIELD = "_sea_floor_bound_m"
@@ -201,19 +220,50 @@ def sea_floor_ease(elevation: np.ndarray, land: np.ndarray, sea_level: float = 0
     return change.astype(np.float32)
 
 
-def sea_floor_bound(elevation: np.ndarray) -> np.ndarray:
+def _round_cell(z: np.ndarray, wrap: bool = True):
+    """Each cell's eight neighbours and itself, as ``(dy, dx, values)``: the
+    poles' (or a window's) edge rows repeat, columns wrap when ``wrap``
+    (else repeat too)."""
+    padded = np.pad(z, ((1, 1), (0, 0) if wrap else (1, 1)), mode="edge")
+    height, width = z.shape
+    for dy in (-1, 0, 1):
+        rows = padded[1 + dy:1 + dy + height]
+        for dx in (-1, 0, 1):
+            yield dy, dx, (np.roll(rows, -dx, axis=1) if wrap else rows[:, 1 + dx:1 + dx + width])
+
+
+def sea_floor_margin(elevation: np.ndarray, sea_level: float = 0.0,
+                     wrap: bool = True) -> np.ndarray:
+    """How far each world cell's fine cells may go below it, metres:
+    :data:`SEA_FLOOR_MARGIN_M`, and :data:`SEA_FLOOR_LIFT_SHARE` times how
+    far the world read between its cells lifts the cell's mean (its shallower
+    neighbours' pull, the land's counted at the sea's level) up to
+    :data:`SEA_FLOOR_LIFT_CAP_M` more: a cell below a shelf must sink in its
+    middle to keep its mean as its edges rise to meet its neighbours."""
+    z = np.asarray(elevation, dtype=float)
+    lift = np.zeros(z.shape)
+    for dy, dx, values in _round_cell(np.minimum(z, sea_level), wrap):
+        if dy or dx:
+            lift += _READ_WEIGHT[abs(dy) + abs(dx)] * (values - z)
+    extra = np.minimum(SEA_FLOOR_LIFT_SHARE * np.maximum(lift, 0.0), SEA_FLOOR_LIFT_CAP_M)
+    return SEA_FLOOR_MARGIN_M + extra
+
+
+def sea_floor_bound(elevation: np.ndarray, sea_level: float = 0.0,
+                    wrap: bool = True) -> np.ndarray:
     """The deepest each world cell's fine cells may go
     (:data:`SEA_FLOOR_BOUND_FIELD`), world-shaped: the lowest of its own and
-    its eight neighbours' heights (columns wrap, the poles' rows repeat),
-    less :data:`SEA_FLOOR_MARGIN_M`. Read between the world's cells on a
-    tile it is under every world cell's own height by the margin or more,
-    so every cell's mean can be kept above it. A pure function of the
-    world, which is never changed."""
+    its eight neighbours' heights less their :func:`sea_floor_margin`
+    (columns wrap unless ``wrap`` is false, the poles' rows repeat). Read
+    between the world's cells on a tile it is under every world cell's own
+    height by its margin or more, so every cell's mean can be kept above
+    it. A pure function of the world, which is never changed."""
     z = np.asarray(elevation, dtype=float)
-    rows = np.pad(z, ((1, 1), (0, 0)), mode="edge")
-    rows = np.minimum(np.minimum(rows[:-2], rows[1:-1]), rows[2:])
-    low = np.minimum(np.minimum(np.roll(rows, 1, axis=1), rows), np.roll(rows, -1, axis=1))
-    return (low - SEA_FLOOR_MARGIN_M).astype(np.float32)
+    deepest = z - sea_floor_margin(z, sea_level, wrap)
+    low = deepest.copy()
+    for _dy, _dx, values in _round_cell(deepest, wrap):
+        low = np.minimum(low, values)
+    return low.astype(np.float32)
 
 
 def tile_floor(window: TileWindow, crop: WorldCrop,

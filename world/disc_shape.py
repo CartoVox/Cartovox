@@ -316,4 +316,4 @@ def smooth_ground_round_pole(fields, cfg) -> None:
     if SEA_FLOOR_EASE_FIELD in fields:
         fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], land, sea_level)
     if SEA_FLOOR_BOUND_FIELD in fields:
-        fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"])
+        fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)

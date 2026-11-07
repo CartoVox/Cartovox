@@ -148,8 +148,8 @@ def simulate(fields: Mapping[str, np.ndarray], cfg, bounds, factor: int, seed: i
     target_z = coarse_z
     # No sea floor deeper than the world's deepest cells round it allow
     # (continent_terrain.sea_floor_bound), but where the author cut one.
-    from .continent_terrain import SEA_FLOOR_MARGIN_M
-    deepest = ds._bilinear(_neighbourhood(coarse_z, np.min) - SEA_FLOOR_MARGIN_M, factor)
+    from .continent_terrain import sea_floor_bound
+    deepest = ds._bilinear(sea_floor_bound(coarse_z, sea_level, wrap=False), factor)
     if edits:
         from .regional_sculpt import apply_edits
         sculpted = apply_edits(z, edits, window, dy_km, dx_km)

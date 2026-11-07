@@ -65,7 +65,10 @@ SCHEMA_VERSION = 1
 #: ``continent_terrain.SEA_FLOOR_MARGIN_M`` below the deepest parent cell
 #: round it (``regional_coasts.settle`` ``floor``): trenches kilometres
 #: deeper than the world's are gone.
-ALGORITHM = "cartovox-regional-refinement-v15"
+#: v16 (6 November 2026): that margin widened under a parent cell its
+#: neighbours stand above (``continent_terrain.sea_floor_margin``), so the
+#: sea floor slopes off a shelf rather than stepping at the parent's cells.
+ALGORITHM = "cartovox-regional-refinement-v16"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

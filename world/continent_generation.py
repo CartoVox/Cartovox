@@ -90,7 +90,10 @@ from .windows_safe import rename_path, replace_file
 #: .SEA_FLOOR_MARGIN_M below the deepest world cell round it (the world's
 #: sea_floor_bound, kept by the settle, the means and the eased open sea):
 #: trenches 4 to 7 km deeper than the world's are gone.
-TERRAIN_ALGORITHM = "continent-tiles-13"
+#: continent-tiles-14: that margin widened under a cell its neighbours
+#: stand above (continent_terrain.sea_floor_margin, up to SEA_FLOOR_LIFT_CAP_M
+#: more), so a shelf's edge slopes rather than stepping at world cells.
+TERRAIN_ALGORITHM = "continent-tiles-14"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach
@@ -282,10 +285,10 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray) -> Dict[str, Any]
     fields.update(surface_aids(world_dir, grid, fields, saved))
     # The open sea's means as the tiles keep them, eased between the world's
     # cells; the world's own fields stay as saved.
-    fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"],
-                                                  float(getattr(saved, "sea_level_m", 0.0)))
+    sea_level = float(getattr(saved, "sea_level_m", 0.0))
+    fields[SEA_FLOOR_EASE_FIELD] = sea_floor_ease(fields["elevation"], fields["land"], sea_level)
     # The deepest the tiles' sea floor may go, under the world's own.
-    fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"])
+    fields[SEA_FLOOR_BOUND_FIELD] = sea_floor_bound(fields["elevation"], sea_level)
     scales = continent_scales(fields, np.asarray(scale_land, dtype=bool))
     from .crisp_coasts import task_edges
     return {"grid": grid, "fields": fields, "config": config, "water": water,

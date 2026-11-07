@@ -427,7 +427,7 @@ def test_a_trench_on_a_tile_is_no_deeper_than_the_world_cells_over_it():
                                    floor=floor)
     row, col = crop.cell_of(window.lat, window.lon)
     assert np.all(out >= floor - 1e-6)
-    assert out.min() >= -10000.0 - terrain.SEA_FLOOR_MARGIN_M - 1e-6
+    assert out.min() >= -10000.0 - terrain.SEA_FLOOR_MARGIN_M - terrain.SEA_FLOOR_LIFT_CAP_M - 1e-6
     cell = (row * crop.width + col).ravel()
     seen = np.unique(cell)
     means = np.bincount(cell, weights=out.ravel()) / np.maximum(np.bincount(cell), 1)
@@ -487,12 +487,40 @@ def test_the_sea_floor_bound_is_the_deepest_cell_round_each_less_the_margin():
     elevation = np.full((6, 8), -3000.0)
     elevation[2, 0] = -9000.0
     bound = terrain.sea_floor_bound(elevation)
-    deep = -9000.0 - terrain.SEA_FLOOR_MARGIN_M
+    # A pit six kilometres under its neighbours takes the whole widening.
+    deep = -9000.0 - terrain.SEA_FLOOR_MARGIN_M - terrain.SEA_FLOOR_LIFT_CAP_M
     # Columns wrap: the cell's neighbours across the date line see it.
     for r, c in ((1, 7), (2, 7), (3, 1), (2, 0)):
         assert bound[r, c] == pytest.approx(deep)
     assert bound[2, 2] == pytest.approx(-3000.0 - terrain.SEA_FLOOR_MARGIN_M)
     assert bound[5, 4] == pytest.approx(-3000.0 - terrain.SEA_FLOOR_MARGIN_M)
+
+
+def test_the_margin_widens_under_a_cell_its_neighbours_stand_above():
+    """trench-depth-2026-11-06, the shelf's edge as steps: a deep cell
+    beside a shelf may sink by its lift (the shelf's pull on its mean read
+    between cells) times the share, flat ground and the shelf keep the
+    margin, and no cell goes past the cap."""
+    from world import continent_terrain as terrain
+    elevation = np.full((7, 10), -1500.0)
+    elevation[:, :3] = -200.0
+    elevation[:, 9] = 500.0
+    margin = terrain.sea_floor_margin(elevation)
+    # One side neighbour and two corners 1.3 km up: 8/64 of it.
+    assert margin[3, 3] == pytest.approx(terrain.SEA_FLOOR_MARGIN_M
+                                         + terrain.SEA_FLOOR_LIFT_SHARE * 8.0 / 64.0 * 1300.0)
+    assert margin[3, 5] == pytest.approx(terrain.SEA_FLOOR_MARGIN_M)
+    assert margin[3, 1] == pytest.approx(terrain.SEA_FLOOR_MARGIN_M)
+    # Land beside the sea pulls as the sea's level, not its own height.
+    assert margin[3, 8] == pytest.approx(terrain.SEA_FLOOR_MARGIN_M
+                                         + terrain.SEA_FLOOR_LIFT_SHARE * 8.0 / 64.0 * 1500.0)
+    # The shelf's bound reaches down to the deep cell's widened floor.
+    bound = terrain.sea_floor_bound(elevation)
+    assert bound[3, 2] == pytest.approx(-1500.0 - margin[3, 3])
+    # No cell's margin passes the cap.
+    elevation[3, 5] = -9000.0
+    assert terrain.sea_floor_margin(elevation)[3, 5] == pytest.approx(
+        terrain.SEA_FLOOR_MARGIN_M + terrain.SEA_FLOOR_LIFT_CAP_M)
 
 
 def test_a_finer_region_step_reads_the_worlds_floor_between_its_cells():
