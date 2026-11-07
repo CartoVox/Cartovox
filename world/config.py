@@ -422,6 +422,12 @@ class PlanetConfig:
     pressure_smoothing_km: float = 550.0       # scale below which SLP is unresolved
     divergence_smoothing_km: float = 450.0     # scale below which divergence is noise
     max_wind_ms: float = 32.0
+    # Two of the rules of the world's air, both multipliers on Earth's (1).
+    # The belts are the zonal pressure bands the trades and westerlies blow
+    # between; the strength is how hard a given pressure field drives the
+    # air, below the ceiling above.
+    wind_belt_strength: float = 1.0            # depth of the pressure belts the prevailing winds blow between
+    wind_strength: float = 1.0                 # how hard the pressure field drives the wind
 
     # ================================================================
     # CLIMATE — rainfall
@@ -487,12 +493,16 @@ class PlanetConfig:
     major_river_threshold_km2: float = 220000.0
 
     erosion_passes: int = 2                    # stream-power + hillslope rounds
-    erosion_strength: float = 1.0
+    erosion_strength: float = 1.0              # how fast the land wears down: river cutting and slope wear together
     # Separate hands on the two processes `erode` runs. Both default to 1.0
     # and multiply the existing terms, so a world that does not touch them is
     # bit-identical to one built before they existed.
     fluvial_erosion_scale: float = 1.0         # river incision only
     hillslope_diffusion_scale: float = 1.0     # slope creep and infill only
+    # The area exponent m of the stream-power law E = K A^m S: how much more a
+    # great river cuts than a brook. It pivots on a 10,000 km² river, so it
+    # reshapes the valleys without turning every river's cut up or down.
+    stream_power_area_exponent: float = 0.45   # how much more a great river cuts than a stream
 
     # A delta is drawn only where the simulation says one is owed: a big river
     # arriving with no gradient left, with the load to build on a shelf shallow
@@ -583,6 +593,10 @@ class PlanetConfig:
     koppen_offset_summer_mm: float = 280.0     # aridity threshold, summer-wet
     koppen_offset_even_mm: float = 140.0
     koppen_offset_winter_mm: float = 0.0
+    # Where dry country begins: a multiplier on Köppen's whole dry line.
+    # Above 1 more ground counts as dry and steppe and desert spread; below 1
+    # they shrink. The deserts, desert ground and dunes all read the one line.
+    dry_line_scale: float = 1.0                # above 1 steppe and desert spread; below 1 they shrink
     reef_max_depth_m: float = 70.0
     reef_min_temp_c: float = 21.0
     shelf_sea_depth_m: float = 220.0
@@ -1101,6 +1115,17 @@ LIMITS = {
     "hadley_edge_deg": (1.0, 89.0),
     "ferrel_edge_deg": (1.0, 89.0),
 
+    # rules of the world: winds, wear and the biomes' lines
+    "wind_belt_strength": (0.3, 2.0),
+    "wind_strength": (0.4, 2.5),
+    "erosion_strength": (0.0, 3.0),
+    "stream_power_area_exponent": (0.3, 0.6),
+    "dry_line_scale": (0.5, 2.0),
+    "tropical_wet_floor_mm": (300.0, 1500.0),
+    "savanna_max_precip_mm": (900.0, 3000.0),
+    "temperate_rain_mm": (900.0, 3200.0),
+    "treeline_base_m": (2000.0, 6000.0),
+
     # hydrology and biomes
     "erosion_passes": (0, 10),
     "fluvial_erosion_scale": (0.0, 4.0),
@@ -1234,6 +1259,21 @@ _HIDDEN_IN_STUDIO = {
 }
 
 
+#: The settings that change how generation works rather than what it starts
+#: from: how hard the winds blow, how fast the land wears, how rivers cut and
+#: where the biomes draw their lines. Advanced shows them together as one
+#: group, wherever they sit below, and an author can save, share and load
+#: them as a set of rules (web/advanced-settings.js).
+RULES_GROUP = "RULES OF THE WORLD"
+RULE_FIELDS = (
+    "wind_strength", "wind_belt_strength",
+    "erosion_strength", "fluvial_erosion_scale", "stream_power_area_exponent",
+    "hillslope_diffusion_scale",
+    "dry_line_scale", "tropical_wet_floor_mm", "savanna_max_precip_mm",
+    "temperate_rain_mm", "treeline_base_m",
+)
+
+
 def source_notes_and_groups():
     """Each field's trailing comment and the section header it sits under.
 
@@ -1311,7 +1351,8 @@ def config_schema(cfg: PlanetConfig = None):
         else:
             typ = "str"
             val = str(val)
-        gid = groups_by_field.get(f.name, "Other")
+        gid = (RULES_GROUP if f.name in RULE_FIELDS
+               else groups_by_field.get(f.name, "Other"))
         if gid not in by_id:
             rec = {"id": gid, "name": gid, "fields": []}
             by_id[gid] = rec
@@ -1329,6 +1370,9 @@ def config_schema(cfg: PlanetConfig = None):
                 for choice, label in SETTING_CHOICES.get(f.name, ())
             ],
         })
+    if RULES_GROUP in by_id:
+        by_id[RULES_GROUP]["fields"].sort(
+            key=lambda field: RULE_FIELDS.index(field["name"]))
     return groups
 
 
@@ -1492,7 +1536,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 38 adds world_shape ("globe" builds every world as before; "disc" puts
 #:    the land on a cap round the pole, laid flat as a disc world) and
 #:    disc_rim_deg, the disc's rim in degrees from the pole.
-CONFIG_SCHEMA_VERSION = 38
+#: 39 adds the rules of the world: wind_strength, wind_belt_strength,
+#:    stream_power_area_exponent and dry_line_scale (1, 1, 0.45 and 1 keep
+#:    every world's winds, valleys and deserts as they were).
+CONFIG_SCHEMA_VERSION = 39
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

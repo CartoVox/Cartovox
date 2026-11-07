@@ -66,6 +66,17 @@ MAX_INCISION_PER_PASS_M = 260.0
 #: (docs/scientific-evidence/erosion-incision-2026-10-17).
 STREAM_POWER_K = 40.0
 STREAM_POWER_M = 0.45
+#: The catchment whose cut ``stream_power_area_exponent`` leaves where it
+#: is. A larger exponent asks more of the rivers past it and less of the
+#: streams under it, so it shapes how much more a great river carves than a
+#: brook without also turning every river's cut up or down, which is
+#: ``fluvial_erosion_scale``'s job. 10,000 km² is about the smallest river
+#: the maps draw (``river_threshold_km2``).
+STREAM_POWER_PIVOT_KM2 = 10000.0
+#: The most hillslope wear one pass may ask for, as a multiple of the
+#: default: ``hillslope_diffusion_scale``'s own ceiling. Past it the
+#: smoothing overshoots, and a ridge flips into a trench.
+HILLSLOPE_WEAR_CEILING = 4.0
 
 #: Floodplain build-up where a large river has run out of gradient.
 FLOODPLAIN_DEPOSITION_M = 12.0
@@ -384,7 +395,8 @@ def strahler_orders(reaches, lake_links=None):
                     for lake, value in lake_order.items() if value}
 
 
-def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K, receiver=None):
+def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K, receiver=None,
+                         m=STREAM_POWER_M):
     """The ground after one pass of ``E = K A^m S``, solved implicitly.
 
     Each land cell with a descent is cut toward its steepest neighbour (the
@@ -396,7 +408,9 @@ def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K, rece
     drains to, so the law opens no hollow and a canyon cannot run away; the
     cut is still at most ``MAX_INCISION_PER_PASS_M``. A cell that drains to
     the sea is cut toward the datum, not the sea floor. Cells with no
-    descent (pits, flats, the sea) keep their height.
+    descent (pits, flats, the sea) keep their height. An exponent ``m``
+    other than ``STREAM_POWER_M`` pivots on ``STREAM_POWER_PIVOT_KM2``: a
+    river of that catchment cuts as it would at the default.
     """
     z = np.asarray(elevation, dtype=float)
     flat = z.ravel()
@@ -444,8 +458,10 @@ def stream_power_surface(grid, elevation, land, drainage_km2, max_slope, K, rece
             break
         hops = hops + hops[onward]
         onward = further
-    F = np.where(active, K * np.asarray(drainage_km2, dtype=float).ravel()
-                 ** STREAM_POWER_M / length, 0.0)
+    # At the default exponent the pivot's power is 1.0 exactly.
+    F = np.where(active, K * (np.asarray(drainage_km2, dtype=float).ravel() ** m
+                              * STREAM_POWER_PIVOT_KM2 ** (STREAM_POWER_M - m)) / length,
+                 0.0)
     order = np.argsort(hops, kind="stable")
     bounds = np.searchsorted(hops[order], np.arange(int(hops.max()) + 2))
     for hop in range(1, int(hops.max()) + 1):
@@ -473,12 +489,16 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
 
     K = (STREAM_POWER_K * strength * cfg.erosion_strength
          * getattr(cfg, "fluvial_erosion_scale", 1.0))
-    incision = z - stream_power_surface(grid, z, land, A, S, K, receiver)
+    m = float(getattr(cfg, "stream_power_area_exponent", STREAM_POWER_M))
+    incision = z - stream_power_surface(grid, z, land, A, S, K, receiver, m=m)
 
     # Hillslope diffusion moves material off steep faces into the valleys.
+    # ``erosion_strength`` is the rate the whole land wears at, so it scales
+    # this as well as the rivers' cut.
     diff = (grid.smooth(z, passes=1, weight=1.0) - z)
     diff = np.where(land, diff * 0.22 * np.clip(S * 40.0, 0.0, 1.0), 0.0)
-    diff = diff * getattr(cfg, "hillslope_diffusion_scale", 1.0)
+    diff = diff * min(getattr(cfg, "hillslope_diffusion_scale", 1.0) * cfg.erosion_strength,
+                      HILLSLOPE_WEAR_CEILING)
 
     # `area_scale` exists for the Erosion Lab, which runs this kernel on a
     # coarsened copy of a world. The floodplain test is an absolute catchment

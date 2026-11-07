@@ -479,7 +479,7 @@ def dryness_targets(cfg, climate, fields: Mapping[str, Any], land, *,
     climate was solved on (None: no upland lift), ``area`` each cell's and
     ``treeline`` the height the biome map draws the alpine zone above.
     """
-    from .biomes import koppen_offset
+    from .biomes import dry_line
     from .map_intent import moisture_target_mm, temperature_shift
     land = np.asarray(land, dtype=bool)
     aim = np.asarray(fields["aridity_aim"], dtype=np.float64)
@@ -489,7 +489,7 @@ def dryness_targets(cfg, climate, fields: Mapping[str, Any], land, *,
     shift, _steered = temperature_shift(climate.temp_annual, fields, land,
                                         temp_steer=TEMP_STEER)
     temp = np.asarray(climate.temp_annual, dtype=np.float64) + shift
-    line = np.maximum(20.0 * temp + koppen_offset(cfg, climate), 60.0)
+    line = dry_line(cfg, climate, temp)
     target = np.minimum(moisture_target_mm(np.where(has, fields["moisture"], 0.5)),
                         np.where(has, aim, 0.0) * line)
     annual = np.asarray(climate.precip_annual, dtype=np.float64)

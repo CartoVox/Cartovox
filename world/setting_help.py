@@ -846,9 +846,13 @@ INTERACTIONS: Tuple[Tuple[Tuple[str, ...], str], ...] = (
      "Prograde, and with it on Retrograde the two cancel and it spins with "
      "its orbit again."),
     (("erosion_passes", "erosion_strength", "fluvial_erosion_scale",
-      "landscape_erosional_age_myr"),
+      "hillslope_diffusion_scale", "landscape_erosional_age_myr"),
      "How worn the land is: more passes, a stronger scale or an older "
      "landscape all round off peaks and cut deeper valleys."),
+    (("wind_belt_strength", "wind_strength", "max_wind_ms"),
+     "How hard the wind blows: the belts set the push between the latitudes, "
+     "the strength how hard any push drives the air, and the ceiling caps "
+     "the strongest gusts of either."),
     (("river_threshold_km2", "major_river_threshold_km2",
       "river_min_mean_discharge_m3s"),
      "Which streams count as rivers: a smaller catchment threshold or a "
@@ -1458,6 +1462,20 @@ DEFINITIONS: Dict[str, str] = {
                "these four.",
     "max_wind_ms": "A ceiling on surface wind speed, so a steep pressure "
                    "gradient cannot produce a wind the model cannot justify.",
+    "wind_belt_strength": "How deep the planet's pressure belts run: the "
+                          "equatorial trough, the subtropical highs, the "
+                          "subpolar lows and the polar highs the trade winds "
+                          "and westerlies blow between. Above 1 the prevailing "
+                          "winds blow harder and carry more of the sea's rain "
+                          "onto the land; below 1 they slacken, the monsoons "
+                          "and the land's own heat lows decide more of the "
+                          "weather, and the dry country spreads.",
+    "wind_strength": "How hard the same pressure field drives the air. Above "
+                     "1 every wind is stronger, so moisture travels further "
+                     "inland and the deep interiors get wetter; below 1 the "
+                     "air is stiller, rain falls nearer the sea it rose from "
+                     "and the continents' hearts dry out. The wind-speed "
+                     "ceiling still holds.",
     "climate_samples_per_year": "How many points around the orbit rainfall is "
                                 "solved at, then aggregated back into the four "
                                 "named seasons. Four is one per season. Twelve "
@@ -1483,8 +1501,33 @@ DEFINITIONS: Dict[str, str] = {
                              "for sparser, more clearly dendritic rivers; 0 "
                              "draws every cell over the catchment threshold as "
                              "the previous model did.",
-    "erosion_strength": "An overall multiplier on erosion. The separate "
-                        "fluvial and hillslope scales sit underneath this.",
+    "erosion_strength": "How fast the land wears down: one multiplier on "
+                        "both the rivers' cutting and the slow creep of "
+                        "slopes into the valleys. Above 1 peaks come out "
+                        "lower and rounder and valleys deeper; below 1 the "
+                        "land keeps the sharp, high relief the plates "
+                        "raised. The river and hillslope scales sit "
+                        "underneath it.",
+    "fluvial_erosion_scale": "How hard rivers cut: the erodibility K of the "
+                             "stream-power law. Above 1 every river carves a "
+                             "deeper valley in the same number of passes; 0 "
+                             "lets the rivers cut nothing at all.",
+    "stream_power_area_exponent": "How much more a great river cuts than a "
+                                  "stream: the area exponent m of the "
+                                  "stream-power law E = K A^m S. Earth's "
+                                  "rivers sit near 0.45. Higher cuts the big "
+                                  "rivers' trunk valleys deeper, and the "
+                                  "lowered trunks draw their headwaters down "
+                                  "after them; lower spreads the cutting more "
+                                  "evenly across small and large streams. A "
+                                  "river of about 10,000 km² is asked for the "
+                                  "same cut either way. The subtlest of the "
+                                  "rules: a few per cent on the rivers' "
+                                  "heights at its ends.",
+    "hillslope_diffusion_scale": "How fast slopes creep and slump into the "
+                                 "valleys below them. Above 1 ridges round "
+                                 "off and peaks fall; 0 leaves the slopes as "
+                                 "the rivers left them.",
     "delta_min_drainage_km2": "How much catchment a river must carry before a "
                               "delta can form at its mouth. Past it, the river's "
                               "load decides: a big load on a shallow shelf builds "
@@ -1524,6 +1567,23 @@ DEFINITIONS: Dict[str, str] = {
                      "summers are hot, marsh on the rivers elsewhere.",
     "savanna_max_precip_mm": "Above this much annual rain, seasonally dry "
                              "tropics stop being savanna and become forest.",
+    "dry_line_scale": "Where dry country begins: a multiplier on Köppen's "
+                      "dry line, the rain a place needs at its temperature "
+                      "before it stops being steppe. Above 1 more ground "
+                      "counts as dry, so steppe and desert spread into "
+                      "forest and grassland country; below 1 they shrink to "
+                      "the driest hearts. The desert ground and the dunes "
+                      "follow the same line.",
+    "tropical_wet_floor_mm": "The rainforest line: tropical ground whose "
+                             "driest season still gets more than this "
+                             "(as a yearly rate) stays rainforest. Raise it "
+                             "and monsoon forest and savanna take more of "
+                             "the tropics.",
+    "temperate_rain_mm": "Temperate ground wetter than this a year grows "
+                         "temperate rainforest rather than ordinary forest.",
+    "treeline_base_m": "How high trees grow at the equator. The tree line "
+                       "falls from here toward the poles, and above it the "
+                       "ground is alpine.",
     "koppen_offset_even_mm": "The aridity threshold used where rain falls "
                              "evenly through the year. Köppen's dry test needs "
                              "to know when the rain comes, not only how much.",
@@ -1860,6 +1920,8 @@ HINTS: Dict[str, str] = {
     "thermal_pressure_gain": "Strength of monsoon lows.",
     "pressure_smoothing_km": "Pressure features smaller than this are smoothed away.",
     "divergence_smoothing_km": "Divergence smaller than this is treated as noise.",
+    "wind_belt_strength": "Depth of the pressure belts the trades and westerlies blow between.",
+    "wind_strength": "How hard pressure drives the wind; higher carries rain further inland.",
     # --- climate: rainfall ---
     "climate_samples_per_year": "4, 8 or 12 points per orbit; 12 resolves monsoons best.",
     "orographic_gain": "Rain on windward slopes.",
@@ -1902,8 +1964,9 @@ HINTS: Dict[str, str] = {
     "river_threshold_km2": "Catchment needed to draw a river.",
     "major_river_threshold_km2": "Catchment for a major, named river drawn heavier.",
     "erosion_passes": "Rounds of river and hillslope erosion.",
-    "erosion_strength": "Overall multiplier over the river and hillslope scales.",
-    "fluvial_erosion_scale": "River incision only.",
+    "erosion_strength": "How fast the land wears down: rivers and slopes together.",
+    "fluvial_erosion_scale": "How hard rivers cut their valleys.",
+    "stream_power_area_exponent": "How much more great rivers cut than streams.",
     "hillslope_diffusion_scale": "Slope creep and infill only.",
     "delta_min_drainage_km2": "Catchment a river needs before a delta forms.",
     "delta_max_slope": "Steepest final reach, in metres per metre, for a delta.",
@@ -1935,6 +1998,7 @@ HINTS: Dict[str, str] = {
     "tropical_wet_floor_mm": "Driest-season rain above this makes rainforest.",
     "temperate_rain_mm": "Rain above this makes temperate rainforest.",
     "savanna_max_precip_mm": "Above this rain, dry tropics become forest.",
+    "dry_line_scale": "Above 1 steppe and desert spread; below 1 they shrink.",
     "forest_cover": "Above 1 woodland spreads onto drier ground; below 1 land stays open.",
     "wetland_cover": "Above 1 bogs and marshes spread; below 1 the land drains.",
     "koppen_offset_summer_mm": "Köppen aridity threshold where rain falls in summer.",
@@ -2260,6 +2324,17 @@ LABEL_OVERRIDES = {
     "drawn_sea_lanes": "Lay the sea lanes you draw",
     "generated_lore": "Generated lore",
     "forest_cover": "Forest cover",
+    "wind_belt_strength": "Wind belt strength",
+    "wind_strength": "Wind strength",
+    "erosion_strength": "Erosion rate",
+    "fluvial_erosion_scale": "River cutting",
+    "stream_power_area_exponent": "Big-river cutting",
+    "hillslope_diffusion_scale": "Slope wear",
+    "dry_line_scale": "Dry country line",
+    "tropical_wet_floor_mm": "Rainforest line",
+    "savanna_max_precip_mm": "Savanna line",
+    "temperate_rain_mm": "Temperate rainforest line",
+    "treeline_base_m": "Tree line at the equator",
     "wetland_cover": "Wetland cover",
     "realm_reach_km": "How far a capital rules",
     "terrain_sea_level_auto": "Read the water line from the map",
@@ -2366,6 +2441,10 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "exomoon_eccentricity": 36,
     "world_shape": 38,
     "disc_rim_deg": 38,
+    "wind_belt_strength": 39,
+    "wind_strength": 39,
+    "stream_power_area_exponent": 39,
+    "dry_line_scale": 39,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

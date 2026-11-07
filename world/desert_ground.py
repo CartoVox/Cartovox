@@ -436,9 +436,8 @@ def _edge_weight(grid, mask: np.ndarray) -> np.ndarray:
 def _provisional_dryness(cfg, climate, land: np.ndarray) -> np.ndarray:
     """How open and dry the ground will be, before the biomes are drawn: the
     same Köppen dryness test `biomes.classify` applies."""
-    from .biomes import koppen_offset
-    threshold = np.maximum(20.0 * climate.temp_annual + koppen_offset(cfg, climate), 60.0)
-    aridity = climate.precip_annual / np.maximum(threshold, 1e-6)
+    from .biomes import dry_line
+    aridity = climate.precip_annual / np.maximum(dry_line(cfg, climate), 1e-6)
     # All of a desert (aridity < 0.5), fading out across the steppe.
     return np.where(land, np.clip((1.0 - aridity) / 0.5, 0.0, 1.0), 0.0)
 

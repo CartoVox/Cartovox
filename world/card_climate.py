@@ -162,9 +162,8 @@ def solve(cfg, grid, elevation: np.ndarray, land: np.ndarray) -> SimpleNamespace
 
 def aridity(cfg, climate) -> np.ndarray:
     """Köppen's dryness, as the biome classification computes it."""
-    from .biomes import koppen_offset
-    threshold = np.maximum(20.0 * climate.temp_annual + koppen_offset(cfg, climate), 60.0)
-    return climate.precip_annual / np.maximum(threshold, 1e-6)
+    from .biomes import dry_line
+    return climate.precip_annual / np.maximum(dry_line(cfg, climate), 1e-6)
 
 
 def anchors_for(cfg, grid, land: np.ndarray, zones: Sequence[Mapping[str, Any]], *,

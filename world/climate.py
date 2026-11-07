@@ -1029,6 +1029,10 @@ class Climate:
                 SUBPOLAR_TROUGH_POLEWARD_DEG)) ** 2))
             + POLAR_HIGH_HPA * smoothstep(72.0, 90.0, np.abs(lat))
         )
+        # How deep the belts run (``wind_belt_strength``): the trades and the
+        # westerlies blow down the gaps between them, so deeper belts drive
+        # them harder. Exactly 1.0 by default.
+        p = p * float(getattr(cfg, "wind_belt_strength", 1.0))
 
         # Thermal anomaly: warm surface -> low pressure. Strongest over land.
         # Smooth to a physical scale before differentiating. Sea-level pressure
@@ -1141,6 +1145,10 @@ class Climate:
 
         u = ug * (1.0 - k) + ua * k
         v = vg * (1.0 - k) + va * k
+        # How hard the same pressure field drives the air (``wind_strength``),
+        # below the ceiling ``max_wind_ms`` still puts on it.
+        drive = float(getattr(self.cfg, "wind_strength", 1.0))
+        u, v = u * drive, v * drive
 
         speed = np.hypot(u, v)
         cap = self.cfg.max_wind_ms

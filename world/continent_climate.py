@@ -358,15 +358,15 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
         out[f"runoff_{season}_mm"] = np.where(land, runoff[k], 0.0)
 
     # -- Köppen's dryness ratio, the biomes' own (world/biomes.py) --------------
-    from .biomes import koppen_offset
+    from .biomes import dry_line
     order = np.argsort(temps, axis=0)
     warm_half = (np.take_along_axis(rains, order[-1:], 0)[0] * weights[order[-1]]
                  + np.take_along_axis(rains, order[-2:-1], 0)[0] * weights[order[-2]])
     share = np.divide(warm_half, np.maximum(precip, 1e-9), out=np.full(shape, 0.5),
                       where=precip > 1e-9)
-    offset = koppen_offset(cfg, SimpleNamespace(precip_warm_half_share=share,
-                                                precip_annual=precip))
-    threshold = np.maximum(20.0 * out["temp_annual"] + offset, 60.0)
+    threshold = dry_line(cfg, SimpleNamespace(precip_warm_half_share=share,
+                                              precip_annual=precip),
+                         out["temp_annual"])
     out["aridity"] = precip / np.maximum(threshold, 1e-6)
     return out
 

@@ -333,6 +333,18 @@ def koppen_offset(cfg, climate):
                  cfg.koppen_offset_winter_mm, cfg.koppen_offset_even_mm))
 
 
+def dry_line(cfg, climate, temp=None):
+    """Köppen's dry-climate threshold ``R = 20T + offset`` in mm a year,
+    floored at 60 and scaled by ``dry_line_scale``. Rain under half of it is
+    desert and under all of it steppe. Every reader of the dryness test takes
+    the line from here, so moving it moves the deserts, the desert ground and
+    the dunes together; at 1 it is Köppen's own line. ``temp`` stands in for
+    the climate's annual mean where a caller has steered it."""
+    t = climate.temp_annual if temp is None else temp
+    line = np.maximum(20.0 * t + koppen_offset(cfg, climate), 60.0)
+    return line * float(getattr(cfg, "dry_line_scale", 1.0))
+
+
 #: The map-reading classes a biome guide can set, and how much each one
 #: thickens (above 1) or thins (below 1) the canopy under it.
 PAINTED_WOODLAND = {"forest": 3.0, "wetland": 1.2, "grassland": 0.45,
@@ -800,9 +812,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     b[reef] = BIOME_INDEX["reef"]
 
     # ---- how dry is it, really -----------------------------------------
-    offset = koppen_offset(cfg, climate)
-    threshold = 20.0 * t_ann + offset
-    threshold = np.maximum(threshold, 60.0)
+    threshold = dry_line(cfg, climate, t_ann)
     aridity = p_ann / np.maximum(threshold, 1e-6)     # <0.5 desert, <1 steppe
 
     # How readily trees close in (``forest_cover``, and anything an author
