@@ -586,6 +586,12 @@ This note grows as the work lands.
   button.
 - The sky explorer's date on a disc now names the season at the hub ("Spring
   at the hub"). Under a sun that stands over the hub it names no season.
+- Mountains facing the stormy westerlies get noticeably wetter windward
+  slopes: the storms that blow in off the sea now drop much more of their
+  rain as they are forced up the mountains. The land behind those ranges
+  stays as dry as before, so rain shadows are sharper. The steep subtropical
+  sea cliffs that used to get far more rain than anywhere on Earth now top
+  out near Earth's wettest places.
 
 ## Speed and memory
 
