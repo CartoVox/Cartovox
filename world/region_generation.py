@@ -102,7 +102,9 @@ from .windows_safe import rename_path
 #: neighbours stand above: a shelf's edge slopes, not world-cell steps.
 #: region-tiles-17: the continent-tiles-15 links on every step: the step
 #: above's narrow straits stay open and its land bridges whole.
-TILE_ALGORITHM = "region-tiles-17"
+#: region-tiles-18: the continent-tiles-16 forms on every step: barriers,
+#: lagoons and inlets keep their own heights while the means are put back.
+TILE_ALGORITHM = "region-tiles-18"
 BUILD_NAME = "build.json"
 
 

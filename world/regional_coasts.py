@@ -125,6 +125,9 @@ LAND_KINDS = (KINDS["barrier"], KINDS["spit"], KINDS["cay"], KINDS["atoll_island
 REEF_KINDS = (KINDS["fringing_reef"], KINDS["barrier_reef"], KINDS["bank_reef"],
               KINDS["atoll_reef"])
 SHALLOW_KINDS = (KINDS["lagoon"], KINDS["reef_lagoon"])
+#: What the sea sank to a depth of its own: lagoons, inlets and an atoll's
+#: lagoon (``CoastShape.forms``).
+SUNK_FORM_KINDS = (KINDS["lagoon"], KINDS["inlet"], KINDS["reef_lagoon"])
 #: Reef and lagoon tints on the sheets.
 REEF_TINT = np.array([86.0, 200.0, 186.0])
 LAGOON_TINT = np.array([150.0, 214.0, 206.0])
@@ -182,6 +185,10 @@ class CoastShape:
     #: Cells the parent's cell means are not put back on: the drowned cells
     #: and the sea that joins them to the open sea.
     hold: Optional[np.ndarray] = None
+    #: Held cells that are what the sea built at its own height or depth
+    #: (barriers, spits, cays and atoll islands at their crests; lagoons and
+    #: inlets at their floors): never let go to share a parent cell's mean.
+    forms: Optional[np.ndarray] = None
     report: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -391,7 +398,8 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
     The cells the coast forms hold (``shaped.hold``) keep their heights,
     unless every cell of their parent cell is held, or so many are that the
     mean would fall on a handful of cells
-    (:func:`world.regional_refinement_geometry.release_pinned`).
+    (:func:`world.regional_refinement_geometry.release_pinned`); what the
+    sea built (``shaped.forms``) keeps its heights then too.
 
     ``margin`` is the guard's (:data:`GUARD_MARGIN_M`), and the metre pools
     are lifted and land sunk by. ``conserve`` keeps the means (by default
@@ -471,7 +479,7 @@ def settle(z, target, factor, *, keep_land, keep_sea, held, sea_level, shaped, c
         # The held cells that would leave a parent cell's correction to a
         # handful of its cells move too: no lone pit beside a held fjord.
         hold = None if fixed is None else release_pinned(z, block_of, target, low, high, fixed,
-                                                          floor=floor)
+                                                          floor=floor, keep=shaped.forms)
         if floor is None:
             return conserve_within(z, target, factor, low, high, fixed=hold, loose=loose())
         if conserve is not None:
@@ -735,7 +743,7 @@ def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, rec
     hold = water | (~land & ds._expand(near, factor).astype(bool))
 
     # What the sea built, on the coast as it now stands.
-    raised = top = None
+    raised = top = forms = None
     built = None
     if rng is not None:
         from .regional_deposits import build
@@ -749,11 +757,12 @@ def carve(z, land, coarse, coarse_z, coarse_land, window, cfg, *, sea_level, rec
         water = water | built.water
         kind = np.where(built.kind > 0, built.kind, kind).astype(np.int8)
         hold = hold | raised | built.water
+        forms = raised | (built.water & np.isin(built.kind, SUNK_FORM_KINDS))
         report["deposits"] = built.report
     if not water.any() and raised is None and np.array_equal(out, z):
         return None
     return CoastShape(elevation=out, water=water, floor=floor, kind=kind, hold=hold,
-                      raised=raised, top=top, report=report)
+                      raised=raised, top=top, forms=forms, report=report)
 
 
 # ---------------------------------------------------------------------------

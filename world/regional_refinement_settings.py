@@ -71,7 +71,11 @@ SCHEMA_VERSION = 1
 #: v17 (7 November 2026): the parent's narrow straits stay open and its
 #: narrow land bridges whole (``regional_coasts.block_links``): a band three
 #: fine cells wide joins each such pair of parent cells' centres.
-ALGORITHM = "cartovox-regional-refinement-v17"
+#: v18 (7 November 2026): what the sea built keeps its height or depth when
+#: a parent cell's held cells are let go to share its mean
+#: (``release_pinned`` ``keep``): barriers 1-3 m, lagoons 2-5 m deep, not
+#: barriers 90 m high and lagoons 14 m deep.
+ALGORITHM = "cartovox-regional-refinement-v18"
 
 
 #: Refinement factors an author may choose. Sixteen is the county lens's:

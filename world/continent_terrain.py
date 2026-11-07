@@ -581,7 +581,8 @@ def world_links(window: TileWindow, crop: WorldCrop):
 def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
                      target: np.ndarray, low: np.ndarray, high: np.ndarray,
                      fixed: Optional[np.ndarray] = None, iterations: int = 6,
-                     floor: Optional[np.ndarray] = None) -> np.ndarray:
+                     floor: Optional[np.ndarray] = None,
+                     keep: Optional[np.ndarray] = None) -> np.ndarray:
     """``z`` with every world cell's mean over its fine cells put back to
     ``target`` (crop-shaped), land kept above ``low`` and sea below ``high``:
     ``regional_refinement_geometry.conserve_by_room``, with the world's cells
@@ -592,10 +593,11 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
     proportion to its room above or below its bound, and the last of it is
     taken out per world cell exactly (``iterations`` smooth passes first:
     :data:`MEAN_PASSES` on a tile). ``fixed`` cells keep their heights
-    unless all of their world cell is fixed. No cell is clipped to its
-    bound: a world cell kept at its bound would be flat, and every finer
-    step under it flat too. The sea is kept above ``floor``
-    (:func:`tile_floor`), when given.
+    unless all of their world cell is fixed, or so many that its mean would
+    fall on a handful of cells; ``keep`` cells (what the sea built) keep
+    theirs then too. No cell is clipped to its bound: a world cell kept at
+    its bound would be flat, and every finer step under it flat too. The
+    sea is kept above ``floor`` (:func:`tile_floor`), when given.
     """
     row, col = crop.cell_of(window.lat, window.lon)
     blocks = crop.shape[0] * crop.shape[1]
@@ -607,7 +609,8 @@ def keep_world_means(z: np.ndarray, window: TileWindow, crop: WorldCrop,
         # handful of cells move too: no lone pit beside a held fjord.
         fixed = release_pinned(z, block, np.asarray(target, dtype=float).ravel(),
                                low, high, np.asarray(fixed, bool).ravel(),
-                               floor=None if floor is None else np.ravel(floor))
+                               floor=None if floor is None else np.ravel(floor),
+                               keep=None if keep is None else np.ravel(keep))
     free = np.ones(z.size, dtype=bool) if fixed is None else ~np.asarray(fixed, bool).ravel()
     free_count = np.bincount(block, weights=free.astype(float), minlength=blocks + 1)
     free = (free | (free_count[block] == 0)) & reached
@@ -941,7 +944,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # No sea floor deeper than the world's deepest cells round it allow.
     floor = tile_floor(window, crop, stroke_cut)
     z = keep_world_means(z, window, crop, target, low, high, fixed=fixed,
-                         iterations=MEAN_PASSES, floor=floor)
+                         iterations=MEAN_PASSES, floor=floor,
+                         keep=None if shaped is None else shaped.forms)
     ease = crop.fields.get(SEA_FLOOR_EASE_FIELD)
     if ease is not None and np.any(ease):
         # The open sea's means eased between the world's cells, read off the

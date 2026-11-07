@@ -96,7 +96,10 @@ from .windows_safe import rename_path, replace_file
 #: continent-tiles-15: the world's narrow straits stay open and its narrow
 #: land bridges whole (continent_terrain.world_links): a band three fine
 #: cells wide joins each such pair of world cells' centres.
-TERRAIN_ALGORITHM = "continent-tiles-15"
+#: continent-tiles-16: what the sea built (barriers, spits, cays at their
+#: crests, lagoons and inlets at their depths) is never let go to share a
+#: world cell's mean (release_pinned ``keep``): a barrier stays 1-3 m high.
+TERRAIN_ALGORITHM = "continent-tiles-16"
 #: Steps per doubling the continent's yardsticks are taken to: about 4%
 #: apart, so an edit that moves the land's relief or the busiest channels'
 #: stream power by a fraction of that leaves every tile it does not reach

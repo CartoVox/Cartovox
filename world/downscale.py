@@ -104,7 +104,10 @@ import numpy as np
 #: the World map's biomes, temperature and rainfall (MAP_STYLES).
 #: 18 (7 November 2026): the world's narrow straits stay open and its narrow
 #: land bridges whole (regional_coasts.block_links).
-SCHEMA_VERSION = 18
+#: 19 (7 November 2026): barriers, spits, cays, lagoons and inlets keep
+#: their own heights and depths when a pinned cell's held cells are let go
+#: (regional_refinement_geometry.release_pinned ``keep``).
+SCHEMA_VERSION = 19
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.

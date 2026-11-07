@@ -168,6 +168,22 @@ def test_a_cell_with_enough_free_sea_keeps_its_held_cells_as_they_were():
     assert np.array_equal(out[shaped.hold], z[shaped.hold])
 
 
+@pytest.mark.parametrize("conserve", [conserve_within_room, conserve_within])
+def test_what_the_sea_built_keeps_its_depth_when_a_pinned_cell_is_let_go(conserve):
+    # 39 of 40 sea cells held, 12 of them a lagoon at its own depth: the
+    # rest of the held sea shares the cell's mean, the lagoon stays as laid.
+    z, land, shaped, target, f = _held_coast(39)
+    forms = np.zeros(land.size, dtype=bool)
+    forms[np.flatnonzero(shaped.hold.ravel())[:12]] = True
+    shaped.forms = forms.reshape(land.shape)
+    z = np.where(shaped.forms, SEA - 3.0, z)
+    shaped.elevation = z.copy()
+    out = _settle(z, land, shaped, target, f, conserve)
+    assert out.mean() == pytest.approx(-200.0, abs=1e-6)
+    assert np.array_equal(out[shaped.forms], z[shaped.forms])
+    assert out[~land & ~shaped.forms].min() > -1000.0
+
+
 def test_a_child_maps_trench_stops_at_its_floor_with_every_mean_kept():
     """A child map's settle clips (``conserve_within``): its sea stops at
     the floor, a 9 km trench cell no longer reaching 14 km."""

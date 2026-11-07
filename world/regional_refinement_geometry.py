@@ -293,7 +293,8 @@ def _sea_over_floor(block: np.ndarray, goal: np.ndarray, cells: np.ndarray, sea:
 
 
 def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.ndarray,
-                   high: np.ndarray, fixed: np.ndarray, floor: np.ndarray = None) -> np.ndarray:
+                   high: np.ndarray, fixed: np.ndarray, floor: np.ndarray = None,
+                   keep: np.ndarray = None) -> np.ndarray:
     """``fixed`` with the cells of every block it pins let go.
 
     A block's mean is put back on its movable cells, and the cells kept on
@@ -309,11 +310,14 @@ def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.n
     shore. A block with enough free cells, or none fixed, is untouched.
     With a sea ``floor`` (:func:`conserve_by_room`), so is a block whose
     free sea would have to sink below it, its fixed cells holding their
-    heights, to keep the block's mean.
+    heights, to keep the block's mean. ``keep`` cells (what the sea built:
+    a barrier, spit or cay at its crest, a lagoon or inlet at its depth)
+    are never let go: their heights are the form itself, and a released
+    barrier took a block's rise to 90 m.
 
-    ``z``, ``block``, ``low``, ``high``, ``fixed`` and ``floor`` have one
-    value per cell, as :func:`conserve_by_room` takes them (``block``
-    ``goal.size`` for a cell of none)."""
+    ``z``, ``block``, ``low``, ``high``, ``fixed``, ``floor`` and ``keep``
+    have one value per cell, as :func:`conserve_by_room` takes them
+    (``block`` ``goal.size`` for a cell of none)."""
     shape = np.shape(fixed)
     fixed = np.asarray(fixed, dtype=bool).ravel()
     goal = np.asarray(goal, dtype=float).ravel()
@@ -341,7 +345,10 @@ def release_pinned(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np.n
         others = np.where(fixed, z, np.where(np.isfinite(lo), lo, 0.0))
         over, seas = _sea_over_floor(block, goal, cells, sea, floor, others)
         pinned |= (seas > 0) & (over < 0.0) & (goal < mean) & (share(fixed) > 0.0)
-    return (fixed & ~np.r_[pinned, False][block]).reshape(shape)
+    let_go = np.r_[pinned, False][block]
+    if keep is not None:
+        let_go &= ~np.broadcast_to(np.asarray(keep, dtype=bool), shape).ravel()
+    return (fixed & ~let_go).reshape(shape)
 
 
 def _room_after(room, t, scale):
