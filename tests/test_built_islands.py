@@ -303,8 +303,33 @@ def test_names_far_from_the_islands_are_all_kept(rebuilt):
     distant = {key: name for key, (name, site) in before.items()
                if min(_km(site, middle) for middle in middles) > 2000.0}
     assert len(distant) > 100
-    moved = {key: (name, after.get(key, ("<gone>",))[0]) for key, name in distant.items()
-             if after.get(key, ("<gone>",))[0] != name}
+    # The re-solved planet's rain moves a little everywhere, and since the
+    # rain-shadow model (c557f3f63) this world holds a one-cell lake that the
+    # edit leaves 1.6% short of filling: it stays a hollow wet below a cell,
+    # with no lake to name. A name may go with its lake, and only then; the
+    # lake numbers stay 1..n, so the last lake takes the gone one's number,
+    # under its own name at its own place.
+    with np.load(rebuilt.world / "world_data.npz") as saved:
+        lake = np.asarray(saved["lake"]) > 0
+    h, w = lake.shape
+
+    def dried(site):
+        row = min(h - 1, int((90.0 - site[0]) / 180.0 * h))
+        col = int((site[1] + 180.0) % 360.0 / 360.0 * w)
+        return not lake[max(0, row - 1):row + 2, np.arange(col - 1, col + 2) % w].any()
+
+    moved = {}
+    for key, name in distant.items():
+        now = after.get(key, ("<gone>",))[0]
+        if now == name:
+            continue
+        site = before[key][1]
+        if (key[0], name, tuple(site)) in {(bucket, kept, tuple(at))
+                                          for (bucket, _), (kept, at) in after.items()}:
+            continue
+        if key[0] == "lakes" and dried(site):
+            continue
+        moved[key] = (name, now)
     assert not moved, moved
 
 
