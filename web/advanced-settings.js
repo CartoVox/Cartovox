@@ -16,6 +16,58 @@
     const RECIPES = 'recipes';
     // The group a first visit opens on: the planet, not the one-field grid.
     const FIRST_GROUP = 'THE PLANET';
+    /* The rules of the world: the settings that change how the world works
+       rather than what it starts from (world/config.py RULE_FIELDS). An
+       author keeps them as named sets in this browser and shares a set as a
+       small file. */
+    const RULES_GROUP = 'RULES OF THE WORLD';
+    const RULES_KEY = 'cartovox.worldRules.v1';
+    const RULES_KIND = 'cartovox-world-rules';
+    const RULES_SCHEMA = 1;
+    const RULES_LIMIT = 40;
+    const RULES_NAME_MAX = 60;
+
+    const fill = (key, values = {}) => String(key).replace(/\{(\w+)\}/g,
+      (match, name) => (name in values ? String(values[name]) : match));
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? fill(key, values);
+
+    function cleanRulesName(value) {
+      return String(value || '').replace(/\s+/g, ' ').trim().slice(0, RULES_NAME_MAX);
+    }
+
+    /* A rules file as it is written: its kind, so Import can tell it from a
+       recipe, a name, and each rule's value. */
+    function rulesDocument(name, rules) {
+      return { kind: RULES_KIND, schema: RULES_SCHEMA, name: cleanRulesName(name), rules: { ...rules } };
+    }
+
+    /* The rules a file or a saved set holds, read against the group the
+       sheet has loaded: only that group's settings, as numbers inside each
+       one's range. Anything else is named as skipped, never applied. */
+    function readRulesDocument(raw, fields) {
+      const source = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!source || typeof source !== 'object' || source.kind !== RULES_KIND
+          || !source.rules || typeof source.rules !== 'object') {
+        throw new Error('not a rules file');
+      }
+      const known = new Map((fields || []).map(field => [field.name, field]));
+      const rules = {};
+      const skipped = [];
+      Object.entries(source.rules).forEach(([name, value]) => {
+        const field = known.get(name);
+        let number = typeof value === 'number' ? value : Number.NaN;
+        if (!field || !Number.isFinite(number)) {
+          skipped.push(name);
+          return;
+        }
+        if (field.min !== null && field.min !== undefined) number = Math.max(Number(field.min), number);
+        if (field.max !== null && field.max !== undefined) number = Math.min(Number(field.max), number);
+        if (field.type === 'int') number = Math.round(number);
+        rules[name] = number;
+      });
+      return { name: cleanRulesName(source.name), rules, skipped };
+    }
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -201,6 +253,7 @@
       } catch (_error) {
         // Without storage the sheet opens on its first group.
       }
+      installRulesControls();
 
       async function loadSettingsSchema(options = {}) {
         const body = doc.getElementById?.('settings-body');
@@ -544,6 +597,175 @@
         names.forEach(name => context.onSettingChange?.(name, state.settingsValues[name]));
         if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
         return names;
+      }
+
+      /* ---- the rules of the world, kept as named sets ---------------- */
+
+      function rulesFields() {
+        return (state.settingsSchema || []).find(group => group.id === RULES_GROUP)?.fields || [];
+      }
+
+      function currentRules() {
+        const rules = {};
+        rulesFields().forEach(field => { rules[field.name] = state.settingsValues[field.name]; });
+        return rules;
+      }
+
+      function ruleSets() {
+        try {
+          const list = JSON.parse(storage.getItem?.(RULES_KEY) || '[]');
+          return Array.isArray(list) ? list.filter(set => set && typeof set === 'object'
+            && cleanRulesName(set.name) && set.rules && typeof set.rules === 'object') : [];
+        } catch (_error) {
+          return [];
+        }
+      }
+
+      function writeRuleSets(list) {
+        try {
+          storage.setItem?.(RULES_KEY, JSON.stringify(list.slice(0, RULES_LIMIT)));
+          return true;
+        } catch (_error) {
+          return false;
+        }
+      }
+
+      function setRulesStatus(message) {
+        const status = doc.getElementById?.('rules-preset-status');
+        if (status) status.textContent = message;
+      }
+
+      function renderRuleSets(selected = '') {
+        const select = doc.getElementById?.('rules-preset-select');
+        if (!select) return;
+        const sets = ruleSets();
+        const wanted = selected || select.value || '';
+        select.innerHTML = sets.length
+          ? sets.map(set => `<option value="${escapeHtml(set.name)}">${escapeHtml(set.name)}</option>`).join('')
+          : `<option value="">${escapeHtml(t('No saved rules yet'))}</option>`;
+        if (sets.some(set => set.name === wanted)) select.value = wanted;
+        select.disabled = !sets.length;
+        ['btn-rules-load', 'btn-rules-delete'].forEach(id => {
+          const button = doc.getElementById?.(id);
+          if (button) button.disabled = !sets.length;
+        });
+      }
+
+      /* Save the sheet's rules under a name; the same name is replaced. */
+      function saveRules(name) {
+        const clean = cleanRulesName(name);
+        if (!clean) {
+          setRulesStatus(t('Name these rules first.'));
+          return null;
+        }
+        if (!rulesFields().length) return null;
+        const set = rulesDocument(clean, currentRules());
+        const others = ruleSets().filter(item => item.name.toLowerCase() !== clean.toLowerCase());
+        if (!writeRuleSets([set, ...others])) {
+          setRulesStatus(t('This browser could not keep the rules.'));
+          return null;
+        }
+        renderRuleSets(clean);
+        setRulesStatus(t('Saved the rules as “{name}”.', { name: clean }));
+        return set;
+      }
+
+      /* Put a set's rules on the sheet: one step of Undo. ``alsoSkipped``
+         names what an imported file held that the set could not keep. */
+      function useRules(source, label, alsoSkipped = []) {
+        const read = readRulesDocument(source, rulesFields());
+        read.skipped = [...alsoSkipped, ...read.skipped];
+        const applied = applyValues(read.rules, label || `using the rules “${read.name}”`);
+        const skipped = read.skipped.length
+          ? ` ${t('Skipped {count} it does not know: {names}.', {
+            count: read.skipped.length, names: read.skipped.join(', ') })}` : '';
+        setRulesStatus(applied.length
+          ? `${t('Using the rules “{name}”: {count} changed.', { name: read.name, count: applied.length })}${skipped}`
+          : `${t('The rules “{name}” are already on the sheet.', { name: read.name })}${skipped}`);
+        return { ...read, applied };
+      }
+
+      function selectedRuleSet() {
+        const name = doc.getElementById?.('rules-preset-select')?.value || '';
+        return ruleSets().find(set => set.name === name) || null;
+      }
+
+      function deleteRules(name) {
+        const sets = ruleSets();
+        const kept = sets.filter(set => set.name !== name);
+        if (kept.length === sets.length) return false;
+        writeRuleSets(kept);
+        renderRuleSets();
+        setRulesStatus(t('Deleted the rules “{name}”.', { name }));
+        return true;
+      }
+
+      /* The sheet's rules as a small file anyone can import in Create. */
+      function exportRules(name) {
+        const clean = cleanRulesName(name) || t('My rules');
+        const BlobClass = context.Blob || globalThis.Blob;
+        const urlApi = context.URL || globalThis.URL;
+        try {
+          const text = JSON.stringify(rulesDocument(clean, currentRules()), null, 2);
+          const url = urlApi.createObjectURL(new BlobClass([text], { type: 'application/json' }));
+          const link = doc.createElement?.('a');
+          link.href = url;
+          link.download = `${clean.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '')
+            .toLowerCase() || 'world-rules'}.cartovox-rules.json`;
+          link.click?.();
+          urlApi.revokeObjectURL?.(url);
+          setRulesStatus(t('Exported the rules as “{name}”.', { name: clean }));
+          return text;
+        } catch (_error) {
+          setRulesStatus(t('Could not start the download.'));
+          return null;
+        }
+      }
+
+      /* A rules file brought in: kept as a set and put on the sheet. */
+      function importRules(text) {
+        let read;
+        try {
+          read = readRulesDocument(text, rulesFields());
+        } catch (_error) {
+          setRulesStatus(t('That file is not a CartoVox rules file.'));
+          return null;
+        }
+        const name = read.name || t('Imported rules');
+        const set = rulesDocument(name, read.rules);
+        const others = ruleSets().filter(item => item.name.toLowerCase() !== name.toLowerCase());
+        writeRuleSets([set, ...others]);
+        renderRuleSets(name);
+        return useRules(set, `importing the rules “${name}”`, read.skipped);
+      }
+
+      function installRulesControls() {
+        const on = (id, type, handler) => {
+          const element = doc.getElementById?.(id);
+          if (!element?.addEventListener) return;
+          element.addEventListener(type, handler);
+          historyListeners.push([element, handler, type]);
+        };
+        const nameInput = () => doc.getElementById?.('rules-preset-name');
+        on('btn-rules-save', 'click', () => saveRules(nameInput()?.value));
+        on('btn-rules-load', 'click', () => {
+          const set = selectedRuleSet();
+          if (set) useRules(set);
+        });
+        on('btn-rules-delete', 'click', () => {
+          const set = selectedRuleSet();
+          if (set) deleteRules(set.name);
+        });
+        on('btn-rules-export', 'click', () => exportRules(nameInput()?.value
+          || selectedRuleSet()?.name));
+        on('btn-rules-import', 'click', () => doc.getElementById?.('rules-preset-file')?.click?.());
+        on('rules-preset-file', 'change', async event => {
+          const file = event.target?.files?.[0];
+          if (!file) return;
+          importRules(await file.text());
+          event.target.value = '';
+        });
+        renderRuleSets();
       }
 
       /* One setting back to the preset's value, from the changed list. */
@@ -1241,6 +1463,12 @@
         showGroup,
         currentGroup,
         resetGroup,
+        ruleSets,
+        saveRules,
+        useRules,
+        deleteRules,
+        exportRules,
+        importRules,
         revertSetting,
         changes,
         groupTitle,
@@ -1254,5 +1482,5 @@
       });
     }
 
-    return { create };
+    return { create, rulesDocument, readRulesDocument, RULES_GROUP };
   }));

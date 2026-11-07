@@ -177,6 +177,11 @@ STATE_OWNERSHIP = {
         "inputs is authored work, not a display preference; clearing it "
         "because someone reset their theme is exactly what this table exists "
         "to prevent"),
+    "cartovox.worldRules.v1": (
+        "advanced-settings.js", RETAIN,
+        "the author's named sets of the rules of the world (winds, wear, "
+        "river cutting, the biomes' lines). Authored work like the recipes "
+        "beside it, so a settings reset must not discard them"),
     "cartovox.tectonicIntent": (
         "tectonic-director.js", CLEAR, "authored tectonic intent. " + CREATE_REMEMBERED),
     "cartovox.tectonicIntentDraft": (

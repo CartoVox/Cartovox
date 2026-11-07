@@ -266,3 +266,61 @@ def test_sheet_edits_undo_and_redo_with_labels_and_an_outside_change_starts_afre
     assert ["sea_level", 0.6] in result["changed"]
     assert result["applied"]["undo"][-1] == "changing Number of plates" and result["applied"]["redo"] == []
     assert result["outside"] == [{"undo": [], "redo": []}, True]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_rules_of_the_world_save_load_export_and_import_as_a_set():
+    result = _run("""
+      const statusNode=node('rules-preset-status');const select=node('rules-preset-select');
+      for (const n of [statusNode,select]) nodes.set(n.id,n);
+      const schema={groups:[
+        {id:'RULES OF THE WORLD',name:'RULES OF THE WORLD',fields:[
+          {name:'wind_strength',type:'float',value:1,min:0.4,max:2.5,note:''},
+          {name:'dry_line_scale',type:'float',value:1,min:0.5,max:2,note:''}]},
+        {id:'THE PLANET',name:'THE PLANET',fields:[
+          {name:'radius_km',type:'float',value:6000,min:1000,max:20000,note:''}]}]};
+      const downloads=[];
+      const controller=settingsModule.create({...base,
+        Blob:class{constructor(parts){this.text=parts.join('');}},
+        URL:{createObjectURL:blob=>{downloads.push(blob.text);return 'blob:1';},revokeObjectURL(){}},
+        fetch:async url=>url.startsWith('/api/config')
+          ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})}});
+      document.createElement=()=>({click(){}});
+      await controller.loadSettingsSchema({});
+      const out={};
+      state.settingsValues.wind_strength=2; state.settingsValues.radius_km=7000;
+      out.saved=controller.saveRules('  Windy   world ');
+      out.stored=JSON.parse(saved.get('cartovox.worldRules.v1'));
+      state.settingsValues.wind_strength=1;
+      controller.updateOverrideCount();
+      out.used=controller.useRules(controller.ruleSets()[0]);
+      out.afterUse=[state.settingsValues.wind_strength,state.settingsValues.radius_km,
+        controller.historyState().undo.slice(-1)[0]];
+      out.exported=JSON.parse(controller.exportRules('Windy world'));
+      out.downloads=downloads.length;
+      out.imported=controller.importRules(JSON.stringify({kind:'cartovox-world-rules',schema:1,
+        name:'Dry',rules:{dry_line_scale:9,radius_km:9000,wind_strength:'fast'}}));
+      out.afterImport=[state.settingsValues.dry_line_scale,state.settingsValues.radius_km,
+        controller.ruleSets().map(set=>set.name),statusNode.textContent];
+      out.notRules=controller.importRules(JSON.stringify({kind:'cartovox-recipe',rules:{}}));
+      out.notRulesStatus=statusNode.textContent;
+      out.deleted=[controller.deleteRules('Dry'),controller.ruleSets().map(set=>set.name)];
+      process.stdout.write(JSON.stringify(out));
+    """)
+    # Only the group's settings are kept, under a tidied name.
+    assert result["saved"]["name"] == "Windy world"
+    assert result["stored"][0]["rules"] == {"wind_strength": 2, "dry_line_scale": 1}
+    # Using a set is one step of Undo and leaves every other setting alone.
+    assert result["afterUse"] == [2, 7000, "using the rules “Windy world”"]
+    assert result["exported"] == {"kind": "cartovox-world-rules", "schema": 1,
+                                  "name": "Windy world",
+                                  "rules": {"wind_strength": 2, "dry_line_scale": 1}}
+    assert result["downloads"] == 1
+    # An imported file is clamped to each rule's range; what is not a rule,
+    # or not a number, is named and skipped rather than applied.
+    assert result["afterImport"][:3] == [2, 7000, ["Dry", "Windy world"]]
+    assert sorted(result["imported"]["skipped"]) == ["radius_km", "wind_strength"]
+    assert "Skipped 2" in result["afterImport"][3]
+    assert result["notRules"] is None
+    assert result["notRulesStatus"] == "That file is not a CartoVox rules file."
+    assert result["deleted"] == [True, ["Windy world"]]

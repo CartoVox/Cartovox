@@ -1622,6 +1622,31 @@
                     </label>
                     <p id="settings-link-year-note" class="advanced-link-note" aria-live="polite"></p>
                   </div>
+                  <!-- Shown with the Rules of the world group: the rules kept
+                       as a named set, used again, and shared as a small file
+                       (advanced-settings.js). -->
+                  <div class="settings-rules-sets" data-settings-extra="RULES OF THE WORLD" hidden>
+                    <p class="advanced-link-note" data-i18n="These change how the world works, not what it starts from. Keep a set to use again or share it as a file.">These change how the world works, not what it starts from. Keep a set to use again or share it as a file.</p>
+                    <div class="advanced-recipe-actions">
+                      <label class="brief-field" for="rules-preset-select"><span data-i18n="Your rules">Your rules</span>
+                        <select id="rules-preset-select"></select>
+                      </label>
+                      <button type="button" id="btn-rules-load" class="btn btn-ghost btn-sm" data-i18n="Use these rules">Use these rules</button>
+                      <button type="button" id="btn-rules-delete" class="btn btn-ghost btn-sm" data-i18n="Delete these rules">Delete these rules</button>
+                    </div>
+                    <div class="advanced-recipe-actions">
+                      <label class="brief-field" for="rules-preset-name"><span data-i18n="Name for these rules">Name for these rules</span>
+                        <input type="text" id="rules-preset-name" maxlength="60" autocomplete="off"
+                               placeholder="Windswept and old" data-i18n-attrs="placeholder">
+                      </label>
+                      <button type="button" id="btn-rules-save" class="btn btn-ghost btn-sm" data-i18n="Save rules">Save rules</button>
+                      <button type="button" id="btn-rules-export" class="btn btn-ghost btn-sm" data-i18n="Export rules">Export rules</button>
+                      <button type="button" id="btn-rules-import" class="btn btn-ghost btn-sm" data-i18n="Import rules">Import rules</button>
+                      <input type="file" id="rules-preset-file" accept="application/json,.json"
+                             aria-label="Choose a rules file to import" hidden data-i18n-attrs="aria-label">
+                    </div>
+                    <p id="rules-preset-status" class="advanced-recipe-status" role="status" aria-live="polite"></p>
+                  </div>
                   <div class="settings-body" id="settings-body">
                     <div class="empty-state"><p data-i18n="Loading settings…">Loading settings…</p></div>
                   </div>
