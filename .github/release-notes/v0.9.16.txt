@@ -224,6 +224,16 @@ This note grows as the work lands.
   drier against the windward side.
 - Equatorial land has a wetter dry season, closer to the Amazon and the
   Congo, and still one clearly drier time of year.
+- Rain shadows are much sharper. Air that crosses a high range now sinks and
+  dries as it comes down the far side, and moist air climbing the windward
+  slopes of the mid-latitude ranges rains on them. Behind high ranges facing
+  the prevailing wind you now get dry steppe and desert, as in Patagonia
+  behind the Andes or the Great Basin behind the Sierra Nevada. On the test
+  worlds the windward side of these ranges now gets between 1.7 and 3.2
+  times the rain of the land behind them, against 1.3 to 2.4 before. Low
+  hills barely change, the tropics and the great equatorial basins keep
+  their rain, and a typical world has slightly more desert, most of it in
+  the lee of mountains.
 
 ## Imported and drawn worlds
 
