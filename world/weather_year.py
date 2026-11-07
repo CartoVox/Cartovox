@@ -130,10 +130,10 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
 }
 
-from .year_diagnostics import SPECS as DIAGNOSTICS
+from .year_diagnostics import SPECS as DIAGNOSTICS, STILL as STILL_DIAGNOSTICS
 for _key, (_label, _unit, _covers, _bounds, _ramp, _required, _note) in DIAGNOSTICS.items():
     LAYERS[_key] = dict(label=_label, unit=_unit, covers=_covers,
-                        moves=_key not in {'ice_albedo', 'hydrography'}, note=_note)
+                        moves=_key not in STILL_DIAGNOSTICS, note=_note)
     RAMPS[_key] = RAMPS[_ramp]
 
 SEA_BASE_RGB = (24, 32, 44)
@@ -218,6 +218,9 @@ class YearData:
     rotation_sign: float = 1.
     radius_km: float = 6100.
     diagnostics: dict = field(default_factory=dict)
+    #: Heatwave, gust and polar-vortex climatology, read once on first use
+    #: (world/weather_extremes.py).
+    extremes: Optional[dict] = field(default=None, repr=False)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -398,6 +401,9 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         orbit["exomoon_eclipses"] = eclipse_geometry(cfg)
     bounds, reference = _layer_bounds(frames, coastal_tide)
     bounds['ice_albedo'] = (0., max(1., diagnostic_inputs['ice_albedo_cooling_c']))
+    # Heatwave days count the world's own days: a long year has more.
+    year_scale = float(getattr(cfg, "year_length_days", 365.25)) / 365.25
+    bounds['heatwave_days'] = (0., round(bounds['heatwave_days'][1] * max(year_scale, .05), 1))
     from .orbit import fixed_orbital_state
 
     def land_pull():

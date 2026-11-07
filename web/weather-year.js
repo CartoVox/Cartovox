@@ -125,6 +125,33 @@
       gale: 'rgba(190, 225, 255, 0.85)',
     });
 
+    /* Heatwaves and cold snaps: a warm and a cold ring. */
+    const SPELL_COLOURS = Object.freeze({ heatwave: '#ff7b39', cold_snap: '#8fe3ff' });
+
+    /* The extremes layers and which of the pointer's readings they show. */
+    const EXTREME_READINGS = Object.freeze({
+      heatwave_days: 'heat', heatwave_peak: 'heat', gust_1yr: 'gust', gust_10yr: 'gust',
+    });
+
+    /* This step's heatwaves and cold snaps, from the year's extremes. */
+    function activeSpells(extremes, step) {
+      return (extremes?.events || []).filter(event => (event.steps || []).includes(step));
+    }
+
+    /* The polar vortex line of one step: each hemisphere with a winter
+       vortex, its strength and state. */
+    function vortexLine(row) {
+      if (!row) return '';
+      const state = value => known({
+        strong: t('strong'), weak: t('weak'), reversed: t('reversed'), none: t('none'),
+      }, value);
+      const parts = [['north', t('north')], ['south', t('south')]]
+        .filter(([key]) => row[key] && row[key].state !== 'none')
+        .map(([key, word]) => t('{hemisphere} {strength} m/s, {state}', {
+          hemisphere: word, strength: row[key].strength_ms, state: state(row[key].state) }));
+      return parts.length ? t('Polar vortex: {parts}', { parts: parts.join(' · ') }) : '';
+    }
+
     function stormColour(event) {
       return STORM_COLOURS[event?.category] || STORM_COLOURS['tropical storm'];
     }
@@ -509,6 +536,15 @@
         return marks;
       }
 
+      /* This step's heatwaves and cold snaps, for drawing as rings. */
+      function spellMarks() {
+        if (!stormsShown() || !year.events) return [];
+        return activeSpells(year.events.extremes, year.step).map(event => ({
+          kind: event.kind, colour: SPELL_COLOURS[event.kind], lat: event.lat, lon: event.lon,
+          radius_deg: event.radius_deg,
+        }));
+      }
+
       /* The year as it stands, for the other maps of this world: a
          continent or region map plays the same step over its own frame
          (continent-weather.js listens for "cartovox:weather-year"). */
@@ -519,6 +555,7 @@
           revision: year.index?.source_revision || null,
           date: year.index?.dates?.[year.step] || null,
           storms: marks,
+          spells: spellMarks(),
         };
       }
 
@@ -535,6 +572,21 @@
         broadcast(marks);
         if (!ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // Heatwaves and cold snaps under the storms: dashed footprints.
+        spellMarks().forEach(spell => {
+          const [x, y] = toCanvas(canvas, spell.lat, spell.lon);
+          const ry = Math.max(3, (spell.radius_deg / 180) * canvas.height);
+          const rx = Math.min(canvas.width / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
+          ctx.strokeStyle = spell.colour;
+          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = 0.85;
+          ctx.setLineDash?.([4, 3]);
+          ctx.beginPath();
+          ctx.ellipse?.(x, y, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash?.([]);
+        });
+        ctx.globalAlpha = 1;
         marks.forEach(mark => {
           const colour = mark.colour;
           const cyclone = mark.kind === 'cyclone';
@@ -600,6 +652,18 @@
             wind: total.strongest.peak_wind,
           })));
         }
+        const extremes = data.extremes?.summary;
+        if (extremes) {
+          const hottest = extremes.hottest?.peak_c;
+          parts.push(escapeHtml(!extremes.hottest ? t('{count} heatwaves', { count: extremes.heatwaves })
+            : extremes.heatwaves === 1 ? t('1 heatwave, hottest {temperature} °C', { temperature: hottest })
+              : t('{count} heatwaves, hottest {temperature} °C', { count: extremes.heatwaves, temperature: hottest })));
+          if (extremes.cold_snaps) {
+            const coldest = extremes.coldest?.low_c;
+            parts.push(escapeHtml(extremes.cold_snaps === 1 ? t('1 cold snap, coldest {temperature} °C', { temperature: coldest })
+              : t('{count} cold snaps, coldest {temperature} °C', { count: extremes.cold_snaps, temperature: coldest })));
+          }
+        }
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
           parts.push(escapeHtml(t('sea {offset} °C against the climatology', {
@@ -623,8 +687,9 @@
           const where = landfalls
             ? (landfalls === 1 ? t('1 landfall') : t('{count} landfalls', { count: landfalls })) + tide
             : t('stays at sea');
+          const gust = event.peak_gust ? `, ${t('gusts {gust} m/s', { gust: event.peak_gust })}` : '';
           const line = [stormCategoryWord(event.category), say(event.i18n?.date, event.date),
-            `${t('{days} days, peak {wind} m/s', { days: event.days, wind: event.peak_wind })}, ${where}`].join(' · ');
+            `${t('{days} days, peak {wind} m/s', { days: event.days, wind: event.peak_wind })}${gust}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`;
@@ -635,12 +700,47 @@
           rows.push(`<li><span class="weather-year-swatch" style="background:${escapeHtml(STORM_COLOURS.gale)}"></span>`
             + `<span class="side-note">${escapeHtml(crossing)}</span></li>`);
         }
+        rows.push(...extremeRows());
         if (!rows.length) rows.push(`<li><span class="side-note">${escapeHtml(t('A quiet stretch of the year.'))}</span></li>`);
         host.innerHTML = rows.join('');
       }
 
+      /* This step's heatwaves, cold snaps and polar vortex, for the log. */
+      function extremeRows() {
+        const extremes = year.events?.extremes;
+        if (!extremes) return [];
+        const rows = [];
+        const swatch = colour => `<span class="weather-year-swatch" style="background:${escapeHtml(colour)}"></span>`;
+        const spells = activeSpells(extremes, year.step);
+        const heat = spells.filter(event => event.kind === 'heatwave');
+        if (heat.length) {
+          const hottest = heat.reduce((best, event) => (event.peak_c > best.peak_c ? event : best));
+          const line = heat.length === 1 ? t('1 heatwave, up to {temperature} °C', { temperature: hottest.peak_c })
+            : t('{count} heatwaves, the hottest up to {temperature} °C', { count: heat.length, temperature: hottest.peak_c });
+          rows.push(`<li>${swatch(SPELL_COLOURS.heatwave)}`
+            + `<button type="button" data-event-id="${escapeHtml(hottest.id)}">${escapeHtml(t('Heatwave'))}</button>`
+            + `<span class="side-note">${escapeHtml([say(hottest.i18n?.date, hottest.date), line].join(' · '))}</span></li>`);
+        }
+        spells.filter(event => event.kind === 'cold_snap').slice(0, 6).forEach(event => {
+          const line = [say(event.i18n?.date, event.date),
+            t('{days} days, down to {temperature} °C', { days: event.days, temperature: event.low_c })].join(' · ');
+          rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}`
+            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
+            + `<span class="side-note">${escapeHtml(line)}</span></li>`);
+        });
+        (extremes.weakenings || []).filter(event => (event.steps || []).includes(year.step)).forEach(event => {
+          const what = event.major ? t('Polar vortex breaks down (sudden warming)') : t('Polar vortex weakens');
+          rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}<span class="side-note">`
+            + `${escapeHtml([say(event.i18n?.date, event.date), what].join(' · '))}</span></li>`);
+        });
+        const vortex = vortexLine((extremes.vortex || [])[year.step]);
+        if (vortex) rows.push(`<li><span class="side-note">${escapeHtml(vortex)}</span></li>`);
+        return rows;
+      }
+
       function jumpToEvent(eventId) {
-        const event = (year.events?.events || []).find(row => row.id === eventId);
+        const event = [...(year.events?.events || []), ...(year.events?.extremes?.events || [])]
+          .find(row => row.id === eventId);
         if (!event || !event.steps?.length) return;
         pause();
         setStep(event.steps[0]);
@@ -996,8 +1096,30 @@
               strength: Math.hypot(u, v).toFixed(2), compass: compassWord(compassFrom(u, v)) }));
           }
         }
+        const extremes = extremeReading(fx, fy);
+        if (extremes) parts.push(extremes);
         host.textContent = parts.join(' · ');
         host.classList.remove('hidden');
+      }
+
+      /* The extremes layer's own reading at the pointer, from the year's
+         thinned grid of per-place extremes. */
+      function extremeReading(fx, fy) {
+        const which = EXTREME_READINGS[year.layer];
+        const grid = year.events?.extremes?.grid;
+        if (!which || !grid?.rows) return '';
+        const row = Math.min(grid.rows - 1, Math.floor(fy * grid.rows));
+        const col = Math.min(grid.cols - 1, Math.floor(fx * grid.cols));
+        if (which === 'heat') {
+          const days = grid.heatwave_days?.[row]?.[col];
+          if (days === null || days === undefined) return '';
+          return t('heatwaves {days} days a year, peak {temperature} °C', {
+            days, temperature: grid.heatwave_peak_c?.[row]?.[col] });
+        }
+        const yearly = grid.gust_1yr_ms?.[row]?.[col];
+        if (yearly === null || yearly === undefined) return '';
+        return t('gusts {yearly} m/s a year, {decade} m/s a decade', {
+          yearly, decade: grid.gust_10yr_ms?.[row]?.[col] });
       }
 
       // ---- transport -------------------------------------------------------
@@ -1246,6 +1368,9 @@
       gridToLatLon,
       legendGradient,
       stormColour,
+      activeSpells,
+      vortexLine,
+      SPELL_COLOURS,
       elapsedInWindow,
       activeEvents,
       STORM_COLOURS,

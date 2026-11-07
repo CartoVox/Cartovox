@@ -297,6 +297,7 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
             "category": _text(row.get("category"), 40),
             "day": round(_number(row.get("day"), 0, 100000), 3),
             "distance_km": int(_number(row.get("distance_km"), 0, 100000)),
+            **_finite_readings(row, {"gust": (0, 300)}),
         })
     tides = []
     for row in (value.get("tides") or [])[:WEATHER_TIDE_LIMIT]:
@@ -327,6 +328,8 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
         "cyclones": int(_number(value.get("cyclones"), 0, 10000)),
         "fronts": int(_number(value.get("fronts"), 0, 10000)),
         "ice_days": int(_number(value.get("ice_days"), 0, 100000)),
+        **_finite_readings(value, {"worst_gust_ms": (0, 300), "heatwave_days": (0, 100000),
+                                   "cold_snap_days": (0, 100000)}),
         "sheet_saved": bool(value.get("sheet_saved", False)),
         "timeline": timeline,
         "encounters": encounters,

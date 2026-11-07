@@ -62,6 +62,9 @@
       const flags = [];
       (row.storms || []).forEach(storm => flags.push(
         `${storm.name || 'winter front'} · ${storm.category} · ${storm.distance_km} km`));
+      if (row.gust_ms) flags.push(`gusts ${row.gust_ms} m/s`);
+      (row.extremes || []).forEach(spell => flags.push(spell.kind === 'heatwave'
+        ? `heatwave, up to ${spell.temperature_c} °C` : `cold snap, down to ${spell.temperature_c} °C`));
       if (row.ice) flags.push('sea ice');
       if (Number(row.rain) >= 0.45) flags.push('rain');
       if (ship && Number(row.alignment) < -0.2) flags.push('headwind');
@@ -81,6 +84,7 @@
       arrival_date: summary.arrival_date, adjusted_days: summary.adjusted_days,
       wind_effect_pct: summary.wind_effect_pct, risk: summary.risk, verdict: summary.verdict,
       cyclones: summary.cyclones, fronts: summary.fronts, ice_days: summary.ice_days,
+      ...supplied(summary, ['worst_gust_ms', 'heatwave_days', 'cold_snap_days']),
       sheet_saved: Boolean(data.sheet_saved),
       ...supplied(summary, groundSummaryKeys),
       ...(summary.ground_forcing ? { ground_forcing: {
@@ -91,7 +95,7 @@
       timeline,
       encounters: (data.chosen.encounters || []).map(row => ({
         name: row.name, kind: row.kind, category: row.category, day: row.day,
-        distance_km: row.distance_km })),
+        distance_km: row.distance_km, ...supplied(row, ['gust']) })),
       tides: (data.tides || []).map(row => ({
         name: row.name, state: row.state, typical_range_m: row.typical_range_m,
         expected_range_m: row.expected_range_m,
@@ -110,6 +114,10 @@
       + `${weather.adjusted_days} days`
       + (weather.mode === 'ship' ? ` · wind ${weather.wind_effect_pct > 0 ? '+' : ''}${weather.wind_effect_pct}% along the course` : '')
       + ` · ${weather.cyclones} cyclones and ${weather.fronts} fronts within reach · ${weather.ice_days} ice days  `);
+    if (Number.isFinite(weather.worst_gust_ms) || weather.heatwave_days || weather.cold_snap_days) lines.push(
+      [Number.isFinite(weather.worst_gust_ms) && weather.worst_gust_ms > 0 ? `Strongest gust ${weather.worst_gust_ms} m/s` : '',
+        weather.heatwave_days ? `${weather.heatwave_days} heatwave days` : '',
+        weather.cold_snap_days ? `${weather.cold_snap_days} cold-snap days` : ''].filter(Boolean).join(' · ') + '  ');
     lines.push(`Weather seed ${weather.seed}${weather.sheet_saved ? ' (saved sheet)' : ''}`, '');
     if (weather.options) lines.push(`Storm settings: frequency ${weather.options.frequency}, `
       + `intensity ${weather.options.intensity}, variability ${weather.options.variability}.`, '');
@@ -138,7 +146,8 @@
     if (weather.encounters?.length) {
       lines.push('## Storms within reach', '');
       weather.encounters.forEach(row => lines.push(
-        `- Day ${row.day}: ${row.name || 'winter front'} (${row.category}), ${row.distance_km} km off`));
+        `- Day ${row.day}: ${row.name || 'winter front'} (${row.category}), ${row.distance_km} km off`
+        + (Number.isFinite(row.gust) ? `, gusts ${row.gust} m/s` : '')));
       lines.push('');
     }
     lines.push('## Day by day', '', '| Day | Date | Where | Wind | Temperature | Notes |', '| --- | --- | --- | --- | --- | --- |');

@@ -584,6 +584,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
 
     dates = [step_date(year, step, count) for step in range(count)]
     step_days = [row["day_of_year"] for row in dates]
+    _add_gusts(year, events)
     for index, event in enumerate(events):
         event["id"] = f"{event['kind']}-{index + 1}"
         event["end_day"] = event["track"][-1]["day"] if event["track"] else event["start_day"]
@@ -602,6 +603,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
     landfalls = [lf for e in events for lf in e["landfalls"]]
     strongest = max(cyclones, key=lambda e: e["peak_wind"], default=None)
 
+    extremes = _extremes(year, clock, seed_value, variability_value, dates, step_days, year_days)
     assert_year_current(year)
     note = Text("A plausible year from weather seed {seed}; not a forecast.", seed=seed_value)
     return {
@@ -635,8 +637,63 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
                           if strongest else None),
         },
         "events": events,
+        "extremes": extremes,
         "note": note,
         "i18n": {"note": note.message()},
+    }
+
+
+def _add_gusts(year: YearData, events: List[Dict[str, Any]]) -> None:
+    """Each storm day's gust where it stands, and each storm's and
+    landfall's strongest: sustained wind times the place's gust factor."""
+    from .weather_extremes import gust_at
+    for event in events:
+        peak = 0.0
+        for point in event["track"]:
+            row, col = _cell_of(year, point["lat"], point["lon"])
+            point["gust"] = round(gust_at(year, row, col, point["wind"]), 1)
+            peak = max(peak, point["gust"])
+        for landfall in event["landfalls"]:
+            row, col = _cell_of(year, landfall["lat"], landfall["lon"])
+            landfall["gust"] = round(gust_at(year, row, col, landfall["wind"]), 1)
+        event["peak_gust"] = round(peak, 1)
+
+
+def _extremes(year: YearData, clock: DayClock, seed: int, variability: float,
+              dates: List[Dict[str, Any]], step_days: List[float], year_days: float
+              ) -> Dict[str, Any]:
+    """This year's heatwaves, cold snaps and polar-vortex weakenings, on
+    their dates, with the vortex through the year (world/weather_extremes.py)."""
+    from .weather_extremes import (
+        EXTREMES_SCHEMA_VERSION, NOTE, reading_grid, sample_extremes, vortex_steps,
+    )
+    drawn = sample_extremes(year, clock, seed, variability)
+    for event in drawn["events"] + drawn["weakenings"]:
+        event["steps"] = steps_alive(event["start_day"], event["days"], step_days, year_days)
+        event["date"] = _date_label(year, clock, event["start_day"])
+        event["i18n"] = {"date": event["date"].message()}
+    heat = [e for e in drawn["events"] if e["kind"] == "heatwave"]
+    cold = [e for e in drawn["events"] if e["kind"] == "cold_snap"]
+    hottest = max(heat, key=lambda e: e["peak_c"], default=None)
+    coldest = min(cold, key=lambda e: e["low_c"], default=None)
+    return {
+        "schema_version": EXTREMES_SCHEMA_VERSION,
+        "events": drawn["events"],
+        "weakenings": drawn["weakenings"],
+        "vortex": vortex_steps(year, clock, dates, drawn["weakenings"]),
+        "summary": {
+            "heatwaves": len(heat), "cold_snaps": len(cold),
+            "weakenings": len(drawn["weakenings"]),
+            "major_warmings": sum(1 for e in drawn["weakenings"] if e["major"]),
+            "hottest": ({"id": hottest["id"], "peak_c": hottest["peak_c"], "days": hottest["days"]}
+                        if hottest else None),
+            "coldest": ({"id": coldest["id"], "low_c": coldest["low_c"], "days": coldest["days"]}
+                        if coldest else None),
+            "warmth": drawn["character"],
+        },
+        "grid": reading_grid(year),
+        "note": NOTE,
+        "i18n": {"note": NOTE.message()},
     }
 
 
@@ -645,8 +702,13 @@ def _active_steps(event: Dict[str, Any], step_days: List[float],
     """Which scrubber steps this storm is alive in."""
     if not event["track"]:
         return []
-    start = event["start_day"]
-    length = max(1.0, float(len(event["track"])))
+    return steps_alive(event["start_day"], len(event["track"]), step_days, year_days)
+
+
+def steps_alive(start: float, days: float, step_days: List[float],
+                year_days: float) -> List[int]:
+    """Which scrubber steps an event of ``days`` from ``start`` is alive in."""
+    length = max(1.0, float(days))
     count = len(step_days)
     active = []
     for index, day_start in enumerate(step_days):

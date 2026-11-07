@@ -171,19 +171,21 @@ class StormField:
     """Every daily storm position of the year, ready for vector lookups."""
 
     def __init__(self, events: Sequence[Dict[str, Any]]):
-        days, lats, lons, winds, owners = [], [], [], [], []
+        days, lats, lons, winds, gusts, owners = [], [], [], [], [], []
         for index, event in enumerate(events):
             for point in event.get("track") or []:
                 days.append(float(point["day"]))
                 lats.append(float(point["lat"]))
                 lons.append(float(point["lon"]))
                 winds.append(float(point["wind"]))
+                gusts.append(float(point.get("gust", point["wind"])))
                 owners.append(index)
         self.events = list(events)
         self.days = np.asarray(days, dtype=float)
         self.lats = np.asarray(lats, dtype=float)
         self.lons = np.asarray(lons, dtype=float)
         self.winds = np.asarray(winds, dtype=float)
+        self.gusts = np.asarray(gusts, dtype=float)
         self.owners = np.asarray(owners, dtype=int)
 
     def near(self, day: float, lat: float, lon: float, year_days: float,
@@ -210,8 +212,32 @@ class StormField:
                     "kind": event["kind"], "category": event.get("category"),
                     "distance_km": round(km),
                     "wind": round(float(self.winds[index]), 1),
+                    "gust": round(float(self.gusts[index]), 1),
                 }
         return sorted(found.values(), key=lambda row: row["distance_km"])
+
+
+class ExtremeField:
+    """This year's heatwaves and cold snaps, for "is this place in one today"."""
+
+    def __init__(self, events: Sequence[Dict[str, Any]]):
+        self.events = [e for e in events if e.get("kind") in ("heatwave", "cold_snap")]
+
+    def at(self, day: float, lat: float, lon: float, year_days: float,
+           radius_km: float) -> List[Dict[str, Any]]:
+        found = []
+        for event in self.events:
+            since = (day - float(event["start_day"])) % year_days
+            if since >= float(event["days"]):
+                continue
+            km = float(_haversine_km(lat, lon, event["lat"], event["lon"], radius_km))
+            if km > float(event["radius_km"]):
+                continue
+            hot = event["kind"] == "heatwave"
+            found.append({"id": event["id"], "kind": event["kind"],
+                          "temperature_c": event["peak_c"] if hot else event["low_c"],
+                          "distance_km": round(km)})
+        return found
 
 
 def _rain_reference(year: YearData) -> float:
@@ -222,7 +248,8 @@ def _rain_reference(year: YearData) -> float:
 def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                    storms: StormField, radius_km: float, mode: str,
                    departure_day: float, travel_days: float,
-                   detail: bool, sea_at=None) -> Dict[str, Any]:
+                   detail: bool, sea_at=None,
+                   extremes: Optional[ExtremeField] = None) -> Dict[str, Any]:
     """One departure: the day-by-day weather and its summary. ``sea_at(lat,
     lon)`` says whether a point is at sea on finer ground than the world's
     (a region's), or None to ask the world's cell."""
@@ -236,7 +263,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
     alignment_days = fuel_days = 0.0
     ice_days = wet_days = headwind_days = sea_days = 0
     encounters: Dict[str, Dict[str, Any]] = {}
-    worst_wind = 0.0
+    worst_wind = worst_gust = 0.0
+    heat_days = cold_days = 0.0
 
     while True:
         k = round(elapsed, 3)
@@ -261,6 +289,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
             if key not in encounters or hit["distance_km"] < encounters[key]["distance_km"]:
                 encounters[key] = {**hit, "day": k, "lat": round(lat, 2), "lon": round(lon, 2)}
             worst_wind = max(worst_wind, hit["wind"])
+            worst_gust = max(worst_gust, hit["gust"])
+        spells = extremes.at(day, lat, lon, year_days, radius_km) if extremes else []
         speed_factor = 1.0 + (alignment * WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT / 100.0 if ship else 0.0)
         remaining = max(0.0, (1.0 - fraction) * travel_days / speed_factor)
         duration = min(1.0, remaining)
@@ -275,6 +305,10 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                 wet_days += duration
             if ship and alignment < -0.2:
                 headwind_days += duration
+            if any(row["kind"] == "heatwave" for row in spells):
+                heat_days += duration
+            if any(row["kind"] == "cold_snap" for row in spells):
+                cold_days += duration
         if detail:
             date = date_for_day(year.calendar, round(day, 3))
             timeline.append({
@@ -292,6 +326,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                 "ice": bool(ice),
                 "storm_index": round(fuel, 2),
                 "storms": near,
+                "gust_ms": max((hit["gust"] for hit in near), default=None),
+                "extremes": spells,
             })
 
         if fraction >= 1.0:
@@ -333,6 +369,9 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         "cyclones": len(cyclones),
         "fronts": len(fronts),
         "worst_storm_wind": round(worst_wind, 1),
+        "worst_gust_ms": round(worst_gust, 1),
+        "heatwave_days": round(heat_days, 1),
+        "cold_snap_days": round(cold_days, 1),
         "worst_category": category_for(worst_wind) if cyclones else None,
         "risk": round(risk, 3),
         "verdict": verdict,
@@ -481,10 +520,11 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                                  frequency=frequency, intensity=intensity,
                                  variability=variability, revision=year.source_revision)
     storms = StormField(storms_year.get("events") or [])
+    spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or [])
     walk = RouteWalk(route, radius_km)
 
     chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
-                            departure, days, detail=True, sea_at=sea_at)
+                            departure, days, detail=True, sea_at=sea_at, extremes=spells)
     # Open desert ashore: how hot the ground is at midday on each day of it,
     # which is what decides whether a party can walk through the middle of
     # the day (black sand cannot be crossed at noon; white gypsum can).

@@ -593,3 +593,59 @@ def test_refresh_cannot_accept_old_storm_response_while_new_index_is_pending():
       })();
     """)
     assert result == {'events': None, 'hasYear': False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_heatwaves_cold_snaps_and_the_polar_vortex_join_the_log_on_their_dates():
+    result = _run(FAKE_DOM + """
+      events.extremes = {
+        summary: { heatwaves: 2, cold_snaps: 1, weakenings: 1, hottest: { id: 'heatwave-1', peak_c: 43.5, days: 5 },
+          coldest: { id: 'cold-snap-2', low_c: -31.2, days: 6 } },
+        events: [
+          { id: 'heatwave-1', kind: 'heatwave', start_day: 34, days: 5, lat: 30, lon: 10, radius_km: 800,
+            radius_deg: 7.2, peak_c: 43.5, date: 'Day 35', steps: [1] },
+          { id: 'cold-snap-2', kind: 'cold_snap', start_day: 0, days: 6, lat: 55, lon: 60, radius_km: 1000,
+            radius_deg: 9, low_c: -31.2, date: 'Day 1', steps: [0] },
+        ],
+        weakenings: [{ id: 'vortex-1', hemisphere: 'north', major: true, start_day: 360, days: 30,
+          date: 'Day 361', steps: [10, 11, 0] }],
+        vortex: Array.from({ length: 12 }, (_, i) => ({ index: i,
+          north: { strength_ms: i === 0 ? -4 : 38, state: i === 0 ? 'reversed' : 'strong' },
+          south: { strength_ms: 0, state: 'none' } })),
+        grid: { rows: 2, cols: 2, heatwave_days: [[9, null], [7, 8]], heatwave_peak_c: [[41, null], [35, 36]],
+          gust_1yr_ms: [[28, 30], [31, 33]], gust_10yr_ms: [[36, 39], [40, 44]] },
+      };
+      events.events[0].peak_gust = 71.2;
+      index.layers.push({ id: 'gust_10yr', label: 'Once-a-decade gust', unit: 'm/s', min: 20, max: 75,
+        stops: ['#000', '#fff'], moves: false, note: 'gust note', available: true });
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      nodes.get('weather-year-canvas').getBoundingClientRect = () =>
+        ({ left: 0, top: 0, width: 720, height: 360 });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(() => {
+        const summary = nodes.get('weather-year-summary').innerHTML;
+        const step0 = nodes.get('weather-year-log').innerHTML;
+        const spells0 = domain.snapshot().spells;
+        domain.setStep(1);
+        const step1 = nodes.get('weather-year-log').innerHTML;
+        domain.jumpToEvent('cold-snap-2');
+        nodes.get('weather-year-layer').value = 'gust_10yr';
+        fire('weather-year-layer', 'change');
+        fire('weather-year-canvas', 'mousemove', { clientX: 600, clientY: 300 });
+        resolve({ summary, step0, step1, spells0, jumped: domain.step(),
+          reading: nodes.get('weather-year-reading').textContent,
+          line: weatherYear.vortexLine({ north: { strength_ms: 38, state: 'weak' }, south: { strength_ms: 0, state: 'none' } }) });
+      }, 20));
+    """)
+    assert "2 heatwaves, hottest 43.5 °C" in result["summary"]
+    assert "1 cold snap, coldest -31.2 °C" in result["summary"]
+    assert "Cold snap" in result["step0"] and "down to -31.2 °C" in result["step0"]
+    assert "Polar vortex breaks down" in result["step0"] and "north -4 m/s, reversed" in result["step0"]
+    assert "Heatwave" not in result["step0"]
+    assert "1 heatwave, up to 43.5 °C" in result["step1"] and "gusts 71.2 m/s" in result["step1"]
+    assert result["spells0"] == [{"kind": "cold_snap", "colour": "#8fe3ff", "lat": 55, "lon": 60, "radius_deg": 9}]
+    assert result["jumped"] == 0
+    assert "gusts 33 m/s a year, 44 m/s a decade" in result["reading"]
+    assert result["line"] == "Polar vortex: north 38 m/s, weak"

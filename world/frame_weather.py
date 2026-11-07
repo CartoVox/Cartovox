@@ -690,7 +690,7 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
     """The weather year's day at a point of the map: its date and season,
     and the temperature, rain, wind and storms there."""
     from . import weather_year as wy
-    from .weather_route import CYCLONE_REACH_KM, WET_DAY_SHARE, StormField, _compass
+    from .weather_route import CYCLONE_REACH_KM, WET_DAY_SHARE, ExtremeField, StormField, _compass
     if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
         raise ValueError("the point is outside the map's frame")
     count = wy.normalise_steps(steps)
@@ -722,11 +722,15 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
     season = date["southern_season"] if southern else date["northern_season"]
     from .weather_events import weather_events
     storms_year = weather_events(world_dir, steps=count, revision=year.source_revision)
-    near = []
+    near = spells = []
     if storms_year.get("available", True):
         clock_days = float(year.orbit["year_length_days"])
         near = StormField(storms_year.get("events") or []).near(
             float(date["day_of_year"]), lat, lon, clock_days, year.radius_km)
+        spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or []).at(
+            float(date["day_of_year"]), lat, lon, clock_days, year.radius_km)
+    from .weather_extremes import point_reading
+    extremes = point_reading(year, lat, lon)
     frozen = (not cell["land"]) and temperature < year.freezing_onset_c
     wy.assert_year_current(year)
     disc = fm.disc()
@@ -762,6 +766,7 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
         "wind_ms": round(math.hypot(u, v), 1), "wind_toward": toward,
         "pressure_hpa": round(at("pressure"), 1), "frozen_sea": bool(frozen),
         "storms": near, "storm_reach_km": CYCLONE_REACH_KM,
+        "extremes": extremes, "spells": spells,
         "note": ("The weather year's day, read from the planet's solved seasons at this "
                  "point; the temperature is moved by this map's own ground. Never a forecast."),
     }

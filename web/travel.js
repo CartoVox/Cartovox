@@ -389,12 +389,18 @@
           arrival: say(summary.i18n?.arrival_date, summary.arrival_date),
         });
       }
-      const stormsLine = stormsWithin(summary.cyclones, summary.fronts);
+      const gustLine = summary.worst_gust_ms ? t('gusts to {gust} m/s', { gust: summary.worst_gust_ms }) : '';
+      const stormsLine = [stormsWithin(summary.cyclones, summary.fronts), gustLine].filter(Boolean).join(' · ');
+      const spellsLine = [
+        summary.heatwave_days ? t('{days} heatwave days', { days: summary.heatwave_days }) : '',
+        summary.cold_snap_days ? t('{days} cold-snap days', { days: summary.cold_snap_days }) : '',
+      ].filter(Boolean).join(' · ');
       const percent = value => Math.round(Number(value || 0) * 100);
       const seaAndSky = [
         t('{share}% wet days', { share: percent(summary.wet_share) }),
         t('storm-prone sea {share}%', { share: percent(summary.storm_index_mean) }),
         isShip ? t('headwinds {share}%', { share: percent(summary.headwind_share) }) : '',
+        spellsLine,
       ].filter(Boolean).join(' · ');
       const windEffect = isShip ? t('{change}% from the wind along the course', {
         change: `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}`,
@@ -439,12 +445,16 @@
           if (row.storms?.length) {
             row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || t('front'))} · ${escapeHtml(categoryWord(storm.category))} · ${escapeHtml(storm.distance_km)} km</span>`));
           }
+          if (row.gust_ms) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('gusts {gust} m/s', { gust: row.gust_ms }))}</span>`);
+          (row.extremes || []).forEach(spell => flags.push(`<span class="travel-weather-flag">${escapeHtml(spell.kind === 'heatwave'
+            ? t('heatwave, up to {temperature} °C', { temperature: spell.temperature_c })
+            : t('cold snap, down to {temperature} °C', { temperature: spell.temperature_c }))}</span>`));
           if (row.ice) flags.push('<span class="travel-weather-flag" data-i18n="sea ice">sea ice</span>');
           if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag" data-i18n="rain">rain</span>');
           if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C at midday', { temperature: row.ground_midday_c }))}</span>`);
           if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C day and night', { temperature: row.ground_c }))}</span>`);
           if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag" data-i18n="headwind">headwind</span>');
-          const classes = [row.storms?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
+          const classes = [row.storms?.length || row.extremes?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
           const line = [
             say(row.i18n?.date, row.date), row.at_sea ? t('at sea') : t('ashore'),
             t('wind {speed} m/s toward {compass}', { speed: row.wind_ms, compass: compassWord(row.wind_toward) }),

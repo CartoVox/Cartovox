@@ -186,6 +186,21 @@
     function paintStorms(ctx, open, toScreen) {
       const frame = open.info.frame;
       const laea = win.AtlasLaea;
+      // Heatwaves and cold snaps of the step: a ring at each one's heart.
+      for (const spell of weather?.spells || []) {
+        const [centre] = framePath(laea, frame, [spell]);
+        if (!centre) continue;
+        const [sx, sy] = toScreen(centre[0][0], centre[0][1]);
+        ctx.strokeStyle = spell.colour;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.85;
+        ctx.setLineDash?.([4, 3]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash?.([]);
+        ctx.globalAlpha = 1;
+      }
       for (const mark of weather?.storms || []) {
         const cyclone = mark.kind === 'cyclone';
         ctx.strokeStyle = mark.colour;
@@ -373,6 +388,21 @@
       for (const storm of reading.storms || []) {
         const kind = storm.kind === 'frontal' ? t('winter front') : storm.kind === 'cyclone' ? t('cyclone') : storm.kind;
         rows.push([t('Storm'), t('{name}, {km} km away', { name: storm.name || kind, km: storm.distance_km })]);
+        if (storm.gust) rows.push([t('Gusts'), t('{speed} m/s', { speed: storm.gust })]);
+      }
+      for (const spell of reading.spells || []) {
+        rows.push(spell.kind === 'heatwave'
+          ? [t('Heatwave'), t('up to {temperature} °C', { temperature: spell.temperature_c })]
+          : [t('Cold snap'), t('down to {temperature} °C', { temperature: spell.temperature_c })]);
+      }
+      const extremes = reading.extremes || {};
+      if (extremes.heatwave_days != null) {
+        rows.push([t('Heatwaves'), t('{days} days a year, peak {temperature} °C', {
+          days: extremes.heatwave_days, temperature: extremes.heatwave_peak_c })]);
+      }
+      if (extremes.gust_1yr_ms != null) {
+        rows.push([t('Strongest gusts'), t('{yearly} m/s a year, {decade} m/s a decade', {
+          yearly: extremes.gust_1yr_ms, decade: extremes.gust_10yr_ms })]);
       }
       // A plain block: the cell inspector makes its own <section>s tabs.
       return `<div class="continent-weather-today" data-weather-today="${escapeHtml(reading.step)}">

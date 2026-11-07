@@ -12,22 +12,37 @@ from .ui_text import Text
 # label, unit, domain, bounds, ramp, required saved context, interpretation
 SPECS = {
     'circulation': (Text('Circulation & pressure belts'), 'hPa', 'all', (-30., 30.), 'pressure', (),
-        Text('Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the stratospheric polar vortex is not simulated.')),
+        Text('Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the polar vortex is a separate thermal-wind index read with the storms of the year.')),
     'exposure': (Text('Windward / leeward exposure'), 'index', 'land', (-1., 1.), 'pressure', ('elevation',),
         Text('Positive: wind climbing terrain. Negative: descending terrain or a higher upwind barrier within eight cells. Terrain/wind diagnostic, not a measured rainfall deficit.')),
     'coastal_wind': (Text('Onshore / offshore winds'), 'm/s', 'all', (-20., 20.), 'pressure', (),
         Text('Positive flows toward land; negative toward sea. Projection onto a smoothed coastal normal, only near the coast. Seasonal winds, not a daily sea-breeze forecast.')),
     'heat': (Text('Hot-season exposure'), 'C', 'land', (25., 50.), 'temperature', (),
-        Text('Seasonal-mean temperatures above 25 °C. Potential heat exposure, not heatwave days, extremes, humidity or a health-risk forecast.')),
+        Text('Seasonal-mean temperatures above 25 °C. Potential heat exposure; the heatwave layers count heatwave days and peaks. Not humidity or a health-risk forecast.')),
     'strong_wind': (Text('Strong seasonal winds'), 'm/s', 'all', (17., 40.), 'wind', (),
-        Text('Seasonal surface winds at or above 17 m/s. Individual gusts and storms can exceed the mean; this is not a return-period extreme-wind map.')),
+        Text('Seasonal surface winds at or above 17 m/s. Gusts and storms exceed the mean; the gust layers give the yearly and once-a-decade gusts.')),
     'ice_albedo': (Text('Ice-albedo cooling contribution'), 'C', 'all', (0., 10.), 'temperature', ('ice_fraction',),
         Text('Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.')),
     'bloom': (Text('Algal bloom environment'), 'index', 'sea', (0., 1.), 'itcz', ('sst_anomaly',),
         Text('Relative light, thermal and nutrient-environment proxy from season, cool-water anomalies (possible upwelling) and coastal runoff. No species, toxins, red tide or actual bloom occurrence is predicted.')),
+    'heatwave_days': (Text('Heatwave days a year'), 'days', 'land', (0., 30.), 'storm', (),
+        Text('Typical days a year in heatwaves: three or more days in a row above the local 90th percentile for the time of year. Day-to-day spread and persistence are estimated from the saved seasons; a climatology, not this year.')),
+    'heatwave_peak': (Text('Heatwave peak temperature'), 'C', 'land', (20., 50.), 'temperature', (),
+        Text('The hottest afternoon of a typical year, from the warm season, its estimated day-to-day spread and the daily range. Shade and humidity are not modelled.')),
+    'gust_1yr': (Text('Yearly strongest gust'), 'm/s', 'all', (15., 60.), 'wind', ('elevation',),
+        Text('The gust a place sees about once a year: seasonal winds with an estimated storm spread, tropical cyclones and thunderstorm outflows, times a gust factor of about 1.25 at sea and 1.5 over land, more on rough ground and summits.')),
+    'gust_10yr': (Text('Once-a-decade gust'), 'm/s', 'all', (20., 75.), 'wind', ('elevation',),
+        Text('The gust a place sees about once in ten years, on the same model as the yearly gust. Return periods are read from the world\'s own climate, never a building code.')),
     'hydrography': (Text('Waterways — clean map'), 'class', 'all', (0., 3.), 'rain', ('is_river', 'lake'),
         Text('Light gray land with saved rivers, lakes and ocean in blue. No place names; narrow rivers are retained when reducing the grid.')),
 }
+
+#: Layers that hold one map for the whole year.
+STILL = {'ice_albedo', 'hydrography', 'heatwave_days', 'heatwave_peak', 'gust_1yr', 'gust_10yr'}
+
+#: Extreme-weather layers and their climatology keys (world/weather_extremes.py).
+EXTREMES = {'heatwave_days': 'heatwave_days', 'heatwave_peak': 'heatwave_peak_c',
+            'gust_1yr': 'gust_1yr', 'gust_10yr': 'gust_10yr'}
 
 
 def available(year, layer):
@@ -72,6 +87,10 @@ def field(year, layer, phase):
         raise LookupError('This saved world lacks the inputs for ' + SPECS[layer][0])
     if layer == 'circulation':
         return blended_field(year, 'pressure', phase)
+    if layer in EXTREMES:
+        from .weather_extremes import climatology
+        values = climatology(year)[EXTREMES[layer]]
+        return np.where(year.land, values, np.nan) if SPECS[layer][2] == 'land' else values
     if layer == 'heat':
         return np.where(year.land & (t >= 25.), t, np.nan)
     if layer == 'strong_wind':
