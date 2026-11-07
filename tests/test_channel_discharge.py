@@ -309,7 +309,10 @@ def test_lakes_at_one_level_sharing_saddles_still_route_and_conserve(seed):
 # and 7 solves. 2, 32 and 65 are the first terrains among 300 whose lakes
 # need more than the routing rounds and whose overflow joins a lake at its
 # brim (a transfer with ``joins_at``), so the forged graph below is checked.
-@pytest.mark.parametrize("seed", [2, 32, 65])
+# Since lakes touching at one level are one body (lake-bodies-2026-11-06)
+# 2, 32 and 65 agree in the first pass; 36 and 376 are the first two among
+# 700 that still need the second.
+@pytest.mark.parametrize("seed", [36, 376])
 def test_overflow_reaching_a_lake_at_its_brim_lets_lakes_at_one_level_agree(seed):
     # Seeds 106 and 108 kept at their 420 Myr ice ages: on flat, lowered
     # polar ground, overflow sent into a lake crossed the ground at that
@@ -355,7 +358,38 @@ def two_hollows_at_one_saddle(runoff_a=1e10, runoff_b=1e10):
     return geometry, AnnualForcing(runoff, np.zeros(z.size), np.full(z.size, .5), np.zeros(z.size))
 
 
-def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can():
+@pytest.fixture
+def lakes_apart(monkeypatch):
+    """Lakes at one level kept apart, as a lake holding authored-dry ground
+    is: the pour's own rules between them, without level bodies."""
+    import world.lake_equilibrium as lake_equilibrium
+    monkeypatch.setattr(lake_equilibrium, "_level_bodies", lambda pools, ground: [])
+
+
+def test_lakes_full_at_one_saddle_are_one_body_with_one_way_out():
+    # Both hollows brim at the crest they share: one surface at one level,
+    # one lake whose outflow leaves for the sea, whichever filled first or
+    # whichever way round their overflow is asked to go.
+    geometry, forcing = two_hollows_at_one_saddle()
+    a, b = (node.id for node in geometry.hierarchy.nodes)
+    first = solve_equilibrium(geometry, forcing)
+    (pool,) = [pool for pool in first.pools if pool.full]
+    assert pool.members == (a, b) and pool.cells.size == 2
+    assert {(transfer.source, transfer.receiving) for transfer in first.transfers} == {(a, 0)}
+    assert first.node_pool[a] == first.node_pool[b] == a
+    for turned in (solve_equilibrium(geometry, forcing, prefer={(b, a)}),
+                   solve_equilibrium(geometry, forcing, exits=first.exits),
+                   solve_equilibrium(*two_hollows_at_one_saddle(runoff_a=1e9))):
+        assert {(transfer.source, transfer.receiving) for transfer in turned.transfers} == {(a, 0)}
+    assert turned.ocean_spill_m3 < first.ocean_spill_m3
+    assert solve_equilibrium(geometry, forcing, exits=first.exits).ocean_spill_m3 == pytest.approx(
+        first.ocean_spill_m3, rel=1e-12)
+    # The one lake's budget closes over both hollows.
+    assert pool.inflow_m3 + pool.liquid_m3 - pool.evaporation_m3 - pool.seepage_m3 == pytest.approx(
+        pool.outflow_m3, rel=1e-9)
+
+
+def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can(lakes_apart):
     geometry, forcing = two_hollows_at_one_saddle()
     a, b = (node.id for node in geometry.hierarchy.nodes)
     assert geometry.hierarchy.nodes[a - 1].junction == geometry.hierarchy.nodes[b - 1].junction
@@ -396,7 +430,10 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # and 70 agree without it, and 6, 65 and 90 were; since the swing reads
     # headings in the grid's measure and overflow on a shore enters the sea
     # (river-straights, 30 October) 6 and 90 agree without it, 65 needs the
-    # held pass, and 70, 133 and 222 are.
+    # held pass, and 70, 133 and 222 are. Since lakes touching at one level
+    # are one body (lake-bodies-2026-11-06) they agree without it too, and
+    # kept apart they agree with it.
+    import world.lake_equilibrium as lake_equilibrium
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
     routing = model.lake_routing["channel_routing"]
@@ -406,8 +443,11 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
         assert abs(node.storage_change_m3yr) <= 1e-9 * scale
     assert discharge_continuity(fields, graph).status == "pass"
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
-    # Without the kept direction they still trade it.
+    # Without the kept direction they still agree as one body; kept apart
+    # as well, they trade it.
     monkeypatch.setattr(settled_water, "_level_spills", lambda result, hierarchy: set())
+    assert terraced_world(seed)[0].lake_routing["channel_routing"]["agreed"]
+    monkeypatch.setattr(lake_equilibrium, "_level_bodies", lambda pools, ground: [])
     model = terraced_world(seed)[0]
     assert not model.lake_routing["channel_routing"]["agreed"]
 
@@ -422,8 +462,10 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
 # the course led the overflow into it. 150 is overflow the forest carried
 # into a full lake at the same saddle that the solve sent on to a lower side.
 # Since 30 October (river-straights) 95 agrees in the first two passes and
-# 65, the first held terrain, takes its place.
-@pytest.mark.parametrize("seed", [65, 150, 188])
+# 65, the first held terrain, takes its place. Since lakes touching at one
+# level are one body (lake-bodies-2026-11-06) 65, 150 and 188 agree in the
+# first pass; 173 is the one terrain among 700 that needs the held pass.
+@pytest.mark.parametrize("seed", [173])
 def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(seed):
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
@@ -437,7 +479,28 @@ def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(see
     assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
 
 
-def test_overflow_sent_into_a_lake_at_its_level_never_comes_round():
+# Main before 6 November left 6 of the 301 stepped terrains with lakes and
+# channels that never agreed: clusters of 40 or more full lakes that kept
+# changing (34, 173, 230) and cycles the holds did not break (3, 53, 127).
+# The lakes that traded water there brimmed at one level and touched across
+# ground at that level. As one body each, with one way out, they agree.
+@pytest.mark.parametrize("seed", [3, 34, 53, 127, 173, 230])
+def test_lakes_touching_at_one_level_settle_as_one_body(seed, monkeypatch):
+    import world.lake_equilibrium as lake_equilibrium
+    model, fields, graph, cfg = terraced_world(seed)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"] and not routing["storage_change_lakes"]
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+    # Kept apart, they never agree.
+    monkeypatch.setattr(lake_equilibrium, "_level_bodies", lambda pools, ground: [])
+    assert not terraced_world(seed)[0].lake_routing["channel_routing"]["agreed"]
+
+
+def test_overflow_sent_into_a_lake_at_its_level_never_comes_round(lakes_apart):
     # The held pass sends overflow the forest carries into a full lake at the
     # same saddle there, but not into one whose own overflow comes this way:
     # the water would run round between them. b fills alone and overflows
@@ -452,7 +515,7 @@ def test_overflow_sent_into_a_lake_at_its_level_never_comes_round():
         assert {(transfer.source, transfer.receiving) for transfer in result.transfers} == {(b, a), (a, 0)}
 
 
-def test_one_spill_path_can_carry_overflow_to_two_lakes():
+def test_one_spill_path_can_carry_overflow_to_two_lakes(lakes_apart):
     # Stepped terrain 261 on main: a lake's overflow went first to where the
     # drawn course took it, a hollow that then filled and overflowed back
     # into the lake, and after that down the path to its own end. Both were

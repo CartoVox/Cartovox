@@ -269,10 +269,12 @@ def test_a_lake_spilling_into_a_neighbour_at_its_own_level_leaves_over_its_crest
     # Two hollows and the outside meet at one two-cell saddle at 300 m. The
     # lower hollow fills first and spills into its neighbour while that one
     # is still filling; then both brim at the saddle, an equal head. The
-    # arriving spill stops at the receiving level, which is the source's own
-    # crest, so its outlet was never claimed and the source's surface folded
-    # its crest back into itself (thin_cold quick builds failed with "Channel
-    # routing contains a cycle").
+    # arriving spill stopped at the receiving level, which is the source's
+    # own crest, so its outlet was never claimed and the source's surface
+    # folded its crest back into itself (thin_cold quick builds failed with
+    # "Channel routing contains a cycle"). Brimming at one level and touching
+    # across the saddle, the two are now one lake, which leaves over the
+    # crest to the sea.
     z = np.full((12, 20), 1000.)
     z[:, 0] = z[:, -1] = -10.
     z[8, 11] = 100.                      # the lower hollow, filled first
@@ -285,14 +287,13 @@ def test_a_lake_spilling_into_a_neighbour_at_its_own_level_leaves_over_its_crest
     land = z > 0
     model = Hydrology(Grid(20, 12, 20.), cfg, z, land, np.full(land.shape, 1000.),
                       np.full(land.shape, 20.)).run()
-    source, receiver = (model.lake_id[8, 11], model.lake_id[5, 10])
-    lakes = model.lake_nodes
-    assert lakes[source].level_m == lakes[receiver].level_m == 300.
-    (transfer,) = [t for t in model.lake_routing['transfers'] if t['source_lake'] == source]
-    assert transfer['receiving_lake'] == receiver
+    lake = model.lake_id[8, 11]
+    assert model.lake_id[5, 10] == lake and model.lake_nodes[lake].level_m == 300.
+    (transfer,) = [t for t in model.lake_routing['transfers'] if t['source_lake'] == lake]
+    assert transfer['to_ocean']
     down = model.channel_downstream
     assert np.sort(model.channel_order).tolist() == list(range(z.size))
-    # Out over the crest and on with the neighbour's outflow to the sea.
+    # Out over the crest to the sea.
     cell, course = 8 * 20 + 11, []
     while down[cell] >= 0:
         cell = int(down[cell])

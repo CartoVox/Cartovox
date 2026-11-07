@@ -16,19 +16,25 @@ whose water cannot cover one whole cell is a dry or subgrid terminal, never a
 painted minimum pool. Equilibria are reached from dry: with gaining wet
 surfaces (rain above losses) the first sufficient level is the one reported.
 
+Full pools that brim at one level and touch across land lying exactly at
+that level are one water body (one surface, one budget, one way out), not
+separate lakes trading water at an equal head; see
+docs/scientific-evidence/lake-bodies-2026-11-06/.
+
 Limits: annual totals; no lake ice/energy, returned seepage, backwater or
 travel time. Seasonal outflow timing is the caller's stated approximation.
 See docs/scientific-evidence/world-trust-closed-basin-routing-2026-10-10/.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
 
 MODEL_VERSION = 1
 CLOSURE_TOLERANCE = 1e-9
+LEVEL_BODY_POURS = 2  # pours with level bodies' ways out fixed before standing down
 
 
 @dataclass(frozen=True)
@@ -69,6 +75,14 @@ class Pool:
     outflow_m3: float
     unresolved_m3: float = 0.
     pass_through: bool = False
+    # Every hierarchy node this water body spans: full lakes brimming at one
+    # level that touch through ground at that level are one surface
+    # (``solve_equilibrium``). Empty: ``node`` alone.
+    members: tuple[int, ...] = ()
+
+    @property
+    def nodes(self) -> tuple[int, ...]:
+        return self.members or (self.node,)
 
     @property
     def inflow_m3(self) -> float:
@@ -104,6 +118,8 @@ class LakeEquilibrium:
     unresolved_m3: float
     node_pool: np.ndarray      # final active pool of every hierarchy node
     model_version: int = MODEL_VERSION
+    # Level bodies' ways out, by lake: (lake it leaves from, path, end).
+    exits: dict = field(default_factory=dict)
 
     def pool(self, node):
         for pool in self.pools:
@@ -172,9 +188,122 @@ def _own_groups(hierarchy, z, demand):
     return groups
 
 
+class _BodyStuck(ValueError):
+    """A lake of a level body found no way on: that body's way out is given up."""
+
+    def __init__(self, exit_lake):
+        super().__init__('A level body has no reachable unvisited spill destination')
+        self.exit = exit_lake
+
+
+def _body_exits(geometry, bodies, spill_targets, land, owner, held):
+    """Each level body's one way out, by lake: lake -> (exit lake, path, end).
+
+    A way out one of its lakes ``held`` (in node order) whose lake is still
+    in the body and whose path still leads out of it; else the first spill
+    path, lakes in node order and paths in their own order, whose end (where
+    the given routing takes it, else its own) lies outside the body, one
+    crossing none of the body's other lakes first. Bodies with none are
+    left out.
+    """
+    nodes = geometry.hierarchy.nodes
+
+    def within(cell, inside):
+        node = int(owner[cell]) if land[cell] else 0
+        while node > 0 and node not in inside:
+            node = nodes[node - 1].parent
+        return node in inside
+
+    exits = {}
+    for group in sorted(bodies):
+        inside = set(group)
+        kept = sorted((member, held[member]) for member in group
+                      if member in held and held[member][0] in inside)
+        for _member, way in kept:
+            # The way out a body held, while it still leads out of the body.
+            target = int((spill_targets or {}).get(way[1].cells, way[1].terminal))
+            if not within(target, inside):
+                exits.update((node_id, way) for node_id in group)
+                break
+        if group[0] in exits:
+            continue
+        found = []
+        for given in ((spill_targets, None) if spill_targets else (None,)):
+            for node_id in group:
+                for path in geometry.spill_routes(node_id):
+                    target = int((given or {}).get(path.cells, path.terminal))
+                    if not within(target, inside):
+                        # A path that crosses another of the body's lakes on
+                        # its way out leaves from that lake, not this one.
+                        crosses = any(within(cell, inside) for cell in path.cells[1:])
+                        found.append((crosses, len(found), (node_id, path, target)))
+        if found:
+            exit_ = min(found)[-1]
+            for node_id in group:
+                exits[node_id] = exit_
+    return exits
+
+
+def _level_ground(geometry, node_id, dry, stretch_of):
+    """The stretches of land at a node's spill level beside its cells.
+
+    A stretch is connected land lying exactly at that level (not authored
+    dry); ``stretch_of`` maps each cell of a stretch found so far to the
+    stretch's id, so each is walked once.
+    """
+    hierarchy = geometry.hierarchy
+    level = hierarchy.nodes[node_id - 1].spill_m
+    z = geometry.elevation.ravel()
+    land = geometry.land.ravel()
+    adjacent = geometry.adjacent
+    beside = np.unique(adjacent[:, hierarchy.cells(node_id)].ravel())
+    beside = beside[(z[beside] == level) & land[beside] & ~dry[beside]]
+    found = set()
+    for start in beside.tolist():
+        if start not in stretch_of:
+            stretch_of[start] = start
+            pending = [start]
+            for cell in pending:
+                for other in adjacent[:, cell].tolist():
+                    if (other not in stretch_of and z[other] == level and land[other]
+                            and not dry[other]):
+                        stretch_of[other] = start
+                        pending.append(other)
+        found.add(stretch_of[start])
+    return frozenset(found)
+
+
+def _level_bodies(pools, ground):
+    """Groups (ascending, two or more) of full pools that touch at one level.
+
+    ``ground`` gives a pool's stretches of land at its level
+    (``_level_ground``). Pools whose wet cells border one stretch share one
+    surface there; a stretch lies at one height, so they brim at one level.
+    """
+    union = {node_id: node_id for node_id in pools}
+
+    def find(node_id):
+        while union[node_id] != node_id:
+            union[node_id] = union[union[node_id]]
+            node_id = union[node_id]
+        return node_id
+
+    first: dict[int, int] = {}  # stretch -> first pool found beside it
+    for node_id in pools:
+        for stretch in ground(node_id):
+            if stretch in first:
+                union[find(first[stretch])] = find(node_id)
+            else:
+                first[stretch] = node_id
+    joined: dict[int, list] = {}
+    for node_id in pools:
+        joined.setdefault(find(node_id), []).append(node_id)
+    return [tuple(sorted(group)) for group in joined.values() if len(group) > 1]
+
+
 def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
-                      memo=None, prefer=(), level_targets=False) -> LakeEquilibrium:
+                      memo=None, prefer=(), level_targets=False, exits=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -207,6 +336,9 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     to a lower side: the forest carries it into that pool's water, and the
     pool's outflow carries it on. ``settle`` asks for it only where lakes
     and channels have not agreed without it.
+
+    ``exits`` is an earlier solve's ``LakeEquilibrium.exits``: level bodies
+    that still hold the lake they left from leave the same way.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy
@@ -262,148 +394,290 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                 highest = max(highest, running)
             capacity[node.id] = running
             need[node.id] = math.inf if node.spill_m is None else highest
-        known = (groups, capacity, need, math.fsum(runoff.tolist()))
+        # The last entry holds the level ground found beside each node
+        # (``_level_ground``), filled in as it is asked for.
+        known = (groups, capacity, need, math.fsum(runoff.tolist()), ({}, {}))
         if memo is not None:
             memo[key] = known
-    groups, capacity, need, total = known
+    groups, capacity, need, total, stretches = known
 
-    received = np.zeros(count + 1)
-    full = np.zeros(count + 1, dtype=bool)
-    events = []
-    ocean_spill = 0.
+    def ground(node_id):
+        """Stretches of land at this node's level beside it (``_level_ground``)."""
+        found, stretch_of = stretches
+        if node_id not in found:
+            found[node_id] = _level_ground(geometry, node_id, dry, stretch_of)
+        return found[node_id]
 
-    def active_pool(node_id):
-        while nodes[node_id - 1].parent > 0:
-            parent = nodes[node_id - 1].parent
-            if not all(full[child] for child in nodes[parent - 1].children):
-                break
-            node_id = parent
-        return node_id
+    def flood(designate=None):
+        """Pour every catchment from dry; ``designate`` maps a lake of a
+        level body to (the lake it leaves from, that lake's way out)."""
+        received = np.zeros(count + 1)
+        full = np.zeros(count + 1, dtype=bool)
+        events = []
+        ocean_spill = 0.
+        designate = {} if designate is None else designate
+        beside = {}  # (lake a body leaves from, stretch) -> the body's lakes beside it
+        for member, way in designate.items():
+            for stretch in ground(member):
+                beside.setdefault((way[0], stretch), []).append(member)
 
-    def accept(node_id, value):
-        while node_id > 0:
-            received[node_id] += value
-            node_id = nodes[node_id - 1].parent
+        def joined(start, goal):
+            """Whether ``start`` touches ``goal`` across its body's level
+            ground, through lakes of the body already full."""
+            way = designate[start][0]
+            seen, pending = {start}, [start]
+            while pending:
+                for stretch in ground(pending.pop()):
+                    for other in beside.get((way, stretch), ()):
+                        if other == goal:
+                            return True
+                        if other not in seen and full[other]:
+                            seen.add(other)
+                            pending.append(other)
+            return False
 
-    # Lakes brimming at one saddle (an equal head) can each overflow into the
-    # other; which does is set by which fills first, so by the order their
-    # water arrives. To keep a direction in ``prefer``, a full pool's
-    # overflow into the neighbour that should overflow into it, while that
-    # neighbour is still filling, waits until every catchment has been
-    # poured. If the neighbour fills on its own, its overflow comes this way
-    # even though this pool is full, and the waiting water then leaves by a
-    # lower side; if not, the waiting water fills it after all.
-    prefer = set(prefer)
-    passing = set()
-    waiting = []
-    poured: dict[int, set] = {}  # pools each pool has overflowed into
-
-    def reaches(start, goal):
-        seen, pending = {start}, [start]
-        while pending:
-            for node_id in poured.get(pending.pop(), ()):
-                if node_id == goal:
-                    return True
-                if node_id not in seen:
-                    seen.add(node_id)
-                    pending.append(node_id)
-        return False
-
-    def held_back(target_pool, current):
-        node_id = target_pool
-        while node_id > 0:
-            if (node_id, current) in prefer:
-                return node_id
-            node_id = nodes[node_id - 1].parent
-        return 0
-
-    def pour(current, volume, visited, resumed=False):
-        nonlocal ocean_spill
-        while volume > 0:
-            current = active_pool(current)
-            if not full[current]:
-                room = need[current] - received[current]
-                if volume <= room:
-                    accept(current, volume)
-                    volume = 0.
+        def active_pool(node_id):
+            while nodes[node_id - 1].parent > 0:
+                parent = nodes[node_id - 1].parent
+                if not all(full[child] for child in nodes[parent - 1].children):
                     break
-                overflow = received[current] + volume - capacity[current]
-                accept(current, capacity[current] - received[current])
-                full[current] = True
-                volume = overflow
-                visited.clear()
-                merged = active_pool(current)
-                if merged != current:
-                    current = merged
-                    continue
-            visited.add(current)
-            destination = None
-            # The given routing's ends first; where they lead nowhere new,
-            # the paths' own ends.
-            for given in ((spill_targets, None) if spill_targets else (None,)):
-                for path in geometry.spill_routes(current):
-                    target = int((given or {}).get(path.cells, path.terminal))
-                    if not land[target]:
-                        events.append((current, path, volume, 0, target))
-                        ocean_spill += volume
+                node_id = parent
+            return node_id
+
+        def accept(node_id, value):
+            while node_id > 0:
+                received[node_id] += value
+                node_id = nodes[node_id - 1].parent
+
+        # Lakes brimming at one saddle (an equal head) can each overflow into the
+        # other; which does is set by which fills first, so by the order their
+        # water arrives. To keep a direction in ``prefer``, a full pool's
+        # overflow into the neighbour that should overflow into it, while that
+        # neighbour is still filling, waits until every catchment has been
+        # poured. If the neighbour fills on its own, its overflow comes this way
+        # even though this pool is full, and the waiting water then leaves by a
+        # lower side; if not, the waiting water fills it after all.
+        wanted = set(prefer)
+        passing = set()
+        waiting = []
+        poured: dict[int, set] = {}  # pools each pool has overflowed into
+
+        def reaches(start, goal):
+            seen, pending = {start}, [start]
+            while pending:
+                for node_id in poured.get(pending.pop(), ()):
+                    if node_id == goal:
+                        return True
+                    if node_id not in seen:
+                        seen.add(node_id)
+                        pending.append(node_id)
+            return False
+
+        def held_back(target_pool, current):
+            node_id = target_pool
+            while node_id > 0:
+                if (node_id, current) in wanted:
+                    return node_id
+                node_id = nodes[node_id - 1].parent
+            return 0
+
+        def pour(current, volume, visited, resumed=False):
+            nonlocal ocean_spill
+            while volume > 0:
+                current = active_pool(current)
+                if not full[current]:
+                    room = need[current] - received[current]
+                    if volume <= room:
+                        accept(current, volume)
                         volume = 0.
                         break
-                    target_pool = active_pool(int(owner[target]))
-                    level = (full[target_pool]
-                             and nodes[target_pool - 1].junction == nodes[current - 1].junction)
-                    # Sent there by the given routing, it goes, unless that
-                    # pool's overflow already comes round to this one.
-                    sent = (level and level_targets and given and path.cells in given
-                            and not reaches(target_pool, current))
-                    if level and not sent:
-                        # A full neighbour brims at this same saddle: equal
-                        # head, so the overflow continues to a lower side.
-                        if (current, target_pool) not in passing:
-                            continue
-                    elif prefer and not full[target_pool] and target_pool not in visited:
-                        source = held_back(target_pool, current)
-                        if source and not resumed:
-                            waiting.append((current, volume, visited))
-                            passing.add((source, current))
-                            return
-                        prefer.discard((source, current))
-                        passing.discard((source, current))
-                    if target_pool not in visited:
-                        if level_targets:
-                            poured.setdefault(current, set()).add(target_pool)
-                        events.append((current, path, volume, target_pool, target))
-                        destination = target_pool
+                    overflow = received[current] + volume - capacity[current]
+                    accept(current, capacity[current] - received[current])
+                    full[current] = True
+                    volume = overflow
+                    visited.clear()
+                    merged = active_pool(current)
+                    if merged != current:
+                        current = merged
+                        continue
+                visited.add(current)
+                destination = None
+                # A lake of a known level body overflows by the body's one way
+                # out (``_body_exits``): the others pour onto the lake it leaves
+                # from across the ground they share at their level.
+                plan = designate.get(current)
+                if (plan is not None and plan[0] != current and plan[0] not in visited
+                        and all(full[child] for child in nodes[plan[0] - 1].children)
+                        and joined(current, plan[0])):
+                    events.append((current, None, volume, plan[0], None))
+                    current = plan[0]
+                    continue
+                if plan is not None and plan[0] != current and not resumed:
+                    # Not yet joined to the lake it leaves from: it waits
+                    # until every catchment has been poured.
+                    waiting.append((current, volume, visited))
+                    return
+                # The given routing's ends first; where they lead nowhere new,
+                # the paths' own ends.
+                for given in ((spill_targets, None) if spill_targets else (None,)):
+                    routes = geometry.spill_routes(current)
+                    if plan is not None and plan[0] == current:
+                        routes = (plan[1],) + tuple(route for route in routes if route is not plan[1])
+                    for path in routes:
+                        target = int((given or {}).get(path.cells, path.terminal))
+                        if not land[target]:
+                            events.append((current, path, volume, 0, target))
+                            ocean_spill += volume
+                            volume = 0.
+                            break
+                        target_pool = active_pool(int(owner[target]))
+                        level = (full[target_pool]
+                                 and nodes[target_pool - 1].junction == nodes[current - 1].junction)
+                        # Sent there by the given routing, it goes, unless that
+                        # pool's overflow already comes round to this one.
+                        sent = (level and level_targets and given and path.cells in given
+                                and not reaches(target_pool, current))
+                        if level and not sent:
+                            # A full neighbour brims at this same saddle: equal
+                            # head, so the overflow continues to a lower side.
+                            if (current, target_pool) not in passing:
+                                continue
+                        elif wanted and not full[target_pool] and target_pool not in visited:
+                            source = held_back(target_pool, current)
+                            if source and not resumed:
+                                waiting.append((current, volume, visited))
+                                passing.add((source, current))
+                                return
+                            wanted.discard((source, current))
+                            passing.discard((source, current))
+                        if target_pool not in visited:
+                            if level_targets:
+                                poured.setdefault(current, set()).add(target_pool)
+                            events.append((current, path, volume, target_pool, target))
+                            destination = target_pool
+                            break
+                    if volume <= 0 or destination is not None:
                         break
-                if volume <= 0 or destination is not None:
+                if volume <= 0:
                     break
-            if volume <= 0:
-                break
-            if destination is None:
-                raise ValueError('A full pool has no reachable unvisited spill destination')
-            current = destination
+                if (destination is None and plan is not None and plan[0] != current
+                        and plan[0] not in visited and all(full[child] for child in nodes[plan[0] - 1].children)):
+                    # Every other way is closed: across the level ground to
+                    # the lake its body leaves from, which must then hold it.
+                    events.append((current, None, volume, plan[0], None))
+                    destination = plan[0]
+                if destination is None and plan is not None:
+                    raise _BodyStuck(plan[0])
+                if destination is None:
+                    raise ValueError('A full pool has no reachable unvisited spill destination')
+                current = destination
 
-    for leaf in np.flatnonzero(direct):
-        pour(int(leaf), float(direct[leaf]), set())
-    for current, volume, visited in waiting:
-        pour(current, volume, visited, resumed=True)
+        for leaf in np.flatnonzero(direct):
+            pour(int(leaf), float(direct[leaf]), set())
+        for current, volume, visited in waiting:
+            pour(current, volume, visited, resumed=True)
+        return received, full, events, ocean_spill
 
-    # Final pools: the highest active node on every root-to-leaf path.
-    active = []
-    pending = [node.id for node in nodes if node.parent <= 0]
-    while pending:
-        node_id = pending.pop()
-        node = nodes[node_id - 1]
-        if node.children and not all(full[child] for child in node.children):
-            pending.extend(node.children)
-            continue
-        active.append(node_id)
-    pool_of = np.zeros(count + 1, dtype=np.int64)
-    for node_id in active:
-        stack = [node_id]
-        while stack:
-            current = stack.pop()
-            pool_of[current] = node_id
-            stack.extend(nodes[current - 1].children)
+    def final_pools(full):
+        """Active pools, each with the nodes of its level body."""
+        # The highest active node on every root-to-leaf path.
+        active = []
+        pending = [node.id for node in nodes if node.parent <= 0]
+        while pending:
+            node_id = pending.pop()
+            node = nodes[node_id - 1]
+            if node.children and not all(full[child] for child in node.children):
+                pending.extend(node.children)
+                continue
+            active.append(node_id)
+        # Full pools brimming at one level whose surfaces touch through ground
+        # at that level (a shared junction's plateau, or level ground one lake's
+        # saddle crosses beside another) are one water surface: one body whose
+        # outflow is all that leaves the group. Kept apart, the water passed
+        # between them depended on which filled first, and the channels across
+        # the shared ground followed whichever let the water out, so lakes and
+        # channels could trade it round for ever. Authored-dry ground holds no
+        # surface, so a pool with any keeps to itself.
+        members = {node_id: (node_id,) for node_id in active}
+        levels: dict[float, list] = {}
+        for node_id in active:
+            if full[node_id]:
+                levels.setdefault(float(nodes[node_id - 1].spill_m), []).append(node_id)
+        candidates = [node_id for same in levels.values() if len(same) > 1 for node_id in same
+                      if not dry[hierarchy.cells(node_id)].any()]
+        for group in _level_bodies(candidates, ground):
+            for node_id in group:
+                del members[node_id]
+            members[group[0]] = group
+        return members
+
+    def pool_map(members):
+        """The final pool of every hierarchy node."""
+        pool_of = np.zeros(count + 1, dtype=np.int64)
+        for head, group in members.items():
+            stack = list(group)
+            while stack:
+                current = stack.pop()
+                pool_of[current] = head
+                stack.extend(nodes[current - 1].children)
+        return pool_of
+
+    def designed(plan):
+        """Pour with ``plan``; a body whose lakes did not all end in one pool
+        (the lake it was to leave from filled into a larger hollow, or never
+        filled) or whose water found no way on gives up its way out and the
+        rest are poured again. Returns the pour, its pools' members and the
+        plan that held, or None."""
+        while plan:
+            try:
+                trial = flood(plan)
+            except _BodyStuck as stuck:
+                plan = {member: way for member, way in plan.items() if way[0] != stuck.exit}
+                continue
+            except ValueError:
+                return None
+            trial_members = final_pools(trial[1])
+            head = pool_map(trial_members)
+            failed = {plan[source][0] for source, path, _rate, receiving, _target in trial[2]
+                      if path is None and head[source] != head[receiving]}
+            if not failed:
+                return trial, trial_members, plan
+            plan = {member: way for member, way in plan.items() if way[0] not in failed}
+        return None
+
+    # Which lake of a level body lets its water out is set by which filled
+    # first, so by the order the catchments' water arrives, and that follows
+    # the routing the lakes are solved on: lakes and channels traded the way
+    # out between solves. Poured again with each body leaving by one way out,
+    # the outflow is the same whatever fills first. A body keeps the way out
+    # it was given in the solve before (``exits``) while the lake it leaves
+    # from is still one of its lakes; a new body takes the first of its
+    # lakes' paths out (``_body_exits``).
+    standing: dict = {}  # the plan the standing pour was made with
+    remembered = dict(exits or {})  # every way out a body has held
+    poured = designed(dict(exits)) if exits else None
+    if poured is None:
+        first = flood()
+        members = final_pools(first[1])
+    else:
+        first, members, standing = poured
+    received, full, events, ocean_spill = first
+    for _attempt in range(LEVEL_BODY_POURS):
+        # A lake keeps the way out it has held even where its body did not
+        # form in the last pour: it overflows that way whenever it is joined
+        # to that lake again (``flood``), so a body's lakes do not trade it.
+        plan = dict(remembered)
+        bodies = {group for group in members.values() if len(group) > 1}
+        plan.update(_body_exits(geometry, bodies, spill_targets, land, owner, remembered))
+        if plan == standing:
+            break
+        poured = designed(plan)
+        if poured is None:
+            break
+        (received, full, events, ocean_spill), members, standing = poured
+        remembered.update(standing)
+    pool_of = pool_map(members)
+    active = list(members)
 
     # Transfers between distinct final pools; internal ones joined a merge.
     transfer_rate = {}
@@ -440,14 +714,16 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     unresolved_total = []
     for node_id in sorted(active):
         node = nodes[node_id - 1]
-        subtree = hierarchy.cells(node_id)
-        delivered = float(received[node_id])
+        group = members[node_id]
+        subtree = (hierarchy.cells(node_id) if len(group) == 1 else
+                   np.concatenate([hierarchy.cells(member) for member in group]))
+        delivered = math.fsum(float(received[member]) for member in group)
         shoreline = np.empty(0, dtype=np.int64)
         fraction = 0.
         unresolved = 0.
         if full[node_id]:
             level = float(node.spill_m)
-            used = float(capacity[node_id])
+            used = math.fsum(float(capacity[member]) for member in group)
         else:
             base = math.fsum(capacity[child] for child in node.children)
             own = groups.get(node_id, [])
@@ -499,7 +775,8 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             volume_m3=math.fsum((area[wet] * (level - z[wet])).tolist()),
             runoff_in_m3=runoff_in, transfer_in_m3=incoming, liquid_m3=rain,
             evaporation_m3=evap, seepage_m3=seep, outflow_m3=outflow,
-            unresolved_m3=unresolved, pass_through=bool(dry[subtree].all()))
+            unresolved_m3=unresolved, pass_through=bool(dry[subtree].all()),
+            members=group if len(group) > 1 else ())
         residual = (pool.inflow_m3 + pool.liquid_m3 - pool.evaporation_m3
                     - pool.seepage_m3 - pool.outflow_m3 - pool.unresolved_m3)
         scale = max(pool.inflow_m3 + pool.liquid_m3, pool.evaporation_m3 + pool.seepage_m3, 1.)
@@ -508,7 +785,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         if outflow and not pool.full:
             raise ValueError('Only full pools may spill')
         pools.append(pool)
-        consumed.append(used if not full[node_id] else float(capacity[node_id]))
+        consumed.append(used)
         unresolved_total.append(unresolved)
     consumed_total = math.fsum(consumed)
     unresolved_sum = math.fsum(unresolved_total)
@@ -521,4 +798,4 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     return LakeEquilibrium(
         tuple(pools), tuple(transfers), depth.reshape(shape), pool_node.reshape(shape),
         wet_fraction.reshape(shape), total, ocean_runoff, ocean_spill,
-        consumed_total, unresolved_sum, pool_of)
+        consumed_total, unresolved_sum, pool_of, exits=remembered)
