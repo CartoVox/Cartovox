@@ -80,3 +80,41 @@ def test_the_shadow_deepens_with_the_crest(crest_m):
     _, low, row = _keep(crest_m / 2.0)
     _, high, _ = _keep(crest_m)
     assert high[row, 63:75].mean() < low[row, 63:75].mean()
+
+
+# Sub-grid crests (``CREST_RELIEF_SIGMAS``, packet
+# docs/scientific-evidence/crest-heights-2026-11-07): the lee descent falls
+# from the ground's ridges, not from its mean height.
+
+
+def test_the_crest_stands_on_the_ridges_and_not_on_the_plains():
+    grid, climate = _climate(2500.0)
+    barrier = climate._blocking_barrier()
+    crest, envelope = barrier["crest"], barrier["envelope"]
+    row = int(np.argmin(np.abs(grid.lat2d_deg[:, 0] - 45.0)))
+    # The range stands above its surroundings, so its crest is raised.
+    assert crest[row, 61] > envelope[row, 61] + 150.0
+    # The plain far from it and the sea are left as they are.
+    assert np.allclose(crest[row, 100:130], envelope[row, 100:130])
+    assert np.allclose(crest[row, 150:250], envelope[row, 150:250])
+    assert (crest >= envelope - 1e-6).all()
+
+
+def test_flat_ground_has_no_crest():
+    _, climate = _climate(0.0)
+    barrier = climate._blocking_barrier()
+    land = climate.land
+    assert np.allclose(barrier["crest"][land], barrier["envelope"][land])
+
+
+def test_the_crest_deepens_the_shadow():
+    grid, climate = _climate(2500.0)
+    u = np.full(grid.lat2d.shape, 14.0)
+    v = np.zeros_like(u)
+    barrier = climate._blocking_barrier()
+    row = int(np.argmin(np.abs(grid.lat2d_deg[:, 0] - 45.0)))
+    mean_ground = climate._lee_descent_keep(u, v, barrier["envelope"])
+    ridges = climate._lee_descent_keep(u, v, barrier["crest"])
+    assert ridges[row, 63:75].mean() < mean_ground[row, 63:75].mean()
+    # Upwind of the range nothing has come down.
+    assert ridges[row, 40:60].min() > 0.99

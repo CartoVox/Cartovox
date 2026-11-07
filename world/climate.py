@@ -306,6 +306,21 @@ LATENT_HEAT_VAPORISATION = 2.5e6
 #: rain less evaporation 690 to 558 mm).
 SLOPE_CONDENSATION = 0.15
 
+#: Sub-grid crests (packet docs/scientific-evidence/crest-heights-2026-11-07).
+#: Air crossing a range comes down into its lee from the ridges, not from
+#: the mean height of the ground under it. The height the lee descent falls
+#: from is the ground's envelope (Wallace, Tibaldi & Simmons 1983, QJRMS
+#: 109:683-717): ground standing above its mean over ``CREST_RELIEF_KM`` is
+#: raised by up to ``CREST_RELIEF_SIGMAS`` times the land's spread about
+#: that mean, by as much as it stands above it. Plains, valleys and the sea
+#: are not raised, so the lee floor stays where it is. Read on that fixed
+#: distance, the spread agrees within 6% between Sketch, Quick and Full
+#: grids. The slope condensation and the blocking keep the mean ground:
+#: raised for the slope term, the subtropical escarpments' wettest cells
+#: rose past 12 m a year.
+CREST_RELIEF_SIGMAS = 1.41
+CREST_RELIEF_KM = 220.0
+
 #: Land ice cover by warmest-season temperature, °C: none at the first value,
 #: complete at the second. The ramp starts just above a glacier's equilibrium
 #: line (summer mean near 0 °C; Ohmura, Kasser & Funk 1992, J. Glaciology
@@ -1288,10 +1303,13 @@ class Climate:
     def _blocking_barrier(self):
         """The terrain planes ``_mountain_blocking`` reads, once per run: the
         high ground in metres (ice sheets included), the unit normal into it,
-        the dry static stability and the rotation the reach is read with."""
+        the dry static stability and the rotation the reach is read with.
+        ``crest`` is the same ground's ridges (``CREST_RELIEF_SIGMAS``), which
+        the lee descent falls from."""
         g, cfg = self.g, self.cfg
         ground = np.where(self.land, getattr(self, "surface_km", self.elev_km), 0.0)
         envelope = g.smooth(ground * 1000.0, passes=3, weight=0.5)
+        crest = g.smooth(self._crest_ground(ground * 1000.0), passes=3, weight=0.5)
         east, north = g.gradient(g.smooth_km(envelope, BLOCKING_NORMAL_SMOOTHING_KM))
         # Over the open sea and the flattest plains the slope says nothing;
         # nothing is blocked there, and any unit normal reads the wind back.
@@ -1304,7 +1322,8 @@ class Climate:
             gravity / DRY_AIR_CP - float(cfg.lapse_rate_c_per_km) / 1000.0, 1e-6)
         # The deformation radius of a rotating, damped flow: rotation and
         # the surface friction together hold the response near the range.
-        return {"envelope": envelope, "normal": (east / size, north / size),
+        return {"envelope": envelope, "crest": crest,
+                "normal": (east / size, north / size),
                 "buoyancy": float(np.sqrt(stability)),
                 "rotation": np.hypot(self.f, WIND_FRICTION_RATE_S)}
 
@@ -1372,7 +1391,8 @@ class Climate:
         """The share of a lift that still rains in air come down a
         range's lee (``LEE_DESCENT_RAIN_STEEPNESS``): 1 where the air has not
         sunk. ``u``/``v`` are the moisture's carrier, ``envelope`` the high
-        ground in metres that ``_blocking_barrier`` reads."""
+        ground in metres the air came down from: in a run, the ``crest`` of
+        ``_blocking_barrier``."""
         speed, heading_e, heading_n = self._heading(u, v)
         recovery_km = np.maximum(speed, 0.5) * LEE_DESCENT_RECOVERY_HOURS * 3.6
         descent = np.zeros(u.shape)
@@ -2193,7 +2213,7 @@ class Climate:
         # Air come down a range's lee rains less of what a front lifts, and
         # beyond the inner tropics of every lift (``LEE_DESCENT_RAIN_STEEPNESS``).
         barrier = _barrier if _barrier is not None else self._blocking_barrier()
-        front_keep = self._lee_descent_keep(u, v, barrier["envelope"])
+        front_keep = self._lee_descent_keep(u, v, barrier["crest"])
         base_lift = base_lift * (1.0 - (1.0 - front_keep) * (1.0 - self._inner_tropics()))
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -2747,6 +2767,21 @@ class Climate:
         _, north = self.g.gradient(self.g.smooth_km(zonal, smoothing_km))
         return np.clip(np.abs(north) * 1000.0
                        / EDDY_GRADIENT_C_PER_1000KM, 0.0, 1.0)
+
+    def _crest_ground(self, ground):
+        """``ground``, metres, raised to its ridges: land above its mean over
+        ``CREST_RELIEF_KM`` by as much as it stands above it, up to
+        ``CREST_RELIEF_SIGMAS`` times the land's spread about that mean."""
+        g = self.g
+        # The mean and the spread are the land's alone: the sea beside a
+        # coastal plain does not make the plain a ridge.
+        land = self.land.astype(float)
+        share = np.maximum(g.smooth_km(land, CREST_RELIEF_KM), 1e-9)
+        rest = ground - g.smooth_km(ground * land, CREST_RELIEF_KM) / share
+        spread = np.sqrt(np.maximum(
+            g.smooth_km(rest * rest * land, CREST_RELIEF_KM) / share, 0.0))
+        ridge = np.clip(rest, 0.0, spread)
+        return ground + CREST_RELIEF_SIGMAS * np.where(self.land, ridge, 0.0)
 
     def _rain_terrain_gradient(self):
         return self.g.gradient(self.g.smooth(
