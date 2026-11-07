@@ -346,6 +346,12 @@ This note grows as the work lands.
 - When a place's unexplained rain is both recycled over land and partly
   untraced, Explain this cell now links to each share on the moisture map,
   not only the first.
+- On a built disc world, the Climate panel can move the warmest ring and
+  make the warm band narrower or wider. The terrain stays exactly as it is,
+  and the climate, rivers, biomes and towns are worked out again for the new
+  rings. Before, the only way to change these was to make the disc again.
+  Under a sun that stands over the hub, the hub is always the warm ring, so
+  only the band can change.
 
 ## Maps and exports
 
@@ -560,6 +566,26 @@ This note grows as the work lands.
   height, so the dry country behind high, broken ranges is drier and the
   desert edge sits closer to the mountains. Plains, valleys and the windward
   slopes rain as they did.
+- On a disc world every World tool now works on the disc itself. Landmarks
+  and Deposits are drawn on the disc's map, and clicking one opens its card,
+  which says how far from the hub it is and on what bearing. The Erosion Lab
+  lays its overlays on the disc. The Coast Lab's depth view is the disc
+  itself, Edge included, and a cross-section says whether it runs toward the
+  hub, toward the rim or round the disc. The Climate Lab reads the seasons
+  and compares climates over the disc alone, with its maps drawn as the
+  disc. Tectonics shows the plate map as the disc, and its Show on map
+  button opens the disc's own Tectonic plates view. While a disc is open,
+  Landmarks leaves towns, roads and borders to the disc map's own switches.
+- Landmarks, Deposits and the Erosion Lab's overlays are now also drawn on a
+  continent or region map opened over a globe world, instead of only on the
+  World map hidden behind it.
+- The Planet Advisor talks about a disc as a disc. It asks whether the
+  climate fits each place's distance from the hub, and it gives every
+  finding and every place where people thrive as a distance from the hub and
+  a bearing. A finding that lies past the rim says so, and has no Show me
+  button.
+- The sky explorer's date on a disc now names the season at the hub ("Spring
+  at the hub"). Under a sun that stands over the hub it names no season.
 
 ## Speed and memory
 
@@ -576,11 +602,7 @@ This note grows as the work lands.
 
 - On a disc world, a mountain range that crosses the hub runs straight
   through it, and a few lakes and salt flats right at the hub draw as narrow
-  wedges pointing at the centre. Tectonics, the Erosion, Coast and Climate
-  Labs, Landmarks and Deposits are not drawn on a disc yet (they are greyed
-  out while it is open, saying why), the Advisor's findings still speak of
-  latitudes, and a built disc's warmest ring can only be changed by making
-  the disc again.
+  wedges pointing at the centre.
 - Deep Time still knows nothing of a giant host: it runs before a world has
   one.
 - Sharpen as I zoom works on the Stretched projection and on the Physical
@@ -593,3 +615,6 @@ This note grows as the work lands.
   at its own detail, and keeping the card's narrow joins would mean
   overriding that terrain. Compare the candidates at the detail you will
   build to check before choosing.
+- The Erosion Lab's bench, the Coast Lab's counts and Tectonics' plate sizes
+  on a disc are read from the coarse globe the disc is cut from, not from
+  the disc's finer map.
