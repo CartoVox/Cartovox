@@ -136,6 +136,7 @@
     'region:travel-assumptions': 'Journey: route assumptions',
     'region:region-project-heading': 'Regional project heading',
     'region:region-words': 'Region: your own words',
+    'region:region-orbit': 'Region: star and orbit',
     // Create: the brief, the strip and the stops on the way.
     'region:brief-group-land': 'Brief: land and sea',
     'region:brief-group-shape-checks': 'Brief: shape checks',

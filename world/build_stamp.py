@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 112
+GENERATOR_EPOCH = 114
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -414,6 +414,10 @@ GENERATOR_CHANGES = (
      "Coastal cells share their height correction: no lone pits or towers kilometres tall on region, continent and disc maps."),
     (112, "Delta V15",
      "Finer maps' sea floors stay within 300 m of the deepest world cell around them; dry hollows no longer pit."),
+    (113, "Delta V15",
+     "Erosion rate now wears hillslopes as well as cutting rivers; worlds with erosion other than 1 build differently."),
+    (114, "Delta V15",
+     "Eccentric exomoons raise Io-like tidal volcanoes; exomoon tilts follow the orbit's node precession through the precession year."),
 )
 
 

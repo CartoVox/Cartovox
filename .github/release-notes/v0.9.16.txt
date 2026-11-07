@@ -153,6 +153,34 @@ This note grows as the work lands.
   it, and under a sun over the hub, no ring of bare mountains round a
   forested centre: the tree line now falls away from the hub as the warmth
   does.
+- Advanced settings have a new group, Rules of the world, for the settings
+  that change how a world works rather than what it starts from: how hard
+  the winds blow and how deep the wind belts run, how fast the land wears
+  down, how hard rivers cut their valleys and how much more a great river
+  carves than a stream, and where the biomes draw their lines (where dry
+  country begins, the rainforest, savanna and temperate rainforest lines,
+  and the tree line). Each has a clear range and its own explanation, and
+  left alone they build exactly the world they built before.
+- A set of rules can be saved under a name and used again on a later world
+  in one step (and undone in one step), exported as a small file, and
+  imported from a file someone else shared.
+- Erosion rate now wears the slopes down as well as cutting the river
+  valleys, as its description always said, so a world set to wear faster
+  comes out with lower, rounder peaks. Worlds described as young or ancient
+  show it too: young land keeps sharper relief, old land is worn lower.
+- A moon of a giant planet can now choose where its giant hangs: "Longitude
+  under the host" in Planet & climate › Giant host puts the giant over any
+  longitude of the equator, and the near side's eclipses, its light, its
+  volcanoes and the dossier follow it. Left alone it stays over 0° N 0° E.
+- A moon in an eccentric orbit close to a heavy giant now has volcanoes, as
+  Io does: the giant's tide heats its interior and raises extra volcanic
+  chains along the equator either side of the giant's meridian and the one
+  opposite. The Giant host card says how many. A circular orbit raises none.
+- A moon's tilt now wobbles over the long cycle: its orbit slowly turns
+  round the giant, so its seasons strengthen and weaken over decades or
+  centuries. The Giant host card gives the cycle's length and the tilt's
+  range, and "Year of the precession cycle" picks where in it a world is
+  built.
 
 ## Imported and drawn worlds
 
@@ -338,6 +366,7 @@ This note grows as the work lands.
   hold lone pits 4 km deep or towers beside them on High and Ultra detail.
   Continent, region and child maps built before this read out of date and
   are built again.
+- In Sky & planet's star chart, the giant host's lit side now faces the sun.
 
 ## Campaigns and the tabletop
 
@@ -356,6 +385,11 @@ This note grows as the work lands.
   Eccentric Orbit world's calendar made summer and autumn short when its
   climate gives a short spring and summer. Earth's numbers now give Earth's
   own season lengths.
+- Day and night and the Satellite look's night side now show a moon's giant
+  at work: the day goes out while the giant eclipses the sun, and the near
+  side's nights are lit by the giant's reflected light, brightest when it is
+  full.
+- The Weather year marks a moon's eclipse seasons on its dates.
 
 ## Known limits
 
@@ -365,4 +399,5 @@ This note grows as the work lands.
   Labs, the Advisor and World facts still read the hidden globe behind the
   disc, and under a sun over the hub the light falling away toward the rim
   is described rather than drawn.
-
+- Deep Time still knows nothing of a giant host: it runs before a world has
+  one.

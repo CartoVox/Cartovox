@@ -348,7 +348,9 @@ def test_a_journey_across_black_sand_is_punishing_and_white_sand_is_not(tmp_path
 
 def test_the_pipeline_saves_the_ground_only_when_a_region_names_one():
     override = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    assert "apply_air_temperature as _sand_air" in override
+    # Laid by steer_climate, which the Climate panel's rebuild shares (a704a5e43).
+    assert "from .desert_ground import apply_air_temperature" in override
+    assert "apply_air_temperature(clim, grid, cfg, land, region_briefs)" in override
     assert 'sand_arrays = {"ground_surface": sim.ground_surface.astype(np.int8)}' in override
     from world.stage_checkpoint import WORLD
     assert "ground_surface" in WORLD

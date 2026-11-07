@@ -243,8 +243,9 @@ def test_a_card_and_a_sharper_preview_lay_the_zone_in_the_same_place():
 
 def test_the_build_lays_the_zone_where_its_card_did():
     override = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    assert "reference_anchors(cfg, authored_climate_zones, seed=cfg.seed)" in override
-    assert "anchors=authored_zone_anchors" in override
+    # Placed once by the climate steps a build and the Climate panel share (a704a5e43).
+    assert "reference_anchors(cfg, zones, seed=cfg.seed)" in override
+    assert "anchors=placed.anchors" in override
 
 
 def test_placed_climates_are_part_of_the_inputs_a_card_and_its_build_share():
