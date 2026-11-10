@@ -188,7 +188,7 @@
       id: 'full-world',
       label: t('Create full-resolution world'),
       consequence: t('Saved full-resolution world · add illustrated plates later'),
-      note: t('1440 × 720 grid or finer · about 2 minutes on an M5 Pro Mac · plates later.'),
+      note: t('1440 × 720 grid or finer · about 2½ minutes on an M5 Pro Mac · plates later.'),
     };
   }
 

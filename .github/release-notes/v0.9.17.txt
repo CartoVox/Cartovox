@@ -10,3 +10,10 @@ This note grows as the work lands.
   laid out as a high street with back lanes and cross streets behind it. In
   Delta V15 such a town could come out as a band of jagged slivers, its high
   street kinking every few metres and its back lanes crossing each other.
+
+## Create
+
+- The build times Create, the first-run tour, the manual and the README quote
+  before your machine has any history of its own were measured again on
+  Delta V15: Sketch about 20 seconds, Quick about 45 seconds and Full about
+  2½ minutes (about 6 minutes without the compiled climate kernel).

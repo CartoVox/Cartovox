@@ -623,8 +623,9 @@ of gas giants get eclipses, the giant's light and tidal volcanoes.
 - Deep Time still knows nothing of a giant host: it runs before a world has
   one.
 - Sharpen as I zoom works on the Stretched projection and on the Physical
-  relief map; on other projections the map says so and offers to stretch it,
-  and other maps stay at the world's own detail. Two neighbouring sharpened
+  relief, Biomes, Annual temperature and Annual rainfall maps; on other
+  projections the map says so and offers to stretch it, and other maps stay
+  at the world's own detail. Two neighbouring sharpened
   windows are separate re-simulations, so small details can shift when a
   long pan moves to the next one.
 - A Create candidate card can still show a thin land bridge or strait that
