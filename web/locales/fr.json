@@ -7981,6 +7981,7 @@
     "Rivers and lakes {file}": "Rivières et lacs {file}",
     "Rivers braid where floods, gradient and sediment load demand it; maps draw their gravel bars.": "Les rivières se tressent là où les crues, la pente et la charge sédimentaire l’exigent ; les cartes dessinent leurs bancs de graviers.",
     "Rivers cross lakes the map hides, end in closed lakes it paints, and lose the cell-by-cell zigzag.": "Les rivières traversent les lacs que la carte masque, finissent dans les lacs fermés qu’elle peint et perdent le zigzag de cellule en cellule.",
+    "Rivers crossing a lake the map hides follow the lake and the ground below its outlet.": "Les rivières qui traversent un lac masqué par la carte suivent le lac et le terrain en aval de son exutoire.",
     "Rivers cut their valleys with calibrated, implicit stream power; Deep Time degassing swings within Earth's range.": "Les rivières creusent leurs vallées avec une puissance d’écoulement calibrée et implicite ; le dégazage du Temps profond varie dans les limites de la Terre.",
     "Rivers held as river lines.": "Rivières conservées en tracés de rivière.",
     "Rivers in the world": "Rivières du monde",
