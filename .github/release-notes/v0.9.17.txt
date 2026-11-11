@@ -278,6 +278,16 @@ This note grows as the work lands.
   did.
 - When finer detail arrives on a continent the map updates in place: tiles
   are replaced one by one without going blank, and names stay put.
+- Streams on continent and region maps no longer run straight down the grid
+  on even slopes: they wander with the ground and join one another as real
+  drainage does.
+- A region's finest map no longer carries rivers as long straight diagonals:
+  each river bends through the cells of the step above as it does on the
+  World map.
+- On low, gently sloping coasts, water gathers into a few larger streams
+  before it reaches the sea instead of a comb of short parallel ones.
+- Lakes on continent and region maps are drawn with smooth shores traced
+  from their water level, no longer as blocks and staircases of cells.
 
 ## Writing, lore and history
 

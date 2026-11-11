@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 142
+GENERATOR_EPOCH = 145
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -474,6 +474,12 @@ GENERATOR_CHANGES = (
      "A region's finest step routes its own ground and draws small streams from a threshold scaled to its cells."),
     (142, "Delta V16",
      "Flats draining along a sea or lake shore gather to a few outlets on continents, regions and sharpened views."),
+    (143, "Delta V16",
+     "Streams on continent and region maps wander and join on even slopes instead of running down the grid."),
+    (144, "Delta V16",
+     "A region's finer maps carry the rivers above them along bends, not straight diagonals."),
+    (145, "Delta V16",
+     "Low gentle coasts gather their water into a few streams before the sea."),
 )
 
 
