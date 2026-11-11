@@ -7,6 +7,7 @@
  */
 import {defaultEras,eraStats,fullIntent,nextId} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
+import {stepYears} from './city-growth.js';
 
 export function createEraStrip(container,ctx){
  const {t,editor}=ctx;
@@ -43,6 +44,15 @@ export function createEraStrip(container,ctx){
    editor.run({type:'intent.add',collection:'eras',item:{id,name:t('Era {n}',{n:intent.eras.length+1}),share:.2,walled:false,ringRoad:false}},t('Add an era')).then(()=>{open=id;render();});
   }));
   container.append(head);
+  // The years of each era, where the world's history dates the city (city-growth.js).
+  const years=stepYears(doc.header.recipe?.worldContext?.chronicle,intent.eras.length);
+  const span=k=>{
+   const y=years?.[k];
+   if(!y)return '';
+   if(y.from!==null&&y.to!==null)return ' · '+t('From {from} to {to}.',{from:String(y.from),to:String(y.to)});
+   if(y.from!==null)return ' · '+t('From {from}.',{from:String(y.from)});
+   return y.to!==null?' · '+t('Before {to}.',{to:String(y.to)}):'';
+  };
   const strip=document.createElement('ol');strip.className='city-eras-strip';
   intent.eras.forEach((era,k)=>{
    const item=document.createElement('li');
@@ -52,7 +62,7 @@ export function createEraStrip(container,ctx){
    const s=stats.get(era.id);
    const name=document.createElement('strong');name.textContent=era.name;
    const meta=document.createElement('span');
-   meta.textContent=t('{share}% · {people} people',{share:percent(s.share),people:ctx.number(s.people)})+(era.walled?' · '+t('walled'):'');
+   meta.textContent=t('{share}% · {people} people',{share:percent(s.share),people:ctx.number(s.people)})+(era.walled?' · '+t('walled'):'')+span(k);
    chip.append(name,meta);
    chip.addEventListener('click',()=>{open=open===era.id?null:era.id;render();});
    const show=document.createElement('button');
