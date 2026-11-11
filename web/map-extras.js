@@ -2562,6 +2562,7 @@
     function sharpenHost() {
       return Object.freeze({
         appState, worldId, stage, image, currentPlate, plateRectOnScreen, visibleBounds, cellPixels, simulationSize,
+        viewportRect: () => viewport()?.getBoundingClientRect() || null,
         flatMap: hdUsesFlatMap,
         fits: hdFits,
         hdBusy: () => Boolean(hd.on || hd.arming),

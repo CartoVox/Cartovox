@@ -5,7 +5,7 @@ Zoomed in past the saved cells on the flat map, the view is laid over with
 finer ground as soon as the map is still; a small pan keeps the plate it has
 and asks for nothing, a pan back finds the plate kept, and the saved world
 is unchanged. The plate lies under every overlay, its lines drawn at the
-screen's pixels. On a curved map it stands aside and the card says so.
+screen's pixels. On a curved map it is warped onto the sheet as the map is.
 The land views (soils, Köppen climates and the rest) are sharpened too.
 Turned off, the map is the saved cells, magnified, as before.
 """
@@ -91,14 +91,14 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     world_dir = atlas_page.server.world_dir
     atlas_page.open_fixture_world()
     page.wait_for_function(READY, timeout=90_000)
-    # The fixture opens in Equal Earth: zoomed in, Sharpen as I zoom stands
-    # aside on a curved map, and the real-detail card says why.
+    # The fixture opens in Equal Earth: zoomed in, the view is sharpened on
+    # the curved map too, the window warped onto the sheet in its pieces.
     page.wait_for_function("() => window.AtlasMapSharpen?.instance", timeout=60_000)
-    _aim(page, 0.42, 0.45, 8, wanted='unavailable')
-    assert page.evaluate('AtlasMapSharpen.instance.status().reason') == 'projection'
+    _sharpened(page, 0.42, 0.45, 6)
+    assert page.evaluate(COVERS), 'the warped plate covers the whole view'
+    assert page.evaluate("document.querySelectorAll('.map-sharpen-plate .map-sharpen-piece').length") >= 1
     offer = page.locator('.map-real-detail')
-    expect(offer.locator('.map-real-detail-text')).to_contain_text('works on the Stretched map')
-    assert page.evaluate("document.querySelector('.map-sharpen-layer .map-sharpen-plate')") is None
+    expect(offer).to_be_hidden()
     # On the flat map the switch is in View, on.
     _view_menu(page)
     toggle = page.locator('#map-sharpen-zoom')

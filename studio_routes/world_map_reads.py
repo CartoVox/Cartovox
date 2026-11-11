@@ -276,6 +276,79 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
     (web/map-sharpen.js), as a plate (PNG) or, with ``kind=geography``, the
     lines drawn over it and where it lies.
 
+    On a curved World map (``projection``, ``centre_lon``) the flat plate
+    is warped as the map's own sheet is (world/sharpen_projection.py): the
+    lines name the ``pieces`` of the sheet the window covers, at a sheet
+    ``sheet`` pixels wide, each with its own lines, and ``piece`` asks for
+    one piece's picture.
+    """
+    try:
+        projection, _caption, centre_lon = _viewing(query, world_dir)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    from world.sharpen_projection import flat
+    if flat(projection, centre_lon):
+        return _flat_sharpen(world_id, world_dir, query, params)
+    return _curved_sharpen(world_id, world_dir, query, params, projection, centre_lon)
+
+
+def _curved_sharpen(world_id: str, world_dir: str, query: Query, params: Mapping[str, str],
+                    projection: str, centre_lon: float) -> RouteResponse:
+    """A window's plate and lines warped onto a curved World map's sheet."""
+    import hashlib
+    import json
+
+    from world import sharpen_projection as sp
+
+    plain = {name: value for name, value in query.items()
+             if name not in ("projection", "centre_lon", "sheet", "piece", "kind")}
+    try:
+        sheet = _integer_query(query, "sheet", "4096")
+        if not 256 <= sheet <= 1 << 20:
+            raise ValueError("sheet must be 256 to 1048576")
+        sheet = 2 ** math.ceil(math.log2(sheet))
+        lines = _flat_sharpen(world_id, world_dir, {**plain, "kind": ["geography"]}, params)
+        if not isinstance(lines, JsonResponse) or lines.status != 200:
+            return lines
+        flat_lines = lines.body
+        extent = flat_lines.get("extent")
+        if not extent or len(extent) != 4:
+            raise ValueError("the window's plate does not say where it lies")
+        boxes = sp.pieces(projection, centre_lon, extent)
+        sizes = [sp.piece_size(projection, box, sheet) for box in boxes]
+        if (query_value(query, "kind", "") or "") == "geography":
+            flat_size = (float(flat_lines["width"]), float(flat_lines["height"]))
+            return JsonResponse({
+                **{key: value for key, value in flat_lines.items() if key != "paths"},
+                "projection": projection, "centre_lon": centre_lon, "sheet": sheet,
+                "pieces": [{"box": box, "width": size[0], "height": size[1],
+                            "paths": sp.warp_paths(flat_lines["paths"], flat_size, extent,
+                                                   projection, centre_lon, box, size)}
+                           for box, size in zip(boxes, sizes)]})
+        piece = _integer_query(query, "piece", "0")
+        if not 0 <= piece < len(boxes):
+            raise ValueError(f"piece must be 0 to {len(boxes) - 1}")
+        picture = _flat_sharpen(world_id, world_dir, plain, params)
+        if not isinstance(picture, FileResponse):
+            return picture
+        named = json.dumps([Path(picture.path).name, projection, round(centre_lon, 4), sheet,
+                            piece])
+        target = Path(picture.path).with_name(
+            f"curved-{hashlib.sha256(named.encode('utf-8')).hexdigest()[:16]}.png")
+        if not target.is_file():
+            _store(target, sp.warp(Path(picture.path).read_bytes(), extent, projection,
+                                   centre_lon, boxes[piece], sizes[piece]))
+        return FileResponse(str(target), content_type="image/png")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def _flat_sharpen(world_id: str, world_dir: str, query: Query,
+                  params: Mapping[str, str]) -> RouteResponse:
+    """A window's plate or lines on the World map's latitude and longitude.
+
     ``view`` is the World map's view on screen: its relief, biomes,
     temperature or rainfall (world/downscale.py MAP_STYLES), or one of the
     land views world/sharpen_views.py reads on the window. A generated

@@ -493,3 +493,93 @@ def test_a_windows_soil_follows_its_finer_ground(tmp_path):
     assert classes <= set(SOIL_INDEX.values()) - {SOIL_INDEX["water"]}
     assert SOIL_INDEX["brown_earth"] in classes and SOIL_INDEX["rocky"] in classes
     assert (soil["soil_id"][~soil["land"]] == SOIL_INDEX["water"]).all()
+
+
+# ---------------------------------------------------------------------------
+# Curved World maps
+# ---------------------------------------------------------------------------
+
+def test_a_window_across_a_cut_lies_on_the_sheet_in_two_pieces():
+    from world import sharpen_projection as sp
+    from world.presentation import forward_fraction
+
+    # The two disks meet only at the equator's rim: a window across it.
+    across = sp.pieces("gott", 0.0, (10.0, -10.0, 20.0, 40.0))
+    assert len(across) == 2
+    # Each piece holds its hemisphere's corner of the window.
+    north = forward_fraction("gott", 30.0, 9.0)
+    south = forward_fraction("gott", 30.0, -9.0)
+    boxes = [box for point in (north, south) for box in across
+             if box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]]
+    assert len(boxes) == 2 and boxes[0] != boxes[1]
+    assert len(sp.pieces("equal-earth", 0.0, (10.0, -10.0, 20.0, 40.0))) == 1
+
+
+def test_a_plate_is_warped_onto_a_curved_sheet_where_its_ground_is():
+    """A pixel of the warped piece shows the plate's colour at the latitude
+    and longitude the projection puts there, on a turned sheet too; a line
+    is carried onto the same spot."""
+    import io
+
+    from PIL import Image
+
+    from world import sharpen_projection as sp
+    from world.presentation import forward_fraction
+
+    extent = (40.0, 20.0, 0.0, 30.0)
+    plate = np.zeros((200, 300, 4), dtype=np.uint8)
+    plate[..., 3] = 255
+    plate[:100, :150, :3] = (250, 0, 0)       # north-west quarter
+    plate[100:, 150:, :3] = (0, 0, 250)       # south-east quarter
+    buffer = io.BytesIO()
+    Image.fromarray(plate, "RGBA").save(buffer, format="PNG")
+    for projection, centre in (("robinson", 0.0), ("icosahedron", 0.0), ("equirectangular", 60.0)):
+        (box,) = sp.pieces(projection, centre, extent)
+        size = sp.piece_size(projection, box, 4096)
+        warped = Image.open(io.BytesIO(sp.warp(buffer.getvalue(), extent, projection, centre,
+                                               box, size)))
+        pixels = np.asarray(warped.convert("RGBA"))
+
+        def at(lat, lon):
+            fx, fy = forward_fraction(projection, (lon - centre + 180.0) % 360.0 - 180.0, lat)
+            x = int((float(fx) - box[0]) / (box[2] - box[0]) * size[0])
+            y = int((float(fy) - box[1]) / (box[3] - box[1]) * size[1])
+            return pixels[y, x]
+
+        assert tuple(at(35.0, 5.0)[:3]) == (250, 0, 0), projection
+        assert tuple(at(25.0, 25.0)[:3]) == (0, 0, 250), projection
+        # Outside the window the piece is clear.
+        assert pixels[..., 3].min() == 0 or projection == "equirectangular"
+        line = sp.warp_paths([{"d": "M150.00,100.00 L300.00,100.00", "kind": "coastline"}],
+                             (300, 200), extent, projection, centre, box, size)
+        start = [float(v) for v in line[0]["d"][1:].split(" ")[0].split(",")]
+        fx, fy = forward_fraction(projection, (15.0 - centre + 180.0) % 360.0 - 180.0, 30.0)
+        expected = [(float(fx) - box[0]) / (box[2] - box[0]) * size[0],
+                    (float(fy) - box[1]) / (box[3] - box[1]) * size[1]]
+        assert start == pytest.approx(expected, abs=0.6), projection
+
+
+def test_the_sharpen_route_warps_the_window_onto_a_curved_map(tmp_path):
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    ds._RECENT.clear()
+    query = {"north": ["24"], "south": ["0"], "west": ["-170"], "east": ["-126"], "scale": ["2"],
+             "px": ["600"], "projection": ["mollweide"], "sheet": ["3000"]}
+    lines = get_downscale_sharpen("w", str(world), {**query, "kind": ["geography"]}, {})
+    assert isinstance(lines, JsonResponse) and lines.status == 200
+    body = lines.body
+    assert body["projection"] == "mollweide" and body["sheet"] == 4096
+    assert len(body["pieces"]) == 1
+    piece = body["pieces"][0]
+    assert any(path["kind"] == "coastline" for path in piece["paths"])
+    picture = get_downscale_sharpen("w", str(world), {**query, "piece": ["0"]}, {})
+    assert isinstance(picture, FileResponse)
+    with Image.open(picture.path) as image:
+        assert image.size == (piece["width"], piece["height"]) and image.mode == "RGBA"
+    bad = get_downscale_sharpen("w", str(world), {**query, "piece": ["3"]}, {})
+    assert isinstance(bad, JsonResponse) and bad.status == 400

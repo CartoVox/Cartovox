@@ -9,6 +9,12 @@
    soils, vegetation, natural colour, Köppen climates, aridity, snow,
    roughness and growing seasons), each plate drawn as its map is.
 
+   On a curved World map (Equal Earth, the two disks, a butterfly, a turned
+   sheet...) the plate is warped as the map's own sheet is, by the server
+   (world/sharpen_projection.py): the window lies on the sheet in one piece,
+   or one piece each side of a cut, each an <svg> laid on the sheet where
+   the projection puts it.
+
    The coarse map shows at once and the finer plate replaces it when it is
    ready. A window is asked for once the map comes to rest, one at a time,
    and one no longer wanted is cancelled. Windows are whole steps of a
@@ -68,6 +74,8 @@
   const CHOICES = ['include', 'lakes', 'rivers', 'variant', 'season', 'palette'];
   // The views drawn from the map's own picture with none of those choices.
   const PLAIN = ['relief', 'temperature', 'precipitation'];
+  // Points across the view, each way, read back to degrees on a curved map.
+  const PROBES = 9;
 
   /* One side of the window around a view's [low, high] in degrees: the
      first size at least the view's span, laid on a lattice of a part of it
@@ -181,7 +189,8 @@
     function dropEntry(key) {
       const entry = cache.get(key);
       if (!entry) return;
-      win.URL.revokeObjectURL(entry.url);
+      if (entry.url) win.URL.revokeObjectURL(entry.url);
+      for (const piece of entry.pieces || []) win.URL.revokeObjectURL(piece.url);
       cacheBytes -= entry.bytes;
       cache.delete(key);
     }
@@ -231,22 +240,96 @@
       if (!host.worldId()) return { reason: 'no-world' };
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
       if (!VIEWS.includes(view?.id)) return { reason: 'view' };
-      const cellPixels = viewCellPixels(view);
-      if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
-      const seen = host.visibleBounds();
+      const lens = curvedLens();
+      if (lens === null) return { reason: 'projection' };
+      const seen = lens ? curvedSeen() : host.visibleBounds();
       if (!seen) return { reason: 'coarse' };
-      if (!host.flatMap()) return { reason: 'projection' };
+      const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view);
+      if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       if (host.hdBusy()) return { reason: 'hd' };
       const bounds = windowFor(seen);
       const scale = bounds && [...SCALES].reverse()
         .find(value => value <= wantedScale(cellPixels) && host.fits(bounds, value));
       if (!scale) return { reason: 'wide' };
       const plate = host.plateRectOnScreen();
-      const pixels = platePixels(bounds, plate?.width || 0, win.devicePixelRatio || 1);
+      const dpr = win.devicePixelRatio || 1;
+      // On a curved map the window's width on screen is its cells' there.
+      const columns = Number(host.simulationSize()?.width) || 0;
+      const pixels = lens && columns
+        ? platePixels(bounds, cellPixels * columns, dpr)
+        : platePixels(bounds, plate?.width || 0, dpr);
       if (!pixels) return { reason: 'coarse' };
       const want = { bounds, seen, scale, pixels, world: host.worldId(), view: view.id,
-        choices: viewChoices(view), revision: view.resolution?.tiles?.revision || '' };
+        choices: viewChoices(view), revision: view.resolution?.tiles?.revision || '',
+        lens: lens ? { ...lens, sheet: sheetPixels(plate, dpr) } : null };
       return { ...want, key: keyOf(want) };
+    }
+
+    /* The World map's lens: false on the Stretched map unturned (the plate
+       lies on it as drawn), else its projection and the meridian the sheet
+       is opened at; null where the map's projection cannot be read back. */
+    function curvedLens() {
+      if (host.flatMap()) return false;
+      const projection = win.AtlasMapProjection;
+      if (!projection?.activeFromFraction || !projection.activeToFraction) return null;
+      return { id: projection.activeId(), centre: Number(projection.centreLongitude?.()) || 0 };
+    }
+
+    /* The sheet's width on screen in its own pixels, to a power of two:
+       the server draws each piece at its share of it. */
+    function sheetPixels(plate, dpr) {
+      const wanted = (plate?.width || 0) * Math.max(1, dpr);
+      return 2 ** Math.round(Math.log2(Math.max(256, wanted)));
+    }
+
+    /* The view on a curved map, in degrees: points across the viewport read
+       back through the projection, each longitude taken the short way from
+       the middle's. Null when most of the sheet is on screen. */
+    function curvedSeen() {
+      const plate = host.plateRectOnScreen();
+      const box = host.viewportRect?.();
+      const projection = win.AtlasMapProjection;
+      if (!plate || !box || !(plate.width > 0)) return null;
+      const left = Math.max(box.left, plate.left), right = Math.min(box.right, plate.left + plate.width);
+      const top = Math.max(box.top, plate.top), bottom = Math.min(box.bottom, plate.top + plate.height);
+      if (right - left < 4 || bottom - top < 4) return null;
+      if ((right - left) / plate.width > 0.5 && (bottom - top) / plate.height > 0.5) return null;
+      const read = (x, y) => projection.activeFromFraction((x - plate.left) / plate.width,
+        (y - plate.top) / plate.height);
+      const middle = read((left + right) / 2, (top + bottom) / 2);
+      if (!middle) return null;
+      const seen = { north: -90, south: 90, west: Infinity, east: -Infinity };
+      for (let i = 0; i < PROBES; i += 1) {
+        for (let j = 0; j < PROBES; j += 1) {
+          const point = read(left + (right - left) * i / (PROBES - 1),
+            top + (bottom - top) * j / (PROBES - 1));
+          if (!point) continue;
+          const lon = middle.lon + ((point.lon - middle.lon + 540) % 360) - 180;
+          seen.north = Math.max(seen.north, point.lat);
+          seen.south = Math.min(seen.south, point.lat);
+          seen.west = Math.min(seen.west, lon);
+          seen.east = Math.max(seen.east, lon);
+        }
+      }
+      return seen.east > seen.west && seen.north > seen.south ? seen : null;
+    }
+
+    /* A saved cell's size on a curved map at the middle of the view: the
+       square root of the area its sides span on screen. */
+    function curvedCellPixels(seen) {
+      const size = host.simulationSize();
+      const plate = host.plateRectOnScreen();
+      const projection = win.AtlasMapProjection;
+      if (!size || !plate) return 0;
+      const lat = Math.max(-89, Math.min(89, (seen.north + seen.south) / 2));
+      const lon = (seen.west + seen.east) / 2;
+      const a = projection.activeToFraction(lon, lat);
+      const b = projection.activeToFraction(lon + 360 / size.width, lat);
+      const c = projection.activeToFraction(lon, lat - 180 / size.height);
+      if (![a, b, c].every(point => Number.isFinite(point?.x) && Number.isFinite(point?.y))) return 0;
+      const ex = (b.x - a.x) * plate.width, ey = (b.y - a.y) * plate.height;
+      const nx = (c.x - a.x) * plate.width, ny = (c.y - a.y) * plate.height;
+      return Math.sqrt(Math.abs(ex * ny - ey * nx));
     }
 
     /* A saved cell's width on screen. A map drawn as tiles says it; a
@@ -278,23 +361,27 @@
 
     function keyOf(want) {
       const b = want.bounds;
+      const lens = want.lens ? [want.lens.id, want.lens.centre, want.lens.sheet].join(',') : 'flat';
       return [want.world, want.revision, want.view, want.choices, b.north, b.south, b.west, b.east,
-        want.scale, want.pixels].join('|');
+        want.scale, want.pixels, lens].join('|');
     }
 
-    function url(want, kind = '') {
+    function url(want, kind = '', piece = null) {
       const b = want.bounds;
+      const lens = want.lens ? `&projection=${encodeURIComponent(want.lens.id)}`
+        + `&centre_lon=${want.lens.centre}&sheet=${want.lens.sheet}` : '';
       return `/api/worlds/${encodeURIComponent(want.world)}/downscale/sharpen`
         + `?north=${b.north}&south=${b.south}&west=${b.west}&east=${b.east}`
         + `&scale=${want.scale}&px=${want.pixels}&rev=${encodeURIComponent(want.revision)}`
         + `&view=${encodeURIComponent(want.view)}` + (want.choices ? `&${want.choices}` : '')
-        + (kind ? `&kind=${kind}` : '');
+        + lens + (kind ? `&kind=${kind}` : '') + (piece === null ? '' : `&piece=${piece}`);
     }
 
     /* The plate and its lines, fetched one after the other: the second
        finds the window the first re-simulated still held by the server. A
        plate shown only until a finer one comes is fetched without them. */
     async function load(want, signal, withLines = true) {
+      if (want.lens) return loadCurved(want, signal);
       stats.requests += 1;
       const picture = await win.fetch(url(want), { signal });
       if (!picture.ok) throw new Error('The ground here could not be sharpened');
@@ -311,15 +398,50 @@
         bitmap.close?.();
       }
       if (signal.aborted) throw new Error('replaced');
+      return remember(want, geography, {
+        url: win.URL.createObjectURL(blob),
+        // Budget the decoded pixels as well as the compressed bytes held.
+        bytes: (Number(geography.width) || 1) * (Number(geography.height) || 1) * 4 + blob.size,
+      });
+    }
+
+    /* On a curved map: where the window's pieces lie on the sheet and their
+       lines, then each piece's picture. */
+    async function loadCurved(want, signal) {
+      stats.requests += 1;
+      const lines = await win.fetch(url(want, 'geography'), { signal });
+      if (!lines.ok) throw new Error('The ground here could not be sharpened');
+      const geography = await lines.json();
+      const pieces = [];
+      let bytes = 0;
+      try {
+        for (const [index, piece] of (geography.pieces || []).entries()) {
+          stats.requests += 1;
+          const picture = await win.fetch(url(want, '', index), { signal });
+          if (!picture.ok) throw new Error('The ground here could not be sharpened');
+          const blob = await picture.blob();
+          pieces.push({ ...piece, url: win.URL.createObjectURL(blob) });
+          bytes += (Number(piece.width) || 1) * (Number(piece.height) || 1) * 4 + blob.size;
+        }
+        if (signal.aborted || !pieces.length) throw new Error('replaced');
+      } catch (error) {
+        for (const piece of pieces) win.URL.revokeObjectURL(piece.url);
+        throw error;
+      }
+      const boxes = pieces.map(piece => piece.box);
+      const box = [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])),
+        Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+      return remember(want, geography, { url: null, pieces, box, bytes });
+    }
+
+    function remember(want, geography, drawn) {
       const extent = Array.isArray(geography.extent) && geography.extent.length === 4
         ? { north: geography.extent[0], south: geography.extent[1], west: geography.extent[2], east: geography.extent[3] }
         : cellExtent(want.bounds, host.simulationSize());
       const entry = {
-        key: want.key, world: want.world, url: win.URL.createObjectURL(blob), geography, extent,
+        key: want.key, world: want.world, geography, extent,
         scale: want.scale, view: want.view, choices: want.choices,
-        source: geography.source || 'downscale', name: geography.name || '',
-        // Budget the decoded pixels as well as the compressed bytes held.
-        bytes: (Number(geography.width) || 1) * (Number(geography.height) || 1) * 4 + blob.size,
+        source: geography.source || 'downscale', name: geography.name || '', ...drawn,
       };
       cache.set(want.key, entry);
       cacheBytes += entry.bytes;
@@ -327,31 +449,22 @@
       return entry;
     }
 
-    /* The plate as one SVG, the picture an <image> beside its lines, so
-       both share one transform; laid out at its size on the screen and
-       scaled back down by the zoom, so the browser draws its lines at the
-       screen's pixels (web/map-tiles.js lays its tiles out the same way). */
-    async function plateNode(entry) {
-      const g = entry.geography;
-      const width = Number(g.width) || 1, height = Number(g.height) || 1;
+    /* One picture and its lines as one SVG, the picture an <image> beside
+       its lines, so both share one transform. */
+    async function pictureSvg(href, width, height, lines, rivers) {
       const decoded = doc.createElement('img');
-      decoded.src = entry.url;
+      decoded.src = href;
       if (decoded.decode) await decoded.decode().catch(() => {});
       const svg = doc.createElementNS(SVG, 'svg');
-      svg.setAttribute('class', 'map-sharpen-plate');
       svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
       svg.setAttribute('preserveAspectRatio', 'none');
-      svg.dataset.source = entry.source;
-      svg.dataset.scale = String(entry.scale);
-      svg.dataset.view = entry.view;
       const image = doc.createElementNS(SVG, 'image');
-      for (const [name, value] of [['href', entry.url], ['x', '0'], ['y', '0'],
+      for (const [name, value] of [['href', href], ['x', '0'], ['y', '0'],
         ['width', String(width)], ['height', String(height)], ['preserveAspectRatio', 'none']]) {
         image.setAttribute(name, value);
       }
       svg.appendChild(image);
-      const rivers = riversShown(entry);
-      const paths = (g.paths || []).filter(path => rivers || path.kind !== 'rivers');
+      const paths = (lines || []).filter(path => rivers || path.kind !== 'rivers');
       const flowing = paths.filter(path => path.kind === 'rivers');
       // Casing under every river core keeps confluences from cutting one
       // another, as the HD region's ink draws them.
@@ -373,16 +486,60 @@
       return svg;
     }
 
-    /* Lay the plate where its ground is on the plate in the stage. */
+    /* The plate, laid out at its size on the screen and scaled back down by
+       the zoom, so the browser draws its lines at the screen's pixels
+       (web/map-tiles.js lays its tiles out the same way). On a curved map
+       it holds a piece for each part of the window on the sheet, each laid
+       where it lies within the pieces' box. */
+    async function plateNode(entry) {
+      const rivers = riversShown(entry);
+      let node;
+      if (entry.pieces) {
+        node = doc.createElement('div');
+        const [x0, y0, x1, y1] = entry.box;
+        for (const piece of entry.pieces) {
+          const svg = await pictureSvg(piece.url, Number(piece.width) || 1, Number(piece.height) || 1,
+            piece.paths, rivers);
+          svg.setAttribute('class', 'map-sharpen-piece');
+          const [a, b, c, d] = piece.box;
+          Object.assign(svg.style, {
+            left: `${(a - x0) / (x1 - x0) * 100}%`, top: `${(b - y0) / (y1 - y0) * 100}%`,
+            width: `${(c - a) / (x1 - x0) * 100}%`, height: `${(d - b) / (y1 - y0) * 100}%`,
+          });
+          node.appendChild(svg);
+        }
+      } else {
+        const g = entry.geography;
+        node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers);
+      }
+      node.setAttribute('class', 'map-sharpen-plate');
+      node.dataset.source = entry.source;
+      node.dataset.scale = String(entry.scale);
+      node.dataset.view = entry.view;
+      return node;
+    }
+
+    /* Lay the plate where its ground is on the plate in the stage: by its
+       latitude and longitude on the Stretched map, by its pieces' box on a
+       curved map's sheet. */
     function place() {
       if (!front) return;
       const plate = host.currentPlate();
       if (!plate) return;
-      const { north, south, west, east } = front.entry.extent;
-      const left = plate.left + (west + 180) / 360 * plate.width;
-      const top = plate.top + (90 - north) / 180 * plate.height;
-      const width = Math.max(1, (east - west) / 360 * plate.width);
-      const height = Math.max(1, (north - south) / 180 * plate.height);
+      let left, top, width, height;
+      if (front.entry.box) {
+        const [x0, y0, x1, y1] = front.entry.box;
+        left = plate.left + x0 * plate.width;
+        top = plate.top + y0 * plate.height;
+        width = Math.max(1, (x1 - x0) * plate.width);
+        height = Math.max(1, (y1 - y0) * plate.height);
+      } else {
+        const { north, south, west, east } = front.entry.extent;
+        left = plate.left + (west + 180) / 360 * plate.width;
+        top = plate.top + (90 - north) / 180 * plate.height;
+        width = Math.max(1, (east - west) / 360 * plate.width);
+        height = Math.max(1, (north - south) / 180 * plate.height);
+      }
       const zoom = Math.max(0.1, Number(host.appState().mapZoom) || 1);
       Object.assign(front.node.style, { left: `${left}px`, top: `${top}px`,
         width: `${width * zoom}px`, height: `${height * zoom}px`,
