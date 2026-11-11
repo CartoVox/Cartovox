@@ -262,6 +262,22 @@ This note grows as the work lands.
   side of the map, instead of shrinking and scrolling.
 - The atlas plate's greyed-out Labeled / No labels buttons say whether a
   plate still needs choosing or the sheet was drawn with one lettering only.
+- Where a continent has Fine or Finest detail, clicking the map reads the
+  finer cell (the reading says which detail it comes from), and a town's
+  card gives its height and climate from it.
+- Large maps, projected sheets and atlas plates of a continent are drawn
+  from its finer detail wherever it is built, and the Large map panel says
+  up to which size that detail holds; a plate is drawn again once more
+  detail is built or freed.
+- Every view a continent works out on its own ground (rivers and basins,
+  ridges, snow, water security, borders, species, the map styles and more)
+  now uses the finer detail where it is built, coloured on the same key as
+  the rest of the map.
+- On continent and region maps, area and river names no longer jump as you
+  zoom: they move smoothly with the ground, as town and peak marks already
+  did.
+- When finer detail arrives on a continent the map updates in place: tiles
+  are replaced one by one without going blank, and names stay put.
 
 ## Writing, lore and history
 
@@ -359,6 +375,12 @@ This note grows as the work lands.
 - A world opened again after the app restarts shows its World map sooner:
   the drawn courses of its rivers are kept with the world instead of being
   worked out again.
+- Finer detail here shows the tile in the middle of the view first, while
+  the rest of the view is still being built, and a second request on the
+  same continent starts building at once instead of reading the whole world
+  again.
+- Building a continent's finer tiles is faster: a tile beside one already
+  built now appears in about six seconds instead of twelve.
 
 ## Saving, updating and the Library
 
