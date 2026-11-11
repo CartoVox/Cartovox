@@ -533,6 +533,9 @@ def test_high_is_built_where_the_author_looks_and_drawn_over_standard(tmp_path, 
     assert view["max_level"] == view["standard_max_level"] + 1
     assert view["detail"]["status"] == "current"
     assert view["detail"]["levels"]["high"]["per_standard"] == 2.0
+    # The cells High simulates, and the world's cell (for the Sculpt panel).
+    assert view["detail"]["levels"]["high"]["simulated_km"]
+    assert view["world_cell_km"] == pytest.approx(rm.world_cell_km(rm.world_grid(str(world))), abs=1e-3)
     core = view["detail"]["coverage"]["high"][0]
     scale = rv.pyramid(w, h, 1)["base_pixels_per_cell"] * 2 ** view["max_level"]
     x = int((core[2] + core[3]) / 2 * scale // rv.TILE_SIZE)

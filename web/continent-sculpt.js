@@ -267,6 +267,7 @@
     function words(open = current()) {
       return open?.region
         ? { title: t('Sculpt the region'), close: t('Close Sculpt the region'),
+          pending: t('Pending region edits'),
           measuring: t('Measuring the stroke on the region…'),
           staged: t('Staged; Apply rebuilds the world and this region.'),
           drawn: t('Drawn here and applied at the world’s detail; the region follows the world.'),
@@ -276,6 +277,7 @@
           moveStaged: t('Staged; Apply moves the land on the world and brings this region up to date.'),
           moveMeasuring: t('Measuring the move on the region…') }
         : { title: t('Sculpt the continent'), close: t('Close Sculpt the continent'),
+          pending: t('Pending continent edits'),
           measuring: t('Measuring the stroke on the continent…'),
           staged: t('Staged; Apply rebuilds the world and this continent.'),
           drawn: t('Drawn here and applied at the world’s detail; the continent follows the world.'),
@@ -352,6 +354,7 @@
         <fieldset class="continent-sculpt-group">
           <legend>${escapeHtml(t('Draw at the world’s detail'))}</legend>
           <div class="continent-sculpt-tools">${toolButtons(DRAW_TOOLS, 'draw')}</div>
+          <p class="continent-sculpt-hint" id="continent-sculpt-draw-note" hidden></p>
         </fieldset>
         <fieldset class="continent-sculpt-group" id="continent-sculpt-move-group">
           <legend>${escapeHtml(t('Move the land'))}</legend>
@@ -397,7 +400,7 @@
           <button type="button" class="btn btn-primary btn-sm" data-sculpt-action="finish">${escapeHtml(t('Finish'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="cancel">${escapeHtml(t('Cancel'))}</button>
         </div>
-        <ol class="continent-sculpt-pending" id="continent-sculpt-pending" aria-label="${escapeHtml(t('Pending continent edits'))}"></ol>
+        <ol class="continent-sculpt-pending" id="continent-sculpt-pending"></ol>
         <p class="continent-sculpt-status" id="continent-sculpt-status" role="status" aria-live="polite"></p>
         <div class="continent-sculpt-actions">
           <button type="button" class="btn btn-primary btn-sm" data-sculpt-action="apply" id="continent-sculpt-apply">${escapeHtml(t('Apply'))}</button>
@@ -432,9 +435,35 @@
       return id === MOVE_TOOL.id;
     }
 
+    /* A region the world's cells are too coarse to draw in: a world cell
+       more than half its shorter side. The world's own records (a range,
+       an island, a wall, a river) would come out a cell or two of the
+       world across it; a story pin still marks a place. */
+    function worldTooCoarse(open) {
+      if (!open?.region) return false;
+      const cell = Number(open.info?.world_cell_km) || 0;
+      const side = Math.min(...(open.info?.size_km || [Infinity]));
+      return cell > 0 && cell > side / 2;
+    }
+
     function sync() {
       if (!panel) return;
       const open = current();
+      const coarse = worldTooCoarse(open);
+      if (coarse && isDraw() && tool !== 'pin') {
+        tool = 'raise';
+        gesture = null;
+      }
+      for (const control of panel.querySelectorAll('[data-sculpt-group="draw"]')) {
+        control.disabled = coarse && control.dataset.sculptTool !== 'pin';
+      }
+      const drawNote = el('continent-sculpt-draw-note');
+      drawNote.hidden = !coarse;
+      if (coarse) {
+        drawNote.textContent = t('The world’s cells are {cell} across, larger than this region: shape it with the brushes above. A story pin still marks a place.', {
+          cell: cellText(Number(open.info.world_cell_km)) });
+      }
+      el('continent-sculpt-pending').setAttribute('aria-label', words(open).pending);
       const spec = toolSpec();
       for (const control of panel.querySelectorAll('[data-sculpt-tool]')) {
         control.setAttribute('aria-pressed', String(control.dataset.sculptTool === tool));

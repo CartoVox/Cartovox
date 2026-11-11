@@ -1079,6 +1079,8 @@ def describe(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
         "revision": revision(world_dir, rid, level),
         "frame": _frame_fields(finest.frame),
         "size_km": [round(x1 - x0, 3), round(y1 - y0, 3)],
+        # The world's cell, for what is drawn at the world's detail from it.
+        "world_cell_km": round(rm.world_cell_km(plan["grid"]), 3),
         **levels,
         "standard_max_level": pyramid(finest.frame.w, finest.frame.h)["max_level"],
         "detail": detail_summary(world_dir, rid, level, spec, detail),
