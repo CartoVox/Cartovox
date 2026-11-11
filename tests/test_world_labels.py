@@ -165,3 +165,27 @@ def test_names_are_sized_by_rank_within_their_kind():
                                                  round(base * 1.05 * 2) / 2,
                                                  round(base * 0.9 * 2) / 2]
     assert rows[3]["size"] == 10
+
+
+def test_the_largest_lowland_regions_are_named_in_spaced_capitals(world):
+    """A natural region large enough is lettered over its ground in spaced
+    capitals, after the World map's other names; a mountain or desert
+    region is left to its range's or desert's name; a rename shows."""
+    (world / "physiography.json").write_text(json.dumps({"regions": [
+        {"id": "phys_0001", "name": "Tallow Downs", "naming_kind": "continent",
+         "area_km2": 900000.0, "centroid": {"latitude_deg": 0.0, "longitude_deg": -80.0}},
+        {"id": "phys_0002", "name": "Grey Teeth", "naming_kind": "range",
+         "area_km2": 900000.0, "centroid": {"latitude_deg": 0.0, "longitude_deg": -80.0}},
+        {"id": "phys_0003", "name": "Small Fen", "naming_kind": "bog",
+         "area_km2": 1000.0, "centroid": {"latitude_deg": 0.0, "longitude_deg": -80.0}}]}))
+    features, _land = world_labels.world_features(str(world))
+    regions = [f for f in features if f["kind"] == "region"]
+    assert [f["name"]["name"] for f in regions] == ["Tallow Downs"]
+    placed = world_labels.placed_names(str(world))
+    (label,) = [row for row in placed["labels"] if row["id"] == "phys_0001"]
+    assert label["text"] == "TALLOW DOWNS" and label["upper"] and label["tracking"] > 0.2
+    assert label["priority"] < continent_labels.STYLES["desert"][6]
+    (world / "name_registry.json").write_text(json.dumps({"records": [
+        {"id": "r", "type": "regions", "feature_id": "phys_0001", "canonical": "The Tallows"}]}))
+    features, _land = world_labels.world_features(str(world))
+    assert [f["name"]["name"] for f in features if f["kind"] == "region"] == ["The Tallows"]

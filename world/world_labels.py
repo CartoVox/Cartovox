@@ -16,7 +16,9 @@ saved world already holds:
 * rivers, along their lower course, where the atlas names them;
 * lakes and deserts, over their own ground;
 * the summits of the high ranges (``peak_sites``), beside a mark on the
-  peak, each with its height when the author asks for heights.
+  peak, each with its height when the author asks for heights;
+* the largest natural regions of the lowlands and uplands (physiography),
+  in spaced capitals, where the room the other names leave allows.
 
 Places are left to the lore overlay (Landmarks), which draws their marks.
 The names are the world's current ones: the summary's, with the name
@@ -43,7 +45,17 @@ from . import continent_labels
 #: 2: placed round the date line (continent_labels.place ``wrap``).
 #: 3: the high ranges' summits, by name and, if asked, height.
 #: 4: type sized by rank within each kind (``_rank_sizes``).
-VERSION = 4
+#: 5: the largest natural regions, in spaced capitals.
+VERSION = 5
+#: Natural regions lettered on the World map: the largest this many, each
+#: at least this large. A mountain or desert region is its range's or its
+#: desert's, named as those are.
+REGION_LIMIT = 40
+REGION_NAMED_ELSEWHERE = frozenset(("range", "desert"))
+REGION_MIN_KM2 = 300000.0
+#: Their priority: after every other kind the World map names but the
+#: smallest waters, so a region's name takes the room the others leave.
+REGION_PRIORITY = 58.0
 #: Kinds whose type is sized by rank, and the largest's and the least's
 #: share of their kind's size (continent_labels.STYLES).
 RANKED_SIZE_KINDS = frozenset(("ocean", "sea", "bay", "continent", "range", "river", "lake",
@@ -53,7 +65,7 @@ RANK_SIZE_RANGE = (1.2, 0.9)
 HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
 DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
-                "name_registry.json")
+                "name_registry.json", "physiography.json")
 #: Rivers named on the World map, largest first (the atlas plates' limit).
 RIVER_LIMIT = 60
 #: Ranges: the high ground the atlas plates name (world/atlas._draw_labels).
@@ -259,6 +271,28 @@ def world_features(world_dir: str, heights: Optional[str] = None
         out.append(_feature(str(site["id"]), "peak", text, (site["row"], site["col"]),
                             rank=rank))
 
+    # The largest natural regions, over their own ground (an author's
+    # rename shows: the registry's canonical name, or the region's own).
+    regions = (read_json(os.path.join(world_dir, "physiography.json"), {}) or {}).get("regions") or []
+    renamed = {str(record.get("feature_id")): str(record.get("canonical"))
+               for record in ((read_json(os.path.join(world_dir, "name_registry.json"), {}) or {})
+                              .get("records") or [])
+               if isinstance(record, dict) and record.get("type") == "regions"
+               and record.get("canonical")}
+    chosen = sorted((row for row in regions if isinstance(row, dict) and row.get("name")
+                     and row.get("naming_kind") not in REGION_NAMED_ELSEWHERE
+                     and float(row.get("area_km2") or 0.0) >= REGION_MIN_KM2
+                     and isinstance(row.get("centroid"), dict)),
+                    key=lambda row: (-float(row["area_km2"]), str(row.get("id"))))[:REGION_LIMIT]
+    for rank, row in enumerate(chosen, 1):
+        centre = row["centroid"]
+        anchor = _cell_of(centre.get("latitude_deg", 0.0), centre.get("longitude_deg", 0.0), shape)
+        if not land[int(round(anchor[0])), int(round(anchor[1]))]:
+            continue
+        out.append(_feature(str(row["id"]), "region", renamed.get(str(row["id"]), row["name"]),
+                            anchor, rank=rank,
+                            extent=math.sqrt(float(row["area_km2"])) / cell_km))
+
     # Rivers, on their lower course.
     river_names = names.get("rivers") or {}
     rivers = saved_main_rivers(world_dir) if river_names else []
@@ -332,6 +366,11 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
     features, land = world_features(world_dir, heights)
     shape = land.shape
     candidates = continent_labels.candidates(features, [], shape)
+    for candidate in candidates:
+        if candidate["kind"] == "region":
+            # The continent maps' region is a top-level name; on the whole
+            # world it is the last of the land's, below its rivers and lakes.
+            candidate["priority"] = round(REGION_PRIORITY + candidate["priority"] / 100.0, 3)
     _rank_sizes(candidates)
     candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed
