@@ -2351,6 +2351,10 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
                 tec.foundation_plate_group_id))),
             "manifest": "geologic_foundation.json",
             "data": "geologic_foundation.npz",
+            # The supercontinents the history held before this era, named,
+            # for the lore's deep past (world/lore.py).
+            **({"past_geography": tec.foundation.manifest["past_geography"]}
+               if tec.foundation.manifest.get("past_geography") else {}),
         }
 
     return SimpleNamespace(

@@ -1175,6 +1175,54 @@ class LoreForge:
                 for evidence in option["evidence"]
             })
 
+    def _deep_past_events(self, world_name: str) -> List[Dict[str, Any]]:
+        """The supercontinents a Deep Time history held before the era this
+        world was built from, as measured events with their own dates.
+
+        Only a world built from a kept era has them (the foundation's
+        ``past_geography``, world/geologic_history_eras.py); the names are
+        the history's own and belong to no present-day place.
+        """
+        past = ((self.stats.get("geologic_foundation") or {}).get("past_geography") or {})
+        events: List[Dict[str, Any]] = []
+        for number, row in enumerate(past.get("supercontinents") or [], start=1):
+            name = str(row.get("name") or "").strip()
+            if not name:
+                continue
+            ago = row.get("assembled_before_present_myr")
+            share = row.get("share_of_land")
+            when = (f"{float(ago):,.0f} million years ago"
+                    if isinstance(ago, (int, float)) and ago > 0 else "At the present")
+            events.append({
+                "year": when,
+                "id": f"event_supercontinent_{number}",
+                "event": (f"The supercontinent {name} holds "
+                          f"{float(share):.0%} of the dry land in one mass."
+                          if isinstance(share, (int, float)) else
+                          f"The supercontinent {name} holds the dry land in one mass."),
+                "participants": ["tectonic plates", name],
+                "location": name,
+                "cause": "Plate motion gathered the continents together.",
+                "result": f"{name} is the world's one great landmass.",
+                "persistent_consequence": "Old sutures and mountain belts mark where its pieces met.",
+                "canon_status": "measured_foundation",
+            })
+            broke = row.get("broke_apart_before_present_myr")
+            if isinstance(broke, (int, float)):
+                events.append({
+                    "year": (f"{float(broke):,.0f} million years ago" if broke > 0
+                             else "At the present"),
+                    "id": f"event_supercontinent_{number}_breakup",
+                    "event": f"{name} breaks apart; new oceans open between its pieces.",
+                    "participants": ["tectonic plates", name],
+                    "location": name,
+                    "cause": "Rifting split the supercontinent along its weakest seams.",
+                    "result": f"The pieces of {name} begin to drift toward the continents of {world_name}.",
+                    "persistent_consequence": "Matching coasts and rocks lie on opposite shores of the young oceans.",
+                    "canon_status": "measured_foundation",
+                })
+        return events
+
     def _generate_timeline(
             self, world_name: str, realms: List[Dict[str, Any]],
             trade: Dict[str, Any], places: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1318,11 +1366,15 @@ class LoreForge:
                 ],
                 "canon_status": "generated_proposal",
             })
+        deep_past = self._deep_past_events(world_name)
         return [
             {
                 "era": "I. Before the hearths",
-                "summary": "The plates, the rain, the rivers. Nothing here is named yet.",
+                "summary": ("The supercontinents the world's Deep Time history held, then "
+                            "the plates, the rain, the rivers." if deep_past else
+                            "The plates, the rain, the rivers. Nothing here is named yet."),
                 "events": [
+                    *deep_past,
                     {"year": "Deep time",
                      "id": "event_continents_form",
                      "event": f"The continents of {world_name} take their present shape.",

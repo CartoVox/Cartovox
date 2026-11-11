@@ -4310,6 +4310,14 @@ def save_history(history: GeologicHistory, output_dir: str,
         },
     }
     atomic_write_json(os.path.join(output_dir, "history.json"), manifest)
+    # The names are read back from the saved archive and timeline, so the
+    # kept foundation learns them once both are on disk.
+    past = _past_geography(output_dir, float(selected.age_myr))
+    if past:
+        foundation.update(past)
+        atomic_write_json(os.path.join(output_dir, "selected_foundation.json"), foundation)
+        manifest["selected_foundation"] = foundation
+        atomic_write_json(os.path.join(output_dir, "history.json"), manifest)
     return manifest
 
 
@@ -4380,11 +4388,23 @@ def select_saved_foundation(history_dir: str,
         **({"painted_plate_motion": manifest["painted_plate_motion"]}
            if manifest.get("painted_plate_motion") else {}),
     }
+    foundation.update(_past_geography(history_dir, float(row["age_myr"])))
     atomic_write_json(
         os.path.join(history_dir, "selected_foundation.json"), foundation)
     manifest["selected_foundation"] = foundation
     atomic_write_json(history_path, manifest)
     return foundation
+
+
+def _past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
+    """The named supercontinents before the kept era, for the foundation to
+    carry into the world's lore (world/geologic_history_eras.py); nothing
+    when the history cannot name them."""
+    from .geologic_history_eras import past_geography
+    try:
+        return {"past_geography": past_geography(history_dir, kept_age_myr)}
+    except (OSError, ValueError, KeyError, IndexError):
+        return {}
 
 
 def history_from_json(path: str) -> Dict[str, object]:

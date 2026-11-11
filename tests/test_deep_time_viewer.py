@@ -188,3 +188,44 @@ def test_the_probe_says_what_raised_the_ground():
     assert result["title"].startswith("Dry land")
     assert "Raised where two continents collided, 85 million years before this era." in result["lines"]
     assert "Carried by plate 3 at 4.3 cm a year, welded to plates 5." in result["lines"]
+
+
+def test_the_kept_foundation_remembers_its_supercontinents_for_the_lore(saved, tmp_path):
+    from world.geologic_history import select_saved_foundation
+    from world.lore import LoreForge
+    folder = tmp_path / "history_kept"
+    shutil.copytree(saved, folder)
+    rows = json.loads((folder / "history.json").read_text())["snapshots"]
+    foundation = select_saved_foundation(str(folder), rows[-1]["age_myr"])
+    past = foundation["past_geography"]
+    assert past["kept_age_myr"] == rows[-1]["age_myr"]
+    first = past["supercontinents"][0]
+    assert first["assembled_myr"] == 0.0 and first["name"]
+    assert first["assembled_before_present_myr"] == rows[-1]["age_myr"]
+    saved_foundation = json.loads((folder / "selected_foundation.json").read_text())
+    assert saved_foundation["past_geography"] == past
+    # The lore's deep past tells it, dated from the world's present.
+    forge = LoreForge.__new__(LoreForge)
+    forge.stats = {"geologic_foundation": {"past_geography": past}}
+    events = forge._deep_past_events("Meridian")
+    assert events[0]["event"].startswith(f"The supercontinent {first['name']} holds")
+    assert events[0]["year"] == f"{rows[-1]['age_myr']:,.0f} million years ago"
+    if first["broke_apart_myr"] is not None:
+        assert events[1]["event"] == f"{first['name']} breaks apart; new oceans open between its pieces."
+    forge.stats = {}
+    assert forge._deep_past_events("Meridian") == []
+
+
+def test_the_animation_export_can_replay_another_view(saved, tmp_path):
+    from world import animation_exports as animations
+    folder = tmp_path / "history_anim"
+    shutil.copytree(saved, folder)
+    spec = animations.prepare(str(folder), str(tmp_path / ".animations"), "animation_view",
+                              {"kind": "deep-time", "view": "rock-age", "frames": 4})
+    assert spec.options["view"] == "rock-age"
+    frames = list(animations.source_frames(spec))
+    assert len(frames) == spec.frames
+    assert (folder / "frames" / "view_rock-age_000.png").exists()
+    with pytest.raises(ValueError):
+        animations.prepare(str(folder), str(tmp_path / ".animations"), "animation_bad",
+                           {"kind": "deep-time", "view": "nonsense"})
