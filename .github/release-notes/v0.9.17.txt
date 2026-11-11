@@ -3369,9 +3369,14 @@ This note grows as the work lands.
   worlds rather than seeds.
 - Help's manual shows its whole search field when it opens; it used to be
   half hidden under the title.
-- A figure that rounds to nothing no longer shows a minus sign: a sea level,
-  a temperature change or a drift that came to less than the last digit
-  shown used to read "-0" or "-0.0", as if it were a small loss.
+- A figure that rounds to nothing now reads 0 everywhere, instead of "-0"
+  or "-0.0" as if it were a small loss: coordinates, temperatures, heights and turns in the
+  panels, inspectors, dossiers, the codex and handbook, health checks, hex-
+  crawl notes and map keys no longer show "-0.0" or "-0 m".
+- A change shown with its sign writes a change that rounds to nothing as
+  plain 0 rather than "+0" or "-0" (route length changes, sea-temperature
+  offsets, erosion and climate-adjust differences, monsoon swing, population
+  growth).
 
 ## Known limits
 
