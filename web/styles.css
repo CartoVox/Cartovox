@@ -5128,6 +5128,9 @@ g.plate-mark * { vector-effect: none; }
 .relations-node circle { fill: var(--node); stroke: var(--bg-sunken); stroke-width: 2; }
 .relations-node text { fill: var(--ink); font-size: var(--text-md); paint-order: stroke fill; stroke: var(--bg-sunken); stroke-width: 3px; stroke-linejoin: round; }
 .relations-node.is-entry { cursor: pointer; }
+/* A name with no free place beside its dot: faint until pointed at. */
+.relations-node.is-crowded text { opacity: .35; }
+.relations-node.is-crowded:hover text, .relations-node.is-crowded:focus text { opacity: 1; }
 .relations-node.is-entry:hover circle, .relations-node.is-entry:focus circle { stroke: var(--accent); }
 .relations-node.is-focus circle { stroke: var(--accent); stroke-width: 3; }
 .relations-graph { touch-action: none; }

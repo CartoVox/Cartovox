@@ -75,3 +75,24 @@ process.stdout.write(JSON.stringify({{one:[...g.neighbourhood(edges,'b',1)].sort
     assert out["corner"] == {"x": 450, "y": 300, "w": 450, "h": 300}
     assert out["zout"] == {"x": 0, "y": 0, "w": 900, "h": 600}      # never wider than the web
     assert out["deep"] == 75                                           # nor closer than a twelfth of it
+
+
+def test_names_stay_inside_the_frame_and_step_aside_for_each_other():
+    """A long name's dot keeps far enough from the frame for the name to
+    show whole, and two dots side by side get their names in different
+    places rather than printed over each other."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "relations-graph.js"
+    script = f"""const g=require({json.dumps(str(module))});
+const long='Confederacy of the Northern Marches';
+const nodes=[{{id:'a',name:long}},{{id:'b',name:long}},{{id:'c',name:'Ix'}}];
+const at=g.layout(nodes,[],{{width:900,height:420}});
+const whole=[...at.entries()].every(([id,p])=>{{const half=10+4.2*nodes.find(n=>n.id===id).name.length;return p.x>=half-0.01&&p.x<=900-half+0.01;}});
+const pinned=new Map([['a',{{x:300,y:200}}],['b',{{x:300,y:204}}],['c',{{x:600,y:200}}]]);
+const spots=g.labelSpots(nodes,pinned,900);
+process.stdout.write(JSON.stringify({{whole,a:spots.get('a').dy,b:spots.get('b').dy,c:spots.get('c').dy}}));"""
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["whole"] is True
+    assert out["a"] == -10 and out["b"] != -10 and out["c"] == -10

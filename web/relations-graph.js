@@ -23,6 +23,14 @@
       return [node.id, {x: width / 2 + radius * Math.cos(angle), y: height / 2 + radius * Math.sin(angle)}];
     }));
     const links = edges.filter(edge => at.has(edge.from) && at.has(edge.to));
+    // Realms of one people are tied to every other: at full strength those
+    // springs crushed the people into a knot of unreadable names. A spring
+    // is weaker the more ties its ends have.
+    const degree = new Map();
+    for (const edge of links) {
+      degree.set(edge.from, (degree.get(edge.from) || 0) + 1);
+      degree.set(edge.to, (degree.get(edge.to) || 0) + 1);
+    }
     const ideal = Math.max(40, Math.sqrt(width * height / Math.max(1, n)) * 0.8);
     for (let round = 0; round < rounds; round += 1) {
       const heat = 1 - round / rounds;
@@ -42,7 +50,7 @@
       for (const edge of links) {
         const a = at.get(edge.from), b = at.get(edge.to);
         const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-        const pull = (d - ideal) / d * 0.08;
+        const pull = (d - ideal) / d * 0.08 / Math.sqrt(Math.min(degree.get(edge.from), degree.get(edge.to)));
         move.get(edge.from).x += dx * pull; move.get(edge.from).y += dy * pull;
         move.get(edge.to).x -= dx * pull; move.get(edge.to).y -= dy * pull;
       }
@@ -50,11 +58,52 @@
         const p = at.get(node.id), m = move.get(node.id);
         const step = Math.hypot(m.x, m.y), cap = 30 * heat + 1;
         const k = step > cap ? cap / step : 1;
-        p.x = Math.max(30, Math.min(width - 30, p.x + m.x * k + (width / 2 - p.x) * 0.002));
-        p.y = Math.max(20, Math.min(height - 20, p.y + m.y * k + (height / 2 - p.y) * 0.002));
+        // A gentle pull to the middle keeps separate clusters from being
+        // pushed flat against the frame, where their names piled up.
+        const side = labelHalf(node, width);
+        p.x = Math.max(side, Math.min(width - side, p.x + m.x * k + (width / 2 - p.x) * GRAVITY));
+        p.y = Math.max(28, Math.min(height - 16, p.y + m.y * k + (height / 2 - p.y) * GRAVITY));
       }
     }
     return at;
+  }
+
+  const GRAVITY = 0.012;
+
+  /* Where each name goes beside its dot: above if it fits, else below,
+     right or left, so names in a tight cluster stop printing over each
+     other; a name with no free place is drawn faint over its dot (its
+     tooltip and the Focus list still say it). Realms are placed first. */
+  const LABEL_SPOTS = [
+    {dx: 0, dy: -10, anchor: 'middle'}, {dx: 0, dy: 20, anchor: 'middle'},
+    {dx: 11, dy: 5, anchor: 'start'}, {dx: -11, dy: 5, anchor: 'end'},
+  ];
+
+  function labelSpots(nodes, at, width) {
+    const placed = [];
+    const out = new Map();
+    const order = [...nodes].sort((a, b) => (a.group === 'realm' ? 0 : 1) - (b.group === 'realm' ? 0 : 1));
+    for (const node of order) {
+      const p = at.get(node.id);
+      if (!p) continue;
+      const w = 2 * labelHalf(node, width) - 16;
+      const boxes = LABEL_SPOTS.map(spot => {
+        const left = spot.anchor === 'middle' ? p.x + spot.dx - w / 2 : spot.anchor === 'start' ? p.x + spot.dx : p.x + spot.dx - w;
+        return {spot, box: {x0: left, x1: left + w, y0: p.y + spot.dy - 13, y1: p.y + spot.dy + 3}};
+      });
+      const free = boxes.find(({box}) => box.x0 >= 0 && box.x1 <= width
+        && !placed.some(other => box.x0 < other.x1 && other.x0 < box.x1 && box.y0 < other.y1 && other.y0 < box.y1));
+      if (free) placed.push(free.box);
+      out.set(node.id, free ? free.spot : {...LABEL_SPOTS[0], crowded: true});
+    }
+    return out;
+  }
+
+  /* Half the width a node's name takes, in drawing units: the name is
+     centred over its dot, so a dot nearer the frame than this has its name
+     cut off ("ion of Vhorkarak" for "Dominion of Vhorkarak"). */
+  function labelHalf(node, width) {
+    return Math.min(width / 2, 10 + 4.2 * String(node?.name || '').length);
   }
 
   /* The edges shown: by kind, and friendly ties only when asked (between
@@ -136,6 +185,7 @@
       const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${nodes.length}`;
       if (!view || viewFor !== shape) { view = drawing; viewFor = shape; }
       const at = layout(nodes, edges, {width, height});
+      const spots = labelSpots(nodes, at, width);
       const lines = edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
         if (!a || !b) return '';
@@ -147,9 +197,10 @@
         const p = at.get(node.id);
         const colour = GROUP_COLOURS[node.group] || '#d8d1bf';
         const open = node.entry ? ` role="button" tabindex="0" data-gazetteer-id="${escapeHtml(node.id)}"` : '';
-        return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}
+        const spot = spots.get(node.id) || LABEL_SPOTS[0];
+        return `<g class="relations-node${node.entry ? ' is-entry' : ''}${node.id === focus ? ' is-focus' : ''}${spot.crowded && node.id !== focus ? ' is-crowded' : ''}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"${open}
                    aria-label="${escapeHtml(node.name)}, ${escapeHtml(node.kind_label)}" style="--node:${colour}">
-                  <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dy="-10" text-anchor="middle">${escapeHtml(node.name)}</text>
+                  <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dx="${spot.dx}" dy="${spot.dy}" text-anchor="${spot.anchor}">${escapeHtml(node.name)}</text>
                   <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
       }).join('');
       const names = (data.nodes || []).filter(node => everyone.has(node.id))
@@ -224,5 +275,5 @@
     return Object.freeze({render, reset});
   }
 
-  return {create, layout, visibleEdges, neighbourhood, zoomed};
+  return {create, layout, labelSpots, visibleEdges, neighbourhood, zoomed};
 }));
