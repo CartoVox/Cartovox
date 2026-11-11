@@ -1600,6 +1600,35 @@ This note grows as the work lands.
   later; until then it is listed as unplaced.
 - Arms you are designing but have not kept stay as you left them when you
   look at another realm, house or town and come back.
+- The Lexicon's table shows how each root is said (with its IPA on hover)
+  and whether it is a noun, an adjective or an ending, and its column
+  headings are translated.
+- A tongue's page carries its phrasebook: each phrase in your interface
+  language with the tongue's first town named, what is said and the word-
+  for-word meaning. A daughter tongue's page also says what it descends from
+  and its sound changes.
+- A daughter tongue's phrasebook uses its parent's words worn by its own
+  sound changes, so the two sound related, as their dictionaries already
+  did.
+- The names on a tongue's card keep to the Name length setting, so the card
+  no longer shows names longer than a built world would give.
+- Sound changes are described fully in your interface language: "a vowel"
+  and "a consonant" no longer stay in English inside translated sentences,
+  and the German and Polish sentences read correctly.
+- A tongue's page can show an invented script for flavour: one sign for each
+  of the tongue's sounds, with the tongue's name, its towns and a phrase
+  written in it. A daughter tongue writes in its parent's hand. Download it
+  as an SVG for maps and handouts.
+- A tongue's page draws the family of tongues: parents above daughters, an
+  old tongue no one speaks any more, and dashed arrows for the words a
+  tongue borrows from its neighbours. It downloads as an SVG too.
+- A settlement's, realm's or landmark's page says how its name was built:
+  the tongue and the local dialect, each root with its meaning and where it
+  came from (the tongue's own word, a loanword, or the parent tongue's word
+  and the sound changes that changed it), how the roots were put together,
+  and what the map prints.
+- A tongue you defined is titled by its own name on its page and wherever
+  another page links to it.
 
 ## Campaigns and the tabletop
 
