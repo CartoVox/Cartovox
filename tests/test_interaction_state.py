@@ -160,6 +160,42 @@ class InteractionStateModuleTests(unittest.TestCase):
         """)
         self.assertEqual(result, "Start a book with New book first.")
 
+    def test_a_busy_icon_button_shows_a_spinner_and_no_words(self):
+        script = f"""
+const states = require({json.dumps(str(MODULE))});
+const makeNode = (tag, text = '') => {{
+  const attrs = new Map(), classes = new Set();
+  return {{ tag, childNodes: text ? [{{ text }}] : [], dataset: {{}}, disabled: false,
+    get textContent() {{ return this.childNodes.map(node => node.text || node.textContent || '').join(''); }},
+    set textContent(value) {{ this.childNodes = [{{ text: value }}]; }},
+    classList: {{ add: name => classes.add(name), remove: name => classes.delete(name) }},
+    setAttribute(name, value) {{ attrs.set(name, String(value)); }},
+    getAttribute(name) {{ return attrs.has(name) ? attrs.get(name) : null; }},
+    removeAttribute(name) {{ attrs.delete(name); }},
+    replaceChildren(...nodes) {{ this.childNodes = nodes; }},
+    insertBefore(node) {{ this.childNodes.unshift(node); }},
+    get firstChild() {{ return this.childNodes[0]; }} }};
+}};
+const doc = {{ createElement: tag => makeNode(tag) }};
+const icon = makeNode('button');
+icon.childNodes = [{{ tag: 'svg' }}];
+const worded = makeNode('button', 'Save');
+let during;
+states.track(doc, async () => {{
+  during = {{ icon: icon.childNodes.map(node => node.className || node.tag),
+             worded: worded.childNodes.map(node => node.className || node.text) }};
+}}, {{ control: [icon, worded], working: 'Renaming…' }}).then(() => {{
+  process.stdout.write(JSON.stringify({{ during,
+    after: icon.childNodes.map(node => node.tag), word: worded.textContent }}));
+}});
+"""
+        result = json.loads(subprocess.run(["node", "-e", script], check=True,
+                                           capture_output=True, text=True).stdout)
+        self.assertEqual(result["during"]["icon"], ["busy-spinner"])
+        self.assertEqual(result["during"]["worded"], ["busy-spinner", "busy-label"])
+        self.assertEqual(result["after"], ["svg"])
+        self.assertEqual(result["word"], "Save")
+
     def test_lore_editor_and_atlas_lettering_say_what_they_wait_for(self):
         result = run_node("""
           const stock = 'This action becomes available when its required inputs are ready.';

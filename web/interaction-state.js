@@ -505,11 +505,18 @@
     const spinner = doc.createElement('span');
     spinner.className = 'busy-spinner';
     spinner.setAttribute('aria-hidden', 'true');
-    const label = working ? doc.createElement('span') : null;
+    // An icon button (a card's pencil, its bin) has no room for words: the
+    // spinner takes the icon's place, and the words stay in its tooltip.
+    // "Renaming… 3 s" used to spill out of the pencil over its neighbours.
+    const iconOnly = !String(control.textContent || '').trim();
+    const label = working && !iconOnly ? doc.createElement('span') : null;
+    const replaced = Boolean(label) || iconOnly;
     if (label) {
       label.className = 'busy-label';
       label.textContent = t(String(working));
       control.replaceChildren(spinner, label);
+    } else if (iconOnly) {
+      control.replaceChildren(spinner);
     } else {
       control.insertBefore(spinner, control.firstChild);
     }
@@ -523,7 +530,7 @@
         control.classList.remove('is-busy');
         if (saved.busy === null) control.removeAttribute('aria-busy');
         else control.setAttribute('aria-busy', saved.busy);
-        if (label) control.replaceChildren(...saved.nodes);
+        if (replaced) control.replaceChildren(...saved.nodes);
         else spinner.remove();
         // Hand the control back as it was; whatever the caller decides next
         // (for instance "nothing left to apply") runs after this. A control
