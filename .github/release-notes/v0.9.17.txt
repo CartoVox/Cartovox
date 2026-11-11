@@ -236,6 +236,10 @@ This note grows as the work lands.
   piece a design to suit them, and the Antique parchment, Survey blueprint
   and Physical atlas recipes use the new roses, scale bars and, for Antique,
   a double-rule border.
+- New Line art (pen and ink) stamp style beside Drawn and Painted: the
+  Illustrated mountains, hills, volcanoes, dunes and trees are stamped as
+  black-and-white pen drawings, the same line-art symbols the World map and
+  the book map use.
 
 ## Maps and exports
 
@@ -445,6 +449,36 @@ This note grows as the work lands.
   fields and buttons together: on one row under the map's tools where there
   is room for it, otherwise in two tidy rows, and its View and Projection
   lists are only as wide as the choice they show.
+- New climate chart for any place: click a cell, open its Climate group and
+  choose Climate chart (or Climate chart on a settlement's dossier). It
+  draws the place's year month by month in the classic climate-diagram
+  style, temperature against rain with the daily high and low and the dry
+  season shaded, under its Köppen class, with a climate box beneath: warmest
+  day, mean high, mean, mean low and coldest night, rain and the share that
+  falls as snow for every month and the year. Months are the world's own (as
+  many as its moon's months, or twelve), and the chart downloads as SVG, PNG
+  or PDF and the table as CSV, in metric or imperial units.
+- New almanac for any place, beside the climate chart: sunrise, sunset,
+  hours of daylight and the noon sun's height month by month on the world's
+  own clock, the equinoxes and solstices as that hemisphere names them, the
+  moon's new and full moons, the eclipses of the sun seen from the place and
+  of the moon while it is up there, and spring and neap tides with the
+  typical range at the nearest coast and how much later high water comes
+  each day. It downloads as a CSV table or a printable daylight chart.
+- The Sky & planet window's Export now draws star charts of the world's own
+  sky, not only the JSON catalogue: a northern or southern star chart (PNG
+  or SVG) with the stars sized by brightness, the constellations joined and
+  named, the sun's and the moon's paths, the pole star where one stands near
+  the pole, and the world's months round the rim so it can be set like a
+  star wheel; a printable planisphere with both skies on one PDF page; and
+  tonight's sky over the observer at the chosen day and hour.
+- New line-art symbols: every map symbol (mountains, hills, forests, marsh,
+  dunes, glaciers and the rest) is now also drawn in black-and-white pen and
+  ink, with hatching down the shaded side of each mountain and a bare summit
+  where snow lies, scalloped tree crowns and spiky firs, tufted marsh and
+  stippled dunes. Choose Symbol drawing › Line art under the World map's
+  Text and symbols to draw any map look's symbols this way; the choice is
+  kept per world.
 
 ## Writing, lore and history
 
@@ -510,6 +544,16 @@ This note grows as the work lands.
 - Book → Outline can start a plan from a story structure (three acts, the
   hero's journey, fifteen beats or four-part kishōtenketsu): each beat
   becomes an empty outline chapter with a note on what it asks of the story.
+- New book map under Write › Style: a black-and-white map of your largest
+  continent or all the land, sized to the book's trim (5 × 8, 5.25 × 8, 5.5
+  × 8.5, 6 × 9, Royal, B-format, A5, A4, US Letter, or the book's own page
+  size), at 300 or 600 dpi, as one page or a two-page spread. It is drawn in
+  line art (coast, offshore water lines, rivers, the new line-art symbols,
+  places and names with white halos) inside a double-rule border half an
+  inch in from the trim, with a scale bar, compass and title, and no name
+  crosses the fold of a spread. Place in the chapter saves it as a figure in
+  the open chapter; it also downloads as 1-bit PNG, compressed TIFF or a
+  vector PDF whose spread is split into its two pages.
 
 ## Campaigns and the tabletop
 
