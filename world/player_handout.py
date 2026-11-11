@@ -40,6 +40,10 @@ from .lore_map import build_lore_overlay
 
 #: What player mode keeps secret until a campaign reveals it.
 SECRET_CATEGORIES = ("story_pins", "wonders")
+#: Battles: a campaign's own, shown to players only once that campaign
+#: shows them (its battle log's Show players); the Chronicle's wars are
+#: the world's history and always shown.
+BATTLE_CATEGORY = "battlefields"
 #: Never in a handout.
 EXCLUDED_CATEGORIES = ("hotspots",)
 
@@ -58,6 +62,10 @@ def visible(feature: Mapping[str, Any], campaign: Mapping[str, Any]) -> bool:
     category = feature.get("category")
     if category in EXCLUDED_CATEGORIES or category not in (campaign.get("visible_lore_categories") or []):
         return False
+    if category == BATTLE_CATEGORY:
+        # Never another campaign's battle, and never one not yet shown.
+        owner = feature.get("campaign_id")
+        return bool(feature.get("show_players")) and (not owner or owner == campaign.get("id"))
     if category in SECRET_CATEGORIES:
         # A story pin ticked for players needs no reveal (``show_players``).
         return bool(feature.get("show_players")) \

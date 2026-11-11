@@ -174,6 +174,13 @@ def test_campaign_identity_visibility_and_pointer_helpers_remain_deterministic()
           ordinary: controller.featureIsVisible(
             {id: 'capital_1', category: 'capitals'},
             {visible_lore_categories: ['capitals']}),
+          battles: [
+            {category: 'battlefields', show_players: true, campaign_id: 'c1'},
+            {category: 'battlefields', show_players: false, campaign_id: 'c1'},
+            {category: 'battlefields', show_players: true, campaign_id: 'c2'},
+            {category: 'battlefields', show_players: true},
+          ].map(feature => controller.featureIsVisible(feature,
+            {id: 'c1', visible_lore_categories: ['battlefields']})),
           centre: controller.pointerCoordinate(
             {clientX: 300, clientY: 150}, svg),
           clamped: controller.pointerCoordinate(
@@ -185,6 +192,9 @@ def test_campaign_identity_visibility_and_pointer_helpers_remain_deterministic()
         "revealed": True,
         "secret": False,
         "ordinary": True,
+        # Its own shown battle and the Chronicle's war; never a battle the
+        # game master keeps, nor another campaign's.
+        "battles": [True, False, False, True],
         "centre": [0, 0],
         "clamped": [-180, -90],
     }

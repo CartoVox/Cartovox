@@ -812,6 +812,12 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                        lore={"summary": site["summary"], "canon_status": "generated_proposal"})
         row["icon"] = site["icon"]
         row["site_kind"] = site["kind"]
+        if site["kind"] == "battlefield":
+            # Whose battle it is, and whether its campaign has shown it to
+            # its players; the game master sees every one.
+            row["show_players"] = bool(site.get("players"))
+            if site.get("campaign_id"):
+                row["campaign_id"] = site["campaign_id"]
         features.append(row)
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}

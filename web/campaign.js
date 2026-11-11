@@ -650,6 +650,10 @@ function campaignSecretFeatures() {
 
 function campaignFeatureIsVisible(feature, campaign) {
   if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
+  // A campaign's battle shows once that campaign shows it to its players;
+  // never another campaign's (world/player_handout.py visible).
+  if (feature.category === 'battlefields'
+      && (!feature.show_players || (feature.campaign_id && feature.campaign_id !== campaign.id))) return false;
   // A story pin ticked for players needs no reveal (world/player_handout.py).
   if ((feature.category === 'story_pins' || feature.category === 'wonders')
       && !feature.show_players

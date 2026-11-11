@@ -69,18 +69,38 @@ def test_a_shallow_stream_is_forded_and_a_great_river_ferried(tmp_path):
         _world(wide, river_width=800.0, river_depth=9.0), FEATURES, [ROAD]))
 
 
-def test_only_battles_shown_to_players_become_battlefields(tmp_path):
+def test_the_game_master_sees_every_battle_and_players_only_those_shown(tmp_path):
+    from world.player_handout import visible
     world = _world(tmp_path)
-    (tmp_path / "campaigns.json").write_text(json.dumps({"campaigns": [{"battles": [
-        {"id": "b1", "title": "Battle of the Ford", "place": {"lat": 1.0, "lon": 0.5},
-         "player_visible": True, "result": {}},
-        {"id": "b2", "title": "Secret skirmish", "place": {"lat": 2.0, "lon": 1.5},
-         "player_visible": False, "result": {}},
-    ]}]}))
+    (tmp_path / "campaigns.json").write_text(json.dumps({"campaigns": [
+        {"id": "c1", "battles": [
+            {"id": "b1", "title": "Battle of the Ford", "place": {"lat": 1.0, "lon": 0.5},
+             "player_visible": True, "player_summary": "The ford held.", "result": {}},
+            {"id": "b2", "title": "Secret skirmish", "place": {"lat": 2.0, "lon": 1.5},
+             "player_visible": False, "result": {}}]},
+        {"id": "c2", "battles": [
+            {"id": "b3", "title": "Another table's rout", "place": {"lat": 1.5, "lon": 1.0},
+             "player_visible": True, "result": {}}]},
+    ]}))
     fields = [site for site in route_sites.route_sites(world, FEATURES, [ROAD])
               if site["kind"] == "battlefield"]
-    assert [site["name"] for site in fields] == ["Battle of the Ford"]
+    # The game master's layer: every battle, each saying whether it is shown.
+    assert {site["name"]: (site["players"], site["campaign_id"]) for site in fields} == {
+        "Battle of the Ford": (True, "c1"), "Secret skirmish": (False, "c1"),
+        "Another table's rout": (True, "c2")}
     assert fields[0]["category"] == "battlefields" and fields[0]["icon"] == "swords"
+    secret = next(site for site in fields if site["name"] == "Secret skirmish")
+    assert secret["summary"].startswith("Not shown to players")
+    # Player mode and every player export: c1's players see their shown
+    # battle only, never c1's secret one nor c2's.
+    campaign = {"id": "c1", "visible_lore_categories": ["battlefields"]}
+    rows = [{"category": "battlefields", "name": site["name"], "show_players": site["players"],
+             "campaign_id": site["campaign_id"]} for site in fields]
+    assert [row["name"] for row in rows if visible(row, campaign)] == ["Battle of the Ford"]
+    # A war of the Chronicle is the world's history, shown to any table.
+    assert visible({"category": "battlefields", "show_players": True}, campaign)
+    # A campaign that does not show the layer shows none of it.
+    assert not any(visible(row, {"id": "c1", "visible_lore_categories": []}) for row in rows)
 
 
 def test_sites_are_stable_between_reads(tmp_path):

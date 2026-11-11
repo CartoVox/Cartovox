@@ -295,21 +295,29 @@ def _battlefields(world_dir: str) -> List[Dict[str, Any]]:
     from .manifest import read_json
 
     sites = []
-    # Battles a campaign has shown its players: the game master's others stay
-    # in the campaign's own log.
+    # Every battle of every campaign's log, for the game master. Each says
+    # its campaign and whether that campaign has shown it to its players
+    # (``players``): player mode and every player export keep the rest
+    # secret (world/player_handout.py ``visible``).
     raw = read_json(os.path.join(world_dir, "campaigns.json"), {}) or {}
     for campaign in raw.get("campaigns") or [] if isinstance(raw, Mapping) else []:
-        for battle in (campaign.get("battles") or []) if isinstance(campaign, Mapping) else []:
-            if not isinstance(battle, Mapping) or not battle.get("player_visible"):
+        if not isinstance(campaign, Mapping):
+            continue
+        for battle in campaign.get("battles") or []:
+            if not isinstance(battle, Mapping):
                 continue
             place = battle.get("place") if isinstance(battle.get("place"), Mapping) else {}
             try:
                 lat, lon = float(place["lat"]), float(place["lon"])
             except (KeyError, TypeError, ValueError):
                 continue
+            shown = bool(battle.get("player_visible"))
+            summary = str(battle.get("player_summary") or "A battle of the campaign.")
+            if not shown:
+                summary = "Not shown to players. " + summary
             sites.append(_site("battlefield", str(battle.get("id") or len(sites)), lat, lon,
-                               str(battle.get("title") or "Battlefield"),
-                               str(battle.get("player_summary") or "A battle of the campaign.")))
+                               str(battle.get("title") or "Battlefield"), summary,
+                               players=shown, campaign_id=str(campaign.get("id") or "")))
     # The Chronicle's wars that happened at a place.
     history = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
     try:
@@ -327,9 +335,11 @@ def _battlefields(world_dir: str) -> List[Dict[str, Any]]:
                 lon, lat = (float(value) for value in geometry["coordinates"][:2])
             except (KeyError, TypeError, ValueError):
                 continue
+            # The world's own history: anyone at the table may know it.
             sites.append(_site("battlefield", f"event_{event.get('id')}", lat, lon,
                                str(event.get("title") or "Battlefield"),
-                               str(event.get("description") or "A war of the Chronicle.")))
+                               str(event.get("description") or "A war of the Chronicle."),
+                               players=True))
     return sites
 
 
