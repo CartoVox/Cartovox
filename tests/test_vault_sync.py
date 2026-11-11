@@ -393,7 +393,11 @@ def test_prose_fields_mirror_the_describe_sheet():
     block = source[source.index("const FIELDS = Object.freeze({"):source.index("const KINDS")]
     for kind, fields in vault_sync.PROSE_FIELDS.items():
         section = re.search(rf"{kind}: Object\.freeze\(\[(.*?)\]\)", block, re.S).group(1)
-        assert tuple(re.findall(r"key: '([^']+)'", section)) == fields, kind
+        # A box marked ``rename: true`` (a faith's Name) is saved as a rename,
+        # and names travel as renames, never as prose fields.
+        keys = tuple(re.search(r"key: '([^']+)'", entry).group(1)
+                     for entry in re.findall(r"\{([^{}]*)\}", section) if "rename: true" not in entry)
+        assert keys == fields, kind
 
 
 def test_patch_places_changes_by_their_context():
