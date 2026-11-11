@@ -920,6 +920,35 @@ This note grows as the work lands.
 - Large map exports have a Peak heights choice: names only, or each summit's
   height after its name in metres or feet, on whole-world and continent
   maps.
+- The Foundry world module exports in about half the time it took, with the
+  same contents.
+- Foundry modules and battle-map downloads no longer leave a hidden copy of
+  themselves in the world's folder after every export.
+- Story pins appear on the vector map (SVG and PDF), each with the icon and
+  colour you chose for it and its name beside it; untick Story pins to leave
+  them off.
+- The vector map's setup now has Railways and Walls boxes; before, railways
+  and walls never reached a vector map exported from the app.
+- In the Foundry world module, a child-map pin or story pin with an icon
+  shows that icon, in its colour, as its note on the scene instead of the
+  plain book.
+- The offline world tour page shows each stop in the projection its saved
+  view was in (Robinson, Mollweide, the plain grid and the rest), fading
+  between projections, so every stop opens on the right part of the world.
+- The GeoJSON and GeoPackage exports now carry each realm as a shape with
+  its map colour, every city and town (not only the capitals), and your
+  story pins with their icons; the GeoPackage has a layer for each.
+- Export → Map pack, everything at once downloads one zip with the relief
+  and biome pictures, the vector map as SVG and PDF, GeoJSON, GeoPackage,
+  KML, map tiles and a 16-bit heightmap, and a README that says what each
+  file is for.
+- The vector map's setup remembers the format, land fill, paper size and
+  layers of your last download, so a repeated export is one click.
+- The vector map (SVG and PDF) has a key to its symbols under the map and a
+  scale bar in round kilometres, true at the equator; untick Key and scale
+  bar to leave them off.
+- The vector map can be sized to US Letter, US Tabloid and 24 or 36 inch
+  posters as well as A4 to A0.
 
 ## Writing, lore and history
 
