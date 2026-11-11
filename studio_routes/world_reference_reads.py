@@ -715,7 +715,14 @@ def get_travel_places(_world_id: str, world_dir: str, query: Query,
         options = {"include": include} if include else {}
         if query_value(query, "year", ""):
             options.update(year=query_value(query, "year"), history_branch=query_value(query, "history_branch", "canon"))
-        return JsonResponse(travel_places(world_dir, **options))
+            return JsonResponse(travel_places(world_dir, **options))
+        from world.manifest import shared_reads
+        # The places and the saved routes both read the world summary; both
+        # only read it (rows are copied before anything is added to them).
+        # A dated list goes through the historical cache, which keeps what
+        # it reads, so it parses its own.
+        with shared_reads():
+            return JsonResponse(travel_places(world_dir, **options))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
