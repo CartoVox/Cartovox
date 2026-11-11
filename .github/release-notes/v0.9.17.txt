@@ -3613,6 +3613,26 @@ This note grows as the work lands.
   point.
 - The Layout drawer names the "Your symbol packs" and "Stops on the way"
   panels by what they are for.
+- Help's manual now covers what arrived late in this release: the city
+  builder's villages, hamlets, abbeys, landings, hill streets, market towns,
+  walls, the Island water choice and the seasons; Render Studio's coast and
+  border styles, symbol packs, sea ornaments and live preview; characters'
+  ages, Lifelines, Say it in, setup and payoff threads and the research
+  shelf; lore templates, Add several and the new Compendium pages; campaign
+  starting points, Stops on the way, Roll the road, inn cards, wrecks,
+  hoards, the treasure map handout, the room key, animated battle maps and
+  Foundry Regions; the game engine pack, the Obsidian vault's Fantasy
+  plugins and a city's 3D model; and Escape and Keep open on the World map.
+  Each new passage reads in all six languages, and the reference guide's
+  manual, outputs and city builder pages say the same at more length.
+- The command palette (Ctrl/Cmd K) finds Treasure map handout, Game engine
+  pack (or "Unity"), Roll the road, Stops on the way, Lifelines, Threads,
+  the research shelf, Start from a template, Add several, Decorate the seas,
+  Wrecks, Hoards, the room key and the animated battle map by their own
+  names.
+- Start from a template, Add several, Roll the road and its Road seed, the
+  research shelf's File, Clipping and Link buttons, and the room key's New
+  draws and Players' copy now say what they do when you point at them.
 
 ## Known limits
 
