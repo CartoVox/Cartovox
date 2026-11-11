@@ -301,6 +301,73 @@ This note grows as the work lands.
   Illustrated mountains, hills, volcanoes, dunes and trees are stamped as
   black-and-white pen drawings, the same line-art symbols the World map and
   the book map use.
+- A regional Render Studio sheet now draws, marks and names only what is
+  inside it. In Delta V15 a close-up could show towns and names from beyond
+  its west edge in the middle of the sheet, often out at sea, and it chose
+  and named its towns as if it were the whole world. Now it picks among the
+  towns inside its window, spaces them for its own scale and fills its room
+  for names from them, so a close-up is no longer mostly unnamed dots, and
+  no name runs off its left or right edge.
+- A regional sheet in the Illustrated style now draws its mountains, hills,
+  volcanoes, forests and coastal dunes on the ground it actually shows. In
+  Delta V15 a close-up drew the whole world's artwork squeezed into the
+  window, so peaks and woods stood in the open sea while its own ranges were
+  bare, and its tilted view showed the same.
+- The Old paper look (and the Antique parchment recipe) now draws lakes and
+  rivers in faded inks that suit cream paper, instead of bright blue lakes.
+- Choosing a colour for the Mountains, Forests, Mountain mist or Painted
+  land cover layers now recolours their drawings instead of filling every
+  stamp as a flat silhouette: shading, snow caps and ink lines are kept, and
+  each stamp takes the colour's hue at its own lightness. The field is
+  called Recolor on those layers.
+- Every map layer's Style now has a blend mode beside its opacity: Normal,
+  Multiply, Screen, Overlay, Soft light, Darken, Lighten or Color burn, the
+  modes image editors share. Relief shading still multiplies until you
+  choose otherwise. The preview, the composite and the bundle all use your
+  choice, and the bundle's README names each layer's mode so an image editor
+  rebuilds the same sheet.
+- New Paper texture layer: parchment with stains and fibres, fine paper
+  grain, grunge with blotches, dust and scratches, or a linen weave, laid
+  over the whole sheet like the paper a map is printed on. Its Style picks
+  the texture, the stain colour, how large its features are, its opacity and
+  its blend mode, and the preview shows the same paper the full-size sheet
+  gets. The Antique parchment recipe uses it, each art direction gives it a
+  paper of its own, and scene maps can use it too.
+- The Labels layer's Style now has a Water names color, so seas, gulfs and
+  lakes are lettered in their own colour (in the picture, labels.svg and
+  labels.json) while towns and lands keep the layer's colour. The Antique,
+  Survey blueprint and Illustrated recipes and the three art directions give
+  water names their own ink.
+- The compass, scale bar, cartouche, legend and inset can now be dragged on
+  the Render Studio preview to move them, and dragged by a corner to resize
+  them. A dropped piece settles on the sheet's centre lines, or level with
+  another piece, when it lands close to one (hold Alt to drop it exactly). A
+  focused piece also moves with the arrow keys (Shift for bigger steps) and
+  grows or shrinks with + and −. Each move is one step in Undo, and the
+  preview redraws itself.
+- New Larger preview in Render Studio's Export tab: the composition preview
+  opens beside the panel at the size of the map, so lettering can be judged
+  and furniture dragged into place while every control stays in reach. A new
+  preview draws straight into it, and Escape puts it back.
+- The map furniture's own words now follow the language you use CartoVox in:
+  the legend's title and rows, the scale bar's "Scale true at" note and its
+  figures (1.000 in German), the compass points and the atlas border's
+  degree letters. A sheet drawn in German says Legende, Fluss and 5°O. The
+  Legend's Style also has a Title, so a key can be headed Key, Explanation
+  or anything else.
+- The tilted view can now stand under a sky: choose Daylight, Dusk or
+  Parchment instead of the transparent band above the horizon, and the far
+  ground fades into the horizon's colour the way distance does outdoors,
+  while upright names stay crisp above it.
+- New Only layers in use switch above Render Studio's layer list hides the
+  layers a sheet does not draw, so its own dozen read as one short stack;
+  moving a layer up or down steps past the hidden ones.
+- New History list under Render Studio's Undo and Redo: it shows where the
+  session began, every step since and the undone steps waiting to be redone,
+  and choosing one goes straight there in a single change.
+- Render Studio's Output size now also offers print sizes, A4, US Letter,
+  A3, Tabloid and A2 at 300 dpi: the sheet is drawn as wide as the paper's
+  long side, so its print PDF comes out exactly that paper's width.
 
 ## Maps and exports
 
