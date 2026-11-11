@@ -324,6 +324,10 @@ def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[
             if not os.path.exists(history_target):
                 rename_path(history_source, history_target)
     rename_darlings(book_dir, row["file"], stem)
+    # A character fact that starts at this chapter follows its new name.
+    for fact in manifest.get("character_facts") or []:
+        if fact["from"] == row["file"]:
+            fact["from"] = stem
     row["file"] = stem
     row["title"] = stem
     row["updated_at"] = int(time.time())
@@ -381,6 +385,9 @@ def set_chapter_details(world_dir: str, book: Any, chapter: Any,
             details.get("notes"), limit=MAX_NOTES_CHARS, multiline=True)
     if "labels" in details:
         row["labels"] = _normalise_labels(details.get("labels"))
+    if "colour" in details:
+        from .planning import clean_colour
+        row["colour"] = clean_colour(details.get("colour"))
     _save_manifest(book_dir, manifest)
     return _book_summary(book_dir)
 
@@ -397,7 +404,7 @@ def duplicate_chapter(world_dir: str, book: Any, chapter: Any,
     # create_chapter has persisted the new row; reload and copy the card fields.
     manifest = _load_manifest(book_dir)
     new_row = _find_chapter(manifest, clean_title(title, what="Chapter"))
-    for key in ("status", "target_words", "synopsis", "pov", "setting", "notes", "labels"):
+    for key in ("status", "target_words", "synopsis", "pov", "setting", "notes", "labels", "colour"):
         new_row[key] = source_row[key] if key != "labels" else list(source_row[key])
     new_row["status"] = "draft" if source_row["status"] == "done" else source_row["status"]
     new_row["updated_at"] = int(time.time())
@@ -1163,6 +1170,13 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"moved": move_scene(
             world_dir, book, chapter, command.get("scene"), command.get("direction"),
             base_version=command.get("base_version"))}
+    elif action == "set_planning":
+        from .planning import set_planning
+        book_dir = _book_dir(world_dir, book)
+        manifest = _load_manifest(book_dir)
+        set_planning(manifest, command.get("planning"))
+        _save_manifest(book_dir, manifest)
+        result = {"book": _book_summary(book_dir)}
     elif action == "place_scene":
         result = {"placed": place_scene(
             world_dir, book, chapter, command.get("scene"), to_chapter=command.get("to_chapter"),

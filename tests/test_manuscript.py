@@ -581,7 +581,7 @@ def test_manuscript_json_is_readable_and_versioned(tmp_path):
     assert manifest["title"] == "Book"
     assert manifest["chapters"][0] == {
         "file": "One", "title": "One", "status": "draft", "target_words": 0,
-        "synopsis": "", "pov": "", "setting": "", "notes": "", "labels": [],
+        "synopsis": "", "pov": "", "setting": "", "notes": "", "labels": [], "colour": "",
         "updated_at": manifest["chapters"][0]["updated_at"],
         "scenes": [],
         "snapshots": {},
@@ -953,7 +953,7 @@ def test_scene_details_and_moves_go_through_the_manifest_and_history(tmp_path):
     assert manifest["chapters"][0]["scenes"] == [{"id": "s1", "title": "The landing", "pov": "", "location": "Harrowgate", "when": "", "summary": "",
                                                   "location_id": "", "day": None, "hour": None, "year": None, "history_branch": "canon",
                                                   "travel_mode": "", "travel_profile": "balanced", "travel_party_size": 4,
-                                                  "travel_season": "", "journey_from_id": "", "chronology": "", "plotlines": [], "characters": []}]
+                                                  "travel_season": "", "journey_from_id": "", "chronology": "", "plotlines": [], "characters": [], "colour": "", "fields": {}}]
     # Moving s2 up swaps it with s1 and rewrites the file; the opening scene keeps its place.
     moved = update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s2",
                                       "direction": -1, "base_version": opened["version"]})["moved"]

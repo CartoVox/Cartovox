@@ -17,6 +17,7 @@ from typing import Any, Mapping
 
 from .base import ManuscriptError
 from .metrics import count_words
+from .planning import clean_colour, clean_scene_fields
 from .storage import _clean_detail
 
 SCENE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -31,7 +32,7 @@ MAX_SCENE_TAG_CHARS = 80
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
                 "travel_mode", "travel_profile", "travel_party_size", "travel_season",
                 "journey_from_id", "chronology", "history_branch", "plotlines", "characters",
-                "chronicle_event_id", "chronicle_event_branch")
+                "chronicle_event_id", "chronicle_event_branch", "colour", "fields")
 
 
 def normalise_scene_tags(value: Any, *, strict: bool = False) -> list[str]:
@@ -191,6 +192,9 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "journey_from_id": _clean_detail(row.get("journey_from_id"), limit=MAX_SCENE_DETAIL),
         "chronology": str(row.get("chronology") or "") if row.get("chronology") in
                       ("continuous", "flashback", "parallel") else "",
+        # The author's colour label and custom field values (planning.py).
+        "colour": clean_colour(row.get("colour")),
+        "fields": clean_scene_fields(row.get("fields")),
     }
 
 
@@ -280,6 +284,8 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
     if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):
         raise ManuscriptError('Choose continuous chronology, a flashback or a parallel scene')
     journey_settings(details, strict=True)
+    if 'fields' in details:
+        clean_scene_fields(details['fields'], strict=True)
     if 'history_branch' in details:
         from ..historical_state import branch_id
         try:

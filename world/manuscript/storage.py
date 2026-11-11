@@ -64,6 +64,7 @@ from .base import (
     _UNSAFE_RE,
 )
 from .figures import is_figure_path
+from .planning import PLANNING_KEYS, clean_colour, normalise_planning
 from .metrics import count_words
 
 
@@ -232,6 +233,8 @@ def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
         "notes": _clean_detail(
             row.get("notes"), limit=MAX_NOTES_CHARS, multiline=True),
         "labels": _normalise_labels(row.get("labels")),
+        # An author colour label's id (planning.py), "" for none.
+        "colour": clean_colour(row.get("colour")),
         "scenes": normalise_scenes(row.get("scenes")),
         "snapshots": _normalise_snapshots(row.get("snapshots")),
         "annotations": _normalise_annotations(row.get("annotations")),
@@ -458,6 +461,7 @@ def _load_manifest(book_dir: str, *, include_missing: bool = False) -> dict[str,
         "style": style,
         "goals": normalise_goals(data.get("goals")),
         "ideas": normalise_ideas(data.get("ideas")),
+        **normalise_planning(data),
         "chapters": chapters,
     }
 
@@ -546,6 +550,7 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "style": manifest["style"],
         "goals": normalise_goals(manifest.get("goals")),
         "ideas": manifest.get("ideas") or [],
+        **{key: manifest.get(key) or [] for key in PLANNING_KEYS},
         "darlings": list_darlings(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),

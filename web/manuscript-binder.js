@@ -674,7 +674,7 @@
         const target = Number(row.target_words || 0);
         const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
         const labels = (row.labels || []).slice(0, 3);
-        return `<li data-chapter-row="${escapeHtml(row.file)}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
+        return `<li data-chapter-row="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}"><button type="button" class="manuscript-chapter${active ? ' active' : ''}${inOther ? ' beside' : ''}"
             data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}" draggable="true"
             title="${inOther ? 'Open beside the chapter you are writing; click to write in it' : 'Drag to reorder, or Alt+Up / Alt+Down'}">
           <span class="manuscript-chapter-index">${index + 1}</span>

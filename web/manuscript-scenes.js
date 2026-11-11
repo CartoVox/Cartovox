@@ -587,6 +587,7 @@
         }
       }
       renderContext();
+      hub.renderScenePlanning?.(selected);
       Text.applySceneCalendar?.(sceneControl('day'), sceneControl('hour'), view.manuscript?.calendar);
       for (const field of SCENE_FIELDS) {
         const control = sceneControl(field);
@@ -626,6 +627,7 @@
       }
       const filters = el(ids.plotlineFilters);
       if (filters) filters.hidden = view.outlineMode !== 'plotlines';
+      hub.renderOutlineFilters?.();
       el(ids.main)?.classList?.toggle?.('ms-outline-open', view.outlineOpen);
       if (toggle) {
         toggle.setAttribute?.('aria-pressed', view.outlineOpen ? 'true' : 'false');
@@ -644,22 +646,30 @@
       if (!body) return;
       if (!book) { body.innerHTML = '<p class="ms-insights-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'; return; }
       let sceneCount = 0;
+      let shownCount = 0;
+      // The Outline's filter or saved collection (manuscript-planning.js):
+      // a chapter with no scene left to show is left out while it is on.
+      const filtered = Boolean(hub.outlineFiltering?.());
       const cards = book.chapters.map((row, chapterIndex) => {
         const active = view.chapter?.chapter === row.file;
-        const rows = active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []);
-        sceneCount += rows.length;
+        const all = (active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []))
+          .map((scene, index) => ({ scene, index }));
+        sceneCount += all.length;
+        const kept = filtered ? all.filter(({ scene }) => hub.outlineMatches(scene, row)) : all;
+        shownCount += kept.length;
+        if (filtered && !kept.length) return '';
         const words = active ? Text.wordCount(view.text) : row.words;
         // A card's summary is written on the card itself, as on an index
         // card; the button above it still opens the scene.
-        const sceneCards = rows.map((scene, index) => `
-          <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}">
+        const sceneCards = kept.map(({ scene, index }) => `
+          <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(scene.colour) || '')}">
             <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it" data-i18n-attrs="title">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
-              <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
+              <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
             </button>
             <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');
-        return `<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}">
+        return `<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}">
           <header>
             <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}" draggable="true" title="Open the chapter, or drag it to move it" data-i18n-attrs="title">
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
@@ -671,8 +681,10 @@
           <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>
         </section>`;
       });
-      body.innerHTML = cards.join('') || '<p class="ms-insights-empty" data-i18n="No chapters yet.">No chapters yet.</p>';
-      if (info) info.textContent = `${book.title} · ${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${sceneCount} scene${sceneCount === 1 ? '' : 's'}`;
+      body.innerHTML = cards.join('') || (filtered
+        ? '<p class="ms-insights-empty" data-i18n="No scenes match this filter.">No scenes match this filter.</p>'
+        : '<p class="ms-insights-empty" data-i18n="No chapters yet.">No chapters yet.</p>');
+      if (info) info.textContent = `${book.title} · ${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${filtered ? `${shownCount} of ` : ''}${sceneCount} scene${sceneCount === 1 ? '' : 's'}`;
     }
 
     async function setOutlineOpen(flag) {

@@ -39,6 +39,7 @@
     Drafting: require('./manuscript-drafting.js'),
     Plotlines: require('./manuscript-plotlines.js'),
     Brew: require('./manuscript-brew.js'),
+    Planning: require('./manuscript-planning.js'),
   } : {
     Text: root.AtlasManuscriptText,
     Store: root.AtlasManuscriptStore,
@@ -54,6 +55,7 @@
     Drafting: root.AtlasManuscriptDrafting,
     Plotlines: root.AtlasManuscriptPlotlines,
     Brew: root.AtlasManuscriptBrew,
+    Planning: root.AtlasManuscriptPlanning,
   };
   const api = factory(parts);
   if (isNode) module.exports = api;
@@ -61,7 +63,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(parts) {
   'use strict';
 
-  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines, Brew } = parts;
+  const { Text, Store, Surface, Binder, World, Panels, Read, Insights, Scenes, Tools, Split, Drafting, Plotlines, Brew, Planning } = parts;
 
   const { wordCount, formatWords, formatStamp, saveStatusLabel, AUTOSAVE_DELAY_MS } = Text;
 
@@ -448,6 +450,7 @@
     const drafting = Drafting.create(ctx);
     const plotlines = Plotlines.create(ctx);
     const brew = Brew.create(ctx);
+    const planning = Planning ? Planning.create(ctx) : null;
 
     async function startLinkedScene(command, {worldId, source, isCurrent = () => true} = {}) {
       if (deps.state.activeWorldId !== worldId || !await store.flush()) return null;
@@ -774,6 +777,7 @@
       tools.bindTools();
       drafting.bindDrafting();
       brew.bindBrew();
+      planning?.bindPlanning();
       split.bindSplit();
       listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'hidden') store.flush({ keepalive: true });

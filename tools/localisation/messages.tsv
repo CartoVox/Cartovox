@@ -15129,3 +15129,49 @@ E-reader	E-Reader	Liseuse	Lector electrónico	Leitor digital	Czytnik
 Phone	Telefon	Téléphone	Teléfono	Telemóvel	Telefon
 Open the scene, or drag the card to move it	Szene öffnen oder die Karte ziehen, um sie zu verschieben	Ouvrir la scène, ou faire glisser la fiche pour la déplacer	Abrir la escena o arrastrar la tarjeta para moverla	Abrir a cena ou arrastar o cartão para a mover	Otwórz scenę albo przeciągnij kartę, aby ją przenieść
 Open the chapter, or drag it to move it	Kapitel öffnen oder ziehen, um es zu verschieben	Ouvrir le chapitre, ou le faire glisser pour le déplacer	Abrir el capítulo o arrastrarlo para moverlo	Abrir o capítulo ou arrastá-lo para o mover	Otwórz rozdział albo przeciągnij go, aby go przenieść
+No colour label	Kein Farbetikett	Aucune étiquette de couleur	Sin etiqueta de color	Sem etiqueta de cor	Bez etykiety koloru
+Removed label	Entferntes Etikett	Étiquette supprimée	Etiqueta eliminada	Etiqueta removida	Usunięta etykieta
+Any colour label	Beliebiges Farbetikett	N’importe quelle étiquette	Cualquier etiqueta de color	Qualquer etiqueta de cor	Dowolna etykieta koloru
+Orange	Orange	Orange	Naranja	Laranja	Pomarańczowy
+Yellow	Gelb	Jaune	Amarillo	Amarelo	Żółty
+Teal	Blaugrün	Bleu canard	Verde azulado	Azul-petróleo	Morski
+Purple	Violett	Violet	Morado	Roxo	Fioletowy
+Grey	Grau	Gris	Gris	Cinzento	Szary
+Open a book to plan it.	Öffne ein Buch, um es zu planen.	Ouvrez un livre pour le planifier.	Abre un libro para planificarlo.	Abra um livro para o planear.	Otwórz książkę, aby ją zaplanować.
+Label name	Name des Etiketts	Nom de l’étiquette	Nombre de la etiqueta	Nome da etiqueta	Nazwa etykiety
+Label colour	Farbe des Etiketts	Couleur de l’étiquette	Color de la etiqueta	Cor da etiqueta	Kolor etykiety
+Field name	Name des Felds	Nom du champ	Nombre del campo	Nome do campo	Nazwa pola
+Colour labels	Farbetiketten	Étiquettes de couleur	Etiquetas de color	Etiquetas de cor	Etykiety kolorów
+Give chapters and scenes a coloured label in the Plan tab; the binder and the Outline show it.	Gib Kapiteln und Szenen im Reiter Plan ein farbiges Etikett; Kapitelliste und Gliederung zeigen es.	Donnez aux chapitres et aux scènes une étiquette de couleur dans l’onglet Plan ; la liste des chapitres et le plan l’affichent.	Da a capítulos y escenas una etiqueta de color en la pestaña Plan; la lista de capítulos y el esquema la muestran.	Dê a capítulos e cenas uma etiqueta de cor no separador Plano; a lista de capítulos e o esquema mostram-na.	Nadaj rozdziałom i scenom kolorową etykietę na karcie Plan; lista rozdziałów i konspekt ją pokażą.
+Add a label	Etikett hinzufügen	Ajouter une étiquette	Añadir una etiqueta	Adicionar uma etiqueta	Dodaj etykietę
+Scene fields	Szenenfelder	Champs de scène	Campos de escena	Campos de cena	Pola sceny
+Your own details for every scene, such as Goal, Conflict or Stakes. Each scene fills them in the Plan tab.	Eigene Angaben für jede Szene, etwa Ziel, Konflikt oder Einsatz. Jede Szene füllt sie im Reiter Plan aus.	Vos propres détails pour chaque scène, comme Objectif, Conflit ou Enjeux. Chaque scène les remplit dans l’onglet Plan.	Tus propios datos para cada escena, como Objetivo, Conflicto o Lo que está en juego. Cada escena los rellena en la pestaña Plan.	Os seus próprios dados para cada cena, como Objetivo, Conflito ou O que está em jogo. Cada cena preenche-os no separador Plano.	Własne dane każdej sceny, na przykład Cel, Konflikt czy Stawka. Każda scena wypełnia je na karcie Plan.
+Add a field	Feld hinzufügen	Ajouter un champ	Añadir un campo	Adicionar um campo	Dodaj pole
+Label {number}	Etikett {number}	Étiquette {number}	Etiqueta {number}	Etiqueta {number}	Etykieta {number}
+Field {number}	Feld {number}	Champ {number}	Campo {number}	Campo {number}	Pole {number}
+Any field	Beliebiges Feld	N’importe quel champ	Cualquier campo	Qualquer campo	Dowolne pole
+Saved collections	Gespeicherte Sammlungen	Collections enregistrées	Colecciones guardadas	Coleções guardadas	Zapisane kolekcje
+Collection {number}	Sammlung {number}	Collection {number}	Colección {number}	Coleção {number}	Kolekcja {number}
+set in this chapter	in diesem Kapitel gesetzt	défini dans ce chapitre	fijado en este capítulo	definido neste capítulo	ustawione w tym rozdziale
+since {chapter}	seit {chapter}	depuis {chapter}	desde {chapter}	desde {chapter}	od {chapter}
+Character facts at this chapter	Figurenangaben in diesem Kapitel	Faits des personnages à ce chapitre	Datos de los personajes en este capítulo	Factos das personagens neste capítulo	Fakty o postaciach w tym rozdziale
+Age, title, allegiance: facts that change over the book. Set one here and it holds from this chapter until a later chapter changes it.	Alter, Titel, Treue: Angaben, die sich im Lauf des Buchs ändern. Hier gesetzt, gilt eine Angabe ab diesem Kapitel, bis ein späteres Kapitel sie ändert.	Âge, titre, allégeance : des faits qui changent au fil du livre. Défini ici, un fait vaut à partir de ce chapitre jusqu’à ce qu’un chapitre suivant le change.	Edad, título, lealtad: datos que cambian a lo largo del libro. Fijado aquí, un dato vale desde este capítulo hasta que otro posterior lo cambie.	Idade, título, lealdade: factos que mudam ao longo do livro. Definido aqui, um facto vale a partir deste capítulo até um capítulo posterior o mudar.	Wiek, tytuł, przynależność: fakty, które zmieniają się w trakcie książki. Ustawiony tutaj fakt obowiązuje od tego rozdziału, dopóki późniejszy rozdział go nie zmieni.
+Fact, such as Age	Angabe, etwa Alter	Fait, comme Âge	Dato, como Edad	Facto, como Idade	Fakt, na przykład Wiek
+Fact	Angabe	Fait	Dato	Facto	Fakt
+Value from this chapter	Wert ab diesem Kapitel	Valeur à partir de ce chapitre	Valor desde este capítulo	Valor a partir deste capítulo	Wartość od tego rozdziału
+Set from this chapter	Ab diesem Kapitel setzen	Définir à partir de ce chapitre	Fijar desde este capítulo	Definir a partir deste capítulo	Ustaw od tego rozdziału
+Name this collection	Diese Sammlung benennen	Nommer cette collection	Nombrar esta colección	Dar nome a esta coleção	Nazwij tę kolekcję
+The Outline keeps this filter under its name, to show these scenes again in one choice.	Die Gliederung behält diesen Filter unter seinem Namen, um diese Szenen mit einer Auswahl wieder zu zeigen.	Le plan garde ce filtre sous son nom, pour remontrer ces scènes en un seul choix.	El esquema guarda este filtro con su nombre, para volver a mostrar estas escenas con una sola elección.	O esquema guarda este filtro com o seu nome, para voltar a mostrar estas cenas numa só escolha.	Konspekt zachowa ten filtr pod jego nazwą, by jednym wyborem znów pokazać te sceny.
+Save collection	Sammlung speichern	Enregistrer la collection	Guardar colección	Guardar coleção	Zapisz kolekcję
+Labels and their colours are set on Book › Outline › Labels and fields	Etiketten und ihre Farben legst du unter Buch › Gliederung › Etiketten und Felder fest	Les étiquettes et leurs couleurs se règlent dans Livre › Plan › Étiquettes et champs	Las etiquetas y sus colores se definen en Libro › Esquema › Etiquetas y campos	As etiquetas e as suas cores definem-se em Livro › Esquema › Etiquetas e campos	Etykiety i ich kolory ustawia się w Książka › Konspekt › Etykiety i pola
+Colour label	Farbetikett	Étiquette de couleur	Etiqueta de color	Etiqueta de cor	Etykieta koloru
+Labels and fields	Etiketten und Felder	Étiquettes et champs	Etiquetas y campos	Etiquetas e campos	Etykiety i pola
+Filter and collections	Filter und Sammlungen	Filtre et collections	Filtro y colecciones	Filtro e coleções	Filtr i kolekcje
+Words, names or fields	Wörter, Namen oder Felder	Mots, noms ou champs	Palabras, nombres o campos	Palavras, nomes ou campos	Słowa, imiona lub pola
+Any status	Beliebiger Status	N’importe quel statut	Cualquier estado	Qualquer estado	Dowolny stan
+Scene field	Szenenfeld	Champ de scène	Campo de escena	Campo de cena	Pole sceny
+Field holds	Feld enthält	Le champ contient	El campo contiene	O campo contém	Pole zawiera
+Collection	Sammlung	Collection	Colección	Coleção	Kolekcja
+Save as a collection	Als Sammlung speichern	Enregistrer comme collection	Guardar como colección	Guardar como coleção	Zapisz jako kolekcję
+Delete collection	Sammlung löschen	Supprimer la collection	Eliminar colección	Eliminar coleção	Usuń kolekcję
+No scenes match this filter.	Keine Szene passt zu diesem Filter.	Aucune scène ne correspond à ce filtre.	Ninguna escena coincide con este filtro.	Nenhuma cena corresponde a este filtro.	Żadna scena nie pasuje do tego filtra.

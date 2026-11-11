@@ -96,6 +96,46 @@
 .ms-scene-words { margin-left: auto; }
 .ms-outline-open .manuscript-format { display: none; }
 
+/* Colour labels (manuscript-planning.js): each named colour reads a theme
+   colour, shown as a stripe on the binder row, the Outline chapter and the
+   scene card, and as a swatch in the label editor. */
+[data-colour="red"] { --label-colour: var(--danger); }
+[data-colour="orange"] { --label-colour: color-mix(in srgb, var(--warning) 55%, var(--danger)); }
+[data-colour="yellow"] { --label-colour: var(--warning); }
+[data-colour="green"] { --label-colour: var(--ok); }
+[data-colour="teal"] { --label-colour: color-mix(in srgb, var(--ok) 50%, var(--info)); }
+[data-colour="blue"] { --label-colour: var(--info); }
+[data-colour="purple"] { --label-colour: color-mix(in srgb, var(--info) 50%, var(--danger)); }
+[data-colour="grey"] { --label-colour: var(--ink-3); }
+.ms-outline-chapter[data-colour]:not([data-colour=""]) { border-left: 4px solid var(--label-colour); }
+.ms-outline-scene[data-colour]:not([data-colour=""]) { border-top: 4px solid var(--label-colour); }
+.manuscript-chapters > li[data-colour]:not([data-colour=""]) > .manuscript-chapter { box-shadow: inset 3px 0 0 var(--label-colour); }
+.ms-colour-swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--label-colour, var(--ink-3)); }
+.ms-scene-field > span { color: var(--ink-2); }
+.manuscript-scene-custom { display: grid; gap: var(--space-2); }
+.manuscript-scene-custom label { display: grid; gap: var(--space-1); }
+.manuscript-planning-menu > .manuscript-planning-editor {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 25; display: grid; gap: var(--space-4); width: min(380px, calc(100vw - 32px));
+  max-height: 70vh; overflow: auto; padding: var(--space-4); border: 1px solid var(--line-strong);
+  border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-2);
+}
+.manuscript-planning-editor h4 { margin: 0 0 var(--space-1); }
+.ms-planning-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: grid; gap: var(--space-1); }
+.ms-planning-list li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ms-planning-list input { flex: 1 1 auto; min-width: 0; }
+.ms-planning-list select { flex: none; }
+
+/* Character facts at the open chapter, at the top of the World panel. */
+.manuscript-side-facts { margin: 0 0 var(--space-3); }
+.ms-character-facts > summary { cursor: pointer; color: var(--ink-2); font-size: var(--text-sm); }
+.ms-fact-count { color: var(--ink-3); }
+.ms-fact-list { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-1); }
+.ms-fact-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+.ms-fact-name { font-weight: 600; }
+.ms-fact-kind, .ms-fact-since { color: var(--ink-3); }
+.ms-fact-since { font-size: var(--text-xs); }
+.ms-fact-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+
 /* Place picker and the world card under the scene form. */
 .manuscript-scene-place { position: relative; }
 .manuscript-scene-place-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; margin: 2px 0 0; padding: var(--space-1); list-style: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-2); }
@@ -163,6 +203,8 @@
 .manuscript-structure-menu > summary::-webkit-details-marker { display: none; }
 .manuscript-structure-list { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 5; display: grid; gap: 2px; min-width: 16rem; padding: var(--space-1); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-3); }
 .manuscript-structure-list .btn { justify-content: flex-start; text-align: left; }
+/* Labels and fields sits beside Add a structure, which keeps the push. */
+.manuscript-structure-menu + .manuscript-planning-menu { margin-left: 0; }
 /* Timeline: one band per story year along a rule, its scenes in story
    order as the same point-of-view cards the plotline grid uses. */
 .ms-timeline-lead { margin: 0 0 var(--space-3); color: var(--ink-2); font-size: var(--text-sm); }

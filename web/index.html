@@ -7407,6 +7407,7 @@
                     <label><span data-i18n="Point of view">Point of view</span><input id="manuscript-plan-pov" type="text" maxlength="160" placeholder="Whose eyes are we in?" data-i18n-attrs="placeholder"></label>
                     <label><span data-i18n="Setting">Setting</span><input id="manuscript-plan-setting" type="text" maxlength="160" placeholder="Place, route, or time" data-i18n-attrs="placeholder"></label>
                     <label><span data-i18n="Labels">Labels</span><input id="manuscript-plan-labels" type="text" maxlength="500" placeholder="Act I, reveal, subplot" data-i18n-attrs="placeholder"></label>
+                    <label title="Labels and their colours are set on Book › Outline › Labels and fields" data-i18n-attrs="title"><span data-i18n="Colour label">Colour label</span><select id="manuscript-plan-colour"><option value="" data-i18n="No colour label">No colour label</option></select></label>
                     <label><span data-i18n="Synopsis">Synopsis</span><textarea id="manuscript-plan-synopsis" maxlength="4000" rows="5" placeholder="What changes in this chapter?" data-i18n-attrs="placeholder"></textarea></label>
                     <label><span data-i18n="Private notes">Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, edits, research" data-i18n-attrs="placeholder"></textarea></label>
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
@@ -7450,6 +7451,8 @@
                         <p class="side-note" data-i18n="These choices measure the incoming journey. An explicit season stays selected when the scene date changes.">These choices measure the incoming journey. An explicit season stays selected when the scene date changes.</p>
                         <label><span data-i18n="Journey from">Journey from</span><select id="manuscript-scene-journey-from"><option value="" data-i18n="Preceding place of this viewpoint">Preceding place of this viewpoint</option></select></label>
                         <label><span data-i18n="Summary">Summary</span><textarea id="manuscript-scene-summary" maxlength="4000" rows="3" placeholder="What happens, in a line or two" data-i18n-attrs="placeholder"></textarea></label>
+                        <label><span data-i18n="Colour label">Colour label</span><select id="manuscript-scene-colour"><option value="" data-i18n="No colour label">No colour label</option></select></label>
+                        <div id="manuscript-scene-custom" class="manuscript-scene-custom"></div>
                         <div class="manuscript-scene-save" id="manuscript-scene-save" role="status" aria-live="polite"></div>
                         <div id="manuscript-scene-world" class="manuscript-scene-world" aria-live="polite"></div>
                       </div>
@@ -7485,6 +7488,7 @@
                     </div>
                     <ul id="manuscript-side-results" class="manuscript-side-results"></ul>
                   </div>
+                  <div class="manuscript-side-facts" id="manuscript-side-facts" hidden></div>
                   <div class="manuscript-side-empty" id="manuscript-side-empty">
                     <p>Search the world, or type <span class="manuscript-wikilink">[[</span> in the chapter.</p>
                   </div>
@@ -7808,8 +7812,26 @@
                       <button type="button" class="btn btn-ghost btn-sm" data-structure="four-parts" data-i18n="Four parts (kishōtenketsu)">Four parts (kishōtenketsu)</button>
                     </div>
                   </details>
+                  <details class="manuscript-structure-menu manuscript-planning-menu" id="manuscript-planning-menu">
+                    <summary class="btn btn-ghost btn-sm" data-i18n="Labels and fields">Labels and fields</summary>
+                    <div class="manuscript-planning-editor" id="manuscript-planning-editor"></div>
+                  </details>
                   <span class="manuscript-outline-info" id="manuscript-outline-info" role="status" aria-live="polite"></span>
                 </div>
+                <details id="manuscript-outline-filters" class="manuscript-plotline-filters" hidden>
+                  <summary data-i18n="Filter and collections">Filter and collections</summary>
+                  <div class="ms-plotline-filter-fields">
+                    <label><span data-i18n="Words, names or fields">Words, names or fields</span><input id="manuscript-outline-filter-text" type="search" maxlength="160"></label>
+                    <label><span data-i18n="Colour label">Colour label</span><select id="manuscript-outline-filter-colour"><option value="" data-i18n="Any colour label">Any colour label</option></select></label>
+                    <label><span data-i18n="Chapter status">Chapter status</span><select id="manuscript-outline-filter-status"><option value="" data-i18n="Any status">Any status</option><option value="outline" data-i18n="Outline">Outline</option><option value="draft" data-i18n="Draft">Draft</option><option value="revising" data-i18n="Revising">Revising</option><option value="done" data-i18n="Done">Done</option></select></label>
+                    <label><span data-i18n="Scene field">Scene field</span><select id="manuscript-outline-filter-field"><option value="" data-i18n="Any field">Any field</option></select></label>
+                    <label><span data-i18n="Field holds">Field holds</span><input id="manuscript-outline-filter-value" type="search" maxlength="160" disabled></label>
+                    <label><span data-i18n="Collection">Collection</span><select id="manuscript-outline-collection"><option value="" data-i18n="Saved collections">Saved collections</option></select></label>
+                    <button type="button" id="manuscript-outline-collection-save" class="btn btn-ghost btn-sm" disabled data-i18n="Save as a collection">Save as a collection</button>
+                    <button type="button" id="manuscript-outline-collection-delete" class="btn btn-ghost btn-sm" disabled data-i18n="Delete collection">Delete collection</button>
+                    <button type="button" id="manuscript-outline-filter-clear" class="btn btn-ghost btn-sm" data-i18n="Clear filters">Clear filters</button>
+                  </div>
+                </details>
                 <details id="manuscript-plotline-filters" class="manuscript-plotline-filters" hidden>
                   <summary data-i18n="Filter scenes">Filter scenes</summary>
                   <div class="ms-plotline-filter-fields">
@@ -10168,6 +10190,7 @@
   <script src="manuscript-insights.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-scenes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-plotlines.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="manuscript-planning.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-drafting.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-brew.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>

@@ -828,7 +828,7 @@ def test_typesetting_helpers_are_pure_and_bounded():
     assert result["palatino"]["size"] == "26px"
     assert "Palatino" in result["palatino"]["font"] and "Palatino" in result["palatino"]["headingFont"]
     assert result["palatino"] == {**result["palatino"], "lineHeight": "2", "measure": "none", "indent": False, "gap": True}
-    assert result["sizes"] == ["letter", "a4", "trade"]
+    assert result["sizes"][:3] == ["letter", "a4", "trade"] and "5x8" in result["sizes"]
     assert result["numbered"] == "Chapter 3: The Road"
     assert result["prologue"] == "Prologue: Dust"
     assert result["plain"] == "The Road"

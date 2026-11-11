@@ -1,0 +1,461 @@
+/* Manuscript planning: the book's own planning vocabulary.
+
+   Colour labels for chapters and scenes, custom scene fields, saved scene
+   collections (a named Outline filter) and character facts that change
+   from chapter to chapter, as Scrivener's labels and custom metadata,
+   Ulysses' filters and Novelcrafter's progressions do. All of it lives in
+   the book's manifest (world/manuscript/planning.py); each list is sent
+   whole with `set_planning`. A chapter or scene names a label or a field
+   by id, so renaming one renames it everywhere. */
+(function attachAtlasManuscriptPlanning(root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptPlanning = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptPlanningModule() {
+  'use strict';
+
+  // world/manuscript/planning.py LABEL_COLOURS; the stylesheet gives each a theme colour.
+  const LABEL_COLOURS = Object.freeze(['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'grey']);
+  const COLOUR_NAMES = Object.freeze({
+    red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green',
+    teal: 'Teal', blue: 'Blue', purple: 'Purple', grey: 'Grey',
+  });
+  const FILTER_KEYS = Object.freeze(['text', 'colour', 'status', 'field', 'field_value']);
+
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const fold = value => String(value || '').trim().toLocaleLowerCase();
+
+  /* Does a scene of `chapter` pass the Outline filter? Text looks through
+     the card's words, names and custom fields; a colour matches the
+     scene's own label, or the chapter's when the scene has none. */
+  function matches(scene, chapter, filter) {
+    const want = filter || {};
+    if (want.status && chapter?.status !== want.status) return false;
+    if (want.colour && (scene?.colour || chapter?.colour || '') !== want.colour) return false;
+    const fields = scene?.fields || {};
+    if (want.field) {
+      const value = fold(fields[want.field]);
+      if (!value || (want.field_value && !value.includes(fold(want.field_value)))) return false;
+    }
+    if (want.text) {
+      const needle = fold(want.text);
+      const haystack = [scene?.title, scene?.summary, scene?.pov, scene?.location, scene?.when,
+        ...(scene?.characters || []), ...(scene?.plotlines || []), ...Object.values(fields)];
+      if (!haystack.some(value => fold(value).includes(needle))) return false;
+    }
+    return true;
+  }
+
+  function filtering(filter) {
+    return FILTER_KEYS.some(key => String(filter?.[key] || '').trim());
+  }
+
+  /* Each character's facts as they stand at chapter `file`: for every
+     character and fact the value set at the latest chapter up to this one
+     (world/manuscript/planning.py facts_at). An empty value clears it. */
+  function factsAt(book, file) {
+    const order = new Map((book?.chapters || []).map((row, index) => [row.file, index]));
+    const here = order.get(file);
+    if (here === undefined) return [];
+    const standing = new Map();
+    (book?.character_facts || []).forEach((row, position) => {
+      const at = order.get(row.from);
+      if (at === undefined || at > here) return;
+      const key = `${fold(row.character)}\u0000${fold(row.fact)}`;
+      const before = standing.get(key);
+      if (!before || at > before.at || (at === before.at && position >= before.position)) standing.set(key, { at, position, row });
+    });
+    return [...standing.values()].filter(entry => entry.row.value)
+      .sort((a, b) => a.row.character.localeCompare(b.row.character) || a.position - b.position)
+      .map(entry => ({ ...entry.row, at: entry.at, here: entry.at === here }));
+  }
+
+  function create(ctx) {
+    const { view, ids, hub, deps, el, listen, setHtml } = ctx;
+    const { escapeHtml, announceInteraction } = deps;
+    const runCommand = (...args) => hub.runCommand(...args);
+    const currentBook = () => hub.currentBook?.() || null;
+
+    const filter = { text: '', colour: '', status: '', field: '', field_value: '' };
+    let filterOwner = '';
+
+    const labels = () => currentBook()?.colour_labels || [];
+    const fields = () => currentBook()?.scene_fields || [];
+    const collections = () => currentBook()?.collections || [];
+
+    function colourOf(labelId) {
+      return labels().find(row => row.id === labelId)?.colour || '';
+    }
+
+    function labelName(labelId) {
+      return labels().find(row => row.id === labelId)?.name || '';
+    }
+
+    function labelOptions(selected, none = 'No colour label') {
+      const rows = labels();
+      const known = !selected || rows.some(row => row.id === selected);
+      return `<option value="">${escapeHtml(t(none))}</option>` + rows.map(row =>
+        `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.name)} · ${escapeHtml(t(COLOUR_NAMES[row.colour] || row.colour))}</option>`).join('')
+        + (known ? '' : `<option value="${escapeHtml(selected)}" selected>${escapeHtml(t('Removed label'))}</option>`);
+    }
+
+    function colourOptions(selected) {
+      return LABEL_COLOURS.map(colour =>
+        `<option value="${colour}"${colour === selected ? ' selected' : ''}>${escapeHtml(t(COLOUR_NAMES[colour]))}</option>`).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // The chapter and scene forms in the Plan tab
+    // ------------------------------------------------------------------
+
+    function renderScenePlanning(scene) {
+      const chapterSelect = el('manuscript-plan-colour');
+      if (chapterSelect) {
+        setHtml(chapterSelect, labelOptions(view.chapter?.colour || ''));
+        chapterSelect.value = view.chapter?.colour || '';
+        chapterSelect.disabled = !view.chapter;
+      }
+      const sceneSelect = el('manuscript-scene-colour');
+      if (sceneSelect) {
+        setHtml(sceneSelect, labelOptions(scene?.colour || ''));
+        sceneSelect.value = scene?.colour || '';
+        sceneSelect.disabled = !scene;
+        sceneSelect.dataset.sceneId = scene?.id || '';
+      }
+      const box = el('manuscript-scene-custom');
+      if (!box) return;
+      const values = scene?.fields || {};
+      // A field being typed in keeps its words while the list redraws.
+      const typing = box.contains?.(deps.document?.activeElement) ? deps.document.activeElement.dataset.sceneField : '';
+      setHtml(box, fields().map(row => `<label><span>${escapeHtml(row.name)}</span><input type="text" maxlength="160"
+        data-scene-field="${escapeHtml(row.id)}" data-scene-id="${escapeHtml(scene?.id || '')}" value="${escapeHtml(values[row.id] || '')}"${scene ? '' : ' disabled'}></label>`).join(''));
+      if (typing) box.querySelector?.(`[data-scene-field="${typing}"]`)?.focus?.();
+    }
+
+    function adoptChapterRow(result, file) {
+      const row = (result?.book?.chapters || []).find(item => item.file === file);
+      if (row && view.chapter?.chapter === file) {
+        view.chapter.scenes = row.scenes || view.chapter.scenes;
+        view.chapter.colour = row.colour || '';
+      }
+    }
+
+    async function setChapterColour(value) {
+      const chapter = view.chapter;
+      if (!chapter || !view.bookId) return null;
+      const result = await runCommand({ action: 'set_details', book: view.bookId, chapter: chapter.chapter, details: { colour: value } });
+      adoptChapterRow(result, chapter.chapter);
+      hub.render?.();
+      if (view.outlineOpen) hub.renderOutline?.();
+      return result;
+    }
+
+    async function setSceneDetails(sceneId, details) {
+      const chapter = view.chapter;
+      if (!chapter || !sceneId || !view.bookId) return null;
+      const result = await runCommand({ action: 'set_scene', book: view.bookId, chapter: chapter.chapter, scene: sceneId, details });
+      adoptChapterRow(result, chapter.chapter);
+      hub.renderScenes?.();
+      if (view.outlineOpen) hub.renderOutline?.();
+      return result;
+    }
+
+    function sceneFieldValues(sceneId) {
+      const box = el('manuscript-scene-custom');
+      const values = {};
+      box?.querySelectorAll?.('[data-scene-field]').forEach(input => {
+        if (input.dataset.sceneId === sceneId && String(input.value || '').trim()) values[input.dataset.sceneField] = String(input.value);
+      });
+      // Values for a field the book no longer shows stay with the scene.
+      const scene = (hub.scenes?.() || []).find(row => row.id === sceneId);
+      for (const [key, value] of Object.entries(scene?.fields || {})) {
+        if (!fields().some(row => row.id === key)) values[key] = value;
+      }
+      return values;
+    }
+
+    // ------------------------------------------------------------------
+    // Labels and fields: the book's lists, edited on the Outline
+    // ------------------------------------------------------------------
+
+    function renderPlanningEditor() {
+      const box = el('manuscript-planning-editor');
+      if (!box) return;
+      const book = currentBook();
+      if (!book) { setHtml(box, `<p class="ms-outline-empty">${escapeHtml(t('Open a book to plan it.'))}</p>`); return; }
+      const labelRows = labels().map(row => `<li data-planning-row="colour_labels" data-row-id="${escapeHtml(row.id)}">
+          <span class="ms-colour-swatch" data-colour="${escapeHtml(row.colour)}" aria-hidden="true"></span>
+          <input type="text" maxlength="60" value="${escapeHtml(row.name)}" data-planning-name aria-label="${escapeHtml(t('Label name'))}">
+          <select data-planning-colour aria-label="${escapeHtml(t('Label colour'))}">${colourOptions(row.colour)}</select>
+          <button type="button" class="btn btn-ghost btn-sm" data-planning-remove aria-label="${escapeHtml(t('Remove {name}', { name: row.name }))}">×</button>
+        </li>`).join('');
+      const fieldRows = fields().map(row => `<li data-planning-row="scene_fields" data-row-id="${escapeHtml(row.id)}">
+          <input type="text" maxlength="60" value="${escapeHtml(row.name)}" data-planning-name aria-label="${escapeHtml(t('Field name'))}">
+          <button type="button" class="btn btn-ghost btn-sm" data-planning-remove aria-label="${escapeHtml(t('Remove {name}', { name: row.name }))}">×</button>
+        </li>`).join('');
+      setHtml(box, `<section>
+          <h4>${escapeHtml(t('Colour labels'))}</h4>
+          <p class="side-note">${escapeHtml(t('Give chapters and scenes a coloured label in the Plan tab; the binder and the Outline show it.'))}</p>
+          <ul class="ms-planning-list">${labelRows}</ul>
+          <button type="button" class="btn btn-ghost btn-sm" data-planning-add="colour_labels">${escapeHtml(t('Add a label'))}</button>
+        </section>
+        <section>
+          <h4>${escapeHtml(t('Scene fields'))}</h4>
+          <p class="side-note">${escapeHtml(t('Your own details for every scene, such as Goal, Conflict or Stakes. Each scene fills them in the Plan tab.'))}</p>
+          <ul class="ms-planning-list">${fieldRows}</ul>
+          <button type="button" class="btn btn-ghost btn-sm" data-planning-add="scene_fields">${escapeHtml(t('Add a field'))}</button>
+        </section>`);
+    }
+
+    async function savePlanning(patch) {
+      const book = currentBook();
+      if (!book) return null;
+      const result = await runCommand({ action: 'set_planning', book: book.id, planning: patch });
+      if (!result) return null;
+      renderPlanningEditor();
+      renderOutlineFilters();
+      hub.render?.();
+      if (view.outlineOpen) hub.renderOutline?.();
+      return result;
+    }
+
+    function editedList(kind, changeRow) {
+      const rows = (currentBook()?.[kind] || []).map(row => ({ ...row }));
+      return changeRow(rows);
+    }
+
+    function onEditorChange(event) {
+      const item = event?.target?.closest?.('[data-planning-row]');
+      if (!item) return;
+      const kind = item.dataset.planningRow;
+      const id = item.dataset.rowId;
+      const name = item.querySelector('[data-planning-name]');
+      const colour = item.querySelector('[data-planning-colour]');
+      savePlanning({ [kind]: editedList(kind, rows => rows.map(row => (row.id !== id ? row : {
+        ...row, name: String(name?.value || '').trim() || row.name, ...(colour ? { colour: colour.value } : {}),
+      }))) });
+    }
+
+    async function onEditorClick(event) {
+      const add = event?.target?.closest?.('[data-planning-add]');
+      if (add) {
+        const kind = add.dataset.planningAdd;
+        const rows = currentBook()?.[kind] || [];
+        const row = kind === 'colour_labels'
+          ? { name: t('Label {number}', { number: rows.length + 1 }), colour: LABEL_COLOURS[rows.length % LABEL_COLOURS.length] }
+          : { name: t('Field {number}', { number: rows.length + 1 }) };
+        await savePlanning({ [kind]: [...rows, row] });
+        const inputs = el('manuscript-planning-editor')?.querySelectorAll?.(`[data-planning-row="${kind}"] [data-planning-name]`);
+        inputs?.[inputs.length - 1]?.select?.();
+        return;
+      }
+      const remove = event?.target?.closest?.('[data-planning-remove]');
+      if (remove) {
+        const item = remove.closest('[data-planning-row]');
+        const kind = item.dataset.planningRow;
+        savePlanning({ [kind]: editedList(kind, rows => rows.filter(row => row.id !== item.dataset.rowId)) });
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // The Outline's filter and saved collections
+    // ------------------------------------------------------------------
+
+    function renderOutlineFilters() {
+      const owner = `${view.worldId || ''}/${view.bookId || ''}`;
+      if (owner !== filterOwner) {
+        filterOwner = owner;
+        for (const key of FILTER_KEYS) filter[key] = '';
+      }
+      const box = el('manuscript-outline-filters');
+      if (box) box.hidden = !view.outlineOpen || view.outlineMode !== 'chapters';
+      const text = el('manuscript-outline-filter-text');
+      if (text && text.value !== filter.text) text.value = filter.text;
+      const colour = el('manuscript-outline-filter-colour');
+      if (colour) { setHtml(colour, labelOptions(filter.colour, 'Any colour label')); colour.value = filter.colour; }
+      const status = el('manuscript-outline-filter-status');
+      if (status && status.value !== filter.status) status.value = filter.status;
+      const field = el('manuscript-outline-filter-field');
+      if (field) {
+        setHtml(field, `<option value="">${escapeHtml(t('Any field'))}</option>` + fields().map(row =>
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join(''));
+        field.value = filter.field;
+      }
+      const value = el('manuscript-outline-filter-value');
+      if (value) { value.disabled = !filter.field; if (value.value !== filter.field_value) value.value = filter.field_value; }
+      const saved = el('manuscript-outline-collection');
+      if (saved) {
+        const current = collections().find(row => FILTER_KEYS.every(key => String(row.filter?.[key] || '') === filter[key]));
+        setHtml(saved, `<option value="">${escapeHtml(t('Saved collections'))}</option>` + collections().map(row =>
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join(''));
+        saved.value = current && filtering(filter) ? current.id : '';
+        const drop = el('manuscript-outline-collection-delete');
+        if (drop) drop.disabled = !saved.value;
+      }
+      const keep = el('manuscript-outline-collection-save');
+      if (keep) keep.disabled = !filtering(filter);
+    }
+
+    function setFilter(key, value) {
+      filter[key] = String(value || '');
+      if (key === 'field' && !filter.field) filter.field_value = '';
+      renderOutlineFilters();
+      hub.renderOutline?.();
+    }
+
+    function applyCollection(id) {
+      const row = collections().find(item => item.id === id);
+      for (const key of FILTER_KEYS) filter[key] = String(row?.filter?.[key] || '');
+      renderOutlineFilters();
+      hub.renderOutline?.();
+    }
+
+    async function saveCollection() {
+      if (!filtering(filter)) return null;
+      const name = await deps.requestTextInput?.({
+        title: 'Name this collection',
+        description: 'The Outline keeps this filter under its name, to show these scenes again in one choice.',
+        initial: filter.text || labelName(filter.colour) || t('Collection {number}', { number: collections().length + 1 }),
+        confirmLabel: 'Save collection',
+      });
+      if (!String(name || '').trim()) return null;
+      const chosen = Object.fromEntries(FILTER_KEYS.filter(key => filter[key]).map(key => [key, filter[key]]));
+      const result = await savePlanning({ collections: [...collections(), { name: String(name).trim(), filter: chosen }] });
+      if (result) announceInteraction?.('completed', 'Collection saved', String(name).trim());
+      return result;
+    }
+
+    async function deleteCollection() {
+      const id = el('manuscript-outline-collection')?.value;
+      if (!id) return null;
+      return savePlanning({ collections: collections().filter(row => row.id !== id) });
+    }
+
+    function outlineMatches(scene, chapter) {
+      return matches(scene, chapter, filter);
+    }
+
+    function outlineFiltering() {
+      return filtering(filter);
+    }
+
+    /* The custom fields a scene card shows, as chips under its head. */
+    function sceneFieldChips(scene) {
+      const values = scene?.fields || {};
+      return fields().filter(row => values[row.id]).map(row =>
+        `<span class="ms-scene-chip ms-scene-field"><span>${escapeHtml(row.name)}</span> ${escapeHtml(values[row.id])}</span>`).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // Character facts at the open chapter, in the World panel
+    // ------------------------------------------------------------------
+
+    function renderCharacterFacts() {
+      const box = el('manuscript-side-facts');
+      if (!box) return;
+      const book = currentBook();
+      const file = view.chapter?.chapter;
+      if (!book || !file) { box.hidden = true; setHtml(box, ''); return; }
+      box.hidden = false;
+      const page = view.sidePage;
+      const focus = page ? fold(page.title) : '';
+      const all = factsAt(book, file);
+      const shown = focus ? all.filter(row => fold(row.character) === focus) : all;
+      const chapterTitle = row => book.chapters[row.at]?.title || '';
+      const rows = shown.map(row => `<li>
+          <span class="ms-fact-name">${escapeHtml(row.character)}</span>
+          <span class="ms-fact-kind">${escapeHtml(row.fact)}</span>
+          <strong>${escapeHtml(row.value)}</strong>
+          <span class="ms-fact-since">${escapeHtml(row.here ? t('set in this chapter') : t('since {chapter}', { chapter: chapterTitle(row) }))}</span>
+          ${row.here ? `<button type="button" class="btn btn-ghost btn-sm" data-fact-remove="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('Remove {name}', { name: `${row.character} · ${row.fact}` }))}">×</button>` : ''}
+        </li>`).join('');
+      const typing = box.contains?.(deps.document?.activeElement);
+      if (typing) return;
+      setHtml(box, `<details class="ms-character-facts"${shown.length || focus ? ' open' : ''}>
+          <summary>${escapeHtml(t('Character facts at this chapter'))}${all.length ? ` <span class="ms-fact-count">${all.length}</span>` : ''}</summary>
+          ${rows ? `<ul class="ms-fact-list">${rows}</ul>` : `<p class="side-note">${escapeHtml(t('Age, title, allegiance: facts that change over the book. Set one here and it holds from this chapter until a later chapter changes it.'))}</p>`}
+          <div class="ms-fact-form">
+            <input type="text" id="manuscript-fact-character" maxlength="160" placeholder="${escapeHtml(t('Character'))}" aria-label="${escapeHtml(t('Character'))}" value="${escapeHtml(page?.title || '')}">
+            <input type="text" id="manuscript-fact-kind" maxlength="60" placeholder="${escapeHtml(t('Fact, such as Age'))}" aria-label="${escapeHtml(t('Fact'))}" list="manuscript-fact-kinds">
+            <input type="text" id="manuscript-fact-value" maxlength="160" placeholder="${escapeHtml(t('Value from this chapter'))}" aria-label="${escapeHtml(t('Value'))}">
+            <datalist id="manuscript-fact-kinds">${[...new Set(['Age', 'Title', 'Allegiance', ...(book.character_facts || []).map(row => row.fact)])].map(name => `<option value="${escapeHtml(name)}">`).join('')}</datalist>
+            <button type="button" class="btn btn-ghost btn-sm" id="manuscript-fact-add">${escapeHtml(t('Set from this chapter'))}</button>
+          </div>
+        </details>`);
+    }
+
+    async function addFact() {
+      const book = currentBook();
+      const file = view.chapter?.chapter;
+      const character = String(el('manuscript-fact-character')?.value || '').trim();
+      const fact = String(el('manuscript-fact-kind')?.value || '').trim();
+      const value = String(el('manuscript-fact-value')?.value || '').trim();
+      if (!book || !file || !character || !fact) {
+        announceInteraction?.('unavailable', 'Fact not set', 'Name the character and the fact.');
+        return null;
+      }
+      // One value per character, fact and chapter: setting it again replaces it.
+      const rows = (book.character_facts || []).filter(row => !(row.from === file
+        && fold(row.character) === fold(character) && fold(row.fact) === fold(fact)));
+      const result = await savePlanning({ character_facts: [...rows, { character, fact, value, from: file }] });
+      deps.document?.activeElement?.blur?.();
+      renderCharacterFacts();
+      return result;
+    }
+
+    async function removeFact(id) {
+      const book = currentBook();
+      if (!book) return null;
+      const result = await savePlanning({ character_facts: (book.character_facts || []).filter(row => row.id !== id) });
+      renderCharacterFacts();
+      return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Wiring
+    // ------------------------------------------------------------------
+
+    function bind() {
+      listen(el('manuscript-plan-colour'), 'change', event => { setChapterColour(event?.target?.value || ''); });
+      listen(el('manuscript-scene-colour'), 'change', event => {
+        setSceneDetails(event?.target?.dataset?.sceneId, { colour: event?.target?.value || '' });
+      });
+      listen(el('manuscript-scene-custom'), 'change', event => {
+        const sceneId = event?.target?.dataset?.sceneId;
+        if (sceneId) setSceneDetails(sceneId, { fields: sceneFieldValues(sceneId) });
+      });
+      const editor = el('manuscript-planning-editor');
+      listen(editor, 'change', onEditorChange);
+      listen(editor, 'click', event => { onEditorClick(event); });
+      listen(el('manuscript-planning-menu'), 'toggle', () => { renderPlanningEditor(); });
+      listen(el('manuscript-outline-filter-text'), 'input', event => { setFilter('text', event?.target?.value); });
+      listen(el('manuscript-outline-filter-colour'), 'change', event => { setFilter('colour', event?.target?.value); });
+      listen(el('manuscript-outline-filter-status'), 'change', event => { setFilter('status', event?.target?.value); });
+      listen(el('manuscript-outline-filter-field'), 'change', event => { setFilter('field', event?.target?.value); });
+      listen(el('manuscript-outline-filter-value'), 'input', event => { setFilter('field_value', event?.target?.value); });
+      listen(el('manuscript-outline-collection'), 'change', event => { applyCollection(event?.target?.value); });
+      listen(el('manuscript-outline-collection-save'), 'click', () => { saveCollection(); });
+      listen(el('manuscript-outline-collection-delete'), 'click', () => { deleteCollection(); });
+      listen(el('manuscript-outline-filter-clear'), 'click', () => { applyCollection(''); });
+      listen(el('manuscript-side-facts'), 'click', event => {
+        if (event?.target?.closest?.('#manuscript-fact-add')) { addFact(); return; }
+        const remove = event?.target?.closest?.('[data-fact-remove]');
+        if (remove) removeFact(remove.dataset.factRemove);
+      });
+      listen(el('manuscript-side-facts'), 'keydown', event => {
+        if (event?.key === 'Enter' && event.target?.closest?.('.ms-fact-form input')) { event.preventDefault?.(); addFact(); }
+      });
+    }
+
+    const planning = {
+      colourOf, labelName, renderScenePlanning, renderPlanningEditor, renderOutlineFilters, outlineMatches,
+      outlineFiltering, sceneFieldChips, renderCharacterFacts, savePlanning, setChapterColour, setSceneDetails,
+      bindPlanning: bind,
+    };
+    Object.assign(hub, planning);
+    return planning;
+  }
+
+  return Object.freeze({ create, matches, filtering, factsAt, LABEL_COLOURS });
+}));
