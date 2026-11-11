@@ -182,7 +182,7 @@
         }
         state.historyPlaybackTimer = null;
         if (elements.historyPlayToggle) {
-          elements.historyPlayToggle.textContent = '▶ Play history';
+          elements.historyPlayToggle.textContent = say('▶ Play history');
           elements.historyPlayToggle.setAttribute('aria-pressed', 'false');
         }
       }
@@ -209,7 +209,7 @@
           160, Number(elements.historyPlaySpeed?.value || 900));
         state.historyPlaybackTimer = setIntervalFn(
           historyPlaybackStep, interval);
-        elements.historyPlayToggle.textContent = '❚❚ Pause history';
+        elements.historyPlayToggle.textContent = say('❚❚ Pause history');
         elements.historyPlayToggle.setAttribute('aria-pressed', 'true');
       }
 
@@ -242,27 +242,27 @@
           // joins two masses of crust into one continent on the map, and a
           // surfaced arc splits one — and the frame beside these numbers is
           // drawing land, so these have to be counting the same thing.
-          ['Landmasses', formatHistoryMetric(
+          [say('Landmasses'), formatHistoryMetric(
             metrics.land_components ?? metrics.continental_components)],
-          ['Largest landmass', formatHistoryMetric(
+          [say('Largest landmass'), formatHistoryMetric(
             metrics.largest_land_component_share
             ?? metrics.largest_continental_component_share, 'percent')],
           ['Continental fragments',
             formatHistoryMetric(metrics.continental_components)],
-          ['Dry land', formatHistoryMetric(
+          [say('Dry land'), formatHistoryMetric(
             metrics.dry_land_fraction, 'percent')],
-          ['Mean land climate', formatHistoryMetric(
+          [say('Mean land climate'), formatHistoryMetric(
             metrics.mean_land_temperature_c, 'temperature')],
-          ['Axial tilt', formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
-          ['Orbital eccentricity', formatOrbitMetric(orbit.eccentricity, 4)],
+          [say('Axial tilt'), formatOrbitMetric(orbit.obliquity_deg, 2, '°')],
+          [say('Orbital eccentricity'), formatOrbitMetric(orbit.eccentricity, 4)],
           ...(metrics.glacial_epoch ? [
-            ['Climate', metrics.glacial_epoch.state === 'icehouse'
-              ? 'Ice age' : 'Greenhouse'],
+            [say('Climate'), metrics.glacial_epoch.state === 'icehouse'
+              ? say('Ice age') : say('Greenhouse')],
           ] : []),
           ...(metrics.feedback_model && metrics.feedback_model !== 'legacy' ? [
-            ['Ice cover', formatHistoryMetric(metrics.ice_area_fraction, 'percent')],
-            ['Sea level', formatOrbitMetric(metrics.sea_level_m, 0, ' m')],
-            ['Exposed shelf', formatHistoryMetric(
+            [say('Ice cover'), formatHistoryMetric(metrics.ice_area_fraction, 'percent')],
+            [say('Sea level'), formatOrbitMetric(metrics.sea_level_m, 0, ' m')],
+            [say('Exposed shelf'), formatHistoryMetric(
               metrics.shelf_exposed_fraction, 'percent')],
           ] : []),
         ].map(([label, value]) =>
@@ -285,7 +285,7 @@
         doc.getElementById('history-events').innerHTML = Object.entries(
           eventLabels).map(([key, label]) => {
           const count = Number(events[key] || 0);
-          return `<span class="history-event ${count ? 'is-active' : ''}">${label} · ${count.toLocaleString()}</span>`;
+          return `<span class="history-event ${count ? 'is-active' : ''}">${say(label)} · ${count.toLocaleString()}</span>`;
         }).join('');
         const earlier = doc.getElementById?.('history-step-earlier');
         if (earlier) earlier.disabled = state.activeGeologicSnapshot <= 0;
@@ -293,7 +293,7 @@
         if (later) later.disabled = state.activeGeologicSnapshot >= history.snapshots.length - 1;
         if (elements.historyPlayPosition) {
           elements.historyPlayPosition.textContent =
-            `Era ${state.activeGeologicSnapshot + 1} of ${history.snapshots.length}`;
+            say('Era {index} of {count}', { index: state.activeGeologicSnapshot + 1, count: history.snapshots.length });
         }
         if (elements.historyPlayNarration) {
           const activeEvents = Object.entries(eventLabels)
@@ -321,7 +321,7 @@
         doc.getElementById('history-selected-badge').classList.toggle(
           'hidden', !isSelected);
         elements.btnSelectEra.textContent = isSelected
-          ? 'This era is the foundation' : 'Keep this era as foundation';
+          ? say('This era is the foundation') : say('Keep this era as foundation');
         elements.btnPromoteEra.disabled = !isSelected;
       }
 
