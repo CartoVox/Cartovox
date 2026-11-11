@@ -629,9 +629,21 @@ def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(m
     for name in ("elevation", "filled_elevation", "land", "lake", "precip_mm"):
         assert np.array_equal(wandering[name], ruled[name])
     hollow = (wandering["filled_elevation"] - wandering["elevation"]) > 0.0
-    off = wandering["land"] & ~hollow
+    # A flat along the shore leaves by its own outlets on it
+    # (channel_wander.flat_courses ``waters``): the shore cells it reaches
+    # the sea by may change, the water reaching the sea may not.
+    land = np.asarray(wandering["land"], dtype=bool)
+    receiver = np.asarray(wandering["receiver"]).ravel()
+    into_sea = (receiver >= 0) & ~land.ravel()[np.maximum(receiver, 0)]
+    shore = into_sea.reshape(land.shape) & land
+    off = land & ~hollow & ~shore
     assert np.allclose(wandering["flow_accumulation_km2"][off],
                        ruled["flow_accumulation_km2"][off], rtol=1e-9)
+    ruled_receiver = np.asarray(ruled["receiver"]).ravel()
+    ruled_shore = (((ruled_receiver >= 0) & ~land.ravel()[np.maximum(ruled_receiver, 0)])
+                   .reshape(land.shape) & land)
+    assert np.isclose(wandering["flow_accumulation_km2"][shore].sum(),
+                      ruled["flow_accumulation_km2"][ruled_shore].sum(), rtol=1e-9)
 
 
 def test_a_river_from_beyond_the_window_enters_it_with_the_land_it_drains():

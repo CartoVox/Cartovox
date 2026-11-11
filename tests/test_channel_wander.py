@@ -421,3 +421,31 @@ def test_the_dither_is_even_and_the_same_for_the_same_cells():
     assert 0.0 <= first.min() and first.max() < 1.0
     counts = np.histogram(first, bins=10, range=(0.0, 1.0))[0]
     assert counts.min() > 0.9 * counts.mean()
+
+
+def test_a_flat_along_a_shore_gathers_to_a_few_outlets_on_it():
+    from world.channel_wander import flat_courses
+    height, width = 20, 60
+    _exits, _hollow, depth, grain, dither, adjacent, distance = _hollow_case(height, width, [0])
+    # The sea along the top row, a shore of dry land below it draining
+    # straight into it, and a filled flat behind, each cell sent by the
+    # flood straight for the shore cell ahead of it.
+    rows = np.arange(height * width) // width
+    sea = rows == 0
+    hollow = rows >= 2
+    flooded = np.where(rows >= 1, np.arange(height * width) - width, -1)
+    waters = np.where(sea, 0, -1)
+
+    def outlets(down):
+        return {_exit_of(down, int(cell), hollow) for cell in np.flatnonzero(hollow)}
+
+    alone = flat_courses(flooded, hollow, depth, grain, dither, adjacent, distance)
+    gathered = flat_courses(flooded, hollow, depth, grain, dither, adjacent, distance,
+                            waters=waters)
+    # Each shore cell was a way out of its own; the flat now leaves by a
+    # few of them, every one still on the shore of the same sea.
+    assert len(outlets(alone)) == width
+    assert len(outlets(gathered)) <= width // 6
+    assert all(rows[cell] == 1 for cell in outlets(gathered))
+    # Ground off the flat keeps its way into the sea.
+    assert np.array_equal(gathered[~hollow], flooded[~hollow])

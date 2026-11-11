@@ -60,7 +60,9 @@ SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 #: tile's water again on the ground already built. continent-water-3: water
 #: crossing a filled hollow or a flat finds its way down the hollow's own
 #: floor (:func:`hollow_courses`), not along the flood's ruled rays.
-WATER_ALGORITHM = "continent-water-3"
+#: continent-water-4: a flat draining along a shore gathers its water to a
+#: few natural outlets on it, not one course for every shore cell.
+WATER_ALGORITHM = "continent-water-4"
 
 #: The world's fields the water reads, cell by cell.
 FIELDS = ("elevation", "land", "is_river", "lake", "lake_outlet", "lake_id", "lake_depth_m",
@@ -765,7 +767,7 @@ def _lake_regime(record: Mapping[str, Any], cfg, area_km2: float, depth_m: float
 
 def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np.ndarray,
                    flowing: np.ndarray, depth: np.ndarray, routing: np.ndarray,
-                   exits: np.ndarray, wander):
+                   exits: np.ndarray, wander, waters: Optional[np.ndarray] = None):
     """``receiver`` with the courses across the hollows the flood filled
     (``depth`` metres above the routing surface) and across level ground
     (a cell whose receiver on ``routing`` is no lower: its flood parent)
@@ -782,7 +784,9 @@ def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np
     ground by the least cost of crossing it, its choice among the
     neighbours with less to cross varied by the cell's dither and its
     heading by the wander field, so courses gather and bend as water's do;
-    every cell's water still leaves its hollow where it did. The grain, the
+    every cell's water still leaves its hollow where it did, or for open
+    water (``waters``: the sea 0, each lake its id and one, -1 off them),
+    by the flat's natural outlets along that shore. The grain, the
     dither and the wander are read off the sphere and the frame's own rows
     and columns, so neighbouring tiles agree."""
     from .channel_wander import cell_dither, flat_courses, flat_grain, upstream_first
@@ -815,9 +819,18 @@ def hollow_courses(window: TileWindow, radius_km: float, seed: int, receiver: np
     grain = flat_grain(points.reshape(-1, 3), window.cell_km, int(seed))
     dither = cell_dither(rows + window.row0, cols + window.col0, int(seed)).ravel()
     down = flat_courses(receiver.ravel(), hollow.ravel(), depth.ravel(), grain, dither,
-                        adjacent, distance, swing=None if wander is None else wander[0].ravel())
+                        adjacent, distance, swing=None if wander is None else wander[0].ravel(),
+                        waters=None if waters is None else np.asarray(waters).ravel())
     down = np.asarray(down, dtype=np.int64).reshape(shape)
     return down, upstream_first(down)[::-1]
+
+
+def open_waters(land: np.ndarray, lake_id: np.ndarray) -> np.ndarray:
+    """Each cell's body of open water for :func:`hollow_courses`: 0 the
+    sea, a lake its id and one, -1 dry land."""
+    lake_id = np.asarray(lake_id)
+    return np.where(~np.asarray(land, dtype=bool), 0,
+                    np.where(lake_id >= 0, lake_id.astype(np.int64) + 1, -1))
 
 
 def _breach(z: np.ndarray, land: np.ndarray, filled: np.ndarray, parent: np.ndarray,
@@ -1065,7 +1078,8 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     receiver = np.where((swung >= 0) & (into >= 0) & (into != may_enter), receiver, swung)
     # Across the hollows the flood filled, down their own floors.
     receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
-                                     filled - routing_z, routing, exits, wander)
+                                     filled - routing_z, routing, exits, wander,
+                                     waters=open_waters(land, lake_ids))
     if order is None:
         order = _downstream_order(routing, flood_order)
     discharge_names = ("discharge_mean_m3s", *(f"discharge_{s}_m3s" for s in SEASONS))

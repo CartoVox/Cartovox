@@ -593,7 +593,8 @@ def own_stream_km2(cfg, above_factor: Optional[int], window: TileWindow) -> Opti
 
 def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.ndarray,
                 rivers: np.ndarray, exits: np.ndarray, drainable: np.ndarray,
-                surface: np.ndarray, threshold_km2: float, seed: int):
+                surface: np.ndarray, threshold_km2: float, seed: int,
+                waters: Optional[np.ndarray] = None):
     """A procedural tile's own streams, on its fine ground: its water routed
     (every flowing cell, into the sea, a lake it may enter, the window's
     edge or one of the carried ``rivers``), its filled hollows and level
@@ -619,7 +620,7 @@ def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.
     receiver = np.where(rivers, -1, receiver)
     wander = wander_fields(window, float(crop.radius_km), seed)
     receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
-                                     filled - z, routing, ends, wander)
+                                     filled - z, routing, ends, wander, waters=waters)
     if order is None:
         order = _downstream_order(routing, flood_order)
     (drainage,) = accumulate_many([np.where(flowing, cell_km * cell_km, 0.0)], receiver, order,
@@ -666,8 +667,8 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
-                                      _receivers, accumulate_many, carve_channels, outlet_sills,
-                                      world_lakes)
+                                      _receivers, accumulate_many, carve_channels, open_waters,
+                                      outlet_sills, world_lakes)
     from .regional_refinement_hydrology import _downstream_order, priority_flood
     shape = window.shape
     cell_km = window.cell_km
@@ -738,7 +739,7 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     if stream_km2 is not None:
         streams, stream_receiver, stream_drainage = own_streams(
             window, crop, z, flowing, rivers, boundary["exits"] & flowing, drainable,
-            surface, stream_km2, seed)
+            surface, stream_km2, seed, waters=open_waters(land, lake_id))
         # A stream is never larger than the river it joins: that river's
         # catchment, the step above's, already holds the stream's ground.
         # Each stream cell's way down, jumped in doublings to the first cell

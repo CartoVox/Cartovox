@@ -294,6 +294,13 @@ FLAT_CHOICE_POWER = 2.0
 #: (``SWING_SECTORS``): a neighbour on that heading is exp(2
 #: FLAT_SWING_PULL) times likelier than one behind it (``flat_courses``).
 FLAT_SWING_PULL = 1.5
+#: A flat draining to the sea or a lake along a long shore has a way out at
+#: every shore cell, and each cell's water ran straight for its own: dozens
+#: of courses side by side, square to the shore. Its shore cells are its
+#: ways out together instead, each costing up to this many cells of crossing to
+#: leave by, by the grain there (``flat_courses``): the water gathers to
+#: the cheapest, the flat's natural outlets, a grain's wave or so apart.
+FLAT_OUTLET_CELLS = 8.0
 
 
 def flat_grain(points: np.ndarray, cell_km: float, seed: int) -> np.ndarray:
@@ -332,7 +339,7 @@ def cell_dither(rows, cols, seed: int) -> np.ndarray:
 
 
 def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
-                 swing=None) -> np.ndarray:
+                 swing=None, waters=None) -> np.ndarray:
     """``down`` (one receiver per cell, -1 for none) with the courses across
     filled flats drawn down their own ground.
 
@@ -364,7 +371,14 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
     Every cell's water leaves its hollow where it did (the first cell off
     the hollow down ``down``), so catchments and outlets are kept; edges
     within a hollow need not descend on the routing surface, and a caller
-    accumulating flow must take the order from the receivers. ``adjacent``
+    accumulating flow must take the order from the receivers. Water that
+    left a hollow into open water (``waters``, where given: a number for
+    each body of water, the sea or a lake, -1 off them) may leave by any of
+    the hollow's shore cells on that water, each costing up to
+    ``FLAT_OUTLET_CELLS`` cells of crossing by the grain there, so a flat
+    along a shore gathers its water to a few outlets rather than draining
+    straight for every shore cell; it still reaches the same water.
+    ``adjacent``
     is the (8, n) neighbour table (a cell itself where there is none) in
     compass order, clockwise from north, ``distance`` the step lengths.
     """
@@ -385,13 +399,20 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
             break
         jump = following
     exit_of = jump
+    if waters is not None:
+        # Every way out into one body of water is one way out: into it, or
+        # onto a shore cell draining straight into it.
+        waters = np.asarray(waters, dtype=np.int64).ravel()
+        onto = np.where(waters[exit_of] >= 0, exit_of, down[exit_of])
+        body = np.where(onto >= 0, waters[np.maximum(onto, 0)], -1)
+        exit_of = np.where(hollow & (body >= 0), n + body, exit_of)
     members = np.flatnonzero(hollow)
     depth = np.asarray(depth, dtype=float).ravel()
-    deepest = np.zeros(n)
+    deepest = np.zeros(int(exit_of.max()) + 1)
     np.maximum.at(deepest, exit_of[members], depth[members])
     share = np.clip(depth / np.maximum(deepest[exit_of], 1e-9), 0.0, 1.0)
-    weight = np.exp(FLAT_GRAIN_COST * np.asarray(grain, dtype=float).ravel()
-                    - FLAT_DEPTH_COST * share)
+    grain = np.asarray(grain, dtype=float).ravel()
+    weight = np.exp(FLAT_GRAIN_COST * grain - FLAT_DEPTH_COST * share)
     # A step is open between two cells of one hollow that leave it at the
     # same place, and costs the mean of their weights over its length.
     near = adjacent[:8, members]
@@ -406,11 +427,16 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
     # The cells whose water leaves the hollow from them start the search,
     # and keep their way out.
     start = (down[members] < 0) | ~hollow[np.maximum(down[members], 0)]
+    # A shore cell onto open water costs a share of FLAT_OUTLET_CELLS of its
+    # shortest step to leave by, by its grain; any other way out nothing.
+    outlet = np.where(exit_of[members] >= n,
+                      FLAT_OUTLET_CELLS * 0.5 * (1.0 + grain[members])
+                      * distance[:8, members].min(axis=0), 0.0)
     left = [math.inf] * members.size
     heap = []
     for index in np.flatnonzero(start).tolist():
-        left[index] = 0.0
-        heap.append((0.0, index))
+        left[index] = float(outlet[index])
+        heap.append((left[index], index))
     heapq.heapify(heap)
     pop, push = heapq.heappop, heapq.heappush
     while heap:
@@ -442,7 +468,10 @@ def flat_courses(down, hollow, depth, grain, dither, adjacent, distance,
                               (fall * np.cos(bearing)).sum(axis=0)) + turn)
         chance = chance * np.exp(FLAT_SWING_PULL * np.cos(bearing - heading[None, :]))
     total = chance.sum(axis=0)
-    movable = ~start & reached_all & (total > 0.0)
+    # A way out keeps its own; a shore cell cheaper to leave along the
+    # shore than by itself drains along it to the outlet.
+    kept = start & (left >= outlet - 1e-9)
+    movable = ~kept & reached_all & (total > 0.0)
     pick = np.asarray(dither, dtype=float).ravel()[members] * total
     column = np.minimum((np.cumsum(chance, axis=0) <= pick[None, :]).sum(axis=0), 7)
     target = near_local[column, np.arange(members.size)]

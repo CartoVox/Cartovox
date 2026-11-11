@@ -119,7 +119,9 @@ import numpy as np
 #: (``_window_courses``), not as corner-cut chains of cells.
 #: 24: a held trunk is drawn meandering by its channel's sinuosity and width
 #: (``held_channels``) where the World map's course runs straight.
-SCHEMA_VERSION = 24
+#: 25: a flat along the shore gathers its water to a few outlets on it
+#: (channel_wander.flat_courses ``waters``).
+SCHEMA_VERSION = 25
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -719,7 +721,8 @@ def _wandering(grid: "_WindowGrid", land: np.ndarray, seed: int):
         dither = cell_dither(rows + grid.row0, columns + grid.col0, int(seed)).ravel()
         depth = np.asarray(filled, dtype=float).ravel() - np.asarray(ground, dtype=float).ravel()
         return flat_courses(down, flat_land & (depth > 0.0), depth, grain, dither,
-                            adjacent, distance, swing=wander_field(grid, int(seed), 0))
+                            adjacent, distance, swing=wander_field(grid, int(seed), 0),
+                            waters=np.where(flat_land, -1, 0))
 
     return turn
 

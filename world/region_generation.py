@@ -118,7 +118,9 @@ from .windows_safe import rename_path
 #: region-tiles-21: the continent-tiles-19 low plains on the first step.
 #: region-tiles-22: a procedural step's own streams (region_steps.own_streams),
 #: from a catchment as many of its cells as the step above's rivers start on.
-TILE_ALGORITHM = "region-tiles-22"
+#: region-tiles-23: a procedural step's flats along a shore gather their
+#: streams to natural outlets (the continent-water-4 rule).
+TILE_ALGORITHM = "region-tiles-23"
 BUILD_NAME = "build.json"
 
 
