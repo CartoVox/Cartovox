@@ -322,10 +322,13 @@ def test_default_server_factory_warms_the_map_stack_while_the_title_screen_shows
 
     calls = []
     monkeypatch.setattr(studio, "create_server", lambda port, host: (FakeServer(), port))
-    monkeypatch.setattr(studio, "warm_map_stack", lambda: calls.append("warm"))
+    monkeypatch.setattr(studio, "warm_map_stack",
+                        lambda delay=0.0: calls.append(("warm", delay)))
     server, port = lifecycle._default_server_factory(43125, "127.0.0.1")
     assert isinstance(server, FakeServer) and port == 43125
-    assert calls == ["warm"]
+    # Held back until the Library has painted, which it slowed when it ran at once.
+    assert calls == [("warm", lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS)]
+    assert 0 < lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS <= 5
 
 
 def test_map_stack_warmup_imports_what_maps_and_edits_need():

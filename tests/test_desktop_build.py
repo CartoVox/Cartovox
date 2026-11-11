@@ -1714,6 +1714,7 @@ def test_the_packaged_smoke_requires_a_carried_kernel_to_load(tmp_path):
     server_log.write_text("x Moisture transport kernel: loaded from C:/CartoVox/_internal/native "
                           "(threaded, up to 8 threads a call)\n")
     assert smoke.verify_transport_kernel_loaded(executable, logs).startswith("loaded")
-    # The worker writes that line at startup, from the loader's own summary.
+    # The worker writes that line once it serves, from the loader's own summary.
     assert ('logger.info("Moisture transport kernel: %s", transport_kernel.summary())'
-            in inspect.getsource(lifecycle.run_server_worker))
+            in inspect.getsource(lifecycle._log_native_kernels))
+    assert "_log_native_kernels" in inspect.getsource(lifecycle.run_server_worker)

@@ -1189,7 +1189,7 @@ def create_server(port=8080, host="127.0.0.1"):
     return httpd, int(httpd.server_address[1])
 
 
-def warm_map_stack():
+def warm_map_stack(delay: float = 0.0):
     """Import the map stack on a background thread; return the thread.
 
     A world's first /maps imports world.map_catalog and, through
@@ -1200,8 +1200,15 @@ def warm_map_stack():
     on a busy one. Inside a request both calls sat on the import lock and a
     freshly opened or imported world's map never arrived. Started when the
     server starts, the import runs while the title screen and Library show.
+
+    ``delay`` holds it back that long first. The import shares the
+    interpreter with the requests that paint the first screen, and started
+    at once it cost the desktop window about 0.2 s before the Library
+    appeared; a world opened sooner imports what it needs itself.
     """
     def warm():
+        if delay > 0:
+            time.sleep(delay)
         try:
             import world.map_catalog  # noqa: F401
             import world.override  # noqa: F401

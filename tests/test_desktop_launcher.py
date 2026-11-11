@@ -409,3 +409,64 @@ def test_linux_runs_the_window_scene_on_opengl_whatever_the_desktop_exports():
     environ = {}
     launcher._linux_qt_environment(environ, platform="darwin")
     assert environ == {}
+
+
+class SplashWindow:
+    def __init__(self):
+        self.loaded = []
+
+    def load_url(self, url):
+        self.loaded.append(("url", url))
+
+    def load_html(self, page):
+        self.loaded.append(("html", page))
+
+
+class SplashSession:
+    def __init__(self, tmp_path, failures=0):
+        self.failures = failures
+        self.window_url = "http://127.0.0.1:47138/?cvx-launch=key"
+        self.log_path = tmp_path / "logs" / "cartovox.log"
+
+    def start(self):
+        if self.failures:
+            self.failures -= 1
+            raise RuntimeError("port in use")
+        return self
+
+
+def test_the_window_opens_at_once_and_the_app_follows_the_splash(tmp_path):
+    """The window used to wait for the server worker, so a launch began
+    with a second or more of nothing on screen."""
+    from desktop.delta_access import DeltaAccessManager
+    from desktop.launcher import DeltaDesktopApi, _splash_html, _start_behind_splash
+
+    page = _splash_html()
+    assert "CartoVox" in page and "role='progressbar'" in page
+    assert "prefers-reduced-motion" in page
+
+    window, session = SplashWindow(), SplashSession(tmp_path)
+    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    assert _start_behind_splash(window, session, api) is True
+    assert window.loaded == [("url", session.window_url)]
+    assert api.startup_problem("try_again")["ok"] is False
+
+
+def test_a_failed_start_shows_its_problem_in_the_same_window_and_tries_again_there(tmp_path):
+    import time as clock
+    from desktop.delta_access import DeltaAccessManager
+    from desktop.launcher import DeltaDesktopApi, _start_behind_splash
+
+    window, session = SplashWindow(), SplashSession(tmp_path, failures=1)
+    api = DeltaDesktopApi(session, DeltaAccessManager(tmp_path))
+    assert _start_behind_splash(window, session, api) is False
+    kind, page = window.loaded[-1]
+    assert kind == "html" and "port in use" in page and "startup_problem" in page
+    # Only the page's four actions are reachable, and only while it shows.
+    assert api.startup_problem("change_data_folder")["ok"] is False
+    assert api.startup_problem("try_again") == {"ok": True}
+    deadline = clock.monotonic() + 5
+    while ("url", session.window_url) not in window.loaded and clock.monotonic() < deadline:
+        clock.sleep(0.01)
+    assert window.loaded[-2][0] == "html" and window.loaded[-1] == ("url", session.window_url)
+    assert api._startup_problem is None

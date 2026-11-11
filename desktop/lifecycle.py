@@ -178,16 +178,40 @@ def configure_logging(log_dir: Optional[Path] = None,
     return log_path
 
 
+#: How long the worker leaves the first screen's requests to themselves
+#: before importing the map stack (studio.warm_map_stack).
+MAP_STACK_WARMUP_DELAY_SECONDS = 2.5
+
+
 def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     # Import lazily so headless lifecycle tests do not load the full simulator.
     from studio import create_server, start_idle_release, warm_map_stack
 
     server, actual_port = create_server(port, host)
     # A first launch has no Matplotlib font cache: build it while the title
-    # screen shows, not inside the first world's /maps and /edits.
-    warm_map_stack()
+    # screen shows, not inside the first world's /maps and /edits -- but
+    # after the Library has painted, which it slowed by a fifth.
+    warm_map_stack(delay=MAP_STACK_WARMUP_DELAY_SECONDS)
     start_idle_release()
     return server, actual_port
+
+
+def _log_native_kernels(logger: logging.Logger) -> None:
+    """Say which compiled kernels this worker found, once it is serving.
+
+    Loading them used to sit between the worker's start and its port
+    announcement, so every launch waited for a diagnostic line.
+    """
+    try:
+        from world import transport_kernel
+        logger.info("Moisture transport kernel: %s", transport_kernel.summary())
+        from world import river_kernel
+        logger.info("River-course walks: %s", river_kernel.summary())
+        from world import flood_kernel, grid_kernel
+        logger.info("Flood sweeps: %s", flood_kernel.summary())
+        logger.info("Noise and smoothing: %s", grid_kernel.summary())
+    except Exception:
+        logger.exception("Could not describe the compiled kernels")
 
 
 class LoggerStream(io.TextIOBase):
@@ -317,13 +341,6 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     configure_logging(directory, filename=SERVER_LOG_FILENAME)
     logger = logging.getLogger(LOGGER_NAME)
     logger.info("NumPy buffer cache is configured in each simulation/render worker")
-    from world import transport_kernel
-    logger.info("Moisture transport kernel: %s", transport_kernel.summary())
-    from world import river_kernel
-    logger.info("River-course walks: %s", river_kernel.summary())
-    from world import flood_kernel, grid_kernel
-    logger.info("Flood sweeps: %s", flood_kernel.summary())
-    logger.info("Noise and smoothing: %s", grid_kernel.summary())
     factory = server_factory or _default_server_factory
     server, actual_port = factory(int(port), host)
     announced = json.dumps({"port": int(actual_port), "pid": os.getpid()}) + "\n"
@@ -336,6 +353,8 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     # From here on the window process never reads stdout again.
     detach_worker_stdout(logger)
     logger.info("Server worker %s serving on port %s", os.getpid(), actual_port)
+    threading.Thread(target=_log_native_kernels, args=(logger,),
+                     name="cartovox-kernel-summary", daemon=True).start()
 
     stopped = threading.Event()
 

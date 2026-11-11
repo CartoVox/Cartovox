@@ -189,7 +189,10 @@ button:focus-visible {{ outline:2px solid #e9c46a; outline-offset:2px; }}
       buttons[i].addEventListener('click', function (event) {{
         var action = event.currentTarget.getAttribute('data-action');
         status.textContent = action === 'try_again' ? 'Starting CartoVox again…' : '';
-        window.pywebview.api[action]().then(function (result) {{
+        // In the app's own window the page reaches these through one method.
+        var api = window.pywebview.api;
+        var call = api.startup_problem ? api.startup_problem(action) : api[action]();
+        call.then(function (result) {{
           if (result && result.ok) {{
             status.textContent = result.message || '';
           }} else {{
@@ -284,6 +287,77 @@ class _StartupProblemApi:
         self.relaunch = True
         self._close()
         return {"ok": True}
+
+
+def _splash_html() -> str:
+    """What the window shows while the local service starts behind it.
+
+    The window used to appear only once the server worker answered, so a
+    launch was a second or more of nothing (far longer on a first start
+    after installing, while the system checks the new files). It opens at
+    once now, on the same dark ground the app paints first.
+    """
+    release = html.escape(RELEASE_NAME)
+    return f"""<!doctype html>
+<html><head><meta charset='utf-8'><title>{APP_TITLE}</title><style>
+body {{ background:#111317; color:#e9e4da; font:15px system-ui,sans-serif; margin:0;
+       min-height:100vh; display:grid; place-items:center; cursor:progress; }}
+main {{ display:grid; justify-items:center; gap:14px; }}
+h1 {{ margin:0; font:600 34px Georgia,serif; color:#e9c46a; letter-spacing:.02em; }}
+p {{ margin:0; color:#8d94a1; font-size:13px; min-height:1.5em; text-align:center; }}
+.bar {{ width:180px; height:3px; border-radius:2px; background:#2a2e36; overflow:hidden; }}
+.bar span {{ display:block; width:40%; height:100%; background:#e9c46a;
+            animation:slide 1.2s ease-in-out infinite; }}
+@keyframes slide {{ from {{ transform:translateX(-100%); }} to {{ transform:translateX(250%); }} }}
+@media (prefers-reduced-motion: reduce) {{ .bar span {{ animation:none; width:100%; opacity:.5; }} }}
+</style></head><body><main role='status' aria-live='polite'>
+<h1>{APP_TITLE}</h1><div class='bar' role='progressbar' aria-label='Opening {APP_TITLE}'><span></span></div>
+<p>{release}</p><p id='slow'></p>
+</main><script>
+setTimeout(function () {{
+  document.getElementById('slow').textContent =
+    'Still opening. The first start after installing or updating takes longer.';
+}}, 5000);
+</script></body></html>"""
+
+
+def _start_behind_splash(window, session: DesktopSession, api: "DeltaDesktopApi",
+                         telemetry: Optional["DeltaTelemetry"] = None) -> bool:
+    """Start the local service while the splash shows, then open the app.
+
+    Runs on its own thread. A failure turns the same window into the
+    startup problem page, whose Try again starts the service again here
+    instead of relaunching the whole program.
+    """
+    log = logging.getLogger(LOGGER_NAME)
+    try:
+        began = time.monotonic()
+        session.start()
+        if telemetry is not None:
+            telemetry.startup(time.monotonic() - began, gated=False)
+        api._startup_problem = None
+        window.load_url(session.window_url)
+        return True
+    except BaseException as exc:
+        log.exception("Startup behind the splash failed")
+        if isinstance(exc, AlreadyRunningError):
+            message, log_path = str(exc), None
+        else:
+            message = f"The local application service failed to start: {exc}"
+            log_path = session.log_path
+
+        def try_again():
+            window.load_html(_splash_html())
+            threading.Thread(target=_start_behind_splash,
+                             args=(window, session, api, telemetry),
+                             name="cartovox-startup", daemon=True).start()
+
+        api._startup_problem = _StartupProblemApi(message, log_path, close=try_again)
+        try:
+            window.load_html(_error_html(message, log_path))
+        except Exception:
+            log.exception("Could not show the startup problem in the window")
+        return False
 
 
 def _close_startup_window() -> None:
@@ -806,6 +880,16 @@ class DeltaDesktopApi(DesktopApi):
         super().__init__(session)
         self._access = access
         self._telemetry = telemetry
+        # Set while the window shows the startup problem page (_start_behind_splash).
+        self._startup_problem: Optional[_StartupProblemApi] = None
+
+    def startup_problem(self, action: str) -> dict:
+        """The startup problem page's four buttons, while that page is shown."""
+        problem = self._startup_problem
+        if problem is None or action not in (
+                "copy_details", "open_log_folder", "open_support", "try_again"):
+            return {"ok": False, "error": "There is no startup problem to act on."}
+        return getattr(problem, action)()
 
     def _gate_is_up(self) -> bool:
         """True while the activation page, not the dashboard, should be shown."""
@@ -1151,20 +1235,6 @@ def main() -> int:
         telemetry.start()
         if activation_required:
             telemetry.gate_shown(gate.state)
-    if not activation_required:
-        try:
-            began = time.monotonic()
-            session.start()
-            if telemetry is not None:
-                telemetry.startup(time.monotonic() - began, gated=False)
-        except AlreadyRunningError as exc:
-            return _show_error(str(exc))
-        except BaseException as exc:
-            return _show_error(
-                f"The local application service failed to start: {exc}",
-                session.log_path,
-            )
-
     atexit.register(session.stop)
     if telemetry is not None:
         atexit.register(telemetry.stop)
@@ -1204,10 +1274,12 @@ def main() -> int:
             "background_color": "#111317",
             "text_select": True,
         }
+        # The window opens at once: on the unlock screen, or on a splash while
+        # the local service starts behind it (_start_behind_splash).
         if activation_required:
             window_options["html"] = _activation_html(_eula_text(), gate)
         else:
-            window_options["url"] = session.window_url
+            window_options["html"] = _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
         geometry_tracker = window_geometry.GeometryTracker(session.app_data_dir, geometry)
         geometry_tracker.attach(window)
@@ -1227,7 +1299,12 @@ def main() -> int:
                 session.stop()
         window.events.closed += app_closed
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
+        start_args = {}
+        if not activation_required:
+            start_args = {"func": _start_behind_splash,
+                          "args": (window, session, desktop_api, telemetry)}
         webview.start(
+            **start_args,
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),
