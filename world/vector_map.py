@@ -86,6 +86,7 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("labels", "Labels", True),
     ("deposits", "Deposits", False),
     ("frame", "Frame", True),
+    ("key", "Map key and scale", True),
 )
 LAYER_IDS = tuple(layer for layer, _label, _on in LAYERS)
 DEFAULT_LAYERS = tuple(layer for layer, _label, on in LAYERS if on)
@@ -1139,6 +1140,8 @@ class _Builder:
                 layer.items.append(Lines(self.ids(name), name, sheet, ink,
                                          self.width_of(0.55 if kind == "road" else 0.45),
                                          opacity=0.9, dash=scaled))
+        # The map key (key) shows a plain road when this layer drew one.
+        self._roads_drawn = "road" in keyed
         if keyed & set(VECTOR_STYLE):
             # A key only where a road is more than a road; the ranks share
             # one symbol here, so one row.
@@ -1788,6 +1791,12 @@ class _Builder:
             for row in self.power_rows():
                 r = 3.2 * self.scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
+        if "key" in self.layers_on:
+            # The scale bar's corner (scale_bar), so no name runs under it.
+            left, top, width, height = self.box
+            text = self.size(6.0)
+            self.occupied.append((left + width * 5 / 6 - text * 3, top + height - text * 4.5,
+                                  left + width, top + height))
         if "deposits" in self.layers_on:
             for row in self.deposit_rows():
                 r = 1.6 * self.scale
@@ -2057,6 +2066,87 @@ class _Builder:
                                      self.width_of(0.5), closed=True))
         return layer
 
+    def key(self) -> Layer:
+        """The map's own key and a scale bar, as a print layout would carry.
+
+        The key names the symbols of the layers that are on (the thematic
+        layers key themselves); the scale bar is true along the equator,
+        where every projection here keeps its scale or says how it bends.
+        """
+        layer = Layer(self.ids("Key"), "Key")
+        entries: List[Tuple[str, str, str]] = []
+        on = self.layers_on
+        if "settlements" in on and self.settlement_rows():
+            tiers = {row["tier"] for row in self.settlement_rows()}
+            entries += [entry for tier, entry in (
+                ("capital", ("mark:square", INK, "Capital")),
+                ("city", ("mark:circle", INK, "City")),
+                ("town", ("mark:circle", "#ffffff", "Town"))) if tier in tiers]
+        if "places-of-power" in on and self.power_rows():
+            entries.append(("mark:star", "#8b5cf6", "Place of power"))
+        if "rivers" in on:
+            entries.append(("line", self.inks["river"], "River"))
+        if "realm-borders" in on and self.realm_rows():
+            entries.append(("line", BORDER_INK, "Realm border"))
+        if "coastline" in on:
+            entries.append(("line", COAST_INK, "Coast"))
+        # A road, unless the roads' own key (routes) already shows one.
+        keyed = {label for _layer, rows in self.legends for _kind, _colour, label in rows}
+        if "routes" in on and "Road" not in keyed and getattr(self, "_roads_drawn", False):
+            entries.append(("route:road:spur", "", "Road"))
+        self.legend(layer, entries)
+        self.scale_bar(layer)
+        return layer
+
+    def scale_bar(self, layer: Layer) -> None:
+        """A bar of round kilometres at the map's lower right, true at the equator."""
+        span = 20.0
+        try:
+            x0, y0 = self.lens.point(self.centre - span / 2, 0.0)
+            x1, y1 = self.lens.point(self.centre + span / 2, 0.0)
+        except (ValueError, ZeroDivisionError):
+            return
+        points = math.hypot(x1 - x0, y1 - y0)
+        km = 2.0 * math.pi * float(self.source.radius_km) * span / 360.0
+        if not (math.isfinite(points) and points > 0 and km > 0):
+            return
+        per_point = km / points
+        left, top, width, height = self.box
+        # The longest round length that fits in a sixth of the map's width.
+        target = per_point * width / 6.0
+        step = 10 ** math.floor(math.log10(target))
+        length = max(value * step for value in (1, 2, 5) if value * step <= target)
+        bar = length / per_point
+        thick = self.size(2.2, minimum=1.5)
+        text = self.size(6.0)
+        # Top to bottom: the numbers, the bar, then what the bar is true for.
+        right = left + width - text * 1.5
+        x = right - bar
+        base = top + height - text * 0.7
+        note_y = base - text * 0.2
+        bar_bottom = note_y - text * 1.1
+        bar_top = bar_bottom - thick
+        label_y = bar_top - text * 0.35
+        backing = np.array([[x - text * 1.2, base + text * 0.3], [right + text * 1.2, base + text * 0.3],
+                            [right + text * 1.2, label_y - text * 1.0],
+                            [x - text * 1.2, label_y - text * 1.0]])
+        layer.items.append(Area(self.ids("scale backing"), "Scale bar backing", [backing], "#ffffff",
+                                opacity=0.75))
+        quarters = 4
+        for index in range(quarters):
+            a = x + bar * index / quarters
+            b = x + bar * (index + 1) / quarters
+            ring = np.array([[a, bar_bottom], [b, bar_bottom], [b, bar_top], [a, bar_top]])
+            layer.items.append(Area(self.ids(f"scale {index}"), "Scale bar", [ring],
+                                    INK if index % 2 == 0 else "#ffffff", stroke=INK,
+                                    stroke_width=self.width_of(0.3)))
+        for value, at in ((0, x), (length / 2, x + bar / 2), (length, right)):
+            words = f"{value:,.0f}" + (" km" if at == right else "")
+            layer.items.append(Label(self.ids(f"scale {words}"), words, at, label_y, text, INK,
+                                     anchor="middle"))
+        layer.items.append(Label(self.ids("scale note"), "Scale at the equator", right, note_y,
+                                 round(text * 0.85, 2), INK, anchor="end", italic=True))
+
     def lay_out_legends(self) -> None:
         """Each thematic layer's key in a band under the map, left to right.
 
@@ -2151,7 +2241,7 @@ class _Builder:
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "pins": self.pins,
             "labels": self.labels,
-            "frame": self.frame,
+            "frame": self.frame, "key": self.key,
             "geology": self.geology, "soils": self.soils, "climate": self.climate,
             "resources": self.resources, "floodplains": self.floodplains,
             "deltas": self.deltas, "currents": self.currents, "winds": self.winds,

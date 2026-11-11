@@ -468,6 +468,29 @@ def test_story_pins_are_drawn_with_their_icons_in_the_svg_and_the_pdf(world, tmp
     assert "Story pins" not in text
 
 
+def test_the_key_names_the_symbols_on_and_the_scale_bar_is_true_at_the_equator(world):
+    document = vm.build_vector_map(world, projection="equirectangular")
+    key = next(layer for layer in document.layers if layer.label == "Key")
+    rows = [item.text for sub in key.sublayers for item in sub.items if isinstance(item, vm.Label)]
+    assert {"Capital", "City", "Town", "Place of power", "Coast"} <= set(rows)
+    # The bar: four alternating pieces whose length is the round number it is labelled.
+    pieces = [item for item in key.items if isinstance(item, vm.Area) and item.label == "Scale bar"]
+    assert len(pieces) == 4
+    start = min(float(piece.rings[0][:, 0].min()) for piece in pieces)
+    end = max(float(piece.rings[0][:, 0].max()) for piece in pieces)
+    label = next(item.text for item in key.items if isinstance(item, vm.Label) and item.text.endswith(" km"))
+    km = float(label.removesuffix(" km").replace(",", ""))
+    width = document.width_pt - 2 * round(document.width_pt * 0.035, 2)
+    equator_km = 2 * math.pi * 6100.0
+    assert (end - start) / width * equator_km == pytest.approx(km, rel=0.02)
+    assert str(km)[0] in "125"
+    # Off, neither the key nor the bar is drawn; the sheet is no taller than the map.
+    bare = vm.build_vector_map(world, projection="equirectangular",
+                               layers=[layer for layer in vm.DEFAULT_LAYERS if layer != "key"])
+    assert "Key" not in [layer.label for layer in bare.layers]
+    assert bare.height_pt < document.height_pt
+
+
 def test_every_pin_icon_flattens_inside_its_box():
     from world.pin_icons import ICONS
     from world.svg_path import polylines
