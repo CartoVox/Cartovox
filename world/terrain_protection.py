@@ -253,6 +253,9 @@ def _built_heights(grid, operations):
 class TerrainProtection:
     mask: np.ndarray
     values: np.ndarray
+    #: What the world saves: the kept ground where it was drawn, before a
+    #: moved island took any of it along (:meth:`carried`).
+    drawn: "TerrainProtection | None" = None
 
     @classmethod
     def from_elevation(cls, grid, elevation, operations):
@@ -320,13 +323,30 @@ class TerrainProtection:
                 elevation[missing] = current[missing]
         return cls._with_built(mask, elevation, built)
 
+    def whole(self, shape):
+        """(mask, values) as whole-grid arrays, to be carried."""
+        values = np.zeros(shape, dtype=np.float64)
+        values[self.mask] = self.values
+        return self.mask.copy(), values
+
+    def carried(self, mask, values):
+        """Hold ``mask`` at ``values`` from here on: kept ground a moved
+        island took along (world/island_moves.apply). The snapshot saved
+        stays the ground as drawn, which the edit list moves again on every
+        rebuild."""
+        if self.drawn is None:
+            self.drawn = TerrainProtection(self.mask.copy(), self.values.copy())
+        self.mask = mask
+        self.values = np.asarray(values[mask], dtype=np.float64).copy()
+
     def save(self, world_dir, grid):
         """An authoritative, portable snapshot, captured with each revision."""
+        drawn = self.drawn or self
         fd, temporary = tempfile.mkstemp(prefix=".tmp-preservation-", dir=world_dir)
         try:
             with os.fdopen(fd, "wb") as output:
-                np.savez_compressed(output, version=np.array(1), mask=self.mask,
-                                    values=self.values, radius_km=np.array(grid.radius_km))
+                np.savez_compressed(output, version=np.array(1), mask=drawn.mask,
+                                    values=drawn.values, radius_km=np.array(grid.radius_km))
             replace_file(temporary, os.path.join(world_dir, "terrain_preservation.npz"))
         finally:
             if os.path.exists(temporary):

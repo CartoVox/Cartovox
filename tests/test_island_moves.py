@@ -142,7 +142,13 @@ def test_places_on_the_island_follow_it_and_come_home_when_it_is_removed(tmp_pat
                                        "polygon": [{"lat": 19.0, "lon": 38.0},
                                                    {"lat": 19.5, "lon": 39.0},
                                                    {"lat": 18.5, "lon": 39.5}]}],
-                 "custom_pois": [{"name": "Tor", "lat": 22.0, "lon": 39.0}]}
+                 "custom_pois": [{"name": "Tor", "lat": 22.0, "lon": 39.0}],
+                 # A wall across the island, and a road from it far out to sea.
+                 "feature_removals": [
+                     {"domain": "settlement", "action": "draw", "feature_type": "wall",
+                      "points": [[38.0, 19.0], [40.0, 20.0], [42.0, 21.0], [43.0, 25.5]]},
+                     {"domain": "settlement", "action": "draw", "feature_type": "road",
+                      "points": [[40.0, 20.0], [60.0, 20.0], [70.0, 20.0]]}]}
     applied = island_moves.follow(str(tmp_path), overrides, sites)
     island_moves.write_applied(str(tmp_path), applied)
     matrix = island_moves.rotation((20.0, 40.0), (-30.0, 150.0), 45.0)
@@ -153,6 +159,12 @@ def test_places_on_the_island_follow_it_and_come_home_when_it_is_removed(tmp_pat
     assert _km((pin["lat"], pin["lon"]), island_moves.move_point(matrix, 22.0, 39.0)) < 0.05
     built = overrides["elevation_nudges"][1]
     assert _km((built["lat"], built["lon"]), island_moves.move_point(matrix, 19.0, 39.0)) < 0.05
+    wall, road = overrides["feature_removals"]
+    for (lon, lat), (old_lon, old_lat) in zip(wall["points"], [[38.0, 19.0], [40.0, 20.0],
+                                                               [42.0, 21.0], [43.0, 25.5]]):
+        # Every point, the one off the coast too, as the line's middle went.
+        assert _km((lat, lon), island_moves.move_point(matrix, old_lat, old_lon)) < 0.05
+    assert road["points"] == [[40.0, 20.0], [60.0, 20.0], [70.0, 20.0]]
     # Rebuilt again unchanged, nothing moves twice.
     again = json.loads(json.dumps(sites))
     island_moves.follow(str(tmp_path), overrides, again)
@@ -164,3 +176,37 @@ def test_places_on_the_island_follow_it_and_come_home_when_it_is_removed(tmp_pat
     assert _km(sites["sites"]["cities"]["C1"], (21.0, 41.0)) < 0.05
     assert _km((overrides["custom_pois"][0]["lat"], overrides["custom_pois"][0]["lon"]),
                (22.0, 39.0)) < 0.05
+
+
+def test_a_kept_area_on_the_island_goes_with_it_and_holds_there():
+    from world.terrain_protection import TerrainProtection, sculpt_protection_mask
+    grid, elevation, island = _world()
+    kept = {"mode": "protect", "id": "edit_kept01", "protection_scope": "terrain",
+            "polygon": [{"lat": 18.0, "lon": 36.0}, {"lat": 22.0, "lon": 44.0},
+                        {"lat": 16.0, "lon": 46.0}]}
+    operations = [kept, _move({"lat": -40.0, "lon": -100.0})]
+    protection = TerrainProtection.from_elevation(grid, elevation, operations)
+    drawn = protection.mask.copy()
+    moved = apply_elevation_nudges(grid, elevation.copy(), operations,
+                                   terrain_protection=protection)
+    # The old site sank with the island; the kept ground stands at the new one.
+    assert not (moved[sculpt_protection_mask(grid, kept)] > 0.0).any()
+    assert protection.mask.sum() > 0 and not (protection.mask & drawn).any()
+    assert (moved[protection.mask] > 0.0).all()
+    np.testing.assert_array_equal(moved[protection.mask], protection.values)
+    # The world saves the area as drawn, which the list moves again next time.
+    np.testing.assert_array_equal(protection.drawn.mask, drawn)
+
+
+def test_the_crust_lands_with_the_island():
+    from types import SimpleNamespace
+    grid, elevation, island = _world()
+    landings = []
+    moved = apply_elevation_nudges(grid, elevation.copy(), [_move({"lat": -40.0, "lon": -100.0})],
+                                   island_landings=landings)
+    craton = np.where(island, 900.0, -50.0)
+    tec = SimpleNamespace(craton_field=craton, btype=np.zeros((grid.h, grid.w), dtype=np.int16))
+    island_moves.carry_crust(tec, landings)
+    landed = moved > 0.0
+    assert landed.any() and (tec.craton_field[landed] == 900.0).all()
+    assert craton[landed].max() == -50.0, "the field the old site reads is not changed in place"

@@ -719,3 +719,18 @@ def test_the_browser_snaps_a_caldera_to_the_summit_python_would():
     row, col = divmod(summit_near(elevation, distance, 600.0), grid.w)
     assert abs(hit["lat"] - grid.lat_deg[row]) < 1e-9
     assert abs(hit["lon"] - grid.lon_deg[col]) < 1e-9
+
+
+@pytest.mark.parametrize("scope", ["sculpt", "terrain"])
+def test_a_kept_area_on_a_moved_island_goes_with_it_in_both_engines(scope):
+    kept = {"mode": "protect", "id": "edit_keptparity01", "protection_scope": scope,
+            "polygon": [{"lat": 16, "lon": 38}, {"lat": 18, "lon": 50},
+                        {"lat": 4, "lon": 52}, {"lat": 2, "lon": 40}]}
+    operations = [kept, dict(MOVE, target={"lat": -30, "lon": -20}, rotation_deg=25.0),
+                  dict(STROKE, tool="raise", delta_m=700)]
+    _assert_same(operations)
+    grid, elevation = _world(180, 90)
+    moved = _python(grid, elevation, operations)
+    from world.terrain_protection import sculpt_protection_mask
+    # The old site is let go: it sank with the rest of the island's ground.
+    assert moved[sculpt_protection_mask(grid, kept)].max() <= 0.0

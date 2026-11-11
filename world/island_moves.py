@@ -315,8 +315,17 @@ def _ground(field: np.ndarray, island: np.ndarray, rows: np.ndarray, cols: np.nd
     return np.where(on_land, land, rest), on_land
 
 
-def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> np.ndarray:
-    """Move the island in ``out`` (in place); returns the cells changed."""
+def apply(grid, out: np.ndarray, operation: Mapping[str, Any], holds=None,
+          landings: Optional[list] = None) -> np.ndarray:
+    """Move the island in ``out`` (in place); returns the cells changed.
+
+    ``holds`` are (mask, values) pairs of whole-grid arrays, the ground kept
+    areas and built ground hold at their heights. The island takes the held
+    ground standing on it along (:func:`_ride`). ``landings``, a list, is
+    given (cells, source cells): each cell of the island's land at the new
+    site and the cell it came from, for the crust to follow it
+    (:func:`carry_crust`).
+    """
     params = validate(operation)
     before = out.copy()
     weight, reached = footprint(grid, before, params["corners"])
@@ -355,7 +364,66 @@ def apply(grid, out: np.ndarray, operation: Mapping[str, Any]) -> np.ndarray:
     current = flat[near]
     flat[near] = current + share * np.maximum(0.0, ground - current)
     changed.reshape(-1)[near] = True
+    if holds or landings is not None:
+        # The cell each landed point came from: of the island's land among
+        # its four nearest at the source, the one weighing most (the first
+        # of equals).
+        corners, shares = _corners_of(before, rows[keep], cols[keep])
+        marks = (before > 0.0) & reached
+        pull = np.stack([k * marks[cell] for cell, k in zip(corners, shares)])
+        best = np.argmax(pull, axis=0)
+        flat_corners = np.stack([r * grid.w + c for r, c in corners])
+        source = flat_corners[best, np.arange(len(best))]
+        island = (weight >= 1.0).reshape(-1)
+        landed = on_land & island[source]
+        if landings is not None:
+            landings.append((near[landed], source[landed]))
+        for mask, values in holds or ():
+            _ride(mask, values, flat, island, near[landed], source[landed])
     return changed
+
+
+def _ride(mask: np.ndarray, values: np.ndarray, flat: np.ndarray, island: np.ndarray,
+          cells: np.ndarray, sources: np.ndarray) -> None:
+    """Held ground on the island goes with it.
+
+    A kept area drawn on the island, or built ground on it, held its height
+    at the old site, so the island left a piece of itself behind and arrived
+    with a hole. Now the old site lets go of it and the cells it landed on
+    hold it, at the height the island set down there: later edits leave it
+    alone where it now stands.
+    """
+    held = mask.reshape(-1)
+    riding = held[sources]
+    held[island] = False
+    held[cells[riding]] = True
+    values.reshape(-1)[cells[riding]] = flat[cells[riding]]
+
+
+#: The crust's own fields, which the island's rocks and mineral deposits are
+#: read from (world/surface.py, world/resources.py): its margin, how much of
+#: it is continental, its shield and its age, and the flood basalts on it.
+CRUST_FIELDS = ("btype", "continental_mask", "craton_field",
+                "foundation_crust_age_myr", "igneous_province_intensity")
+
+
+def carry_crust(tectonics, landings: Iterable[Tuple[np.ndarray, np.ndarray]]) -> None:
+    """The moved islands' crust, set down with their land (in place).
+
+    Read where it now stands, an arc island became the plain shield of the
+    ocean floor it landed on, with that place's rocks and deposits. Each move
+    in turn: the cells its land landed on take their source cells' crust.
+    """
+    for cells, sources in landings:
+        if not len(cells):
+            continue
+        for name in CRUST_FIELDS:
+            field = getattr(tectonics, name, None)
+            if not isinstance(field, np.ndarray) or field.size <= int(sources.max()):
+                continue
+            carried = field.copy()
+            carried.reshape(-1)[cells] = field.reshape(-1)[sources]
+            setattr(tectonics, name, carried)
 
 
 def masks(grid, operation: Mapping[str, Any], elevation: np.ndarray
@@ -540,7 +608,34 @@ def follow(world_dir: str, overrides: Dict[str, Any],
         operation["lat"], operation["lon"] = centre
         if isinstance(operation.get("geometry"), dict):
             operation["geometry"] = {"type": "Point", "coordinates": [centre[1], centre[0]]}
+    # A wall, road or railway the author drew on it goes with it whole when
+    # most of its line stands on it; one that only touches it stays.
+    for operation in overrides.get("feature_removals") or []:
+        if not _drawn_line(operation):
+            continue
+        points = operation["points"]
+        decisions = [_carry_pair(carry, [point[1], point[0]])[1] for point in points]
+        riding = [made for made in decisions if made and any(made)]
+        if len(riding) * 2 <= len(points):
+            continue
+        carried = [_carry_pair(carry, [point[1], point[0]], riding[0])[0] for point in points]
+        operation["points"] = [[point[1], point[0]] for point in carried]
     return current
+
+
+#: The lines an author draws that stand on the ground: they go with a moved
+#: island. A sea lane runs between harbours, not on an island.
+DRAWN_LINE_TYPES = ("wall", "road", "railway")
+
+
+def _drawn_line(operation: Any) -> bool:
+    if not (isinstance(operation, dict) and operation.get("domain") == "settlement"
+            and operation.get("action") == "draw"
+            and operation.get("feature_type") in DRAWN_LINE_TYPES):
+        return False
+    points = operation.get("points")
+    return isinstance(points, list) and len(points) >= 2 and all(
+        isinstance(point, (list, tuple)) and len(point) >= 2 for point in points)
 
 
 def pair_on_islands(groups: Iterable[Mapping[str, Any]], before: Mapping[str, List[float]],

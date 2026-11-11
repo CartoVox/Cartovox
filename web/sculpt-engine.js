@@ -1829,8 +1829,10 @@
       grid.sinLat[row]];
   }
 
-  /** island_moves.apply, in place; returns the touched row span or null. */
-  function applyIslandMove(grid, out, op) {
+  /** island_moves.apply, in place; returns the touched row span or null.
+      ``ride``, when given, is told the island's share of each cell and
+      each cell its land landed on with the cell it came from. */
+  function applyIslandMove(grid, out, op, ride = null) {
     const params = islandMoveParams(op);
     if (!params) return null;
     const before = Float64Array.from(out);
@@ -1936,9 +1938,50 @@
         out[i] += rise * Math.max(0.0, ground - out[i]);
         if (row < r0) r0 = row;
         if (row > r1) r1 = row;
+        if (ride && onLand) {
+          let source = -1;
+          let most = -1;
+          for (let k = 0; k < 4; k += 1) {
+            const j = corners[k];
+            const pull = reached[j] && before[j] > 0.0 ? ks[k] : 0.0;
+            if (pull > most) {
+              most = pull;
+              source = j;
+            }
+          }
+          if (weight[source] >= 1.0) {
+            ride.cells.push(i);
+            ride.sources.push(source);
+          }
+        }
       }
     }
+    if (ride) ride.weight = weight;
     return [r0, r1];
+  }
+
+  /* Held ground on a moved island goes with it (island_moves._ride): the old
+     site lets go of the kept and built cells on the island, and the cells its
+     land landed on hold them at the height it set down there. */
+  function rideIsland(sequence, out, ride) {
+    const { weight, cells, sources } = ride;
+    if (!weight) return;
+    const carry = (index, values) => {
+      const held = new Map();
+      for (let k = 0; k < index.length; k += 1) held.set(index[k], values[k]);
+      const riding = cells.filter((_cell, k) => held.has(sources[k]));
+      for (const i of [...held.keys()]) if (weight[i] >= 1.0) held.delete(i);
+      for (const i of riding) held.set(i, out[i]);
+      return held;
+    };
+    const kept = carry(sequence.protectedIndex, sequence.protectedValues);
+    sequence.protectedIndex = [...kept.keys()];
+    sequence.protectedValues = [...kept.values()];
+    sequence.protectedSet = new Set(kept.keys());
+    const preserved = carry(sequence.preserveIndex, sequence.preserveValues);
+    const order = [...preserved.keys()].sort((a, b) => a - b);
+    sequence.preserveIndex = Int32Array.from(order);
+    sequence.preserveValues = Float64Array.from(order, i => preserved.get(i));
   }
 
   /* The Move island tool's pick: the landmass under a point and an outline
@@ -2184,7 +2227,9 @@
     } else if (isOutlinedIsland(op)) {
       span = applyOutlinedIsland(grid, out, op);
     } else if (mode === 'island_move') {
-      span = applyIslandMove(grid, out, op);
+      const ride = { cells: [], sources: [], weight: null };
+      span = applyIslandMove(grid, out, op, ride);
+      rideIsland(sequence, out, ride);
     } else if (mode === 'range') {
       const result = rangeChange(grid, op);
       if (result && result.cells.length) {

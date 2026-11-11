@@ -315,11 +315,14 @@ def _irregular_boundary_factor(angle: np.ndarray, amount: float,
 
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]],
                            terrain_protection=None,
-                           gravity_ms2: Optional[float] = None) -> np.ndarray:
+                           gravity_ms2: Optional[float] = None,
+                           island_landings: Optional[list] = None) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
     ``gravity_ms2`` is the planet's surface gravity, which an impact
     crater's shape reads (world/craters.py); Earth's when None.
+    ``island_landings``, a list, is given where each moved island's land
+    came from (world/island_moves.apply), for its crust to follow it.
 
     Older override files contain only ``delta_m`` and remain radial raise/lower
     brushes. New records may select smoothing, coast, basin, plateau, or
@@ -449,7 +452,16 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
             # (world/island_moves): its old site sinks to the sea floor round
             # it and its ground stands at the new one, before the climate.
             from .island_moves import apply as move_island
-            move_island(grid, out, nudge)
+            holds = []
+            if protected is not None:
+                holds.append((protected, protected_values))
+            kept = None
+            if terrain_protection is not None:
+                kept = terrain_protection.whole(out.shape)
+                holds.append(kept)
+            move_island(grid, out, nudge, holds=holds, landings=island_landings)
+            if kept is not None:
+                terrain_protection.carried(*kept)
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:
@@ -1524,8 +1536,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         before_sculpt = elev
+        island_landings = []
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection,
-                                      gravity_ms2=cfg.gravity)
+                                      gravity_ms2=cfg.gravity, island_landings=island_landings)
+        if island_landings:
+            # A moved island's crust goes with it, so its rocks and mineral
+            # deposits are its own, not those of the sea floor it landed on.
+            from .island_moves import carry_crust
+            carry_crust(tec, island_landings)
         if not np.array_equal(elev, before_sculpt):
             from .sea_basins import land_mask
             land = land_mask(grid, elev)
