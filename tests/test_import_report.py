@@ -134,3 +134,14 @@ def test_generation_keeps_the_report_of_what_it_received(tmp_path):
     assert path.endswith("import_report.md") and page == report["markdown"]
     assert "My Sheet.png" in page
     assert write_import_report(str(tmp_path / "none"), {}) is None
+
+
+def test_an_all_sea_or_all_land_sheet_is_never_nothing_uncertain():
+    sea = import_report({"using_kind": "land-water",
+                         "after": {"landmasses": 0, "land_share": 0.0}})
+    assert "Land and sea" in _titles(sea, "uncertain")
+    assert "whole sheet is sea" in sea["uncertain"][0]["detail"]
+    land = import_report({"using_kind": "land-water",
+                          "after": {"landmasses": 1, "land_share": 1.0}})
+    assert "whole sheet is land" in next(
+        row["detail"] for row in land["uncertain"] if row["what"] == "Land and sea")

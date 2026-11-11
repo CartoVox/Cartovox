@@ -2690,6 +2690,18 @@ def import_report(result: Mapping[str, Any]) -> Dict[str, Any]:
     elif frame.get("applied"):
         transformed.append(row("Frame", "The border around the map area was cropped away."))
 
+    # A sheet read as all sea or all land cannot be built at all, so the
+    # report must never call it settled (the coastline page holds it too).
+    land_share = float(after.get("land_share") or 0.0)
+    if after and landmasses == 0:
+        uncertain.append(row("Land and sea", (
+            "No land was read: the whole sheet is sea. A world needs both; "
+            "swap land and sea, pick another reading, or check the file.")))
+    elif after and land_share >= 1.0:
+        uncertain.append(row("Land and sea", (
+            "No sea was read: the whole sheet is land. A world needs both; "
+            "swap land and sea, pick another reading, or check the file.")))
+
     detected = result.get("detected") or {}
     confidence = float(detected.get("confidence") or 0.0)
     if detected.get("kind") == kind and confidence < SURE_ENOUGH:
