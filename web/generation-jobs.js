@@ -143,11 +143,16 @@
       el.open.textContent = copy.openLabel;
       // A queued job says what it waits behind and how long, not "0%".
       const waiting = presentation.queueText?.(job, formatting.duration) || null;
+      // A finished job's last step often repeats its title ("Continent map
+      // ready" over "The continent map is ready"); say it once.
+      const gist = text => String(text || '').toLowerCase()
+        .replace(/\b(the|is|are|a|an)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+      const lastStep = gist(job.current_step) === gist(copy.title) ? '' : (job.current_step || '');
       el.step.textContent = waiting ? waiting.step : running
         ? (job.current_step || t('Working…'))
         : (job.status === 'failed'
             ? (job.error || t('Unknown error'))
-            : (job.current_step || ''));
+            : lastStep);
 
       const pct = Number(job.progress || 0);
       const shown = Math.max(0, Math.min(100, pct));

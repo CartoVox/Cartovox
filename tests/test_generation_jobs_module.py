@@ -142,6 +142,35 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
     }, None]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_finished_job_does_not_repeat_its_title_as_its_last_step():
+    result = _run_module("""
+        function node() {
+          const values = new Set();
+          return {classList: {add: v => values.add(v), remove: v => values.delete(v),
+                              toggle(v, f) { f ? values.add(v) : values.delete(v); }},
+                  dataset: {}, style: {}, textContent: ''};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance']) ids[id] = node();
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node(),
+          state: {}, fetch: async () => ({ok: false}),
+        });
+        const steps = [];
+        for (const current_step of ['The continent map is ready', 'Kept 3 tiles at 13.3 km cells']) {
+          controller.render({world_id: 'w', kind: 'continent_map', status: 'completed',
+                             progress: 100, current_step, elapsed: 19});
+          steps.push([ids['dock-title'].textContent, ids['dock-step'].textContent]);
+        }
+        return steps;
+    """)
+    assert result == [["Continent map ready", ""],
+                      ["Continent map ready", "Kept 3 tiles at 13.3 km cells"]]
+
+
 def test_generation_job_composition_forwards_callbacks_and_dock_commands():
     result = run_app_section("create-generation", """
       let context;window.AtlasGenerationJobs={create:next=>{context=next;return {};}};
