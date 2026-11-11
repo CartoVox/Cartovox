@@ -815,6 +815,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
           ${feature.region_id && context.openRegionChildMap ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="child-map">Open a child map of ${escapeHtml(feature.name)}</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="codex" data-i18n="Open in Lore">Open in Lore</button>
+          ${feature.source === 'route_sites' ? '<button type="button" class="btn btn-ghost btn-sm" data-lore-action="keep-site" data-i18n="Keep as a story pin">Keep as a story pin</button>' : ''}
         </div>`;
       claimWorldPanel('lore-feature-card');
       elements.cellInspector?.classList.add('hidden');
@@ -1158,6 +1159,14 @@
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'write') { context.writeAbout?.(feature); return; }
         if (action === 'town-plan') { globalThis.AtlasTownPlans?.instance?.showPlan?.(feature.id); return; }
+        // A proposed roadside site, kept: the editor saves it as a story pin
+        // with its name, kind, note and symbol (web/editor.js).
+        if (action === 'keep-site') {
+          doc.dispatchEvent(new CustomEvent('cartovox:keep-as-story-pin', { detail: {
+            name: feature.name, lat: feature.lat, lon: feature.lon, kind: feature.kind,
+            description: feature.summary || '', icon: feature.icon } }));
+          return;
+        }
         if (action === 'child-map') {
           context.openRegionChildMap?.(feature.region_id, feature.name,
             event.target.closest('[data-lore-action]'));

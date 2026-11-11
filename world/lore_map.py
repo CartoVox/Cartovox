@@ -87,6 +87,14 @@ CATEGORIES = (
      "default": False, "geometry": "point"},
     {"id": "coastal_landforms", "label": "Coastal landforms", "colour": "#6fb7c9",
      "default": False, "geometry": "point"},
+    # Proposed from the roads, rivers, ports and passes (world/route_sites.py):
+    # waystations, bridges, fords, ferries, lighthouses and watchtowers.
+    {"id": "route_sites", "label": "Roadside sites", "colour": "#cfa772",
+     "default": False, "geometry": "point"},
+    {"id": "mines", "label": "Mines", "colour": "#9c8f7d",
+     "default": False, "geometry": "point"},
+    {"id": "battlefields", "label": "Battlefields", "colour": "#c4544a",
+     "default": False, "geometry": "point"},
 )
 
 
@@ -793,6 +801,17 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         row.update(hotspot_id=pin["id"], target=target, available=pin["available"])
         if pin.get("area"):
             row["area"] = pin["area"]
+        features.append(row)
+
+    # The sites the roads, rivers, ports, passes and battles propose; never
+    # saved, so a rebuilt road moves its fords with it.
+    from .route_sites import route_sites
+    for site in route_sites(world_dir, features, routes):
+        row = _feature(site["id"], site["name"], site["category"], site["lat"], site["lon"],
+                       source="route_sites", properties={"kind": site["kind_label"]},
+                       lore={"summary": site["summary"], "canon_status": "generated_proposal"})
+        row["icon"] = site["icon"]
+        row["site_kind"] = site["kind"]
         features.append(row)
 
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}

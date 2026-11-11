@@ -1029,6 +1029,9 @@ class MapEditor {
       'change', event => this.setStoryPinPlayers(event.target.checked));
     this.listen(document.getElementById('feature-selection-pin-symbol'),
       'click', () => this.chooseStoryPinSymbol());
+    // A proposed site on the landmarks overlay, kept as a story pin
+    // (web/world-exploration.js).
+    this.listen(document, 'cartovox:keep-as-story-pin', event => this.keepSiteAsStoryPin(event.detail));
     this.listen(document.getElementById('feature-selection-nature-actions'),
       'change', event => {
         if (event.target.name !== 'feature-selection-nature') return;
@@ -5890,6 +5893,21 @@ class MapEditor {
         next.textContent = editorText('This feature can be inspected, but it has no physical terrain action yet.');
       }
     }
+  }
+
+  async keepSiteAsStoryPin(site) {
+    const lat = Number(site?.lat);
+    const lon = Number(site?.lon);
+    if (!site?.name || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const pin = window.AtlasSculptPreview?.prepareOperation('custom_pois', {
+      name: String(site.name).slice(0, 120), lat, lon,
+      kind: String(site.kind || 'Landmark').slice(0, 80), magical: false,
+      description: String(site.description || ''),
+      ...(globalThis.AtlasPinIcons?.clean?.(site.icon) ? { icon: site.icon } : {}),
+    });
+    if (!pin) return;
+    await this.saveStoryPin(pin);
+    document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
   }
 
   /* A story pin's symbol and colour, saved at once like its Players box:

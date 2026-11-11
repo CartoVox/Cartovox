@@ -34,7 +34,8 @@ EXAGGERATIONS = (1, 2, 5, 10, 20, 50, 100, 200, 500)
 FORMATS = ("svg", "png", "pdf")
 
 _FIELDS = ("elevation", "land", "lake", "lake_depth_m", "is_river", "channel_width_m",
-           "discharge_mean_m3s", "biome_id", "soil_depth_m", "bedrock_id", "ice_thickness_m")
+           "discharge_mean_m3s", "channel_depth_m", "biome_id", "soil_depth_m", "bedrock_id",
+           "ice_thickness_m", "realm")
 _cache: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
 _lock = threading.Lock()
 _CACHE_WORLDS = 4
