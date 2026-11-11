@@ -1,0 +1,64 @@
+"""The Deep Time viewer on a saved history: the cycle chart and its story,
+the other views, plate motions and past names over the frame, the ground
+probe, the comparison divider and the era step buttons."""
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas_page):
+    from studio_routes.geologic_history import dispatch_history_route
+    from tests.test_geologic_history_jobs import wait_for_history
+    worlds = atlas_page.server.data_root / 'worlds'
+    response = dispatch_history_route('POST', '/api/geologic-history/run', worlds_root=str(worlds),
+        body={'seed': 17, 'height': 48, 'duration_myr': 200, 'step_myr': 10,
+              'snapshot_interval_myr': 25, 'n_plates': 5})
+    wait_for_history(worlds, response)
+    page = atlas_page.page
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'history')
+    page.locator('#history-result').wait_for(state='visible')
+    page.wait_for_function("document.querySelector('#history-frame').complete"
+                           " && document.querySelector('#history-frame').naturalWidth > 0")
+
+    # The cycle: one band per era, the kept era marked, and a sentence.
+    expect(page.locator('#history-cycle-chart')).to_be_visible()
+    eras = page.evaluate('state.activeGeologicHistory.snapshots.length')
+    assert page.locator('#history-cycle-chart .history-cycle-band').count() == eras
+    expect(page.locator('#history-cycle-chart .history-cycle-kept')).to_have_count(1)
+    expect(page.locator('#history-cycle-story')).to_contain_text('Myr')
+
+    # Plate motions and past names draw over the frame from the era route.
+    page.locator('#history-show-motions').check()
+    page.wait_for_function(
+        "document.querySelectorAll('#history-frame-overlay .history-motion-arrow').length > 5")
+    page.locator('#history-show-names').check()
+    page.wait_for_function(
+        "document.querySelectorAll('#history-frame-overlay .history-past-name').length > 0")
+    expect(page.locator('#history-frame-key')).to_contain_text('Plate motion, 5 cm a year')
+
+    # A click on the map says what that ground is.
+    box = page.locator('#history-frame').bounding_box()
+    page.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.55)
+    expect(page.locator('#history-probe')).to_be_visible()
+    expect(page.locator('#history-probe')).to_contain_text('Carried by plate')
+
+    # Another view swaps the picture; comparing shows the divider.
+    with page.expect_response('**/view/rock-age') as view:
+        page.locator('[data-history-view="rock-age"]').click()
+    assert view.value.status == 200
+    expect(page.locator('#history-frame-key')).to_contain_text('New ocean floor')
+    page.locator('#history-compare').select_option('first')
+    expect(page.locator('#history-frame-compare')).to_be_visible()
+    expect(page.locator('#history-compare-split')).to_be_visible()
+    page.wait_for_function(
+        "document.querySelectorAll('#history-frame-overlay .history-compare-divider').length === 1")
+
+    # One era at a time, and back to the kept era.
+    start = page.evaluate('state.activeGeologicSnapshot')
+    page.locator('#history-step-earlier').click() if start > 0 else page.locator('#history-step-later').click()
+    assert page.evaluate('state.activeGeologicSnapshot') != start
+    page.locator('#history-step-kept').click()
+    assert page.evaluate('state.activeGeologicSnapshot') == start
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
