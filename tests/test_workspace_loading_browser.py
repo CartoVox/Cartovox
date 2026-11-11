@@ -1,6 +1,7 @@
 """Real startup and first-use workspace loading against an isolated library."""
 import os
 from pathlib import Path
+import re
 import select
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import pytest
 from scripts.startup_payload_policy import assert_library_budget
 
 ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
 
 
 @pytest.fixture(scope='module')
@@ -83,8 +85,20 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
-    decoded_bytes = page.evaluate("() => performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname.endsWith('.js')).reduce((n,r)=>n+r.decodedBodySize,0)")
-    assert_library_budget(decoded_bytes, "runtime decoded")
+    # The budget is what the Library asked for before it painted. Create's
+    # sheet (the `brief` group) is fetched once it has, while the page is
+    # idle (app-startup.js whenIdleAfterPaint), and nothing else may be.
+    report = page.evaluate("""() => {
+      const paint = performance.getEntriesByName('cartovox.library.paint')[0].startTime;
+      const rows = performance.getEntriesByType('resource')
+        .filter(r=>new URL(r.name).pathname.endsWith('.js'));
+      return {before: rows.filter(r=>r.startTime < paint).reduce((n,r)=>n+r.decodedBodySize,0),
+        after: rows.filter(r=>r.startTime >= paint).map(r=>new URL(r.name).pathname)};
+    }""")
+    assert_library_budget(report['before'], "runtime decoded")
+    brief = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="brief"', INDEX))
+    assert brief
+    assert [path for path in report['after'] if path.lstrip('/') not in brief] == []
 
 
 def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
