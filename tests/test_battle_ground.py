@@ -59,3 +59,34 @@ def test_an_unlinked_scene_is_told_to_link_a_place(tmp_path, monkeypatch):
     identifier = scenes.create("Ford")["id"]
     with pytest.raises(ValueError, match="Link this scene to a place"):
         battle_ground.read(identifier)
+
+
+def test_a_season_lays_snow_ice_mud_or_turning_leaves():
+    cold = dict(cell(river=True, width=10), climate={"temperature_coldest_c": -12.0, "temperature_warmest_c": 18.0})
+    ground = battle_ground.summary(cold, {})
+    winter = battle_ground.layout(ground, "s", "winter")
+    names = [row.get("name") for row in objects_of(winter)]
+    assert "Frozen river" in names and "River" not in names and "Snow drift" in names and "Bare tree" in names
+    assert winter["background"] != battle_ground.layout(ground, "s", "summer")["background"]
+    autumn = objects_of(battle_ground.layout(ground, "s", "autumn"))
+    assert {row["fill"] for row in autumn if row["kind"] == "broadleaf_tree"} == {"#b5763a"}
+    spring = battle_ground.layout(ground, "s", "spring")
+    assert "Mud" in {row.get("name") for row in objects_of(spring)}
+    assert "spring mud" in [row["key"] for row in spring["reading"]]
+    mild = battle_ground.layout(battle_ground.summary(cell(), {}), "s", "winter")
+    assert "a mild winter: no snow lies here" in [row["key"] for row in mild["reading"]]
+    with pytest.raises(ValueError):
+        battle_ground.layout(ground, "s", "monsoon")
+
+
+def test_a_region_maps_finer_cell_overrides_the_world_cell():
+    ground = battle_ground.summary(cell("Temperate grassland", canopy=.05), {})
+    fine = {"land": True, "cell_km": 0.42, "biome": "Boreal forest (taiga)", "canopy": .7, "rock": "Basalt",
+            "coldest_c": -15.0, "warmest_c": 16.0, "precipitation_mm": 700.0}
+    refined = battle_ground.refine(ground, fine)
+    assert (refined["family"], refined["canopy"], refined["rock"], refined["coldest_c"]) == ("forest", .7, "Basalt", -15.0)
+    result = battle_ground.layout(refined, "r")
+    assert "read from the region map's {size} km cells" in [row["key"] for row in result["reading"]]
+    assert any(row["kind"] == "tree" for row in objects_of(result))
+    assert battle_ground.refine(ground, {"land": False}) is ground
+    assert battle_ground.refine(ground, None) is ground

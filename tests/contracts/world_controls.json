@@ -663,6 +663,7 @@
     "render-scene-level": "MODE:render",
     "render-scene-opacity": "MODE:render",
     "render-scene-ratio": "MODE:render",
+    "render-scene-season": "MODE:render",
     "render-scene-space": "MODE:render",
     "render-scene-sun-altitude": "MODE:render",
     "render-scene-sun-azimuth": "MODE:render",

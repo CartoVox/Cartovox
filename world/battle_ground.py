@@ -10,7 +10,11 @@ spring, and the houses of a settlement along its road. It reads the world
 The sheet stands for a few hundred feet, far smaller than a world cell, so
 this is a reading of what such a place is like rather than a survey of it:
 a river 170 metres wide is drawn as a broad river, not at its true width.
-The same scene and place always give the same layout.
+In a region world the region map's own finer cell under the place is read
+for its biome, tree cover, rock and temperatures where it has been built.
+A season can be chosen: winter brings snow and ice where the place is cold
+enough, spring mud, autumn turning leaves. The same scene, place and season
+always give the same layout.
 """
 from __future__ import annotations
 
@@ -32,6 +36,12 @@ GROUND = {
 INK = "#493d30"
 WATER = "#6f98a8"
 TRACK = "#ae9c77"
+ICE = "#cfdde3"
+SNOW = "#eef1f2"
+MUD = "#7b6648"
+#: The seasons a battle map can be laid out in; None reads the place as the
+#: year runs (snow drifts only where the cold season is hard).
+SEASONS = ("spring", "summer", "autumn", "winter")
 
 
 def _family(biome: str) -> str:
@@ -83,6 +93,9 @@ def summary(cell: Dict[str, Any], feature: Dict[str, Any]) -> Dict[str, Any]:
         "wetland": bool(ecology.get("wetland")),
         "dunes": bool(ecology.get("dunes")),
         "coldest_c": climate.get("temperature_coldest_c"),
+        "warmest_c": climate.get("temperature_warmest_c"),
+        "rain_mm": climate.get("precipitation_annual_mm"),
+        "fine_cell_km": None,
         "settlement": (settled or {}).get("tier", "").lower() if settled else (
             "village" if feature.get("category") in SETTLEMENT_CATEGORIES else ""),
     }
@@ -125,9 +138,22 @@ class _Sheet:
                 for i in range(steps)]
 
 
-def layout(ground: Dict[str, Any], seed: str) -> Dict[str, Any]:
+def _mix(colour: str, other: str, share: float) -> str:
+    a = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b))
+
+
+def layout(ground: Dict[str, Any], seed: str, season: Any = None) -> Dict[str, Any]:
     """The sheet's ground colour, its objects and the sentences that say why."""
-    sheet = _Sheet(seed)
+    if season is not None and season not in SEASONS:
+        raise ValueError("Choose spring, summer, autumn or winter")
+    sheet = _Sheet(seed if season is None else f"{seed}:{season}")
+    coldest, warmest = ground.get("coldest_c"), ground.get("warmest_c")
+    # Snow lies in a winter whose coldest month freezes; rivers freeze over
+    # where it is well below.
+    snowy = season == "winter" and (ground["family"] in ("ice", "tundra") or (coldest is not None and coldest <= 0))
+    frozen = snowy and coldest is not None and coldest <= -5
     said: List[Dict[str, Any]] = []
 
     def say(key: str, **values: Any) -> None:
@@ -139,8 +165,14 @@ def layout(ground: Dict[str, Any], seed: str) -> Dict[str, Any]:
     if ground["category"] in ("volcanoes", "active_volcanoes"):
         family = "ash"
     background = GROUND[family]
+    if snowy and family != "sea":
+        background = _mix(background, SNOW, .7)
+    elif season == "summer" and family in ("grass", "dry") and warmest is not None and warmest >= 24:
+        background = _mix(background, GROUND["dry"], .5)
     if ground["biome"]:
         say("{biome}, about {percent}% tree cover", biome=ground["biome"], percent=round(ground["canopy"] * 100))
+    if ground.get("fine_cell_km"):
+        say("read from the region map's {size} km cells", size=round(ground["fine_cell_km"], 2))
     if ground["water"] and not shore_place:
         say("Open water: nothing to stand on but a ship's deck")
         return {"background": background, "objects": sheet.objects, "reading": said}
@@ -153,10 +185,14 @@ def layout(ground: Dict[str, Any], seed: str) -> Dict[str, Any]:
     if ground["river"]:
         width = ground["river_width_m"]
         stroke = 8 if width < 20 else 16 if width < 80 else 28
+        if season == "spring" and not frozen:
+            stroke = round(stroke * 1.3)  # the thaw's high water
         y = sheet.rng.uniform(38, 62)
         sheet.bands.append(("y", y, stroke / 4 + 4))
-        sheet.add("path", 50, y, 100, points=sheet.wiggle(7, .04), width=stroke, stroke=WATER, fill="none",
-                  name="River", cap="round")
+        sheet.add("path", 50, y, 100, points=sheet.wiggle(7, .04), width=stroke, stroke=ICE if frozen else WATER,
+                  fill="none", name="Frozen river" if frozen else "River", cap="round")
+        if frozen:
+            say("the river frozen over")
         if width:
             say("a river about {width} m wide", width=round(width))
         else:
@@ -213,10 +249,17 @@ def layout(ground: Dict[str, Any], seed: str) -> Dict[str, Any]:
     if trees:
         kind = _tree_kind(ground["biome"], ground["family"])
         colour = "#5c7444" if kind == "tree" else "#809764" if kind == "broadleaf_tree" else "#8c8f62"
-        placed = sheet.scatter(trees, kind, (6, 11), fill=colour, stroke=INK, shadow=.35,
-                               name={"tree": "Pine", "broadleaf_tree": "Tree", "palm_tree": "Palm",
-                                     "dead_tree": "Dead tree"}[kind], height=12)
+        name = {"tree": "Pine", "broadleaf_tree": "Tree", "palm_tree": "Palm", "dead_tree": "Dead tree"}[kind]
+        if kind == "broadleaf_tree" and season == "autumn":
+            colour = "#b5763a"
+        elif kind == "broadleaf_tree" and snowy:
+            kind, colour, name = "dead_tree", "#7d6f5c", "Bare tree"
+        elif kind == "tree" and snowy:
+            colour = _mix(colour, SNOW, .35)
+        placed = sheet.scatter(trees, kind, (6, 11), fill=colour, stroke=INK, shadow=.35, name=name, height=12)
         say("{count} trees", count=placed)
+        if season == "autumn" and kind == "broadleaf_tree":
+            say("autumn leaves")
 
     # Rock and slope: boulders on rocky ground, a ridge line where it is steep.
     boulders = int(round(ground["rockiness"] * 10 + min(1.0, ground["slope"] / .05) * 6))
@@ -246,15 +289,58 @@ def layout(ground: Dict[str, Any], seed: str) -> Dict[str, Any]:
         sheet.add("path", 50, 50, 100, points=sheet.wiggle(5, .25), angle=35, width=10, stroke="#b4512f",
                   fill="none", name="Old lava flow")
         say("an old lava flow")
-    coldest = ground.get("coldest_c")
-    if ground["family"] in ("ice", "tundra") or (coldest is not None and coldest <= -10):
+    if snowy:
+        sheet.scatter(12, "ellipse", (6, 12), fill="#f2f4f5", stroke="#d6dde2", width=1, aspect=1.8,
+                      name="Snow drift", opacity=.85)
+        say("winter snow on the ground")
+    elif season == "winter":
+        say("a mild winter: no snow lies here")
+    elif season is None and (ground["family"] in ("ice", "tundra") or (coldest is not None and coldest <= -10)):
         sheet.scatter(6, "ellipse", (6, 12), fill="#f2f4f5", stroke="#d6dde2", width=1, aspect=1.8,
                       name="Snow drift", opacity=.85)
         say("snow drifts in the cold season")
+    if season == "spring" and ground["family"] not in ("sand", "ice") and (ground.get("rain_mm") or 600) >= 300:
+        sheet.scatter(6, "ellipse", (4, 8), fill=MUD, stroke=MUD, width=1, aspect=1.5, name="Mud", opacity=.8)
+        say("spring mud")
     return {"background": background, "objects": sheet.objects, "reading": said}
 
 
-def read(identifier: str) -> Dict[str, Any]:
+def _finer(folder: Any, lat: float, lon: float) -> Dict[str, Any] | None:
+    """The region map's own cell under the place, in a region world whose
+    region has been built; None anywhere else."""
+    from . import region_worlds
+    from .region_views import _plan, read_cell
+    try:
+        home = region_worlds.home(str(folder))
+        plan, _record = _plan(str(folder), home["region"], home.get("level") or "standard")
+    except (FileNotFoundError, ValueError, KeyError):
+        return None
+    fx, fy = plan["steps"][-1].frame.fractions(lat, lon)
+    fx, fy = float(fx), float(fy)
+    if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+        return None
+    return read_cell(str(folder), home["region"], home.get("level") or "standard", fx, fy)
+
+
+def refine(ground: Dict[str, Any], fine: Dict[str, Any] | None) -> Dict[str, Any]:
+    """The world cell's reading with the region map's finer cell laid over
+    it: its biome, tree cover, rock and temperatures where it has them."""
+    if not fine or not fine.get("land"):
+        return ground
+    out = dict(ground, fine_cell_km=fine.get("cell_km"))
+    if fine.get("biome"):
+        out.update(biome=fine["biome"], family=_family(fine["biome"]))
+    if fine.get("canopy") is not None:
+        out["canopy"] = float(fine["canopy"])
+    if fine.get("rock"):
+        out["rock"] = fine["rock"]
+    for key, field in (("coldest_c", "coldest_c"), ("warmest_c", "warmest_c"), ("rain_mm", "precipitation_mm")):
+        if fine.get(field) is not None:
+            out[key] = fine[field]
+    return out
+
+
+def read(identifier: str, season: Any = None) -> Dict[str, Any]:
     """The linked place's ground and the layout it gives, for one scene."""
     from . import scene_links
     from .cell_inspector import inspect_world_cell
@@ -269,5 +355,6 @@ def read(identifier: str) -> Dict[str, Any]:
     if not feature or feature.get("lat") is None:
         raise ValueError("The linked place is no longer in its world; choose it again.")
     ground = summary(inspect_world_cell(str(folder), feature["lat"], feature["lon"]), feature)
-    result = layout(ground, f"{link['world_id']}:{link['feature_id']}:{identifier}")
+    ground = refine(ground, _finer(folder, feature["lat"], feature["lon"]))
+    result = layout(ground, f"{link['world_id']}:{link['feature_id']}:{identifier}", season or None)
     return {"place": ground["place"], "ground": ground, **result}

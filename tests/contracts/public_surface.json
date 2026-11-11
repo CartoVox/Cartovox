@@ -1893,6 +1893,7 @@
     "id:render-scene-level": "select",
     "id:render-scene-opacity": "input",
     "id:render-scene-ratio": "input",
+    "id:render-scene-season": "select",
     "id:render-scene-space": "select",
     "id:render-scene-sun-altitude": "input",
     "id:render-scene-sun-azimuth": "input",

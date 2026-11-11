@@ -136,7 +136,7 @@ def dispatch_scene_route(
         if suffix == 'ground' and method == 'GET':
             # The linked place's ground, laid out as a starting battle map.
             from world import battle_ground
-            return JsonResponse(battle_ground.read(identifier))
+            return JsonResponse(battle_ground.read(identifier, (query.get('season') or [None])[0] or None))
         if suffix == 'thumbnail' and method == 'GET':
             return scene_thumbnail(identifier, (query.get('document') or ['composition'])[0])
         if suffix == 'atlas-source' and method == 'GET':

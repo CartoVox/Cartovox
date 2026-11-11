@@ -3782,7 +3782,8 @@
         ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const scene = state.activeWorldId;
       if (!/^scene_[0-9a-f]{32}$/.test(scene || '')) throw Error(say('Open a saved scene first.'));
-      const response = await request(`/api/scenes/${scene}/ground`);
+      const season = node('render-scene-season')?.value || '';
+      const response = await request(`/api/scenes/${scene}/ground${season ? '?season=' + encodeURIComponent(season) : ''}`);
       const ground = await response.json();
       if (!response.ok) throw Error(ground.error || say('The linked place could not be read.'));
       return {ground, objects: sceneTools.fromGround(ground, studio.catalog.object_defaults),
@@ -3897,6 +3898,10 @@
       listen('btn-object-next', 'click', () => { listPage++; renderObjectList(); });
       listen('btn-object-reveal', 'click', () => { revealSelected(); showOnCanvas(current()); });
       listen('btn-scene-create', 'click', createScene);
+      listen('render-scene-template', 'change', () => {
+        const row = node('render-scene-season-row');
+        if (row) row.hidden = node('render-scene-template').value !== 'place';
+      });
       listen('render-scene-canvas', 'change', () => {
         const custom = node('render-scene-canvas').value === 'custom';
         if (node('render-scene-ratio-label')) node('render-scene-ratio-label').hidden = !custom;
