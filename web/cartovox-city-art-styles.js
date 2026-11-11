@@ -3,9 +3,9 @@
  * typography. Every sink (the canvas tiles, the SVG and PDF exports) reads the same
  * style, so a print matches the screen.
  *
- * Seven styles are drawn by hand: the Phase 0 plan, the three the app's world maps
- * share (adventure, engraved, tabletop) and the three new ones of owner decision D5
- * (ink and wash, atlas colour, survey). The rest of Settlement Studio's thirteen
+ * Eight styles are drawn by hand: the Phase 0 plan, the three the app's world maps
+ * share (adventure, engraved, tabletop), the three new ones of owner decision D5
+ * (ink and wash, atlas colour, survey) and the city by night (Delta V16). The rest of Settlement Studio's thirteen
  * palettes come across through derive(), which builds a whole style from a palette's
  * six colours (paper, land, water, road, roof, ink).
  */
@@ -83,6 +83,8 @@ function base(id,label,c){
   relief:{shadow:c.reliefShadow||darker(c.ink,.2),light:c.reliefLight||'#fffaf0',strength:c.reliefStrength??1,contour:c.contour||mix(c.ink,'#8a6a3a',.4),contourAlpha:c.contourAlpha??.45,contours:c.contours||'detail'},
   textures:{ground:true,roofs:true,water:'ripples',paper:'grain',hatch:false,...c.textures},
   buildings:c.buildings||'roofs',
+  // The night style's lit windows and lamps (cartovox-city-art-roofs.js, -paint.js).
+  night:c.night?{window:c.night.window||'#ffd27a',glow:c.night.glow||'#ffb84d',lamp:c.night.lamp||'#ffe2a0'}:null,
   type:c.type||typography(SERIF,c.ink,c.paper),
  };
  return s;
@@ -137,6 +139,16 @@ const HAND={
   materials:{tile:'#c98f73',slate:'#9399a3',thatch:'#cfb784',shingle:'#a98e78',lead:'#9fa6ad',copper:'#8fb7aa',plaster:'#e6d7bd',canvas:'#d8a77f'},
   fields:['#e9e2bd','#e2e0b8','#d8e0b8','#e8dcc0','#d4dfb4'],reliefStrength:.75,contourAlpha:.25,textures:{paper:'none',roofs:false},buildings:'tint',
   type:typography(SERIF,'#3e352e','#f3eee2',{caps:true})}),
+ // The city by night: dark slate roofs under a moonlit sky, the water black, and every
+ // street lit by its lamps and its houses by their windows.
+ night:base('night','Night',{family:'night',paper:'#121826',land:'#222a35',countryside:'#1c252c',water:'#0e2034',waterDeep:'#0a1828',waterLight:'#22405a',waterEdge:'#3b5c7a',
+  road:'#3b3f46',roadEdge:'#101318',roof:'#47413f',ink:'#e8ddc2',block:'#29303a',mass:'#38343a',lot:'#252c35',shadow:'rgba(0,0,0,.5)',
+  bank:'#27303a',green:'#1d2e25',tree:'#1c3125',treeDark:'#0d1a12',hedge:'#1a2a1f',wall:'#5a5b60',wallInk:'#0b0d12',stone:'#4d4f55',track:'#34362f',boat:'#3a2d22',timber:'#3e3024',
+  wards:{...WARDS('#252d37','#3b3f46','#47413f','#121826','#e8ddc2','#0e2034'),slum:'#2a2c30',industry:'#2c2d31',barracks:'#2b2e33',smithy:'#2d2b2c'},
+  materials:{tile:'#583f37',slate:'#3a3f49',thatch:'#574b33',shingle:'#48392d',lead:'#4c535c',copper:'#3d5852',plaster:'#655d54',canvas:'#5a4939'},
+  fields:['#262f1f','#2a3221','#242e24','#2c3123','#222e22'],reliefShadow:'#000000',reliefLight:'#5d6a80',reliefStrength:.9,contour:'#7b88a0',contourAlpha:.28,
+  textures:{paper:'none'},night:{},
+  type:typography(SERIF,'#f0e4c6','#121826')}),
  survey:base('survey','Survey',{family:'survey',paper:'#fbfbf7',land:'#f4f4ee',countryside:'#f6f6f1',water:'#d7e8f0',waterDeep:'#c6dfeb',waterLight:'#e8f2f6',waterEdge:'#3b78a0',
   road:'#ffffff',roadEdge:'#8a8f94',roof:'#d9d9d3',ink:'#2b3036',block:'#ecece4',mass:'#c9cac4',lot:'#f0f0ea',shadow:'rgba(0,0,0,0)',
   green:'#e3eedb',tree:'#cfe1c2',treeDark:'#6f8f62',hedge:'#8fae82',bank:'#e9efe4',wall:'#bcbcb4',stone:'#d0d0c8',
@@ -158,12 +170,11 @@ const PALETTES={
  blueprint:['#142f54','#203f63','#31739a','#254f7e','#79bdd8','#c2e8ef'],
  bw:['#ffffff','#eeeeee','#dddddd','#ffffff','#aaaaaa','#222222'],
  ink:['#faf6e8','#e2e0cd','#c0d0ce','#eee7d8','#c9b99a','#282f31'],
- night:['#18202f','#293b40','#315968','#3b414a','#977c65','#c5bca3'],
  ancient:['#dfd1ad','#b4b392','#9daaa3','#c5b08b','#9e7259','#685442'],
  colour:['#f2e8d7','#b3cca3','#73b4ca','#e7c48d','#bc775d','#526157'],
  simple:['#f2f0e9','#d5dfc6','#99bfd1','#dfd8c3','#b9957b','#646454'],
 };
-const PALETTE_LABELS={default:'Default',classic:'Classic',parchment:'Parchment',blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
+const PALETTE_LABELS={default:'Default',classic:'Classic',parchment:'Parchment',blueprint:'Blueprint',bw:'Black and white',ink:'Ink',ancient:'Ancient',colour:'Colour',simple:'Simple'};
 
 /** A whole style from a palette's six colours. Dark palettes (blueprint, night) keep
     their light ink and draw their relief light-on-dark. */
@@ -185,7 +196,7 @@ export const STYLES={...HAND};
 for(const [id,colours] of Object.entries(PALETTES))STYLES[id]=derive(id,PALETTE_LABELS[id],colours);
 /** Styles in the order a picker lists them: the hand-drawn seven first. */
 export const STYLE_IDS=Object.keys(STYLES);
-export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey'];
+export const FEATURED_STYLES=['plan','adventure','engraved','tabletop','ink-and-wash','atlas-colour','survey','night'];
 export function styleFor(id){return STYLES[id]||STYLES.plan;}
 
 /* ---- the light ---------------------------------------------------------------- */

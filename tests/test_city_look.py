@@ -88,3 +88,17 @@ out(rows);
     # Wall towers are D-shaped (11 points), and two drum towers flank a stone gatehouse.
     assert result['keep']['towers'].count(11) >= 4 and result['keep']['towers'].count(12) >= 2
     assert result['keep']['merlons'] > 100 and result['concentric']['merlons'] > 100
+
+
+def test_by_night_the_houses_windows_and_the_street_lamps_are_lit():
+    result = run(LOADED + """
+const lit=style=>{const ops=closeOps(style),night=styles.styleFor(style).night;
+ return {panes:ops.filter(o=>night&&o.fill===night.window).reduce((n,o)=>n+(o.source.rings?.length||0),0),
+  lamps:ops.filter(o=>night&&o.fill===night.lamp).reduce((n,o)=>n+(o.source.points?.length||0)/3,0),
+  dark:styles.styleFor(style).paper};};
+const far=tiles.tileOps(view,1,...centre(1),'night').ops.filter(o=>o.fill===styles.styleFor('night').night.window).length;
+out({night:lit('night'),plan:lit('plan'),far,featured:styles.FEATURED_STYLES.includes('night')});
+""")
+    assert result['night']['panes'] > 50 and result['night']['lamps'] > 5, result
+    assert result['plan']['panes'] == 0 and result['plan']['lamps'] == 0
+    assert result['featured']

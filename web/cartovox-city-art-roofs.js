@@ -17,6 +17,41 @@ import {MATERIALS,LAYERS,hash32,rgba,darker,mix,lightOf} from './cartovox-city-a
 
 const NONE=0xffffffff;
 
+/* Lit windows along each building's walls (a hash of the building and the window says
+   which are lit), and a glow round the lit houses. Shops and halls are lit more often
+   than houses; churches show their tall windows; stalls and sheds none. */
+const WINDOW_SHARE={house:.4,townhouse:.45,hall:.6,church:.55,palace:.65,keep:.35,tower:.3,gatehouse:.3,shop:.6,inn:.75};
+function litWindows(chunk,items,style,full,origin){
+ const t=chunk.buildings,kinds=chunk.enums['buildings.kind'],panes=[],glows=[];
+ const size=full?.5:.9,step=full?2.4:3.6;
+ for(const i of items){
+  const share=WINDOW_SHARE[kinds[t.kind[i]]]??.35,a=t.offsets[i],b=t.offsets[i+1];
+  if(b-a<3)continue;
+  let cx=0,cy=0;
+  for(let v=a;v<b;v++){cx+=t.coords[2*v];cy+=t.coords[2*v+1];}
+  cx/=b-a;cy/=b-a;
+  let lit=0;
+  for(let v=a;v<b;v++){
+   const w=v+1<b?v+1:a,x0=t.coords[2*v],y0=t.coords[2*v+1],x1=t.coords[2*w],y1=t.coords[2*w+1],L=Math.hypot(x1-x0,y1-y0);
+   if(L<step)continue;
+   const u=[(x1-x0)/L,(y1-y0)/L],n=Math.floor(L/step);
+   for(let k=0;k<n;k++){
+    if(hash32(t.serial[i],v-a,k,0x11f)%1000>=share*1000)continue;
+    // A pane just inside the wall, so it reads as a window lit within.
+    const m=[x0+u[0]*L*(k+.5)/n,y0+u[1]*L*(k+.5)/n],dx=cx-m[0],dy=cy-m[1],dl=Math.hypot(dx,dy)||1;
+    const c=[m[0]+dx/dl*size*.8,m[1]+dy/dl*size*.8],s=size/2;
+    panes.push([[c[0]-u[0]*s-u[1]*s*.6,c[1]-u[1]*s+u[0]*s*.6],[c[0]+u[0]*s-u[1]*s*.6,c[1]+u[1]*s+u[0]*s*.6],[c[0]+u[0]*s+u[1]*s*.6,c[1]+u[1]*s-u[0]*s*.6],[c[0]-u[0]*s+u[1]*s*.6,c[1]-u[1]*s-u[0]*s*.6]]);
+    lit++;
+   }
+  }
+  if(lit)glows.push(cx,cy,Math.min(14,3+lit*1.4));
+ }
+ const ops=[];
+ if(glows.length)ops.push({layer:LAYERS.blockDetail,kind:'circles',fill:style.night.glow,alpha:.13,source:{points:Float32Array.from(glows),origin}});
+ if(panes.length)ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.night.window,minPx:.35,source:{rings:panes,origin}});
+ return ops;
+}
+
 /* The castle's buildings that stand behind battlements. */
 const BATTLEMENTED=new Set(['keep','tower','gatehouse']);
 
@@ -155,6 +190,10 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    ops.push({layer:LAYERS.shadows,kind:'polygons',fill:style.shadow,offset:[d*castX,d*castY],...(alpha<1?{alpha}:{}),source:source(list)});
   }
  }
+
+ // By night a house's lit windows: warm squares along its walls, about two in five lit,
+ // and a soft glow of lamplight round the houses that have them.
+ if(style.night)ops.push(...litWindows(chunk,items,style,full,origin));
 
  // The roof's own colour: by material, or by ward for a tinted style.
  const groups=new Map();

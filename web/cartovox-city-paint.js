@@ -21,7 +21,7 @@
  * with `origin`, relative to it.
  */
 import {query} from './cartovox-city-index.js';
-import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix} from './cartovox-city-art-styles.js';
+import {STYLES as ART_STYLES,STYLE_IDS as ART_STYLE_IDS,LAYERS as ART_LAYERS,styleFor,darker,mix,hash32} from './cartovox-city-art-styles.js';
 import {texture} from './cartovox-city-art-textures.js';
 import {paintBuildings} from './cartovox-city-art-roofs.js';
 import {blockGreenery,yardTrees} from './cartovox-city-art-vegetation.js';
@@ -47,6 +47,23 @@ const BLOCK_TEXTURE={guild:'flags',smithy:'dirt',tannery:'dirt',market:'flags',t
 const PAVED=new Set(['royal','main','town']);
 
 function enumCode(chunk,key,value){return chunk.enums[key].indexOf(value);}
+
+/** The lamps along a chunk's high and main streets, 24 m apart: [x, y, r, ...] with r
+    the pool of light's radius. Chunk-relative. */
+function streetLamps(chunk){
+ const t=chunk.streets,classes=chunk.enums['streets.class'],roles=chunk.enums['streets.role'],out=[];
+ for(let i=0;i<t.count;i++){
+  const cls=classes[t.class[i]],role=roles[t.role[i]];
+  if(!['royal','main','town'].includes(cls)||role==='approach')continue;
+  let carry=12;
+  for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
+   const ax=t.coords[2*v],ay=t.coords[2*v+1],bx=t.coords[2*v+2],by=t.coords[2*v+3],L=Math.hypot(bx-ax,by-ay);
+   for(;carry<=L;carry+=24){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?5:7);}
+   carry-=L;
+  }
+ }
+ return Float32Array.from(out);
+}
 
 /** Steps across every stepped street: short rungs, a metre apart. Chunk-relative. */
 function stepRungs(chunk){
@@ -211,6 +228,14 @@ export function paint(view,styleId,lod,box,extra={}){
    ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:2.4,cap:'round',alpha:.95,legend:'roads',source});
    if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:'dirt',width:3.5,cap:'round',alpha:.6,source});
   }
+  // By night the lamps of the town's main streets, a pool of light every 24 m.
+  if(style.night&&!overview){
+   if(!art.lamps)art.lamps=streetLamps(chunk);
+   if(art.lamps.length){
+    ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,alpha:.18,source:{points:art.lamps,origin}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,minPx:.6,minR:.6,source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
+   }
+  }
   if(full){
    if(!art.rungs)art.rungs=stepRungs(chunk);
    if(art.rungs.length)ops.push({layer:LAYERS.streetDetail,kind:'lines',stroke:style.ink,width:.12,minPx:.3,alpha:.55,source:{segments:art.rungs,origin}});
@@ -232,6 +257,16 @@ export function paint(view,styleId,lod,box,extra={}){
    if(x>=x0&&x<=x1&&yy>=y0&&yy<=y1)inBox.push(y[k],y[k+1],y[k+2]);
   }
   if(inBox.length)ops.push(...treeOps(style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
+ }
+ if(style.night&&lod==='blocks'){
+  // From afar by night the town is its lights: a point of lamplight at about one house in three.
+  const t=chunk.buildings,lights=[];
+  for(const i of items('buildings')){
+   if(hash32(t.serial[i],0x1a7)%3)continue;
+   const a=t.offsets[i];
+   lights.push(t.coords[2*a],t.coords[2*a+1],1.6);
+  }
+  if(lights.length)ops.push({layer:LAYERS.buildings,kind:'circles',fill:style.night.window,alpha:.85,minR:.9,source:{points:Float32Array.from(lights),origin}});
  }
  if(lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
