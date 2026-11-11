@@ -10,6 +10,27 @@ This note grows as the work lands.
   laid out as a high street with back lanes and cross streets behind it. In
   Delta V15 such a town could come out as a band of jagged slivers, its high
   street kinking every few metres and its back lanes crossing each other.
+- The same seed now plans the same city, building for building, in the
+  desktop app and in a browser. In Delta V15 a city planned on a Mac could
+  come out different, street by street, from the same city planned in Chrome.
+- An illustrated PNG or SVG of a whole city of up to a million people now
+  exports, the PNG at up to 16,384 pixels a side and sharp to its last row.
+  In Delta V15 the illustrated PNG stopped at 8,192 pixels, and a city of
+  more than about 250,000 people was too much for one sheet.
+- A town on a river now stands on that river where the map draws it, on its
+  bank, and the river through the town follows the map's own bends. In Delta
+  V15 the city builder and Settlement Studio planned a river town from the
+  middle of its map square, so the drawn river (meandering, or along a line
+  you drew) often ran kilometres away or right off the sheet.
+- A town with a river drawn close past its market is now planned on both
+  banks, with bridges, at the size you asked for. In Delta V15 such a town
+  could come out as a few streets on one bank, with a fraction of its people
+  and a road zigzagging along the water.
+- When a plan holds noticeably fewer people than you asked for, the city
+  builder now says so ("Planned 148 of the 180 people asked for"), so you
+  know to ask again.
+- In the desktop app, a quarter's name that crosses the edge of a map tile is
+  now drawn whole. In Delta V15 it could be cut off partway through a word.
 
 ## Create
 
@@ -54,6 +75,19 @@ This note grows as the work lands.
 - Continent and region maps: an edit nearby that only nudges how rugged the
   map's ground reads no longer rebuilds the whole map; only the parts the
   edit reaches are built again.
+
+## Render Studio
+
+- The tilted terrain view can now stand place names upright. Tick "Stand
+  names upright" and each name stands on a short tick above the spot it
+  names, instead of lying squashed on the ground. Names hidden behind nearer
+  mountains, crowded out by a more important name or falling outside the
+  picture are left off, and the view's notes say how many. Left unticked,
+  the tilted view is exactly as before.
+- A saved artwork bundle now includes every placed name as data (labels.json
+  beside labels.svg), with its position, size, ink and halo, ready for other
+  tools. A bundle drawn before this update has to be drawn again before its
+  names can stand upright.
 
 ## Maps and exports
 
@@ -109,6 +143,12 @@ This note grows as the work lands.
 - Disclosure headings such as "Rebuild settings" and Render Studio's "Map
   document & saved versions" no longer have their arrow printed over the
   first letter.
+- Town lights on the Satellite night side now vary from town to town; in
+  Delta V15 every town of a kind glowed alike. A town you have planned in
+  the city builder is lit for the people in its plan, and a town merged with
+  an imported lore record is lit for the Population that record gives. The
+  rest glow brighter or dimmer within their kind by how well they were
+  placed, ports a little brighter, and a large town never outshines a city.
 
 ## Writing, lore and history
 
@@ -169,6 +209,9 @@ This note grows as the work lands.
 
 - The strip for work running in the background no longer covers Settings and
   Help at the foot of the left rail.
+- In Scene Studio, Settlement Studio and the city builder, a drop-down list
+  only as wide as its text no longer draws its arrow over the end of the
+  chosen option.
 
 ## Known limits
 
