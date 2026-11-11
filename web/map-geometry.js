@@ -89,10 +89,37 @@
     };
   }
 
+  /* One box per element per mouse move. A move over the map reaches the
+     coordinate readout and the hover reading, which each place the pointer
+     on the plate; the first wrote its readout before the second read the
+     map's box, so every move laid the whole page out a second time. Nothing
+     a mousemove listener does moves the map -- a pan is applied at the next
+     frame (map-interactions.js) -- so the box read first holds for the rest
+     of that event's dispatch. Any other event, a move handled again later
+     (the hover reading's throttle), or none, reads the box afresh. */
+  const moveBoxes = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function boxDuring(element, event) {
+    if (!moveBoxes || typeof event !== 'object' || !event || event.type !== 'mousemove'
+        || !event.eventPhase) {
+      return element.getBoundingClientRect();
+    }
+    let boxes = moveBoxes.get(event);
+    if (!boxes) {
+      boxes = new WeakMap();
+      moveBoxes.set(event, boxes);
+    }
+    let box = boxes.get(element);
+    if (!box) {
+      box = element.getBoundingClientRect();
+      boxes.set(element, box);
+    }
+    return box;
+  }
+
   /** Read the geographic rectangle of a live <img>, in client coordinates. */
-  function geoRectForImage(image, frame) {
+  function geoRectForImage(image, frame, event = null) {
     if (!image) return null;
-    const box = image.getBoundingClientRect();
+    const box = boxDuring(image, event);
     return geoRect(box, image.naturalWidth, image.naturalHeight, frame);
   }
 
@@ -552,6 +579,7 @@
     geoRect,
     geoRectForImage,
     geoRectInLayout,
+    boxDuring,
     plateOverlayLayout,
     fitPlateOverlay,
     plateMarkMarkup,

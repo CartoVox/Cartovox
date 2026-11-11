@@ -123,7 +123,8 @@
     function pointFrom(event) {
       const img = image();
       if (!img?.naturalWidth) return null;
-      const box = img.getBoundingClientRect();
+      // The coordinate readout read the same box for this move.
+      const box = win.AtlasMapGeometry?.boxDuring?.(img, event) || img.getBoundingClientRect();
       if (!box.width) return null;
       const plateBox = win.AtlasMapExtras?.plateBox;
       const plate = plateBox ? plateBox(box.width, box.height, img.naturalWidth, img.naturalHeight)
@@ -177,19 +178,29 @@
       return `${Math.round(hostBox.bottom - keyBox.top) + 8}px`;
     }
 
+    /* Every move over the map arrives here, mostly with the reading it
+       already shows. Only what differs is written: a rewrite of the same
+       words still restyles the page, and the map's box read by the next
+       move then waits for the whole layout. */
     function show(base, text, overrideBase = false) {
       const node = chip();
-      if (node && overrideBase) node.textContent = base;
+      if (node && overrideBase && node.textContent !== base) node.textContent = base;
       const reading = readingChip();
       if (!reading) return;
-      reading.textContent = text || '';
+      const words = text || '';
+      if (reading.textContent !== words) reading.textContent = words;
       /* The dock keeps a stable reading slot so moving between an
          ellipsis and a long saved value cannot resize the World panel. Keep
-         the unclipped value available to pointer and assistive-tech users. */
-      reading.title = text || '';
-      reading.hidden = !text;
+         the unclipped value available to pointer and assistive-tech users.
+         The tooltip layer turns the title into the tip (ui-hints.js); a tip
+         it already made from these words needs no second title. */
+      if (!(words && !reading.hasAttribute?.('title') && reading.getAttribute?.('data-tip') === words)) {
+        reading.title = words;
+      }
+      if (reading.hidden !== !text) reading.hidden = !text;
       if (!text) return;
-      reading.style.bottom = clearance();
+      const bottom = clearance();
+      if (reading.style.bottom !== bottom) reading.style.bottom = bottom;
     }
 
     function clearReading() {

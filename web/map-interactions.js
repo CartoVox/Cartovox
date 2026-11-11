@@ -185,9 +185,9 @@
         return currentMapView()?.geo_frame || null;
       }
 
-      function currentGeoRect() {
+      function currentGeoRect(event = null) {
         return geometry.geoRectForImage?.(
-          elements.activeMapImg, currentGeoFrame()) || null;
+          elements.activeMapImg, currentGeoFrame(), event) || null;
       }
 
       function mapEventTargetsInterface(event) {
@@ -735,7 +735,7 @@
 
       function mapPoint(event) {
         return geometry.pointToLatLon?.(
-          currentGeoRect(), event.clientX, event.clientY, { slack: 1 }) || null;
+          currentGeoRect(event), event.clientX, event.clientY, { slack: 1 }) || null;
       }
 
       function coordinateText(point, action = '') {
@@ -787,9 +787,10 @@
           return;
         }
         const point = mapPoint(event);
-        elements.mapMouseCoords.textContent = point
-          ? coordinateText(point)
-          : 'Move onto the map';
+        const text = point ? coordinateText(point) : 'Move onto the map';
+        // Written only when it changes: the same words rewritten restyle the
+        // page, and the next move's reading of the map's box pays for it.
+        if (elements.mapMouseCoords.textContent !== text) elements.mapMouseCoords.textContent = text;
       }
 
       function handleImageMouseLeave() {
