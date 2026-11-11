@@ -1055,6 +1055,19 @@
       }
     }
 
+    /* Split view with a chosen second map: the Maps list's Compare with
+       picker opens it this way (map-compare.js). */
+    function showSplit(viewId) {
+      ensureSplit();
+      if (viewId) split.view = viewId;
+      if (!split.on) {
+        setSplit(true);
+        return;
+      }
+      if (split.pick && split.view) split.pick.value = split.view;
+      setSplitView(split.view);
+    }
+
     /* ========================================================= time strip */
     const time = {
       on: false, strip: null, overlay: null, frame: null, lanes: [], lane: 0, index: -1,
@@ -2587,7 +2600,7 @@
     }
 
     return Object.freeze({
-      init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
+      init, dispose, setMinimap, setSplit, showSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
       syncRealDetail, showRealDetail, sharpenHost,
       syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
       captureGrid, applyGrid, gridDrawing,

@@ -1,4 +1,4 @@
-"""World map Compare lays a second plain world map over the one shown."""
+"""The Maps list's Compare with opens the World map's one comparison, Split view."""
 import json
 import subprocess
 from pathlib import Path
@@ -11,9 +11,7 @@ def run(script):
       const nodes = {};
       function node(id) {
         return nodes[id] ||= {id, value: '', hidden: true, style: {}, innerHTML: '', textContent: '',
-          offsetLeft: 4, offsetTop: 6, offsetWidth: 700, offsetHeight: 350,
-          addEventListener(type, fn) { this['on' + type] = fn; }, removeEventListener() {},
-          removeAttribute(name) { delete this[name]; }};
+          addEventListener(type, fn) { this['on' + type] = fn; }, removeEventListener() {}};
       }
       const doc = {getElementById: node, addEventListener() {}, removeEventListener() {}};
       const state = {activeLayer: 'temperature', mapCatalog: [
@@ -21,7 +19,9 @@ def run(script):
         {id: 'biomes', title: 'Biomes', layout: 'world-map', available: true, url: '/b'},
         {id: 'glacial', title: 'Glacial legacy', layout: 'figure', available: true, url: '/g'},
         {id: 'koppen', title: 'Koppen', layout: 'world-map', available: false, url: '/k'}]};
-      const compare = Compare.create({document: doc, appState: () => state}).init();
+      const opened = [];
+      const compare = Compare.create({document: doc, appState: () => state,
+        openSplit: id => opened.push(id)}).init();
     """
     result = subprocess.run(['node', '-e',
         f"const Compare=require({json.dumps(str(ROOT / 'web/map-compare.js'))});\n" + prelude + script],
@@ -29,30 +29,28 @@ def run(script):
     return json.loads(result.stdout)
 
 
-def test_only_plain_world_maps_are_offered_and_laid_over_the_map():
+def test_only_plain_world_maps_are_offered_and_choosing_one_opens_split_view():
     result = run("""
       const offered = Compare.comparable(state.mapCatalog, 'temperature').map(view => view.id);
+      const listed = node('map-compare-select').innerHTML;
       node('map-compare-select').value = 'biomes';
       node('map-compare-select').onchange({target: node('map-compare-select')});
-      node('map-compare-split').value = 30; node('map-compare-split').oninput();
-      const overlay = node('map-compare-overlay');
-      const shown = {src: overlay.src, hidden: overlay.hidden, clip: overlay.style.clipPath,
-        left: overlay.style.left, width: overlay.style.width, chip: node('map-compare-chip').hidden,
-        names: [node('map-compare-left').textContent, node('map-compare-right').textContent]};
-      node('map-compare-close').onclick();
-      process.stdout.write(JSON.stringify({offered, shown, closed: [overlay.hidden, node('map-compare-chip').hidden, compare.compared()]}));
+      process.stdout.write(JSON.stringify({offered, opened, row: node('map-compare-row').hidden,
+        listsBiomes: listed.includes('value="biomes"'), listsFigure: listed.includes('glacial'),
+        reset: node('map-compare-select').value}));
     """)
     assert result['offered'] == ['biomes']
-    assert result['shown'] == {'src': '/b', 'hidden': False, 'clip': 'inset(0 70% 0 0)',
-                               'left': '4px', 'width': '700px', 'chip': False,
-                               'names': ['Biomes', 'Annual temperature']}
-    assert result['closed'] == [True, True, '']
+    assert result['opened'] == ['biomes']
+    assert result['row'] is False
+    assert result['listsBiomes'] and not result['listsFigure']
+    # Split view's own picker holds the choice from here on.
+    assert result['reset'] == ''
 
 
-def test_a_figure_shown_closes_the_comparison():
+def test_a_figure_shown_offers_nothing_to_compare():
     result = run("""
-      compare.show('biomes');
       state.activeLayer = 'glacial'; compare.sync();
-      process.stdout.write(JSON.stringify({compared: compare.compared(), row: node('map-compare-row').hidden}));
+      const refused = compare.show('biomes');
+      process.stdout.write(JSON.stringify({row: node('map-compare-row').hidden, refused, opened}));
     """)
-    assert result == {'compared': '', 'row': True}
+    assert result == {'row': True, 'refused': False, 'opened': []}

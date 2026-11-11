@@ -99,7 +99,8 @@ def _open_world_v16(atlas_page, surface):
         atlas_page.wait_for_map_ready()
         page.evaluate("""() => AtlasMapCompareController.show(
           AtlasMapCompare.comparable(state.mapCatalog, state.activeLayer)[0].id)""")
-        page.locator('#map-compare-chip').wait_for(state='visible')
+        # Compare with opens Split view, the World map's one comparison.
+        page.locator('.map-split-labels').wait_for(state='visible')
     else:
         atlas_page.open_world_tool(f'#btn-{surface}')
         page.locator(f'#{surface}-panel:not(.hidden)').wait_for(state='visible')

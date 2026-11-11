@@ -284,9 +284,6 @@ WORLD = {
         "#world-context-panel": "NESTED:world-task-rail",
         "#world-rebuild-settings": "NESTED",
         "#map-focus-status": "NESTED:map-viewport",
-        # Compare's divider chip shows only while the Maps list's Compare
-        # with picker holds a second map (map-compare.js).
-        "#map-compare-chip": "NESTED:map-compare-select",
         # --- the two workbenches -----------------------------------------------
         "#editor-toolbar": "MODE:sculpt",
         "#render-studio": "MODE:render",
@@ -716,6 +713,11 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    # One comparison on the World map (Delta V16): Compare with opens Split view.
+    'map-compare-close': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",
+    'map-compare-split': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",
+    'id:map-compare-close': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",
+    'id:map-compare-split': "Delta V16 fresh-eyes pass: the Maps list's Compare with had its own divider beside Split view's on the same World map; it now opens Split view on the chosen map, whose divider, Split/Stack and close button do the job.",
     # The Create review (22 October 2026) removed variation setups and dimension
     # sets, built the dimension rows from the server, and folded the rail's
     # variation folds into one view.
