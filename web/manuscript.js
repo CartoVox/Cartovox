@@ -549,7 +549,9 @@
           label: resume.title ? `Resume “${resume.title}”` : 'Resume the chapter',
           message: '' };
       }
-      return { title: 'Choose a chapter', action: 'new-chapter',
+      // Only a book without chapters gets here (any chapter is resumable),
+      // so there is nothing to choose: the step is writing the first one.
+      return { title: 'Begin the first chapter', action: 'new-chapter',
         label: 'Add chapter',
         message: '' };
     }

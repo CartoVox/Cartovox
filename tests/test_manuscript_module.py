@@ -400,6 +400,11 @@ def test_the_primary_action_follows_where_the_author_is():
         server.books = [];
         await controller.load();
         seen.push([tab.dataset.writeState, action().getAttribute('data-manuscript-empty-action')]);
+        // A new book has no chapter to choose; the step is its first.
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0, chapters: [] }];
+        await controller.load({ force: true });
+        seen.push([tab.dataset.writeState, action().getAttribute('data-manuscript-empty-action'),
+                   parts['.manuscript-empty-title'].textContent]);
         server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
           chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 },
                      { file: 'Two', title: 'The ford', status: 'draft', words: 0, target_words: 0 }] }];
@@ -418,9 +423,10 @@ def test_the_primary_action_follows_where_the_author_is():
     """)
     assert result[0] == ["no-world", "no-world"]
     assert result[1] == ["no-book", "new-book"]
-    assert result[2] == ["writing", "One"]
-    assert result[3] == ["no-chapter", "resume", "Resume “The ford”", "Pick up where you left off"]
-    assert result[4] == ["writing", "Two"]
+    assert result[2] == ["no-chapter", "new-chapter", "Begin the first chapter"]
+    assert result[3] == ["writing", "One"]
+    assert result[4] == ["no-chapter", "resume", "Resume “The ford”", "Pick up where you left off"]
+    assert result[5] == ["writing", "Two"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
