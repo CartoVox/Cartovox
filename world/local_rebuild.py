@@ -838,7 +838,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                 configure_hydrology_feature_removals)
     from .hydrology import Hydrology
     from .local_climate import solve
-    from .override import _finish_ground
+    from .override import _finish_ground, course_memo
     from .region_briefs import delta_requests, terrain_operations
     from .climate_coupling import report as coupling_report
     from .edit_influence import LOCAL_LAND_SHARE, captured_courses, courses_from
@@ -1085,6 +1085,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         water.delta_requests = delta_requests(grid, region_briefs)
         water.built_deltas = built
         water.estuary_mouths = estuaries
+        water.course_memo = course_memo(ctx)
         configure_hydrology_feature_removals(grid, water, feature_removals)
         return water
 

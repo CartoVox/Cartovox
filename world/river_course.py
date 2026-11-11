@@ -1254,6 +1254,234 @@ def _leg_direction(path: np.ndarray, width: int, *, at_start: bool) -> Optional[
     return _unit((x[1] - x[0], float(rows[1] - rows[0])))
 
 
+#: The reach courses a build drew, beside the world's checkpoints
+#: (world/stage_checkpoint.py), for the next build to take back.
+COURSE_MEMO = "river-courses.npz"
+COURSE_MEMO_SCHEMA = 1
+#: The grids a course is drawn on, compared bit for bit with the saved ones.
+_MEMO_FIELDS = ("elevation", "land", "water", "lake", "flow_angle", "dlon_km")
+#: The reach's own values ``reach_course`` reads (``meander_form``,
+#: ``wander_amplitude``).
+_MEMO_ATTRIBUTES = ("sinuosity_target", "confinement", "bankfull_width_m", "morphology")
+
+
+def course_reach_cells(meander_scale: float) -> int:
+    """How far from its routed cells, in cells, drawing a reach can read the ground.
+
+    Every point ``reach_course`` tries starts at an anchor: a cell centre
+    eased at most ``ANCHOR_SHIFT_CELLS`` along the river and swung at most
+    ``RIVER_SWING_CELLS`` times the meander scale across it
+    (``_river_lines``). The spline between anchors and its eased ends stay
+    within half a leg of them; the meanders within
+    ``MEANDER_ROOM_MAX_CELLS``, tried up to 0.6 of a cell (``_room_within``);
+    the floodplain is the routed cells' neighbours. That is under
+    3.7 + 2.2 x the scale; two cells more are kept in hand, and a course
+    drawn outside its box is never kept (:meth:`CourseMemo.remember`).
+    """
+    return int(math.ceil(4.0 + 2.5 * max(float(meander_scale), 1.0)))
+
+
+class CourseMemo:
+    """Reach courses an earlier build drew, given back without drawing them.
+
+    A reach's course is read from its own cells, the values it was routed
+    with (``_MEMO_ATTRIBUTES``), the tangents of the reaches it meets, where
+    its cells are drawn (``_river_lines``) and the drawing's settings, all
+    of which make its key, and from the ground within
+    :func:`course_reach_cells` of its cells' box. When the key is the saved
+    one and no cell of the ground in that box changed since the earlier
+    build, the drawing reads the same numbers and draws the same course:
+    the saved course is the course, to the bit.
+
+    A river's line (``_river_lines``: where each of its cells is drawn) is
+    taken back the same way: its key is its cells, their reaches' values and
+    where the river it joins draws their junction, and it reads the ground
+    within the same reach of its cells.
+
+    A local rebuild (world/local_rebuild.py) changes the ground near the
+    edit only, so every reach away from it is the saved world's. The
+    junctions and lake crossings are laid over all of them again as always
+    (``courses_for_reaches``). ``saved`` is what :meth:`read` found.
+    """
+
+    def __init__(self, saved: Optional[Dict[str, Any]] = None):
+        self.saved = saved
+        self.identity = None
+        self.fields: Dict[str, np.ndarray] = {}
+        self.changed = None
+        self.found: Dict[bytes, Tuple[np.ndarray, int]] = {}
+        self.recalled = 0
+        self.lines_recalled = 0
+        self.margin = 0
+
+    @staticmethod
+    def _identity(width: int, height: int, settings: Mapping[str, Any]) -> str:
+        import json
+        from .stage_checkpoint import _code_fingerprint
+        return json.dumps([COURSE_MEMO_SCHEMA, GEOMETRY_MODEL_VERSION, _code_fingerprint(),
+                           int(width), int(height),
+                           {key: settings[key] for key in sorted(settings)}], default=repr)
+
+    def begin(self, width: int, height: int, fields: Mapping[str, Optional[np.ndarray]],
+              settings: Mapping[str, Any]) -> None:
+        """Start one drawing of the courses on ``fields`` (``_MEMO_FIELDS``)."""
+        self.identity = self._identity(width, height, settings)
+        self.margin = course_reach_cells(float(settings.get("meander_scale", 1.0)))
+        self.fields = {name: np.ascontiguousarray(value) for name, value in fields.items()
+                       if value is not None}
+        self.found = {}
+        self.changed = None
+        saved = self.saved
+        if not saved or saved.get("identity") != self.identity:
+            return
+        if set(saved["fields"]) != set(self.fields):
+            return
+        changed = np.zeros((int(height), int(width)), dtype=bool)
+        for name, value in self.fields.items():
+            old = saved["fields"][name]
+            if old.dtype != value.dtype or old.shape != value.shape:
+                return
+            if value.shape == changed.shape:
+                # Compared as bits: a NaN or a signed zero is its own value.
+                changed |= (old.view(np.uint8).reshape(*value.shape, -1)
+                            != value.view(np.uint8).reshape(*value.shape, -1)).any(axis=-1)
+            elif not np.array_equal(old.view(np.uint8), value.view(np.uint8)):
+                return
+        self.changed = changed
+
+    @staticmethod
+    def key(path: np.ndarray, attributes: Mapping[str, Any], entry, exit_,
+            cell_shifts: np.ndarray) -> bytes:
+        import hashlib
+        import json
+        digest = hashlib.blake2b(digest_size=20, person=b"reach-course")
+        digest.update(np.ascontiguousarray(path, dtype=np.int64).tobytes())
+        values = [attributes.get(name) for name in _MEMO_ATTRIBUTES]
+        digest.update(json.dumps(values, default=float).encode())
+        for tangent in (entry, exit_):
+            digest.update(b"-" if tangent is None
+                          else b"t" + np.asarray(tangent, dtype=np.float64).tobytes())
+        digest.update(np.ascontiguousarray(cell_shifts, dtype=np.float64).tobytes())
+        return digest.digest()
+
+    @staticmethod
+    def line_key(cells: Sequence[int], attributes: Sequence[Mapping[str, Any]],
+                 end: Optional[Tuple[float, float]]) -> bytes:
+        """A river's line (``_river_lines``): its cells, each cell's reach
+        values, and where the river it joins draws their junction."""
+        import hashlib
+        import json
+        digest = hashlib.blake2b(digest_size=20, person=b"river-line")
+        digest.update(np.asarray(cells, dtype=np.int64).tobytes())
+        digest.update(json.dumps([list(attributes), end]).encode())
+        return digest.digest()
+
+    def recall_line(self, key: bytes, cells: Sequence[int], width: int,
+                    height: int) -> Optional[np.ndarray]:
+        """Where a river's cells are drawn, when laying it would give it again."""
+        held = self._held(key, np.asarray(cells, dtype=np.int64), width, height)
+        if held is None:
+            return None
+        self.lines_recalled += 1
+        return held[0].copy()
+
+    def remember_line(self, key: bytes, shift: np.ndarray) -> None:
+        shift = np.asarray(shift)
+        # Kept only when it lies well inside the ground its key reads.
+        if (shift.dtype == np.float64 and shift.ndim == 2 and shift.shape[1] == 2
+                and np.abs(shift).max(initial=0.0) <= self.margin - 2):
+            self.found[key] = (shift.copy(), -1)
+
+    def _box(self, path: np.ndarray, width: int, height: int, margin: int):
+        rows, columns = np.divmod(np.asarray(path, dtype=np.int64), int(width))
+        x = _unwrap(columns, int(width))
+        r0, r1 = max(int(rows.min()) - margin, 0), min(int(rows.max()) + margin, int(height) - 1)
+        x0, x1 = int(math.floor(x.min())) - margin, int(math.ceil(x.max())) + margin
+        return r0, r1, x0, x1
+
+    def _unchanged(self, path: np.ndarray, width: int, height: int) -> bool:
+        r0, r1, x0, x1 = self._box(path, width, height, self.margin)
+        band = self.changed[r0:r1 + 1]
+        if x1 - x0 + 1 >= int(width):
+            return not band.any()
+        return not band[:, np.arange(x0, x1 + 1) % int(width)].any()
+
+    def recall(self, key: bytes, path: np.ndarray, width: int,
+               height: int) -> Optional[Tuple[np.ndarray, int]]:
+        """(course, terrain fallback legs) when drawing would give them again."""
+        held = self._held(key, path, width, height)
+        if held is None:
+            return None
+        self.recalled += 1
+        return held[0].copy(), int(held[1])
+
+    def _held(self, key: bytes, path: np.ndarray, width: int, height: int):
+        if self.changed is None:
+            return None
+        held = self.saved["courses"].get(key)
+        if held is None or not self._unchanged(path, width, height):
+            return None
+        self.found[key] = held
+        return held
+
+    def remember(self, key: bytes, path: np.ndarray, width: int, height: int,
+                 course: np.ndarray, legs: int) -> None:
+        course = np.asarray(course)
+        if course.dtype != np.float64 or course.ndim != 2 or course.shape[1] != 2:
+            return
+        # Kept only when it lies well inside the ground its key reads.
+        r0, r1, x0, x1 = self._box(path, width, height, self.margin - 2)
+        across = np.mod(course[:, 0] - x0, int(width))
+        inside = ((course[:, 1] >= r0) & (course[:, 1] <= r1 + 1)
+                  & ((x1 - x0 + 1 >= int(width)) | (across <= x1 - x0 + 1)))
+        if inside.all():
+            self.found[key] = (course.copy(), int(legs))
+
+    def save(self, path: str) -> None:
+        """This build's courses on its ground, for the next build to take back."""
+        import os
+        from .windows_safe import replacing
+        if self.identity is None:
+            return
+        keys = list(self.found)
+        lengths = np.array([len(self.found[key][0]) for key in keys], dtype=np.int64)
+        points = (np.concatenate([self.found[key][0] for key in keys])
+                  if keys else np.zeros((0, 2)))
+        arrays = {f"field_{name}": value for name, value in self.fields.items()}
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with replacing(path) as temporary:
+            with open(temporary, "wb") as handle:
+                np.savez(handle, identity=np.frombuffer(self.identity.encode("utf-8"), np.uint8),
+                         keys=np.frombuffer(b"".join(keys), np.uint8).reshape(len(keys), -1)
+                         if keys else np.zeros((0, 20), np.uint8),
+                         lengths=lengths, points=np.asarray(points, np.float64),
+                         legs=np.array([self.found[key][1] for key in keys], np.int64),
+                         **arrays)
+
+    @staticmethod
+    def read(path: str) -> Optional[Dict[str, Any]]:
+        """A saved memo, or None: one that cannot be read is no memo."""
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                identity = bytes(data["identity"]).decode("utf-8")
+                keys = np.asarray(data["keys"], np.uint8)
+                lengths = np.asarray(data["lengths"], np.int64)
+                points = np.asarray(data["points"], np.float64)
+                legs = np.asarray(data["legs"], np.int64)
+                fields = {name[len("field_"):]: np.asarray(data[name])
+                          for name in data.files if name.startswith("field_")}
+        except (OSError, KeyError, ValueError, TypeError, UnicodeDecodeError):
+            return None
+        if (keys.ndim != 2 or len(keys) != len(lengths) or len(legs) != len(lengths)
+                or points.ndim != 2 or points.shape[1:] != (2,)
+                or int(lengths.sum()) != len(points) or (lengths < 0).any()):
+            return None
+        ends = np.cumsum(lengths)
+        courses = {bytes(key): (points[end - length:end], int(leg))
+                   for key, length, end, leg in zip(keys, lengths, ends, legs)}
+        return {"identity": identity, "fields": fields, "courses": courses}
+
+
 def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: int, *,
                         land: Optional[np.ndarray] = None,
                         water: Optional[np.ndarray] = None,
@@ -1265,7 +1493,8 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                         meander_scale: float = 1.0,
                         scale: float = 1.0,
                         samples_per_cell: int = SAMPLES_PER_CELL,
-                        seed: int = 0) -> int:
+                        seed: int = 0,
+                        memo: Optional[CourseMemo] = None) -> int:
     """Set ``geometry_xy`` on every reach that carries a ``path``.
 
     A tributary leaves along its own last leg but is asked to arrive along
@@ -1273,7 +1502,9 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
     leg of its largest feeder, so confluences read as water joining water
     rather than lines crossing. ``scale`` multiplies the result for a sheet
     drawn larger than the grid. ``seed`` is the world's: its rivers' swing
-    (``_river_lines``). Returns how many reaches were given a course.
+    (``_river_lines``). ``memo`` gives back the courses an earlier build
+    drew of reaches whose ground did not change (:class:`CourseMemo`).
+    Returns how many reaches were given a course.
     """
     rows = list(reaches)
     terrain = _terrain_fields(elevation, land, water if lake is None else lake) if elevation is not None else None
@@ -1293,8 +1524,21 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
 
     # Each routed cell is drawn at one point, the same for every reach
     # through it: eased and wandering along the river it lies on.
+    if memo is not None:
+        memo.begin(width, height, {
+            "elevation": None if terrain is None else terrain[0],
+            "land": None if land is None else np.asarray(land, dtype=bool),
+            "water": None if water is None else np.asarray(water, dtype=bool),
+            "lake": None if lake is None else np.asarray(lake, dtype=bool),
+            "flow_angle": flow_angle,
+            "dlon_km": None if dlon_km is None else np.asarray(dlon_km, dtype=np.float64)},
+            {"dlat_km": float(dlat_km), "meander_scale": float(meander_scale),
+             "samples_per_cell": int(samples_per_cell),
+             "given": [name for name, value in (("land", land), ("water", water), ("lake", lake),
+                                                ("elevation", elevation), ("flow_angle", flow_angle),
+                                                ("dlon_km", dlon_km)) if value is not None]})
     shifts = _river_lines(rows, main_feeder, width, height, meander_scale,
-                          terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed)
+                          terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed, memo=memo)
     count = 0
     for reach in rows:
         path = reach.get("path")
@@ -1313,13 +1557,25 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             main = max(feeders, key=lambda row: float(row.get("mean_discharge_m3s", 0.0) or 0.0))
             entry_tangent = _leg_direction(main["path"], width, at_start=False)
         diagnostics = {}
-        course = reach_course(
-            path, width, height, attributes=reach, land=land, water=water, lake=lake,
-            elevation=elevation, diagnostics=diagnostics, _terrain=terrain, _blocked=blocked,
-            flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
-            meander_scale=meander_scale, entry_tangent=entry_tangent,
-            exit_tangent=exit_tangent, samples_per_cell=samples_per_cell,
-            cell_shifts=np.asarray([shifts.get(int(c), (0.0, 0.0)) for c in path]))
+        cell_shifts = np.asarray([shifts.get(int(c), (0.0, 0.0)) for c in path])
+        key = held = None
+        if memo is not None:
+            key = memo.key(path, reach, entry_tangent, exit_tangent, cell_shifts)
+            held = memo.recall(key, path, width, height)
+        if held is not None:
+            course, legs = held
+            diagnostics = {"terrain_fallback": bool(legs), "terrain_fallback_legs": legs}
+        else:
+            course = reach_course(
+                path, width, height, attributes=reach, land=land, water=water, lake=lake,
+                elevation=elevation, diagnostics=diagnostics, _terrain=terrain, _blocked=blocked,
+                flow_angle=flow_angle, dlon_km=dlon_km, dlat_km=dlat_km,
+                meander_scale=meander_scale, entry_tangent=entry_tangent,
+                exit_tangent=exit_tangent, samples_per_cell=samples_per_cell,
+                cell_shifts=cell_shifts)
+            if memo is not None:
+                memo.remember(key, path, width, height, course,
+                              diagnostics["terrain_fallback_legs"])
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course
@@ -1608,7 +1864,7 @@ def _crossing_course(cells: Sequence[int], own: np.ndarray, onward: np.ndarray,
 
 
 def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=None,
-                 blocked=None, dlat_km=1.0, seed=0):
+                 blocked=None, dlat_km=1.0, seed=0, memo=None):
     """Where each routed cell is drawn, and where each reach's meanders start.
 
     A river is a run of reaches each the largest feeder of the next, from a
@@ -1630,7 +1886,8 @@ def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=Non
     ground beside it is no higher than the river already runs (``terrain``,
     the course walked as ``_climbing_segments`` walks it) and dry
     (``blocked``): across a plain it swings, in a valley it keeps to the
-    floor its cells are.
+    floor its cells are. ``memo`` gives back a river an earlier build laid
+    when nothing it reads changed (:class:`CourseMemo`).
     """
     children = {}
     for reach in rows:
@@ -1655,14 +1912,6 @@ def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=Non
             for c in (path if not cells else path[1:]):
                 cells.append(c)
                 owner.append(row)
-        rows_of, columns = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
-        centres = np.column_stack((_unwrap(columns, int(width)), rows_of + 0.5))
-        eased = centres.copy()
-        for _ in range(EASING_PASSES):
-            eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
-        steps = np.linalg.norm(np.diff(eased, axis=0), axis=1)
-        distance = np.concatenate(([0.0], np.cumsum(steps)))
-        total = float(distance[-1])
         # The river's wander, each cell swinging as far as its own reach may.
         attributes = []
         for row in owner:
@@ -1670,41 +1919,67 @@ def _river_lines(rows, main_feeder, width, height, meander_scale, *, terrain=Non
                       for key, default in (("sinuosity_target", 1.0), ("confinement", 0.5))}
             values["morphology"] = str(row.get("morphology", "") or "")
             attributes.append(values)
-        reach_amplitude = np.array([swing_amplitude(values, meander_scale=meander_scale,
-                                                    length_cells=total) for values in attributes])
-        offset = np.zeros(len(cells))
-        if reach_amplitude.max(initial=0.0) > 0.0 and total > 0.0:
-            # The swing is the ground's (``_swing_field``), read where each
-            # cell is drawn: a river is bent by where it runs, not by how
-            # far it has come, so a change at its head moves no bend below.
-            amplitude = np.convolve(np.pad(reach_amplitude, 1, mode="edge"),
-                                    np.ones(3) / 3.0, mode="valid")
-            offset = amplitude * _swing_field(eased, width, height, dlat_km, seed)
-            # Coming to its ends: a river's head, its mouth, the junction
-            # with the river it joins.
-            ease = min(2.0, total / 3.0)
-            taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
-            offset = offset * taper * taper * (3.0 - 2.0 * taper)
-        tangent = np.gradient(eased, axis=0)
-        norms = np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)
-        normal = np.column_stack((-tangent[:, 1] / norms, tangent[:, 0] / norms))
-        # The eased line inside the cells, as every river is drawn; the
-        # swing on it only where the ground lets it (``_let_out``).
-        shift = np.clip(eased - centres, -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
-        beyond = normal * offset[:, None]
-        fixed = np.zeros(len(cells), dtype=bool)
-        fixed[0] = fixed[-1] = True
-        fixed |= (centres[:, 1] == 0.5) | (centres[:, 1] == height - 0.5)
-        shift[0] = 0.0
-        shift[-1] = shifts.get(cells[-1], (0.0, 0.0))
-        shift[fixed & ~np.isin(np.arange(len(cells)), [0, len(cells) - 1])] = 0.0
-        beyond[fixed] = 0.0
-        if np.abs(beyond).max(initial=0.0) > 1e-9:
-            shift = shift + _let_out(centres + shift, beyond, terrain, blocked, width, height)
+        held = key = None
+        if memo is not None:
+            key = memo.line_key(cells, attributes, shifts.get(cells[-1]))
+            held = memo.recall_line(key, cells, width, height)
+        shift = held if held is not None else _river_line(
+            cells, attributes, shifts.get(cells[-1], (0.0, 0.0)), width, height, meander_scale,
+            terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed)
+        if memo is not None and held is None:
+            memo.remember_line(key, shift)
         for index, cell in enumerate(cells):
             if cell not in shifts:
                 shifts[cell] = (float(shift[index, 0]), float(shift[index, 1]))
     return shifts
+
+
+def _river_line(cells, attributes, end_shift, width, height, meander_scale, *, terrain,
+                blocked, dlat_km, seed):
+    """Where each of one river's ``cells`` is drawn off its centre
+    (``_river_lines``); ``end_shift`` is where the river it joins draws
+    their junction, ``attributes`` each cell's reach values."""
+    rows_of, columns = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
+    centres = np.column_stack((_unwrap(columns, int(width)), rows_of + 0.5))
+    eased = centres.copy()
+    for _ in range(EASING_PASSES):
+        eased[1:-1] = 0.25 * eased[:-2] + 0.5 * eased[1:-1] + 0.25 * eased[2:]
+    steps = np.linalg.norm(np.diff(eased, axis=0), axis=1)
+    distance = np.concatenate(([0.0], np.cumsum(steps)))
+    total = float(distance[-1])
+    # The river's wander, each cell swinging as far as its own reach may.
+    reach_amplitude = np.array([swing_amplitude(values, meander_scale=meander_scale,
+                                                length_cells=total) for values in attributes])
+    offset = np.zeros(len(cells))
+    if reach_amplitude.max(initial=0.0) > 0.0 and total > 0.0:
+        # The swing is the ground's (``_swing_field``), read where each
+        # cell is drawn: a river is bent by where it runs, not by how
+        # far it has come, so a change at its head moves no bend below.
+        amplitude = np.convolve(np.pad(reach_amplitude, 1, mode="edge"),
+                                np.ones(3) / 3.0, mode="valid")
+        offset = amplitude * _swing_field(eased, width, height, dlat_km, seed)
+        # Coming to its ends: a river's head, its mouth, the junction
+        # with the river it joins.
+        ease = min(2.0, total / 3.0)
+        taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
+        offset = offset * taper * taper * (3.0 - 2.0 * taper)
+    tangent = np.gradient(eased, axis=0)
+    norms = np.maximum(np.linalg.norm(tangent, axis=1), 1e-9)
+    normal = np.column_stack((-tangent[:, 1] / norms, tangent[:, 0] / norms))
+    # The eased line inside the cells, as every river is drawn; the
+    # swing on it only where the ground lets it (``_let_out``).
+    shift = np.clip(eased - centres, -ANCHOR_SHIFT_CELLS, ANCHOR_SHIFT_CELLS)
+    beyond = normal * offset[:, None]
+    fixed = np.zeros(len(cells), dtype=bool)
+    fixed[0] = fixed[-1] = True
+    fixed |= (centres[:, 1] == 0.5) | (centres[:, 1] == height - 0.5)
+    shift[0] = 0.0
+    shift[-1] = end_shift
+    shift[fixed & ~np.isin(np.arange(len(cells)), [0, len(cells) - 1])] = 0.0
+    beyond[fixed] = 0.0
+    if np.abs(beyond).max(initial=0.0) > 1e-9:
+        shift = shift + _let_out(centres + shift, beyond, terrain, blocked, width, height)
+    return shift
 
 
 def _swing_field(points, width, height, dlat_km, seed):

@@ -1433,6 +1433,20 @@ def _hold_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleNames
     return terrain
 
 
+def course_memo(ctx: SimpleNamespace):
+    """The river courses the world's last build drew, for this build's
+    routings to take back where their ground did not change
+    (world/river_course.CourseMemo); kept beside the checkpoints once the
+    world is written (_publish_world), never in them."""
+    memo = getattr(ctx, "course_memo", None)
+    if memo is None:
+        from .river_course import COURSE_MEMO, CourseMemo
+        from .stage_checkpoint import cache_dir
+        memo = ctx.course_memo = CourseMemo(
+            CourseMemo.read(os.path.join(cache_dir(ctx.out_dir), COURSE_MEMO)))
+    return memo
+
+
 def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     """The ground: tectonics through resources, crops, natural regions and aquifers.
 
@@ -1788,6 +1802,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         water.delta_requests = delta_requests
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
+        water.course_memo = course_memo(ctx)
         configure_hydrology_feature_removals(grid, water, feature_removals)
         if author_ground is not None and author_ground.lakes.any():
             # A drawn lake is the author's water: it may stand on confirmed
@@ -3560,6 +3575,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
         except OSError as exc:
             step(f"  the sea lanes were not kept for the next rebuild: {exc}")
+    river_courses = getattr(ctx, "course_memo", None)
+    if river_courses is not None and not resumed:
+        # The reaches' courses, for the next rebuild to take back those its
+        # edit does not reach (river_course.CourseMemo).
+        from .river_course import COURSE_MEMO
+        try:
+            river_courses.save(os.path.join(stage_checkpoint.cache_dir(out_dir), COURSE_MEMO))
+        except OSError as exc:
+            step(f"  the river courses were not kept for the next rebuild: {exc}")
     if plate_fingerprints and not why_not:
         # The plates on disk and what they were drawn from, for the next
         # rebuild that resumes from this simulation.

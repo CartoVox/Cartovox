@@ -575,6 +575,9 @@ class Hydrology:
     #: nothing it hands on is drawn, and on a Full world the courses take
     #: longer than the routing itself.
     draw_courses = True
+    #: The courses an earlier build drew (world/river_course.CourseMemo),
+    #: given back for the reaches whose ground did not change.
+    course_memo = None
 
     # ------------------------------------------------------------------
 
@@ -1834,7 +1837,7 @@ class Hydrology:
             flow_angle=getattr(self, "flow_angle_rad", None),
             dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
             meander_scale=float(self.cfg.channel_meander_scale),
-            seed=int(getattr(self.cfg, "seed", 0)))
+            seed=int(getattr(self.cfg, "seed", 0)), memo=self.course_memo)
         for reach in reaches:
             if reach.get("geometry_xy") is None:
                 reach["geometry_xy"] = self._reach_geometry(reach)
