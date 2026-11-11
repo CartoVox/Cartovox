@@ -19,6 +19,9 @@ from .windows_safe import rename_path
 
 FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'lighting', 'scene_grid', 'captions')
+#: What a standalone scene may also show: the map furniture a flat scene
+#: carries (world/render_studio.py LOCAL_SCENE_LAYERS), off until chosen.
+ALLOWED_LAYERS = (*LAYERS, 'compass', 'scale_bar', 'cartouche', 'border')
 MAX_ARCHIVE = 1024 * 1024 * 1024
 MAX_FILES = 10000
 BACKUP_OVERHEAD = 768 * 1024 * 1024  # Retained 512 MiB Atlas ZIP, base64, notes and source metadata.
@@ -76,7 +79,7 @@ def require_local(settings):
     scene = appearance.get('scene') if isinstance(appearance, dict) else None
     if (not isinstance(scene, dict) or scene.get('space') != 'local'
             or not isinstance(settings.get('layers'), list) or not settings['layers']
-            or any(layer not in LAYERS for layer in settings['layers'])):
+            or any(layer not in ALLOWED_LAYERS for layer in settings['layers'])):
         raise ValueError('Standalone scenes require Local scene units and scene paper, grid, objects or captions. Import a scene recipe or create a scene layout.')
 
 

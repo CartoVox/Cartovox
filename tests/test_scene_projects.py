@@ -136,3 +136,14 @@ def test_scene_copy_failure_keeps_preference_and_all_originals(library, monkeypa
     assert not preference.exists()
     assert not list((target / 'scenes').iterdir())
     assert docs.read_document(scenes.resolve(scene['id']), 'composition')['revision'] == 1
+
+
+def test_a_standalone_scene_may_show_the_furniture_a_flat_scene_carries():
+    local = {'scene': {'space': 'local'}}
+    scenes.require_local({'layers': ['scene', 'compass', 'scale_bar', 'cartouche', 'border'],
+                          'appearance': local})
+    assert set(scenes.ALLOWED_LAYERS) - set(scenes.LAYERS) <= rs.LOCAL_SCENE_LAYERS
+    # New scenes still start without it, and what needs a world stays out.
+    assert 'compass' not in scenes.LAYERS
+    with pytest.raises(ValueError, match='Standalone scenes'):
+        scenes.require_local({'layers': ['scene', 'legend'], 'appearance': local})
