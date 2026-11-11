@@ -985,8 +985,10 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 
 /* The resolution line keeps to the planet's column where the top of the map
    is crowded -- a narrower window, or a previewed candidate's strip running
-   up to that column -- and wraps there rather than reach under them. */
-@media (max-width: 1099px) {
+   up to that column -- and wraps there rather than reach under them. Up to
+   1280px the "Discover N tools" strip on the rail's row reaches the line's
+   left end, so it wraps there too. */
+@media (max-width: 1280px) {
 @layer workspaces {
 
   :where(body.world-workspace-ready) #tab-studio #map-viewport > .map-dock-resolution {
