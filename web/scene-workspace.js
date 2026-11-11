@@ -174,7 +174,7 @@ window.AtlasSceneWorkspace = {init() {
   const primaryModes = [
     ['select', 'Select', 'Select, move, resize or rotate artwork'],
     ['place', 'Stamp', 'Place the chosen stamp, shape or imported artwork'],
-    ['room', 'Room', 'Drag to lay a room or corridor with its walls; click a wall for a door'],
+    ['room', 'Room', 'Drag to lay a room or corridor with its walls, or press Enter and use the arrow keys; click a wall for a door'],
     ['path', 'Path / wall', 'Draw a route, wall or open line'],
     ['polygon', 'Area', 'Draw a closed filled area'],
     ['brush', 'Brush', 'Paint a freehand stroke'],

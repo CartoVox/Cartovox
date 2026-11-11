@@ -2928,7 +2928,8 @@
       if (cancel || !value) { draw(); return; }
       const spec = sceneSpec(), height = canvasHeight(), scale = (canvas().getBoundingClientRect().width || 1000) / 1000;
       const cells = roomTools.roomCells(objects().filter(onActiveLayer), spec, height);
-      const moved = Math.max(Math.abs(value.end.x - value.start.x), Math.abs(value.end.y - value.start.y)) * scale >= 6;
+      // A room laid from the keyboard is always a room, even one cell.
+      const moved = value.keys || Math.max(Math.abs(value.end.x - value.start.x), Math.abs(value.end.y - value.start.y)) * scale >= 6;
       if (!moved) {
         // A click: a door in the wall under it, or the door taken out.
         const edge = roomTools.nearestEdge(cells, spec, height, value.end);
@@ -3804,7 +3805,36 @@
       } else { fields(); draw(); }
     }
 
+    /* The Room tool from the keyboard: Enter starts a room on the cell in
+       the middle of the scene (Shift+Enter a round one, Alt+Enter clears
+       floor), the arrow keys grow or shrink it a cell at a time and
+       Shift+arrows move it whole, and Enter lays it. */
+    function roomKey(event) {
+      if (mode() !== 'room' || geographic() || event.ctrlKey || event.metaKey) return false;
+      const cell = 1000 / sceneSpec().columns, height = canvasHeight();
+      const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+      if (roomDrag?.keys) {
+        if (delta) {
+          const step = point => ({x: clamp(point.x + delta[0] * cell, cell / 2, 1000 - cell / 2),
+            y: clamp(point.y + delta[1] * cell, cell / 2, height - cell / 2)});
+          roomDrag.end = step(roomDrag.end);
+          if (event.shiftKey) roomDrag.start = step(roomDrag.start);
+          drawRoomBox(canvas());
+        } else if (event.key === 'Enter' || event.key === ' ') finishRoom(false);
+        else if (event.key === 'Escape') finishRoom(true);
+        else return false;
+        return true;
+      }
+      if (roomDrag || (event.key !== 'Enter' && event.key !== ' ')) return false;
+      const middle = {x: (Math.floor(500 / cell) + .5) * cell, y: (Math.floor(height / 2 / cell) + .5) * cell};
+      roomDrag = {id: null, keys: true, start: middle, end: middle, erase: event.altKey, round: event.shiftKey};
+      drawRoomBox(canvas());
+      message(say('Arrow keys size the room and Shift with an arrow moves it; Enter lays it, Escape cancels.'));
+      return true;
+    }
+
     function onKeyDown(event) {
+      if (event.target === canvas() && roomKey(event)) { event.preventDefault(); event.stopPropagation(); return; }
       if (roomDrag) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishRoom(true); } return; }
       // G turns snapping to the scene grid on or off, as Dungeondraft's own key does.
       if ((event.key === 'g' || event.key === 'G') && !event.ctrlKey && !event.metaKey && !event.altKey && node('render-object-grid-snap') && !geographic()) {

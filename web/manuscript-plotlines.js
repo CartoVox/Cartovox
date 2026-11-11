@@ -271,7 +271,7 @@
           shown += 1;
           const column = place ? '' : ` data-cork-column="${chapterIndex}"`;
           return `<article class="ms-cork-card" data-cork-card="${escape(cardKey)}" data-cork-chapter="${escape(chapter.file)}" data-cork-scene="${escape(scene.id)}"${column} data-colour="${escape(hub.colourOf?.(scene.colour) || '')}" style="left:${x}px;top:${y}px">
-            <div class="ms-cork-grip" title="Drag to place the card" data-i18n-attrs="title">${escape(`${chapterIndex + 1} · ${Text.sceneLabel(scene, index)}`)}</div>
+            <div class="ms-cork-grip" tabindex="0" role="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" title="Drag to place the card, or move it with the arrow keys" data-i18n-attrs="title">${escape(`${chapterIndex + 1} · ${Text.sceneLabel(scene, index)}`)}</div>
             <button type="button" class="ms-cork-open" data-outline-chapter="${escape(chapter.file)}" data-outline-scene="${index}">
               <strong>${escape(chapter.title || chapter.file)}</strong>
               ${scene.summary ? `<span>${escape(scene.summary)}</span>` : `<span class="ms-cork-empty" data-i18n="No summary yet">No summary yet</span>`}
@@ -349,12 +349,37 @@
       saveCorkboard(next);
     }
 
+    /* The keyboard's way to place a card: its focused strip moves with the
+       arrow keys (Shift for a card's width at a time), saved once the keys
+       stop. */
+    const CORK_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    let corkKeyTimer = null;
+
+    function onCorkKey(event) {
+      const grip = event.target?.closest?.('.ms-cork-grip');
+      const card = grip?.closest?.('[data-cork-card]');
+      const step = CORK_KEYS[event.key];
+      if (!card || !step || view.outlineMode !== 'corkboard' || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      const size = event.shiftKey ? CARD_W + GAP_X : GAP_Y;
+      card.style.left = `${Math.max(0, (parseFloat(card.style.left) || 0) + step[0] * size)}px`;
+      card.style.top = `${Math.max(0, (parseFloat(card.style.top) || 0) + step[1] * size)}px`;
+      // A card moved from its chapter's column keeps its own place now.
+      delete card.dataset.corkColumn;
+      clearTimeout(corkKeyTimer);
+      corkKeyTimer = setTimeout(() => {
+        drag = { card };
+        onCorkUp();
+      }, 400);
+    }
+
     function bindCorkboard() {
       const body = el(ids.outlineBody);
       listen(body, 'pointerdown', onCorkDown);
       listen(body, 'pointermove', onCorkMove);
       listen(body, 'pointerup', onCorkUp);
       listen(body, 'pointercancel', onCorkUp);
+      listen(body, 'keydown', onCorkKey);
     }
 
     function tidyCorkboard() {

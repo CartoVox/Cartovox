@@ -362,7 +362,7 @@
               <button type="button" class="text-btn" data-tongue-chart-toggle aria-expanded="false" data-i18n="Pick sounds from a chart">Pick sounds from a chart</button>
               <div class="tongue-chart-rows" hidden>
               ${SOUND_CHART.map(([label, field, letters]) => `
-              <div class="tongue-chart-row"><span data-i18n="${label}">${label}</span><div class="tongue-chart-letters">${letters.map((letter) => {
+              <div class="tongue-chart-row" role="group" aria-label="${label}" data-i18n-attrs="aria-label"><span data-i18n="${label}" aria-hidden="true">${label}</span><div class="tongue-chart-letters">${letters.map((letter) => {
                 const on = hasLetter(soundText(sounds, field), letter);
                 return `<button type="button" class="tongue-chart-letter${on ? ' is-on' : ''}" data-tongue-pick="${letter}" data-tongue-pick-field="${field}" aria-pressed="${on}" data-i18n-ignore>${letter}</button>`;
               }).join('')}</div></div>`).join('')}
@@ -497,6 +497,30 @@
       if (rerender) render(); else { syncFamilySelects(); schedulePreview(tongue, false); }
       tongues().filter(row => row.parent && row.parent === tongue.id && row !== tongue)
         .forEach(row => schedulePreview(row, false));
+    }
+
+    /* The letter chart is a grid to the keyboard: the arrow keys move
+       between letters, along a row and from one row to the next, and Home
+       and End go to a row's ends. */
+    function onChartKey(event) {
+      const letter = event.target?.closest?.('.tongue-chart-letter');
+      const chart = letter?.closest?.('.tongue-chart-rows');
+      if (!letter || !chart || event.altKey || event.ctrlKey || event.metaKey) return;
+      const rows = [...chart.querySelectorAll('.tongue-chart-letters')];
+      const row = rows.indexOf(letter.parentElement);
+      const cells = [...rows[row].children];
+      const at = cells.indexOf(letter);
+      let next = null;
+      if (event.key === 'ArrowRight') next = cells[at + 1];
+      else if (event.key === 'ArrowLeft') next = cells[at - 1];
+      else if (event.key === 'Home') next = cells[0];
+      else if (event.key === 'End') next = cells[cells.length - 1];
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const other = rows[row + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (other) next = other.children[Math.min(at, other.children.length - 1)];
+      } else return;
+      event.preventDefault();
+      next?.focus();
     }
 
     function onClick(event) {
@@ -683,6 +707,7 @@
       initialized = true;
       listen(host, 'click', onClick);
       listen(host, 'mousedown', onChipTouch);
+      listen(host, 'keydown', onChartKey);
       listen(host, 'input', onInput);
       listen(host, 'change', (event) => {
         if (event.target?.tagName === 'SELECT' && event.target.dataset.tongueSound) onSoundInput(event.target);

@@ -706,7 +706,7 @@
         // card; the button above it still opens the scene.
         const sceneCards = kept.map(({ scene, index }) => `
           <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(scene.colour) || '')}">
-            <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it" data-i18n-attrs="title">
+            <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it (Alt and an arrow key move it too)" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" data-i18n-attrs="title">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
               <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}${hub.sceneFieldChips?.(scene) || ''}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
             </button>
@@ -714,7 +714,7 @@
           </li>`).join('');
         return `${divider}<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}" data-colour="${escapeHtml(hub.colourOf?.(row.colour) || '')}">
           <header>
-            <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}" draggable="true" title="Open the chapter, or drag it to move it" data-i18n-attrs="title">
+            <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}" draggable="true" title="Open the chapter, or drag it to move it (Alt and an arrow key move it too)" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-i18n-attrs="title">
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
               <strong>${escapeHtml(row.title)}</strong>
             </button>
@@ -884,6 +884,59 @@
       return placeScene(moving.file, moving.scene, drop.file, before);
     }
 
+    /* The keyboard's drag and drop: Alt and an arrow key moves the focused
+       chapter, or scene card, one place earlier or later. A scene at either
+       end of its chapter steps into the chapter beside it. Focus stays on
+       what moved. */
+    const OUTLINE_STEPS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+
+    function chapterScenesOf(file) {
+      const row = currentBook()?.chapters?.find(item => item.file === file);
+      return view.chapter?.chapter === file ? scenes() : (Array.isArray(row?.scenes) ? row.scenes : []);
+    }
+
+    const cssEscape = value => globalThis.CSS?.escape?.(value) ?? String(value).replace(/["\\]/g, '\\$&');
+
+    function refocusOutline(selector) {
+      el(ids.outlineBody)?.querySelector?.(selector)?.focus?.();
+    }
+
+    async function onOutlineKey(event) {
+      const step = OUTLINE_STEPS[event.key];
+      if (!step || !event.altKey || event.ctrlKey || event.metaKey) return;
+      const handle = event.target?.closest?.('[draggable="true"]');
+      const chapters = currentBook()?.chapters || [];
+      if (!handle || !chapters.length) return;
+      event.preventDefault();
+      const card = handle.closest('[data-outline-card]');
+      if (!card) {
+        const file = handle.dataset.outlineChapter;
+        const at = chapters.findIndex(row => row.file === file);
+        const target = chapters[at + step];
+        if (!target) return;
+        const result = await hub.moveChapterTo?.(file, target.file, step < 0 ? 'before' : 'after');
+        if (result && view.outlineOpen) renderOutline();
+        refocusOutline(`.ms-outline-chapter-open[data-outline-chapter="${cssEscape(file)}"]`);
+        return;
+      }
+      const file = card.dataset.outlineFile, sceneId = card.dataset.outlineCard;
+      const rows = chapterScenesOf(file);
+      const at = rows.findIndex(scene => scene.id === sceneId);
+      let toFile = file, before = null;
+      if (step < 0 && at > 0) before = rows[at - 1].id;
+      else if (step > 0 && at < rows.length - 1) before = rows[at + 2]?.id || '';
+      else {
+        // Over the chapter's edge: to the end of the one before, or the
+        // start of the one after.
+        const next = chapters[chapters.findIndex(row => row.file === file) + step];
+        if (!next) return;
+        toFile = next.file;
+        before = step < 0 ? '' : (chapterScenesOf(next.file)[0]?.id || '');
+      }
+      const placed = await placeScene(file, sceneId, toFile, before);
+      if (placed) refocusOutline(`[data-outline-card="${cssEscape(sceneId)}"] .ms-outline-scene-open`);
+    }
+
     /* Move a scene before another (or to the end of a chapter), in its own
        chapter or another. The open chapter is saved first and the server's
        rewrite adopted as its saved copy, as for the scene arrows. */
@@ -1016,6 +1069,7 @@
       listen(el(ids.outlineBody), 'dragover', onOutlineDragOver);
       listen(el(ids.outlineBody), 'drop', event => { onOutlineDrop(event); });
       listen(el(ids.outlineBody), 'dragend', () => { clearOutlineDrop(); carried = null; });
+      listen(el(ids.outlineBody), 'keydown', event => { onOutlineKey(event); });
       listen(el(ids.outlineBody), 'click', event => {
         const scene = event?.target?.closest?.('[data-outline-scene]');
         if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }

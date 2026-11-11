@@ -201,10 +201,34 @@
         el.disabled = row.shape === 'circle';
         return el;
       });
+      const move = button('✥', () => {});
+      move.className = 'btn btn-ghost btn-sm'; move.dataset.areaMove = row.id;
+      move.setAttribute('aria-label', t('Move {area} with the arrow keys', {area: label.textContent}));
+      move.title = t('Focus and press the arrow keys to move the area; Shift for bigger steps');
+      move.addEventListener('keydown', event => moveAreaByKey(event, row.id));
       const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, 'Area removed.'));
       remove.className = 'btn btn-ghost btn-sm'; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
-      div.append(label, colour, ...turns, remove); list.append(div);
+      div.append(label, colour, move, ...turns, remove); list.append(div);
     }
+  }
+  /* The keyboard's way to drag an area: each arrow moves it a step on the
+     table at once, saved when the keys stop, and the focus comes back to
+     the redrawn row's Move button. */
+  let areaMoveTimer = null;
+  function moveAreaByKey(event, id) {
+    const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+    const row = data?.state?.templates?.find(item => item.id === id);
+    if (!delta || !row || busy || player) return;
+    event.preventDefault();
+    const size = event.shiftKey ? 5 : 1;
+    const moved = shiftArea(row, {x: 0, y: 0}, {x: delta[0] * size, y: delta[1] * size});
+    Object.assign(row, moved);
+    drawTemplates();
+    clearTimeout(areaMoveTimer);
+    areaMoveTimer = setTimeout(async () => {
+      await change({action: 'template-update', template: {...row}}, 'Area moved.');
+      node('tabletop-template-list')?.querySelector(`[data-area-move="${CSS.escape(id)}"]`)?.focus();
+    }, 400);
   }
   function button(text, onClick) {
     const el = document.createElement('button'); el.type = 'button'; el.textContent = text; el.addEventListener('click', onClick); return el;
