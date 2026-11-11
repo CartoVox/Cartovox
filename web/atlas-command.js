@@ -1031,6 +1031,17 @@
       if (meta || event.altKey) return;
       if (typingContext(event.target) || dialogOpen()) return;
       if (event.key === '?') { event.preventDefault(); showCheat(); return; }
+      // "/" goes to the Library's search, as it goes to a search box in a
+      // code host or a mail client.
+      if (event.key === '/' && doc.getElementById('tab-archive')?.classList.contains('active')) {
+        const search = doc.getElementById('library-search');
+        if (search?.getClientRects().length) {
+          event.preventDefault();
+          search.focus();
+          search.select();
+          return;
+        }
+      }
       const onMap = doc.body.dataset.activeWorkspace === 'world'
         && doc.getElementById('tab-studio')?.classList.contains('active');
       if (!onMap || !activeWorld()) return;
@@ -1074,6 +1085,7 @@
           ['[ ]', 'Smaller or larger brush'],
           [MAC ? '⇧[ ⇧]' : 'Shift+[ ]', 'Weaker or stronger brush'],
         ]],
+        ['In the Library', [['/', 'Search worlds']]],
         ['In App settings', [[mod('F'), 'Find a setting']]],
       ];
     }

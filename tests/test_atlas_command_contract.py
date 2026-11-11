@@ -116,7 +116,7 @@ def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
     sheet.wait_for(state='visible')
     assert sheet.get_attribute('aria-modal') == 'true'
     assert palette.locator('.cmdk-cheat-group').all_text_contents() == [
-        'Anywhere', 'On the map', 'While sculpting', 'In App settings']
+        'Anywhere', 'On the map', 'While sculpting', 'In the Library', 'In App settings']
     close = palette.locator('.cmdk-cheat [data-panel-close]')
     assert close.get_attribute('aria-label') == 'Close keyboard shortcuts'
     assert palette.evaluate('document.activeElement.classList.contains("cmdk-cheat-close")')
@@ -162,3 +162,17 @@ def test_a_command_is_shown_and_found_in_the_readers_language(palette):
     assert rows['go:dossier']['said'] == 'Schreiben · Kompendium'
     # A world's name is the author's own, never translated.
     assert rows['world:two']['said'] == 'Relief'
+
+
+def test_slash_goes_to_the_library_search(palette):
+    palette.keyboard.press('Escape')
+    palette.evaluate("""() => {
+      const tab = document.createElement('section');
+      tab.id = 'tab-archive'; tab.className = 'tab-view active';
+      tab.innerHTML = '<input id="library-search" type="search" value="old words">';
+      document.body.appendChild(tab);
+      document.activeElement?.blur();
+    }""")
+    palette.keyboard.press('/')
+    assert palette.evaluate('document.activeElement.id') == 'library-search'
+    assert palette.input_value('#library-search') == 'old words'
