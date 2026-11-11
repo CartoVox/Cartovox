@@ -1537,6 +1537,70 @@ def _filtered(colour: Colour, name: str) -> Tuple[float, float, float, float]:
     return (*(rgb / 255.0), colour[3] / 255.0)
 
 
+def draw_operations(axes, ops: Sequence[Mapping[str, Any]], scale: float, *, opacity: float = 1.0,
+                    filter_name: str = "none", z: int = 1) -> int:
+    """Furniture operations drawn as matplotlib vectors on ``axes``, whose data
+    space is the sheet's pixels; ``scale`` turns a pixel into points (72 over
+    the figure's dpi). Text stays text. Returns the next free z-order, so a
+    caller can stack layers. The sheet PDF and the book map
+    (world/book_map.py) both draw their furniture through here."""
+    from matplotlib import patheffects
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import Circle, PathPatch, Rectangle
+    from matplotlib.path import Path as MplPath
+
+    for op in ops:
+        z += 1
+        kind = op["kind"]
+        if kind == "text":
+            family, style, weight = PDF_FACES.get(op["face"], PDF_FACES["serif"])
+            setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
+                           weight=weight,
+                           ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
+                           va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
+                               "d": "bottom"}.get(op["anchor"][1], "center"))
+            words = str(op["text"]).replace("$", r"\$")
+            if op["halo"] and op["halo_width"] > 0:
+                # The halo is a stroked outline underneath; the ink
+                # above it stays text, so it can be selected and found.
+                halo = _filtered(op["halo"], filter_name)
+                axes.text(*op["xy"], words, color=halo[:3], alpha=halo[3] * opacity,
+                          path_effects=[patheffects.Stroke(linewidth=op["halo_width"] * 2 * scale,
+                                                           foreground=halo[:3])],
+                          zorder=z, **setting)
+                z += 1
+            ink = _filtered(op["fill"], filter_name)
+            axes.text(*op["xy"], words, color=ink[:3], alpha=ink[3] * opacity, zorder=z,
+                      **setting)
+            continue
+        fill = _filtered(op["fill"], filter_name) if op.get("fill") else None
+        stroke = _filtered(op["stroke"], filter_name) if op.get("stroke") and op["width"] > 0 else None
+        if kind == "line":
+            axes.add_collection(LineCollection(
+                [np.asarray(op["points"])], colors=[stroke[:3]], alpha=stroke[3] * opacity,
+                linewidths=op["width"] * scale, capstyle="round", joinstyle="round", zorder=z))
+            continue
+        for colour, part in ((fill, "fill"), (stroke, "stroke")):
+            if colour is None:
+                continue
+            style = dict(facecolor=colour[:3] if part == "fill" else "none",
+                         edgecolor=colour[:3] if part == "stroke" else "none",
+                         linewidth=op["width"] * scale if part == "stroke" else 0,
+                         alpha=colour[3] * opacity, joinstyle="round", zorder=z)
+            if kind == "circle":
+                axes.add_patch(Circle(op["c"], op["r"], **style))
+            elif kind == "box":
+                x0, y0, x1, y1 = op["box"]
+                axes.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, **style))
+            else:
+                vertices, codes = [], []
+                for ring in op["rings"]:
+                    vertices += [list(point) for point in ring] + [list(ring[0])]
+                    codes += [MplPath.MOVETO] + [MplPath.LINETO] * (len(ring) - 1) + [MplPath.CLOSEPOLY]
+                axes.add_patch(PathPatch(MplPath(vertices, codes), **style))
+    return z
+
+
 def sheet_pdf(plan: Mapping[str, Any], source: Any, manifest: Mapping[str, Any], bundle_dir: str,
               cache: Dict[str, Any], path: str) -> Optional[str]:
     """The finished sheet as a print PDF: the map as one image and the
@@ -1549,12 +1613,8 @@ def sheet_pdf(plan: Mapping[str, Any], source: Any, manifest: Mapping[str, Any],
     import logging
 
     import matplotlib
-    from matplotlib import patheffects
     from matplotlib.backends.backend_pdf import FigureCanvasPdf
-    from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
-    from matplotlib.patches import Circle, PathPatch, Rectangle
-    from matplotlib.path import Path as MplPath
 
     from .render_studio import flatten
 
@@ -1578,54 +1638,8 @@ def sheet_pdf(plan: Mapping[str, Any], source: Any, manifest: Mapping[str, Any],
         z = 1
         for layer in chosen:
             opacity = float((manifest["appearance"].get("layer_styles", {}).get(layer) or {}).get("opacity", 1))
-            for op in operations(plan, source, layer, cache):
-                z += 1
-                kind = op["kind"]
-                if kind == "text":
-                    family, style, weight = PDF_FACES.get(op["face"], PDF_FACES["serif"])
-                    setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
-                                   weight=weight,
-                                   ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
-                                   va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
-                                       "d": "bottom"}.get(op["anchor"][1], "center"))
-                    if op["halo"] and op["halo_width"] > 0:
-                        # The halo is a stroked outline underneath; the ink
-                        # above it stays text, so it can be selected and found.
-                        halo = _filtered(op["halo"], name)
-                        axes.text(*op["xy"], op["text"], color=halo[:3], alpha=halo[3] * opacity,
-                                  path_effects=[patheffects.Stroke(linewidth=op["halo_width"] * 2 * scale,
-                                                                   foreground=halo[:3])],
-                                  zorder=z, **setting)
-                        z += 1
-                    ink = _filtered(op["fill"], name)
-                    axes.text(*op["xy"], op["text"], color=ink[:3], alpha=ink[3] * opacity, zorder=z,
-                              **setting)
-                    continue
-                fill = _filtered(op["fill"], name) if op.get("fill") else None
-                stroke = _filtered(op["stroke"], name) if op.get("stroke") and op["width"] > 0 else None
-                if kind == "line":
-                    axes.add_collection(LineCollection(
-                        [np.asarray(op["points"])], colors=[stroke[:3]], alpha=stroke[3] * opacity,
-                        linewidths=op["width"] * scale, capstyle="round", joinstyle="round", zorder=z))
-                    continue
-                for colour, part in ((fill, "fill"), (stroke, "stroke")):
-                    if colour is None:
-                        continue
-                    style = dict(facecolor=colour[:3] if part == "fill" else "none",
-                                 edgecolor=colour[:3] if part == "stroke" else "none",
-                                 linewidth=op["width"] * scale if part == "stroke" else 0,
-                                 alpha=colour[3] * opacity, joinstyle="round", zorder=z)
-                    if kind == "circle":
-                        axes.add_patch(Circle(op["c"], op["r"], **style))
-                    elif kind == "box":
-                        x0, y0, x1, y1 = op["box"]
-                        axes.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, **style))
-                    else:
-                        vertices, codes = [], []
-                        for ring in op["rings"]:
-                            vertices += [list(point) for point in ring] + [list(ring[0])]
-                            codes += [MplPath.MOVETO] + [MplPath.LINETO] * (len(ring) - 1) + [MplPath.CLOSEPOLY]
-                        axes.add_patch(PathPatch(MplPath(vertices, codes), **style))
+            z = draw_operations(axes, operations(plan, source, layer, cache), scale,
+                                opacity=opacity, filter_name=name, z=z)
         axes.set_xlim(0, width)
         axes.set_ylim(height, 0)
         figure.savefig(path, format="pdf", dpi=PDF_DPI, metadata={
