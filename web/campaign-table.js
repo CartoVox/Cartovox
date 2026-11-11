@@ -456,6 +456,7 @@
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'}>Undo last recorded move</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of supplies it finds'))}">${escapeHtml(t('Forage'))}</button>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
@@ -907,6 +908,15 @@
         const removal = event.target.closest('[data-secret-remove]');
         if (removal && current && !playerMode()) {
           await saveSecrets(current, removal.dataset.secretSession, rows => rows.filter(row => row.id !== removal.dataset.secretRemove), t('Secret removed.'));
+          return;
+        }
+        const foraging = event.target.closest('[data-token-forage]');
+        if (foraging && current && !playerMode()) {
+          const token = current.tokens.find(row => row.id === foraging.dataset.tokenForage);
+          const result = await command({action: 'forage', token_id: foraging.dataset.tokenForage}, null,
+            {control: foraging, working: t('Foraging…')});
+          if (result?.forage && token) status(t('{name} forages: {result} (+{days} days of supplies; {total} in all).',
+            {name: shownName(token.name), result: result.forage.text, days: result.forage.days, total: result.forage.supplies_days}));
           return;
         }
         const undo = event.target.closest('[data-token-undo]');

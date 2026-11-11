@@ -36,6 +36,12 @@ TERRAIN = {
 }
 
 
+#: Days of supplies a good foraging result restocks on each kind of ground
+#: (the next result on the list gives one fewer): a story weight for the
+#: game master to edit, not a yield the world measures.
+FORAGE_DAYS = {'water': 2, 'dry': 1, 'cold': 1, 'wetland': 2, 'woodland': 3, 'open': 2}
+
+
 def family(biome):
     if biome in ('ocean', 'shelf', 'reef', 'lake'):
         return 'water'
@@ -61,8 +67,9 @@ def prompts(kind, scope):
         group['names'].append(biome['name'])
     for terrain, group in sorted(groups.items(), key=lambda item: -item[1]['share'])[:4]:
         weight = max(1, round(group['share'] * 10))
-        rows.extend({'text': text + ' (' + ', '.join(group['names'][:2]) + '.)', 'weight': weight}
-                    for text in TERRAIN[terrain][kind])
+        rows.extend({'text': text + ' (' + ', '.join(group['names'][:2]) + '.)', 'weight': weight,
+                     **({'days': max(0, FORAGE_DAYS[terrain] - index % 2)} if kind == 'foraging' else {})}
+                    for index, text in enumerate(TERRAIN[terrain][kind]))
     if not rows:
         raise ValueError('No saved biome cells are available in that scope')
     for place in scope.get('places', [])[:2]:
@@ -72,7 +79,9 @@ def prompts(kind, scope):
             text = f"A contact in {place} may be able to replenish the group's provisions."
         else:
             text = f"The intended approach to {place} is temporarily blocked; choose a detour."
-        rows.append({'text': text, 'weight': 1})
+        rows.append({'text': text, 'weight': 1, **({'days': 5} if kind == 'foraging' else {})})
     rows.extend([{'text': 'A quiet stretch gives the group time to rest and reconsider its plans.', 'weight': 2},
                  {'text': 'Choose a complication from the campaign, or replace this suggestion with your own.', 'weight': 1}])
+    if kind == 'foraging':
+        rows[-2]['days'] = rows[-1]['days'] = 0
     return rows

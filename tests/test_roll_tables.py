@@ -249,3 +249,25 @@ def test_a_realm_holding_every_biome_class_saves_and_reads_back(saved):
     generate(saved)
     (table,) = tables.read(saved)['tables']
     assert len(table['scope']['biomes']) == len(BIOMES)
+
+
+def test_foraging_restocks_a_campaign_tokens_supplies_from_the_ground_it_stands_on(saved):
+    from world import campaign as campaigns
+    with pytest.raises(ValueError, match='foraging roll table'):
+        tables.forage(saved, 0, 0)
+    table = generate(saved, kind='foraging')['tables'][0]
+    assert all(type(row.get('days')) is int for row in table['entries'])
+    assert table['entries'][-1]['days'] == 0  # "replace this suggestion" restocks nothing
+    rich = max(range(len(table['entries'])), key=lambda i: table['entries'][i]['days'])
+    start = sum(row['weight'] for row in table['entries'][:rich])
+    drawn = tables.forage(saved, 0, 0, randbelow=lambda total: start)
+    assert drawn['index'] == rich and drawn['days'] == table['entries'][rich]['days'] > 0
+    campaigns.update_campaigns(str(saved), {'action': 'create', 'name': 'Road'})
+    data = campaigns.update_campaigns(str(saved), {'action': 'save_token', 'token': {'name': 'Party', 'lat': 0, 'lon': 0}})
+    active = lambda data: next(row for row in data['campaigns'] if row['id'] == data['active_id'])
+    token = active(data)['tokens'][-1]
+    data = campaigns.update_campaigns(str(saved), {'action': 'forage', 'token_id': token['id']})
+    assert data['forage']['supplies_days'] == data['forage']['days'] == active(data)['tokens'][-1]['supplies_days']
+    with pytest.raises(ValueError, match='Days of supplies'):
+        tables.update(saved, dict(action='save', revision=1, id=table['id'], title='T',
+                                  entries=[dict(text='Too much', weight=1, days=31)]))

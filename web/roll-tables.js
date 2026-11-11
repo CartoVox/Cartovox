@@ -82,7 +82,7 @@
         else if (button.id === 'roll-table-add' || button.dataset.rollRemove !== undefined) {
           const draft = capture();
           if (!draft) return;
-          if (button.id === 'roll-table-add') { if (draft.entries.length < 100) draft.entries.push({text:'Your result', weight:1}); }
+          if (button.id === 'roll-table-add') { if (draft.entries.length < 100) draft.entries.push({text:'Your result', weight:1, ...(current().kind === 'foraging' ? {days:0} : {})}); }
           else if (draft.entries.length > 1) draft.entries.splice(Number(button.dataset.rollRemove), 1);
           drafts.set(key(selected), draft); keepDrafts(); renderEditor(); message('Draft changed. Save to keep it with the world.');
         }
@@ -93,9 +93,11 @@
     function capture() {
       if (!current() || !node('title')) return null;
       const draft = {id:selected, title:node('title').value, notes:node('notes').value,
-        entries:Array.from(node('editor').querySelectorAll('[data-roll-row]')).map(row => ({
-          text:row.querySelector('textarea').value, weight:Number(row.querySelector('input').value),
-        }))};
+        entries:Array.from(node('editor').querySelectorAll('[data-roll-row]')).map(row => {
+          const days = row.querySelector('[data-roll-days]');
+          return {text:row.querySelector('textarea').value, weight:Number(row.querySelector('[data-roll-weight]').value),
+            ...(days && days.value !== '' ? {days:Number(days.value)} : {})};
+        })};
       const saved = current();
       if (draft.title !== saved.title || draft.notes !== saved.notes || JSON.stringify(draft.entries) !== JSON.stringify(saved.entries)) drafts.set(key(selected), draft);
       else drafts.delete(key(selected));
@@ -117,7 +119,8 @@
           const start = end + 1; end += row.weight;
           return `<div class="campaign-table-row" data-roll-row="${index}"><span>Result ${index + 1} · range ${start}–${end}</span>
             <textarea rows="2" maxlength="1000" aria-label="Roll result ${index + 1}">${escape(row.text)}</textarea>
-            <label>Weight <input type="number" min="1" max="100" step="1" value="${row.weight}" aria-label="Weight for result ${index + 1}"></label>
+            <label>Weight <input type="number" min="1" max="100" step="1" value="${row.weight}" data-roll-weight aria-label="Weight for result ${index + 1}"></label>
+            ${table.kind === 'foraging' ? `<label><span data-i18n="Days of supplies">Days of supplies</span> <input type="number" min="0" max="30" step="1" value="${row.days ?? ''}" data-roll-days aria-label="Days of supplies result ${index + 1} restocks"></label>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-roll-remove="${index}"${draft.entries.length === 1 ? ' disabled' : ''}>Remove result ${index + 1}</button></div>`;
         }).join('')}</div>
         <div class="btn-row"><button type="button" id="roll-table-add" class="btn btn-ghost btn-sm"${draft.entries.length >= 100 ? ' disabled' : ''}>Add result</button>

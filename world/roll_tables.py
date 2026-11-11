@@ -17,6 +17,8 @@ FILE = 'roll_tables.json'
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TABLES = 100
 MAX_ROWS = 100
+#: A foraging result restocks this many days of supplies at most.
+MAX_FORAGE_DAYS = 30
 LOCK = threading.RLock()
 IDENTITY = re.compile(r'[a-zA-Z0-9_-]{1,80}')
 NOTICE = 'Story suggestions, not simulated events or real-world foraging advice. Review and edit for your campaign.'
@@ -55,7 +57,13 @@ def entries(value):
     for row in value:
         if not isinstance(row, dict) or type(row.get('weight')) is not int or not 1 <= row['weight'] <= 100:
             raise ValueError('Each result weight must be an integer from 1 to 100')
-        result.append({'text': text(row.get('text'), 1000, 'Result'), 'weight': row['weight']})
+        item = {'text': text(row.get('text'), 1000, 'Result'), 'weight': row['weight']}
+        # Days of supplies the result restocks (a foraging table's, world/campaign.py forage).
+        if row.get('days') is not None:
+            if type(row['days']) is not int or not 0 <= row['days'] <= MAX_FORAGE_DAYS:
+                raise ValueError(f'Days of supplies must be a whole number from 0 to {MAX_FORAGE_DAYS}')
+            item['days'] = row['days']
+        result.append(item)
     return result
 
 
@@ -236,5 +244,32 @@ def draw(table, randbelow=secrets.randbelow):
     for index, row in enumerate(rows):
         edge += row['weight']
         if roll <= edge:
-            return {'roll': roll, 'index': index, 'text': row['text']}
+            return {'roll': roll, 'index': index, 'text': row['text'], 'days': row.get('days', 0)}
     raise AssertionError('Unreachable weighted result')
+
+
+def forage(world_dir, lat, lon, randbelow=secrets.randbelow):
+    """Draw from the foraging table for the ground at a point.
+
+    The table made for the biome there comes first, then the one whose
+    ground holds most of that biome, then any foraging table. Answers the
+    draw with the table's title and the days of supplies it restocks.
+    """
+    import numpy as np
+    tables = [row for row in read(world_dir)['tables'] if row['kind'] == 'foraging']
+    if not tables:
+        raise ValueError('Create a foraging roll table first: Roll tables, kind Foraging.')
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
+        biome = data['biome_id']
+        h, w = biome.shape
+        row = min(h - 1, max(0, int((90 - float(lat)) / 180 * h)))
+        col = int((float(lon) + 180) % 360 / 360 * w) % w
+        index = int(biome[row, col])
+    here = BIOMES[index][0] if 0 <= index < len(BIOMES) else None
+
+    def share(table):
+        return next((item['share'] for item in table['scope']['biomes'] if item['id'] == here), 0)
+    chosen = next((table for table in tables if table['scope']['id'] == f'biome:{here}'), None) \
+        or max(tables, key=share)
+    result = draw(chosen, randbelow)
+    return {**result, 'table': chosen['title'], 'table_id': chosen['id']}

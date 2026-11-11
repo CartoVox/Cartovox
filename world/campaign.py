@@ -924,6 +924,17 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             else:
                 token["trail"].append(step)
             token["trail"] = token["trail"][-MAX_TRAIL:]
+        elif action == "forage":
+            # A day's foraging where the token stands: a draw from the world's
+            # foraging table restocks the days of supplies it names.
+            from .roll_tables import forage
+            token = next((row for row in campaign["tokens"]
+                          if row["id"] == str(command.get("token_id") or "")), None)
+            if token is None:
+                raise KeyError("Token not found")
+            drawn = forage(world_dir, token["lat"], token["lon"])
+            token["supplies_days"] = round(min(MAX_SUPPLY_DAYS, (token["supplies_days"] or 0) + drawn["days"]), 1)
+            report = {"forage": {**drawn, "token_id": token["id"], "supplies_days": token["supplies_days"]}}
         elif action == "undo_token_move":
             token = next((row for row in campaign['tokens'] if row['id'] == command.get('token_id')), None)
             if token is None:
@@ -1038,6 +1049,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["battle_id"] = report["battle_id"]
     elif report is not None and "ticked" in report:
         result["clocks_ticked"] = report["ticked"]
+    elif report is not None and "forage" in report:
+        result["forage"] = report["forage"]
     elif report is not None:
         result["snapshot_report"] = report
     return result
