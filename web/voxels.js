@@ -5,6 +5,8 @@
   if (root) root.AtlasVoxels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+  /* Save PNG draws the view this many pixels across. */
+  const PICTURE_WIDTH = 3840;
   function create({getWorld, fetch = root.fetch.bind(root)}) {
     const $ = id => document.getElementById(`voxel-${id}`);
     const dialog = $('dialog'), stage = $('stage');
@@ -13,7 +15,7 @@
     const T = root.THREE, geometry = root.AtlasVoxelGeometry, continuous = root.AtlasTerrainGeometry;
     let world = null, data = null, meshData = null, region = null, selection = null;
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
-    let atmosphere = null;
+    let atmosphere = null, sky = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
     // The worker keeps the last sample it was given, so a relief or smoothing
     // change sends options only instead of copying two million cells again.
@@ -86,6 +88,7 @@
       observer?.disconnect(); observer = null;
       disposeObject(group); group = null; water = null; marker = null; atmosphere = null;
       sun?.shadow?.map?.dispose();
+      sky?.dispose(); sky = null;
       if (renderer) {
         const old = renderer;
         renderer = null;
@@ -137,6 +140,10 @@
         const range = continuous.clipRange(meshData, camera.position, camera.getWorldDirection(new T.Vector3()));
         camera.near = range.near; camera.far = range.far;
       }
+      // Aerial perspective: ground beyond the target fades toward the
+      // horizon's colour, so a low view has depth; from overhead, where
+      // every point is about as far, it does not show.
+      if (scene?.fog) { scene.fog.near = distance * .95; scene.fog.far = distance * 3.2; }
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       updateCompass();
@@ -234,13 +241,39 @@
       sun.intensity = Math.PI * (mode === 'studio' ? .8 : 1.65);
       sun.position.set(Math.sin(angle) * 130, mode === 'sunset' ? 45 : 145, Math.cos(angle) * 130);
       ambient.intensity = Math.PI * (mode === 'studio' ? .85 : planet ? .25 : .55);
-      scene.background.set(planet ? 0x060f1c : mode === 'sunset' ? 0x343943 : mode === 'studio' ? 0x73868e : 0x243c48);
+      setSky(planet ? null : SKIES[mode] || SKIES.day);
       renderer.shadowMap.enabled = $('shadows').checked;
       sun.castShadow = $('shadows').checked;
       atmosphere?.material.uniforms.sunDirection.value.copy(sun.position).normalize();
       // Switching shadows on or off changes shader defines: recompile.
       group?.traverse(child => { if (child.material) child.material.needsUpdate = true; });
       invalidate();
+    }
+    /* Behind a landscape, a sky graded from its zenith to a paler horizon,
+       which distant ground fades into; behind the planet, space. */
+    const SKIES = {day: ['#4a78ab', '#c3d4df'], sunset: ['#29324d', '#c99a7f'], studio: ['#56656e', '#9aa6ab']};
+    function setSky(colours) {
+      sky?.dispose(); sky = null;
+      if (!colours) {
+        scene.background = new T.Color(0x060f1c);
+        scene.fog = null;
+        return;
+      }
+      const picture = document.createElement('canvas');
+      picture.width = 2; picture.height = 256;
+      const context = picture.getContext('2d');
+      const gradient = context.createLinearGradient(0, 0, 0, 256);
+      gradient.addColorStop(0, colours[0]);
+      gradient.addColorStop(.62, colours[1]);
+      gradient.addColorStop(1, colours[1]);
+      context.fillStyle = gradient; context.fillRect(0, 0, 2, 256);
+      sky = new T.Texture(picture);
+      sky.colorSpace = T.SRGBColorSpace;
+      sky.needsUpdate = true;
+      scene.background = sky;
+      // Linear fog as three.js reads it (isFog, colour, near, far): the
+      // bundled build leaves the Fog class out, and this is all it holds.
+      scene.fog = {isFog: true, name: '', color: new T.Color(colours[1]), near: distance * .95, far: distance * 3.2};
     }
     function initScene() {
       if (renderer) return;
@@ -645,7 +678,14 @@
     listen($('horizon'), 'click', () => resetCamera(false, true));
     listen($('export'), 'click', () => {
       if (!renderer || !meshData || contextLost) return;
+      /* Drawn again at 4K across (or the stage's own size if larger), the
+         view's shape kept: a picture to print, not a screenshot. */
+      const ratio = renderer.getPixelRatio(), wide = stage.clientWidth, high = stage.clientHeight;
+      const limit = Math.min(renderer.capabilities.maxTextureSize || 4096, 8192);
+      const scale = Math.min(limit / Math.max(wide, high), Math.max(ratio, PICTURE_WIDTH / Math.max(1, wide)));
       try {
+        renderer.setPixelRatio(1);
+        renderer.setSize(Math.round(wide * scale), Math.round(high * scale), false);
         updateCamera(); renderer.render(scene, camera);
         const filename = `${world.id}-${meshData.surface}-${$('mode').value}.png`;
         canvas.toBlob(blob => {
@@ -655,6 +695,11 @@
           link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
         }, 'image/png');
       } catch (_) { status('Could not save the PNG. Try reloading terrain.'); }
+      finally {
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(wide, high, false);
+        invalidate();
+      }
     });
     return {
       close,
