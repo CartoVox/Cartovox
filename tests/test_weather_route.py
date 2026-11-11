@@ -337,3 +337,33 @@ def test_neap_tides_reach_the_tide_models_share_of_the_spring_range():
     assert route._moon_state(0.0, 2.7)[1] == pytest.approx(1.0)
     assert route._moon_state(0.25, 2.7)[1] == pytest.approx(1 / 2.7)
     assert route._moon_state(0.0, 2.7)[1] / route._moon_state(0.25, 2.7)[1] == pytest.approx(2.7)
+
+
+def test_a_passage_into_the_next_year_meets_that_years_storms(tmp_path):
+    """Leaving a day before the year's end, a passage spends its days after
+    in the next year, whose storms are its own (route_weather seeds them one
+    higher, later_years), not the departure year's again."""
+    build_world(tmp_path)
+    year = wr.load_year(str(tmp_path))
+    clock = wr.DayClock(year)
+    walk = wr.RouteWalk(wr._clean_route(EASTBOUND), year.radius_km)
+    # A storm sitting on the whole route through days 1 to 6 of a year.
+    track = [{"day": float(day), "lat": -20.0, "lon": lon, "wind": 40.0}
+             for day in range(1, 7) for lon in (-60.0, -40.0, -20.0, 0.0, 20.0)]
+    storm = wr.StormField([{"id": "cyclone-1", "name": "Aster", "kind": "cyclone",
+                            "category": "category 2", "track": track}])
+    quiet = wr.StormField([])
+    late = clock.year_days - 1.0
+
+    def encounters(storms, later):
+        return wr.walk_departure(year, clock, walk, storms, year.radius_km, "ship", late, 10.0,
+                                 detail=True, later=later)["encounters"]
+
+    # The departure year is calm; the next year's storm is met in its days.
+    met = encounters(quiet, [(storm, None, None)])
+    assert met and all(row["years_after_departure"] == 1 for row in met)
+    assert all(row["day"] >= 1.0 - 1e-6 for row in met)
+    # Without the next year's own storms the same days are calm, and the
+    # departure year's storms are not met again after the turn.
+    assert encounters(quiet, []) == []
+    assert all(not row.get("years_after_departure") for row in encounters(storm, [(quiet, None, None)]))

@@ -15,7 +15,9 @@ harbour master or caravan master actually asks:
 Everything is read from fields the world already has. The route is never
 re-solved here, nothing is written beside the world, and the storms are the
 same seeded year the Weather panel shows, so a captain who plans by the loop
-and a captain who plans by this table are looking at the same weather.
+and a captain who plans by this table are looking at the same weather. A
+passage that runs on into the next year meets that year's own storms, the
+Weather panel's year with the seed one higher (:func:`later_years`).
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from .weather_year import (
 )
 
 WEATHER_ROUTE_SCHEMA_VERSION = 1
-WEATHER_ROUTE_READING_VERSION = 3
+WEATHER_ROUTE_READING_VERSION = 4
 
 # Ground annotations also read the forcing sidecar; weather options read the
 # saved sheet. These guards cover a single calculation, not portable provenance.
@@ -283,10 +285,15 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                    departure_day: float, travel_days: float,
                    detail: bool, sea_at=None,
                    extremes: Optional[ExtremeField] = None,
-                   bergs: Optional[IcebergField] = None) -> Dict[str, Any]:
+                   bergs: Optional[IcebergField] = None,
+                   later: Sequence[Tuple[StormField, Optional[ExtremeField], Optional[IcebergField]]] = ()
+                   ) -> Dict[str, Any]:
     """One departure: the day-by-day weather and its summary. ``sea_at(lat,
     lon)`` says whether a point is at sea on finer ground than the world's
-    (a region's), or None to ask the world's cell."""
+    (a region's), or None to ask the world's cell. ``later`` holds the
+    storms, spells and icebergs of each following year (:func:`later_years`):
+    a day past the year's end meets its own year's, not the departure
+    year's again."""
     year_days = clock.year_days
     from .calendar import date_for_day
     elapsed = fraction = 0.0
@@ -306,6 +313,11 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         k = round(elapsed, 3)
         lat, lon, east, north = walk.position(fraction)
         day = (departure_day + elapsed) % year_days
+        # Which year of the journey this day falls in, and its weather.
+        turn = int((departure_day + elapsed) // year_days)
+        storms_now, extremes_now, bergs_now = (
+            (storms, extremes, bergs) if turn <= 0 or not later
+            else later[min(turn, len(later)) - 1])
         phase = clock.phase_for_day(day)
         row, col = _cell(year, lat, lon)
         at_sea = sea_at(lat, lon) if sea_at is not None else None
@@ -319,18 +331,20 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         rain = _blend_at(year, "precip_raw", phase, row, col) / rain_reference
         # Sea ice as the year grew it (world/sea_ice_year.py), not a contour.
         ice = at_sea and concentration_at(year, phase, row, col) >= EXTENT_CONCENTRATION
-        bergs_near = (bergs.near(day, lat, lon, year_days, radius_km)
-                      if bergs is not None and at_sea else [])
-        sighted.update(bergs_near)
+        bergs_near = (bergs_now.near(day, lat, lon, year_days, radius_km)
+                      if bergs_now is not None and at_sea else [])
+        sighted.update((turn, berg) if turn > 0 else berg for berg in bergs_near)
         fuel = storm_fuel(temperature, lat) if at_sea else 0.0
-        near = storms.near(day, lat, lon, year_days, radius_km)
+        near = storms_now.near(day, lat, lon, year_days, radius_km)
+        if turn > 0 and later:
+            near = [{**hit, "years_after_departure": turn} for hit in near]
         for hit in near:
-            key = hit["id"]
+            key = f"{turn}:{hit['id']}" if turn > 0 and later else hit["id"]
             if key not in encounters or hit["distance_km"] < encounters[key]["distance_km"]:
                 encounters[key] = {**hit, "day": k, "lat": round(lat, 2), "lon": round(lon, 2)}
             worst_wind = max(worst_wind, hit["wind"])
             worst_gust = max(worst_gust, hit["gust"])
-        spells = extremes.at(day, lat, lon, year_days, radius_km) if extremes else []
+        spells = extremes_now.at(day, lat, lon, year_days, radius_km) if extremes_now else []
         speed_factor = 1.0 + (alignment * WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT / 100.0 if ship else 0.0)
         remaining = max(0.0, (1.0 - fraction) * travel_days / speed_factor)
         duration = min(1.0, remaining)
@@ -491,6 +505,23 @@ def _tide_window(year: YearData, name: str, lat: float, lon: float,
     }
 
 
+def later_years(world_dir: str, seed: int, steps: int, frequency, intensity, variability,
+                revision, count: int) -> List[Tuple[StormField, ExtremeField, IcebergField]]:
+    """The storms, spells and icebergs of the ``count`` years after the
+    departure year's: each year is seeded one on from the year before (the
+    Weather panel shows the year after with its weather seed one higher), so
+    a journey into a new year meets that year's storms."""
+    out = []
+    for offset in range(1, count + 1):
+        year = weather_events(world_dir, seed=(int(seed) + offset) % 2**31, steps=steps,
+                              frequency=frequency, intensity=intensity,
+                              variability=variability, revision=revision)
+        out.append((StormField(year.get("events") or []),
+                    ExtremeField((year.get("extremes") or {}).get("events") or []),
+                    IcebergField((year.get("ice") or {}).get("icebergs") or [])))
+    return out
+
+
 def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
                   mode: str = "ship", departure_day: Any = None,
                   seed: Any = None, steps: Any = DEFAULT_STEPS,
@@ -566,10 +597,16 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
     spells = ExtremeField((storms_year.get("extremes") or {}).get("events") or [])
     bergs = IcebergField((storms_year.get("ice") or {}).get("icebergs") or [])
     walk = RouteWalk(route, radius_km)
+    # A departure late in the year runs on into the next: the years the
+    # latest departure of the sweep reaches, each with its own storms. The
+    # slowest journey takes about twice its planned days against the wind.
+    reach = int((year_days + 2.0 * days) // year_days)
+    later = later_years(world_dir, seed_value, count, frequency, intensity, variability,
+                        year.source_revision, reach)
 
     chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
                             departure, days, detail=True, sea_at=sea_at, extremes=spells,
-                            bergs=bergs)
+                            bergs=bergs, later=later)
     # Open desert ashore: how hot the ground is at midday on each day of it,
     # which is what decides whether a party can walk through the middle of
     # the day (black sand cannot be crossed at noon; white gypsum can).
@@ -580,10 +617,13 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         chosen["summary"].update(ground)
 
     sweep_rows = []
+    # The sweep counts no spells, the departure year's or a later one's.
+    quiet_later = [(storms_k, None, bergs_k) for storms_k, _spells, bergs_k in later]
     for index in range(sweep_count):
         day = (index / sweep_count) * year_days
         row = walk_departure(year, clock, walk, storms, radius_km, mode,
-                             day, days, detail=False, sea_at=sea_at, bergs=bergs)["summary"]
+                             day, days, detail=False, sea_at=sea_at, bergs=bergs,
+                             later=quiet_later)["summary"]
         sweep_rows.append({
             "index": index,
             "departure_day": row["departure_day"],
@@ -642,7 +682,8 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         "note": ("Weather read from this world's solved seasons and the seeded "
                  f"year of storms (weather seed {seed_value}"
                  + (", from the saved weather sheet" if resolved["sheet_saved"] else "")
-                 + "). The route is the one the planner drew; only the day it "
+                 + "; a day in the next year meets that year's storms, the weather "
+                 "seed one higher). The route is the one the planner drew; only the day it "
                  "leaves changes here. Nothing is a forecast, and nothing is "
                  "written to the world."),
     })
