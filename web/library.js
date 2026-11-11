@@ -721,7 +721,7 @@
       if (shortcut) shortcut.textContent = entries.length ? ` (${entries.length})` : '';
 
       if (el.policy) {
-        el.policy.textContent = t('Kept {days} days; unfinished generations {unfinished}.',
+        el.policy.textContent = t('Worlds are kept {days} days; builds that never finished, {unfinished} days.',
           { days: retention.completed_days || 30, unfinished: retention.incomplete_days || 7 });
       }
       if (el.warning) {
@@ -1394,9 +1394,12 @@
 
     async function deleteArchivedWorld(worldId) {
       const days = state.trashData?.retention?.completed_days || 30;
+      // Named, so the confirmation says which world is going.
+      const world = (state.savedWorlds || []).find(row => row.id === worldId);
       if (!await context.requestConfirmation({
-        title: t('Move this project to trash?'),
-        description: `Recoverable from Trash for ${days} days.`,
+        title: world?.name ? t('Move {name} to the Trash?', { name: world.name })
+          : t('Move this project to trash?'),
+        description: t('You can restore it from the Trash for {days} days.', { days }),
         confirmLabel: t('Move to trash'),
       })) return;
       try {

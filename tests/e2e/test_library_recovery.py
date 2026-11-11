@@ -26,7 +26,9 @@ def test_trash_restore_and_permanent_delete_are_honest(recovery_page):
     recovery_card.get_by_role(
         "button", name="Delete Recovery Test World", exact=True).click()
     assert page.locator("#text-input-title").inner_text() == (
-        "Move this project to trash?")
+        "Move Recovery Test World to the Trash?")
+    assert page.locator("#text-input-description").inner_text() == (
+        "You can restore it from the Trash for 30 days.")
     _confirm(page, "Move to trash")
     recovery_card.wait_for(state="detached")
 
