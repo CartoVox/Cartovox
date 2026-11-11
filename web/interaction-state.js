@@ -94,6 +94,8 @@
     'le-markets-keep': 'Change a market or specialty above first.',
     'le-markets-world': "These markets are already the world's own.",
     'le-diplomacy-keep': 'Change a relation above first.',
+    'history-plate-speed': 'Select a painted plate first.',
+    'history-adopt-plates': 'Show generated plates first.',
     'header-atlas-label-profile': 'Open a committed world before changing atlas lettering.',
     'le-apply-event': 'Open a committed world and complete the event fields first.',
     'le-apply-hook': 'Open a committed world and add a story-hook title first.',

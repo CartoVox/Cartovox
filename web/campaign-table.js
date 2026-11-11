@@ -448,8 +448,13 @@
       arrowButton.setAttribute('aria-pressed', String(tool === 'operation'));
       arrowButton.textContent = tool === 'operation'
         ? (draft.length >= 2 ? t('Finish the arrow ({count} points)', {count: draft.length}) : t('Click the map to start the arrow')) : t('Draw an arrow');
-      for (const control of node('campaign-table-panel').querySelectorAll('button, input, select, textarea'))
-        control.disabled = !current;
+      // Every control here waits for a campaign; it says so, not the stock
+      // "required inputs" sentence.
+      const states = globalThis.AtlasInteractionState;
+      for (const control of node('campaign-table-panel').querySelectorAll('button, input, select, textarea')) {
+        if (states?.setDisabled) states.setDisabled(control, !current, current ? '' : 'Open or create a campaign first.');
+        else control.disabled = !current;
+      }
       node('campaign-fog-undo').disabled = !current || !fogHistory.length;
       renderMilitary();
       syncMoveUndo(current);
