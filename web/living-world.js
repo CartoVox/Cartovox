@@ -118,6 +118,7 @@
         if (market.costs?.length) {
           parts.push(`<p class="side-note" data-keep-note>${escape(market.costs.map(row => `${row.what}: ${row.price}`).join(' · '))}</p>`);
         }
+        parts.push(`<button type="button" class="btn btn-ghost btn-sm" data-living-prices="${escape(market.id)}">${escape(t('Download today’s price list'))}</button>`);
       }
       if (data.rumours?.length) {
         parts.push(`<details class="campaign-today-outlook"><summary>${escape(t('Rumours in {town} ({count})', {town, count: data.rumours.length}))}</summary>
@@ -164,6 +165,17 @@
       if (!box || box.dataset.wired) return;
       box.dataset.wired = 'true';
       box.addEventListener('click', async event => {
+        const prices = event.target.closest('[data-living-prices]');
+        if (prices && !state.campaignPlayerMode) {
+          // The market's whole price list on the campaign's day, to print.
+          const current = state.campaignData?.campaigns?.find(row => row.id === state.campaignData.active_id);
+          if (!current) return;
+          const response = await request(`${url('market', current)}&market=${encodeURIComponent(prices.dataset.livingPrices)}&format=md`);
+          if (!response.ok) return;
+          const Helpers = globalThis.AtlasHelpers;
+          Helpers?.saveBlob(await response.blob(), `${Helpers.safeFilename(shown.raw?.market?.name || 'Market')}-prices.md`, {document: doc});
+          return;
+        }
         const button = event.target.closest('[data-living-tell]');
         if (!button || state.campaignPlayerMode || !shown.raw) return;
         const row = [...shown.raw.heard, ...shown.raw.on_the_road].find(item => item.id === button.dataset.livingTell);

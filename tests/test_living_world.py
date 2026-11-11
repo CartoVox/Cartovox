@@ -166,6 +166,16 @@ def test_an_applied_battle_is_news_told_by_its_players_summary(world):
     assert not [row for row in unapplied if row['kind'] == 'battle']
 
 
+def test_the_price_list_of_the_day_heads_the_markdown_with_what_moved(monkeypatch):
+    from world import coinage
+    monkeypatch.setattr(coinage, 'price_list_markdown', lambda sheet: '# Town 1 — prices\n\n## Goods\n')
+    sheet = {'market': {'name': 'Town 1'}, 'date': 'Day 31',
+             'movers': [{'text': 'Grain costs 40% more: the harvest was poor.'}]}
+    text = living_world.market_markdown(sheet)
+    assert text.startswith('# Town 1 — prices on Day 31\n\n- Grain costs 40% more')
+    assert text.endswith('## Goods\n')
+
+
 def test_the_routes_answer_the_day_a_town_and_a_digest(world):
     from studio_routes.living_world import get_campaign_heard, get_campaign_living, get_campaign_since
     act(world, action='save_token', token={'name': 'The party', 'kind': 'party', 'lat': -33.75, 'lon': -33.75})

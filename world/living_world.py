@@ -700,6 +700,16 @@ def market_today(world_dir: str, campaign: Mapping[str, Any], market_id: Any = N
             "basis": sheet["basis"], "caveat": sheet["caveat"]}
 
 
+def market_markdown(sheet: Mapping[str, Any]) -> str:
+    """A market's prices on the day as the Markdown price list
+    (world/coinage.py), headed by the day and what moved them."""
+    from .coinage import price_list_markdown
+    body = price_list_markdown(sheet).split("\n", 1)
+    lines = [f"# {sheet['market']['name']} — prices on {sheet['date']}", ""]
+    lines += [f"- {row['text']}" for row in sheet["movers"]] or ["- Prices stand as usual."]
+    return "\n".join(lines) + "\n" + (body[1] if len(body) > 1 else "")
+
+
 def _movers(rows: List[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """The goods whose prices moved, the ones moved alike and for the same
     reasons said together, the most moved first."""

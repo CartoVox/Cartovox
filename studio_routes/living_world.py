@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from studio_routes.parsers import JsonResponse, query_value
+from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
 
 
@@ -58,12 +58,24 @@ def get_campaign_heard(_world_id: str, world_dir: str, query: Query,
 
 
 def get_campaign_market(_world_id: str, world_dir: str, query: Query,
-                        _params: Mapping[str, str]) -> JsonResponse:
-    """A market's prices on the campaign's day (the party's by default)."""
-    from world.living_world import market_today
-    return _answer(lambda: market_today(world_dir, _campaign(world_dir, query),
-                                        query_value(query, "market", "") or None, _day(query),
-                                        query_value(query, "place", "") or None))
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """A market's prices on the campaign's day (the party's by default), as
+    JSON or, with ``format=md``, the Markdown price list to print."""
+    from world.living_world import market_markdown, market_today
+
+    def read():
+        return market_today(world_dir, _campaign(world_dir, query), query_value(query, "market", "") or None,
+                            _day(query), query_value(query, "place", "") or None)
+
+    if (query_value(query, "format", "json") or "json").lower() == "md":
+        try:
+            body = market_markdown(read()).encode("utf-8")
+        except KeyError as exc:
+            return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+        except (OSError, LookupError, ValueError) as exc:
+            return JsonResponse({"error": str(exc)}, 409 if isinstance(exc, LookupError) else 400)
+        return BinaryResponse(body, "text/markdown; charset=utf-8", cache_control="no-store")
+    return _answer(read)
 
 
 def get_campaign_since(_world_id: str, world_dir: str, query: Query,
