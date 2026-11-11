@@ -61,6 +61,26 @@ def test_a_book_without_the_page_prints_none_and_read_asks_the_server(tmp_path):
     assert response.body["text"].startswith("**Salt Gate**\nStadt. Salt Gate is")
 
 
+def test_an_author_folder_page_goes_by_its_own_kind(tmp_path):
+    world = Path(_world(tmp_path))
+    (world / "codex" / "my_artifacts").mkdir()
+    (world / "codex" / "my_artifacts" / "Brand.md").write_text(
+        "---\ntags:\n  - gear\nkind:\n  - \"[[Relic]]\"\n---\n# Brand\n\nA sword that burns when its bearer lies.\n",
+        encoding="utf-8")
+    (world / "codex" / "my_artifacts" / "Ring.md").write_text(
+        "---\ntype: heirloom\n---\n# Ring\n\nThe ring the queen pawned in the war.\n", encoding="utf-8")
+    (world / "codex" / "my_artifacts" / "Cup.md").write_text(
+        "# Cup\n\nA plain cup of horn that never empties.\n", encoding="utf-8")
+    create_chapter(str(world), "Book", "Three", markdown="[[Brand]], [[Ring]] and [[Cup]].\n")
+    response = dispatch_world_read_route(f"/api/worlds/{WORLD_ID}/manuscript/glossary",
+                                         query={"book": ["Book"]}, worlds_root=str(tmp_path))
+    kinds = {row["name"]: row["kind"] for row in response.body["entries"]}
+    # The page's kind property, else its type; never the folder's name.
+    assert kinds["Brand"] == "Relic" and kinds["Ring"] == "Heirloom" and kinds["Cup"] == ""
+    assert kinds["Salt Gate"] == "City"
+    assert "**Cup**\nA plain cup of horn that never empties." in response.body["text"]
+
+
 def test_a_page_description_is_its_first_prose():
     long = "# X\n\nThe " + "very " * 80 + "long sentence.\n"
     assert _description(long).endswith("…") and len(_description(long)) <= 240

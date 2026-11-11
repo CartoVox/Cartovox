@@ -2,8 +2,9 @@
 
 Every ``[[wiki link]]`` in the prose names a vault page; the Glossary is
 those pages, once each, in alphabetical order: the page's name in bold, its
-kind ("City", "Realm" -- in the book's language) and the opening sentence of
-the page. A link to another chapter is not a world entry and is left out.
+kind ("City", "Realm" -- in the book's language; for a page in a folder the
+author made, the ``kind`` or ``type`` its properties give) and the opening
+sentence of the page. A link to another chapter is not a world entry and is left out.
 It prints as a back page after the Dramatis personae, in Read (through
 ``GET /manuscript/glossary``) and in every export.
 """
@@ -15,7 +16,7 @@ import re
 from typing import Any, Iterable, Mapping
 
 from .book_language import words
-from .links import list_link_targets
+from .links import _KIND_LABELS, list_link_targets
 
 _LINK_RE = re.compile(r"(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
 #: The longest description a Glossary entry quotes from its page.
@@ -29,6 +30,34 @@ def _plain(line: str) -> str:
     line = _LINK_RE.sub(lambda match: (match[2] or match[1].rsplit("/", 1)[-1]).strip(), line)
     line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
     return re.sub(r"\s+", " ", re.sub(r"[*_`]", "", line)).strip()
+
+
+def _own_kinds(text: str) -> dict[str, str]:
+    """What a page says it is in its Obsidian properties: its ``kind`` and
+    ``type`` values as labels ("Artifact"), each only when it has one. A
+    property written as a list gives its first item; a link reads as the
+    name it shows."""
+    from ..codex import properties_end
+    lines = text.split("\n")
+    found: dict[str, str] = {}
+    key = ""
+    for line in lines[1:max(properties_end(lines) - 1, 1)]:
+        match = re.match(r"^(kind|type)\s*:\s*(.*)$", line, re.I)
+        if match:
+            key = match[1].lower()
+            found.setdefault(key, match[2])
+            continue
+        item = re.match(r"^\s+-\s*(.+)$", line)
+        if key and item and not found.get(key):
+            found[key] = item[1]
+        elif not line[:1].isspace():
+            key = ""
+    labels = {}
+    for key, value in found.items():
+        value = _plain(value.strip().strip("\"'"))
+        if value:
+            labels[key] = value[:1].upper() + value[1:]
+    return labels
 
 
 def _description(text: str) -> str:
@@ -78,7 +107,16 @@ def glossary_rows(world_dir: str, texts: Iterable[str]) -> list[dict[str, str]]:
         except OSError:
             continue
         name = first_heading(page) or found["title"].replace("_", " ")
-        rows[found["path"]] = {"name": name, "kind": found["label"], "description": _description(page)}
+        # The world's own folders have a label each, in the book's language.
+        # A page in a folder the author made says what it is in its
+        # properties (``kind``, else ``type``), or goes without a kind: a
+        # folder's name ("my_artifacts") is not one.
+        if found["kind"] in _KIND_LABELS:
+            kind = found["label"]
+        else:
+            own = _own_kinds(page)
+            kind = own.get("kind") or own.get("type", "")
+        rows[found["path"]] = {"name": name, "kind": kind, "description": _description(page)}
     return sorted(rows.values(), key=lambda row: (row["name"].casefold(), row["kind"]))
 
 
