@@ -731,7 +731,12 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
     histogram, _edges = np.histogram(field, bins=32, range=(0.0, 1.0))
     share = histogram / max(histogram.sum(), 1)
     # A drawn map lives in a few flat colours; a heightfield is continuous.
+    # Peaks count the tones that each hold a large share; a heightfield
+    # spread evenly over its range has none, so the tones it occupies at
+    # all are what tell it from a mask (a mask's anti-aliased edge leaves
+    # only a trace in the bins between its two tones).
     peaks = int((share > 0.08).sum())
+    occupied = int((share > 0.005).sum())
     colour_entropy, significant_colours = _colour_complexity(rgb)
     green_land = float(np.mean(
         (rgb[..., 1] > rgb[..., 0] * 1.04)
@@ -816,7 +821,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "colour_entropy": round(colour_entropy, 3),
             "significant_colours": significant_colours,
         }
-    if peaks <= 3 and saturation < 0.06:
+    if peaks <= 3 and occupied <= 6 and saturation < 0.06:
         return {
             "kind": "land-water",
             "confidence": 0.5,
@@ -827,8 +832,8 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
         }
     return {
         "kind": "heightfield",
-        "confidence": round(min(1.0, 0.5 + (peaks / 12.0)), 3),
-        "reason": (f"Continuous tone across {peaks} bands, read as height."),
+        "confidence": round(min(1.0, 0.5 + (max(peaks, occupied // 3) / 12.0)), 3),
+        "reason": (f"Continuous tone across {max(peaks, occupied)} bands, read as height."),
         "saturation": round(saturation, 3),
     }
 
