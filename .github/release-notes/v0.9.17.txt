@@ -74,6 +74,45 @@ This note grows as the work lands.
 - On the Build step, "Discover a world" is greyed out with the reason once
   you have chosen a candidate or imported a map, instead of being quietly
   unticked when you press Build.
+- Choosing "A region of my own" or "A disc world" opens its own sheet
+  straight away. It no longer asks "What is this world for?", a question
+  neither of them uses, beside the whole-world description they don't use
+  either.
+- New "Surprise me" button on Create's Describe step, next to New brief. It
+  picks a land shape, a planet, and the climate, rainfall, seasons,
+  geological age, coasts and mountains, then lists what it picked under the
+  heading. Anything you have set yourself stays as it is, so to keep
+  something, just set it. Pressing it again re-rolls only what the last roll
+  picked. It never picks a flat world. Rivers and forests follow the climate
+  it rolled. Your story, peoples, tongues, plates, rules and Advanced
+  settings are never changed.
+- A region's and a disc world's sheet have a "Surprise me" button too. It
+  picks a value for every menu still on Any and keeps the ones you chose. It
+  tries for a set of choices that don't contradict each other, such as
+  Fjords with Inland.
+- The description panel shows its search box and filter menus only when it
+  has picked up more ideas than it can show at once. A short description no
+  longer has three filter controls stacked above its three ideas.
+- "Mark your mountains" on the land step now opens and closes like the
+  sections around it. Its arrow sits beside the heading and "Optional ·
+  nothing marked" is on the line below. Before, the arrow had a line of its
+  own and the note was pushed to the right edge.
+- The Build step has a new "Copy sharing code" button beside the seed's
+  Copy. It copies one line of text holding the seed, the description and
+  every setting, so a variation's own coast and relief settings travel with
+  it. Before, you could only make that code from Advanced › Recipes.
+- Paste a sharing code into Create's description box and CartoVox loads it.
+  It asks first, as it does for any recipe, and your description stays as it
+  was. If the code can't be read, a notice says why.
+- The welcome's second page ("Say what the world is for") now shows a
+  description and the ideas CartoVox read from it, at a size you can read.
+  Before, it showed the whole Create screen shrunk until no word was
+  readable.
+- When everything your description picked up falls in one group, the panel
+  no longer shows "Select this group" under "Select all suggestions". The
+  two did the same thing.
+- The summary beside the candidates no longer shows a range like "Land
+  30–30%" when every world rounds to the same figure. It shows "30%".
 
 ## Imported and drawn worlds
 
@@ -562,6 +601,16 @@ This note grows as the work lands.
   list and Continue but keeps every file, and Show › Archived lists it with
   a button to put it back. Unlike the Trash, nothing is ever removed from
   the archive.
+- The Library's ways to start now include "A region of my own" and "A disc
+  world" beside Generate, Import, Draw and Deep Time, so you no longer have
+  to find them inside Create.
+- Every world card in the Library has a new "Build another like this" button
+  beside Rename. It loads that world's land shape, planet, description and
+  settings into Create, without its seed, so your next search finds new
+  worlds built the same way. For an imported or drawn world it brings the
+  same map again.
+- After loading a world recipe, the notice now says "Complete" instead of
+  "Nothing here yet".
 
 ## Settings and the app
 
