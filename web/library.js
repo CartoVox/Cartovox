@@ -665,11 +665,6 @@
                   : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
-                ${pending ? '' : `<button class="icon-btn" title="${escapeHtml(t('Rename {name}', { name: w.name }))}"
-                        aria-label="${escapeHtml(t('Rename {name}', { name: w.name }))}"
-                        data-ui-action="rename-world" data-world-id="${worldId}">
-                      <svg class="icon"><use href="#i-rename"/></svg>
-                    </button>`}
                 ${pending ? '' : cardMoreMenu(w, worldId, index)}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
@@ -688,8 +683,8 @@
     }
 
     /* A card's less frequent actions sit behind More, so Open, Update,
-       Rename, More and Delete keep to one row at 1280x720 in every
-       language. The items keep their data-ui-action: app-shell.js runs
+       More and Delete keep to one row at 1280x720 (a card there is about
+       250 px wide). The items keep their data-ui-action: app-shell.js runs
        them as it ran the icons they replace. */
     function cardMoreMenu(w, worldId, index) {
       const item = (action, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
@@ -705,6 +700,7 @@
             </button>
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
                  aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}" hidden>
+              ${item('rename-world', 'i-rename', t('Rename'))}
               ${item('duplicate-world', 'i-copy', t('Duplicate'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
                 w.archived ? t('Restore to the shelf') : t('Archive'), ` data-archived="${!w.archived}"`)}

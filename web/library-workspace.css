@@ -448,7 +448,7 @@
 }
 #app .world-card .card-more-menu [role="menuitem"]:hover,
 #app .world-card .card-more-menu [role="menuitem"]:focus-visible { background: var(--bg-hover); color: var(--ink); }
-/* Open, Update, Rename, More and Delete fit one row at 1280x720; in a
+/* Open, Update, More and Delete fit one row at 1280x720; in a
    narrower column or a longer language the row wraps instead of pushing
    Delete past the card's clipped edge. */
 #app .world-card .card-actions { flex-wrap: wrap; }

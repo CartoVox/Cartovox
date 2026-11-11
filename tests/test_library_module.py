@@ -806,7 +806,7 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
         return { card, continueHtml, renamed, asked, requests, renamedActive };
     """.replace("ACTIVE", json.dumps(active)))
     assert 'data-ui-action="rename-world" data-world-id="djetuhotep-9a48"' in result["card"]
-    assert 'aria-label="Rename Djetuhotep"' in result["card"]
+    assert 'aria-label="More actions for Djetuhotep"' in result["card"]
     assert 'data-ui-action="rename-world"' in result["continueHtml"]
     assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
     patches = [row for row in result["requests"] if row["method"] == "PATCH"]
