@@ -511,7 +511,7 @@
           run: () => advanced() },
         { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',
           run: () => { advanced({ group: 'recipes' }); after(() => click('btn-settings-save-recipe'), 80); } },
-        { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Tools shown and hidden panels',
+        { id: 'act:layout', group: 'Action', label: 'Open Layout', hint: 'Panel arrangement and hidden panels',
           run: () => click('layout-launcher') },
         { id: 'act:help', group: 'Action', label: 'Open the manual',
           run: () => doc.querySelector('[data-open-manual]')?.click() },

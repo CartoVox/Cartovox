@@ -103,7 +103,7 @@
       // The catalog's path names are messages too (world/workflows.py).
       note: askingPurpose
         ? (path?.name ? `${t(path.name)}. ` : '')
-          + t('Sets what a build makes; Layout › Tools shown sets what is shown.')
+          + t('Sets what a build makes; App settings › Tools shown sets what is shown.')
         : '',
       backVisible: askingPurpose,
     };

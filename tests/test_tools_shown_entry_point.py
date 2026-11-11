@@ -123,8 +123,12 @@ def test_layout_leads_with_tools_shown_then_panel_arrangement():
     arrangement = drawer.index('<span class="eyebrow">Panel arrangement</span>')
     hide_list = drawer.index('id="layout-groups"')
     assert tools < arrangement < hide_list, "fixed order: Tools shown, Panel arrangement, list"
-    # The same setting as App settings', written through the one owner.
-    assert "window.atlasAppSettings.set({ workspace: { surface: id } })" in SHELL
+    # One home (Delta V16): Layout says which is on and opens the App
+    # settings section that chooses it; it does not choose it itself.
+    section = drawer[tools:arrangement]
+    assert 'data-open-app-settings-section="workspace"' in section
+    assert "data-tools-shown" not in section and 'role="radio"' not in section
+    assert "window.atlasAppSettings.set" not in SHELL
     assert "window.addEventListener('atlas:preferences-changed', renderToolsShown)" in SHELL
     order = re.findall(r"id: '(essentials|everything)', label:", SHELL)
     assert order == ["essentials", "everything"]

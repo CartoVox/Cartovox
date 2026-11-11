@@ -61,14 +61,18 @@
     { key: 'play.travel-results', selector: '#travel-results, #travel-report', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
     { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
   ]);
-  /* Tools shown, as Layout offers it: the one depth preference that App
-     settings also edits (`workspace.surface`). Fixed order, fixed words. */
+  /* Tools shown, as Layout reports it: the depth preference App settings
+     owns (`workspace.surface`). Layout says which is on and links to the
+     one place it is chosen (fresh-eyes walkthrough, Delta V16: two homes
+     for one choice read as two settings). Fixed order, fixed words. */
   const TOOLS_SHOWN = Object.freeze([
     Object.freeze({ id: 'essentials', label: 'Essentials',
-      description: 'Specialist labs and analytical maps wait behind More.' }),
+      description: 'Essentials: specialist labs and analytical maps wait behind More.' }),
     Object.freeze({ id: 'everything', label: 'Everything',
-      description: '' }),
+      description: 'Everything: every tool is shown.' }),
   ]);
+  const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
     'btn-region-lens': 'region-explorer',
@@ -1019,30 +1023,12 @@
   }
 
   function renderToolsShown() {
-    const current = currentToolsShown();
-    document.querySelectorAll('#layout-tools-shown [data-tools-shown]').forEach(button => {
-      const on = button.dataset.toolsShown === current;
-      button.setAttribute('aria-checked', String(on));
-      button.classList.toggle('is-current', on);
-      button.tabIndex = on ? 0 : -1;
-    });
+    const current = TOOLS_SHOWN.find(choice => choice.id === currentToolsShown());
     const description = document.getElementById('layout-tools-shown-description');
     if (description) {
-      description.textContent = TOOLS_SHOWN.find(choice => choice.id === current).description;
+      description.dataset.i18n = current.description;
+      description.textContent = t(current.description);
     }
-  }
-
-  /* The same write App settings makes: the preferences record is the one
-     owner, and the change event it raises moves surface-depth.js and the
-     App settings radios with it. */
-  function chooseToolsShown(id) {
-    const choice = TOOLS_SHOWN.find(entry => entry.id === id);
-    if (!choice || !window.atlasAppSettings?.set) return;
-    if (currentToolsShown() !== id) {
-      window.atlasAppSettings.set({ workspace: { surface: id } });
-      sayLayout(`Tools shown: ${choice.label}.`);
-    }
-    renderToolsShown();
   }
 
   function sayLayout(message) {
@@ -1202,15 +1188,10 @@
         ${preset.label}
       </button>`).join('');
     /* Three ways to make CartoVox simpler, named apart (see surface-depth.js):
-       Tools shown is the first thing here and the same setting as App
-       settings' -- not a copy -- so either surface moves the other. Panel
+       Tools shown is the first thing here, said with a way to the App
+       settings section that chooses it, so it has one home. Panel
        arrangement is the presets; the list under it hides one panel at a
        time. Build output is Create's to ask. The order is fixed. */
-    const toolsShownButtons = TOOLS_SHOWN.map(choice => `
-      <button type="button" class="layout-preset-choice" role="radio"
-              data-tools-shown="${choice.id}" aria-checked="false">
-        ${choice.label}
-      </button>`).join('');
     drawer.innerHTML = `
       <header class="layout-drawer-head">
         <div><span class="eyebrow" data-i18n="Your workspace">Your workspace</span><h2 id="layout-title" data-i18n="Layout">Layout</h2></div>
@@ -1223,11 +1204,9 @@
           <div><span class="eyebrow" data-i18n="Tools shown">Tools shown</span>
             <strong id="layout-tools-shown-title" data-i18n="How much of CartoVox to show">How much of CartoVox to show</strong></div>
         </div>
-        <div class="layout-preset-options" role="radiogroup"
-             aria-labelledby="layout-tools-shown-title">
-          ${toolsShownButtons}
-        </div>
         <p id="layout-tools-shown-description" class="layout-preset-description"></p>
+        <button type="button" class="btn btn-ghost btn-sm" data-open-app-settings-section="workspace"
+                data-i18n="Change in App settings">Change in App settings</button>
       </section>
       <section id="layout-preset-picker" class="layout-preset-picker"
                aria-labelledby="layout-preset-title">
@@ -1308,9 +1287,10 @@
     });
     document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
     document.getElementById('layout-drawer')?.addEventListener('click', event => {
-      const toolsShown = event.target.closest('[data-tools-shown]');
-      if (toolsShown) {
-        chooseToolsShown(toolsShown.dataset.toolsShown);
+      // App settings opens itself on the same click (app-settings.js);
+      // Layout steps out of its way.
+      if (event.target.closest('[data-open-app-settings-section]')) {
+        closeLayoutDrawer({ restoreFocus: false });
         return;
       }
       const preset = event.target.closest('[data-layout-preset]');
@@ -1367,17 +1347,6 @@
         document.getElementById('layout-groups')?.scrollIntoView({block: 'start'});
       }
     });
-    // A radio group moves with the arrow keys and takes one Tab stop.
-    document.querySelector('#layout-tools-shown [role="radiogroup"]')
-      ?.addEventListener('keydown', event => {
-        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-        if (!step) return;
-        event.preventDefault();
-        const index = TOOLS_SHOWN.findIndex(choice => choice.id === currentToolsShown());
-        const next = TOOLS_SHOWN[(index + step + TOOLS_SHOWN.length) % TOOLS_SHOWN.length];
-        chooseToolsShown(next.id);
-        document.querySelector(`#layout-tools-shown [data-tools-shown="${next.id}"]`)?.focus();
-      });
     window.addEventListener('atlas:preferences-changed', renderToolsShown);
     document.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {

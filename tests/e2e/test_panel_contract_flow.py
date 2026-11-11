@@ -88,24 +88,22 @@ def test_a_floating_tool_panel_closes_on_escape_and_focus_returns_to_tools(atlas
 
 
 def test_tools_shown_in_layout_is_the_app_settings_choice(atlas_page):
+    """Layout says which Tools shown is on and links to App settings, the
+    one place it is chosen (Delta V16: two homes read as two settings)."""
     page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
     layout = _visible_launcher(page, "[data-layout-launcher]")
     layout.click()
     drawer = page.locator("#layout-drawer")
-    essentials = drawer.locator('[data-tools-shown="essentials"]')
-    essentials.click()
-    expect(essentials).to_have_attribute("aria-checked", "true")
-    expect(page.locator("#layout-status")).to_have_text("Tools shown: Essentials.")
-    # One record, one owner: the preference App settings shows is this one.
-    assert page.evaluate("atlasAppSettings.get().workspace.surface") == "essentials"
-    assert page.evaluate("document.getElementById('app').dataset.surface") == "essentials"
-    # The arrow keys move the choice; there is one Tab stop.
-    essentials.focus()
-    page.keyboard.press("ArrowRight")
-    expect(drawer.locator('[data-tools-shown="everything"]')).to_be_focused()
+    expect(drawer.locator("#layout-tools-shown-description")).to_contain_text("Essentials:")
+    assert drawer.locator("[data-tools-shown]").count() == 0
+    drawer.get_by_role("button", name="Change in App settings").click()
+    expect(drawer).to_be_hidden()
+    expect(page.locator("#settings-panel-workspace")).to_be_visible()
+    expect(page.locator('#settings-panel-workspace input[name="surface"][value="essentials"]')).to_be_checked()
+    page.locator('#settings-panel-workspace label:has(input[name="surface"][value="everything"])').click()
     assert page.evaluate("atlasAppSettings.get().workspace.surface") == "everything"
     page.keyboard.press("Escape")
-    expect(drawer).to_be_hidden()
 
 
 @pytest.mark.parametrize('theme', ['dark', 'light'])
