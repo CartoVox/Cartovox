@@ -17,6 +17,28 @@ import {MATERIALS,LAYERS,hash32,rgba,darker,mix,lightOf} from './cartovox-city-a
 
 const NONE=0xffffffff;
 
+/* The castle's buildings that stand behind battlements. */
+const BATTLEMENTED=new Set(['keep','tower','gatehouse']);
+
+/* A roof's battlements: merlons (squares 0.7 m across, 1.5 m apart) along each side of
+   its outline, a little inside it, and the wall-walk a metre in. Chunk-relative rings. */
+function battlements(ring,merlons,walks){
+ let cx=0,cy=0;
+ for(const p of ring){cx+=p[0];cy+=p[1];}
+ cx/=ring.length;cy/=ring.length;
+ const inset=(p,d)=>{const dx=cx-p[0],dy=cy-p[1],l=Math.hypot(dx,dy)||1;return [p[0]+dx/l*Math.min(d,l*.4),p[1]+dy/l*Math.min(d,l*.4)];};
+ walks.push([...ring.map(p=>inset(p,1.1)),inset(ring[0],1.1)]);
+ for(let k=0;k<ring.length;k++){
+  const a=inset(ring[k],.45),b=inset(ring[(k+1)%ring.length],.45),L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(L<1)continue;
+  const u=[(b[0]-a[0])/L,(b[1]-a[1])/L],v=[-u[1],u[0]],n=Math.max(1,Math.floor(L/1.5)),s=.35;
+  for(let j=0;j<n;j++){
+   const m=[a[0]+u[0]*L*(j+.5)/n,a[1]+u[1]*L*(j+.5)/n];
+   merlons.push([[m[0]-u[0]*s-v[0]*s,m[1]-u[1]*s-v[1]*s],[m[0]+u[0]*s-v[0]*s,m[1]+u[1]*s-v[1]*s],[m[0]+u[0]*s+v[0]*s,m[1]+u[1]*s+v[1]*s],[m[0]-u[0]*s+v[0]*s,m[1]-u[1]*s+v[1]*s]]);
+  }
+ }
+}
+
 /** The climate a recipe describes: 'hot', 'cold' or 'temperate'. */
 export function climateOf(recipe){
  const b=recipe?.settlement||{},t=Number(b.temperature);
@@ -158,7 +180,7 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  }
 
  // Planes, ridges, domes and chimneys, from each building's roof ranges.
- const dark=[],mid=[],lit=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[];
+ const dark=[],mid=[],lit=[],ridges=[],domes=[],ribs=[],chimneys=[],chimneyShadows=[],merlons=[],walks=[];
  const textures=new Map();
  for(const i of items){
   const angle=t.angle[i],u=[Math.cos(angle),Math.sin(angle)],v=[-u[1],u[0]];
@@ -189,6 +211,13 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
    domes.push(at[0],at[1],r);
    for(let k=0;k<8;k++){const a=k*Math.PI/4;ribs.push([at,[at[0]+Math.cos(a)*r,at[1]+Math.sin(a)*r]]);}
   }
+  // A castle's keep, towers and gatehouses are roofed flat behind battlements: a parapet
+  // of merlons round the edge of the roof and the wall-walk inside it.
+  if(full&&form==='flat'&&BATTLEMENTED.has(kind)){
+   const ring=[];
+   for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v],t.coords[2*v+1]]);
+   battlements(ring,merlons,walks);
+  }
   if(full&&kind==='house'&&form!=='flat'&&h%3===0&&best.L>2.5){
    const side=(h>>4)%2?1:-1,c=[best.cx+best.along[0]*best.L*.55*side,best.cy+best.along[1]*best.L*.55*side],s=.45;
    const sq=(dx,dy)=>[[c[0]-s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]-s+dy],[c[0]+s+dx,c[1]+s+dy],[c[0]-s+dx,c[1]+s+dy]];
@@ -211,6 +240,10 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   if(chimneys.length){
    if(chimneyShadows.length)ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:style.shadow,source:rings(chimneyShadows)});
    ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:mix(style.stone,style.roof,.3),stroke:style.ink,width:.12,minPx:.3,source:rings(chimneys)});
+  }
+  if(merlons.length){
+   ops.push({layer:LAYERS.roofDetail,kind:'lines',stroke:style.ink,width:.12,minPx:.3,alpha:.45,source:rings(walks)});
+   ops.push({layer:LAYERS.roofDetail,kind:'polygons',fill:mix(style.stone,style.paper,.25),stroke:style.ink,width:.07,minPx:.25,source:rings(merlons)});
   }
   if(domes.length){
    const m=style.materials.copper,lead=style.materials.lead;

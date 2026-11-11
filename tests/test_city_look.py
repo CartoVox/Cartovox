@@ -61,3 +61,30 @@ out({yards,inHouse,avenues:avenues.length/3,wet,onOld,treeLayer});
     assert result['yards'] > 100 and result['inHouse'] == 0, result
     # The old town keeps its high streets bare.
     assert result['avenues'] > 20 and result['wet'] == 0 and result['onOld'] == 0, result
+
+
+def test_a_castles_keep_has_turrets_its_towers_are_d_shaped_and_its_roofs_battlemented():
+    result = run("""
+const castle=await import('./web/city-castle.js');
+const tiles=await import('./web/cartovox-city-tiles.js');
+const styles=await import('./web/cartovox-city-art-styles.js');
+const rows={};
+for(const style of ['keep','concentric','motte']){
+ const recipe=castle.castleRecipe(recipeFor(200,{seed:7}),{style,moat:'dry'});
+ const made=await castle.castleCity({recipe});
+ const c=doc.decodeChunk(made.chunks.get('d1')),kinds=c.enums['buildings.kind'],shapes={};
+ for(let i=0;i<c.buildings.count;i++){const k=kinds[c.buildings.kind[i]];(shapes[k]||(shapes[k]=[])).push(c.buildings.offsets[i+1]-c.buildings.offsets[i]);}
+ const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+ const {ops}=tiles.opsForBox(view,[-120,-120,120,120],.1,'plan',{labels:false,relief:false});
+ const merlons=ops.filter(o=>o.layer===styles.LAYERS.roofDetail&&o.kind==='polygons'&&o.source.rings).reduce((n,o)=>n+o.source.rings.length,0);
+ rows[style]={keep:shapes.keep,towers:shapes.tower,merlons};
+}
+out(rows);
+""")
+    # A stone keep clasps a turret at each corner (20 corners), a concentric castle's is round.
+    assert result['keep']['keep'] == [20] and result['concentric']['keep'] == [20]
+    # A timber keep on its motte stays a plain square tower.
+    assert result['motte']['keep'] == [4]
+    # Wall towers are D-shaped (11 points), and two drum towers flank a stone gatehouse.
+    assert result['keep']['towers'].count(11) >= 4 and result['keep']['towers'].count(12) >= 2
+    assert result['keep']['merlons'] > 100 and result['concentric']['merlons'] > 100

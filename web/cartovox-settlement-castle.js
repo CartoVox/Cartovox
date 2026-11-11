@@ -101,6 +101,14 @@ function frontFirst(ring){
  return ring;
 }
 
+/* A D-shaped wall tower at `at` on a curtain whose outward side is `out`: a circle of
+   radius r pushed out a third of its radius, cut flat across behind the wall's line. */
+function dTower(at,out,r){
+ const c=[at[0]+out[0]*r*.35,at[1]+out[1]*r*.35],a=Det.atan2(out[1],out[0]),half=1.9897,pts=[];
+ for(let k=0;k<=10;k++){const t=a-half+2*half*k/10;pts.push([c[0]+Det.cos(t)*r,c[1]+Det.sin(t)*r]);}
+ return pts;
+}
+
 /** A jittered n-sided circuit on an a by b ellipse, convex, front side first. */
 function circuit(rng,a,b,n,jitter){
  const pts=[];
@@ -136,7 +144,19 @@ function defences(ring,{wall,towerR,spacing,gateW,gateD,name,role,material,heigh
   if(clearOfGate(a))towers.push(a);
   for(let j=1;j<=m;j++){const t=j/(m+1),q=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];if(clearOfGate(q)&&towers.every(o=>Det.hypot(o[0]-q[0],o[1]-q[1])>towerR*2.6))towers.push(q);}
  }
- for(const t of towers)parts.push({kind:'tower',polygon:circle(t[0],t[1],towerR,role==='palisade'?8:12),props:{...props,castle_part:'tower',role:role==='palisade'?'palisade-tower':'wall-tower',name:role==='palisade'?'Timber tower':'Wall tower',height_m:height+(role==='palisade'?3:6),diameter_m:towerR*2,material}});
+ // A stone wall's towers are D-shaped: round to the field, flat to the ward, standing out
+ // from the curtain so their archers could shoot along it. A palisade's are timber.
+ const middle=ring.reduce((m,p)=>[m[0]+p[0]/ring.length,m[1]+p[1]/ring.length],[0,0]);
+ const towerRing=t=>role==='palisade'?circle(t[0],t[1],towerR,8):dTower(t,unit(t[0]-middle[0],t[1]-middle[1]),towerR);
+ for(const t of towers)parts.push({kind:'tower',polygon:towerRing(t),props:{...props,castle_part:'tower',role:role==='palisade'?'palisade-tower':'wall-tower',name:role==='palisade'?'Timber tower':'Wall tower',height_m:height+(role==='palisade'?3:6),diameter_m:towerR*2,material}});
+ // A stone gatehouse is a passage between two drum towers standing out before the gate.
+ if(role!=='palisade'){
+  const r=gateW*.24,across=gateW/2-r*.3,ahead=gateD/2+r*.1;
+  for(const side of [-1,1]){
+   const c=[centre[0]+g.e[0]*across*side+g.out[0]*ahead,centre[1]+g.e[1]*across*side+g.out[1]*ahead];
+   parts.push({kind:'tower',polygon:circle(c[0],c[1],r,12),props:{...props,castle_part:'gate-tower',role:'gate-tower',name:'Gate tower',height_m:height+6,diameter_m:round(r*2),material}});
+  }
+ }
  parts.push({kind:'gatehouse',polygon:gatehouse,props:{...props,castle_part:'gatehouse',asset:'gatehouse',angle,name:role==='palisade'?'Gate tower':'Gatehouse',width_m:gateW,depth_m:gateD,height_m:height+(role==='palisade'?2:5),material,notes:'The way in: a passage between two towers, closed by gates and a portcullis.'}});
  parts.push({kind:'gate',polygon:rect(centre[0],centre[1],Math.min(4,gateW*.3),gateD+1,angle),props:{...props,castle_part:'gate-passage',role:'castle-gate',name:'Gate passage'}});
  return {parts,gatehouse,outer,inner,gate:g,towers};
@@ -222,10 +242,34 @@ function walk(from,to,props,name='Bailey path'){
  const l=Det.hypot(b[0]-a[0],b[1]-a[1]),angle=Det.atan2(b[1]-a[1],b[0]-a[0]);
  return {part:{kind:'road',line:[a,b],props:{...props,castle_part:'bailey-path',class:'lane',role:'bailey-path',width:3,name}},clear:rect((a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,l-1),5,angle)};
 }
-function keepPart(at,size,{props,material,ward,asset}){
- const poly=rect(at[0],at[1],size,size*(asset==='timberkeep'?1:.92),0);
- return {kind:'keep',polygon:poly,props:{...props,castle_part:'keep',castle_ward:ward,asset,angle:0,name:asset==='timberkeep'?'Timber keep':'Keep',side_m:round(size),height_m:asset==='timberkeep'?12:Math.round(size*1.1),storeys:asset==='timberkeep'?3:4,material,
-  notes:asset==='timberkeep'?'A timber tower on the motte’s summit, the last refuge.':'The great tower: the lord’s lodging and the castle’s last stronghold.'}};
+/*
+ * The outline of a stone keep `w` by `h` about (cx, cy): a great square tower with a
+ * turret clasping each corner, standing out from both faces (the way the Norman keeps
+ * were built), rather than a plain box. Turrets are a fifth of a side across and stand
+ * not quite half their width proud.
+ */
+function turretedKeep(cx,cy,w,h){
+ const t=Math.min(w,h)*.22,p=t*.45,X=w/2,H=h/2,q=t-p;
+ const local=[
+  [X-q,-H],[X-q,-H-p],[X+p,-H-p],[X+p,-H+q],[X,-H+q],
+  [X,H-q],[X+p,H-q],[X+p,H+p],[X-q,H+p],[X-q,H],
+  [-X+q,H],[-X+q,H+p],[-X-p,H+p],[-X-p,H-q],[-X,H-q],
+  [-X,-H+q],[-X-p,-H+q],[-X-p,-H-p],[-X+q,-H-p],[-X+q,-H],
+ ];
+ return local.map(([x,y])=>[cx+x,cy+y]);
+}
+
+/**
+ * The keep. `form`: 'turreted', a square keep with corner turrets; 'round', the
+ * cylindrical great tower of a concentric castle's inner ward. A timber keep stays a
+ * plain square tower on its motte.
+ */
+function keepPart(at,size,{props,material,ward,asset,form='turreted'}){
+ const timber=asset==='timberkeep';
+ const poly=timber?rect(at[0],at[1],size,size,0):form==='round'?circle(at[0],at[1],size/2,20):turretedKeep(at[0],at[1],size,size*.92);
+ return {kind:'keep',polygon:poly,props:{...props,castle_part:'keep',castle_ward:ward,asset,angle:0,name:timber?'Timber keep':form==='round'?'Great tower':'Keep',side_m:round(size),height_m:timber?12:Math.round(size*1.1),storeys:timber?3:4,material,
+  ...(timber?{}:{form}),
+  notes:timber?'A timber tower on the motte’s summit, the last refuge.':form==='round'?'A round great tower, with no corner to undermine: the lord’s lodging and the last stronghold.':'The great tower: the lord’s lodging and the castle’s last stronghold, a turret clasping each corner.'}};
 }
 
 function planKeep(rng,{wet,moat,props,k=1}){
@@ -270,7 +314,7 @@ function planConcentric(rng,{wet,moat,props,k=1}){
  gateFace=bOuter;
  edge=convexHull([...edge,...barbican]);
  const xs=inner.map(p=>p[0]),size=18+rng()*4,keepAt=[Math.min(...xs)+1.75+size/2+6,0];
- const keep=keepPart(keepAt,size,{props,material:'stone',ward:'inner',asset:'keep'});
+ const keep=keepPart(keepAt,size,{props,material:'stone',ward:'inner',asset:'keep',form:'round'});
  const outerPath=walk(dout.inner,din.outer,props,'Outer bailey path'),innerPath=walk(din.inner,[keepAt[0]+size/2,0],props,'Inner bailey path');
  const innerBlock=offsetConvex(inner,6.5);
  const innerObstacles=[...din.towers.map(t=>circle(t[0],t[1],6.5,12)),din.gatehouse,rect(keepAt[0],keepAt[1],size+6,size+6),innerPath.clear];
