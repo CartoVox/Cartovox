@@ -24,16 +24,20 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 
 /* ---- what an author can choose ----------------------------------------- */
 
-/** District types. `colour` is map content (the paint overlay), not app chrome. */
+/**
+ * District types. `colour` is map content (the paint overlay), not app chrome. Each id is
+ * the engine's own district type (cartovox-city-districts.js DISTRICT_TYPES), so a district
+ * painted as one is planned as one; tests/test_city_editor.py holds the two lists together.
+ */
 export const DISTRICT_TYPES=[
- {id:'old_town',label:'Old town',colour:'#b4694a',pattern:'organic',density:1.3},
+ {id:'old-town',label:'Old town',colour:'#b4694a',pattern:'organic',density:1.3},
  {id:'residential',label:'Residential',colour:'#c99a62',pattern:'auto',density:1},
  {id:'market',label:'Markets',colour:'#d9b23f',pattern:'organic',density:1.2},
  {id:'craft',label:'Craft quarter',colour:'#a57c52',pattern:'organic',density:1.1},
  {id:'docks',label:'Docks',colour:'#3f7f9a',pattern:'grid',density:1},
  {id:'warehouse',label:'Warehouses',colour:'#5f6f86',pattern:'grid',density:.7},
  {id:'industry',label:'Industry',colour:'#6b6460',pattern:'grid',density:.7},
- {id:'slum',label:'Slums',colour:'#8c5a3c',pattern:'organic',density:1.6},
+ {id:'slums',label:'Slums',colour:'#8c5a3c',pattern:'organic',density:1.6},
  {id:'wealthy',label:'Wealthy quarter',colour:'#8e5aa0',pattern:'radial',density:.6},
  {id:'civic',label:'Temple and civic',colour:'#c25b7a',pattern:'radial',density:.8},
  {id:'university',label:'University',colour:'#4f6fb5',pattern:'insulae',density:.7},
@@ -46,8 +50,6 @@ export const DISTRICT_TYPES=[
  {id:'farm',label:'Farms',colour:'#9fae5a',pattern:'suburb',density:.08},
 ];
 export const DISTRICT_TYPE=Object.fromEntries(DISTRICT_TYPES.map(t=>[t.id,t]));
-/* The engine's names for the types the tool spells otherwise (cartovox-city-districts.js). */
-const ENGINE_TYPE={'old-town':'old_town',slums:'slum'};
 /**
  * What a district is called by its type, in the district tool's words (untranslated), or
  * null: a churchyard between the roads is a cemetery that goes by its own word.
@@ -55,7 +57,7 @@ const ENGINE_TYPE={'old-town':'old_town',slums:'slum'};
 export function districtTypeLabel(d){
  if(d?.place==='churchyard')return 'Churchyard';
  const type=String(d?.type||'');
- return DISTRICT_TYPE[ENGINE_TYPE[type]||type.replace(/-/g,'_')]?.label||null;
+ return DISTRICT_TYPE[type]?.label||null;
 }
 
 /** Street patterns a district can be filled with. `advanced` ones wait for the Everything depth. */

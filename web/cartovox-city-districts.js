@@ -16,11 +16,11 @@ import {portsAlong,hash32} from './cartovox-city-arterials.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /** District types: today's quarters and the city's own. */
-export const DISTRICT_TYPES=['old-town','market','residential','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
+export const DISTRICT_TYPES=['old-town','market','residential','craft','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
 /** Street patterns a district can be filled with. */
 export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear'];
 /** People a district of each type holds, against a residential one on the same ground. */
-export const TYPE_PEOPLE={'old-town':1,market:.9,residential:1,docks:.45,industry:.25,slums:1.5,wealthy:.55,temple:.7,civic:.4,university:.5,
+export const TYPE_PEOPLE={'old-town':1,market:.9,residential:1,craft:.85,docks:.45,industry:.25,slums:1.5,wealthy:.55,temple:.7,civic:.4,university:.5,
  park:0,square:0,green:0,cemetery:0,farm:.15,suburb:1,barracks:.6,warehouse:.3,town:1};
 /** On average a city's mix of districts houses this share of a residential city's people. */
 export const MEAN_TYPE_PEOPLE=.9;
@@ -269,7 +269,7 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
 export function autoPattern(type,d,eras){
  const h=hash32(d.id+':pattern');
  switch(type){
-  case 'old-town':case 'slums':return 'organic';
+  case 'old-town':case 'slums':case 'craft':return 'organic';
   case 'market':case 'temple':case 'civic':return h%2?'radial':'organic';
   case 'docks':case 'warehouse':case 'industry':case 'barracks':case 'university':return 'grid';
   case 'wealthy':return h%3===0?'radial':'grid';

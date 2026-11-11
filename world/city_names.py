@@ -47,13 +47,13 @@ DISTRICT_WORDS = {
     'markets': ('Market Quarter', 'Cheaping'), 'temple': ('Close', 'Precinct'),
     'civic': ('Precinct', 'Court'), 'wealthy': ('Heights', 'Gardens', 'Hill'),
     'slum': ('Rookery', 'Warren', 'End'), 'slums': ('Rookery', 'Warren', 'End'),
-    'industry': ('Works', 'Yards'), 'university': ('Schools', 'College Quarter'),
+    'craft': ('Row', 'Yards'), 'industry': ('Works', 'Yards'), 'university': ('Schools', 'College Quarter'),
     'park': ('Park', 'Gardens', 'Green'), 'parks': ('Park', 'Gardens', 'Green'),
     'square': ('Square', 'Place', 'Cross'), 'green': ('Green',), 'churchyard': ('Churchyard', 'Kirkyard'),
     'cemetery': ('Burial Ground', 'Barrows'), 'cemeteries': ('Burial Ground', 'Barrows'),
     'farm': ('Fields', 'Tofts'), 'suburb': ('Fields', 'Without', 'Tofts'),
     'barracks': ('Garrison', 'Lines'), 'warehouse': ('Stores', 'Warehouses'),
-    'old town': ('Old Town',), 'oldtown': ('Old Town',),
+    'old-town': ('Old Town',), 'old town': ('Old Town',), 'oldtown': ('Old Town',),
 }
 DISTRICT_DEFAULT = ('Quarter', 'Ward', 'Side', 'End')
 LANDMARK_WORDS = {

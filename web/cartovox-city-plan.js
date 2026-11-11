@@ -752,7 +752,7 @@ export function planCity(raw){
  if(flow){const L=Det.hypot(flow[0],flow[1]);flow=L>1e-6?[flow[0]/L,flow[1]/L]:null;}
  // The districts whose ordinary blocks a trade's quarter may take (not the works, the
  // parks, the precincts or the market): where a shore's tanners may stand.
- const TRADE_DISTRICTS=new Set(['old-town','residential','docks','warehouse','suburb','slums','town','farm']);
+ const TRADE_DISTRICTS=new Set(['old-town','residential','craft','docks','warehouse','suburb','slums','town','farm']);
  const tradeGround=p=>specs.some(spec=>spec.boundary&&TRADE_DISTRICTS.has(spec.type)&&pointInRing(p,spec.boundary));
  const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed,goods:recipe.settlement.goods,tradeGround});
  // Each place is one district's, the one it stands in (else the nearest), so a trade's

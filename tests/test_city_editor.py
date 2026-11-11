@@ -249,3 +249,30 @@ out({asked:asked.length,shown});
     assert result['asked'] >= 2
     # Every quarter label shown is one the world named (upper-cased by the style's caps).
     assert result['shown'] and all(text.startswith('Q') for text in result['shown']), result
+
+
+def test_every_district_type_the_editor_offers_is_one_the_engine_plans_and_fills():
+    result = run("""
+const editor=await import('./web/city-editor.js');
+const districts=await import('./web/cartovox-city-districts.js');
+// Each type the district tool offers has the engine's meaning: people, a street pattern,
+// a block size and storeys. A new editor type without one fails here.
+const missing=editor.DISTRICT_TYPES.map(x=>x.id).filter(id=>!districts.DISTRICT_TYPES.includes(id)
+ ||!Number.isFinite(districts.TYPE_PEOPLE[id])||!fill.BLOCK_M2[id]||!fill.STOREY_RANGE[id]);
+// Painted on a city's districts, the types the editor once spelt its own way keep them.
+const input=inputFor(60000);
+const first=await city.generateCity(input);
+const homes=first.header.plan.districts.filter(d=>d.type==='residential').slice(0,3);
+const asked=['old-town','slums','craft'];
+const painted=await city.generateCity({...input,intent:{...plan.emptyIntent(),districts:homes.map((d,i)=>({id:d.id,type:asked[i]}))}});
+const types=homes.map(d=>painted.header.plan.districts.find(x=>x.id===d.id)?.type);
+// A craft quarter is filled with workshops.
+const craft=doc.decodeChunk(painted.chunks.get(homes[2].id)),wards=craft.enums['blocks.ward'];
+const tally={};for(let i=0;i<craft.blocks.count;i++){const w=wards[craft.blocks.ward[i]];tally[w]=(tally[w]||0)+1;}
+out({missing,types,asked,tally,labels:asked.map(type=>editor.districtTypeLabel({type}))});
+""")
+    assert result['missing'] == [], result['missing']
+    assert result['types'] == result['asked'], result
+    assert result['labels'] == ['Old town', 'Slums', 'Craft quarter']
+    tally = result['tally']
+    assert tally.get('craft', 0) > sum(tally.values()) / 2, tally

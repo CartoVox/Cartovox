@@ -51,7 +51,7 @@ const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',m
  tannery:'Tanyards',smithy:'Forge',shambles:'Shambles',guild:'Hall'};
 /* A district's word by its type: "Bell Hill" for gentry, "Salt Wharf" by the water. */
 const DISTRICT_WORDS={'old-town':['Cross','Market','Old Town','Minster'],market:['Market','Cross'],residential:['Ward','Side','End','Quarter','Row'],
- town:['Ward','Quarter'],docks:['Docks','Quay','Strand'],warehouse:['Wharf','Stores'],industry:['Works','Foundry','Yards'],slums:['Rookery','Bottoms','Warren'],
+ town:['Ward','Quarter'],docks:['Docks','Quay','Strand'],warehouse:['Wharf','Stores'],industry:['Works','Foundry','Yards'],slums:['Rookery','Bottoms','Warren'],craft:['Row','Yards','Quarter'],
  wealthy:['Hill','Heights','Park','Mount'],temple:['Close','Minster'],civic:['Court','Hall'],university:['College','Schools'],park:['Park','Gardens'],
  square:['Square','Place','Cross'],green:['Green'],churchyard:['Churchyard'],
  cemetery:['Acre','Rest'],farm:['Fields','Grange'],suburb:['End','Green','Fields','Village'],barracks:['Barracks','Garrison']};

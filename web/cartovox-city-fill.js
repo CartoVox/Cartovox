@@ -1029,10 +1029,10 @@ export function fillDistrict(spec){
 
 /* Ground a block of each kind of district is laid out on, in square metres. A denser
    district has smaller blocks. */
-const BLOCK_M2={'old-town':1700,market:2000,residential:2600,town:2600,docks:3600,warehouse:3800,industry:9000,slums:1400,wealthy:5200,
+export const BLOCK_M2={'old-town':1700,market:2000,residential:2600,craft:2200,town:2600,docks:3600,warehouse:3800,industry:9000,slums:1400,wealthy:5200,
  temple:3000,civic:4600,university:7000,park:40000,square:40000,green:40000,cemetery:22000,farm:30000,suburb:6500,barracks:9000};
 /* Storeys a house of each kind of district stands, lowest and highest. */
-const STOREY_RANGE={'old-town':[3,5],market:[2,4],residential:[2,4],town:[2,3],docks:[2,3],warehouse:[2,4],industry:[1,2],slums:[2,4],
+export const STOREY_RANGE={'old-town':[3,5],market:[2,4],residential:[2,4],craft:[2,3],town:[2,3],docks:[2,3],warehouse:[2,4],industry:[1,2],slums:[2,4],
  wealthy:[2,3],temple:[2,3],civic:[2,3],university:[2,3],park:[1,1],square:[1,1],green:[1,1],cemetery:[1,1],farm:[1,1],suburb:[1,2],barracks:[2,3]};
 /* How much of a building's floor people live on, by ward. */
 const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.5,park:0,cemetery:0,tannery:.4,smithy:.6,shambles:.6,guild:.2};
@@ -1053,6 +1053,7 @@ const WARD_MIX={
  warehouse:[['warehouse',.75],['docks',.1],['craft',.15]],
  industry:[['industry',.75],['warehouse',.15],['slum',.1]],
  slums:[['slum',.85],['craft',.15]],
+ craft:[['craft',.66],['smithy',.1],['guild',.08],['townhouse',.16]],
  wealthy:[['gentry',.7],['townhouse',.22],['manor',.08]],
  university:[['university',.5],['townhouse',.35],['temple',.15]],
  civic:[['civic',.45],['townhouse',.4],['temple',.15]],

@@ -96,9 +96,9 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
         return [r.left+s[0],r.top+s[1]];}}return null;}})()""")
     assert spot, 'a planned district on screen'
     page.mouse.click(*spot)
-    page.wait_for_function(f"{INTENT}.districts.some(d=>!d.polygon&&d.type==='old_town'&&d.pattern==='grid')")
+    page.wait_for_function(f"{INTENT}.districts.some(d=>!d.polygon&&d.type==='old-town'&&d.pattern==='grid')")
     idle(page)
-    filled = page.evaluate(f"{INTENT}.districts.find(d=>!d.polygon&&d.type==='old_town').id")
+    filled = page.evaluate(f"{INTENT}.districts.find(d=>!d.polygon&&d.type==='old-town').id")
     entry = f"{BUILDER}.state.doc.header.plan.districts.find(d=>d.id==='{filled}')"
     page.locator('body').press('v')
     page.evaluate(f"{BUILDER}.editor.select({{kind:'districts',id:'{filled}'}})")
