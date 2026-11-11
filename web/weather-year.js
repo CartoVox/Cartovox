@@ -255,6 +255,7 @@
         playTimer: null,
         animation: null,
         recording: null,
+        values: new Map(),
       };
       const ownedListeners = [];
       const ownedObservers = [];
@@ -307,6 +308,7 @@
         stopAnimation();
         year.frames.clear();
         year.vectors.clear();
+        year.values.clear();
         year.particles = { wind: [], current: [], ice_drift: [], cloud: [] };
         year.index = null;
         year.events = null;
@@ -766,6 +768,8 @@
 
       function hideMapLayer() {
         node('map-weather-layer')?.classList.add('hidden');
+        const chip = node('map-weather-reading');
+        if (chip) chip.hidden = true;
       }
 
       /* A whole-year track: each stretch in the colour of its wind, the
@@ -1556,6 +1560,87 @@
           + `<span class="side-note" style="grid-column: 1 / -1">${escapeHtml(say(spec.i18n?.note, spec.note || ''))}</span>`;
       }
 
+      /* The shown layer's numbers for a step (frame?values=1), for the
+         reading at the pointer; read once a step is hovered. */
+      function layerValues() {
+        const key = `${year.layer}:${year.steps}:${displayStep()}`;
+        const kept = year.values.get(key);
+        if (kept) return kept.data;
+        const entry = { data: null };
+        year.values.set(key, entry);
+        const worldId = year.worldId;
+        const params = new URLSearchParams({ layer: year.layer, step: String(displayStep()),
+          steps: String(year.steps), values: '1' });
+        if (year.index?.source_revision) params.set('revision', year.index.source_revision);
+        Promise.resolve(request?.(worldPath(`/frame?${params}`)))
+          .then(response => (response?.ok ? response.json() : null))
+          .then(data => { if (year.worldId === worldId) entry.data = data; })
+          .catch(() => { year.values.delete(key); });
+        return null;
+      }
+
+      /* The layer's value at a point in the key's own unit, or ''. */
+      function layerReading(lat, lon) {
+        const data = layerValues();
+        if (!data?.rows) return '';
+        const row = Math.min(data.rows - 1, Math.max(0, Math.floor((90 - lat) / 180 * data.rows)));
+        const col = Math.min(data.cols - 1, Math.max(0, Math.floor(((lon + 180) % 360 + 360) % 360 / 360 * data.cols)));
+        const value = data.values[row * data.cols + col];
+        if (value === null || value === undefined) return '';
+        const spec = (year.index?.layers || []).find(row => row.id === year.layer);
+        const label = say(spec?.i18n?.label, spec?.label || year.layer);
+        const unit = data.unit === 'C' ? ' °C' : (data.unit === 'rel' || data.unit === 'index' ? '' : ` ${data.unit}`);
+        const digits = Math.abs(value) >= 100 ? 0 : 1;
+        return `${label} ${Number(value).toFixed(digits)}${unit}`;
+      }
+
+      /* With the weather on the World map, the pointer reads it there, as
+         Windy's picker does: the layer's value and the wind at that place. */
+      function mapReading(event) {
+        const chip = mapReadingChip();
+        const plate = onMapWanted() ? mapPlate() : null;
+        const image = node('active-map-img');
+        if (!chip) return;
+        if (!plate || !image || node('map-weather-layer')?.classList.contains('hidden')) { chip.hidden = true; return; }
+        const box = node('map-weather-layer').getBoundingClientRect();
+        const fx = (event.clientX - box.left) / box.width;
+        const fy = (event.clientY - box.top) / box.height;
+        const lens = win?.AtlasMapProjection;
+        const at = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1
+          ? (lens?.activeFromFraction?.(fx, fy) || { lat: 90 - fy * 180, lon: fx * 360 - 180 }) : null;
+        if (!at) { chip.hidden = true; return; }
+        const parts = [layerReading(at.lat, at.lon)];
+        const wind = loadedVectors('wind', year.step);
+        if (wind && node('weather-year-wind')?.checked) {
+          const x = ((at.lon + 180) / 360) * wind.cols;
+          const y = ((90 - at.lat) / 180) * wind.rows;
+          const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
+          const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
+          parts.push(t('wind {speed} m/s toward {compass}', {
+            speed: Math.hypot(u, v).toFixed(1), compass: compassWord(compassFrom(u, v)) }));
+        }
+        const text = parts.filter(Boolean).join(' · ');
+        if (!text) { chip.hidden = true; return; }
+        const stage = node('map-viewport').getBoundingClientRect();
+        chip.textContent = text;
+        chip.style.left = `${event.clientX - stage.left + 14}px`;
+        chip.style.top = `${event.clientY - stage.top + 14}px`;
+        chip.hidden = false;
+      }
+
+      function mapReadingChip() {
+        let chip = node('map-weather-reading');
+        const viewport = node('map-viewport');
+        if (chip || !viewport || typeof doc.createElement !== 'function') return chip;
+        chip = doc.createElement('div');
+        chip.id = 'map-weather-reading';
+        chip.className = 'map-weather-reading';
+        chip.setAttribute('role', 'status');
+        chip.hidden = true;
+        viewport.appendChild(chip);
+        return chip;
+      }
+
       function renderReading(event) {
         const host = node('weather-year-reading');
         const canvas = node('weather-year-canvas');
@@ -1569,6 +1654,8 @@
         const lon = fx * 360 - 180;
         const parts = [`${Math.abs(lat).toFixed(1)}°${compassWord(lat >= 0 ? 'N' : 'S')} `
           + `${Math.abs(lon).toFixed(1)}°${compassWord(lon >= 0 ? 'E' : 'W')}`];
+        const value = layerReading(lat, lon);
+        if (value) parts.push(value);
         const wind = loadedVectors('wind', year.step);
         if (wind && node('weather-year-wind')?.checked) {
           const x = fx * wind.cols;
@@ -1831,6 +1918,8 @@
           ownedObservers.push(resized);
         }
         listen(win, 'resize', syncMapLayer);
+        listen(node('map-viewport'), 'mousemove', mapReading);
+        listen(node('map-viewport'), 'mouseleave', () => { const chip = node('map-weather-reading'); if (chip) chip.hidden = true; });
         listen(node('weather-year-log'), 'click', event => {
           const button = event.target?.closest?.('button[data-event-id]');
           if (button) jumpToEvent(button.getAttribute('data-event-id'));

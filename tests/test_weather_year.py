@@ -281,6 +281,19 @@ class Frames(Fixture):
         plain = wy.paint_frame(year, "pressure", 3, 12, factor=2)
         self.assertEqual(plain.shape[:2], lines.shape)
 
+    def test_a_layers_numbers_read_in_the_keys_unit_where_it_is_painted(self):
+        year = wy.load_year(self.world)
+        rain = wy.layer_values(self.world, "rain", 3, 12)
+        self.assertEqual(rain["unit"], "mm/d")
+        self.assertEqual(len(rain["values"]), rain["rows"] * rain["cols"])
+        self.assertLessEqual(rain["cols"], wy.VALUE_COLUMNS)
+        raw = wy.scalar_field(year, "rain", 3, 12)
+        self.assertAlmostEqual(rain["values"][0], round(float(raw[0, 0]) * year.rain_mm_day, 2), places=2)
+        # A sea-only layer reads nothing over land.
+        storm = wy.layer_values(self.world, "storm", 3, 12)
+        land = year.land.ravel()
+        self.assertTrue(all(value is None for value, dry in zip(storm["values"], land) if dry))
+
     def test_the_rain_scale_reads_in_millimetres_a_day(self):
         year = wy.load_year(self.world)
         rain = next(row for row in wy.year_index(self.world)["layers"] if row["id"] == "rain")

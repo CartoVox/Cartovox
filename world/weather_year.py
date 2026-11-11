@@ -1162,6 +1162,47 @@ def overlay_webp(world_dir: str, layer: str, step: Any = 0,
     return result
 
 
+#: The widest grid a layer's numbers are sent at (layer_values).
+VALUE_COLUMNS = 180
+
+
+def layer_values(world_dir: str, layer: str, step: Any = 0,
+                 steps: Any = DEFAULT_STEPS, *, revision: str | None = None) -> Dict[str, Any]:
+    """One step of a layer as numbers, for reading at the pointer: the
+    frame grid, row by row from the north, in the unit the key shows
+    (rain in millimetres a day where the world's rain is calibrated)."""
+    if layer not in LAYERS:
+        raise ValueError(f"Unknown weather layer {layer!r}")
+    count = normalise_steps(steps)
+    index = normalise_step(step, count)
+    year = load_year(world_dir, revision=revision)
+    values = np.asarray(scalar_field(year, layer, index, count), dtype=np.float64)
+    unit = LAYERS[layer]["unit"]
+    if layer == "rain" and year.rain_mm_day:
+        values = values * year.rain_mm_day
+        unit = "mm/d"
+    covers = LAYERS[layer]["covers"]
+    shown = np.isfinite(values)
+    if covers == "sea":
+        shown &= ~year.land
+    elif covers == "land":
+        shown &= year.land
+    elif covers == "shelf":
+        shown &= (~year.land) & (values > 0)
+    # A Full world's frame grid would be megabytes a step; a reading at the
+    # pointer is read from at most VALUE_COLUMNS across (two degrees).
+    filled = np.where(shown, values, 0.0)
+    values = _thin_to(filled, VALUE_COLUMNS // 2, VALUE_COLUMNS)
+    shown = _thin_to(shown.astype(np.float32), VALUE_COLUMNS // 2, VALUE_COLUMNS) > 0.5
+    rounded = np.where(shown, np.round(values, 2), np.nan)
+    assert_year_current(year)
+    return {
+        "layer": layer, "step": index, "steps": count, "unit": unit,
+        "rows": int(values.shape[0]), "cols": int(values.shape[1]),
+        "values": [None if not np.isfinite(v) else float(v) for v in rounded.ravel()],
+    }
+
+
 # ---------------------------------------------------------------------------
 # Vectors for particles
 # ---------------------------------------------------------------------------

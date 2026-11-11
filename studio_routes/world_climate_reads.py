@@ -131,10 +131,19 @@ def _weather_revision(query):
 
 def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
                            _params: Mapping[str, str]) -> RouteResponse:
-    """One painted frame of the year at the saved seasonal resolution."""
+    """One painted frame of the year at the saved seasonal resolution; with
+    ``overlay=1`` its colours alone for the World map, with ``values=1``
+    its numbers for the reading at the pointer."""
     try:
         from world.weather_year import DEFAULT_STEPS, frame_png, overlay_webp
         ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
+        if (query_value(query, "values", "") or "") in ("1", "yes", "on"):
+            # The step's numbers, for the reading at the pointer.
+            from world.weather_year import layer_values
+            return JsonResponse(layer_values(
+                world_dir, query_value(query, "layer", "rain") or "rain",
+                query_value(query, "step", "0"),
+                query_value(query, "steps", str(DEFAULT_STEPS)), **_weather_revision(query)))
         if (query_value(query, "overlay", "") or "") in ("1", "yes", "on"):
             # The colours alone, laid over the World map in its own lens.
             from studio_routes.world_map_reads import _viewing
