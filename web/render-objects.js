@@ -3814,9 +3814,10 @@
         studio.appearance.scene.space = 'local';
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
+        // Nothing is selected afterwards, so the layout shows as it will be
+        // played rather than under a hundred selection boxes.
         selection.clear();
-        layout.forEach(o => selection.add(o.id));
-        selected = layout.at(-1)?.id || '';
+        selected = '';
       }, 'apply starting scene layout');
       if (place) message(place.said);
     }
