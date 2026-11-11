@@ -237,6 +237,11 @@ This note grows as the work lands.
   level and the rest), its events since the previous era, the era counter,
   Play and Pause and the foundation button now follow the interface language
   instead of staying in English.
+- Deep Time's story of the supercontinent cycle names each supercontinent:
+  which one gathered the land, which one broke apart and what the land
+  reassembled as.
+- The line that narrates each era during Deep Time playback, and the era's
+  phase above the frame, now follow the interface language.
 
 ## Imported and drawn worlds
 
@@ -519,6 +524,16 @@ This note grows as the work lands.
 - Render Studio's Output size now also offers print sizes, A4, US Letter,
   A3, Tabloid and A2 at 300 dpi: the sheet is drawn as wide as the paper's
   long side, so its print PDF comes out exactly that paper's width.
+- A legend can leave out rows you choose: its Style lists the rows your
+  shown layers would add, and the ones you tick stay off the sheet.
+- The History list, the Undo and Redo tooltips and the line that says what
+  was just undone now follow the interface language.
+- A battle map or town scene can carry a compass, a scale bar, a cartouche
+  and a border; the scale bar measures the scene's own grid in feet, metres,
+  miles or squares.
+- The painting stamp brush can turn each stamp it scatters and vary its
+  colour, lighter or darker and warmer or cooler, so a scattered forest or a
+  stand of your own artwork no longer looks copied.
 
 ## Maps and exports
 
@@ -1092,6 +1107,14 @@ This note grows as the work lands.
   paperback PDF (5.5 × 8.5 with a gutter, justified, drop caps) or an
   e-book. Style › Export presets keeps the book's current setting as a
   preset of your own for Word, Print/PDF, EPUB, web page or Markdown.
+- Arms you draw for a town stay with that town when the world is rebuilt,
+  even if its towns are renumbered; if the town is gone, its arms wait in
+  the naming review so you can give them to another town.
+- A character's family tree shows each person's house arms beside their
+  name, once the arms gallery has drawn them.
+- A world built from a Deep Time era offers the names of the supercontinents
+  its history held as suggestions for its own continents in the naming
+  studio.
 
 ## Campaigns and the tabletop
 
@@ -1262,6 +1285,8 @@ This note grows as the work lands.
   lairs it would choose, and encounter tables made for any biome, realm or
   region its range reaches list it, weighted by how much of it the creature
   holds.
+- On a token sheet, a character who belongs to a house carries that house's
+  arms on their disc.
 
 ## The living world
 
@@ -1426,6 +1451,15 @@ This note grows as the work lands.
 - A rebuild's time left during the atlas plates counts only the plates it
   draws again, at the pace this computer drew its own, so a local edit's
   rebuild no longer quotes many minutes for plates it keeps.
+- Saving a lore edit, a note or a rename no longer sends the whole world's
+  lore back to the app: only the parts that changed come back, so saves on
+  big worlds answer at once.
+- Opening a world sends less: the full list of every name's history waits
+  until you open the naming pages, rename something or look for a name by
+  its meaning.
+- A world's map pages, lore and record now share one reading of the world's
+  saved summary instead of each reading it again, so a world opens and
+  switches pages faster.
 
 ## Saving, updating and the Library
 
