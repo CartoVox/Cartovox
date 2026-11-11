@@ -116,7 +116,9 @@ from .windows_safe import rename_path
 #: (world/region_confine.py), and the continent-tiles-17 late strokes; an
 #: island moved on a region or continent map keeps its own rocks.
 #: region-tiles-21: the continent-tiles-19 low plains on the first step.
-TILE_ALGORITHM = "region-tiles-21"
+#: region-tiles-22: a procedural step's own streams (region_steps.own_streams),
+#: from a catchment as many of its cells as the step above's rivers start on.
+TILE_ALGORITHM = "region-tiles-22"
 BUILD_NAME = "build.json"
 
 
@@ -420,6 +422,7 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
             "mode": mode, "kind": sf.kind, "tile": dict(tile), "frame": _frame_task(sf),
             "factor": f, "reach_km": sf.reach_km,
             "parent": {"offset": offset, "names": names, "tiles": under, "kind": above.kind,
+                       "factor": above.factor,
                        "water_names": rs.parent_water_names(above.kind, sf.kind)},
             "crop": _crop_for_bounds(sf.frame, b, inputs["grid"], world),
             "config": inputs["config"], "seed": int(seed), "scales": dict(scales or {}),

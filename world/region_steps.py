@@ -574,8 +574,66 @@ def level_boundary(window: TileWindow, crop: LevelCrop) -> Dict[str, Any]:
     return boundary
 
 
+def own_stream_km2(cfg, above_factor: Optional[int], window: TileWindow) -> Optional[float]:
+    """The catchment a procedural step's own streams start at: the step
+    above's channel threshold (``continent_hydrology.tile_water``: the
+    world's ``river_threshold_km2`` over its factor squared, never under
+    ``MIN_CHANNEL_CELLS`` of its cells) scaled to this step's cell, so a
+    stream begins on as many of its cells as a river does on the step
+    above's; None when the step above's factor is not known."""
+    from .regional_refinement_settings import MIN_CHANNEL_CELLS
+    if not above_factor:
+        return None
+    above_km = float(window.cell_km) * int(window.factor)
+    above = max(float(getattr(cfg, "river_threshold_km2", 9000.0)) / int(above_factor) ** 2,
+                MIN_CHANNEL_CELLS * above_km * above_km)
+    return max(above / int(window.factor) ** 2,
+               MIN_CHANNEL_CELLS * float(window.cell_km) ** 2)
+
+
+def own_streams(window: TileWindow, crop: LevelCrop, z: np.ndarray, flowing: np.ndarray,
+                rivers: np.ndarray, exits: np.ndarray, drainable: np.ndarray,
+                surface: np.ndarray, threshold_km2: float, seed: int):
+    """A procedural tile's own streams, on its fine ground: its water routed
+    (every flowing cell, into the sea, a lake it may enter, the window's
+    edge or one of the carried ``rivers``), its filled hollows and level
+    ground crossed down their own floors (``continent_hydrology
+    .hollow_courses``), and a stream wherever a cell gathers
+    ``threshold_km2`` of its own ground, on down to the river, lake or sea
+    it joins. Returns ``(streams, receiver, drainage_km2)``."""
+    from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _receivers,
+                                      accumulate_many, hollow_courses, wander_fields)
+    from .regional_refinement_hydrology import _downstream_order, priority_flood, prune_stubs
+    from .regional_refinement_settings import MIN_HEAD_CELLS
+    shape = window.shape
+    cell_km = float(window.cell_km)
+    edge = np.zeros(shape, dtype=bool)
+    edge[[0, -1], :] = True
+    edge[:, [0, -1]] = True
+    ends = (exits | rivers | edge) & flowing
+    seeds = (np.any(drainable, axis=0) | ends) & flowing
+    filled, flood_parent, flood_order = priority_flood(z, flowing, seeds)
+    routing = _breach(z, flowing, filled, flood_parent, seeds)
+    steps = [np.full(shape, math.hypot(dy * cell_km, dx * cell_km)) for dy, dx in OFFSETS]
+    receiver = _receivers(routing, flowing, flood_parent, ends, steps, surface, drainable)
+    receiver = np.where(rivers, -1, receiver)
+    wander = wander_fields(window, float(crop.radius_km), seed)
+    receiver, order = hollow_courses(window, float(crop.radius_km), seed, receiver, flowing,
+                                     filled - z, routing, ends, wander)
+    if order is None:
+        order = _downstream_order(routing, flood_order)
+    (drainage,) = accumulate_many([np.where(flowing, cell_km * cell_km, 0.0)], receiver, order,
+                                  clamp=[False])
+    drainage = np.where(flowing, drainage, 0.0)
+    heads = flowing & ~rivers & (drainage >= threshold_km2)
+    streams = prune_stubs(heads, receiver, drainage, MIN_HEAD_CELLS)
+    streams = _continue_downstream(streams, receiver, flowing & ~rivers)
+    return streams, receiver, drainage
+
+
 def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
-                boundary: Mapping[str, Any], cfg, seed: int) -> Dict[str, np.ndarray]:
+                boundary: Mapping[str, Any], cfg, seed: int,
+                stream_km2: Optional[float] = None) -> Dict[str, np.ndarray]:
     """A procedural tile's water, carried down from the step above
     (:data:`CARRIED_FIELDS`) rather than simulated:
 
@@ -600,9 +658,11 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
       ``continent_hydrology.carve_channels``), each cell above keeping its
       mean height.
 
-    No climate is solved here, so no channel heads of the fine ground's own
-    are added: a procedural step's rivers are the step above's, drawn on
-    finer ground.
+    Its own streams (:func:`own_streams`) start where a cell gathers
+    ``stream_km2`` of the fine ground (:func:`own_stream_km2`) and run down
+    to the rivers carried, so the finer valleys the ground draws have their
+    water; their flow is the nearest river above's per km² of catchment,
+    as no climate is solved here.
     """
     from .continent_hydrology import (OFFSETS, _breach, _continue_downstream, _course_hold,
                                       _direction_codes, _drainable, _lake_entry, _move_to_land,
@@ -675,6 +735,29 @@ def carry_water(window: TileWindow, crop: LevelCrop, ground: Mapping[str, Any],
     outflow = corridor & above_river & (drainage > 0.0) \
         & (gathered.reshape(shape) >= most[block].reshape(shape))
     rivers = _continue_downstream(corridor & ((drainage >= need) | outflow), receiver, corridor)
+    if stream_km2 is not None:
+        streams, stream_receiver, stream_drainage = own_streams(
+            window, crop, z, flowing, rivers, boundary["exits"] & flowing, drainable,
+            surface, stream_km2, seed)
+        # A stream is never larger than the river it joins: that river's
+        # catchment, the step above's, already holds the stream's ground.
+        # Each stream cell's way down, jumped in doublings to the first cell
+        # off the streams.
+        flat_streams = streams.ravel()
+        down = stream_receiver.ravel()
+        cells = np.arange(flat_streams.size)
+        jump = np.where(flat_streams & (down >= 0), down, cells)
+        while True:
+            further = jump[jump]
+            if np.array_equal(further, jump):
+                break
+            jump = further
+        join = jump
+        joins_river = flat_streams & (join != cells) & rivers.ravel()[join]
+        cap = np.where(joins_river, drainage.ravel()[join], np.inf).reshape(shape)
+        receiver = np.where(streams, stream_receiver, receiver)
+        drainage = np.where(streams, np.minimum(stream_drainage, cap), drainage)
+        rivers = rivers | streams
     per_km2 = river_flow_per_km2(fields, rivers_above)[row, col]
     discharge = np.where(rivers, per_km2 * drainage, 0.0)
     # The channels cut into the ground as a simulated step's are, each cell
@@ -853,7 +936,9 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
             arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
     else:
         clock = time.perf_counter()
-        carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"])
+        carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"],
+                              stream_km2=own_stream_km2(cfg, task["parent"].get("factor"),
+                                                        window))
         if task.get("drawing"):
             # A region's drawn rivers run where the author drew them.
             from .region_drawing import tile_rivers

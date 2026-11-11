@@ -399,6 +399,24 @@ def test_a_finer_step_keeps_the_divides_of_the_step_above():
     assert not basin_walls(window, crop, flowing).any()
 
 
+def test_a_procedural_steps_streams_start_on_as_many_cells_as_the_step_aboves_rivers():
+    from types import SimpleNamespace
+    from world.regional_refinement_settings import MIN_CHANNEL_CELLS
+    cfg = SimpleNamespace(river_threshold_km2=9000.0)
+    window = SimpleNamespace(cell_km=0.15, factor=8)
+    above_km = 0.15 * 8
+    # The step above (1.2 km cells, four to a cell of its own step above)
+    # starts its rivers at 9000 / 4² km²: as many of its cells as this
+    # step's streams start on of its own.
+    stream = rs.own_stream_km2(cfg, 4, window)
+    assert stream == pytest.approx(9000.0 / 16 / 64)
+    assert stream / 0.15 ** 2 == pytest.approx(9000.0 / 16 / above_km ** 2)
+    # Never on fewer than the channels' fewest cells, and none without the
+    # step above's factor.
+    assert rs.own_stream_km2(cfg, 400, window) == pytest.approx(MIN_CHANNEL_CELLS * 0.15 ** 2)
+    assert rs.own_stream_km2(cfg, None, window) is None
+
+
 # ---------------------------------------------------------------------------
 # On a generated region
 # ---------------------------------------------------------------------------
