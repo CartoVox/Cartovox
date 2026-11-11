@@ -75,6 +75,25 @@ def test_glyphs_stand_only_on_land_where_the_saved_fields_allow(world):
     assert np.all(source.canopy[row, col] > 0.1)
 
 
+def test_a_regional_sheets_glyphs_stand_on_the_ground_it_shows(world):
+    """A regional window's stamps were placed for the whole world and squeezed
+    into the window, so its trees and peaks stood in the open sea."""
+    source = rs.Source(world)
+    columns, rows = source.columns, source.rows
+    box = {"north": 60.0, "south": 0.0, "west": -60.0, "east": 30.0}
+    plan = rs.plan(world, resolution=1024, layers=["forests", "mountains"], window=box)
+    x0, y0, x1, y1 = plan["window"]["cells"]
+    width, height = plan["resolution"]["width"], plan["resolution"]["height"]
+    drawn = 0
+    for placed in (art.tree_placements(source, plan, {}), art.relief_placements(source, plan, {})):
+        col = np.floor(x0 + placed["x"] / width * (x1 - x0)).astype(int) % columns
+        row = np.clip(np.floor(y0 + placed["y"] / height * (y1 - y0)).astype(int), 0, rows - 1)
+        assert np.all(source.elevation[row, col] > 0)
+        assert not np.any(source.lake[row, col])
+        drawn += len(placed["x"])
+    assert drawn
+
+
 def test_density_and_size_change_the_count_and_the_glyphs(world):
     source = rs.Source(world)
     base = art.tree_placements(source, rs.plan(world, resolution=1024, layers=["forests"]), {})

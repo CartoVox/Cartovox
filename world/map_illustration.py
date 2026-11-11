@@ -631,10 +631,31 @@ def _lattice(seed: int, stream: int, columns: int, draws: int = 5):
     return fx.ravel(), fy.ravel(), extra.reshape(-1, draws)
 
 
-def _grid_index(source, fx: np.ndarray, fy: np.ndarray):
-    col = (fx * source.columns).astype(np.int64) % source.columns
-    row = np.clip((fy * source.rows).astype(np.int64), 0, source.rows - 1)
+def _window_cells(source, plan):
+    """``(x0, y0, x1, y1)``: the source cells a sheet covers, the whole
+    world unless its plan names a regional window."""
+    cells = (plan.get("window") or {}).get("cells")
+    if cells:
+        return tuple(float(value) for value in cells)
+    return 0.0, 0.0, float(source.columns), float(source.rows)
+
+
+def _grid_index(source, fx: np.ndarray, fy: np.ndarray, plan):
+    """The cell under each sheet fraction ``fx``, ``fy``. A regional sheet's
+    fractions span its own window: its stamps stand on the ground it shows,
+    not on the whole world's squeezed into it."""
+    x0, y0, x1, y1 = _window_cells(source, plan)
+    col = np.floor(x0 + fx * (x1 - x0)).astype(np.int64) % source.columns
+    row = np.clip(np.floor(y0 + fy * (y1 - y0)).astype(np.int64), 0, source.rows - 1)
     return row, col
+
+
+def _wraps(plan) -> Tuple[int, ...]:
+    """The sheet-width shifts a stamp near the edge is repeated at: either
+    side on a whole-world sheet, none on a regional one."""
+    from .cartography import sheet_wraps
+    width = int(plan["resolution"]["width"])
+    return (-width, 0, width) if sheet_wraps(plan) else (0,)
 
 
 def _style(plan, layer: str) -> Tuple[float, float]:
@@ -653,7 +674,7 @@ def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray
     size, density = _style(plan, "forests")
     base_height = max(width / TREE_HEIGHT_DIVISOR * size, float(MIN_TREE_PX))
     fx, fy, draws = _lattice(source.seed, TREE_STREAM, int(round(TREE_COLUMNS * density / size)))
-    row, col = _grid_index(source, fx, fy)
+    row, col = _grid_index(source, fx, fy, plan)
     grid = fields(source, cache)
     elevation = source.elevation[row, col]
     canopy = np.clip(source.canopy[row, col], 0.0, 1.0)
@@ -718,7 +739,7 @@ def _cleared(source, plan, cache: Dict[str, Any], x: np.ndarray, y: np.ndarray,
         # The clearing reaches a little past the buildings, most of all in
         # front of them, where a stamp's crown or peak would hide a roof.
         reach = stamp["width"] * 0.08
-        for shift in (-width, 0, width):
+        for shift in _wraps(plan):
             out |= ((x + half > x0 + shift - reach) & (x - half < x1 + shift + reach)
                     & (y > y0 - reach) & (y - tall < y1 + reach))
     return out
@@ -740,7 +761,7 @@ def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarr
     size, density = _style(plan, "mountains")
     base_width = max(width / MOUNTAIN_WIDTH_DIVISOR * size, float(MIN_RELIEF_PX))
     fx, fy, draws = _lattice(source.seed, RELIEF_STREAM, int(round(RELIEF_COLUMNS * density / size)))
-    row, col = _grid_index(source, fx, fy)
+    row, col = _grid_index(source, fx, fy, plan)
     grid = fields(source, cache)
     elevation = source.elevation[row, col]
     rise = grid["local_relief"][row, col]
@@ -867,7 +888,9 @@ def _coastal_dunes(source, plan, cache: Dict[str, Any],
         return None
     width = plan["resolution"]["width"]
     height = plan["resolution"]["height"]
-    pixels = width / float(source.columns)
+    x0, y0, x1, y1 = _window_cells(source, plan)
+    pixels = width / max(x1 - x0, 1e-9)
+    pixels_y = height / max(y1 - y0, 1e-9)
     dune_width = base_width * 0.5 * COASTAL_DUNE_SIZE
     step = dune_width * COASTAL_DUNE_SPACING / pixels
     land = land_heights(source) > 0.0
@@ -914,8 +937,14 @@ def _coastal_dunes(source, plan, cache: Dict[str, Any],
     size = dune_width * (0.8 + 0.4 * draws[:, 1])
     # Cell centres are whole numbers in a contour and half a cell in on the
     # sheet; the foot steps a third of a dune inland of the shore.
-    x = (point[:, 0] + 0.5) * pixels + inland[:, 0] * 0.35 * size
-    y = (point[:, 1] + 0.5) * (height / float(rows)) + inland[:, 1] * 0.35 * size
+    if (x1 - x0) < columns - 1e-6:
+        # A regional box may run beyond the date line: the nearest copy.
+        point = point.copy()
+        point[:, 0] += np.round(((x0 + x1) / 2.0 - point[:, 0]) / columns) * columns
+    x = (point[:, 0] + 0.5 - x0) * pixels + inland[:, 0] * 0.35 * size
+    y = (point[:, 1] + 0.5 - y0) * pixels_y + inland[:, 1] * 0.35 * size
+    if (x1 - x0) < columns - 1e-6:
+        chosen &= (x >= 0) & (x <= width) & (y >= 0) & (y <= height)
     chosen &= ~_cleared(source, plan, cache, x, y, 0.0, 0.0)
     if not chosen.any():
         return None
@@ -923,7 +952,8 @@ def _coastal_dunes(source, plan, cache: Dict[str, Any],
     eastward = np.sin(np.radians(drift))
     mirror = np.where(np.abs(eastward) > 0.05, eastward < 0.0, draws[:, 4] < 0.5)
     return {
-        "x": (x % width)[chosen], "y": np.clip(y, 0.0, height - 1e-6)[chosen],
+        "x": ((x % width) if (x1 - x0) >= columns - 1e-6 else x)[chosen],
+        "y": np.clip(y, 0.0, height - 1e-6)[chosen],
         "width": np.maximum(np.rint(size), MIN_RELIEF_PX).astype(np.int64)[chosen],
         "kind": np.full(int(chosen.sum()), 3, dtype=np.int64),
         "snow": np.zeros(int(chosen.sum()), dtype=np.int64),
@@ -1347,7 +1377,7 @@ def _draw_placed(window, placed: Dict[str, np.ndarray], reach: np.ndarray, fetch
         return np.asarray(image)
     x, y = placed["x"], placed["y"]
     inside_y = (y + reach >= oy) & (y - reach <= oy + window.size[1])
-    for shift in (-width, 0, width):
+    for shift in _wraps(window.plan):
         sx = x + shift
         chosen = np.nonzero(inside_y & (sx + reach >= ox) & (sx - reach <= ox + window.size[0]))[0]
         for index in chosen:
