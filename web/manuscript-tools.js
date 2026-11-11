@@ -773,7 +773,8 @@
     function renderShortcuts() {
       const dialog = el(ids.shortcutsDialog);
       const body = dialog?.querySelector?.('[data-shortcuts]');
-      if (body) body.innerHTML = SHORTCUTS.map(([keys, what]) => `<tr><td><kbd>${escapeHtml(keys)}</kbd></td><td>${escapeHtml(what)}</td></tr>`).join('');
+      // Built after the page's translation pass, so each line is translated here.
+      if (body) body.innerHTML = SHORTCUTS.map(([keys, what]) => `<tr><td><kbd>${escapeHtml(keys)}</kbd></td><td>${escapeHtml(t(what))}</td></tr>`).join('');
     }
 
     function openShortcuts() {

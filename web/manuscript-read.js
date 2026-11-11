@@ -16,6 +16,11 @@
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
           chapterHeading, withoutTitleHeading, runningText, frontPageNames, PAGE_SIZES, SCENE_BREAK_MARKS, MATTER_PAGES } = Text;
 
+  // The reader's language where a catalogue is loaded (web/interface-language.js):
+  // the Read view's own words, and the headings of the pages it adds.
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
     const { document, announceInteraction, renderMarkdown, printPage, window } = deps;
@@ -60,7 +65,7 @@
       if (toggle) {
         toggle.setAttribute?.('aria-pressed', view.reading ? 'true' : 'false');
         toggle.classList?.toggle?.('active', view.reading);
-        toggle.textContent = view.reading ? 'Write' : 'Read';
+        toggle.textContent = view.reading ? t('Write') : t('Read');
       }
     }
 
@@ -187,7 +192,7 @@
       if (heading) {
         const title = document.createElement('h2');
         title.className = 'manuscript-page-chapter';
-        title.textContent = heading;
+        title.textContent = t(heading);
         article.appendChild(title);
       }
       for (const block of String(text).split(/\n\s*\n/)) {
@@ -205,7 +210,7 @@
       article.style.page = 'atlas-ms-matter';
       const title = document.createElement('h2');
       title.className = 'manuscript-page-chapter';
-      title.textContent = 'Contents';
+      title.textContent = t('Contents');
       const list = document.createElement('ol');
       book.chapters.forEach((row, index) => {
         const item = document.createElement('li');
@@ -234,7 +239,7 @@
       if (!book || !pagesHost || typeof document.createElement !== 'function') return false;
       const sequence = ++readSequence;
       if (printButton) printButton.disabled = true;
-      if (info) info.textContent = 'Loading the book…';
+      if (info) info.textContent = t('Loading the book…');
       const style = currentStyle();
       const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
       const css = styleToCss(style);
@@ -283,7 +288,7 @@
           const line = document.createElement('div');
           line.className = `ms-running-preview ms-running-${where}`;
           line.style.textAlign = style[where + '_align'];
-          line.textContent = running[where].replaceAll('{page}', 'Page number');
+          line.textContent = running[where].replaceAll('{page}', t('Page number'));
           article.appendChild(line);
         }
         article.appendChild(heading);
