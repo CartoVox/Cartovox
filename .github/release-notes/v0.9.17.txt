@@ -1477,6 +1477,41 @@ This note grows as the work lands.
   exports.
 - In the Vector map dialog, Page edges and Winds still look like drop-downs
   while they wait, and say what they are waiting for.
+- 3D terrain's Natural terrain now shows the same ground as the Satellite
+  look: forests by their canopy, sand seas and rocky deserts, bare rock and
+  snow. Before, nine kinds of ground (sand dune deserts, prairies,
+  mangroves, bogs and others) all showed as one grey-green. The 3D view now
+  opens at Ultra detail, so the planet no longer looks blocky.
+- In the Satellite look the Planet is lit like a photograph from orbit: a
+  sun with a soft day-night line, blue air thickening toward the edge, a
+  warm glow at dusk, and sun glint on the sea. Other map looks keep their
+  even light and gain a soft atmosphere round the planet's edge.
+- Export > Pictures > Planet picture saves the planet as the Planet card
+  shows it, turned and lit the same way, as a sharp 4K picture on a
+  starfield (or on white with the light background).
+- In the Satellite look the Planet now shows the season's clouds, and with
+  Night side on it shows the night of the hour you pick: turn the planet to
+  see its dark side and its town lights, lit by the same sun as the map.
+- The Planet is easier to handle: zooming glides instead of jumping, a
+  double click moves in, a planet you throw keeps turning and slows, and
+  with the planet selected the arrow keys turn it, + and - zoom, N puts
+  north at the top, R resets the view and Space starts or stops the spin.
+- 3D terrain's landscapes stand under a sky that matches the chosen light,
+  with distant ground fading into the haze, and Save PNG now saves the view
+  at 4K.
+- 3D terrain can fly a camera path: keep the views you like, press Fly to
+  glide through them in order (or circle the whole scene), and Record video
+  to save the flight as a video file.
+- The Satellite look shows the snow of the chosen season: its ground keeps
+  only the snow that lies all year, and a new Season's snow switch (on by
+  default) lays winter's snow over it, on the map, on the Planet and in
+  downloads.
+- In 3D terrain's planet view the air now glows softly along the planet's
+  edge instead of standing off it as a hard blue ring, and the sea shows a
+  soft sheen instead of a blown-out white spot.
+- Day & night shows the world's own land and sea in its true colours on the
+  sunlit side, fading through twilight into night, instead of a pale grey-
+  green wash.
 
 ## Writing, lore and history
 
