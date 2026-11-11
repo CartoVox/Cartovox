@@ -58,7 +58,7 @@ from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
 from .settlement_site import site_cell
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
-from . import map_painting, map_reference, oblique, scene_height
+from . import map_furniture, map_painting, map_reference, oblique, scene_height
 from .windows_safe import replace_file
 
 
@@ -159,10 +159,18 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Place names from the world's own registry."},
     {"id": "settlements", "label": "Settlement symbols", "kind": "symbol",
      "note": "Squares for hearths and circles for towns at their saved positions."},
+    {"id": "border", "label": "Neatline and border", "kind": "furniture",
+     "note": "A ruled, graduated, rope, Greek key or ornamented frame with a paper margin."},
     {"id": "scale_bar", "label": "Scale bar", "kind": "furniture",
-     "note": "An equatorial distance reference using this world's radius."},
+     "note": "A distance reference using this world's radius, true at the sheet's centre latitude."},
     {"id": "compass", "label": "Compass rose", "kind": "furniture",
-     "note": "North-up compass rose."},
+     "note": "North-up compass rose in a choice of designs."},
+    {"id": "inset", "label": "Inset locator map", "kind": "furniture",
+     "note": "A small globe or world map with this sheet's ground outlined."},
+    {"id": "legend", "label": "Legend", "kind": "furniture",
+     "note": "A key built from the layers this sheet shows."},
+    {"id": "cartouche", "label": "Cartouche", "kind": "furniture",
+     "note": "A framed title block with title, subtitle, author and date."},
     {"id": "captions", "label": "Titles and captions", "kind": "ink",
      "note": "Positioned text saved with this composition recipe."},
     {"id": "scene", "label": "Scene paper", "kind": "fill",
@@ -872,6 +880,14 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                    source=f"{len(records)} saved features")
         have["captions"].update(available=bool(appearance["page_labels"]),
             reason="add a title or caption to this composition", source="composition recipe")
+        if "legend" in chosen:
+            keyed = map_furniture.legend_entries(
+                {"layer_ids": chosen, "appearance": appearance, "map_style": map_style,
+                 "base": base, "resolution": {"width": width, "height": height},
+                 "window": resolve_window(source, window_box)}, source)
+            have["legend"].update(available=bool(keyed),
+                reason="show a layer the legend can explain, such as rivers, roads or biomes",
+                source=f"{len(keyed)} rows from the layers shown")
         have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or map_reference.exported(appearance) or map_painting.has_paint(appearance),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
         have["lighting"].update(available=appearance["lighting"]["enabled"],
@@ -2308,8 +2324,6 @@ _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
     "lakes": _layer_lakes,
     "graticule": _layer_graticule,
     "realms": cartography.realm_pixels,
-    "scale_bar": lambda window: cartography.furniture(window, "scale_bar"),
-    "compass": lambda window: cartography.furniture(window, "compass"),
     "vignette": cartography.vignette,
 }
 
@@ -2330,6 +2344,8 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "forests": map_illustration.render_forests,
     "clouds": map_illustration.render_clouds,
     "landmarks": cartography.landmarks,
+    **{layer: (lambda window, cache, layer=layer: cartography.furniture(window, layer, cache))
+       for layer in ("border", "scale_bar", "compass", "inset", "legend", "cartouche")},
     "divisions": lambda window, cache: cartography.routes(window, cache, "divisions"),
     "roads": lambda window, cache: cartography.routes(window, cache, "roads"),
     "sea_lanes": lambda window, cache: cartography.routes(window, cache, "sea_lanes"),
@@ -2550,6 +2566,12 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
         manifest["lighting_svg"] = "lighting.svg"
+    if source is not None and any(layer in map_furniture.DESIGNS for layer in layer_ids):
+        drawn = map_furniture.svg_document(plan_data, source, layer_ids, cache)
+        if drawn is not None:
+            with open(os.path.join(out_dir, "furniture.svg"), "w", encoding="utf-8") as handle:
+                handle.write(drawn)
+            manifest["furniture_svg"] = "furniture.svg"
     if source is not None:
         from . import render_vectors
         drawn = render_vectors.geography_svg(source, plan_data, layer_ids, cache)
@@ -2591,6 +2613,8 @@ def readme(manifest: Dict[str, Any]) -> str:
         "and labels.json the same names as data: anchor, text position, size, ink and halo.",
         "When included, geography.svg holds the coastline, lakes, rivers, realm borders, contours and graticule",
         "the sheet shows as editable vector lines in its pixel space, one group per layer, to lay over the PNGs.",
+        "When included, furniture.svg holds the compass, scale bar, cartouche, legend, border and inset",
+        "as editable vector shapes and text, one group per layer, drawn from the same shapes as their PNGs.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",
@@ -2818,7 +2842,8 @@ OBLIQUE_NOTES_FILENAME = "oblique.txt"
 #: absent one -- the sheet's own statement says nothing on it is measurable,
 #: and a scale bar in the corner says otherwise.
 FLAT_FURNITURE = frozenset(
-    {"graticule", "scale_bar", "compass", "captions", "vignette"})
+    {"graticule", "scale_bar", "compass", "captions", "vignette",
+     "border", "inset", "legend", "cartouche"})
 
 
 def oblique_view(world_dir: str, bundle_dir: str, *,
@@ -3280,4 +3305,5 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
+        "furniture": map_furniture.catalog(),
     }

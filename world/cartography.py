@@ -443,9 +443,10 @@ def clean_appearance(value, layer_ids):
         raise ValueError("layer_styles must name known layers")
     result["layer_styles"] = {}
     for layer, spec in styles.items():
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"}:
+        from .map_furniture import FURNITURE_KEYS, clean_style as clean_furniture
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
             raise ValueError(f"invalid style for {layer}")
-        clean = {}
+        clean = clean_furniture(layer, spec)
         for key in ("opacity", "width", "size", "density", "halo_width"):
             if key in spec:
                 low, high = (0, 1) if key == "opacity" else (0, 4) if key == "halo_width" else (.25, 4)
@@ -582,7 +583,8 @@ def finish_layer(pixels, plan, layer):
     # Labels and map furniture choose their ink before drawing to retain halos.
     # A sheet that styles divisions one by one has inked its own layer colour
     # already, around the colours the author chose for those divisions.
-    if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements", "landmarks", "captions"}
+    if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "cartouche", "legend", "border",
+                                             "inset", "settlements", "landmarks", "captions"}
             and not (layer == "divisions" and division_styles(plan))):
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
@@ -801,48 +803,11 @@ def _painted_settlements(window, cache):
     return np.asarray(image)
 
 
-def furniture(window, layer):
-    from .render_studio import _font_for
-    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
-    ox, oy = window.origin
-    ink = color(window.plan, layer, (40, 38, 33, 255))
-    image = Image.new("RGBA", window.size)
-    draw = ImageDraw.Draw(image)
-    scale = style(window.plan, layer).get("size", 1)
-    font = _font_for({}, max(9, int(width / 100 * scale)), style(window.plan, layer).get("font", "serif"))
-    if layer == "compass":
-        x, y = width * style(window.plan, layer).get("x", 92) / 100 - ox, height * style(window.plan, layer).get("y", 14) / 100 - oy
-        radius = width * .023 * scale
-        for angle in range(0, 360, 45):
-            a = math.radians(angle)
-            length = radius * (1 if angle % 90 == 0 else .65)
-            tip = (x + math.sin(a) * length, y - math.cos(a) * length)
-            p = (math.cos(a) * radius * .14, math.sin(a) * radius * .14)
-            def sheet_points(points):
-                return [(round(px + ox) - ox, round(py + oy) - oy) for px, py in points]
-            draw.polygon(sheet_points([tip, (x + p[0], y + p[1]), (x, y)]), fill=ink)
-            draw.polygon(sheet_points([tip, (x - p[0], y - p[1]), (x, y)]), fill=(245, 242, 230, 255), outline=ink)
-        draw.text((x, y - radius * 1.15), "N", font=font, anchor="mb", fill=ink,
-                  stroke_width=round(style(window.plan, layer).get("halo_width", 1)), stroke_fill=halo_color(window.plan, layer))
-    else:
-        # Horizontal distances vary with latitude on this projection. Explicitly
-        # label this an equatorial reference, even though it sits in the margin.
-        unit = window.plan["appearance"]["scale_unit"]
-        km_per_unit = {"km": 1, "mi": 1.609344, "nmi": 1.852}[unit]
-        circumference = 2 * math.pi * window.source.radius_km / km_per_unit
-        target = circumference * .14 * scale
-        power = 10 ** math.floor(math.log10(target))
-        distance = max(v * power for v in (1, 2, 5, 10) if v * power <= target)
-        length = distance / circumference * width
-        x, y = width * style(window.plan, layer).get("x", 5) / 100 - ox, height * style(window.plan, layer).get("y", 92) / 100 - oy
-        weight = max(2, int(width / 700 * scale))
-        draw.line([(x, y), (x + length, y)], fill=ink, width=weight)
-        for part in range(5):
-            xx = x + length * part / 4
-            draw.line([(xx, y - weight * 2), (xx, y + weight * 2)], fill=ink, width=weight)
-        draw.text((x, y - weight * 3), f"0    {distance:g} {unit} at equator", font=font,
-                  anchor="lb", fill=ink, stroke_width=round(style(window.plan, layer).get("halo_width", 1)), stroke_fill=halo_color(window.plan, layer))
-    return np.asarray(image)
+def furniture(window, layer, cache=None):
+    """A compass, scale bar, cartouche, legend, border or inset locator
+    (world/map_furniture.py), drawn from the same vectors as furniture.svg."""
+    from . import map_furniture
+    return map_furniture.render(window, cache if cache is not None else {}, layer)
 
 
 def vignette(window):

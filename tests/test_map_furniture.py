@@ -1,0 +1,107 @@
+"""Map furniture: every design draws, tiles agree, the SVG matches the sheet."""
+import math
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+
+from world import map_furniture as mf, render_studio as rs
+from test_render_studio import world  # shared small saved-world fixture
+
+NORTH = {"north": 70, "south": 40, "west": -20, "east": 40}
+
+
+def _tiled_equals_whole(world_dir, layer, style, window=None, layers=()):
+    plan = rs.plan(world_dir, resolution=512, layers=[*layers, layer], window=window,
+                   appearance={"layer_styles": {layer: style}})
+    source = rs.Source(world_dir)
+    height = plan["resolution"]["height"]
+    whole = rs.render_tile(source, plan, layer, rs.tile_grid(512, 512, height=height)[0])
+    tiled = np.zeros_like(whole)
+    cache = {}
+    for tile in rs.tile_grid(512, 128, height=height):
+        pixels = rs.render_tile(source, plan, layer, tile, cache=cache)
+        tiled[tile["y"]:tile["y"] + tile["height"], tile["x"]:tile["x"] + tile["width"]] = pixels
+    assert np.array_equal(whole, tiled), (layer, style)
+    assert whole[..., 3].max() > 0, (layer, style)
+    return whole
+
+
+@pytest.mark.parametrize("layer,design", [(layer, design) for layer, designs in mf.DESIGNS.items()
+                                          for design in designs])
+def test_every_design_draws_the_same_whole_or_tiled(world, layer, design):
+    style = {"design": design, "size": 1.5, "x": 50, "y": 50}
+    if layer == "border":
+        style = {"design": design, "inset": 3}
+    _tiled_equals_whole(world, layer, style, NORTH if layer in ("border", "inset") else None,
+                        layers=("rivers", "lakes", "biomes") if layer == "legend" else ())
+
+
+def test_designs_differ(world):
+    source = rs.Source(world)
+    tile = rs.tile_grid(512)[0]
+    for layer, designs in mf.DESIGNS.items():
+        seen = set()
+        for design in designs:
+            plan = rs.plan(world, resolution=512, layers=["rivers", "biomes", layer],
+                           appearance={"layer_styles": {layer: {"design": design}}})
+            seen.add(rs.render_tile(source, plan, layer, tile).tobytes())
+        assert len(seen) == len(designs), layer
+
+
+def test_scale_is_true_at_the_sheet_centre_latitude(world):
+    whole = rs.plan(world, resolution=1024, layers=["scale_bar"])
+    north = rs.plan(world, resolution=1024, layers=["scale_bar"], window=NORTH)
+    radius = rs.Source(world).radius_km
+    assert mf.centre_latitude(whole) == 0
+    assert mf.centre_latitude(north) == 55
+    expected = 2 * math.pi * radius * 60 / 360 * math.cos(math.radians(55)) / 1024
+    assert mf.km_per_pixel(north, radius) == pytest.approx(expected)
+    distance, pixels = mf.scale_length(north, radius, "km", 300)
+    assert pixels * mf.km_per_pixel(north, radius) == pytest.approx(distance)
+    words = [op["text"] for op in mf.operations(north, rs.Source(world), "scale_bar", {})
+             if op["kind"] == "text"]
+    assert "Scale true at 55°N" in words
+
+
+def test_legend_lists_only_what_the_sheet_shows(world):
+    source = rs.Source(world)
+    bare = rs.plan(world, resolution=512, layers=["ocean", "legend"])
+    assert not bare["layers"][-1]["available"]
+    shown = rs.plan(world, resolution=512, layers=["ocean", "rivers", "contours", "legend"])
+    labels = [entry["label"] for entry in mf.legend_entries(shown, source)]
+    assert "River" in labels and any(label.startswith("Contour every") for label in labels)
+    assert "Road" not in labels and "Lake" not in labels
+
+
+def test_cartouche_takes_the_world_name_and_the_authors_words(world):
+    source = rs.Source(world)
+    plan = rs.plan(world, resolution=512, layers=["cartouche"], appearance={"layer_styles": {
+        "cartouche": {"subtitle": "  A  survey ", "author": "Me", "date": "Year 9"}}})
+    words = [op["text"] for op in mf.operations(plan, source, "cartouche", {}) if op["kind"] == "text"]
+    assert words[0] == mf.world_title(source)
+    assert words[1:] == ["A survey", "Me", "Year 9"]
+
+
+@pytest.mark.parametrize("style", [
+    {"compass": {"design": "rococo"}}, {"labels": {"design": "simple"}},
+    {"scale_bar": {"title": "x"}}, {"cartouche": {"title": "a" * 121}},
+    {"cartouche": {"title": "line\nbreak"}}, {"legend": {"columns": 3}},
+    {"border": {"inset": 40}}, {"legend": {"inset": 2}},
+])
+def test_furniture_styles_are_bounded(world, style):
+    with pytest.raises(ValueError):
+        rs.plan(world, resolution=256, appearance={"layer_styles": style})
+
+
+def test_bundle_carries_furniture_svg_matching_its_layers(world, tmp_path):
+    layers = ["ocean", "land", "rivers", "border", "scale_bar", "compass", "inset", "legend", "cartouche"]
+    manifest = rs.render(world, str(tmp_path / "bundle"), resolution=512, layers=layers,
+                         appearance={"layer_styles": {"cartouche": {"title": "The <Isles> & Seas"}}})
+    assert manifest["furniture_svg"] == "furniture.svg"
+    root = ET.parse(tmp_path / "bundle" / "furniture.svg").getroot()
+    groups = [group.get("data-layer") for group in root if group.tag.endswith("g")]
+    assert groups == ["border", "scale_bar", "compass", "inset", "legend", "cartouche"]
+    texts = [node.text for node in root.iter() if node.tag.endswith("text")]
+    assert "The <Isles> & Seas" in texts
+    assert "furniture.svg" in (tmp_path / "bundle" / "README.txt").read_text()
