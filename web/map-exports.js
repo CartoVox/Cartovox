@@ -394,6 +394,7 @@
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
+        listen(node('btn-dl-map-pack'), 'click', exportMapPack);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
         listen(node('btn-dl-glb'), 'click', event => exportTerrainMesh(event, 'glb'));
@@ -1846,6 +1847,20 @@
         if (worldId) {
           exportWork('the map tiles',
             () => openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief`, '_blank'));
+        }
+      }
+
+      /* The everyday deliverables in one zip (studio_routes/world_exports.py
+         MAP_PACK): relief and biome pictures, the vector map as SVG and PDF,
+         GeoJSON, GeoPackage, KML, map tiles and a 16-bit heightmap. */
+      function exportMapPack(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'A map pack needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) {
+          exportWork('the map pack',
+            () => openExternal(`/api/worlds/${worldId}/export/map-pack`, '_blank'));
         }
       }
 

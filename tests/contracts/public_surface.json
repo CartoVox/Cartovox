@@ -578,6 +578,7 @@
     "id:btn-dl-interactive": "a",
     "id:btn-dl-kml": "a",
     "id:btn-dl-large-map": "a",
+    "id:btn-dl-map-pack": "a",
     "id:btn-dl-mbtiles": "a",
     "id:btn-dl-mercator": "a",
     "id:btn-dl-mercator-shown": "a",

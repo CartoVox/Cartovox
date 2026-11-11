@@ -995,6 +995,92 @@ def get_vector_zip(world_id: str, world_dir: str, _query: Query,
         missing_message="Vector bundle zip not found")
 
 
+#: The map pack: the everyday deliverables in one zip, each drawn by its own
+#: route exactly as the Export menu draws it. (file in the zip, route, query)
+MAP_PACK = (
+    ("maps/relief.png", get_projection, {"projection": ["equirectangular"]}),
+    ("maps/relief-robinson.png", get_projection, {"projection": ["robinson"]}),
+    ("maps/biomes.png", get_projection, {"projection": ["equirectangular"], "source": ["biomes"]}),
+    ("vector/vector-map.svg", get_vector_map, {}),
+    ("vector/vector-map.pdf", get_vector_map, {}),
+    ("gis/features.geojson", None, {}),
+    ("gis/features.gpkg", None, {}),
+    ("gis/places.kml", None, {}),
+    ("gis/relief.mbtiles", None, {}),
+    ("terrain/heightmap-16bit.png", get_heightmap, {"bits": ["16"]}),
+)
+MAP_PACK_README = """{name}: map pack
+
+Exported by CartoVox. Every file is drawn from the saved world, as the
+Export menu draws it on its own.
+
+maps/relief.png              the relief sheet, equirectangular (2:1, longitude
+                             and latitude straight across)
+maps/relief-robinson.png     the same sheet in the Robinson projection
+maps/biomes.png              biomes, equirectangular
+vector/vector-map.svg        layered vector map for Inkscape or Illustrator,
+                             names as live text, A3, in the world's projection
+vector/vector-map.pdf        the same vector map as a one-page PDF
+gis/features.geojson         coastline, realms, settlements, roads, rivers,
+                             story pins and more, in this world's own degrees
+gis/features.gpkg            the same features as GeoPackage layers (QGIS,
+                             ArcGIS), with this planet's radius as its CRS
+gis/places.kml               named places for Google Earth
+gis/relief.mbtiles           relief tiles for map apps and tile servers
+terrain/heightmap-16bit.png  16-bit greyscale height; its scale is in the
+                             PNG's text
+
+Not included, from the Export menu: the bound atlas, Foundry module, STL and
+glTF terrain, hexcrawl, interactive map and the complete project backup.
+{missing}"""
+
+
+def get_map_pack(world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> RouteResponse:
+    """The everyday deliverables in one zip: pictures, vector, GIS, terrain."""
+    import tempfile
+    import zipfile
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return JsonResponse(error_body(Text("This world has no saved terrain to export")), 404)
+    adapters = {"gis/features.geojson": get_geojson, "gis/features.gpkg": get_geopackage,
+                "gis/places.kml": get_kml, "gis/relief.mbtiles": get_mbtiles}
+    directory = os.path.join(world_dir, "exports")
+    if os.path.islink(directory):
+        return JsonResponse({"error": "Exports must stay inside their world."}, 400)
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".map-pack-", suffix=".zip", dir=directory)
+    os.close(descriptor)
+    missing = []
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, adapter, part_query in MAP_PACK:
+                adapter = adapter or adapters[name]
+                params = {"format": name.rsplit(".", 1)[-1]}
+                try:
+                    response = adapter(world_id, world_dir, part_query, params)
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    response = JsonResponse({"error": str(exc)}, 400)
+                if isinstance(response, FileResponse) and response.status == 200:
+                    archive.write(response.path, name)
+                    if response.remove_after and os.path.exists(response.path):
+                        os.unlink(response.path)
+                elif isinstance(response, BinaryResponse) and response.status == 200:
+                    archive.writestr(name, response.body)
+                else:
+                    body = getattr(response, "body", {}) or {}
+                    reason = body.get("error") if isinstance(body, dict) else ""
+                    missing.append(f"{name}: {reason or 'could not be drawn'}")
+            manifest = load_manifest(world_dir) or {}
+            archive.writestr("README.txt", MAP_PACK_README.format(
+                name=str(manifest.get("name") or world_id),
+                missing=("\nLeft out, and why:\n" + "\n".join(missing) + "\n") if missing else ""))
+    except BaseException:
+        os.unlink(temporary)
+        raise
+    return FileResponse(temporary, download_name=f"{_stem(world_dir)}_map_pack.zip",
+                        content_type="application/zip", remove_after=True)
+
+
 def _is_committed(world_dir: str) -> bool:
     manifest = load_manifest(world_dir) or {}
     project_status = manifest.get("project_status")
@@ -1183,6 +1269,8 @@ WORLD_EXPORT_ROUTES = (
                  "export/atlas_pdf/plan", get_pdf_atlas_plan),
     _world_route("/api/worlds/{world_id}/export/vector_zip",
                  "export/vector_zip", get_vector_zip),
+    _world_route("/api/worlds/{world_id}/export/map-pack",
+                 "export/map-pack", get_map_pack),
     _world_route("/api/worlds/{world_id}/export/project_backup",
                  "export/project_backup", get_project_backup),
     _world_route("/api/worlds/{world_id}/recipe", "recipe", get_world_recipe),
