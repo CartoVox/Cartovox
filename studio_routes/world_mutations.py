@@ -195,6 +195,21 @@ def patch_story_pin_players(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def patch_story_pin_style(_world_id: str, world_dir: str, body: Body,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """Choose the icon and colour one story pin is drawn with (no re-simulation)."""
+    from world.override import set_story_pin_style
+    try:
+        return JsonResponse(set_story_pin_style(world_dir, body.get("id"), body.get("icon"),
+                                                body.get("colour")))
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_hotspots(_world_id: str, world_dir: str, body: Body,
                    _params: Mapping[str, str]) -> JsonResponse:
     from world.world_hotspots import HotspotConflict, save
@@ -774,6 +789,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),
     _world_route("/api/worlds/{world_id}/story-pins/players", "story-pins/players",
                  patch_story_pin_players),
+    _world_route("/api/worlds/{world_id}/story-pins/style", "story-pins/style",
+                 patch_story_pin_style),
     _world_route("/api/worlds/{world_id}/story-pins", "story-pins", patch_story_pins),
     _world_route("/api/worlds/{world_id}/names/batch", "names/batch",
                  patch_names_batch),

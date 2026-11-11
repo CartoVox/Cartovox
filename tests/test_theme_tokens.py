@@ -291,6 +291,8 @@ class TokenCompletenessTests(unittest.TestCase):
 COLOUR_LITERAL_BUDGET = {
     "app-settings.css": 3, "dashboard-shell.css": 1,  # Mini sheets keep three fixed map colours.
     "manuscript-design.css": 3, "map-dock.css": 4, "scene-player.css": 4,
+    # pin-icons.css 2: a pin's icon is drawn white on its own coloured disc, on the map.
+    "pin-icons.css": 2,
     # styles.css 252: 76b3f0b1 (2026-10-11) labels the lore map's settlement
     # names (.lore-place-name) in parchment white, drawn on the map.
     # 305: the Deep Time viewer (V16) keys its frame, rock-age, height and

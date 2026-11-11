@@ -36,7 +36,8 @@
       fleet: '<path d="M-4.5 1.5h9L3 4H-3ZM0 1.5V-5M0-5 3.5-.5H0M0-4-3-.5h3"/>',
       landmark: '<path d="M0 5C-3.2 1.6-4.4-.4-4.4-2.3A4.4 4.4 0 0 1 0-6.7a4.4 4.4 0 0 1 4.4 4.4C4.4-.4 3.2 1.6 0 5ZM0-3.8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Z"/>',
     };
-    return glyphs[icon] || glyphs.landmark;
+    // An icon an author chose for a pin, or a route site's (web/pin-icons.js).
+    return glyphs[icon] || globalThis.AtlasPinIcons?.glyph?.(icon) || glyphs.landmark;
   }
 
   function create(context = {}) {
@@ -452,7 +453,7 @@
         return `<g class="lore-marker" tabindex="0" role="button"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
-                  style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#e4b85f')}">
+                  style="--marker-colour:${escapeHtml(feature.colour || colour.get(feature.category) || '#e4b85f')}">
                   <g class="lore-marker-body">
                     <circle class="lore-marker-ring" r="${radius}"></circle>
                     <g class="lore-marker-glyph">${markerGlyph(feature.icon)}</g>
@@ -1091,6 +1092,9 @@
         setLoreOverlayEnabled(!overlayEnabled()));
       listen(doc.getElementById('btn-close-lore-overlay'), 'click', () =>
         setLoreOverlayEnabled(false));
+      // A pin drawn differently now (a story pin's chosen symbol) is read
+      // again with the rest of the overlay.
+      listen(doc, 'cartovox:lore-overlay-stale', () => loadWorldExploration({ force: true }));
       // A size slider resizes the names as it moves and is saved once let
       // go; a switch is saved as it changes.
       for (const key of ['text','icons','fixedSize','textSize','iconSize']) {

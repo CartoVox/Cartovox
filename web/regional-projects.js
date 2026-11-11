@@ -47,6 +47,9 @@
     const skippedRecordNote = context.skippedRecordNote || (() => '');
     const requestTextInput = context.requestTextInput || (async () => null);
     const requestConfirmation = context.requestConfirmation || (async () => false);
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const switchTab = context.switchTab || (() => {});
     const openLoreFeature = context.openLoreFeature || (() => {});
     // The World map's hotspot module (world-hotspots.js), shared so a
@@ -676,7 +679,7 @@ function renderRegionalProjectMap(project = activeRegionalProject()) {
   const pins = (project.pins || []).map(pin =>
     annotations.pointMarkup(pin.lon, pin.lat, {
       className: 'regional-author-pin', colourVar: annotations.COLOUR_VARIABLES.pin, colour: pin.colour,
-      radius: 6, labelOffset: 9, label: pin.title, title: pin.summary || pin.title,
+      icon: pin.icon, radius: 6, labelOffset: 9, label: pin.title, title: pin.summary || pin.title,
       attributes: { 'data-regional-pin': pin.id },
     }, project_)).join('');
   const routes = (project.routes || []).map(route =>
@@ -787,7 +790,7 @@ ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
   el.pins.innerHTML = project.pins?.length
     // A pin is for players unless marked GM only: a players' copy of the
     // hex map leaves GM-only pins out.
-    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><label data-tip="Visible to players. Untick to keep this pin GM only: a players' copy of the hex map leaves it out."><input type="checkbox" data-regional-pin-visible="${escapeHtml(pin.id)}" ${pin.player_visible !== false ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
+    ? project.pins.map(pin => `<div><button type="button" data-regional-edit-pin="${escapeHtml(pin.id)}"><strong>${escapeHtml(pin.title)}</strong><span>${escapeHtml(pin.summary || 'Local author pin')}</span></button><label data-tip="Visible to players. Untick to keep this pin GM only: a players' copy of the hex map leaves it out."><input type="checkbox" data-regional-pin-visible="${escapeHtml(pin.id)}" ${pin.player_visible !== false ? 'checked' : ''}> Players</label><button type="button" class="icon-btn regional-pin-symbol" data-regional-style-pin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Choose the symbol for {name}', { name: pin.title }))}" style="--pin-colour:${escapeHtml(pin.colour || '#ef886f')}"><svg viewBox="-6 -6 12 12" aria-hidden="true"><circle r="5.6"></circle>${globalThis.AtlasPinIcons?.glyph?.(pin.icon) || ''}</svg></button><button type="button" class="icon-btn" data-regional-delete-pin="${escapeHtml(pin.id)}" aria-label="Delete ${escapeHtml(pin.title)}">×</button></div>`).join('')
     : '<p class="side-note">Choose Add pin, then click the map.</p>';
   el.routes.innerHTML = project.routes?.length
     ? project.routes.map(route => `<div><button type="button" data-regional-edit-route="${escapeHtml(route.id)}"><strong>${escapeHtml(route.title)}</strong><span>${route.coordinates.length} control points · ${formatKm(annotations.lengthKm(route.coordinates, planetRadiusKm()))}</span></button><label><input type="checkbox" data-regional-route-visible="${escapeHtml(route.id)}" ${route.player_visible ? 'checked' : ''}> Players</label><button type="button" class="icon-btn" data-regional-delete-route="${escapeHtml(route.id)}" aria-label="Delete ${escapeHtml(route.title)}">×</button></div>`).join('')
@@ -1498,6 +1501,25 @@ function setupRegionalProjects() {
     if (edit) {
       const pin = project?.pins.find(row => row.id === edit.dataset.regionalEditPin);
       if (pin) await editRegionalPin(pin, edit);
+    }
+    const symbol = event.target.closest('[data-regional-style-pin]');
+    const icons = globalThis.AtlasPinIcons;
+    if (symbol && project && icons) {
+      const pin = project.pins?.find(row => row.id === symbol.dataset.regionalStylePin);
+      if (!pin) return;
+      // The pin's symbol and colour, chosen from the shared set (web/pin-icons.js).
+      const picker = document.createElement('div');
+      picker.className = 'pin-style-form';
+      picker.innerHTML = icons.pickerMarkup('regional-pin-icon', pin.icon || '', pin.colour || '');
+      if (!await requestConfirmation({
+        eyebrow: 'Child map', title: t('Pin symbol for {name}', { name: pin.title }),
+        description: t('The symbol and colour this pin is drawn with on the map.'),
+        confirmLabel: 'Save pin', content: picker, wide: true,
+      })) return;
+      const chosen = icons.readPicker(picker, 'regional-pin-icon');
+      await regionalProjectCommand({ action: 'save_pin', project_id: project.id,
+        pin: { ...pin, icon: chosen.icon, colour: chosen.colour || pin.colour } },
+      { busy: { control: symbol } });
     }
     if (remove && project) {
       const pin = project.pins?.find(row => row.id === remove.dataset.regionalDeletePin);

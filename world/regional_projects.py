@@ -67,6 +67,7 @@ def _bounds(lat: float, lon: float, radius_km: float) -> list[float]:
 
 
 def _normalise_pin(value: Mapping[str, Any]) -> Dict[str, Any]:
+    from .pin_icons import clean_icon
     return {
         "id": _text(value.get("id"), 80) or _id("pin"),
         "title": _text(value.get("title"), 120) or "Untitled place",
@@ -75,6 +76,8 @@ def _normalise_pin(value: Mapping[str, Any]) -> Dict[str, Any]:
         "lon": anno.longitude(value.get("lon")),
         "category": _text(value.get("category"), 40) or "author_pin",
         "colour": _colour(value.get("colour"), "#ef886f"),
+        # The symbol it is drawn with (world/pin_icons.py); empty is a plain disc.
+        "icon": clean_icon(value.get("icon")) or "",
         "player_visible": bool(value.get("player_visible", True)),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }

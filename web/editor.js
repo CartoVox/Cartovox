@@ -1027,6 +1027,8 @@ class MapEditor {
       'click', () => this.renameSelectedFeature());
     this.listen(document.getElementById('feature-selection-players'),
       'change', event => this.setStoryPinPlayers(event.target.checked));
+    this.listen(document.getElementById('feature-selection-pin-symbol'),
+      'click', () => this.chooseStoryPinSymbol());
     this.listen(document.getElementById('feature-selection-nature-actions'),
       'change', event => {
         if (event.target.name !== 'feature-selection-nature') return;
@@ -5890,6 +5892,61 @@ class MapEditor {
     }
   }
 
+  /* A story pin's symbol and colour, saved at once like its Players box:
+     they change how the maps draw it, never the world. */
+  async chooseStoryPinSymbol() {
+    const id = String(this.selectedFeature?.applied_edit_id || '');
+    const worldId = this.currentWorldId;
+    const icons = globalThis.AtlasPinIcons;
+    const app = editorAppBridge();
+    if (!id || !worldId || !icons || typeof app.requestConfirmation !== 'function') return;
+    const pin = this.appliedEdits.find(operation => String(operation.id) === id);
+    const lifecycle = this._lifecycleEpoch;
+    const picker = document.createElement('div');
+    picker.className = 'pin-style-form';
+    picker.innerHTML = icons.pickerMarkup('story-pin-restyle', pin?.icon || '', pin?.colour || '');
+    const answer = await app.requestConfirmation({
+      eyebrow: editorText('Story pin'),
+      title: editorText('Pin symbol for {name}', { name: pin?.name || editorText('Story pin') }),
+      description: editorText('The symbol and colour this pin is drawn with on the map.'),
+      confirmLabel: editorText('Save pin symbol'),
+      content: picker,
+      wide: true,
+    });
+    if (!answer || !this.isCurrent(lifecycle) || this.currentWorldId !== worldId) return;
+    const chosen = icons.readPicker(picker, 'story-pin-restyle');
+    try {
+      const response = await this.request(
+        `/api/worlds/${encodeURIComponent(worldId)}/story-pins/style`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, icon: chosen.icon, colour: chosen.icon ? chosen.colour : '' }),
+        });
+      const data = await response.json().catch(() => ({}));
+      if (!this.isCurrent(lifecycle) || this.currentWorldId !== worldId) return;
+      if (!response.ok) {
+        this.flashProblem(data.error || editorText('The pin symbol could not be saved'));
+        return;
+      }
+      // The saved edit and the draft carry the same symbol, so it is not a
+      // change waiting for Apply.
+      const mark = operation => {
+        if (String(operation.id) !== id) return operation;
+        const next = { ...operation };
+        for (const key of ['icon', 'colour']) {
+          if (data[key]) next[key] = data[key];
+          else delete next[key];
+        }
+        return next;
+      };
+      this.appliedBaseline = this.appliedBaseline.map(mark);
+      this.appliedEdits = this.appliedEdits.map(mark);
+      this.flashFeedback(editorText('Saved the pin symbol'));
+      document.dispatchEvent(new CustomEvent('cartovox:lore-overlay-stale'));
+    } catch (error) {
+      if (error?.name !== 'AbortError') this.flashProblem(editorText('The pin symbol could not be saved'));
+    }
+  }
+
   async setStoryPinPlayers(shown) {
     const id = String(this.selectedFeature?.applied_edit_id || '');
     const worldId = this.currentWorldId;
@@ -8579,6 +8636,7 @@ class MapEditor {
       kind: form.kind.value.trim().slice(0, 80) || 'Landmark',
       magical: Boolean(form.magic.checked),
       description: form.lore.value.trim(),
+      ...form.symbol(),
     });
     if (!pin) return;
     await this.saveStoryPin(pin, lifecycle);
@@ -8608,6 +8666,7 @@ class MapEditor {
             pin: {
               id: pin.id, name: pin.name, lat: pin.lat, lon: pin.lon,
               kind: pin.kind, magical: pin.magical, description: pin.description,
+              icon: pin.icon || '', colour: pin.colour || '',
             },
           }),
         });
@@ -10976,6 +11035,22 @@ function storyPinForm() {
   hint.textContent = editorText('A landmark is written as an ordinary place. A place of magic also takes this world’s magic: its source, cost and limits are suggested for it.');
   nature.append(hint);
   box.append(nature);
+  // The symbol and colour it is drawn with (web/pin-icons.js); the first
+  // choice keeps the Author landmarks symbol.
+  const icons = globalThis.AtlasPinIcons;
+  const symbolBox = document.createElement('fieldset');
+  symbolBox.className = 'story-pin-symbol';
+  if (icons) {
+    const symbolLegend = document.createElement('legend');
+    symbolLegend.textContent = editorText('Pin symbol');
+    symbolBox.append(symbolLegend);
+    symbolBox.insertAdjacentHTML('beforeend', icons.pickerMarkup('story-pin-icon'));
+    box.append(symbolBox);
+  }
+  const symbol = () => {
+    const chosen = icons ? icons.readPicker(symbolBox, 'story-pin-icon') : {};
+    return chosen.icon ? { icon: chosen.icon, colour: chosen.colour } : {};
+  };
   const lore = document.createElement('textarea');
   lore.id = 'story-pin-lore';
   lore.rows = 4;
@@ -10986,7 +11061,7 @@ function storyPinForm() {
   note.className = 'story-pin-saving';
   note.textContent = editorText('Saved as soon as you add it, with your words. The names, lore, dossiers and maps take it in at the next rebuild, which starts at the names: the ground, climate and peoples are kept. Start it from {review} when you are ready.', editorButtonNames());
   box.append(note);
-  return { box, name, kind, magic, lore };
+  return { box, name, kind, magic, lore, symbol };
 }
 
 // The editor's own words -- its flashes and notes -- in the reader's

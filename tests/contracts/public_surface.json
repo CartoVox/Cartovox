@@ -1218,6 +1218,7 @@
     "id:feature-selection-lower": "button",
     "id:feature-selection-magic": "input",
     "id:feature-selection-move": "button",
+    "id:feature-selection-pin-symbol": "button",
     "id:feature-selection-players": "input",
     "id:feature-selection-raise": "button",
     "id:feature-selection-remove": "button",

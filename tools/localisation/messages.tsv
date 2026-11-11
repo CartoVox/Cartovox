@@ -15496,3 +15496,43 @@ The tower height must be a number of metres	Die Turmhöhe muss eine Zahl in Mete
 The tower height must be between 0 and {most} metres	Die Turmhöhe muss zwischen 0 und {most} Metern liegen	La hauteur de la tour doit être comprise entre 0 et {most} mètres	La altura de la torre debe estar entre 0 y {most} metros	A altura da torre deve estar entre 0 e {most} metros	Wysokość wieży musi wynosić od 0 do {most} metrów
 The reach must be a number of kilometres	Die Reichweite muss eine Zahl in Kilometern sein	La portée doit être un nombre de kilomètres	El alcance debe ser un número de kilómetros	O alcance deve ser um número de quilómetros	Zasięg musi być liczbą kilometrów
 A beacon chain takes at most {count} towers	Eine Signalfeuerkette nimmt höchstens {count} Türme	Une chaîne de signaux accepte au plus {count} tours	Una cadena de almenaras admite como máximo {count} torres	Uma cadeia de faróis aceita no máximo {count} torres	Łańcuch ognisk przyjmuje najwyżej {count} wież
+Pin icon	Pin-Symbol	Icône d’épingle	Icono del marcador	Ícone do marcador	Ikona pinezki
+Category symbol	Symbol der Kategorie	Symbole de la catégorie	Símbolo de la categoría	Símbolo da categoria	Symbol kategorii
+Pin colour	Pin-Farbe	Couleur de l’épingle	Color del marcador	Cor do marcador	Kolor pinezki
+Pin symbol	Pin-Symbol	Symbole de l’épingle	Símbolo del marcador	Símbolo do marcador	Symbol pinezki
+Pin symbol for {name}	Pin-Symbol für {name}	Symbole de l’épingle pour {name}	Símbolo del marcador de {name}	Símbolo do marcador de {name}	Symbol pinezki: {name}
+Choose the symbol for {name}	Symbol für {name} wählen	Choisir le symbole de {name}	Elegir el símbolo de {name}	Escolher o símbolo de {name}	Wybierz symbol dla: {name}
+The symbol and colour this pin is drawn with on the map.	Symbol und Farbe, mit denen dieser Pin auf der Karte gezeichnet wird.	Le symbole et la couleur avec lesquels cette épingle est dessinée sur la carte.	El símbolo y el color con que se dibuja este marcador en el mapa.	O símbolo e a cor com que este marcador é desenhado no mapa.	Symbol i kolor, którymi ta pinezka jest rysowana na mapie.
+The symbol and colour this pin is drawn with on the map	Symbol und Farbe, mit denen dieser Pin auf der Karte gezeichnet wird	Le symbole et la couleur avec lesquels cette épingle est dessinée sur la carte	El símbolo y el color con que se dibuja este marcador en el mapa	O símbolo e a cor com que este marcador é desenhado no mapa	Symbol i kolor, którymi ta pinezka jest rysowana na mapie
+Save pin symbol	Pin-Symbol speichern	Enregistrer le symbole	Guardar el símbolo	Guardar o símbolo	Zapisz symbol pinezki
+The pin symbol could not be saved	Das Pin-Symbol konnte nicht gespeichert werden	Le symbole de l’épingle n’a pas pu être enregistré	No se pudo guardar el símbolo del marcador	Não foi possível guardar o símbolo do marcador	Nie udało się zapisać symbolu pinezki
+Saved the pin symbol	Pin-Symbol gespeichert	Symbole de l’épingle enregistré	Símbolo del marcador guardado	Símbolo do marcador guardado	Zapisano symbol pinezki
+Save pin	Pin speichern	Enregistrer l’épingle	Guardar marcador	Guardar marcador	Zapisz pinezkę
+Tower	Turm	Tour	Torre	Torre	Wieża
+Skull	Schädel	Crâne	Calavera	Caveira	Czaszka
+Crossed swords	Gekreuzte Schwerter	Épées croisées	Espadas cruzadas	Espadas cruzadas	Skrzyżowane miecze
+Tavern	Taverne	Taverne	Taberna	Taberna	Karczma
+Shrine	Schrein	Sanctuaire	Santuario	Santuário	Kapliczka
+Question	Frage	Question	Pregunta	Pergunta	Pytanie
+Warning	Warnung	Avertissement	Advertencia	Aviso	Ostrzeżenie
+Crown	Krone	Couronne	Corona	Coroa	Korona
+Anchor	Anker	Ancre	Ancla	Âncora	Kotwica
+Tree	Baum	Arbre	Árbol	Árvore	Drzewo
+Mountain	Berg	Montagne	Montaña	Montanha	Góra
+Ruins	Ruinen	Ruines	Ruinas	Ruínas	Ruiny
+Flag	Flagge	Drapeau	Bandera	Bandeira	Flaga
+Gem	Edelstein	Gemme	Gema	Gema	Klejnot
+Treasure	Schatz	Trésor	Tesoro	Tesouro	Skarb
+Eye	Auge	Œil	Ojo	Olho	Oko
+Sun	Sonne	Soleil	Sol	Sol	Słońce
+Campfire	Lagerfeuer	Feu de camp	Hoguera	Fogueira	Ognisko
+Well	Brunnen	Puits	Pozo	Poço	Studnia
+Waystation	Rasthaus	Relais	Posta	Estalagem	Zajazd
+Mine	Mine	Mine	Mina	Mina	Kopalnia
+Beast	Bestie	Bête	Bestia	Fera	Bestia
+Heart	Herz	Cœur	Corazón	Coração	Serce
+Portal	Portal	Portail	Portal	Portal	Portal
+Camp	Lager	Camp	Campamento	Acampamento	Obóz
+Farm	Hof	Ferme	Granja	Quinta	Gospodarstwo
+Grave	Grab	Tombe	Tumba	Sepultura	Grób
+Forge	Schmiede	Forge	Forja	Forja	Kuźnia

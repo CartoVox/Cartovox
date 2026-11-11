@@ -421,6 +421,7 @@
     "feature-selection-lower": "MODE:sculpt",
     "feature-selection-magic": "MODE:sculpt",
     "feature-selection-move": "MODE:sculpt",
+    "feature-selection-pin-symbol": "MODE:sculpt",
     "feature-selection-players": "MODE:sculpt",
     "feature-selection-raise": "MODE:sculpt",
     "feature-selection-remove": "MODE:sculpt",

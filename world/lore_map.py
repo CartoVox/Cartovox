@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, Mapping
 
 from . import annotations as anno
 from .manifest import load_json
+from .pin_icons import clean_colour, clean_icon
 
 
 LORE_OVERLAY_SCHEMA_VERSION = 2
@@ -436,6 +437,11 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             if item.get("show_players"):
                 # Its Players box: player mode shows it unrevealed.
                 feature["show_players"] = True
+            # The icon and colour the author chose for it (world/pin_icons.py).
+            if clean_icon(item.get("icon")):
+                feature["icon"] = clean_icon(item.get("icon"))
+            if clean_colour(item.get("colour")):
+                feature["colour"] = clean_colour(item.get("colour"))
             add(feature)
 
     # What the author wrote and drew on the blank canvas. The simulation never

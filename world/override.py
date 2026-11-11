@@ -180,12 +180,15 @@ def add_story_pin(world_dir: str, raw: Any) -> Dict[str, Any]:
     overrides = get_world_overrides(world_dir)
     if any(str(row.get("id")) == pin_id for row in overrides.get("custom_pois") or []):
         raise ValueError("That story pin is already saved")
-    pin = normalise_operation("custom_pois", {
+    record = {
         "id": pin_id, "name": name, "lat": lat, "lon": lon,
         "kind": words["kind"] or "Landmark",
         "magical": raw.get("magical") is True,
         "description": words["description"],
-    }, len(overrides.get("custom_pois") or []))
+    }
+    # The symbol and colour it is drawn with (world/pin_icons.py), if chosen.
+    record.update(_pin_style(raw.get("icon"), raw.get("colour")))
+    pin = normalise_operation("custom_pois", record, len(overrides.get("custom_pois") or []))
     overrides.setdefault("custom_pois", []).append(pin)
     save_world_overrides(world_dir, overrides)
     return pin
@@ -238,6 +241,41 @@ def set_story_pin_players(world_dir: str, pin_id: Any, shown: Any) -> Dict[str, 
         pin.pop(STORY_PIN_PLAYERS, None)
     save_world_overrides(world_dir, overrides)
     return {"id": pin["id"], STORY_PIN_PLAYERS: shown}
+
+
+def _pin_style(icon: Any, colour: Any) -> Dict[str, str]:
+    """A pin's chosen icon and colour, each only when it is one: an icon of
+    world/pin_icons.py, a ``#rrggbb`` colour. Empty is the category's own."""
+    from .pin_icons import clean_colour, clean_icon
+
+    if icon not in (None, "") and clean_icon(icon) is None:
+        raise ValueError("Choose a pin icon from the list")
+    if colour not in (None, "") and clean_colour(colour) is None:
+        raise ValueError("A pin colour is written #rrggbb")
+    style = {"icon": clean_icon(icon), "colour": clean_colour(colour)}
+    return {key: value for key, value in style.items() if value}
+
+
+def set_story_pin_style(world_dir: str, pin_id: Any, icon: Any, colour: Any) -> Dict[str, Any]:
+    """Choose the icon and colour one story pin is drawn with, in place.
+
+    Like the Players box, the symbol is read only by the maps that draw the
+    pin, never by the simulation or the names, so it is saved straight away.
+    An empty icon or colour goes back to the Author landmarks symbol.
+    """
+    style = _pin_style(icon, colour)
+    overrides = get_world_overrides(world_dir)
+    pin = next((row for row in overrides.get("custom_pois") or []
+                if str(row.get("id")) == str(pin_id or "")), None)
+    if pin is None:
+        raise KeyError("That story pin is not in this world")
+    for key in ("icon", "colour"):
+        if key in style:
+            pin[key] = style[key]
+        else:
+            pin.pop(key, None)
+    save_world_overrides(world_dir, overrides)
+    return {"id": pin["id"], "icon": style.get("icon", ""), "colour": style.get("colour", "")}
 
 
 def _resolve_override_submission(world_dir: str, incoming: Dict[str, Any],

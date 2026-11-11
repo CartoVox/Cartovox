@@ -166,7 +166,16 @@
 
   /* A point mark: a group translated to the place with a disc, an optional
      label and a hover title:
-       { className, colourVar, colour, radius, label, labelOffset, title, attributes } */
+       { className, colourVar, colour, radius, label, labelOffset, title, attributes, icon }
+     ``icon`` names a pin icon (web/pin-icons.js), drawn in the disc when
+     that set has loaded. */
+  function iconGlyph(icon) {
+    const icons = globalThis.AtlasPinIcons
+      || (typeof module !== 'undefined' && module.exports ? require('./pin-icons.js') : null);
+    const glyph = icon && icons ? icons.glyph(icon) : '';
+    return glyph ? `<g class="map-pin-glyph">${glyph}</g>` : '';
+  }
+
   function pointMarkup(lon, lat, style = {}, project = projectWorld) {
     const projected = project(Number(lon), Number(lat));
     if (!projected) return '';
@@ -179,7 +188,7 @@
     const label = style.label
       ? `<text x="${offset}" y="4">${escapeText(style.label)}</text>` : '';
     const title = style.title ? `<title>${escapeText(style.title)}</title>` : '';
-    return `<g class="${escapeText(style.className || '')}"${attributes}${colourVar} transform="translate(${projected.x.toFixed(2)} ${projected.y.toFixed(2)})"><circle r="${radius}"></circle>${label}${title}</g>`;
+    return `<g class="${escapeText(style.className || '')}"${attributes}${colourVar} transform="translate(${projected.x.toFixed(2)} ${projected.y.toFixed(2)})"><circle r="${radius}"></circle>${iconGlyph(style.icon)}${label}${title}</g>`;
   }
 
   /* Any shape in the server's common form: {kind, points, radius_km}. */

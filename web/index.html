@@ -274,6 +274,7 @@
   <link rel="stylesheet" href="/society.css">
   <link rel="stylesheet" href="/calendar-designer.css">
   <link rel="stylesheet" href="/measure-tools.css">
+  <link rel="stylesheet" href="/pin-icons.css">
   <link rel="stylesheet" href="/map-dock.css">
   <!-- The World map is a fixed creative workspace: a task rail, one bounded
        workbench, and a stable canvas. Loaded after the legacy map chrome so
@@ -3642,6 +3643,8 @@
                            class="object-panel-group feature-selection-reshape-actions" hidden>
                         <span class="object-panel-group-title" data-i18n="Players&#x27; copies">Players' copies</span>
                         <label data-i18n="Players" data-tip="Ticked, players' copies of the hex map and player mode show this story pin before your campaign reveals it. Unticked, your campaign's reveals decide."><input type="checkbox" id="feature-selection-players"> Players</label>
+                        <button type="button" id="feature-selection-pin-symbol" class="btn btn-ghost btn-sm"
+                                title="The symbol and colour this pin is drawn with on the map" data-i18n="Pin symbol" data-i18n-attrs="title">Pin symbol</button>
                       </section>
                       <section id="feature-selection-nature-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
@@ -10125,6 +10128,7 @@
   <script src="planet-classification.js" defer></script>
   <script src="climate-adjust.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="measure-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="pin-icons.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sky-observatory.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
