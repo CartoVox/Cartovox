@@ -4965,6 +4965,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     flex: 1 1 100%;
     justify-content: flex-end;
   }
+  /* Three buttons do not fit a phone's width: Surprise me takes the first
+     line, and New brief keeps its place beside Search candidates below. */
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-actions > #btn-create-surprise {
+    order: -2;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-actions::before {
+    content: "";
+    order: -1;
+    flex: 0 0 100%;
+  }
 }
 
 }

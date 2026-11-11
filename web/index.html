@@ -1031,14 +1031,16 @@
             <div class="create-stage-tools create-describe-actions">
               <button type="button" id="btn-create-back-describe" class="btn btn-ghost btn-sm create-stage-back"
                       data-create-back hidden data-i18n="← Back">← Back</button>
+              <!-- Surprise me fills the brief, so it comes before New brief, which
+                   clears it; New brief stays beside Search candidates. -->
+              <button type="button" id="btn-create-surprise" class="btn btn-ghost btn-sm"
+                      title="Rolls a land shape, a planet and a climate. Anything you set yourself is kept."
+                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
               <button type="button" id="btn-reset-create-defaults"
                       class="btn btn-ghost btn-sm"
                       title="Clear every Create input, including what Create remembers from earlier sessions"
                       aria-label="Start a new brief"
                data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
-              <button type="button" id="btn-create-surprise" class="btn btn-ghost btn-sm"
-                      title="Rolls a land shape, a planet and a climate. Anything you set yourself is kept."
-                      data-i18n-attrs="title"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg><span data-i18n="Surprise me">Surprise me</span></button>
               <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
                       data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
             </div>
