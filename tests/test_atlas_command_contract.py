@@ -68,3 +68,41 @@ def test_world_chip_names_the_world_without_repeating_its_revision():
                    PALETTE.index("/* --- keys")]
     assert "active_revision" not in body
     assert "world-chip-rev" not in PALETTE
+
+
+def test_a_preference_is_set_from_the_palette_without_the_dialog(palette):
+    palette.evaluate('''() => {
+      window.__prefs = {appearance: {theme: 'cartovox-dark', density: 'comfortable'}, workspace: {}};
+      window.atlasAppSettings = {
+        get: () => JSON.parse(JSON.stringify(window.__prefs)),
+        set: changes => { Object.entries(changes).forEach(([section, values]) =>
+          Object.assign(window.__prefs[section], values)); },
+      };
+    }''')
+    found = palette.evaluate("AtlasCommand.instance.find('compact')")
+    assert found[0]['label'] == 'Interface density: Compact'
+    labels = [row['label'] for row in palette.evaluate("AtlasCommand.instance.find('theme')")]
+    for name in ('CartoVox Dark', 'Parchment Light', 'Abyssal Cartographer', 'Ember Forge',
+                 'Sage Observatory', 'Follow system'):
+        assert f'Theme: {name}' in labels
+    palette.keyboard.press('Escape')
+    palette.locator('#rail-search').click()
+    palette.locator('.cmdk-input').fill('interface density compact')
+    palette.keyboard.press('Enter')
+    assert palette.evaluate('window.__prefs.appearance.density') == 'compact'
+    # The choice in force says so rather than offering itself again.
+    catalogue = palette.evaluate("AtlasCommand.instance.catalogue().filter(row => row.id.startsWith('pref:'))"
+                                 ".map(row => [row.id, row.hint])")
+    assert dict(catalogue)['pref:appearance.density=compact'] == 'In use'
+
+
+def test_a_make_section_names_its_workspace(palette):
+    palette.evaluate('''() => {
+      const button = document.createElement('button');
+      button.className = 'tab-btn'; button.dataset.tab = 'make'; button.dataset.workspace = 'make';
+      button.textContent = 'Guides';
+      document.body.appendChild(button);
+    }''')
+    labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
+    assert 'Make · Guides' in labels
+    assert not any(label.startswith(' · ') for label in labels)

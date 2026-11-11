@@ -29,8 +29,32 @@
 
   const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
-    create: 'Create', world: 'World', write: 'Write', home: 'Library',
+    create: 'Create', world: 'World', write: 'Write', home: 'Library', make: 'Make',
   });
+  /* App preferences the palette changes in place, each as its settings row
+     reads: [legend, record section, field, value, option]. The words are the
+     dialog's own, so the catalogue already says them in every language. */
+  const PREFERENCE_CHOICES = Object.freeze([
+    ['Theme', 'appearance', 'theme', 'cartovox-dark', 'CartoVox Dark'],
+    ['Theme', 'appearance', 'theme', 'parchment-light', 'Parchment Light'],
+    ['Theme', 'appearance', 'theme', 'abyssal-cartographer', 'Abyssal Cartographer'],
+    ['Theme', 'appearance', 'theme', 'ember-forge', 'Ember Forge'],
+    ['Theme', 'appearance', 'theme', 'sage-observatory', 'Sage Observatory'],
+    ['Theme', 'appearance', 'theme', 'system', 'Follow system'],
+    ['Interface density', 'appearance', 'density', 'comfortable', 'Comfortable'],
+    ['Interface density', 'appearance', 'density', 'compact', 'Compact'],
+    ['Display units', 'appearance', 'units', 'metric', 'Metric · km, m, °C'],
+    ['Display units', 'appearance', 'units', 'imperial', 'Imperial · mi, ft, °F'],
+    ['Explanations', 'appearance', 'explanations', 'folded', 'On hover'],
+    ['Explanations', 'appearance', 'explanations', 'always', 'Always show'],
+    ['Text size', 'appearance', 'textScale', 1, '100%'],
+    ['Text size', 'appearance', 'textScale', 1.1, '110%'],
+    ['Text size', 'appearance', 'textScale', 1.25, '125%'],
+    ['Motion', 'appearance', 'motion', 'system', 'Follow system'],
+    ['Motion', 'appearance', 'motion', 'reduced', 'Reduced'],
+    ['Tools shown', 'workspace', 'surface', 'essentials', 'Essentials'],
+    ['Tools shown', 'workspace', 'surface', 'everything', 'Everything'],
+  ]);
   const TAB_LABELS = Object.freeze({
     explorer: 'Brief', history: 'Deep Time', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
@@ -315,13 +339,6 @@
           tab?.click();
         }, 80);
       };
-      const theme = value => () => {
-        click('app-settings-launcher');
-        after(() => {
-          doc.querySelector(`input[name="app-theme"][value="${value}"]`)?.click();
-          after(() => doc.querySelector('.app-settings-close, [data-app-settings-close]')?.click(), 120);
-        }, 80);
-      };
       return [
         { id: 'act:generate', group: 'Action', label: 'Generate world', hint: 'Full simulation with the current brief and seed',
           run: () => { go('explorer'); after(() => click('btn-generate-full'), 80); } },
@@ -432,11 +449,31 @@
         { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
         { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
         { id: 'set:updates', group: 'Settings', label: 'Updates & support', run: settingsTab('updates') },
-        { id: 'set:theme-dark', group: 'Settings', label: 'Theme: CartoVox Dark', run: theme('cartovox-dark') },
-        { id: 'set:theme-light', group: 'Settings', label: 'Theme: Parchment Light', run: theme('parchment-light') },
-        { id: 'set:theme-system', group: 'Settings', label: 'Theme: Follow system', run: theme('system') },
         { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },
       ];
+    }
+
+    /* Each app preference as a command that sets it straight away, without
+       the dialog: "compact", "imperial" or "ember" is one Enter from done.
+       The one already in force says so instead of offering itself. */
+    function preferenceCommands() {
+      const settings = win.atlasAppSettings;
+      if (!settings?.get || !settings?.set) return [];
+      const now = settings.get();
+      return PREFERENCE_CHOICES.map(([legend, section, field, value, option]) => {
+        const label = `${uiText(legend)}: ${uiText(option)}`;
+        const current = now?.[section]?.[field] === value;
+        return {
+          id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
+          hint: current ? uiText('In use') : uiText('App settings'),
+          keywords: `${legend} ${option} preference app settings`,
+          run: () => {
+            if (current) return;
+            settings.set({ [section]: { [field]: value } });
+            win.AtlasInteractionState?.notify?.(doc, { kind: 'completed', title: label });
+          },
+        };
+      });
     }
 
     /* Every labelled control in the workspaces, reached by revealing it. */
@@ -492,7 +529,7 @@
 
     function catalogue() {
       return [
-        ...sectionCommands(), ...actionCommands(),
+        ...sectionCommands(), ...actionCommands(), ...preferenceCommands(),
         ...worldCommands(), ...mapViewCommands(), ...toolCommands(), ...featureCommands(),
         ...controlCommands(),
       ];
@@ -533,8 +570,8 @@
       input = doc.createElement('input');
       input.type = 'text';
       input.className = 'cmdk-input';
-      input.placeholder = 'Go anywhere: a world, a map, a tool, a setting…';
-      input.setAttribute('aria-label', 'Search commands');
+      input.placeholder = uiText('Go anywhere: a world, a map, a tool, a setting…');
+      input.setAttribute('aria-label', uiText('Search commands'));
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-expanded', 'true');
       input.setAttribute('aria-autocomplete', 'list');
@@ -553,7 +590,7 @@
       list.setAttribute('aria-label', uiText('Results'));
       const foot = doc.createElement('div');
       foot.className = 'cmdk-foot';
-      foot.textContent = '↑↓ move · ↵ run · ⌘K anywhere';
+      foot.textContent = uiText('↑↓ move · ↵ run · ⌘K anywhere');
       box.append(head, list, foot);
       palette.appendChild(box);
       palette.addEventListener('click', event => { if (event.target === palette) closePalette(); });
@@ -640,7 +677,7 @@
         const empty = doc.createElement('div');
         empty.className = 'cmdk-empty';
         empty.setAttribute('role', 'status');
-        empty.textContent = 'Nothing matches.';
+        empty.textContent = uiText('Nothing matches.');
         list.appendChild(empty);
         input.removeAttribute('aria-activedescendant');
         return;
@@ -652,11 +689,11 @@
           section.className = 'cmdk-section';
           section.dataset.group = group;
           section.setAttribute('role', 'group');
-          section.setAttribute('aria-label', group);
+          section.setAttribute('aria-label', uiText(group));
           const heading = doc.createElement('div');
           heading.className = 'cmdk-group';
           heading.setAttribute('aria-hidden', 'true');
-          heading.textContent = group;
+          heading.textContent = uiText(group);
           section.appendChild(heading);
           list.appendChild(section);
         }
@@ -681,7 +718,7 @@
         }
         const hint = doc.createElement('span');
         hint.className = 'cmdk-hint';
-        hint.textContent = cmd.needsWorld && !hasWorld ? 'Needs an open world' : (cmd.hint || '');
+        hint.textContent = cmd.needsWorld && !hasWorld ? uiText('Needs an open world') : (cmd.hint || '');
         row.append(label, hint);
         section.appendChild(row);
       });
