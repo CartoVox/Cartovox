@@ -1778,6 +1778,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             clim, grid, cfg, land, height, placed, region_briefs, step)
         return clim, climate_zone_report, sand_air_report
 
+    # The dunes' drift table depends on nothing in the world, and the climate
+    # solve keeps this thread waiting on its seasons: it is worked out beside
+    # them (Low memory works it out when the dunes ask, as it always did).
+    from .generation_performance import current_limit
+    if current_limit() > 1:
+        from .dune_fields import work_out_ahead
+        work_out_ahead()
     clim, climate_zone_report, sand_air_report = solve_climate(elev)
 
     step("glacial history: ice extent, flow, erosion and retreat deposits",

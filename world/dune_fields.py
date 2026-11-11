@@ -90,6 +90,7 @@ docs/scientific-evidence/terrain-limits-2026-11-10/.
 from __future__ import annotations
 
 import math
+import threading
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -289,6 +290,19 @@ COMPASS_WORDS = {"N": "north", "NNE": "north-north-east", "NE": "north-east",
 # ---------------------------------------------------------------------------
 
 _TABLE: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = None
+_TABLE_LOCK = threading.Lock()
+
+
+def work_out_ahead() -> None:
+    """Start working the drift table out on a worker thread, once a process.
+
+    It depends on nothing but this module's constants and takes about half a
+    second, nearly all of it NumPy with the interpreter let go; a build
+    starts it while its climate solves (world/override.py), so the dunes
+    find it done. ``_drift_table`` waits for it, or works it out itself.
+    """
+    if _TABLE is None and not _TABLE_LOCK.locked():
+        threading.Thread(target=_drift_table, name="dune-drift-table", daemon=True).start()
 
 
 def _drift_table() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -303,37 +317,43 @@ def _drift_table() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.n
     The rose is the drift potential by compass sector, sector 0 along the
     mean and counting clockwise.
     """
-    global _TABLE
     if _TABLE is None:
-        means = np.linspace(0.0, 60.0, 1201)
-        radii = np.linspace(0.0, 8.0 * WIND_SPREAD_MS, 401)[1:] - 4.0 * WIND_SPREAD_MS / 400.0
-        density = radii / WIND_SPREAD_MS ** 2 * np.exp(-radii ** 2 / (2.0 * WIND_SPREAD_MS ** 2))
-        density /= density.sum()
-        angles = (np.arange(72) + 0.5) * (2.0 * math.pi / 72)
-        gust_e = (radii[:, None] * np.cos(angles)[None, :]).ravel()
-        gust_n = (radii[:, None] * np.sin(angles)[None, :]).ravel()
-        weight = np.repeat(density / 72.0, 72)
-        dp = np.empty(means.size)
-        rdp = np.empty(means.size)
-        above = np.empty(means.size)
-        rose = np.empty((means.size, ROSE_SECTORS))
-        for index, mean in enumerate(means):
-            east = mean + gust_e
-            speed = np.hypot(east, gust_n)
-            knots = speed * MS_TO_KNOTS
-            # Fryberger's weighting V^2 (V - Vt) times the share of the time
-            # (his t in percent over 100).
-            q = weight * knots ** 2 * np.maximum(knots - THRESHOLD_KNOTS, 0.0)
-            dp[index] = q.sum()
-            rdp[index] = (q * east / np.maximum(speed, 1e-9)).sum()
-            above[index] = weight[knots > THRESHOLD_KNOTS].sum()
-            # The mean blows along +east here; a gust turned toward +north is
-            # turned anticlockwise, so its bearing is the mean's less the angle.
-            clockwise = (-np.degrees(np.arctan2(gust_n, east))) % 360.0
-            sector = np.rint(clockwise / (360.0 / ROSE_SECTORS)).astype(np.int64) % ROSE_SECTORS
-            rose[index] = np.bincount(sector, weights=q, minlength=ROSE_SECTORS)
-        _TABLE = (means, dp, rdp, above, rose)
+        with _TABLE_LOCK:
+            if _TABLE is None:
+                _work_out_table()
     return _TABLE
+
+
+def _work_out_table() -> None:
+    global _TABLE
+    means = np.linspace(0.0, 60.0, 1201)
+    radii = np.linspace(0.0, 8.0 * WIND_SPREAD_MS, 401)[1:] - 4.0 * WIND_SPREAD_MS / 400.0
+    density = radii / WIND_SPREAD_MS ** 2 * np.exp(-radii ** 2 / (2.0 * WIND_SPREAD_MS ** 2))
+    density /= density.sum()
+    angles = (np.arange(72) + 0.5) * (2.0 * math.pi / 72)
+    gust_e = (radii[:, None] * np.cos(angles)[None, :]).ravel()
+    gust_n = (radii[:, None] * np.sin(angles)[None, :]).ravel()
+    weight = np.repeat(density / 72.0, 72)
+    dp = np.empty(means.size)
+    rdp = np.empty(means.size)
+    above = np.empty(means.size)
+    rose = np.empty((means.size, ROSE_SECTORS))
+    for index, mean in enumerate(means):
+        east = mean + gust_e
+        speed = np.hypot(east, gust_n)
+        knots = speed * MS_TO_KNOTS
+        # Fryberger's weighting V^2 (V - Vt) times the share of the time
+        # (his t in percent over 100).
+        q = weight * knots ** 2 * np.maximum(knots - THRESHOLD_KNOTS, 0.0)
+        dp[index] = q.sum()
+        rdp[index] = (q * east / np.maximum(speed, 1e-9)).sum()
+        above[index] = weight[knots > THRESHOLD_KNOTS].sum()
+        # The mean blows along +east here; a gust turned toward +north is
+        # turned anticlockwise, so its bearing is the mean's less the angle.
+        clockwise = (-np.degrees(np.arctan2(gust_n, east))) % 360.0
+        sector = np.rint(clockwise / (360.0 / ROSE_SECTORS)).astype(np.int64) % ROSE_SECTORS
+        rose[index] = np.bincount(sector, weights=q, minlength=ROSE_SECTORS)
+    _TABLE = (means, dp, rdp, above, rose)
 
 
 def drift_potential(mean_speed_ms: Any) -> np.ndarray:

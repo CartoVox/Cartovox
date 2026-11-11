@@ -603,3 +603,15 @@ def test_dunes_run_on_downwind_by_their_age_and_stop_at_water():
     # Plants pin parabolic dunes.
     pinned = np.where(types > 0, df.DUNE_INDEX["parabolic"], 0).astype(np.int8)
     assert (df.migrate(grid, pinned, drift, thickness, east, north, hold)[0] == pinned).all()
+
+
+def test_the_drift_table_worked_out_ahead_is_the_table(monkeypatch):
+    # A build starts it beside its first climate solve (world/override.py).
+    monkeypatch.setattr(df, "_TABLE", None)
+    direct = df._drift_table()
+    monkeypatch.setattr(df, "_TABLE", None)
+    df.work_out_ahead()
+    ahead = df._drift_table()
+    assert ahead is df._TABLE
+    for first, second in zip(direct, ahead):
+        assert first.dtype == second.dtype and np.array_equal(first, second)
