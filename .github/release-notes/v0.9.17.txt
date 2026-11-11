@@ -2394,6 +2394,15 @@ This note grows as the work lands.
 - The app's local service is ready sooner at launch: it no longer prepares
   every part of itself before answering, only what the first screen asks
   for, and the rest the first time you use it.
+- A new world is ready sooner: on the machine we measure on, a Quick build
+  of the starter brief takes about 34 seconds, against about 37 seconds
+  before this round and 46 seconds in Delta V15, and a Full build about 112
+  seconds against 115 (Delta V15: about 2½ minutes). Roads, sea lanes and
+  mountain-pass detours are found several times faster, landmasses, ranges
+  and lakes are counted faster, the check that keeps a new name from looking
+  like an older one is quicker, and the coats of arms are painted while the
+  city maps are drawn instead of afterwards. Every world comes out exactly
+  as before.
 
 ## Saving, updating and the Library
 
