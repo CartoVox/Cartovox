@@ -14,7 +14,9 @@
   const GROUPS = [['realms', 'Realms'], ['cultures', 'Peoples'], ['characters', 'People'], ['cities', 'Settlements'],
     ['lands', 'Lands'], ['ranges', 'Mountains'], ['rivers', 'Rivers'], ['lakes', 'Lakes'], ['waters', 'Seas'],
     ['oceans', 'Oceans'], ['deserts', 'Deserts'], ['continents', 'Continents'], ['powers', 'Places of power']];
-  const PARTS = [['map', 'The map'], ['glossary', 'Saying the names'], ['timeline', 'The history, as the Chronicle dates it']];
+  // Distances: a chart for each chosen realm, or between the capitals (world/reader_packet.py).
+  const PARTS = [['map', 'The map'], ['glossary', 'Saying the names'], ['timeline', 'The history, as the Chronicle dates it'],
+    ['distances', 'Distances and days between towns']];
 
   /* What a companion starts with: every realm, people and character, and
      the capitals. */

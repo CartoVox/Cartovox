@@ -1064,11 +1064,24 @@ def get_terrain_kit(world_id: str, world_dir: str, _query: Query,
 
 def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
-    return _saved_file(
-        world_id, world_dir, "realm_handbooks.zip",
-        download_name=f"{_stem(world_dir)}_realm_handbooks.zip",
-        content_type="application/zip",
-        missing_message="Realm handbooks not found")
+    """The saved realm handbooks, with the distance chart between the
+    capitals drawn as they are downloaded (world/handbook.with_distances)."""
+    from world.handbook import with_distances
+    saved = os.path.join(world_dir, "realm_handbooks.zip")
+    if not os.path.exists(saved):
+        return JsonResponse({"error": "Realm handbooks not found"}, 404)
+    download_name = f"{_stem(world_dir)}_realm_handbooks.zip"
+    try:
+        body = with_distances(world_dir, saved)
+        if body is None:
+            return FileResponse(saved, download_name=download_name, content_type="application/zip")
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, "realm_handbooks.zip")
+        atomic_write_bytes(target, body)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse(error_body(Text("Could not write the handbooks: {error}", error=error_text(exc))), 400)
+    return FileResponse(target, download_name=download_name, content_type="application/zip")
 
 
 def _writing_export(world_id: str, world_dir: str, target: str

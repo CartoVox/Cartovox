@@ -14,7 +14,7 @@ needs lore + summary, so it can re-run after any lore edit without a simulation.
 import json
 import os
 import zipfile
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -31,6 +31,10 @@ from .windows_safe import remove_tree
 # ---------------------------------------------------------------------------
 # Realm geography, measured at build time
 # ---------------------------------------------------------------------------
+
+#: The handbooks' checklist line a distance chart answers.
+TRAVEL_CHECK = "- [ ] Travel times match atlas distances and roads"
+
 
 def _realm_counts(cells, realm, n):
     """Count cells per realm id, ignoring unclaimed (-1) and minor realms."""
@@ -574,7 +578,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         lines.append("")
 
         lines.append("## Writing checklist")
-        lines.append("- [ ] Travel times match atlas distances and roads")
+        lines.append(TRAVEL_CHECK)
         lines.append("- [ ] Weather matches the biome and season for every scene")
         lines.append("- [ ] Names follow the realm's language family")
         lines.append("- [ ] Frontier scenes respect the realm borders on the atlas")
@@ -645,3 +649,40 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     # As after the Compendium (world/codex.py): hand back what was freed.
     release_freed_blocks()
     return zip_path
+
+
+def with_distances(world_dir: str, zip_path: str) -> Optional[bytes]:
+    """The saved handbooks with a distance chart between the world's capitals.
+
+    The chart searches the saved ground once per capital and mode
+    (world/distance_chart.py), seconds on a large world, so it is drawn when
+    the handbooks are downloaded rather than on every build and lore save.
+    The chart's page sits beside the realms' (``Distances.md`` and its SVG),
+    the README lists it, and each realm's travel check links to it. A world
+    with fewer than two capitals, or without the saved ground, has none:
+    None, and the handbooks go as they were saved.
+    """
+    import io
+    from .distance_chart import MAX_TOWNS, chart, chart_markdown, draw
+    try:
+        result = chart(world_dir, count=MAX_TOWNS)
+    except (LookupError, ValueError, OSError):
+        return None
+    with open(zip_path, "rb") as handle:
+        saved = handle.read()
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(saved)) as source, \
+            zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            folder, _, name = item.filename.rpartition("/")
+            if folder == "handbooks" and name == "README.md":
+                data += ("\n\n## Distances\n\n- [[Distances]] — km and days between the "
+                         "capitals, on foot, on horseback and by sea\n").encode("utf-8")
+            elif folder == "handbooks" and name.endswith(".md"):
+                data = data.replace(TRAVEL_CHECK.encode("utf-8"),
+                                    (TRAVEL_CHECK + " ([[Distances]])").encode("utf-8"))
+            target.writestr(item, data)
+        target.writestr("handbooks/Distances.svg", draw(result, "svg"))
+        target.writestr("handbooks/Distances.md", "![[Distances.svg]]\n\n" + chart_markdown(result))
+    return out.getvalue()

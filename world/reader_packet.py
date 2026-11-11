@@ -4,8 +4,10 @@ A novel's appendix, a series wiki, a map in the front of the book. The
 author picks the realms, places, peoples and characters; the companion
 gives each the dossier page a player vault gives (world/player_vault.py:
 the place as it stands, without story material, the author's notes or
-armies), and, if asked, the map, a guide to saying the names, and the
-canon history as the Chronicle dates it. Nothing is included that the
+armies), and, if asked, the map, a guide to saying the names, the
+canon history as the Chronicle dates it, and the distance chart between
+each chosen realm's towns (world/distance_chart.py; the world's capitals
+when no realm is chosen). Nothing is included that the
 author did not choose, and links run only between pages that are in it.
 """
 from __future__ import annotations
@@ -15,7 +17,7 @@ import os
 import zipfile
 from typing import Any, Dict, Iterable, List, Set
 
-PARTS = ("map", "glossary", "timeline")
+PARTS = ("map", "glossary", "timeline", "distances")
 MAX_ENTRIES = 400
 FOLDERS = {"realms": "Realms", "cultures": "Peoples", "characters": "People", "cities": "Places",
            "powers": "Places", "lands": "Lands", "continents": "Lands", "ranges": "Lands", "rivers": "Waters",
@@ -57,6 +59,24 @@ def _timeline(world_dir: str) -> List[str]:
             lines.append(text)
         lines.append("")
     return lines
+
+
+def _distances(world_dir: str, chosen: List[Dict[str, Any]]) -> List[Any]:
+    """A distance chart for each chosen realm, or one between the world's
+    capitals: ``(page name, chart)``. A realm with fewer than two towns, or
+    a world without the saved ground to travel, has none."""
+    from .distance_chart import chart
+    from .player_vault import _file_name
+    realms = [str(entry.get("name") or "") for entry in chosen if entry.get("kind") == "realms"]
+    asked = [(f"Distances in {realm}", {"realm": realm}) for realm in realms if realm] or [
+        ("Distances between the capitals", {})]
+    out = []
+    for title, choice in asked:
+        try:
+            out.append((_file_name(title), chart(world_dir, **choice)))
+        except (LookupError, ValueError, OSError):
+            continue
+    return out
 
 
 def build(world_dir: str, entries: Iterable[str], title: str = "", parts: Iterable[str] = PARTS) -> Dict[str, Any]:
@@ -113,10 +133,17 @@ def build(world_dir: str, entries: Iterable[str], title: str = "", parts: Iterab
         if history:
             archive.writestr(f"{root}/History.md", "\n".join(["# History", ""] + history).rstrip() + "\n")
             contents += ["- [[History]]"]
+        distances = _distances(world_dir, chosen) if "distances" in parts else []
+        if distances:
+            from .distance_chart import chart_markdown, draw
+            for name, result in distances:
+                archive.writestr(f"{root}/{name}.svg", draw(result, "svg"))
+                archive.writestr(f"{root}/{name}.md", f"![[{name}.svg]]\n\n" + chart_markdown(result))
+                contents += [f"- [[{name}]]"]
         archive.writestr(f"{root}/Companion.md", "\n".join(contents).rstrip() + "\n")
         from .free_reader import build as build_reader, FILENAME
         archive.writestr(f"{root}/{FILENAME}", build_reader())
     data = buffer.getvalue()
     return {"zip": data, "bytes": len(data), "pages": len(chosen), "root": root,
             "map": bool(picture), "glossary": len(glossary) if "glossary" in parts else 0,
-            "history": bool(history)}
+            "history": bool(history), "distances": len(distances)}

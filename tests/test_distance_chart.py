@@ -59,3 +59,29 @@ def test_the_drawn_chart_and_the_routes_errors_speak_the_readers_language(root, 
     refused = get_travel_distances("w", root, {"ids": ["C1,nowhere"]}, {})
     assert refused.status == 409
     assert refused.body["i18n"]["error"]["key"] == "Choose at least two known towns"
+
+
+def test_the_reader_companion_charts_its_realms_or_the_capitals(root):
+    from world.reader_packet import _distances
+    [(name, result)] = _distances(root, [])
+    assert name == "Distances between the capitals" and len(result["towns"]) == 5
+    # A realm with fewer than two towns has no chart.
+    assert _distances(root, [{"kind": "realms", "name": "Nowhere"}]) == []
+
+
+def test_the_handbooks_gain_the_capitals_chart_as_they_are_downloaded(root, tmp_path):
+    import io
+    import zipfile
+    from world.handbook import TRAVEL_CHECK, with_distances
+    saved = tmp_path / "realm_handbooks.zip"
+    with zipfile.ZipFile(saved, "w") as archive:
+        archive.writestr("handbooks/README.md", "# Realm handbooks")
+        archive.writestr("handbooks/Westreach.md", f"## Writing checklist\n{TRAVEL_CHECK}\n")
+    archive = zipfile.ZipFile(io.BytesIO(with_distances(root, str(saved))))
+    assert {"handbooks/Distances.md", "handbooks/Distances.svg"} <= set(archive.namelist())
+    assert "[[Distances]]" in archive.read("handbooks/README.md").decode()
+    assert f"{TRAVEL_CHECK} ([[Distances]])" in archive.read("handbooks/Westreach.md").decode()
+    assert "| **Town 2** |" in archive.read("handbooks/Distances.md").decode()
+    # Without the saved ground to travel there is no chart to add.
+    (tmp_path / "bare").mkdir()
+    assert with_distances(str(tmp_path / "bare"), str(saved)) is None
