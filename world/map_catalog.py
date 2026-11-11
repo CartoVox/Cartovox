@@ -72,7 +72,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # hides them) and the look token's `-norivers` ending.
 # Schema 39 adds the Sand seas & dunes view (saved dune fields, crest strokes).
 # Schema 40 adds `tasks`, the library's question shortlist (MAP_TASKS).
-MAP_CATALOG_SCHEMA_VERSION = 40
+# Schema 41 adds each view's `search_terms` (MAP_SEARCH_SYNONYMS) and `related`
+# maps (MAP_RELATED_FAMILIES).
+MAP_CATALOG_SCHEMA_VERSION = 41
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -202,6 +204,114 @@ def map_tasks(views) -> list[dict]:
                 if task["id"] in tagged and view_id in listed]
         tasks.append({**task, "views": rows})
     return tasks
+
+
+#: Words an author may search the map list with, each group standing for the
+#: others: a view whose title, description or keywords hold any word of a
+#: group is found by every word of it, so "rain" finds Annual rainfall and
+#: Seasonal precipitation and "earthquake" finds Seismic hazard. Kept to
+#: near-synonyms; a loose group would bury the answer in the list.
+MAP_SEARCH_SYNONYMS = (
+    ("rain", "rainfall", "precipitation", "wet", "wettest"),
+    ("height", "elevation", "altitude", "relief", "topography", "hypsometric"),
+    ("depth", "bathymetry", "seabed", "seafloor", "sea floor", "ocean floor"),
+    ("earthquake", "quake", "seismic", "fault", "tremor"),
+    ("temperature", "heat", "warm", "cold", "isotherm", "climate"),
+    ("river", "rivers", "stream", "drainage", "watershed", "catchment", "basin"),
+    ("farm", "farming", "crop", "crops", "agriculture", "agricultural", "harvest", "fertile", "fertility"),
+    ("border", "borders", "nation", "nations", "kingdom", "kingdoms", "country",
+     "countries", "realm", "realms", "territory", "territories", "political"),
+    ("language", "languages", "tongue", "tongues", "speech"),
+    ("faith", "faiths", "religion", "religions", "belief", "gods"),
+    ("ice", "glacier", "glacial", "frozen", "snow", "permafrost"),
+    ("wind", "winds", "breeze", "pressure", "trade winds"),
+    ("desert", "deserts", "dry", "arid", "aridity", "drought", "dune", "dunes"),
+    ("volcano", "volcanoes", "volcanic", "lava", "eruption", "geothermal"),
+    ("rock", "rocks", "geology", "geological", "stone", "bedrock", "lithology"),
+    ("ore", "ores", "metal", "metals", "mining", "mine", "resource", "resources", "mineral", "minerals"),
+    ("forest", "forests", "tree", "trees", "woodland", "jungle", "vegetation", "canopy"),
+    ("animal", "animals", "wildlife", "creature", "creatures", "fauna", "species", "biodiversity"),
+    ("storm", "storms", "hurricane", "typhoon", "cyclone", "cyclones", "tornado", "tornadoes"),
+    ("sun", "sunlight", "solar", "insolation", "uv", "ultraviolet"),
+    ("trade", "route", "routes", "road", "roads", "travel", "caravan"),
+    ("ship", "ships", "shipping", "sailing", "port", "ports", "harbour", "maritime", "sea lanes"),
+    ("city", "cities", "town", "towns", "settlement", "settlements", "village", "villages"),
+    ("flood", "floods", "flooding", "floodplain", "tsunami", "sea level"),
+    ("cave", "caves", "cavern", "karst", "sinkhole", "sinkholes"),
+    ("plate", "plates", "tectonic", "tectonics", "crust", "mantle", "rift"),
+    ("season", "seasons", "seasonal", "monsoon", "winter", "summer"),
+)
+
+#: Views that answer neighbouring questions, each tuple one family in the
+#: order its members are worth opening next. A view's related maps are the
+#: other members of its families (tests/test_map_related.py holds every id
+#: to a real view).
+MAP_RELATED_FAMILIES = (
+    ("temperature", "isotherms", "seasonal_temperature", "seasonal_range", "koppen", "snow_season"),
+    ("precipitation", "seasonal_precipitation", "aridity", "moisture_provenance",
+     "annual_evaporation", "monsoon", "koppen"),
+    ("drainage", "drainage_basins", "stream_order", "river_regimes", "lake_regimes",
+     "endorheic_basins", "waterways", "floodplain_exposure"),
+    ("water_security", "groundwater", "river_regimes", "aridity"),
+    ("wind_midwinter", "wind_spring", "wind_midsummer", "wind_autumn", "doldrums",
+     "sailing_chart", "currents"),
+    ("bathymetry", "seafloor", "marine_zones", "fisheries", "ocean_biodiversity",
+     "bioluminescence", "sea_ice", "tides", "currents"),
+    ("coastal_landforms", "tides", "sea_level_scenario", "tsunami_exposure"),
+    ("sea_ice", "snow_depth", "snow_season", "glacial"),
+    ("bedrock", "geological_survey", "rock_types", "rock_families", "crust_history",
+     "ocean_crust_age", "tectonics", "mantle_activity"),
+    ("seismic_hazard", "tsunami_exposure", "volcanoes", "tropical_cyclones",
+     "storm_climate", "floodplain_exposure"),
+    ("relief", "natural_colour", "rugosity", "ridge_systems", "natural_regions", "landmark_sites"),
+    ("dryland_landforms", "dune_fields", "aridity", "endorheic_basins"),
+    ("karst", "rock_types", "bedrock"),
+    ("resources", "mantle_activity", "bronze_age", "iron_age"),
+    ("soils", "soil_properties", "agricultural_calendar", "domestication", "species_ranges"),
+    ("biomes", "vegetation_types", "biodiversity", "biogeographic_regions", "species_ranges",
+     "natural_colour", "biome_key"),
+    ("annual_insolation", "uv_exposure", "temperature"),
+    ("realms", "states", "counties", "languages", "faiths", "spheres_of_influence",
+     "border_trade", "style_realms"),
+    ("human_migration", "stone_age", "bronze_age", "iron_age", "domestication"),
+    ("civilization", "settlement_distribution", "landmarks_routes", "maritime_accessibility",
+     "border_trade"),
+    ("bird_migration", "whale_migration", "species_ranges"),
+)
+
+#: How many related maps a view offers.
+RELATED_VIEW_LIMIT = 6
+
+
+def _search_words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", text.lower()))
+
+
+def search_terms(view: Mapping[str, Any]) -> str:
+    """The synonyms a view answers to beyond its own words (MAP_SEARCH_SYNONYMS).
+
+    Only words the view does not already say are added; the map list
+    searches them together with the title, description and keywords."""
+    own = " ".join(str(view.get(key) or "") for key in ("title", "description", "keywords")).lower()
+    words = _search_words(own)
+    added = []
+    for group in MAP_SEARCH_SYNONYMS:
+        if any((term in own) if " " in term else (term in words) for term in group):
+            added.extend(term for term in group
+                         if term not in added and not ((term in own) if " " in term else (term in words)))
+    return " ".join(added)
+
+
+def related_views(view_id: str, available: set[str]) -> list[str]:
+    """The maps worth opening after ``view_id``, from its families, in order."""
+    related = []
+    for family in MAP_RELATED_FAMILIES:
+        if view_id not in family:
+            continue
+        for other in family:
+            if other != view_id and other in available and other not in related:
+                related.append(other)
+    return related[:RELATED_VIEW_LIMIT]
 
 
 #: The map groups whose sheets may have their central meridian moved.
@@ -2866,6 +2976,14 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                     and view.get("resolution", {}).get("mode") == "saved_field_rerender"
                     for view in views)
     available_count = sum(bool(view.get("available")) for view in views)
+    shown = {view["id"] for view in views if view.get("available")}
+    for view in views:
+        terms = search_terms(view)
+        if terms:
+            view["search_terms"] = terms
+        related = related_views(view["id"], shown)
+        if related:
+            view["related"] = related
     return {
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
         "presentation": {**presentation,

@@ -97,3 +97,19 @@ def test_resetting_filters_keeps_favourites_and_current_view():
       list('favourites'); process.stdout.write(JSON.stringify({clean,kept:app.filter(state.mapCatalog).map(row=>row.id)}));
     """)
     assert result == {'clean': [False, 'all', 'relief'], 'kept': ['relief']}
+
+
+def test_search_reads_keywords_and_synonyms_from_the_start_of_words():
+    result = run("""
+      state.mapCatalog.push(
+        {id:'rain',title:'Annual rainfall',description:'Wet zones',group:'climate',available:true,
+         search_terms:'rain precipitation'},
+        {id:'vents',title:'Volcanoes',group:'terrain',available:true,keywords:'geyser caldera'});
+      const matches=[];
+      for(const query of ['rain','precip','geyser','vol','terrain']) {
+        search(query); matches.push(app.filter(state.mapCatalog).map(row=>row.id));
+      }
+      process.stdout.write(JSON.stringify(matches));
+    """)
+    # "rain" finds the rainfall map, not every view whose group says Terrain.
+    assert result == [['rain'], ['rain'], ['vents'], ['vents'], ['relief', 'atlas', 'vents']]

@@ -51,8 +51,14 @@
       const result = views.filter(view => {
         if (list !== 'all' && !preferencesForWorld[list].includes(view.id)) return false;
         const group = state.mapCatalogGroups?.find(row => row.id === view.group);
-        const text = words(`${view.title || ''} ${view.description || ''} ${group?.title || ''} ${view.kind || ''}`);
-        return terms.every(term => text.includes(term));
+        // The view's own keywords and the catalogue's synonyms ("rain" finds
+        // Annual rainfall), and the title as the reader sees it translated.
+        const said = globalThis.AtlasInterfaceLanguage?.t?.(view.title || '') || '';
+        const text = words(`${view.title || ''} ${said} ${view.description || ''} ${group?.title || ''} ${view.kind || ''} ${view.keywords || ''} ${view.search_terms || ''}`);
+        // Each typed word starts a word of the view's, so "rain" does not
+        // find every terrain map and "vol" still finds Volcanoes.
+        const tokens = text.split(/[^\p{L}\p{N}]+/u);
+        return terms.every(term => tokens.some(token => token.startsWith(term)));
       });
       if (list === 'recent') result.sort((a, b) => preferencesForWorld.recent.indexOf(a.id) - preferencesForWorld.recent.indexOf(b.id));
       return result;
