@@ -466,3 +466,25 @@ def test_export_lettering_follows_the_look_and_letters_water_in_italic():
     assert natural.halo == lm.rgba(lm.HALO)
     assert paper.halo == lm.rgba(lm.LOOK_LETTERING["paper"]["halo"]) != natural.halo
     assert sum(night.ink[:3]) > 2.0 > sum(night.halo[:3])
+
+
+def test_peak_heights_is_offered_only_where_the_export_names_summits():
+    """A region's large map names its realms and towns, not its summits, so
+    its Export panel leaves out Peak heights; the World map and continents
+    keep it while their Names layer is offered."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is required")
+    module = os.path.join(os.path.dirname(__file__), os.pardir, "web", "large-map-export.js")
+    script = (f"const m=require({json.dumps(os.path.abspath(module))});"
+              "const names=[{value:'coast'},{value:'labels'}], bare=[{value:'coast'}];"
+              "process.stdout.write(JSON.stringify(["
+              "m.offersPeakHeights({kind:'world'},names),"
+              "m.offersPeakHeights({kind:'continent',number:1},names),"
+              "m.offersPeakHeights({kind:'region',id:'r1'},names),"
+              "m.offersPeakHeights({kind:'continent',number:1},bare)]));")
+    result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [True, True, False, False]

@@ -110,6 +110,12 @@
     return rows.map(row => `<option value="${escapeHtml(row.value)}"${row.value === chosen ? ' selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('');
   }
 
+  /* Peak heights is offered where the export names summits: the World map
+     and continents do, a region's names are its realms and towns. */
+  function offersPeakHeights(subject, layers) {
+    return subject?.kind !== 'region' && layers.some(layer => layer.value === 'labels');
+  }
+
   /* The choices as the plan's query string (studio_routes/large_maps.py). */
   function planQuery(subject, choice) {
     const params = new URLSearchParams();
@@ -191,6 +197,7 @@
       const layers = LAYERS.filter(layer => !current.layers || current.layers.includes(layer.value))
         .map(layer => (world && layer.value === 'furniture' ? { ...layer, label: 'Title' } : layer))
         .map(layer => (layer.value === 'graticule' && current.grid ? { ...layer, on: true } : layer));
+      const summits = offersPeakHeights(current.subject, layers);
       const projectionField = world ? `<label class="continent-export-field"><span>${escapeHtml(t('Projection'))}</span>
             <select id="large-map-projection">${options(current.projections || [], current.subject.projection)}</select></label>` : '';
       const intro = world
@@ -218,7 +225,7 @@
             <select id="large-map-format">${options(FORMATS, 'png')}</select></label>
           <label class="continent-export-field"><span>${escapeHtml(t('Lettering'))}</span>
             <select id="large-map-lettering">${options(LETTERING, '')}</select></label>
-          ${layers.some(layer => layer.value === 'labels') ? `<label class="continent-export-field"><span>${escapeHtml(t('Peak heights'))}</span>
+          ${summits ? `<label class="continent-export-field"><span>${escapeHtml(t('Peak heights'))}</span>
             <select id="large-map-peak-heights">${options(PEAK_HEIGHTS, '')}</select></label>` : ''}
           <fieldset class="continent-export-layers">
             <legend>${escapeHtml(t('Layers'))}</legend>
@@ -431,5 +438,5 @@
     return { open, close, isOpen: () => Boolean(current), element: () => panel };
   }
 
-  return { createPanel, planQuery, SIZES, FORMATS, LAYERS };
+  return { createPanel, planQuery, offersPeakHeights, SIZES, FORMATS, LAYERS };
 }));
