@@ -1527,26 +1527,37 @@ def _plot_walls(ax, settlement, label_effect=None):
                 path_effects=label_effect or [])
 
 
+#: The Settlement sheet's roads by kind, (width, style, colour, alpha), and
+#: its sea lanes: world/sharpen_views.py draws a sharpened window's in the
+#: same ink.
+CIVILIZATION_ROAD_STYLE = {
+    "trunk": (1.45, "-", "#60462e", 0.86),
+    "spur": (0.95, "-", "#73583d", 0.76),
+    "track": (0.72, "--", "#82694e", 0.66),
+    **ROAD_MPL_STYLE,
+}
+CIVILIZATION_SEA_LANE_STYLE = (0.8, (0, (4, 3)), "#287492", 0.68)
+#: Its suitability ramp, coast and major rivers.
+CIVILIZATION_CMAP = "YlOrRd"
+CIVILIZATION_COAST = "#111111"
+CIVILIZATION_RIVER = "#1f4e79"
+
+
 def render_civilization(grid, land, civ, hydro, out_path, names=None,
                          settlement=None):
     fig, ax = _base_fig(grid)
     im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
                        np.where(land, civ.suitability, np.nan),
-                       cmap="YlOrRd", shading="auto", vmin=0, vmax=1)
+                       cmap=CIVILIZATION_CMAP, shading="auto", vmin=0, vmax=1)
     ax.contour(grid.lon_deg, grid.lat_deg, hydro.is_major_river.astype(float),
-               levels=[0.5], colors="#1f4e79", linewidths=0.6)
-    _coast(ax, grid, land, color="#111", lw=0.8)
+               levels=[0.5], colors=CIVILIZATION_RIVER, linewidths=0.6)
+    _coast(ax, grid, land, color=CIVILIZATION_COAST, lw=0.8)
 
     city_names = (names or {}).get("cities") or {}
     if settlement is not None:
         classes = list(getattr(settlement, "road_class", []) or [])
         kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
-        road_style = {
-            "trunk": (1.45, "-", "#60462e", 0.86),
-            "spur": (0.95, "-", "#73583d", 0.76),
-            "track": (0.72, "--", "#82694e", 0.66),
-            **ROAD_MPL_STYLE,
-        }
+        road_style = CIVILIZATION_ROAD_STYLE
         for index, route in enumerate(getattr(settlement, "roads", []) or []):
             kind = kinds[index] if index < len(kinds) else "spur"
             width, style, color, alpha = road_style.get(kind, road_style["spur"])
@@ -1554,10 +1565,11 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
                 ax.plot(*zip(*segment), color=color, linewidth=width,
                         linestyle=style, alpha=alpha, zorder=2)
         _plot_railways(ax, grid, settlement)
+        lane_width, lane_style, lane_colour, lane_alpha = CIVILIZATION_SEA_LANE_STYLE
         for route in getattr(settlement, "sea_lanes", []) or []:
             for segment in _civilization_route_segments(grid, route):
-                ax.plot(*zip(*segment), color="#287492", linewidth=0.8,
-                        linestyle=(0, (4, 3)), alpha=0.68, zorder=2)
+                ax.plot(*zip(*segment), color=lane_colour, linewidth=lane_width,
+                        linestyle=lane_style, alpha=lane_alpha, zorder=2)
         _plot_walls(ax, settlement,
                     [path_effects.withStroke(linewidth=2.2, foreground="white")])
 

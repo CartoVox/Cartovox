@@ -359,14 +359,17 @@ def _flat_sharpen(world_id: str, world_dir: str, query: Query,
     Plates are kept in the world's tile cache, never beside its saved files.
     """
     from world.downscale import MAP_STYLES
-    from world.sharpen_views import VIEWS as LAND_VIEWS
+    from world.sharpen_views import SETTLEMENT, VIEWS as LAND_VIEWS
     from world.sharpen_window import (built_cover, built_geography, built_plate, has_view,
                                       subject_token)
 
     try:
         view = query_value(query, "view", "relief") or "relief"
-        if view not in MAP_STYLES and view not in LAND_VIEWS:
-            raise ValueError(f"view must be one of {', '.join([*MAP_STYLES, *LAND_VIEWS])}")
+        if view not in MAP_STYLES and view not in LAND_VIEWS and view != SETTLEMENT:
+            raise ValueError(f"view must be one of "
+                             f"{', '.join([*MAP_STYLES, *LAND_VIEWS, SETTLEMENT])}")
+        if view == SETTLEMENT:
+            return _sharpened_settlement(world_id, world_dir, query, params)
         bounds, _scale, token = _downscale_window(query)
         subject = built_cover(world_dir, bounds)
         if (subject is None or not has_view(subject, view)) and view in LAND_VIEWS:
@@ -390,6 +393,37 @@ def _flat_sharpen(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+
+
+def _sharpened_settlement(world_id: str, world_dir: str, query: Query,
+                          params: Mapping[str, str]) -> RouteResponse:
+    """The World map's Settlement view over a re-simulated window
+    (world/sharpen_views.py ``draw_settlement``): its suitability as a plate,
+    or with ``kind=geography`` the window's coast and rivers with the
+    sheet's roads, sea lanes and towns as lines (``settlement_lines``)."""
+    from world import sharpen_views
+    from world.downscale import MAX_DRAWN_WIDTH, resimulate_bounds
+
+    pixels = _integer_query(query, "px", "1024")
+    if not 64 <= pixels <= 65536:
+        raise ValueError("px must be 64 to 65536")
+    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+    if (query_value(query, "kind", "") or "") == "geography":
+        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
+        if not isinstance(response, JsonResponse) or response.status != 200:
+            return response
+        body = dict(response.body)
+        lines = sharpen_views.settlement_lines(world_dir, body)
+        body["paths"] = [*body["paths"], *lines["paths"]]
+        body["places"] = lines["places"]
+        return JsonResponse(body)
+    target = _downscale_cache(
+        world_dir, query, f"_settlement_v{sharpen_views.SETTLEMENT_VERSION}_{pixels}px.png")
+    if not target.is_file():
+        bounds, scale, _token = _downscale_window(query)
+        result = resimulate_bounds(world_dir, *bounds, scale)
+        _store(target, sharpen_views.draw_settlement(result, world_dir, pixels))
+    return FileResponse(str(target), content_type="image/png")
 
 
 def _sharpened_land_view(world_id: str, world_dir: str, query: Query,

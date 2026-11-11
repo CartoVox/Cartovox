@@ -66,14 +66,24 @@
   // them, keep the world's own cells.
   const VIEWS = ['relief', 'biomes', 'temperature', 'precipitation',
     'soils', 'soil_properties', 'vegetation_types', 'natural_colour', 'koppen',
-    'aridity', 'snow_depth', 'snow_season', 'rugosity', 'agricultural_calendar'];
+    'aridity', 'snow_depth', 'snow_season', 'rugosity', 'agricultural_calendar',
+    // The Settlement sheet: its suitability a plate, its towns, roads and
+    // sea lanes lines over it (world/sharpen_views.py SETTLEMENT).
+    'civilization'];
   // The views that follow the World map's Rivers switch, as their tiles do.
   const SWITCHED_RIVERS = ['relief', 'biomes'];
   // The choices a plate follows, read off its map's picture URL: the
   // classes shown, the property, season and gradient, rivers and lakes.
   const CHOICES = ['include', 'lakes', 'rivers', 'variant', 'season', 'palette'];
   // The views drawn from the map's own picture with none of those choices.
-  const PLAIN = ['relief', 'temperature', 'precipitation'];
+  const PLAIN = ['relief', 'temperature', 'precipitation', 'civilization'];
+  // A town's mark on the Settlement plate, in screen pixels across, its
+  // fill and its name's size (world/render.py render_civilization).
+  const PLACE_MARKS = {
+    capital: { size: 9, fill: '#ffd447', text: 11, weight: 700 },
+    centre: { size: 6.5, fill: '#ffffff', text: 10, weight: 600 },
+    town: { size: 4.5, fill: '#f6efe0', text: 9, weight: 400 },
+  };
   // Points across the view, each way, read back to degrees on a curved map.
   const PROBES = 9;
 
@@ -243,18 +253,21 @@
       if (!host.worldId()) return { reason: 'no-world' };
       const view = (app.mapCatalog || []).find(row => row.id === app.activeLayer);
       if (!VIEWS.includes(view?.id)) return { reason: 'view' };
-      const lens = curvedLens();
+      // A framed sheet (the Settlement view) draws the world flat inside
+      // its frame whatever the map's projection: its window lies on that.
+      const frame = view.geo_frame || null;
+      const lens = frame ? false : curvedLens();
       if (lens === null) return { reason: 'projection' };
-      const seen = lens ? curvedSeen() : host.visibleBounds();
+      const seen = lens ? curvedSeen() : frame ? framedSeen(frame) : host.visibleBounds();
       if (!seen) return { reason: 'coarse' };
-      const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view);
+      const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view, frame);
       if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       if (host.hdBusy()) return { reason: 'hd' };
       const bounds = windowFor(seen);
       const scale = bounds && [...SCALES].reverse()
         .find(value => value <= wantedScale(cellPixels) && host.fits(bounds, value));
       if (!scale) return { reason: 'wide' };
-      const plate = host.plateRectOnScreen();
+      const plate = framed(host.plateRectOnScreen(), frame);
       const dpr = win.devicePixelRatio || 1;
       // On a curved map the window's width on screen is its cells' there.
       const columns = Number(host.simulationSize()?.width) || 0;
@@ -263,9 +276,44 @@
         : platePixels(bounds, plate?.width || 0, dpr);
       if (!pixels) return { reason: 'coarse' };
       const want = { bounds, seen, scale, pixels, world: host.worldId(), view: view.id,
-        choices: viewChoices(view), revision: view.resolution?.tiles?.revision || '',
+        choices: viewChoices(view), revision: revisionOf(view), frame,
         lens: lens ? { ...lens, sheet: sheetPixels(plate, dpr) } : null };
       return { ...want, key: keyOf(want) };
+    }
+
+    /* The part of a rectangle a framed sheet draws the world in (its
+       ``geo_frame``, fractions of the picture), or the rectangle. */
+    function framed(rect, frame) {
+      if (!rect || !frame) return rect;
+      return { left: rect.left + rect.width * frame.x0, top: rect.top + rect.height * frame.y0,
+        width: rect.width * (frame.x1 - frame.x0), height: rect.height * (frame.y1 - frame.y0) };
+    }
+
+    /* The view on a framed sheet, in degrees, or null when most of the
+       world is on screen. */
+    function framedSeen(frame) {
+      const plate = framed(host.plateRectOnScreen(), frame);
+      const box = host.viewportRect?.();
+      if (!plate || !box || !(plate.width > 0)) return null;
+      const left = Math.max(box.left, plate.left), right = Math.min(box.right, plate.left + plate.width);
+      const top = Math.max(box.top, plate.top), bottom = Math.min(box.bottom, plate.top + plate.height);
+      if (right - left < 4 || bottom - top < 4) return null;
+      if ((right - left) / plate.width > 0.5 && (bottom - top) / plate.height > 0.5) return null;
+      return { west: -180 + (left - plate.left) / plate.width * 360,
+        east: -180 + (right - plate.left) / plate.width * 360,
+        north: 90 - (top - plate.top) / plate.height * 180,
+        south: 90 - (bottom - plate.top) / plate.height * 180 };
+    }
+
+    /* What the view was drawn from: its tiles' revision, or for a saved
+       sheet the world's, so a rebuild in place asks for its windows again. */
+    function revisionOf(view) {
+      if (view.resolution?.tiles?.revision) return view.resolution.tiles.revision;
+      try {
+        return new win.URL(view.url || '', 'http://atlas.local').searchParams.get('world_revision') || '';
+      } catch (_error) {
+        return '';
+      }
     }
 
     /* The World map's lens: false on the Stretched map unturned (the plate
@@ -338,12 +386,12 @@
     /* A saved cell's width on screen. A map drawn as tiles says it; a
        single picture (the temperature and rainfall maps) spans the plate
        as the tiles do, so its cells are the plate's width over the
-       simulation's. */
-    function viewCellPixels(view) {
+       simulation's; a framed sheet's, its frame's width. */
+    function viewCellPixels(view, frame = null) {
       const tiled = host.cellPixels();
       if (tiled > 0 || view?.resolution?.tiles) return tiled;
       const columns = Number(host.simulationSize()?.width);
-      const plate = host.plateRectOnScreen();
+      const plate = framed(host.plateRectOnScreen(), frame);
       return columns > 0 && plate ? plate.width / columns : 0;
     }
 
@@ -443,7 +491,7 @@
         : cellExtent(want.bounds, host.simulationSize());
       const entry = {
         key: want.key, world: want.world, geography, extent,
-        scale: want.scale, view: want.view, choices: want.choices,
+        scale: want.scale, view: want.view, choices: want.choices, frame: want.frame || null,
         source: geography.source || 'downscale', name: geography.name || '', ...drawn,
       };
       cache.set(want.key, entry);
@@ -454,7 +502,7 @@
 
     /* One picture and its lines as one SVG, the picture an <image> beside
        its lines, so both share one transform. */
-    async function pictureSvg(href, width, height, lines, rivers) {
+    async function pictureSvg(href, width, height, lines, rivers, places = []) {
       const decoded = doc.createElement('img');
       decoded.src = href;
       if (decoded.decode) await decoded.decode().catch(() => {});
@@ -478,7 +526,8 @@
         line.setAttribute('d', path.d);
         line.setAttribute('fill', 'none');
         line.setAttribute('stroke', path.casing ? '#244354' : path.colour);
-        line.setAttribute('stroke-opacity', path.casing ? '0.55' : '1');
+        line.setAttribute('stroke-opacity', path.casing ? '0.55' : String(path.opacity ?? 1));
+        if (Array.isArray(path.dash) && !path.casing) line.setAttribute('stroke-dasharray', path.dash.join(' '));
         line.setAttribute('stroke-width', String(Math.min(4, Number(path.width) || 0.7) + (path.casing ? 0.6 : 0)));
         line.setAttribute('stroke-linecap', 'round');
         line.setAttribute('stroke-linejoin', 'round');
@@ -486,7 +535,56 @@
         line.dataset.geography = path.kind;
         svg.appendChild(line);
       }
+      for (const place of places || []) svg.appendChild(placeMark(place));
       return svg;
+    }
+
+    /* A town on the Settlement plate: its mark, a ring round a dot that
+       keeps its size on the screen (a zero-length stroke, round-capped),
+       and its name, set at the screen's size by fitLabels. */
+    function placeMark(place) {
+      const style = PLACE_MARKS[place.mark] || PLACE_MARKS.town;
+      const group = doc.createElementNS(SVG, 'g');
+      group.dataset.place = place.mark;
+      for (const [width, colour] of [[style.size + 1.8, '#1b1714'], [style.size, style.fill]]) {
+        const dot = doc.createElementNS(SVG, 'path');
+        dot.setAttribute('d', `M${place.x} ${place.y}h0`);
+        dot.setAttribute('stroke', colour);
+        dot.setAttribute('stroke-width', String(width));
+        dot.setAttribute('stroke-linecap', 'round');
+        dot.setAttribute('vector-effect', 'non-scaling-stroke');
+        group.appendChild(dot);
+      }
+      if (place.name) {
+        const label = doc.createElementNS(SVG, 'text');
+        label.textContent = place.name;
+        label.dataset.x = String(place.x);
+        label.dataset.y = String(place.y);
+        label.dataset.size = String(style.text);
+        label.dataset.offset = String(style.size / 2 + 3);
+        label.setAttribute('font-family', 'Archivo, sans-serif');
+        label.setAttribute('font-weight', String(style.weight));
+        label.setAttribute('fill', '#231d18');
+        label.setAttribute('stroke', '#ffffff');
+        label.setAttribute('stroke-linejoin', 'round');
+        label.setAttribute('paint-order', 'stroke');
+        group.appendChild(label);
+      }
+      return group;
+    }
+
+    /* The plate's names at their size on the screen: `unit` is the plate's
+       pixels to one screen pixel at the zoom it is laid out for. */
+    function fitLabels(node, unit) {
+      if (!(unit > 0) || node.dataset.unit === String(unit)) return;
+      node.dataset.unit = String(unit);
+      for (const label of node.querySelectorAll('text[data-size]')) {
+        const offset = Number(label.dataset.offset) * unit;
+        label.setAttribute('x', String(Number(label.dataset.x) + offset));
+        label.setAttribute('y', String(Number(label.dataset.y) - offset * 0.4));
+        label.setAttribute('font-size', String(Number(label.dataset.size) * unit));
+        label.setAttribute('stroke-width', String(2.6 * unit));
+      }
     }
 
     /* The plate, laid out at its size on the screen and scaled back down by
@@ -513,7 +611,8 @@
         }
       } else {
         const g = entry.geography;
-        node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers);
+        node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers,
+          g.places);
       }
       node.setAttribute('class', 'map-sharpen-plate');
       node.dataset.source = entry.source;
@@ -523,11 +622,11 @@
     }
 
     /* Lay the plate where its ground is on the plate in the stage: by its
-       latitude and longitude on the Stretched map, by its pieces' box on a
-       curved map's sheet. */
+       latitude and longitude on the Stretched map (inside its frame on a
+       framed sheet), by its pieces' box on a curved map's sheet. */
     function place() {
       if (!front) return;
-      const plate = host.currentPlate();
+      const plate = framed(host.currentPlate(), front.entry.frame);
       if (!plate) return;
       let left, top, width, height;
       if (front.entry.box) {
@@ -547,6 +646,9 @@
       Object.assign(front.node.style, { left: `${left}px`, top: `${top}px`,
         width: `${width * zoom}px`, height: `${height * zoom}px`,
         transformOrigin: '0 0', transform: `scale(${1 / zoom})` });
+      if (front.entry.geography?.places?.length) {
+        fitLabels(front.node, (Number(front.entry.geography.width) || 1) / (width * zoom));
+      }
     }
 
     /* Whether the plate's river lines show: the server sends them only for

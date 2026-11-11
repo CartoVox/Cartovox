@@ -407,9 +407,9 @@ def _land_world(tmp_path):
 
 
 def test_the_maps_land_views_are_listed_alike_by_server_and_map():
-    from world.sharpen_views import VIEWS
+    from world.sharpen_views import SETTLEMENT, VIEWS
     result = _run("console.log(JSON.stringify(sharpen.VIEWS))")
-    assert set(VIEWS) | set(ds.MAP_STYLES) == set(result)
+    assert set(VIEWS) | set(ds.MAP_STYLES) | {SETTLEMENT} == set(result)
     assert not {"currents", "sea_ice", "tropical_cyclones", "wind_spring"} & set(result)
 
 
@@ -583,3 +583,52 @@ def test_the_sharpen_route_warps_the_window_onto_a_curved_map(tmp_path):
         assert image.size == (piece["width"], piece["height"]) and image.mode == "RGBA"
     bad = get_downscale_sharpen("w", str(world), {**query, "piece": ["3"]}, {})
     assert isinstance(bad, JsonResponse) and bad.status == 400
+
+
+def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_towns(tmp_path):
+    """The Settlement sheet on a window: its suitability a plate over the
+    window's fine coast (the sheet's ramp on land, white sea), and with its
+    lines the window's coast and rivers, the sheet's roads and its towns,
+    named, where they stand on the plate."""
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+    from world.sharpen_views import SETTLEMENT
+
+    world = build_professionalization_world(tmp_path)
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    west = summary["cradles"][0]
+    before = {path.name for path in world.iterdir()}
+    ds._RECENT.clear()
+    # Round the western port: its harbour channel, its road heading east.
+    query = {"north": [f"{west['lat'] + 12:.0f}"], "south": [f"{west['lat'] - 12:.0f}"],
+             "west": [f"{west['lon'] - 15:.0f}"], "east": [f"{west['lon'] + 15:.0f}"],
+             "scale": ["2"], "px": ["512"], "view": [SETTLEMENT]}
+    picture = get_downscale_sharpen("w", str(world), query, {})
+    assert isinstance(picture, FileResponse), getattr(picture, "body", None)
+    lines = get_downscale_sharpen("w", str(world), {**query, "kind": ["geography"]}, {})
+    assert isinstance(lines, JsonResponse) and lines.status == 200, lines.body
+    body = lines.body
+    with Image.open(picture.path) as image:
+        assert image.size == (body["width"], body["height"])
+        pixels = np.asarray(image.convert("RGB")).reshape(-1, 3).astype(int)
+    # White sea and the ramp's warm land, nothing else.
+    white = (pixels == 255).all(axis=1)
+    assert 0.05 < white.mean() < 0.95
+    land = pixels[~white]
+    assert (land[:, 0] >= land[:, 1]).all() and (land[:, 1] >= land[:, 2]).all()
+    kinds = {path["kind"] for path in body["paths"]}
+    assert {"coastline", "roads"} <= kinds
+    named = {place["name"]: place for place in body["places"]}
+    # The eastern centre lies far outside the window.
+    assert set(named) == {"Westhaven"} and named["Westhaven"]["mark"] == "capital"
+    for place in named.values():
+        assert 0 <= place["x"] <= body["width"] and 0 <= place["y"] <= body["height"]
+    # The road runs from one town to the other on the plate.
+    road = next(path for path in body["paths"] if path["kind"] == "roads")
+    start = [float(value) for value in road["d"][1:].split(" L")[0].split()]
+    assert abs(start[0] - named["Westhaven"]["x"]) < 0.05 * body["width"]
+    assert abs(start[1] - named["Westhaven"]["y"]) < 0.05 * body["height"]
+    assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}

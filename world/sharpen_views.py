@@ -821,3 +821,156 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").save(
         buffer, format="PNG", compress_level=4)
     return buffer.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# The Settlement view: a plate of suitability, its towns and routes as lines
+# ---------------------------------------------------------------------------
+
+#: The World map's Settlement view (world/map_catalog.py ``civilization``): a
+#: framed sheet with its towns, roads, sea lanes and names printed in, so it
+#: was never sharpened. On a window its suitability is a plate and its towns,
+#: roads and sea lanes are lines over it (:func:`settlement_lines`), sharp at
+#: any zoom. web/map-sharpen.js VIEWS lists it too.
+SETTLEMENT = "civilization"
+#: Bumped when the plate or its lines change: kept plates go.
+SETTLEMENT_VERSION = 1
+
+#: matplotlib's line styles, as dashes in line widths (its own scaling).
+_DASHES = {"-": None, "--": (3.7, 1.6), "-.": (6.4, 1.6, 1.0, 1.6), ":": (1.0, 1.65)}
+
+
+def _dash(style: Any, width: float) -> Optional[list]:
+    """A matplotlib line style as an SVG dash array in screen pixels."""
+    pattern = style[1] if isinstance(style, tuple) else _DASHES.get(style)
+    return None if not pattern else [round(float(part) * max(width, 1.0), 2) for part in pattern]
+
+
+def draw_settlement(result: Mapping[str, Any], world_dir: str,
+                    pixels: Optional[int] = None) -> bytes:
+    """The Settlement sheet's ground over a window as a PNG, at the pixels
+    its lines are drawn for (downscale ``window_geography``): the world's
+    settlement suitability carried onto the window's fine land between land
+    cell centres (a land-only measure, as :meth:`WindowCells.smooth_over`
+    carries one), in the sheet's ramp; the sea white, as the sheet leaves
+    it. The coast, rivers, roads, sea lanes and towns are lines."""
+    import cv2
+    from matplotlib import colormaps
+    from PIL import Image
+
+    from . import downscale as ds
+    from .render import CIVILIZATION_CMAP
+
+    saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability"))
+    if "suitability" not in saved:
+        raise ValueError("This world saves no settlement suitability to sharpen")
+    factor = ds.drawing_factor(result, pixels) if pixels else 1
+    drawn_land = np.asarray(ds._drawn(result, factor)["land"], dtype=bool)
+    height, width = drawn_land.shape
+    world_land = np.asarray(saved["land"]) > 0.5
+    cells = WindowCells(result, world_land.shape)
+    suitability = cells.smooth_over(np.where(world_land, saved["suitability"], 0.0), world_land)
+    if suitability.shape != (height, width):
+        suitability = cv2.resize(suitability.astype(np.float32), (width, height),
+                                 interpolation=cv2.INTER_LINEAR)
+    ramp = colormaps[CIVILIZATION_CMAP](np.clip(suitability, 0.0, 1.0))[..., :3] * 255.0
+    rgb = np.where(drawn_land[..., None], ramp, 255.0)
+    buffer = io.BytesIO()
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB").save(
+        buffer, format="PNG", compress_level=4)
+    return buffer.getvalue()
+
+
+def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, Any]:
+    """The Settlement sheet's roads, sea lanes and towns over a window's
+    plate, in the plate's pixels (``geography`` is the window's coast and
+    rivers, with its ``width``, ``height`` and ``extent``).
+
+    Roads and sea lanes are the world's saved routes (world/transport_facts.py
+    ``saved_transport_features``), each road's ends at its towns' own sites;
+    the towns are the ones the sheet marks (its capitals, its regional
+    centres and the towns it letters, render ``_civilization_town_labels``),
+    each at its site with its name and mark. Returns ``paths`` in the
+    window's path shape and ``places`` (``x``, ``y``, ``name``, ``mark``)."""
+    from types import SimpleNamespace
+
+    from .manifest import load_json
+    from .render import (CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE,
+                         _civilization_town_labels)
+    from .route_kinds import road_kind
+    from .transport_facts import saved_transport_features, transport_kind
+
+    north, south, west, east = (float(value) for value in geography["extent"])
+    width, height = float(geography["width"]), float(geography["height"])
+    summary = load_json(os.path.join(world_dir, "world_summary.json")) or {}
+    names = (summary.get("names") or {}).get("cities") or {}
+    civ = SimpleNamespace(cradles=list(summary.get("cradles") or []),
+                          secondary=list(summary.get("secondary_centres") or []),
+                          towns=list(summary.get("towns") or []))
+    sites = {f"{prefix}{index}": (float(row["lat"]), float(row["lon"]))
+             for prefix, rows in (("C", civ.cradles), ("s", civ.secondary), ("t", civ.towns))
+             for index, row in enumerate(rows, 1)}
+    margin_lat = (north - south) * 0.05
+    margin_lon = (east - west) * 0.05
+
+    def onto(points):
+        """Degrees ([lon, lat]) to plate pixels, unwrapped along the line and
+        moved by whole turns to the window; None when no point is near it."""
+        lon = np.degrees(np.unwrap(np.radians([float(point[0]) for point in points])))
+        lat = np.asarray([float(point[1]) for point in points])
+        lon += 360.0 * np.round((0.5 * (west + east) - lon.mean()) / 360.0)
+        near = ((lat >= south - margin_lat) & (lat <= north + margin_lat)
+                & (lon >= west - margin_lon) & (lon <= east + margin_lon))
+        if not near.any():
+            return None
+        return np.column_stack([(lon - west) / (east - west) * width,
+                                (north - lat) / (north - south) * height])
+
+    def path(xy):
+        return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in xy)
+
+    paths = []
+    for feature in saved_transport_features(world_dir):
+        kind = transport_kind(feature)
+        if kind not in ("road", "sea_lane"):
+            continue
+        geometry = feature.get("geometry") or {}
+        lines = geometry.get("coordinates") or []
+        if geometry.get("type") == "LineString":
+            lines = [lines]
+        properties = feature.get("properties") or {}
+        ends = [sites.get(str(end)) for end in properties.get("endpoints") or []]
+        style = (CIVILIZATION_SEA_LANE_STYLE if kind == "sea_lane" else CIVILIZATION_ROAD_STYLE.get(
+            road_kind(properties.get("road_kind") or properties.get("route_class")),
+            CIVILIZATION_ROAD_STYLE["spur"]))
+        line_width, line_style, colour, alpha = style
+        for points in lines:
+            points = [list(point) for point in points if len(point) >= 2]
+            if len(points) < 2:
+                continue
+            # A road ends at its towns' own sites (on a river bank or a
+            # shore inside their cells), not at the cells' middles.
+            if kind == "road" and len(ends) == 2:
+                for slot, end in ((0, ends[0]), (-1, ends[1])):
+                    if end is not None:
+                        points[slot] = [end[1], end[0]]
+            xy = onto(points)
+            if xy is None:
+                continue
+            row = {"d": path(xy), "kind": "roads" if kind == "road" else "sea_lanes",
+                   "colour": colour, "width": line_width, "opacity": alpha}
+            dash = _dash(line_style, line_width)
+            if dash:
+                row["dash"] = dash
+            paths.append(row)
+    places = []
+    marked = ([("C", index, row, "capital") for index, row in enumerate(civ.cradles, 1)]
+              + [("s", index, row, "centre") for index, row in enumerate(civ.secondary, 1)]
+              + [("t", index, row, "town") for index, row in _civilization_town_labels(civ)])
+    for prefix, index, row, mark in marked:
+        xy = onto([[row["lon"], row["lat"]]])
+        if xy is None:
+            continue
+        places.append({"x": round(float(xy[0, 0]), 1), "y": round(float(xy[0, 1]), 1),
+                       "name": str(names.get(f"{prefix}{index}") or ""), "mark": mark})
+    return {"paths": paths, "places": places}

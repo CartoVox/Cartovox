@@ -8719,6 +8719,8 @@
     "Sharp at any size, and opens in Illustrator or Inkscape": "Nítido a cualquier tamaño, y se abre en Illustrator o Inkscape",
     "Sharpen as I zoom": "Afinar al hacer zoom",
     "Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like an HD region. The saved world is unchanged.": "Afinar al hacer zoom superpone un terreno más fino en la vista: el de un mapa de continente o región generado donde lo cubra; si no, simulado de nuevo a partir de las celdas guardadas como una región HD. El mundo guardado no cambia.",
+    "Sharpened {scale}×": "Afinada {scale}×",
+    "Sharpening…": "Afinando…",
     "Sharper library map? Use Map detail": "¿Mapa más nítido en la biblioteca? Usa Detalle del mapa",
     "Sheet": "Lámina",
     "Sheet: table, hex map and note (.zip)": "Hoja: tabla, mapa hexagonal y nota (.zip)",
