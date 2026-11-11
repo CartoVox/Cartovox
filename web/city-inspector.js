@@ -4,7 +4,7 @@
  * city), its figures, and the controls that change it. Every change is a command, so
  * it can be undone.
  */
-import {DISTRICT_TYPES,DISTRICT_TYPE,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
+import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
 
@@ -49,9 +49,9 @@ export function createInspector(container,ctx){
  function district(header,intent,sel){
   const planned=header.plan.districts.find(d=>d.id===sel.id)||null;
   const authored=intent.districts.find(d=>d.id===sel.id)||null;
-  const type=DISTRICT_TYPE[authored?.type]||null;
-  heading(nameOf(sel.id)||(type?t(type.label):t('District {id}',{id:sel.id})),
-   planned?t('A district of the plan'):t('A painted district'));
+  const type=DISTRICT_TYPE[authored?.type]||null,plannedLabel=districtTypeLabel(planned);
+  heading(nameOf(sel.id)||(type?t(type.label):plannedLabel?t(plannedLabel):t('District {id}',{id:sel.id})),
+   planned?.place&&!authored?t('An open place of the plan'):planned?t('A district of the plan'):t('A painted district'));
   // Changing a planned district for the first time gives it an intent item of its own.
   const change=(changes,label)=>authored
    ?set('districts',sel.id,changes,label)

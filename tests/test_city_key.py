@@ -56,3 +56,31 @@ out({grid:k.grid,places:k.places.map(p=>({n:p.n,kind:p.kind,ref:p.ref})),distric
     pdf = base64.b64decode(result['pdf'])
     streams = [zlib.decompress(m) for m in re.findall(rb'stream\n(.*?)\nendstream', pdf, re.S) if m[:1] == b'x']
     assert any(b'(Butchers\x92 Row, Z\xfcrich)' in s for s in streams)
+
+
+def test_open_places_between_the_roads_are_squares_greens_and_churchyards():
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js');
+const key=await import('./web/cartovox-city-key.js');
+const editor=await import('./web/city-editor.js');
+const input=inputFor(60000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:40}});
+Object.assign(input.recipe.settlement,{walls:true,capital:true,citadel:true});
+const made=await city.generateCity(input);
+const view=tiles.loadDocView(made.header,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
+const places=made.header.plan.districts.filter(d=>d.place);
+const listed=key.districtKey(view,key.cityKey(view).grid).filter(d=>d.place);
+const blocks=tiles.areaFeatures(view,[-1e5,-1e5,1e5,1e5],{classes:['blocks']}).features.filter(f=>f.properties.place);
+out({places:places.map(d=>({place:d.place,type:d.type,label:editor.districtTypeLabel(d)})),listed:listed.length,
+ stats:made.header.stats,blocks:[...new Set(blocks.map(f=>f.properties.place))],
+ words:['old-town','slums','residential'].map(type=>editor.districtTypeLabel({type}))});
+""", timeout=300)
+    places = result['places']
+    assert places, 'a walled capital of 60,000 keeps open places between its roads'
+    want = {'square': ('square', 'Town square'), 'garden': ('green', 'Town green'), 'churchyard': ('cemetery', 'Churchyard')}
+    for p in places:
+        assert (p['type'], p['label']) == want[p['place']]
+    assert result['listed'] == len(places)
+    # Counted apart from the districts, and said on their blocks in a GeoJSON export.
+    assert result['stats']['places'] == len(places)
+    assert set(result['blocks']) == {p['place'] for p in places}
+    assert result['words'] == ['Old town', 'Slums', 'Residential']

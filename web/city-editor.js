@@ -39,11 +39,24 @@ export const DISTRICT_TYPES=[
  {id:'university',label:'University',colour:'#4f6fb5',pattern:'insulae',density:.7},
  {id:'barracks',label:'Barracks',colour:'#7a4040',pattern:'grid',density:.6},
  {id:'park',label:'Park',colour:'#5f9a4f',pattern:'organic',density:.05},
+ {id:'square',label:'Town square',colour:'#c9a86a',pattern:'organic',density:.05},
+ {id:'green',label:'Town green',colour:'#7fae5f',pattern:'organic',density:.05},
  {id:'cemetery',label:'Cemetery',colour:'#6f7f63',pattern:'grid',density:.05},
  {id:'suburb',label:'Suburbs',colour:'#b7b46a',pattern:'suburb',density:.35},
  {id:'farm',label:'Farms',colour:'#9fae5a',pattern:'suburb',density:.08},
 ];
 export const DISTRICT_TYPE=Object.fromEntries(DISTRICT_TYPES.map(t=>[t.id,t]));
+/* The engine's names for the types the tool spells otherwise (cartovox-city-districts.js). */
+const ENGINE_TYPE={'old-town':'old_town',slums:'slum'};
+/**
+ * What a district is called by its type, in the district tool's words (untranslated), or
+ * null: a churchyard between the roads is a cemetery that goes by its own word.
+ */
+export function districtTypeLabel(d){
+ if(d?.place==='churchyard')return 'Churchyard';
+ const type=String(d?.type||'');
+ return DISTRICT_TYPE[ENGINE_TYPE[type]||type.replace(/-/g,'_')]?.label||null;
+}
 
 /** Street patterns a district can be filled with. `advanced` ones wait for the Everything depth. */
 export const PATTERNS=[

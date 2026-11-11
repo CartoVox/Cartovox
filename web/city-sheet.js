@@ -40,7 +40,8 @@ const BUILDING_KIND={house:'house',church:'temple',abbey:'temple',stall:'house',
  keep:'keep',tower:'tower',gatehouse:'gatehouse',chapel:'chapel',kitchen:'kitchen',stable:'stable',barracks:'barracks',
  granary:'granary',forge:'forge',smithy:'forge',temple:'temple',market:'market',mill:'mill',windmill:'windmill',watermill:'watermill',inn:'inn'};
 /* Open blocks, as the settlement maker lays them: the market place, the green, gardens. */
-const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'}};
+const OPEN_WARD={market:{kind:'market',role:'market-place'},green:{kind:'meadow',role:'village-green'},garden:{kind:'field',asset:'orchard',role:'town-garden'},
+ cemetery:{kind:'meadow',role:'churchyard'}};
 const WATER_KIND={sea:'coast',lake:'lake',river:'river',canal:'canal',pond:'pond'};
 
 const meets=(b,box)=>b[0]<=box[2]&&b[2]>=box[0]&&b[1]<=box[3]&&b[3]>=box[1];
@@ -161,7 +162,8 @@ export function cityFeatures(doc,box,{names={},fields=false,extras=[],castle=nul
    if(!OPEN_WARD[ward])continue;
    const ring=ringAt(b,i);
    if(ring.length<3||!meets(boxOf(ring),box))continue;
-   add(`${d.id}:block:${b.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{...OPEN_WARD[ward]});
+   // A square, a green or a churchyard between the roads carries its own name.
+   add(`${d.id}:block:${b.serial[i]}`,{type:'Polygon',coordinates:[closed(ring)]},{...OPEN_WARD[ward],...(d.place&&names[d.id]?{name:names[d.id]}:{})});
   }
   const s=chunk.streets;
   for(let i=0;i<s.count;i++){

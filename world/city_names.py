@@ -49,6 +49,7 @@ DISTRICT_WORDS = {
     'slum': ('Rookery', 'Warren', 'End'), 'slums': ('Rookery', 'Warren', 'End'),
     'industry': ('Works', 'Yards'), 'university': ('Schools', 'College Quarter'),
     'park': ('Park', 'Gardens', 'Green'), 'parks': ('Park', 'Gardens', 'Green'),
+    'square': ('Square', 'Place', 'Cross'), 'green': ('Green',), 'churchyard': ('Churchyard', 'Kirkyard'),
     'cemetery': ('Burial Ground', 'Barrows'), 'cemeteries': ('Burial Ground', 'Barrows'),
     'farm': ('Fields', 'Tofts'), 'suburb': ('Fields', 'Without', 'Tofts'),
     'barracks': ('Garrison', 'Lines'), 'warehouse': ('Stores', 'Warehouses'),

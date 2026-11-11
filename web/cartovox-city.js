@@ -218,7 +218,8 @@ export function finishHeader({input,intent,layout,districts,people,population,te
    ...(layout.citadel?{citadel:layout.citadel}:{}),
    ...(layout.footprint_cells?{footprint_cells:layout.footprint_cells}:{})},
   index:tileIndex(districts),
-  stats:{districts:districts.filter(d=>d.type!=='network').length,...counts,people:placed},
+  // The squares, greens and churchyards between the roads are counted apart from districts.
+  stats:{districts:districts.filter(d=>d.type!=='network'&&!d.place).length,places:districts.filter(d=>d.place).length,...counts,people:placed},
   diagnostics:[...layout.diagnostics,...(report?.districts||[]).flatMap(r=>r.notes||[])],
   revision,
  };

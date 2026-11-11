@@ -53,6 +53,7 @@ const QUARTER_WORD={market:'Market',temple:'Close',docks:'Docks',gentry:'Hill',m
 const DISTRICT_WORDS={'old-town':['Cross','Market','Old Town','Minster'],market:['Market','Cross'],residential:['Ward','Side','End','Quarter','Row'],
  town:['Ward','Quarter'],docks:['Docks','Quay','Strand'],warehouse:['Wharf','Stores'],industry:['Works','Foundry','Yards'],slums:['Rookery','Bottoms','Warren'],
  wealthy:['Hill','Heights','Park','Mount'],temple:['Close','Minster'],civic:['Court','Hall'],university:['College','Schools'],park:['Park','Gardens'],
+ square:['Square','Place','Cross'],green:['Green'],churchyard:['Churchyard'],
  cemetery:['Acre','Rest'],farm:['Fields','Grange'],suburb:['End','Green','Fields','Village'],barracks:['Barracks','Garrison']};
 const pick=(list,h)=>list[h%list.length];
 export function placeholderName(kind,id,cls=''){
@@ -88,8 +89,10 @@ export function districtNames(header,names={}){
  for(const d of list){const n=given(d);if(n&&!used.has(n.toLowerCase())){used.add(n.toLowerCase());out[d.id]=n;}}
  for(const d of list){
   if(out[d.id])continue;
-  let n=placeholderName('district',d.id,d.type);
-  for(let k=1;used.has(n.toLowerCase())&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,d.type);
+  // A churchyard is a cemetery named for its church's yard.
+  const cls=d.place==='churchyard'?'churchyard':d.type;
+  let n=placeholderName('district',d.id,cls);
+  for(let k=1;used.has(n.toLowerCase())&&k<60;k++)n=placeholderName('district',`${d.id}#${k}`,cls);
   used.add(n.toLowerCase());out[d.id]=n;
  }
  return out;

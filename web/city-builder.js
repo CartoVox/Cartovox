@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround} from './city-editor.js';
+ fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -372,6 +372,7 @@ function showStats(){
  const rows=[
   [t('People'),number(header.population.placed)],
   [t('Districts'),number(s.districts)],
+  ...(s.places?[[t('Squares and greens'),number(s.places)]]:[]),
   [t('Buildings'),number(s.buildings)],
   [t('Plots'),number(s.lots)],
   [t('Blocks'),number(s.blocks)],
@@ -411,8 +412,8 @@ function showStats(){
  const planned=new Set(header.plan.districts.map(d=>d.id));
  for(const d of header.plan.districts){
   if(d.type==='network')continue;
-  const a=authored.get(d.id),stats=plannedDistrictStats(header,d),type=DISTRICT_TYPE[a?.type||d.type];
-  entry(a?'districts':'planned',d.id,nameOf(d.id)||(type?t(type.label):t('District {id}',{id:d.id})),
+  const a=authored.get(d.id),stats=plannedDistrictStats(header,d),label=a?DISTRICT_TYPE[a.type]?.label:districtTypeLabel(d);
+  entry(a?'districts':'planned',d.id,nameOf(d.id)||(label?t(label):t('District {id}',{id:d.id})),
    t('{people} people · {area} km²',{people:number(stats.people),area:(stats.area/1e6).toFixed(2)}));
  }
  for(const d of intent.districts)if(Array.isArray(d.polygon)&&!planned.has(d.id))entry('districts',d.id,nameOf(d.id)||t(DISTRICT_TYPE[d.type]?.label||'District'),t('Painted · {area} km²',{area:(ringArea(d.polygon)/1e6).toFixed(2)}));

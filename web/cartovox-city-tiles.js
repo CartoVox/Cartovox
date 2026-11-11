@@ -300,11 +300,13 @@ export function areaFeatures(view,box,{doors=false,classes=['buildings','streets
   if(water.polygon)add({type:'Polygon',coordinates:[[...water.polygon,water.polygon[0]]]},props);
   else add({type:'LineString',coordinates:water.centreline},{...props,width_m:water.width_m});
  }
+ // A square, a green or a churchyard between the roads says so on its blocks, with its name.
+ const places=new Map((view.header?.plan?.districts||[]).filter(d=>d.place).map(d=>[d.id,{place:d.place,...(names[d.id]?{name:names[d.id]}:{})}]));
  for(const [district,chunk] of view.chunks){
-  const c=chunk.chunk,[ox,oy]=c.origin,e=c.enums;
+  const c=chunk.chunk,[ox,oy]=c.origin,e=c.enums,place=places.get(district);
   if(classes.includes('blocks'))for(const i of query(chunk,'blocks',...box)){
    const ring=ringOf(c.blocks,i,ox,oy);
-   add({type:'Polygon',coordinates:[[...ring,ring[0]]]},{kind:'block',id:featureId(district,'blocks',c.blocks.serial[i]),ward:e['blocks.ward'][c.blocks.ward[i]]});
+   add({type:'Polygon',coordinates:[[...ring,ring[0]]]},{kind:'block',id:featureId(district,'blocks',c.blocks.serial[i]),ward:e['blocks.ward'][c.blocks.ward[i]],...place});
   }
   const streets=query(chunk,'streets',...box);
   if(classes.includes('streets'))for(const i of streets){

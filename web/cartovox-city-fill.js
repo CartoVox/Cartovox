@@ -998,17 +998,17 @@ export function fillDistrict(spec){
 /* Ground a block of each kind of district is laid out on, in square metres. A denser
    district has smaller blocks. */
 const BLOCK_M2={'old-town':1700,market:2000,residential:2600,town:2600,docks:3600,warehouse:3800,industry:9000,slums:1400,wealthy:5200,
- temple:3000,civic:4600,university:7000,park:40000,cemetery:22000,farm:30000,suburb:6500,barracks:9000};
+ temple:3000,civic:4600,university:7000,park:40000,square:40000,green:40000,cemetery:22000,farm:30000,suburb:6500,barracks:9000};
 /* Storeys a house of each kind of district stands, lowest and highest. */
 const STOREY_RANGE={'old-town':[3,5],market:[2,4],residential:[2,4],town:[2,3],docks:[2,3],warehouse:[2,4],industry:[1,2],slums:[2,4],
- wealthy:[2,3],temple:[2,3],civic:[2,3],university:[2,3],park:[1,1],cemetery:[1,1],farm:[1,1],suburb:[1,2],barracks:[2,3]};
+ wealthy:[2,3],temple:[2,3],civic:[2,3],university:[2,3],park:[1,1],square:[1,1],green:[1,1],cemetery:[1,1],farm:[1,1],suburb:[1,2],barracks:[2,3]};
 /* How much of a building's floor people live on, by ward. */
 const DWELLING={market:0,temple:0,industry:.1,warehouse:.1,civic:.2,university:.5,park:0,cemetery:0,tannery:.4,smithy:.6,shambles:.6,guild:.2};
 /* The fewest square metres of floor a person lives on, and the floor a district is
    built up to before it is that crowded. */
 export const MIN_FLOOR_M2=8;
 const COMFORT_FLOOR_M2=14;
-const LOW_RISE=new Set(['suburb','farm','park','cemetery']);
+const LOW_RISE=new Set(['suburb','farm','park','square','green','cemetery']);
 /** The most storeys a town of this size builds: a village is cottages, a market town two
     or three floors, and only a city above 30,000 people builds higher. */
 export function townStoreys(population){return population<3000?2:population<12000?3:population<30000?4:Infinity;}
@@ -1025,6 +1025,8 @@ const WARD_MIX={
  university:[['university',.5],['townhouse',.35],['temple',.15]],
  civic:[['civic',.45],['townhouse',.4],['temple',.15]],
  park:[['park',1]],
+ square:[['market',1]],
+ green:[['green',1]],
  cemetery:[['cemetery',1]],
  farm:[['farm',.85],['toft',.15]],
  suburb:[['suburb',.88],['residential',.12]],
@@ -1287,7 +1289,9 @@ function fillBounded(spec){
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
  const front=frontIndex(boundary,edges);
  const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
- const open=spec.type==='park'||spec.type==='cemetery'||!!spec.place;
+ // A square or a green the author painted is laid out as the planner's own open places.
+ const place=spec.place||{square:'square',green:'garden'}[spec.type]||null;
+ const open=spec.type==='park'||spec.type==='cemetery'||!!place;
  const lines=[];
  // The outline: along a road it is the road's edge (no street of its own); along a port's
  // waterfront a quay (spec.quays, the sides the plan found on water a boat can come to);
@@ -1359,7 +1363,7 @@ function fillBounded(spec){
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
- if(spec.place)placeWards(blocks,spec.place);
+ if(place)placeWards(blocks,place);
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];

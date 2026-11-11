@@ -111,7 +111,7 @@ export function districtKey(view,grid){
   const ring=Array.isArray(d.boundary)&&d.boundary.length>=3?d.boundary:null;
   const at=ring?[ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length]
    :Array.isArray(d.bbox)?[(d.bbox[0]+d.bbox[2])/2,(d.bbox[1]+d.bbox[3])/2]:null;
-  out.push({id:d.id,name:names[d.id]||header.name,type:d.type,era:d.era??null,people:Math.round(d.people||0),
+  out.push({id:d.id,name:names[d.id]||header.name,type:d.type,...(d.place?{place:d.place}:{}),era:d.era??null,people:Math.round(d.people||0),
    area_m2:Number.isFinite(d.area_m2)?Math.round(d.area_m2):null,ref:at?gridRef(grid,at):null,wards});
  }
  out.sort((a,b)=>(b.area_m2??0)-(a.area_m2??0)||b.people-a.people||(a.id<b.id?-1:1));

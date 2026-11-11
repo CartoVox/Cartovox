@@ -22,7 +22,7 @@ import {LAYERS,styleFor} from './cartovox-city-art-styles.js';
 import {PAGE_SIZES,PX_PT} from './cartovox-city-art-pdf.js';
 import {posterLayout} from './cartovox-city-tiles.js';
 import {stepYears,stepEvents} from './city-growth.js';
-import {DISTRICT_TYPES} from './city-editor.js';
+import {districtTypeLabel} from './city-editor.js';
 import {LEGEND_LABELS} from './city-view.js';
 import {furnitureFor,furnitureAvoid,shift} from './city-export.js';
 
@@ -146,10 +146,9 @@ function gridOps(grid,area,mw,mh,style){
 }
 function columnName(k){let out='',n=k+1;while(n>0){const r=(n-1)%26;out=String.fromCharCode(65+r)+out;n=Math.floor((n-1)/26);}return out;}
 
-/* What a district type is called (the district tool's own words). */
-function typeName(type){
- const found=DISTRICT_TYPES.find(d=>d.id===String(type).replace(/-/g,'_'));
- return t(found?.label||String(type).replace(/[-_]/g,' '));
+/* What a district is called by its type (the district tool's own words). */
+function typeName(d){
+ return t(districtTypeLabel(d)||String(d.type).replace(/[-_]/g,' '));
 }
 
 /* The world's services sheet for the city's place, or null (a blank city, or none). */
@@ -199,7 +198,8 @@ export async function exportCityKey(view,{area,paper='A3',landscape=true}){
   flow.heading(t('Districts and their trades'));
   for(const d of key.districts){
    flow.row('',`${d.name}`,d.ref||'');
-   flow.para(t('{type}, about {people} people',{type:typeName(d.type),people:number(d.people)}),{size:8.5,italic:true,fill:SOFT,indent:8});
+   // A square, a green or a churchyard between the roads houses no one.
+   flow.para(d.place?typeName(d):t('{type}, about {people} people',{type:typeName(d),people:number(d.people)}),{size:8.5,italic:true,fill:SOFT,indent:8});
    const trades=tradesLine(d.wards);
    if(trades)flow.para(trades,{size:8.5,indent:8});
    flow.gapLine(3);

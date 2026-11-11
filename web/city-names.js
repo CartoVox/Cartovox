@@ -41,7 +41,8 @@ export function namedFeatures(doc,{districts=null}={}){
   const chunk=decodeChunk(bytes);
   views.push({chunk});
   // A castle on its own goes by the castle's name (cartovox-city-labels.js).
-  if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(d.type)});
+  // A churchyard is named as one, not as a city's burial ground.
+  if(d.type!=='network'&&d.type!=='castle')out.push({id:d.id,kind:'district',type:words(d.place==='churchyard'?'churchyard':d.type)});
   if(byQuarter)for(const q of quarters({chunk}))out.push({id:q.id,kind:'district',type:words(q.ward)});
   const streets=chunk.streets,classes=chunk.enums['streets.class']||[];
   for(let i=0;i<streets.count;i++){

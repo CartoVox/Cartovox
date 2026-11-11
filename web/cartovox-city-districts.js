@@ -16,12 +16,12 @@ import {portsAlong,hash32} from './cartovox-city-arterials.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /** District types: today's quarters and the city's own. */
-export const DISTRICT_TYPES=['old-town','market','residential','docks','industry','slums','wealthy','temple','civic','university','park','cemetery','farm','suburb','barracks','warehouse','town'];
+export const DISTRICT_TYPES=['old-town','market','residential','docks','industry','slums','wealthy','temple','civic','university','park','square','green','cemetery','farm','suburb','barracks','warehouse','town'];
 /** Street patterns a district can be filled with. */
 export const PATTERNS=['grid','organic','radial','mixed','insulae','suburb','contour','linear'];
 /** People a district of each type holds, against a residential one on the same ground. */
 export const TYPE_PEOPLE={'old-town':1,market:.9,residential:1,docks:.45,industry:.25,slums:1.5,wealthy:.55,temple:.7,civic:.4,university:.5,
- park:0,cemetery:0,farm:.15,suburb:1,barracks:.6,warehouse:.3,town:1};
+ park:0,square:0,green:0,cemetery:0,farm:.15,suburb:1,barracks:.6,warehouse:.3,town:1};
 /** On average a city's mix of districts houses this share of a residential city's people. */
 export const MEAN_TYPE_PEOPLE=.9;
 /** The most ground and people one district is filled with. */
@@ -220,6 +220,8 @@ function enclosed(grid,cells,barrier,foot){
  * further out a green or garden, now and then a churchyard. Each reads only the
  * sliver's own era, size and id.
  */
+/** The district type each open place is: a paved square, a green, a churchyard's cemetery. */
+export const PLACE_TYPE={square:'square',garden:'green',churchyard:'cemetery'};
 export function sliverPlace(d,{lastWalled}){
  const h=hash32(d.id+':place'),inner=d.era===0||d.era<=lastWalled;
  if(inner)return d.area_m2<1500||h%3===0?'square':h%3===1?'churchyard':'garden';
@@ -269,7 +271,7 @@ export function autoPattern(type,d,eras){
   case 'wealthy':return h%3===0?'radial':'grid';
   case 'suburb':return h%3===0?'mixed':'suburb';
   case 'farm':return 'suburb';
-  case 'park':case 'cemetery':return 'grid';
+  case 'park':case 'square':case 'green':case 'cemetery':return 'grid';
   default:{
    const late=d.era/Math.max(1,eras.length-1);
    if(d.slope>.08)return 'contour';
@@ -407,10 +409,11 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
    upslope:hMax>hMin+5?(h/r.cells.length-hCentre)/(hMax-hMin):0,slope:slope/r.cells.length,
    capacity:capacity(r)};
   const over=byId.get(id)||paint||{};
-  // A sliver's open place: a paved square, a churchyard or a garden (sliverPlace).
+  // A sliver's open place: a paved square, a churchyard or a garden (sliverPlace), of
+  // its own type (PLACE_TYPE); a churchyard is a cemetery that keeps its own name.
   const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled}):null;
   if(place)d.place=place;
-  d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?(place==='churchyard'?'cemetery':'park'):autoType(d,{eras,lastWalled,population,industryAllowed:true});
+  d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true});
   d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   d.locked=!!over.locked;
