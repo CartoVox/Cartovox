@@ -235,8 +235,13 @@ export function paint(view,styleId,lod,box,extra={}){
     // Each pool fades out from the lamp: three discs, each fainter and wider.
     for(const [share,alpha] of [[1,.07],[.66,.08],[.36,.1]])
      ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,alpha,source:{points:art.lamps.map((v,k)=>k%3===2?v*share:v),origin}});
-    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,minPx:.6,minR:.6,source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
+    ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,minPx:1.2,source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
    }
+  }
+  // From afar the high roads are strings of their lamps.
+  else if(style.night&&network){
+   if(!art.lamps)art.lamps=streetLamps(chunk);
+   if(art.lamps.length)ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,alpha:1,minPx:2.4,source:{points:art.lamps.map((v,k)=>k%3===2?.5:v),origin}});
   }
   if(full){
    if(!art.rungs)art.rungs=stepRungs(chunk);
@@ -260,15 +265,16 @@ export function paint(view,styleId,lod,box,extra={}){
   }
   if(inBox.length)ops.push(...treeOps(style,Float32Array.from(inBox),origin,lod,extra.ctx?.light,extra.mpp));
  }
- if(style.night&&lod==='blocks'){
-  // From afar by night the town is its lights: a point of lamplight at about one house in three.
+ if(style.night&&(lod==='blocks'||overview)){
+  // From afar by night the town is its lights: a point of lamplight at about one house in
+  // three (in four from further off), a pixel or so at any scale.
   const t=chunk.buildings,lights=[];
   for(const i of items('buildings')){
-   if(hash32(t.serial[i],0x1a7)%3)continue;
+   if(hash32(t.serial[i],0x1a7)%(overview?4:3))continue;
    const a=t.offsets[i];
    lights.push(t.coords[2*a],t.coords[2*a+1],1.6);
   }
-  if(lights.length)ops.push({layer:LAYERS.buildings,kind:'circles',fill:style.night.window,alpha:.85,minR:.9,source:{points:Float32Array.from(lights),origin}});
+  if(lights.length)ops.push({layer:LAYERS.buildings,kind:'circles',fill:style.night.window,alpha:overview?.75:.85,minPx:1.8,source:{points:Float32Array.from(lights),origin}});
  }
  if(lod==='blocks'){
   // Landmarks read at a distance: churches as solid masses (their symbols are placed for
