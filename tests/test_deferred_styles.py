@@ -63,6 +63,28 @@ def test_duplicate_requests_draw_once_and_failed_source_change_preserves_finishe
     assert not styles.saved_derived_style_needs_refresh(world,'modern')
 
 
+def test_the_next_style_starts_from_the_last_ones_sheet_only_for_the_same_world(world, monkeypatch):
+    monkeypatch.setattr(styles,'_LAST_SHEET',[None])
+    styles.draw_saved_derived_style(world,'political',256)
+    kept=styles._LAST_SHEET[0]
+    assert kept is not None
+    reused=styles.draw_saved_derived_style(world,'imhof',256)
+    assert styles._LAST_SHEET[0] is kept or styles._LAST_SHEET[0][0]==kept[0]
+    styles._LAST_SHEET[0]=None
+    assert reused.tobytes()==styles.draw_saved_derived_style(world,'imhof',256).tobytes()
+    # Another world's fields are never taken for this one's.
+    fields=dict(np.load(Path(world)/'world_data.npz'));fields['elevation']=fields['elevation']+900.0
+    fields['land']=fields['elevation']>0
+    np.savez_compressed(Path(world)/'world_data.npz',**fields)
+    changed=styles.draw_saved_derived_style(world,'imhof',256)
+    styles._LAST_SHEET[0]=None
+    assert changed.tobytes()==styles.draw_saved_derived_style(world,'imhof',256).tobytes()
+    # A denser drawing keeps nothing.
+    styles._LAST_SHEET[0]=None
+    styles.draw_saved_derived_style(world,'imhof',2048)
+    assert styles._LAST_SHEET[0] is None
+
+
 def test_legacy_cached_style_without_archive_stays_usable(tmp_path):
     directory=tmp_path/'styles';directory.mkdir()
     output=directory/'style_tolkien.png';Image.new('RGB',(8,4),'red').save(output)

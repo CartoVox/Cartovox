@@ -97,8 +97,9 @@ def _hillshade(grid: Grid, elev, vert_exag=4.5, az_deg=315.0, alt_deg=42.0):
 class PreparedStyleFields:
     """One batch's immutable geometry, keyed by exact numeric inputs.
 
-    No world/process cache: callers discard this after the style batch. Content
-    keys also protect against a caller changing an input in place between styles.
+    Content keys protect against a caller changing an input in place between
+    styles; the fields are read-only. The saved-world drawing keeps the last
+    one (``_LAST_SHEET``).
     Random generators and label placement remain private to each drawing.
     """
     def __init__(self):
@@ -115,6 +116,15 @@ class PreparedStyleFields:
             digest.update(repr((array.shape, array.dtype.str)).encode())
             digest.update(memoryview(array).cast('B'))
         return digest.digest()
+
+
+#: The shared fields of the last style a saved world was drawn in, as one
+#: (key, fields) pair (draw_saved_derived_style). A world's styles are
+#: drawn on first use one at a time, as an author picks them, and each drew
+#: the same shoreline distances and hillshades again. Only the sheet's own
+#: width is kept, about 30 MB; a denser drawing keeps nothing.
+_LAST_SHEET: list = [None]
+_LAST_SHEET_MAX_WIDTH = 1440
 
 
 class _Sheet:
@@ -359,7 +369,7 @@ class _Sheet:
         if not names:
             return img
         from .analysis import CONTINENT_MIN_AREA_KM2, label_components
-        from .labels import LabelPlacer, interior_points, dilate
+        from .labels import LabelPlacer, component_interior_points, dilate
 
         wet = ~self.land_cells
         lp = LabelPlacer(img, margin=max(10.0, self.W * 0.012), water=wet,
@@ -389,7 +399,9 @@ class _Sheet:
             m = np.zeros_like(self.land_cells)
             cells = c["cells"]
             m[cells[:, 0], cells[:, 1]] = True
-            cands = [xy(y, x) for y, x, _d in interior_points(m, n=3)]
+            # The landmass's own box, not the planet: the same points.
+            cands = [xy(y, x) for y, x, _d in component_interior_points(
+                cells, m.shape, n=3)]
             if cands:
                 lp.area(cands, nm, f_cont, fill=ink, halo=halo, halo_w=4, pad=12,
                         on=dilate(m, 2), on_min=0.80)
@@ -1050,8 +1062,10 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     def read_json(path):
         if not os.path.isfile(path):
             return {}
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        # Through the manifest's reader, so a caller's shared reads
+        # (render_saved_derived_style) parse the large summary once.
+        from .manifest import load_json
+        return load_json(path)
 
     data_path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(data_path):
@@ -1089,34 +1103,44 @@ def draw_saved_derived_style(world_dir, style_key, width_px=1440):
     if drainage is not None:
         hydro.drainage_km2 = drainage
     biome_id = (np.asarray(data_biome) if data_biome is not None else None)
+    # The sheet's shared fields (_Sheet) of the last style drawn here, so the
+    # next style drawn of the same world at the same width starts from them;
+    # PreparedStyleFields keys them by the exact inputs.
+    prepared = PreparedStyleFields()
+    held = _LAST_SHEET[0]
+    if held is not None:
+        prepared.key, prepared.fields = held
     if style_key in {"tolkien", "nautical", "modern"}:
         image = STYLE_RENDERERS[style_key][1](
             grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px, biome_id=biome_id, canopy=canopy)
+            width_px=width_px, biome_id=biome_id, canopy=canopy, _prepared=prepared)
     elif style_key == "ink":
         image = render_ink_style(
             grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px, canopy=canopy)
+            width_px=width_px, canopy=canopy, _prepared=prepared)
     elif style_key == "political":
         image = render_political_base_style(
-            grid, elevation, land, hydro, width_px=width_px)
+            grid, elevation, land, hydro, width_px=width_px, _prepared=prepared)
     elif style_key == "imhof":
         image = render_imhof_style(
             grid, elevation, land, hydro, names=summary.get("names") or {},
-            width_px=width_px)
+            width_px=width_px, _prepared=prepared)
     else:
         if style_key == "realms":
             from .nations import author_colours
             image = render_realm_territory_style(
                 grid, elevation, land, hydro, width_px=width_px,
                 settle=SimpleNamespace(realm=realm),
-                realm_colours=author_colours(world_dir))
+                realm_colours=author_colours(world_dir), _prepared=prepared)
         else:
             image = render_grimdark_style(
                 grid, elevation, land, hydro,
                 names=summary.get("names") or {}, width_px=width_px,
                 fantasy=SimpleNamespace(
-                    id_map=fantasy_id, intensity=fantasy_intensity))
+                    id_map=fantasy_id, intensity=fantasy_intensity),
+                _prepared=prepared)
+    if prepared.key is not None and width_px <= _LAST_SHEET_MAX_WIDTH:
+        _LAST_SHEET[0] = (prepared.key, prepared.fields)
     return image
 
 
@@ -1151,7 +1175,10 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
     """Draw a style on first use; serialize, verify inputs and publish atomically."""
     if style_key not in STYLE_RENDERERS:
         raise ValueError(f"unsupported derived style: {style_key}")
-    with _STYLE_DRAW_LOCK:
+    from .manifest import shared_reads
+    # Checking, drawing and recording one style read the world summary four
+    # times; every reader here only reads it.
+    with _STYLE_DRAW_LOCK, shared_reads():
         output = os.path.join(world_dir, 'styles', f'style_{style_key}.png')
         if (os.path.isfile(output) and not can_draw_saved_style(world_dir)) or not saved_derived_style_needs_refresh(world_dir, style_key):
             return output
