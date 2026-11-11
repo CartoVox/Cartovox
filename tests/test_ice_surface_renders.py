@@ -107,7 +107,7 @@ def test_no_mountain_glyph_stands_on_the_ice_sheet_itself(worlds):
     source = rs.Source(worlds["ice"])
     plan = rs.plan(worlds["ice"], resolution=1024, layers=["mountains"])
     placed = ill.relief_placements(source, plan, {})
-    row, col = ill._grid_index(source, placed["x"] / 1024.0, placed["y"] / 512.0)
+    row, col = ill._grid_index(source, placed["x"] / 1024.0, placed["y"] / 512.0, plan)
     assert not np.any(np.asarray(source.ice_thickness)[row, col] > 0)
 
 
@@ -161,7 +161,7 @@ def test_painted_sheets_stand_dunes_along_a_coastal_belt_and_only_there(worlds):
     added = int((with_belt["kind"] == 3).sum()) - int((without["kind"] == 3).sum())
     assert added > 10
     shore = ill._coastal_dunes(coast, plan, {}, 1024 / ill.MOUNTAIN_WIDTH_DIVISOR)
-    row, col = ill._grid_index(coast, shore["x"] / 1024.0, shore["y"] / 512.0)
+    row, col = ill._grid_index(coast, shore["x"] / 1024.0, shore["y"] / 512.0, plan)
     # Each stands on the sheet's land, at the belt or a cell from it.
     land = rs.sample_continuous(coast.land_elevation, (0, 0, coast.columns, coast.rows), (1024, 512)) > 0
     assert land[shore["y"].astype(int), shore["x"].astype(int)].all()
