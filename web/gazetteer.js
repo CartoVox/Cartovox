@@ -969,6 +969,103 @@
         && Boolean(dossier?.id);
     }
 
+    /* A page's own actions: the two a writer reaches for (Write with it,
+       Show on map) as buttons, and the rest in one More menu, a menu button
+       the keyboard opens with Enter, Space or the down arrow and walks with
+       the arrows (moreKeys). Each item keeps its data-gazetteer-action, so
+       onClick handles it wherever it sits. */
+    function pageActionsHtml(dossier) {
+      const item = 'role="menuitem" class="gazetteer-more-item"';
+      const more = [
+        dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : '',
+        loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
+        `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
+        `<button type="button" ${item} data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>`,
+        /^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" ${item} data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : '',
+        dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" ${item} data-gazetteer-action="child-map" title="A working map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a working map of ${escapeHtml(dossier.child_map.name)}</button>` : '',
+        view.worldId ? `<a ${item} href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : '',
+        dossier.location && !dossier.region_map && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
+          <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
+        `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
+      ].filter(Boolean).join('');
+      return `<div class="manuscript-side-page-actions">
+        ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
+        <div class="gazetteer-more">
+          <button type="button" class="btn btn-ghost btn-sm" id="gazetteer-more-button" data-gazetteer-more aria-haspopup="menu" aria-expanded="false" aria-controls="gazetteer-more-items" title="${escapeHtml(t('More actions'))}">${escapeHtml(t('More'))} <span aria-hidden="true">▾</span></button>
+          <div class="gazetteer-more-items" id="gazetteer-more-items" role="menu" aria-labelledby="gazetteer-more-button" hidden>${more}</div>
+        </div>
+      </div>`;
+    }
+
+    function moreItems(menu) {
+      return [...(menu?.querySelectorAll?.('[role="menuitem"]') || [])].filter(node => !node.disabled);
+    }
+
+    function closeMore({ focus = false } = {}) {
+      const root = host();
+      const menu = root?.querySelector?.('#gazetteer-more-items');
+      const button = root?.querySelector?.('#gazetteer-more-button');
+      if (menu && !menu.hidden) menu.hidden = true;
+      button?.setAttribute?.('aria-expanded', 'false');
+      doc.removeEventListener?.('pointerdown', onPointerOutside, true);
+      if (focus) button?.focus?.({ preventScroll: true });
+    }
+
+    function openMore(first = true) {
+      const root = host();
+      const menu = root?.querySelector?.('#gazetteer-more-items');
+      const button = root?.querySelector?.('#gazetteer-more-button');
+      if (!menu || !button) return;
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      doc.addEventListener?.('pointerdown', onPointerOutside, true);
+      const items = moreItems(menu);
+      (first ? items[0] : items[items.length - 1])?.focus?.({ preventScroll: true });
+    }
+
+    function onPointerOutside(event) {
+      if (!event.target?.closest?.('.gazetteer-more')) closeMore();
+    }
+
+    /* The menu button pattern: arrows walk the items and wrap, Home and End
+       jump, Escape closes back to the button, Tab closes and moves on. */
+    function moreKeys(event) {
+      const wrap = event.target?.closest?.('.gazetteer-more');
+      if (!wrap) return false;
+      const menu = wrap.querySelector('#gazetteer-more-items');
+      const onButton = event.target.id === 'gazetteer-more-button';
+      if (onButton) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          openMore(event.key === 'ArrowDown');
+          return true;
+        }
+        if (event.key === 'Escape' && !menu.hidden) {
+          event.preventDefault();
+          closeMore({ focus: true });
+          return true;
+        }
+        return false;
+      }
+      const items = moreItems(menu);
+      const at = items.indexOf(event.target);
+      if (at < 0) return false;
+      const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+      if (move !== undefined) {
+        event.preventDefault();
+        items[(move + items.length) % items.length].focus({ preventScroll: true });
+        return true;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMore({ focus: true });
+        return true;
+      }
+      if (event.key === 'Tab') closeMore();
+      return false;
+    }
+
     function placeRowHtml(dossier, worldId) {
       const place = {
         id: dossier.id, name: dossier.name || '',
@@ -1099,20 +1196,7 @@
           ${draw.crumbsHtml(dossier, kindInfo)}
           <header>
             ${draw.headerHtml(dossier, { arms: !body.armsInInfobox })}
-            <div class="manuscript-side-page-actions">
-              ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
-              ${dossier.edit && typeof editEntry === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : ''}
-              ${loreTarget(dossier) ? '<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>' : ''}
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
-              ${/^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" class="btn btn-ghost btn-sm" data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : ''}
-              ${dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="child-map" title="A working map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a working map of ${escapeHtml(dossier.child_map.name)}</button>` : ''}
-              ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : ''}
-              ${dossier.location && !dossier.region_map && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : ''}
-              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>
-            </div>
+            ${pageActionsHtml(dossier)}
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
             ${view.worldId ? cityGroundHtml(dossier) : ''}
           </header>
@@ -1143,6 +1227,14 @@
     function onClick(event) {
       const target = host();
       hidePreview();
+      const more = event.target?.closest?.('[data-gazetteer-more]');
+      if (more && target?.contains?.(more)) {
+        if (more.getAttribute('aria-expanded') === 'true') closeMore();
+        else openMore();
+        return true;
+      }
+      // An item chosen from the More menu closes it, then does its work.
+      if (event.target?.closest?.('.gazetteer-more-items')) closeMore();
       if (jumpToSection(event, target)) return true;
       // The Compendium's home and the pager open entries from any page.
       const opener = event.target?.closest?.('[data-compendium-open], [data-gazetteer-open]');
@@ -1449,6 +1541,7 @@
     }
 
     function onPreviewKey(event) {
+      if (moreKeys(event)) return;
       if (event.key === 'Escape' && preview.card && !preview.card.hidden) hidePreview();
     }
 

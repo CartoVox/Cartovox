@@ -230,6 +230,14 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
                    subtitle: article.includes('said zhar-gund-BAR, “home of the molten flow”'), sections: (article.match(/<details class="ms-section"[^>]* open>/g) || []).length,
                    write: article.includes('data-gazetteer-action="manuscript"'),
                    infobox: article.includes('<p class="gazetteer-infobox-heading">The place</p>') },
+                 menu: (() => {
+                   const at = article.indexOf('role="menu"');
+                   const where = action => article.indexOf(`data-gazetteer-action="${action}"`);
+                   return { button: article.includes('aria-haspopup="menu" aria-expanded="false" aria-controls="gazetteer-more-items"'),
+                            primary: ['manuscript', 'map'].every(action => where(action) > 0 && where(action) < at),
+                            folded: ['copy', 'print', 'back'].every(action => where(action) > at),
+                            items: (article.match(/role="menuitem"/g) || []).length };
+                 })(),
                  pageBody, rendered, focused, handed, copied, announced, failed: failed.includes('No such thing'),
                  sideRows, resolved, worldChanged: controller.view.worldId, listeners,
                  calls: calls.filter(url => url.includes('/gazetteer/entry') || url.includes('/file/')), switched };
@@ -242,6 +250,8 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
     # The first section, facts alone, stands in the infobox beside the text.
     assert result["article"] == {"name": True, "kind": True, "subtitle": True, "sections": 6, "write": True,
                                  "infobox": True}
+    # Two actions stand as buttons; the rest fold into the More menu.
+    assert result["menu"] == {"button": True, "primary": True, "folded": True, "items": 4}
     assert result["pageBody"] == "rendered" and result["rendered"] == ["# Zhargundbar", "# Zhargundbar"]  # open, then show
     assert result["focused"] == [[20.1, -77.6]] and result["handed"] == ["cities:C1"]
     assert result["copied"] == ["## Zhargundbar"] and "Brief copied" in result["announced"]

@@ -399,6 +399,21 @@
   .gazetteer-crumb:hover { color: var(--ink); }
   .gazetteer-crumb-here { color: var(--ink-2); }
   .gazetteer-article { container-type: inline-size; }
+  /* A page's actions: two buttons and a More menu (web/gazetteer.js). */
+  .gazetteer-more { position: relative; }
+  .gazetteer-more-items {
+    position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+    display: grid; min-width: 14rem; max-width: min(24rem, calc(100vw - 16px)); padding: var(--space-1);
+    border: 1px solid var(--rule-2); background: var(--sheet); box-shadow: var(--shadow-3);
+  }
+  .gazetteer-more-items[hidden] { display: none; }
+  .gazetteer-more-item {
+    display: block; padding: var(--space-1) var(--space-2); border: 0; background: none;
+    color: var(--ink); font: var(--text-sm)/1.4 var(--sans); text-align: left; text-decoration: none;
+    overflow-wrap: anywhere; cursor: pointer;
+  }
+  .gazetteer-more-item:is(:hover, :focus-visible) { background: var(--accent-dim); color: var(--ink); outline: none; }
+  .gazetteer-more-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   .gazetteer-article header h3 { font-size: var(--text-4xl); line-height: 1.15; letter-spacing: -.02em; }
   .gazetteer-article .manuscript-side-subtitle { max-width: 60ch; font-size: var(--text-lg); }
   .gazetteer-article-body { display: grid; gap: var(--space-5); align-items: start; }
