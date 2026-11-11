@@ -56,7 +56,9 @@ from . import region_maps as rm
 #: Bumped when a region view's drawing changes. 3: lakes traced from their
 #: water's level (continent_views.lake_sign). 4: a finer level is blended
 #: into the level below over FINER_BLEND_CELLS where its built tiles end.
-VERSION = 4
+#: 5: the catalogue views computed tile by tile on a finer simulated step
+#: once zoomed in past the first step (step_parts).
+VERSION = 5
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -291,12 +293,13 @@ def _remember(key, body: bytes) -> bytes:
 
 def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = None):
     """The region as world/continent_catalog.py draws every other view: its
-    views computed on its first step's whole frame, its fine ground read
-    from the step that suits each zoom."""
+    views computed on its first step's whole frame and, zoomed in past it,
+    tile by tile on a finer simulated step (:func:`step_parts`), its fine
+    ground read from the step that suits each zoom."""
     from . import continent_catalog as cc
     from .field_source import RegionFieldSource, WorldFieldSource
     from .presentation import load_presentation
-    plan, _record = _plan(world_dir, rid, level)
+    plan, record = _plan(world_dir, rid, level)
     rev = rev or revision(world_dir, rid, level)
     steps = plan["steps"]
     finest, first = steps[-1], steps[0]
@@ -323,11 +326,89 @@ def catalogue_target(world_dir: str, rid: str, level: str, rev: Optional[str] = 
         crows, ccols = _on_step(finest, first, rows, cols)
         return crows, ccols, scale * first.units
 
+    style = load_presentation(world_dir).get("map_style") or "natural"
+
+    def parts(rows, cols, scale):
+        return step_parts(world_dir, rid, level, rev, plan, record, ground, style,
+                          rows, cols, scale)
+
     return cc.Target(world_dir=world_dir, key=("region", os.path.realpath(world_dir), rid, level),
                      rev=rev, source=RegionFieldSource(WorldFieldSource(world_dir), rid, level,
                                                        step=0),
                      display=finest.frame, ground=ground, on_compute=on_compute,
-                     style=load_presentation(world_dir).get("map_style") or "natural")
+                     style=style, finer=parts)
+
+
+#: A finer step's cells read round each of its tiles for that tile's views,
+#: so the neighbourhoods at its edge see the ground beyond it.
+STEP_HALO_CELLS = 32
+
+
+def finer_step(plan, record: Mapping[str, Any], scale: float) -> Optional[rm.StepFrame]:
+    """The simulated step after the first whose cells suit pixels ``scale``
+    to a finest cell: the coarsest no larger than a pixel, else the finest
+    simulated; None where the first step's cells are no larger than a pixel
+    or no later step is simulated and wholly built."""
+    steps = plan["steps"]
+    if not scale * steps[0].units > 1.0:
+        return None
+    recorded = record.get("steps") or []
+    chosen = None
+    for sf in steps[1:]:
+        if sf.kind != "simulated" or sf.step >= len(recorded):
+            continue
+        built = {t["id"] for t in recorded[sf.step].get("tiles") or [] if t.get("digest")}
+        if not built or any(tile["id"] not in built for tile in sf.listed):
+            continue
+        chosen = sf
+        if scale * sf.units <= 1.0:
+            break
+    return chosen
+
+
+def step_parts(world_dir: str, rid: str, level: str, rev: str, plan, record: Mapping[str, Any],
+               ground, style: str, rows: np.ndarray, cols: np.ndarray, scale: float) -> list:
+    """The parts of a block of pixels (the level's finest cells ``rows`` by
+    ``cols``, ``scale`` pixels a cell) a finer simulated step draws its
+    views on (:func:`finer_step`): for each of its tiles under them, the
+    rows and columns of the block it holds and the target that tile's views
+    are computed on (its cells and a halo round them), as a continent's
+    built finer tiles are (``continent_catalog.finer_parts``). Empty where
+    the first step's cells are no larger than the pixels."""
+    from . import continent_catalog as cc
+    from .field_source import RegionWindowFieldSource, WorldFieldSource
+    sf = finer_step(plan, record, scale)
+    if sf is None:
+        return []
+    finest = plan["steps"][-1]
+    srows, scols = _on_step(finest, sf, np.asarray(rows, dtype=float),
+                            np.asarray(cols, dtype=float))
+    f = sf.frame
+    parts = []
+    for tile in sf.listed:
+        r0, r1, c0, c1 = tile["core"]
+        inr = np.flatnonzero((srows >= r0 - 0.5) & (srows < r1 - 0.5))
+        inc = np.flatnonzero((scols >= c0 - 0.5) & (scols < c1 - 0.5))
+        if inr.size < 2 or inc.size < 2:
+            continue
+        h = STEP_HALO_CELLS
+        bounds = (max(r0 - h, 0), min(r1 + h, f.h), max(c0 - h, 0), min(c1 + h, f.w))
+        source = RegionWindowFieldSource(WorldFieldSource(world_dir), rid, level, sf.step,
+                                         bounds, plan=plan)
+
+        def on_compute(prows, pcols, pscale, bounds=bounds):
+            trows, tcols = _on_step(finest, sf, np.asarray(prows, dtype=float),
+                                    np.asarray(pcols, dtype=float))
+            return trows - bounds[0], tcols - bounds[2], pscale * sf.units
+
+        target = cc.Target(world_dir=world_dir,
+                           key=("region-step", os.path.realpath(world_dir), rid, level,
+                                sf.step, tile["id"]),
+                           rev=rev, source=source, display=finest.frame, ground=ground,
+                           on_compute=on_compute, style=style)
+        parts.append((slice(int(inr[0]), int(inr[-1]) + 1),
+                      slice(int(inc[0]), int(inc[-1]) + 1), target))
+    return parts
 
 
 def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int, y: int, *,

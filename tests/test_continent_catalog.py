@@ -613,3 +613,38 @@ def test_the_continent_sea_floor_has_no_world_cell_steps(built):
     eased = kept & (ease != 0.0)
     assert eased.sum() > 20 and (kept & (ease == 0.0)).sum() > 50
     assert np.abs(ease).max() <= terrain.SEA_FLOOR_EASE_CAP_M + 1e-3
+
+
+def test_a_region_view_is_worked_out_on_a_finer_simulated_step_once_zoomed_in(built):
+    """Zoomed in past a region's first step, the views it works out on its
+    own ground (river hierarchy, roughness) are computed tile by tile on its
+    finer simulated step, as a continent's are on its finer tiles; at the
+    whole region's zoom nothing changes."""
+    from world import region_views as rv
+    world, rid = built["world"], built["rid"]
+    plan, record = rv._plan(world, rid, "standard")
+    steps = plan["steps"]
+    if not any(sf.kind == "simulated" for sf in steps[1:]):
+        pytest.skip("this region simulates its first step only")
+    first, finest = steps[0], steps[-1]
+    target = rv.catalogue_target(world, rid, "standard")
+    rows = np.arange(finest.frame.h // 2 - 32, finest.frame.h // 2 + 32, dtype=float)
+    cols = np.arange(finest.frame.w // 2 - 32, finest.frame.w // 2 + 32, dtype=float)
+    # The whole region on screen: the first step's own cells draw it.
+    assert target.finer(rows, cols, 0.5 / first.units) == []
+    deep = 1.0
+    sf = rv.finer_step(plan, record, deep)
+    assert sf is not None and sf.kind == "simulated" and sf.step >= 1
+    parts = target.finer(rows, cols, deep)
+    assert parts
+    held = np.zeros((rows.size, cols.size), dtype=bool)
+    for prow, pcol, part in parts:
+        assert part.compute.cell_km == pytest.approx(sf.frame.cell_km)
+        made = cc.bundle(part, "rugosity")
+        assert made["detail"] == cc.FINE and made["fallback"] is None
+        held[prow, pcol] = True
+    assert held.all()
+    finer = cc.paint_block(target, "rugosity", rows, cols, deep)
+    target.finer = None
+    coarse = cc.paint_block(target, "rugosity", rows, cols, deep)
+    assert np.abs(finer - coarse).mean() > 0.5

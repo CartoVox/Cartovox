@@ -561,6 +561,48 @@ class RegionFieldSource(FieldSource):
         return out
 
 
+class RegionWindowFieldSource(RegionFieldSource):
+    """A window of one of a region's simulated steps, ``bounds`` its rows and
+    columns of the step's frame ``[r0, r1, c0, c1]``: what a region map's
+    views are computed on tile by tile once zoomed in past its first step
+    (world/region_views.py ``step_parts``), as a continent's are on its
+    finer tiles (:class:`ContinentDetailFieldSource`).
+
+    * ``frame`` is the window as an LAEA frame of its own, at the step's
+      cell, so the views that measure on a plane measure on it.
+    * ``fields()`` reads the step's tiles under the window only.
+    """
+
+    def __init__(self, world: WorldFieldSource, rid: str, level: str, step: int,
+                 bounds: Sequence[int], plan: Optional[Mapping[str, Any]] = None):
+        super().__init__(world, rid, level, step=step)
+        self.bounds = tuple(int(v) for v in bounds)
+        if plan is not None:
+            self._plan = plan
+
+    def __repr__(self) -> str:
+        return (f"RegionWindowFieldSource({self.world_dir!r}, {self.rid!r}, {self.level!r}, "
+                f"{self._step}, {self.bounds})")
+
+    @cached_property
+    def frame(self) -> Frame:
+        from .frames import LAEAFrame
+        step = self._step_frame().frame
+        r0, r1, c0, c1 = self.bounds
+        return LAEAFrame(step.lat0, step.lon0, step.cell_km, c1 - c0, r1 - r0,
+                         step.radius_km, x_min_km=step.x_min_km + c0 * step.cell_km,
+                         y_max_km=step.y_max_km - r0 * step.cell_km)
+
+    def fields(self, names: Optional[Iterable[str]] = None, window=None) -> Fields:
+        if window is not None:
+            raise ValueError("a region window's fields are read whole")
+        out = Fields(lambda wanted: self._load(wanted, self.bounds), sorted(self.available()),
+                     self.frame)
+        if names is not None:
+            out.preload(names)
+        return out
+
+
 def source_for(world_dir_or_source) -> FieldSource:
     """A source for a saved world folder, or the source itself."""
     if isinstance(world_dir_or_source, FieldSource):
