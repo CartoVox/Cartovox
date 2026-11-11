@@ -267,7 +267,8 @@ def test_government_alternatives_cite_all_five_measured_dimensions():
         "trade_connectivity", "resource_dependence",
     } <= dimensions
     rendered = json.dumps(alternatives)
-    for fact in ("the coast is about 166 km from the capital", "Aster River", "Gate Range",
+    # 166 km said to two significant figures (0ee88f472).
+    for fact in ("the coast is about 170 km from the capital", "Aster River", "Gate Range",
                  "1 recorded route touches Fordhaven",
                  "ore and highland wool"):
         assert fact in rendered
