@@ -1049,7 +1049,7 @@
             title: conflicts.length ? 'Two of your checks disagree'
               : !state.searchResult ? 'Find worlds for your story' : 'No world met every must-have',
             detail: conflicts.length ? conflicts.join(' ')
-              : !state.searchResult ? 'Search compares measured geography against your brief. Choose a depth above, then Search candidates. Earlier searches stay available here.'
+              : !state.searchResult ? 'Choose a search depth above, then find 12 matches. Your recent searches will stay available here.'
                 : 'Loosen one must-have or search deeper.',
             recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
               : '',
