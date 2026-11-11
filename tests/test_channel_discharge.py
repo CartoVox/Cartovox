@@ -310,9 +310,11 @@ def test_lakes_at_one_level_sharing_saddles_still_route_and_conserve(seed):
 # need more than the routing rounds and whose overflow joins a lake at its
 # brim (a transfer with ``joins_at``), so the forged graph below is checked.
 # Since lakes touching at one level are one body (lake-bodies-2026-11-06)
-# 2, 32 and 65 agree in the first pass; 36 and 376 are the first two among
-# 700 that still need the second.
-@pytest.mark.parametrize("seed", [36, 376])
+# 2, 32 and 65 agree in the first pass; 36 and 376 were the first two among
+# 700 that still needed the second. Since the rainforest evaporates at its
+# own coefficient (97a50da4d) 36 agrees in the first pass, and 376 and 724
+# are the first two among 1,501.
+@pytest.mark.parametrize("seed", [376, 724])
 def test_overflow_reaching_a_lake_at_its_brim_lets_lakes_at_one_level_agree(seed):
     # Seeds 106 and 108 kept at their 420 Myr ice ages: on flat, lowered
     # polar ground, overflow sent into a lake crossed the ground at that
@@ -409,7 +411,7 @@ def test_lakes_at_one_saddle_overflow_the_way_asked_where_both_can(lakes_apart):
     assert ways(solve_equilibrium(geometry, forcing, prefer={(a, b)})) == {(b, a), (a, 0)}
 
 
-@pytest.mark.parametrize("seed", [70, 133, 222])
+@pytest.mark.parametrize("seed", [133, 198, 304])
 def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # On main before 16 October seeds 157, 187 and 442 took the storage
     # fallback after 16 solves. Which of two lakes at one saddle overflows
@@ -432,7 +434,9 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
     # (river-straights, 30 October) 6 and 90 agree without it, 65 needs the
     # held pass, and 70, 133 and 222 are. Since lakes touching at one level
     # are one body (lake-bodies-2026-11-06) they agree without it too, and
-    # kept apart they agree with it.
+    # kept apart they agree with it. Since the rainforest evaporates at its
+    # own coefficient (97a50da4d) 70 and 222 agree kept apart without it as
+    # well, and 133, 198 and 304 are the first three among 400 that do not.
     import world.lake_equilibrium as lake_equilibrium
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
@@ -464,8 +468,10 @@ def test_lakes_at_one_level_stop_trading_their_saddle(seed, monkeypatch):
 # Since 30 October (river-straights) 95 agrees in the first two passes and
 # 65, the first held terrain, takes its place. Since lakes touching at one
 # level are one body (lake-bodies-2026-11-06) 65, 150 and 188 agree in the
-# first pass; 173 is the one terrain among 700 that needs the held pass.
-@pytest.mark.parametrize("seed", [173])
+# first pass; 173 was the one terrain among 700 that needed the held pass.
+# Since the rainforest evaporates at its own coefficient (97a50da4d) 173
+# agrees in the first pass, and 643 is the first among 1,501 that needs it.
+@pytest.mark.parametrize("seed", [643])
 def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(seed):
     import world.settled_water as settled_water
     model, fields, graph, cfg = terraced_world(seed)
@@ -484,7 +490,9 @@ def test_lakes_trading_water_at_one_level_agree_once_their_channels_are_held(see
 # changing (34, 173, 230) and cycles the holds did not break (3, 53, 127).
 # The lakes that traded water there brimmed at one level and touched across
 # ground at that level. As one body each, with one way out, they agree.
-@pytest.mark.parametrize("seed", [3, 34, 53, 127, 173, 230])
+# Since the rainforest evaporates at its own coefficient (97a50da4d) 53 and
+# 127 agree kept apart too; 12 and 65 are the others among 0-300 that do not.
+@pytest.mark.parametrize("seed", [3, 12, 34, 65, 173, 230])
 def test_lakes_touching_at_one_level_settle_as_one_body(seed, monkeypatch):
     import world.lake_equilibrium as lake_equilibrium
     model, fields, graph, cfg = terraced_world(seed)
