@@ -97,6 +97,11 @@
       remember(label || 'the last canon edit', overrides, replaced);
     });
 
+/* A word of the interface in the reader's language, English without one. */
+function say(key) {
+  return globalThis.AtlasInterfaceLanguage?.t?.(key) || key;
+}
+
 function emptyOverrides() {
   return { renames: {}, realms: {}, cultures: {}, religions: {},
            trade: {}, places_of_power: {}, timeline: { append: [], eras: {} },
@@ -324,10 +329,17 @@ function renderLoreRecords() {
   const rows = current?.events || [];
   const tag = record => record.canon_status === 'author_canon' || record.author_fields?.length
     ? 'Your canon' : 'Suggested';
+  // The author's own records can be taken out again; the world's cannot.
+  const added = state.loreOverrides?.timeline?.append || [];
+  const ownEvent = event => added.findIndex(row => String(row?.event ?? '') === String(event.event ?? '')
+    && String(row?.year ?? '') === String(event.year ?? ''));
+  const remove = (attr, index, label) => index < 0 ? ''
+    : `<button type="button" class="btn btn-ghost btn-sm" ${attr}="${index}" aria-label="Remove ${escapeHtml(label)}">${escapeHtml(say('Remove'))}</button>`;
   if (events) {
     document.getElementById('le-events-count').textContent = String(rows.length);
     events.innerHTML = rows.slice(-6).reverse().map(event => `<article class="lore-record-card">
-      <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span></header>
+      <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span>${
+        remove('data-le-remove-event', ownEvent(event), `the event in ${event.year ?? 'an undated year'}`)}</header>
       <p>${escapeHtml(event.event || '')}</p></article>`).join('')
       || '<p class="side-note" data-i18n="No events in this era yet.">No events in this era yet.</p>';
     if (rows.length > 6) events.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded events in this era.">Showing the last six recorded events in this era.</p>';
@@ -335,8 +347,11 @@ function renderLoreRecords() {
   if (hooks) {
     const rows = lore.story_hooks || [];
     document.getElementById('le-hooks-count').textContent = String(rows.length);
+    const ownHooks = state.loreOverrides?.story_hooks?.append || [];
     hooks.innerHTML = rows.slice(-6).reverse().map(hook => `<article class="lore-record-card">
-      <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span></header>
+      <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span>${
+        remove('data-le-remove-hook', ownHooks.findIndex(row => String(row?.title ?? '') === String(hook.title ?? '')),
+          `the story hook ${hook.title || ''}`)}</header>
       ${hook.synopsis ? `<p>${escapeHtml(hook.synopsis)}</p>` : ''}</article>`).join('')
       || '<p class="side-note" data-i18n="No story hooks recorded yet.">No story hooks recorded yet.</p>';
     if (rows.length > 6) hooks.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded hooks.">Showing the last six recorded hooks.</p>';
@@ -778,6 +793,24 @@ function setupLoreEditor() {
   });
 
   listen(el('le-era-select'), 'change', renderLoreRecords);
+  /* Taking one of the author's own events or hooks out: a canon save Undo
+     can take back, like adding it was. */
+  listen(el('le-events-list'), 'click', event => {
+    const button = event.target?.closest?.('[data-le-remove-event]');
+    const rows = state.loreOverrides?.timeline?.append;
+    const row = rows?.[Number(button?.dataset.leRemoveEvent)];
+    if (!button || !row) return;
+    rows.splice(rows.indexOf(row), 1);
+    saveLoreOverrides(`removing the event in year ${row.year ?? ''}`.trim(), { control: button });
+  });
+  listen(el('le-hooks-list'), 'click', event => {
+    const button = event.target?.closest?.('[data-le-remove-hook]');
+    const rows = state.loreOverrides?.story_hooks?.append;
+    const row = rows?.[Number(button?.dataset.leRemoveHook)];
+    if (!button || !row) return;
+    rows.splice(rows.indexOf(row), 1);
+    saveLoreOverrides(`removing the story hook “${row.title || ''}”`, { control: button });
+  });
   listen(el('le-apply-event'), 'click', () => {
     const eraVal = el('le-era-select').value;
     const year = el('le-event-year').value.trim();
@@ -786,7 +819,13 @@ function setupLoreEditor() {
     state.loreOverrides.timeline = state.loreOverrides.timeline || { append: [], eras: {} };
     state.loreOverrides.timeline.append = state.loreOverrides.timeline.append || [];
     state.loreOverrides.timeline.append.push({ era: eraVal === '__last__' ? null : eraVal, year: year, event: text });
-    saveLoreOverrides(`the event in year ${year}`, { control: el('le-apply-event') });
+    // Saved, the form is empty for the next one rather than ready to add
+    // the same event twice; refused, it keeps what was typed.
+    saveLoreOverrides(`the event in year ${year}`, { control: el('le-apply-event') }).then(saved => {
+      if (!saved) return;
+      el('le-event-year').value = '';
+      el('le-event-text').value = '';
+    });
   });
 
   listen(el('le-apply-hook'), 'click', () => {
@@ -801,7 +840,10 @@ function setupLoreEditor() {
       factions_involved: null,
       key_location: null
     });
-    saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') });
+    saveLoreOverrides(`the story hook “${title}”`, { control: el('le-apply-hook') }).then(saved => {
+      if (!saved) return;
+      for (const id of ['le-hook-title', 'le-hook-category', 'le-hook-synopsis']) el(id).value = '';
+    });
   });
 
   listen(el('le-insert-name'), 'click', () => context.insertName?.(el('le-note-text'), 'this author note'));

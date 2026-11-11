@@ -57,6 +57,10 @@ def test_tree_view_and_record_cards_keep_drafts_and_follow_undo(atlas_page, them
     expect(events).to_contain_text('First Frost')
     saved = json.loads((world / 'lore_overrides.json').read_text())
     assert saved['timeline']['append'][-1]['year'] == 'First Frost'
+    # Added, the form is empty for the next event, and the author's own
+    # event can be taken out again.
+    expect(page.locator('#le-event-year')).to_have_value('')
+    expect(events.locator('[data-le-remove-event]')).to_have_count(1)
     jump.select_option(label='Religion & language trees')
     expect(page.locator('#le-tree-name')).to_have_value('A branch still in draft')
     expect(page.locator('[data-tree-parent="faith_5"]')).to_be_disabled()
