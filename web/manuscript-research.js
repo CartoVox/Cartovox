@@ -48,13 +48,13 @@
       box.id = 'manuscript-research';
       box.setAttribute('aria-labelledby', 'manuscript-research-title');
       box.innerHTML = `<div class="manuscript-scenes-head"><h3 id="manuscript-research-title">${escapeHtml(t('Research'))}</h3>
-          <span class="ms-research-add">
+          <span class="ms-research-add" data-disabled-hint="Start a book with New book first.">
             <button type="button" class="btn btn-ghost btn-sm" data-research-file title="${escapeHtml(t('Add a picture, a PDF or a text file to this book’s research shelf'))}">${escapeHtml(t('＋ File'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-research-clip title="${escapeHtml(t('Add a passage, notes or a quotation as a clipping'))}">${escapeHtml(t('＋ Clipping'))}</button>
           </span></div>
         <p class="manuscript-side-lead">${escapeHtml(t('Pictures, PDFs and clippings for this book. Open one beside the chapter, or link it with [[its title]]. Research never appears in exports.'))}</p>
         <input type="file" data-research-input accept="${ACCEPT}" hidden aria-label="${escapeHtml(t('Add research files'))}" multiple>
-        <ol class="ms-draft-list ms-research-list" data-research-list></ol>`;
+        <ol class="ms-draft-list ms-research-list" data-research-list data-disabled-hint="Open a chapter first."></ol>`;
       const ideas = el('manuscript-ideas-title')?.closest?.('section');
       if (ideas?.nextSibling) draft.insertBefore(box, ideas.nextSibling); else draft.appendChild(box);
       listen(box, 'click', onShelfClick);
