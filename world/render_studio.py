@@ -717,18 +717,17 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1, font
     chains = trace_channels(source)
     if chains:
         kept, dropped = visible_channels(chains, int(width) / float(source.columns))
+        # Said for a map-maker: rivers and streams, not channels and cells.
         report["rivers"]["source"] = (
-            f"{len(kept)} of {len(chains)} channels traced cell by cell down "
-            "the saved channels")
+            f"{len(kept):,} rivers drawn along their saved courses")
         if dropped:
             report["rivers"]["source"] += (
-                f"; {dropped} minor channels left off — at this size their "
-                "strokes would be wider than the land between them")
+                f"; {dropped:,} small streams left off, as at this size they "
+                "would be wider than the land between them")
     elif bool(np.any(source.is_river)) or float(np.max(source.drainage)) > 0.0:
         report["rivers"]["source"] = (
-            "the saved drainage field — this world predates the saved flow "
-            "routing, so channels are drawn as a raster from drainage area "
-            "rather than traced")
+            "drawn from where the water gathers, as this world was made before "
+            "river courses were saved, so they are not drawn one by one")
     else:
         report["rivers"].update(
             available=False, reason="this world has no saved hydrology")

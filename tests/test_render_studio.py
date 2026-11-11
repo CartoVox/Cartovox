@@ -644,7 +644,7 @@ def test_channels_are_traced_when_the_flow_routing_was_saved(world, tmp_path):
     assert np.all(np.diff(points[:, 0]) == 1), "cell by cell, in order"
 
     plan = rs.plan(routed, resolution=512, layers=["rivers"])
-    assert "traced cell by cell" in plan["layers"][0]["source"]
+    assert "drawn along their saved courses" in plan["layers"][0]["source"]
 
 
 def test_channels_follow_the_drawn_channel_not_the_split_flow(tmp_path):
@@ -674,8 +674,8 @@ def test_channels_follow_the_drawn_channel_not_the_split_flow(tmp_path):
 
 def test_a_world_without_flow_routing_falls_back_and_says_so(world):
     plan = rs.plan(world, resolution=512, layers=["rivers"])
-    assert "drainage field" in plan["layers"][0]["source"]
-    assert "rather than traced" in plan["layers"][0]["source"]
+    assert "where the water gathers" in plan["layers"][0]["source"]
+    assert "made before river courses were saved" in plan["layers"][0]["source"]
 
 
 def test_channels_do_not_cross_standing_water(tmp_path):

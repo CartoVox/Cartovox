@@ -2409,6 +2409,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-view { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-3); }
 .render-task-view :is(input:not([type="checkbox"]), select, textarea) { min-width: 0; max-width: 100%; }
 .render-task-view .render-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Painting's rows of fields, and its Clear button, stand as far apart as
+   the fields inside one row do, not flush under the row above. */
+.render-painting :is(.render-row, #render-paint-stamp-options) + :is(.render-row, #render-paint-stamp-options, .btn),
+.render-painting #render-paint-stamp-options > .render-row + .render-row { margin-top: var(--space-4); }
 .render-task-view :is(.render-art-direction-actions, #render-place-fields) { grid-template-columns: minmax(0, 1fr); }
 .render-task-view .render-art-direction-summary { margin-block: var(--space-2); }
 /* A single panel edge is enough; nested recipe cards were spending the

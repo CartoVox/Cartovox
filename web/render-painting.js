@@ -598,7 +598,13 @@
 
     function summary() {
       const strokes = painting(), points = strokes.reduce((n, stroke) => n + stroke.points.length, 0);
-      return `${strokes.length} / ${LIMITS.strokes} strokes, ${points} / ${LIMITS.points} points on this sheet.`;
+      const count = strokes.length === 1 ? '1 stroke' : `${strokes.length.toLocaleString('en-US')} strokes`;
+      // The sheet's limits are said only when they come near; until then
+      // "2 / 2000 strokes, 6 / 60000 points" read as a quota to watch.
+      const near = strokes.length >= LIMITS.strokes * 0.8 || points >= LIMITS.points * 0.8;
+      return near
+        ? `${count} on this sheet, near its limit of ${LIMITS.strokes.toLocaleString('en-US')} strokes and ${LIMITS.points.toLocaleString('en-US')} points.`
+        : `${count} on this sheet.`;
     }
 
     /* ----- cursor and colour picker ----- */

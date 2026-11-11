@@ -746,7 +746,7 @@
               const tilt = doc.createElement('button');
               tilt.type = 'button';
               tilt.className = 'btn btn-ghost btn-sm';
-              tilt.textContent = t('Oblique view');
+              tilt.textContent = t('Tilted view');
               tilt.title = 'Adjust the tilt, relief height and side shading of this artwork.';
               tilt.setAttribute('aria-haspopup', 'dialog');
               tilt.setAttribute('aria-controls', 'oblique-dialog');
