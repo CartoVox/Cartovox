@@ -731,15 +731,18 @@ let renderStudioDomain;
         const data = await trackWork(async () => {
           if (!await renderStudioDomain.flush()) throw Error('Save the scene before exporting it for a tabletop.');
           const body = {format, scene_id: identifier, name: node('scene-title').textContent || ''};
-          if (format === 'dd2vtt' || format === 'atlas') { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
+          // Every format carries the scene's picture; Foundry's becomes its background.
+          { const image = await previewDataUrl(); if (image) body.image_data_url = image; }
           return json('/api/vtt-export', body);
         }, {control: node(format === 'atlas' ? 'scene-vtt-atlas' : format === 'dd2vtt' ? 'scene-vtt-dd2vtt' : 'scene-vtt-foundry'), working: 'Preparing…',
           notice: {title: 'Still preparing the tabletop map', detail: 'The scene is drawn and its walls are read from the saved shapes. The tabletop file is still being made.'}});
         const bytes = Uint8Array.from(atob(data.data_url.split(',')[1]), c => c.charCodeAt(0));
-        download(new Blob([bytes], {type: format === 'atlas' ? 'application/zip' : 'application/json'}), data.name);
+        download(new Blob([bytes], {type: data.data_url.startsWith('data:application/zip') ? 'application/zip' : 'application/json'}), data.name);
         vttStatus(format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
-          : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
+          : data.format === 'foundry_zip'
+            ? 'Foundry scene downloaded with its picture, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unpack the ZIP into Foundry\'s Data folder, then Import Data on a new scene: its background is already set.'
+            : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of ['scene-vtt-dd2vtt', 'scene-vtt-foundry', 'scene-vtt-atlas']) node(id).disabled = false; }
     }

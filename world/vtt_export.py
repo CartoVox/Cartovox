@@ -532,8 +532,51 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+#: Where a Foundry scene's picture goes, under Foundry's own Data folder.
+FOUNDRY_PICTURES = "cartovox-scenes"
+
+
+def _slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", str(name or "settlement").lower()).strip("-")
+    return slug[:60] or "settlement"
+
+
 def filename(name: str, kind: str) -> str:
     """A download name a file system and a tabletop will both accept."""
-    slug = re.sub(r"[^a-z0-9]+", "-", str(name or "settlement").lower()).strip("-")
-    slug = slug[:60] or "settlement"
-    return f"{slug}.{'atlas-collection.zip' if kind == 'atlas' else 'dd2vtt' if kind == 'dd2vtt' else 'json'}"
+    ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip"}.get(kind, "json")
+    return f"{_slug(name)}.{ending}"
+
+
+def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "") -> bytes:
+    """A Foundry scene with its own picture as its background, in one ZIP.
+
+    Foundry reads a scene's background from a path under its Data folder, and
+    a scene file cannot carry the picture itself. The ZIP holds the picture
+    at the path the scene names (``cartovox-scenes/<name>-<hash>.png``), so
+    once it is unpacked into the Data folder the imported scene shows its
+    map with nothing to set by hand. The hash keeps two exports of a scene
+    from overwriting each other's picture.
+    """
+    import hashlib
+    import io
+    import json
+    import zipfile
+
+    slug = _slug(name or document.get("name") or "")
+    picture = f"{FOUNDRY_PICTURES}/{slug}-{hashlib.sha256(image_png).hexdigest()[:8]}.png"
+    scene = {**document, "background": {"src": picture}}
+    readme = (
+        f"{scene.get('name') or 'CartoVox scene'} for Foundry VTT\n\n"
+        f"1. Unpack this ZIP into your Foundry user data's Data folder, so that the {FOUNDRY_PICTURES} "
+        "folder sits beside modules and worlds. (Or, in Foundry's file picker, make a folder named "
+        f"{FOUNDRY_PICTURES} at the top of User Data and upload {picture.split('/')[-1]} into it.)\n"
+        "2. In Foundry's Scenes directory, create a scene, right-click it, choose Import Data and "
+        f"pick {slug}.json.\n\n"
+        "The scene opens with its picture as its background, and its walls, doors, lights, tokens, "
+        "areas and map notes in place.\n")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"{slug}.json", json.dumps(scene, ensure_ascii=False, allow_nan=False, indent=1))
+        archive.writestr(picture, image_png)
+        archive.writestr("README.txt", readme)
+    return buffer.getvalue()

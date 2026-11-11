@@ -448,7 +448,7 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     import json
 
     from world.vtt_export import (DEFAULT_GRID, DEFAULT_PIXELS_PER_GRID,
-                                  filename, foundry_scene, plan, universal_vtt)
+                                  filename, foundry_bundle, foundry_scene, plan, universal_vtt)
 
     kind = str(body.get("format") or "dd2vtt")
     if kind not in {"dd2vtt", "foundry", "atlas", "plan"}:
@@ -523,6 +523,10 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
                                          extent=extent, lights_m=lights, pins=pins,
                                          table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
+                if image:
+                    # The scene's picture goes with it, as its background.
+                    document = foundry_bundle(document, image, name)
+                    kind = "foundry_zip"
             mime = "application/json"
         elif kind == "plan":
             return JsonResponse(plan(geojson, grid=grid))
@@ -551,8 +555,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
-    data = document if kind == 'atlas' else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
-    if kind == 'atlas':
+    data = document if kind in ('atlas', 'foundry_zip') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    if kind in ('atlas', 'foundry_zip'):
         mime = 'application/zip'
     return JsonResponse({
         "name": filename(name, kind),

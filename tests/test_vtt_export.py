@@ -472,3 +472,33 @@ def test_a_tabletop_map_is_the_floor_the_scene_shows():
     appearance["scene"]["level"] = 1
     assert names() == sorted([upper["name"], door["name"]])
     assert scene_plan(appearance)["counts"]["doors"] == 1
+
+
+def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monkeypatch):
+    import base64
+    import io
+    import json as jsonlib
+    import zipfile
+    from PIL import Image
+    from studio_routes.actions import post_vtt_export
+    from world import scene_projects as scenes
+    monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
+    identifier = scenes.create("Crypt of Ash")["id"]
+    picture = io.BytesIO()
+    Image.new("RGB", (64, 32), "#806040").save(picture, "PNG")
+    image_url = "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode()
+    result = post_vtt_export({"format": "foundry", "scene_id": identifier, "name": "Crypt of Ash",
+                              "image_data_url": image_url}, {}, {})
+    assert result.status == 200
+    assert result.body["name"] == "crypt-of-ash.foundry.zip"
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
+    scene = jsonlib.loads(archive.read("crypt-of-ash.json"))
+    source = scene["background"]["src"]
+    assert source.startswith("cartovox-scenes/crypt-of-ash-") and source.endswith(".png")
+    # The picture is in the ZIP at exactly the path the scene names.
+    assert archive.read(source) == picture.getvalue()
+    assert "Import Data" in archive.read("README.txt").decode()
+    # Without a picture the scene is the plain JSON it always was.
+    plain = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
+    assert plain.body["name"].endswith(".json")
+    assert jsonlib.loads(base64.b64decode(plain.body["data_url"].split(",", 1)[1]))["background"] == {}
