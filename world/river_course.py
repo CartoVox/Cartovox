@@ -47,7 +47,9 @@ SAMPLES_PER_CELL = 6
 # 7: a river entering a lake carries a course across it to the reach that
 # leaves it, along the lake's cells and the ground its water runs down
 # (``lake_crossing``), for drawings that hide the lake.
-GEOMETRY_MODEL_VERSION = 7
+# 8: meanders as long as the river is wide, never finer than a sheet shows
+# (``meander_form``).
+GEOMETRY_MODEL_VERSION = 8
 
 #: The longest course across a lake and down to the reach leaving it, in
 #: routed cells. Longer crossings are left undrawn.
@@ -95,24 +97,41 @@ SWING_STREAM = 2
 EASED_BEND_SHARES = (0.6, 0.35, 0.15)
 
 #: How far a meander may swing either side of the river's drawn line, in
-#: cells. With the river's wander (``ANCHOR_SHIFT_CELLS``) the bends stay
-#: about inside the cells hydrology routed the river through, the valley
-#: its erosion cut; where a bend would climb out of them it is eased.
+#: cells, for the shortest bends; broad loops may swing a share of their
+#: length (``MEANDER_BELT``) up to ``MEANDER_ROOM_MAX_CELLS``. With the
+#: river's wander (``ANCHOR_SHIFT_CELLS``) the bends stay about inside the
+#: cells hydrology routed the river through, the valley its erosion cut;
+#: where a bend would climb out of them it is eased.
 MEANDER_ROOM_CELLS = 0.25
-#: The shortest meander drawn, in cells along the valley. A big river's
-#: bends are about eleven channel widths long (Leopold and Wolman 1960),
-#: 5-15 km, finer than any world's cells: they are drawn this long, as
-#: wide as their sinuosity makes them, so the sheet carries the river's
-#: length and shape at the finest bend it can hold.
-MIN_MEANDER_CELLS = 0.8
+MEANDER_ROOM_MAX_CELLS = 0.55
+MEANDER_BELT = 0.12
+#: A meander is about twelve channel widths long (10-14, Leopold and
+#: Wolman 1960): a great river's loops are many times a brook's.
+MEANDER_WIDTHS = 12.0
+#: The shortest meander drawn, in cells along the valley: 8 pixels on a 4x
+#: sheet. Real bends are 1-25 km, finer than most grids' cells, and a sheet
+#: drawn at their length (one bend in 0.8 cell, epoch 100) carried them as
+#: an even squiggle on every river. Where the grid cannot hold a river's
+#: own bends they are drawn generalised, as a map-maker draws them: no
+#: shorter than this, a small stream's ``MEANDER_SMALL_CELLS`` long and
+#: longer as the channel widens (by its width to ``MEANDER_GROWTH``), up
+#: to ``MEANDER_WIDEST_CELLS``, inside the valley-scale swing
+#: (``_river_lines``, two and more times as long).
+MEANDER_SHOWN_CELLS = 2.0
+MEANDER_SMALL_CELLS = 2.6
+MEANDER_SMALL_WIDTH_M = 50.0
+MEANDER_GROWTH = 0.3
+MEANDER_WIDEST_CELLS = 5.5
 #: Drawn samples per meander, and the most per cell a meandering reach takes.
-MEANDER_SAMPLES_PER_WAVE = 16
+MEANDER_SAMPLES_PER_WAVE = 15
 MAX_SAMPLES_PER_CELL = 20
 #: Below this sinuosity a reach is drawn without meanders: a steep or
 #: confined channel's 1.05 is its wander and the spline's own bends.
 MIN_MEANDER_SINUOSITY = 1.08
-#: Over how many cells a reach's meanders come in from its ends.
+#: Over how many cells a reach's meanders come in from its ends: at least
+#: this, and a quarter of a meander.
 MEANDER_EASE_CELLS = 0.35
+MEANDER_EASE_SHARE = 0.25
 #: How near a meander comes to the edge of the routed cells, in cells.
 MEANDER_MARGIN_CELLS = 0.04
 #: How much a bend's length and its angle vary from bend to bend (the
@@ -297,24 +316,26 @@ def meander_form(attributes: Mapping[str, Any], *, meander_scale: float = 1.0,
     meanders are drawn with; (0, 0) for a reach drawn without them.
 
     The sinuosity is the one hydrology measured for the reach (its slope,
-    discharge and confinement). The wavelength is eleven bankfull widths
-    where the cells hold it (``cell_km``, each cell's size on the ground),
-    and no shorter than ``MIN_MEANDER_CELLS``; a bend too wide for
-    ``MEANDER_ROOM_CELLS`` at that wavelength is drawn flatter.
+    discharge and confinement). The wavelength is ``MEANDER_WIDTHS``
+    bankfull widths where the cells hold it (``cell_km``, each cell's size
+    on the ground), else the generalised bend its width sets
+    (``MEANDER_SMALL_CELLS`` to ``MEANDER_WIDEST_CELLS``). A bend wider than
+    its room (``MEANDER_BELT`` of its length, ``MEANDER_ROOM_CELLS`` to
+    ``MEANDER_ROOM_MAX_CELLS``) is drawn flatter.
     """
     sinuosity = 1.0 + (float(attributes.get("sinuosity_target", 1.0) or 1.0) - 1.0) * max(
         float(meander_scale), 0.0)
     if sinuosity < MIN_MEANDER_SINUOSITY:
         return 0.0, 0.0
     theta = meander_angle(sinuosity)
-    width_m = float(attributes.get("bankfull_width_m", 0.0) or 0.0)
-    natural = 11.0 * width_m / 1000.0 / cell_km if cell_km > 0.0 else 0.0
-    wavelength = max(natural, MIN_MEANDER_CELLS)
-    widest = MEANDER_ROOM_CELLS / max(meander_half_width(theta), 1e-9)
-    if wavelength > widest:
-        wavelength = max(widest, MIN_MEANDER_CELLS)
-    if meander_half_width(theta) * wavelength > MEANDER_ROOM_CELLS:
-        theta = float(np.interp(MEANDER_ROOM_CELLS / wavelength, _HALF_WIDTH, _THETA))
+    width_m = max(float(attributes.get("bankfull_width_m", 0.0) or 0.0), 0.0)
+    natural = MEANDER_WIDTHS * width_m / 1000.0 / cell_km if cell_km > 0.0 else 0.0
+    shown = float(np.clip(MEANDER_SMALL_CELLS * (width_m / MEANDER_SMALL_WIDTH_M) ** MEANDER_GROWTH,
+                          MEANDER_SMALL_CELLS, MEANDER_WIDEST_CELLS))
+    wavelength = max(natural, shown)
+    room = float(np.clip(MEANDER_BELT * wavelength, MEANDER_ROOM_CELLS, MEANDER_ROOM_MAX_CELLS))
+    if meander_half_width(theta) * wavelength > room:
+        theta = float(np.interp(room / wavelength, _HALF_WIDTH, _THETA))
     return theta, wavelength
 
 
@@ -334,7 +355,9 @@ def _meander(distance: np.ndarray, theta: float, wavelength: float, seed: int) -
     sinuosity = float(np.interp(theta, _THETA, _SINUOSITY))
     half = 0.5 * wavelength * sinuosity
     count = int((float(distance[-1]) + 3.0 * wavelength) * sinuosity / (0.55 * half)) + 4
-    lengths = half * np.clip(np.exp(rng.normal(0.0, MEANDER_LENGTH_SPREAD, count)), 0.55, 1.8)
+    # No bend shorter than a sheet shows (``MEANDER_SHOWN_CELLS``).
+    shortest = max(0.55, min(MEANDER_SHOWN_CELLS / wavelength, 1.0))
+    lengths = half * np.clip(np.exp(rng.normal(0.0, MEANDER_LENGTH_SPREAD, count)), shortest, 1.8)
     angles = np.minimum(theta * np.clip(np.exp(rng.normal(0.0, MEANDER_ANGLE_SPREAD, count)),
                                         0.65, 1.25), _THETA[-1])
     edges = np.concatenate(([0.0], np.cumsum(lengths)))
@@ -402,6 +425,9 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
         # angles use float32. Live and saved artwork must make the same decision.
         for key in ("sinuosity_target", "confinement"):
             if key in attributes: attributes[key] = round(float(attributes[key]), 6)
+        # The graph keeps a channel's width to four places (meander_form).
+        if "bankfull_width_m" in attributes:
+            attributes["bankfull_width_m"] = round(float(attributes["bankfull_width_m"] or 0.0), 4)
         if flow_angle is not None:
             flow_angle = np.asarray(flow_angle, dtype=np.float32)
     path = np.asarray(path_cells, dtype=np.int64)
@@ -424,10 +450,14 @@ def reach_course(path_cells: Sequence[int], width: int, height: int, *,
     theta, wavelength = meander_form(attributes, meander_scale=meander_scale,
                                      cell_km=float(dlat_km) if dlon_km is not None else 0.0)
     # A meandering reach is drawn with more samples a cell, its line first
-    # as any other's and then its bends along it (``_meandered``).
-    bends = (max(samples, min(MAX_SAMPLES_PER_CELL,
-                              int(math.ceil(MEANDER_SAMPLES_PER_WAVE / wavelength))))
-             if theta > 0.0 else samples)
+    # as any other's and then its bends along it (``_meandered``), a whole
+    # number of times as many, so every point of its line is kept: a line
+    # resampled between them cut the corner a diagonal step passes through.
+    bends = samples
+    if theta > 0.0:
+        wanted = min(MAX_SAMPLES_PER_CELL, int(math.ceil(MEANDER_SAMPLES_PER_WAVE / wavelength)))
+        bends = samples * max(1, min(int(math.ceil(wanted / samples)),
+                                     MAX_SAMPLES_PER_CELL // samples))
     first, last = centres[:-1], centres[1:]
     if np.any((first[:, 1] == last[:, 1]) & ((first[:, 1] == .5) | (first[:, 1] == height-.5))
               & (np.abs(last[:, 0]-first[:, 0]) > 1.5)):
@@ -589,9 +619,9 @@ def _meandered(points, drawn, samples, theta, wavelength, seed, terrain, blocked
     normal = np.column_stack((-direction[:, 1] / norms, direction[:, 0] / norms))
     heading = np.unwrap(np.arctan2(direction[:, 1], direction[:, 0]))
     bend = np.gradient(heading) / np.maximum(np.gradient(distance), 1e-9)
-    # Coming in over a third of a cell, flat at the end, so the course still
-    # leaves and arrives along the tangents its neighbours set.
-    ease = min(MEANDER_EASE_CELLS, total / 4.0)
+    # Coming in over a quarter of a meander, flat at the end, so the course
+    # still leaves and arrives along the tangents its neighbours set.
+    ease = min(max(MEANDER_EASE_CELLS, MEANDER_EASE_SHARE * wavelength), total / 4.0)
     taper = np.clip(np.minimum(distance, total - distance) / max(ease, 1e-6), 0.0, 1.0)
     taper = taper * taper * (3.0 - 2.0 * taper)
     offset = taper * taper * _meander(distance, theta, wavelength, seed)
@@ -600,17 +630,25 @@ def _meandered(points, drawn, samples, theta, wavelength, seed, terrain, blocked
                                       0.5 / np.maximum(np.abs(bend), 1e-9)), offset)
     if cells is not None:
         # Within the routed cells, the valley floor the river runs on: a
-        # bend that would reach past them is drawn smaller, eased over a
-        # fifth of a cell so it rounds off rather than running along an edge.
+        # bend that would reach past them is drawn smaller, the whole bend
+        # (offset sign to sign) at once and eased over a quarter of a
+        # meander, so it keeps its shape rather than running flat along an
+        # edge and stepping off it.
         rows, cols = _cells_under(base, width, height)
-        cells = np.union1d(np.asarray(cells, dtype=np.int64), rows * int(width) + cols)
+        routed = np.asarray(cells, dtype=np.int64)
+        cells = np.union1d(routed, rows * int(width) + cols)
+        if terrain is not None:
+            cells = np.union1d(cells, _floodplain(routed, terrain, blocked, width, height))
         room = _room_within(base, normal, np.sign(offset), cells, width, height)
         fit = np.where(np.abs(offset) > 1e-9,
                        np.clip((room - MEANDER_MARGIN_CELLS) / np.maximum(np.abs(offset), 1e-9),
                                0.0, 1.0), 1.0)
-        reach = max(int(round(0.1 / max(float(np.mean(segments)), 1e-9))), 1)
-        fit = _sliding(fit, reach, np.min)
-        fit = _sliding(fit, reach, np.mean)
+        bend_id = np.concatenate(([0], np.cumsum(np.diff(np.sign(offset)) != 0)))
+        least = np.full(int(bend_id[-1]) + 1, 1.0)
+        np.minimum.at(least, bend_id, fit)
+        step = max(float(np.mean(segments)), 1e-9)
+        reach = max(int(round(0.125 * wavelength / step)), 1)
+        fit = _sliding(_sliding(least[bend_id], reach, np.min), reach, np.mean)
         offset = offset * fit
     share = np.ones(legs + 1)
     for i in polar:
@@ -706,6 +744,29 @@ def _room_within(points, normal, side, cells, width, height, reach=0.6, step=0.0
             break
         room = np.where(open_, t, room)
     return room
+
+
+def _floodplain(cells, terrain, blocked, width, height):
+    """The dry neighbours of the routed ``cells`` no higher than the cell
+    beside them (flat indices): the plain a river's loops may sweep across.
+    A loop that would still climb is eased (``_meandered``)."""
+    z, ground, wet = terrain
+    rows, cols = np.divmod(np.asarray(cells, dtype=np.int64), int(width))
+    found = []
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            near_rows = rows + dy
+            inside = (near_rows >= 0) & (near_rows < height)
+            near_rows = near_rows[inside]
+            near_cols = np.mod(cols[inside] + dx, width)
+            low = (ground[near_rows, near_cols] & ~wet[near_rows, near_cols]
+                   & (z[near_rows, near_cols] <= z[rows[inside], cols[inside]]))
+            if blocked is not None:
+                low &= ~blocked[near_rows, near_cols]
+            found.append(near_rows[low] * int(width) + near_cols[low])
+    return np.unique(np.concatenate(found)) if found else np.zeros(0, dtype=np.int64)
 
 
 def _sliding(values, half, reduce):

@@ -33,13 +33,36 @@ def test_a_course_starts_and_ends_on_its_routed_cell_centres_and_bends_between()
     cosines = np.einsum("ij,ij->i", vectors[:-1], vectors[1:]) / np.maximum(norms[:-1] * norms[1:], 1e-9)
     turns = np.degrees(np.arccos(np.clip(cosines, -1, 1)))
     assert turns.max() < 75.0 and (turns > 1.0).mean() > 0.5
-    # It meanders: longer than the same reach drawn without bends.
+    # It meanders: longer than the same reach drawn without bends (its
+    # bends generalised to the cells, ``meander_form``, so a little).
     plain = rc.reach_course(path, width, height, attributes=dict(attributes, sinuosity_target=1.0),
                             land=land, water=water)
-    assert norms.sum() > 1.15 * np.linalg.norm(np.diff(plain, axis=0), axis=1).sum()
+    assert norms.sum() > 1.03 * np.linalg.norm(np.diff(plain, axis=0), axis=1).sum()
     # Deterministic: the same river is the same river on every sheet.
     again = rc.reach_course(path, width, height, attributes=attributes, land=land, water=water)
     assert np.array_equal(course, again)
+
+
+def test_meanders_are_as_long_as_the_river_is_wide_and_never_finer_than_a_sheet_shows():
+    """About twelve channel widths a bend where the cells hold it; where
+    they do not, a brook's bends tight and a great river's broad, none
+    shorter than ``MEANDER_SHOWN_CELLS``."""
+    def form(width_m, cell_km):
+        return rc.meander_form({"sinuosity_target": 1.4, "bankfull_width_m": width_m}, cell_km=cell_km)
+
+    brook, river, great = (form(w, 53.0)[1] for w in (20.0, 200.0, 1500.0))
+    assert rc.MEANDER_SHOWN_CELLS <= brook < river < great <= rc.MEANDER_WIDEST_CELLS
+    # A grid fine enough for the river's own bends draws them at their length.
+    theta, fine = form(500.0, 0.5)
+    assert abs(fine - rc.MEANDER_WIDTHS * 0.5 / 0.5) < 1e-9 and theta > 0.0
+    # Bends vary in length, and the shortest is still one a sheet shows.
+    for wavelength in (brook, great):
+        distance = np.arange(0.0, 300.0, 0.01)
+        offset = rc._meander(distance, 0.7, wavelength, 11)
+        crossings = distance[np.flatnonzero(np.diff(np.sign(offset)) != 0)]
+        halves = np.diff(crossings)
+        assert halves.min() >= 0.45 * rc.MEANDER_SHOWN_CELLS
+        assert halves.std() > 0.1 * halves.mean()
 
 
 def test_wander_follows_the_physics_hydrology_measured():

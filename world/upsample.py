@@ -54,7 +54,8 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 33: never fewer than the six largest river systems.
 #: 34: a river is drawn across a lake the sheet hides along the lake and the
 #: ground below its outlet, not over the hills beside it.
-SCALED_RENDER_VERSION = 34
+#: 35: meanders as long as the river is wide, never finer than a sheet shows.
+SCALED_RENDER_VERSION = 35
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
