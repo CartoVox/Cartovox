@@ -2111,7 +2111,57 @@ class _Builder:
             entries.append(("route:road:spur", "", "Road"))
         self.legend(layer, entries)
         self.scale_bar(layer)
+        self.north_arrow(layer)
         return layer
+
+    def north_arrow(self, layer: Layer) -> None:
+        """A north arrow at the map's upper right, along the central meridian.
+
+        Every projection here draws its central meridian straight, so the
+        arrow follows it as the projection draws it; away from that meridian
+        north leans with the graticule, which the arrow does not pretend to
+        show.
+        """
+        try:
+            x0, y0 = self.lens.point(self.centre, 0.0)
+            x1, y1 = self.lens.point(self.centre, 10.0)
+        except (ValueError, ZeroDivisionError):
+            return
+        dx, dy = x1 - x0, y1 - y0
+        reach = math.hypot(dx, dy)
+        if not (math.isfinite(reach) and reach > 0):
+            return
+        ux, uy = dx / reach, dy / reach  # towards north on the sheet
+        px, py = -uy, ux  # across it
+        left, top, width, _height = self.box
+        text = self.size(6.0)
+        length = text * 4.2
+        half = length * 0.22
+        cx = left + width - text * 2.6
+        cy = top + text * 1.4 + length / 2.0 + text * 1.2
+        tip = np.array([cx + ux * length / 2.0, cy + uy * length / 2.0])
+        tail = np.array([cx - ux * length / 2.0, cy - uy * length / 2.0])
+        notch = np.array([cx - ux * length * 0.3, cy - uy * length * 0.3])
+        side_a = tail + np.array([px, py]) * half
+        side_b = tail - np.array([px, py]) * half
+        pad = text * 0.8
+        backing = np.array([[cx - half - pad, cy + length / 2.0 + pad],
+                            [cx + half + pad, cy + length / 2.0 + pad],
+                            [cx + half + pad, cy - length / 2.0 - text * 1.6],
+                            [cx - half - pad, cy - length / 2.0 - text * 1.6]])
+        layer.items.append(Area(self.ids("north backing"), "North arrow backing", [backing],
+                                "#ffffff", opacity=0.75))
+        # Two halves, one dark and one light, the way a compass needle is drawn.
+        layer.items.append(Area(self.ids("north arrow dark"), "North arrow",
+                                [np.array([tip, notch, side_a])], INK, stroke=INK,
+                                stroke_width=self.width_of(0.3)))
+        layer.items.append(Area(self.ids("north arrow light"), "North arrow",
+                                [np.array([tip, side_b, notch])], "#ffffff", stroke=INK,
+                                stroke_width=self.width_of(0.3)))
+        letter = tip + np.array([ux, uy]) * text * 0.5
+        layer.items.append(Label(self.ids("north letter"), "N", float(letter[0]),
+                                 float(letter[1]), round(text * 1.2, 2), INK, anchor="middle",
+                                 bold=True))
 
     def scale_bar(self, layer: Layer) -> None:
         """A bar of round kilometres at the map's lower right, true at the equator."""

@@ -515,6 +515,24 @@ def test_the_key_names_the_symbols_on_and_the_scale_bar_is_true_at_the_equator(w
     assert bare.height_pt < document.height_pt
 
 
+@pytest.mark.parametrize("projection", ["equirectangular", "robinson"])
+def test_the_key_carries_a_north_arrow_up_the_central_meridian(world, projection):
+    document = vm.build_vector_map(world, projection=projection)
+    key = next(layer for layer in document.layers if layer.label == "Key")
+    halves = [item for item in key.items if isinstance(item, vm.Area) and item.label == "North arrow"]
+    assert len(halves) == 2
+    tip = halves[0].rings[0][0]
+    tail_y = max(float(half.rings[0][:, 1].max()) for half in halves)
+    # Sheet y runs down: the tip is above the tail, straight up, with its N above it.
+    assert tip[1] < tail_y
+    assert all(half.rings[0][0][0] == pytest.approx(tip[0]) for half in halves)
+    letter = next(item for item in key.items if isinstance(item, vm.Label) and item.text == "N")
+    assert letter.y < tip[1] and letter.x == pytest.approx(tip[0])
+    # In the map's upper right corner.
+    assert tip[0] > document.width_pt * 0.8 and tip[1] < document.height_pt * 0.3
+    assert 'id="north-letter"' in vm.to_svg(document) or ">N<" in vm.to_svg(document)
+
+
 @pytest.mark.parametrize("size, width_mm", [("letter", 279.4), ("tabloid", 431.8),
                                             ("poster-24", 609.6), ("poster-36", 914.4)])
 def test_us_paper_and_poster_widths(size, width_mm):
