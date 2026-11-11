@@ -487,10 +487,15 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 document = universal_vtt(geojson, grid=grid, pixels_per_grid=int(pixels),
                                          image_png=image, extent=extent, lights_m=lights)
             else:
-                # The scene's tabletop goes with it: tokens and placed areas.
+                # The scene's tabletop goes with it: tokens and placed areas,
+                # and its hotspots as map notes.
                 from world import tabletop
+                from world.scene_hotspots import read_folder as read_hotspots
+                pins = [dict(id=pin['id'], label=pin['label'], x=pin['x'], y=pin['y'],
+                             text=(pin.get('destination') or pin.get('target') or pin.get('source_target') or {}).get('name') or '')
+                        for pin in read_hotspots(folder)['pins'] if pin['document'] == 'composition']
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
-                                         extent=extent, lights_m=lights,
+                                         extent=extent, lights_m=lights, pins=pins,
                                          table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
             mime = "application/json"
         elif kind == "plan":

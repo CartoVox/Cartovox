@@ -261,6 +261,15 @@ def test_foundry_scenes_announce_where_they_came_from():
     assert scene["tokenVision"] is True and scene["globalLight"] is False
 
 
+def test_a_scenes_hotspots_become_foundry_map_notes():
+    scene = foundry_scene(_hamlet(), pins=[dict(id="h1", label="Old well", x=50, y=100, text="The cellar")])
+    note, = scene["notes"]
+    assert note["text"] == "Old well" and note["entryId"] is None
+    assert note["x"] == scene["width"] / 2 and note["y"] == scene["height"] - 1
+    assert note["flags"]["cartovox"] == {"hotspot": "h1", "leads_to": "The cellar"}
+    assert foundry_scene(_hamlet())["notes"] == []
+
+
 # --- refusals ---------------------------------------------------------------
 
 def test_geometry_that_is_not_a_feature_collection_is_refused():

@@ -349,12 +349,17 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                   grid: Any = DEFAULT_GRID,
                   pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID,
                   background: str = "", extent=None,
-                  lights_m: Sequence[Dict[str, Any]] = (), table=None) -> Dict[str, Any]:
+                  lights_m: Sequence[Dict[str, Any]] = (), table=None,
+                  pins: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     """A Foundry VTT scene, coordinates in pixels, readable with no module.
 
     ``table`` is a callable given the scene's width, height, square size in
     pixels and the units one square stands for, answering the tabletop's
     tokens and measured templates (world/tabletop.py foundry_pieces).
+    ``pins`` are the scene's hotspots (``label``, ``x`` and ``y`` in percent
+    of the sheet, ``text``): each becomes a map note under its label. A scene
+    file carries no journal of its own, so what the hotspot leads to is kept
+    in the note's flags for the game master to link to a journal in Foundry.
     """
     document = universal_vtt(geojson, grid=grid,
                              pixels_per_grid=pixels_per_grid, extent=extent,
@@ -405,6 +410,14 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
 
     tokens, templates = table(squares["x"] * scale, squares["y"] * scale, scale,
                               round(metres if metric else feet, 3)) if table else ([], [])
+    width, height = squares["x"] * scale, squares["y"] * scale
+    notes = [{
+        "x": round(min(width - 1, pin["x"] / 100 * width), 2),
+        "y": round(min(height - 1, pin["y"] / 100 * height), 2),
+        "text": str(pin["label"])[:80], "entryId": None,
+        "texture": {"src": "icons/svg/book.svg"}, "iconSize": 32, "fontSize": 24,
+        "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or "")}},
+    } for pin in pins]
     return {
         "name": (name or "CartoVox settlement")[:120],
         "width": squares["x"] * scale,
@@ -418,6 +431,7 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "lights": lights,
         "tokens": tokens,
         "templates": templates,
+        "notes": notes,
         "tokenVision": True,
         "globalLight": False,
         "flags": {"cartovox": {"generator": "cartovox-vtt", "version": 1}},
