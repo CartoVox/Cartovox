@@ -507,16 +507,24 @@ export function forestFor(header){
  return recipe.settlement?.biome==='forest'?.85:0;
 }
 
+/** Is a city a village, by its people (1,000 or fewer, planned whole)? null when the
+    header does not say. */
+export function villageFor(header){
+ const people=Number(header?.population?.target);
+ return Number.isFinite(people)?people<=1000:null;
+}
+
 /* A village whose country is wooded at least this much stands in a clearing in the woods. */
 const CLEARING_FOREST=.55;
 
-export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0){
+export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0,small=null){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
  // How far the farmland reaches: about half the town's width, at least 1.2 km.
  const area=footprint.reduce((sum,ring)=>sum+ringArea(ring),0);
  const R=Math.sqrt(area/Math.PI)||500,full=Math.max(1200,Math.min(3000,.45*R+800));
- // A village's built ground is a disc of 250 m or less across.
- const village=R<250;
+ // A village (`small`, from its people; else its built ground a disc of 250 m or less
+ // across): its cottages in their gardens spread a large village past that.
+ const village=small??R<250;
  // A village in the forest stands in its clearing: its fields end at the woods' edge, a
  // ragged edge of woods closing in on them, and past it the woods run to the sheet's edge
  // with its assarts, fields cut out of the woods, among them.

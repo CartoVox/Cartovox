@@ -8,7 +8,7 @@
  * relief at all.
  */
 import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
-import {countryside,fieldRoads,farmingFor,forestFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
+import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -238,7 +238,7 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
 
  // Fields, woods and hedgerows round the town.
  if(extra.header){
-  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farming,forestFor(extra.header));
+  if(!cache.countryside)cache.countryside=countryside(field,footprint,extra.header.frame.extent,extra.header.seed||0,fieldRoads(extra.header,id=>extra.chunks?.get(id)?.chunk),farming,forestFor(extra.header),villageFor(extra.header));
   const land=cache.countryside,byColour=new Map(),furrows=new Map(),vines=new Map(),gardens=[],pasture=[];
   for(const plot of land.plots){
    if(!meets(plot.box,box))continue;

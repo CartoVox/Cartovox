@@ -514,7 +514,7 @@ function deepest(ring){
  * 'mill'). Returns the props ({at, kind, size}: a pond's size is its width); marks the
  * mill in `town.buildings`.
  */
-function villageHeart(town,{rivers,wet,streets}){
+function villageHeart(town,{rivers,wet,streets,dry=false}){
  const props=[];
  const greens=town.blocks.filter(b=>b.ward==='green'||b.ward==='market');
  const heart=greens.map(b=>({b,in:deepest(b.ring)})).filter(g=>g.in)
@@ -522,7 +522,8 @@ function villageHeart(town,{rivers,wet,streets}){
  if(heart){
   const r=Math.min(10,heart.in.depth-6),[cx,cy]=heart.in.at;
   const at=[Math.round(cx*100)/100,Math.round(cy*100)/100];
-  if(heart.b.ward==='green'&&r>=4&&!wet(at))props.push({at,kind:'pond',size:Math.round(r*20)/10});
+  // A village in dry country draws its water from its well, not a pond on its green.
+  if(heart.b.ward==='green'&&r>=4&&!wet(at)&&!dry)props.push({at,kind:'pond',size:Math.round(r*20)/10});
   else props.push({at,kind:'well',size:2.4});
  }else{
   // A hamlet's well: by its lane where the lane comes nearest its middle, at the
@@ -661,6 +662,12 @@ export function fillDistrict(spec){
  // The town itself, before any road out over the fields: the sheet is laid round it.
  let core=boxOf(fabric);
  let out=roadsOut?blankRoads(town,streets,core,recipe):[];
+ // The roads in run on over the fields to the sheet's edge: the planner stops them a
+ // short way out, and on open ground they ended in a field two hundred metres short.
+ if(!options.field&&!roadsOut){
+  const bodies=(town.site?.bodies||[]).map(body=>body.ring).filter(ring=>ring?.length>=3);
+  streets=extendApproaches(streets,{extent:townSheet(core),heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))||options.obstacles.some(ring=>pointInRing(p,ring))},town.builtRadius);
+ }
  // A realm's seat (or a town that asks for one) raises its castle on the town's most
  // defensible ground, clear of those roads, clearing the houses and lanes there
  // (cartovox-city-citadel.js). The sheet takes it in, and the roads out are laid again
@@ -683,7 +690,7 @@ export function fillDistrict(spec){
  const homes=town.buildings.length;
  // A village's heart: its pond on the green, or its well; and its mill by the water.
  const heart=village?villageHeart(town,{rivers:options.field?options.field.water.filter(w=>w.kind==='river'&&w.polygon).map(w=>w.polygon)
-  :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet,streets}):[];
+  :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet,streets,dry:['desert','steppe'].includes(recipe.settlement.biome)}):[];
  // The farmhouses' barns and byres round their yards: they house no one.
  if(village)town.buildings.push(...farmsteads(town,recipe.seed>>>0));
  // A village within a day's ride of its faith's seat has its abbey by it, and a lane

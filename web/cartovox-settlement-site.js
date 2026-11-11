@@ -16,7 +16,7 @@
  * town to carry its people on the ground that is actually dry.
  */
 import {riverChannel,lakeShore,coastShore} from './cartovox-settlement-banks.js';
-import {villagePlan} from './cartovox-settlement-castle.js';
+import {villagePlan,hamletPlan,FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import {grownRing} from './cartovox-settlement-outline.js';
 import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
 import {pointInRing,dist,bbox} from './cartovox-settlement-geom.js';
@@ -38,7 +38,7 @@ export const MIN_RIVER_M=4;
 /** The first radius the town planner will try, from population alone (as planTown). */
 export function firstRadius(recipe){
  const b=recipe.settlement,village=villagePlan(recipe);
- const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(village?4:8))));
+ const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity||(hamletPlan(recipe)?FARMSTEAD_PEOPLE:village?4:8))));
  const pinned=recipe.townPlan?.radius;
  return Number.isFinite(pinned)&&pinned>0?pinned:Math.max(70,Math.sqrt(target)*(village?10:9));
 }

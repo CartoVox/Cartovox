@@ -152,3 +152,28 @@ def test_the_faith_seat_nearest_a_place_within_a_days_ride():
     assert faith_seat_near(lore, rows, 12.0, 20.0) is None
     assert faith_seat_near(lore, rows, 14.1, 20.0)['faith'] == ''
     assert faith_seat_near({}, rows, 10.0, 20.0) is None
+
+
+def test_a_villages_roads_run_to_the_sheets_edge_and_a_dry_village_has_its_well():
+    result = run("""
+const look=async(settlement)=>{
+ const input=inputFor(250);
+ Object.assign(input.recipe.settlement,{walls:false,roadBearings:[30,210]},settlement);
+ const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const [ex,ey,ew,eh]=g.header.frame.extent,roles=chunk.enums['streets.role'],props=chunk.enums['props.kind'];
+ // How near the sheet's edge each road in ends.
+ const gaps=[];
+ for(let i=0;i<chunk.streets.count;i++){
+  if(roles[chunk.streets.role[i]]!=='approach')continue;
+  const r=doc.ringOf(chunk,'streets',i);
+  gaps.push(Math.min(...[r[0],r.at(-1)].map(([x,y])=>Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y))));
+ }
+ const kinds=[...Array(chunk.props.count).keys()].map(i=>props[chunk.props.kind[i]]);
+ return {gaps,ponds:kinds.filter(k=>k==='pond').length,wells:kinds.filter(k=>k==='well').length};
+};
+out({open:await look({}),desert:await look({biome:'desert',temperature:24})});
+""", timeout=300)
+    # Both roads in reach the sheet's edge, not a field two hundred metres short of it.
+    assert sum(gap < 30 for gap in result['open']['gaps']) >= 2, result
+    # A village in dry country draws its water from a well, not a pond on its green.
+    assert result['desert']['ponds'] == 0 and result['desert']['wells'] == 1, result
