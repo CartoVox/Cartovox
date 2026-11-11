@@ -17,6 +17,11 @@
   align-items: stretch; gap: var(--space-1); min-height: 0; padding: 0;
 }
 #editor-toolbar.sculpt-workspace-ready > .sculptor-body > * { min-width: 0; }
+/* Hide controls and the × are the header's one pair (sculpt-workspace.js);
+   the summary's fold chevrons, which closed it too, are gone. */
+#app #tab-studio #editor-toolbar.sculpt-workspace-ready > summary { cursor: default; }
+#app #tab-studio #editor-toolbar.sculpt-workspace-ready > summary::before,
+#app #tab-studio #editor-toolbar.sculpt-workspace-ready > summary::after { display: none; }
 #editor-toolbar .sculpt-tool-picker {
   position: sticky; top: 0; z-index: 2;
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2);

@@ -226,6 +226,14 @@ window.AtlasSculptWorkspace = {mount() {
     observer.observe(header);
   }
   observeHeader();
+  /* One pair folds and closes the Sculptor: Hide controls and the ×. The
+     header's own chevrons (the summary's fold) closed it as well, so it
+     had four (fresh-eyes walkthrough, Delta V16); a click on the open
+     header's words now does nothing. */
+  header.tabIndex = -1;
+  listen(header, 'click', event => {
+    if (panel.open && !event.target.closest('button, a, input, select, label')) event.preventDefault();
+  });
   listen(panel, 'toggle', () => {
     if (!panel.open) showCatalogue(false, {focus: false});
     else revealSelection();
