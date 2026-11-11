@@ -601,7 +601,71 @@
   }
   const CAVE_FLOOR={karst:'#a99c84',['lava-tube']:'#6f666a',fissure:'#968e80'};
 
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,
+  /* ---- Furnishing a room by what it is for, as Dungeon Alchemist does:
+     the pieces stand along the walls and down the middle of the box the
+     room tool drew (whole cells, sheet units). Each piece is {kind, x, y,
+     cells, angle}; a room too small for a piece goes without it. ---- */
+  const ROOM_USES=['tavern','bedroom','library','storeroom','shrine','guardroom','kitchen','throne','crypt'];
+  function furnish(use,box,cell,seed=1){
+    const rand=seeded(seed),out=[];
+    const cols=Math.round((box.right-box.left)/cell),rows=Math.round((box.bottom-box.top)/cell);
+    if(!ROOM_USES.includes(use)||cols<2||rows<2)return out;
+    const at=(c,r)=>({x:box.left+c*cell,y:box.top+r*cell});
+    const put=(kind,c,r,cells,angle=0)=>out.push({kind,...at(c,r),cells,angle});
+    const midC=cols/2,midR=rows/2;
+    // Along the top wall, every `step` cells, inside its ends.
+    const alongTop=(kind,cells,step,depth=.7)=>{for(let c=step/2+.5;c<cols-.5;c+=step)put(kind,c,depth,cells);};
+    if(use==='tavern'){
+      if(cols>=6)put('table_long',Math.min(cols-2,midC+cols/4),.9,3);
+      put('fireplace',Math.max(1.5,cols/4),.8,2);
+      for(let r=2.5;r<rows-1;r+=3)for(let c=2;c<cols-1;c+=3.5){
+        put('table_round',c,r,1.6);
+        for(const [dc,dr] of [[-1.2,0],[1.2,0],[0,-1.2],[0,1.2]])if(c+dc>.4&&c+dc<cols-.4&&r+dr>.4&&r+dr<rows-.4)put('stool',c+dc,r+dr,.55);
+      }
+      put('barrel',cols-.6,rows-.6,.9);put('barrel',cols-1.6,rows-.6,.9);
+    }else if(use==='bedroom'){
+      for(let c=1;c<cols;c+=2)put('bed',c,1.25,2);
+      if(rows>=4)put('rug',midC,rows-1.4,Math.min(3,cols-1));
+      put('chest',cols-.6,rows-.6,1,90);
+    }else if(use==='library'){
+      alongTop('bookshelf',2,2.2,.55);
+      if(rows>=4)for(let c=1.2;c<cols-.5;c+=2.2)put('bookshelf',c,rows-.55,2,180);
+      if(rows>=4&&cols>=4){
+        put('table_long',midC,midR,Math.min(3,cols-2));
+        for(const dc of [-1,0,1])if(Math.abs(dc)<cols/2-1)for(const [dr,angle] of [[-.8,0],[.8,180]])put('chair',midC+dc,midR+dr,.7,angle);
+      }
+    }else if(use==='storeroom'){
+      for(let c=.6;c<cols;c+=1)if(rand()<.75)put(rand()<.5?'crate':'barrel',c,.6,rand()<.5?1:.9);
+      for(let c=.6;c<cols;c+=1)if(rows>=3&&rand()<.55)put(rand()<.6?'crate':'barrel',c,rows-.6,1);
+      if(cols>=3&&rows>=3)put('chest',midC,midR,1);
+    }else if(use==='shrine'){
+      put('altar',midC,1,2);
+      put('brazier',Math.max(.6,midC-2),.7,.9);put('brazier',Math.min(cols-.6,midC+2),.7,.9);
+      if(rows>=4)put('rug',midC,midR+.5,Math.min(rows-2,3),90);
+      for(let r=2.5;r<rows-.5;r+=2.5){if(cols>=5){put('pillar',1,r,1);put('pillar',cols-1,r,1);}}
+    }else if(use==='guardroom'){
+      put('table_round',midC,midR,1.6);
+      for(const [dc,dr] of [[-1.2,0],[1.2,0],[0,1.2]])put('stool',midC+dc,midR+dr,.55);
+      put('chest',.6,.6,1);put('crate',cols-.6,.6,1);
+      if(cols>=4)put('bed',cols-.6,rows-1.1,2);
+    }else if(use==='kitchen'){
+      put('fireplace',midC,.8,2);
+      if(rows>=4)put('table_long',midC,midR+.5,Math.min(3,cols-2));
+      put('barrel',.6,rows-.6,.9);put('crate',cols-.6,rows-.6,1);put('barrel',.6,rows-1.6,.9);
+    }else if(use==='throne'){
+      put('throne',midC,.95,1.4);
+      put('brazier',Math.max(.6,midC-1.8),.7,.9);put('brazier',Math.min(cols-.6,midC+1.8),.7,.9);
+      if(rows>=4)put('rug',midC,midR+1,Math.min(rows-2,4),90);
+      for(let r=2.5;r<rows-.5;r+=2.5){if(cols>=5){put('pillar',1,r,1);put('pillar',cols-1,r,1);}}
+    }else if(use==='crypt'){
+      for(let r=1.5;r<rows-.5;r+=3)for(let c=1.5;c<cols-.5;c+=2.5)put('sarcophagus',c,r,2);
+      put('web',.75,.75,1.5);if(cols>=4)put('web',cols-.75,.75,1.5,90);
+    }
+    // Nothing stands out past the room's walls.
+    return out.filter(p=>p.x>box.left&&p.x<box.right&&p.y>box.top&&p.y<box.bottom);
+  }
+
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle,roomFills}};
 }));

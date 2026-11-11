@@ -289,6 +289,7 @@ window.AtlasSceneWorkspace = {init() {
     if (node('render-object-kind-tools')) node('render-object-kind-tools').hidden = currentMode !== 'place';
     // What a drawn line or area is, on a scene (render-objects.js LINE_KINDS, AREA_KINDS).
     if (node('render-line-kind-row')) node('render-line-kind-row').hidden = !['path', 'curve'].includes(currentMode);
+    if (node('render-room-use-row')) node('render-room-use-row').hidden = currentMode !== 'room';
     if (node('render-area-kind-row')) node('render-area-kind-row').hidden = !['polygon', 'curve-polygon'].includes(currentMode);
     const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
     const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);

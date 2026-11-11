@@ -673,6 +673,7 @@
     "render-reference-y": "NESTED:render-reference-controls",
     "render-relief-depth": "MODE:render",
     "render-resolution": "MODE:render",
+    "render-room-use": "MODE:render",
     "render-scale-unit": "MODE:render",
     "render-scene-background": "MODE:render",
     "render-scene-canvas": "MODE:render",

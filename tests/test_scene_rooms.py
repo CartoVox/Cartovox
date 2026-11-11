@@ -23,7 +23,8 @@ def run(script):
       const box=(c0,r0,c1,r1)=>rooms.boxCells(spec,height,{x:c0*cell,y:r0*cell},{x:(c1+1)*cell,y:(r1+1)*cell});
     '''
     result = subprocess.run([node, '-e', prelude + script, str(WEB), json.dumps(map_objects.DEFAULT),
-                             json.dumps(map_scene.DEFAULT)], capture_output=True, text=True)
+                             json.dumps(map_scene.DEFAULT), json.dumps(map_objects.SYMBOLS)],
+                            capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
 
 
@@ -143,4 +144,19 @@ def test_a_cave_on_the_grid_is_one_connected_floor_with_its_dungeon():
       const karst=scenes.caveCells(spec,height,'karst',5).cells,fissure=scenes.caveCells(spec,height,'fissure',5).cells;
       const share=cells=>[...cells.values()].filter(v=>v==='cave').length;
       assert.ok(share(karst)>share(fissure),'karst opens wider than a fissure');
+    ''')
+
+
+def test_a_room_drawn_for_a_use_is_furnished_inside_its_walls():
+    run('''
+      const room={left:100,top:100,right:400,bottom:300};
+      for(const use of scenes.ROOM_USES){
+        const pieces=scenes.furnish(use,room,cell,7);
+        assert.ok(pieces.length>=3,use+' has furniture');
+        assert.ok(pieces.every(p=>p.x>room.left&&p.x<room.right&&p.y>room.top&&p.y<room.bottom),use+' stays inside');
+        assert.ok(pieces.every(p=>Object.hasOwn(JSON.parse(process.argv[4]),p.kind)),use+' uses known pieces');
+      }
+      assert.ok(scenes.furnish('library',room,cell,1).some(p=>p.kind==='bookshelf'));
+      assert.ok(scenes.furnish('shrine',room,cell,1).some(p=>p.kind==='altar'));
+      assert.deepEqual(scenes.furnish('tavern',{left:0,top:0,right:50,bottom:25},cell,1),[]);
     ''')

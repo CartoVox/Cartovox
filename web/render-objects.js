@@ -2769,11 +2769,20 @@
       let laid = cells;
       if (value.erase) for (const key of keys) laid.delete(key);
       else laid = roomTools.layRoom(cells, keys, crypto.randomUUID().replaceAll('-', '').slice(0, 6));
+      // A room laid for a use comes furnished (render-scenes.js furnish).
+      const use = value.erase ? '' : node('render-room-use')?.value || '';
       if (change(() => {
         studio.appearance.objects = rebuildRooms(laid, objects());
+        if (use) {
+          for (const piece of sceneTools.furnish(use, roomBox(value), 1000 / spec.columns, Math.floor(Math.random() * 2147483647))) {
+            objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
+              x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4, angle: piece.angle,
+              size: Math.round(clamp(piece.cells * 100 / spec.columns, .25, 100) * 1e4) / 1e4}));
+          }
+        }
         selection.clear();
         selected = '';
-      }, value.erase ? 'clear room floor' : 'draw room')) {
+      }, value.erase ? 'clear room floor' : use ? 'draw furnished room' : 'draw room')) {
         message(say(value.erase ? 'Floor cleared; the walls follow the rooms that are left.' : 'Room laid. Draw over a room to join it; a room that only touches another gets a wall between them.'));
       }
     }
