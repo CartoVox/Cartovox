@@ -14,7 +14,9 @@ saved world already holds:
 * mountain ranges, along the crest of the range (the high ground the atlas
   plates name, numbered the same way);
 * rivers, along their lower course, where the atlas names them;
-* lakes and deserts, over their own ground.
+* lakes and deserts, over their own ground;
+* the summits of the high ranges (``peak_sites``), beside a mark on the
+  peak, each with its height when the author asks for heights.
 
 Places are left to the lore overlay (Landmarks), which draws their marks.
 The names are the world's current ones: the summary's, with the name
@@ -39,7 +41,10 @@ from . import continent_labels
 
 #: Bumped whenever the features or their placement change.
 #: 2: placed round the date line (continent_labels.place ``wrap``).
-VERSION = 2
+#: 3: the high ranges' summits, by name and, if asked, height.
+VERSION = 3
+#: How a summit's height is written after its name, by unit system.
+HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
 DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
                 "name_registry.json")
@@ -87,7 +92,18 @@ def current_names(world_dir: str, summary: Mapping[str, Any]) -> Dict[str, Any]:
         for index, site in enumerate(names.get(sites) or [], 1):
             if isinstance(site, dict) and f"{prefix}{index}" in table:
                 site["name"] = table[f"{prefix}{index}"]
+    # A summit's site carries its own id.
+    peaks = names.get("peaks") or {}
+    for site in names.get("peak_sites") or []:
+        if isinstance(site, dict) and site.get("id") in peaks:
+            site["name"] = peaks[site["id"]]
     return names
+
+
+def height_text(height_m: float, units: str = "metric") -> str:
+    """A summit's height as the World map writes it after its name."""
+    factor, unit = HEIGHT_UNITS.get(units, HEIGHT_UNITS["metric"])
+    return f"{int(round(float(height_m) * factor)):,} {unit}"
 
 
 def _flat(rows, cols, width: int) -> np.ndarray:
@@ -144,9 +160,11 @@ def _river_run(path, shape: Tuple[int, int], culvert=None) -> List[Tuple[float, 
     return [(float(r), float(c)) for r, c in _smooth_polyline(run, window=5)]
 
 
-def world_features(world_dir: str) -> Tuple[List[Dict[str, Any]], np.ndarray]:
+def world_features(world_dir: str, heights: Optional[str] = None
+                   ) -> Tuple[List[Dict[str, Any]], np.ndarray]:
     """Every named physical feature of a saved world as a label candidate
-    feature (``continent_labels.candidates``), and the land mask."""
+    feature (``continent_labels.candidates``), and the land mask.
+    ``heights`` (a unit system) writes each summit's height after its name."""
     from types import SimpleNamespace
     from .analysis import CONTINENT_MIN_AREA_KM2, label_components, numbered
     from .continent_features import spine_path
@@ -224,6 +242,17 @@ def world_features(world_dir: str) -> Tuple[List[Dict[str, Any]], np.ndarray]:
                                 cells=flat, path=line if len(line) >= 2 else None,
                                 size_cells=len(cells)))
 
+    # Summits, highest first, beside a mark on the peak.
+    peaks = sorted((site for site in names.get("peak_sites") or []
+                    if isinstance(site, dict) and site.get("name")),
+                   key=lambda site: (-float(site.get("height_m") or 0.0), str(site.get("id"))))
+    for rank, site in enumerate(peaks, 1):
+        text = str(site["name"])
+        if heights:
+            text = f"{text} {height_text(site.get('height_m') or 0.0, heights)}"
+        out.append(_feature(str(site["id"]), "peak", text, (site["row"], site["col"]),
+                            rank=rank))
+
     # Rivers, on their lower course.
     river_names = names.get("rivers") or {}
     rivers = saved_main_rivers(world_dir) if river_names else []
@@ -258,17 +287,38 @@ def world_features(world_dir: str) -> Tuple[List[Dict[str, Any]], np.ndarray]:
     return out, land
 
 
-def placed_names(world_dir: str) -> Dict[str, Any]:
-    """The world's names placed for every label zoom, held per revision."""
+def clean_heights(value: Any) -> Optional[str]:
+    """The unit system a request asks summit heights in, or None for none."""
+    text = str(value or "").strip().lower()
+    if text in ("", "0", "false", "off", "none"):
+        return None
+    return text if text in HEIGHT_UNITS else "metric"
+
+
+def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any]:
+    """The world's names placed for every label zoom, held per revision;
+    ``heights`` (a unit system) sets each summit's height after its name,
+    which takes room, so it is a placement of its own."""
     stamp = revision(world_dir)
+    if heights:
+        stamp = hashlib.sha256(f"{stamp}|{heights}".encode()).hexdigest()[:24]
     key = (os.path.realpath(world_dir), stamp)
     with _LOCK:
         if key in _PLACED:
             _PLACED.move_to_end(key)
             return _PLACED[key]
-    features, land = world_features(world_dir)
+    features, land = world_features(world_dir, heights)
     shape = land.shape
     candidates = continent_labels.candidates(features, [], shape)
+    # A summit is pinned to its peak, and a range's name along the crest
+    # beside it can slide along its line: the summits are placed just
+    # before the ranges, so a range's name makes way for its peak rather
+    # than covering it (a peak on the crest was otherwise never named).
+    before_ranges = continent_labels.STYLES["range"][6] + 10.5
+    for candidate in candidates:
+        if candidate["kind"] == "peak":
+            candidate["priority"] = round(before_ranges + candidate["priority"] / 100.0, 3)
+    candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed
     # as neighbours, and none is set over the map's seam.
     placed = continent_labels.place(candidates, shape, land, wrap=True)
@@ -280,13 +330,13 @@ def placed_names(world_dir: str) -> Dict[str, Any]:
     return placed
 
 
-def labels_at(world_dir: str, zoom: int) -> Dict[str, Any]:
+def labels_at(world_dir: str, zoom: int, heights: Optional[str] = None) -> Dict[str, Any]:
     """What the World map draws at one label zoom: every name shown there,
     positioned as fractions of the whole world (x across from 180° W, y down
-    from the north pole)."""
+    from the north pole); summits with their heights when ``heights``."""
     if isinstance(zoom, bool) or not isinstance(zoom, int) or not 0 <= zoom <= continent_labels.MAX_ZOOM:
         raise ValueError(f"label zoom must be an integer from 0 to {continent_labels.MAX_ZOOM}")
-    placed = placed_names(world_dir)
+    placed = placed_names(world_dir, heights)
     shape = tuple(placed["shape"])
     labels = continent_labels.tile_labels(placed, shape, zoom)
     return {"revision": placed["revision"], "zooms": placed["zooms"], "zoom": zoom,

@@ -34,6 +34,7 @@
 .map-name-layer { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; }
 .map-name-layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
 .map-name-layer text { paint-order: stroke fill; stroke-linejoin: round; text-anchor: middle; dominant-baseline: central; }
+.map-name-layer .map-name-mark { paint-order: stroke fill; stroke-linejoin: round; }
 .map-lettering-controls .map-lettering-names { grid-column: 1 / -1; }
 }
 

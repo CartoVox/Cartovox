@@ -1293,6 +1293,13 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
             ar, ac = label["anchor"]
             mark = ((ac + 0.5) * ppc * ratio - ox, (ar + 0.5) * ppc * ratio - oy,
                     float(label.get("mark_px") or 6) * ratio)
+            if geographic:
+                # A summit's mark, on the peak where the sheet's projection
+                # puts it, as its letters are.
+                lon = (ac + 0.5) / shape[1] * 360.0 - 180.0
+                lat = 90.0 - (ar + 0.5) / shape[0] * 180.0
+                at = layout.px(_plane(layout.frame, np.array([lat]), np.array([lon])))[0]
+                mark = (float(at[0]), float(at[1]), mark[2])
         out.append({"id": label["id"], "kind": label["kind"], "class": label["class"],
                     "text": label["text"], "boxes": boxes, "glyphs": glyphs, "size": size,
                     "face": _face(label, satellite), "bold": bool(label.get("bold")),

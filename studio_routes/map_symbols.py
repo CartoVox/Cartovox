@@ -8,7 +8,9 @@ the browser needs to ask for tiles. With ``kind=tile`` and ``level``, ``x``,
 (world/symbol_placement.py). Neither writes the world.
 
 ``GET /api/worlds/<id>/map-names?z=<zoom>`` answers the names the World map
-letters at one label zoom (world/world_labels.py). It writes nothing either.
+letters at one label zoom (world/world_labels.py); ``heights=metric`` or
+``heights=imperial`` writes each summit's height after its name. It writes
+nothing either.
 """
 from __future__ import annotations
 
@@ -57,7 +59,8 @@ def get_map_names(_world_id: str, world_dir: str, query: Query,
     from world import world_labels
     try:
         zoom = _integer_query(query, "z", "0")
-        return JsonResponse(world_labels.labels_at(world_dir, zoom))
+        heights = world_labels.clean_heights(query_value(query, "heights", ""))
+        return JsonResponse(world_labels.labels_at(world_dir, zoom, heights))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:

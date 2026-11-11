@@ -1,8 +1,9 @@
 /*
  * CartoVox World map names.
  *
- * The oceans, seas, bays, continents, mountain ranges, rivers, lakes and
- * deserts of the World map, lettered as vectors over whatever map is shown
+ * The oceans, seas, bays, continents, mountain ranges and their summits,
+ * rivers, lakes and deserts of the World map, lettered as vectors over
+ * whatever map is shown
  * (GET /api/worlds/<id>/map-names?z=, world/world_labels.py). The server
  * places every name once for every label zoom, clear of the others at each
  * zoom it shows at, with the continent maps' own engine
@@ -33,6 +34,8 @@
 
   const SVG = 'http://www.w3.org/2000/svg';
   const STORE_KEY = 'cartovox.mapNames';
+  /* Whether each summit's height is written after its name. */
+  const HEIGHTS_KEY = 'cartovox.mapNames.heights';
   const LAYOUT_LIMIT = 16e6;
   const SETTLE_MS = 160;
   /* Maps that letter their own names: the political maps (the lore overlay
@@ -132,6 +135,7 @@
     const zoomsHeld = new Map();
     let initialized = false;
     let enabled = true;
+    let heights = false;
     let worldOf = null;
     let revision = null;
     let zooms = null;
@@ -155,6 +159,15 @@
       let saved = null;
       try { saved = storage?.getItem?.(STORE_KEY); } catch (_) { saved = null; }
       enabled = saved !== 'off';
+      let shown = null;
+      try { shown = storage?.getItem?.(HEIGHTS_KEY); } catch (_) { shown = null; }
+      heights = shown === 'on';
+    }
+
+    /* The unit system summit heights are asked in, or '' for none. */
+    function heightUnits() {
+      if (!heights) return '';
+      return (context.units?.current?.() || 'metric') === 'imperial' ? 'imperial' : 'metric';
     }
 
     function updateControl() {
@@ -162,6 +175,11 @@
       if (input) {
         input.checked = enabled;
         input.disabled = !state.activeWorldId;
+      }
+      const heightInput = node('map-names-heights');
+      if (heightInput) {
+        heightInput.checked = heights;
+        heightInput.disabled = !state.activeWorldId || !enabled;
       }
     }
 
@@ -211,10 +229,11 @@
 
     async function names(zoom) {
       const worldId = state.activeWorldId;
-      const key = `${worldId}|${zoom}`;
+      const units = heightUnits();
+      const key = `${worldId}|${zoom}|${units}`;
       if (zoomsHeld.has(key)) return zoomsHeld.get(key);
       const response = await request(
-        `/api/worlds/${encodeURIComponent(worldId)}/map-names?z=${zoom}`);
+        `/api/worlds/${encodeURIComponent(worldId)}/map-names?z=${zoom}${units ? `&heights=${units}` : ''}`);
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Could not read the map names');
       if (revision && body.revision !== revision) zoomsHeld.clear();
@@ -305,6 +324,19 @@
         along.setAttribute('lengthAdjust', 'spacing');
         along.textContent = String(label.text || '');
         text.appendChild(along);
+        if (shape.mark) {
+          // A summit's mark: a small triangle on the peak, in the name's
+          // ink on its halo, as the continent maps draw it.
+          const r = shape.mark.size / 2;
+          const { x, y } = shape.mark;
+          const mark = doc.createElementNS(SVG, 'path');
+          mark.setAttribute('class', 'map-name-mark');
+          mark.setAttribute('d', `M ${(x * k).toFixed(2)} ${((y - r) * k).toFixed(2)} `
+            + `L ${((x + r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} `
+            + `L ${((x - r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} Z`);
+          mark.setAttribute('stroke-width', (1.6 * k).toFixed(3));
+          group.appendChild(mark);
+        }
         group.appendChild(text);
         drawnCount += 1;
         fragment.appendChild(group);
@@ -384,10 +416,18 @@
       else hide();
     }
 
+    function setHeights(value) {
+      heights = Boolean(value);
+      try { storage?.setItem?.(HEIGHTS_KEY, heights ? 'on' : 'off'); } catch (_) { /* local only */ }
+      updateControl();
+      if (enabled) render();
+    }
+
     function init() {
       if (initialized) return controller;
       initialized = true;
       listen(node('map-names-toggle'), 'change', event => setEnabled(event.target.checked));
+      listen(node('map-names-heights'), 'change', event => setHeights(event.target.checked));
       // The lettering switches (Text, Text size) govern these names too.
       listen(node('map-lettering-text'), 'change', () => setTimer(sync, 0));
       listen(node('map-lettering-textSize'), 'change', () => setTimer(sync, 0));
@@ -421,8 +461,9 @@
     }
 
     const controller = {
-      init, dispose, reset, sync, render, setEnabled,
+      init, dispose, reset, sync, render, setEnabled, setHeights,
       isEnabled: () => enabled,
+      showsHeights: () => heights,
       drawn: () => drawn,
     };
     return controller;
@@ -441,6 +482,7 @@
       fetch: (...args) => root.fetch(...args),
       mapGeometry: root.AtlasMapGeometry,
       labels: root.AtlasContinentLabels,
+      units: root.AtlasUnits,
       currentGeoFrame: () => bridge.currentGeoFrame?.(),
       currentMapView: () => {
         const view = state.mapCatalog?.find(row => row.id === state.activeLayer) || null;
@@ -452,5 +494,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, fractionToLatLon, broken, namePath, STORE_KEY };
+  return { create, start, labelZoom, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY };
 }));

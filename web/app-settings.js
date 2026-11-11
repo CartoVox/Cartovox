@@ -608,6 +608,7 @@
       'cartovox.manuscriptDim.v1',
       'cartovox.mapMinimap',
       'cartovox.mapNames',
+      'cartovox.mapNames.heights',
       'cartovox.mapSharpen',
       'cartovox.mapGrid',
       'cartovox.continentGrid',

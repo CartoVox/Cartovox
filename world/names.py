@@ -197,6 +197,9 @@ def _parse_lex(block):
 # BROAD is the wider field the name may also draw on, used to weight the pick
 # and as the fallback when a family has nothing primary to offer.
 
+#: A range whose summit stands this high has its summit named (name_world).
+PEAK_NAME_FLOOR_M = 1500.0
+
 PRIMARY_DOMAINS = {
     "world":     ["land", "sky", "time"],
     "continent": ["land", "sky"],
@@ -1887,7 +1890,8 @@ class Language:
         keeps: saying a name and finding its exonym took most of the time
         spent on the many drafts a world turns down.
         """
-        base_kind = kind if kind in PRIMARY_DOMAINS else "continent"
+        # A summit is named from the words a range is (stone, sky).
+        base_kind = "range" if kind == "peak" else kind if kind in PRIMARY_DOMAINS else "continent"
         stem, parts = self.stem(rng, base_kind)
         gloss = _compose_gloss(parts)
         name = self._decorate(rng, stem, gloss, kind)
@@ -1952,6 +1956,8 @@ class Language:
                     return _title(_tidy(stem + str(_pick(rng, heads)).lower()))
             return stem
 
+        if kind == "peak":
+            return self._summit(rng, stem, gloss)
         stem = self._article(rng, stem)
         gens = self.generic.get(kind) or WETLAND_GENERICS.get(kind)
         if not gens:
@@ -1984,6 +1990,22 @@ class Language:
             return f"The {gen} of {stem}"
         if kind == "realm":
             return f"{gen} of {stem}" if roll < 0.5 else stem
+        return stem
+
+    #: How a summit is written: "Mount X" most often, as the world's atlases
+    #: letter their peaks, then "X Peak", "X Horn" and the bare name.
+    SUMMIT_PATTERNS = (("Mount {s}", 0.48), ("{s} Peak", 0.72), ("{s} Horn", 0.84))
+
+    def _summit(self, rng, stem, gloss):
+        """A peak's name: the stem in a summit's pattern, or the bare stem
+        where its meaning already says mountain or peak ("Mount Stonepeak"
+        is a stutter)."""
+        roll = float(rng.random())
+        if any(_generic_doubles_translation(gloss, word, "range") for word in ("Mount", "Peak")):
+            return stem
+        for pattern, below in self.SUMMIT_PATTERNS:
+            if roll < below:
+                return pattern.format(s=stem)
         return stem
 
     def place(self, rng, kind):
@@ -2559,8 +2581,8 @@ class NameForge:
     @staticmethod
     def _is_major(key):
         """Whether the name drawn under ``key`` is one the Naming studio
-        counts as major: everything but towns, secondary cities and natural
-        regions. Capitals are cities keyed ``C<n>``."""
+        counts as major: everything but towns, secondary cities, summits
+        and natural regions. Capitals are cities keyed ``C<n>``."""
         if not isinstance(key, tuple) or not key:
             return True
         if key[0] == "continuity" and len(key) >= 3:
@@ -2571,6 +2593,8 @@ class NameForge:
         if key[0] == "city" and len(key) >= 2:
             return str(key[1]).startswith("C")
         if len(key) >= 2 and isinstance(key[1], tuple) and key[1][:1] == ("region",):
+            return False
+        if key[0] == "peak":
             return False
         return True
 
@@ -3190,6 +3214,24 @@ class NameForge:
             if rec.get("drowned"):
                 r, c = _rc(rec)
                 out["rivers"][f"R{i}"] = self.name("river", f"R{i}", r, c, bucket="rivers")
+
+        # Each high range's summit, in the tongue spoken there: the World
+        # map letters them on their peaks (world/world_labels.py). Named after
+        # every other name, so no other place's name moves for them. A world
+        # with no high range has no summits, and no empty lists for them.
+        peaks, peak_sites = {}, []
+        for i, rec in enumerate(stats.get("mountain_ranges", []), 1):
+            summit = rec.get("summit") if isinstance(rec.get("summit"), dict) else None
+            height = float(rec.get("max_elev_m") or 0.0)
+            if summit is None or height < PEAK_NAME_FLOOR_M or f"M{i}" not in out["ranges"]:
+                continue
+            r, c = int(summit["row"]), int(summit["col"])
+            nm = self.name("peak", f"S{i}", r, c, bucket="peaks")
+            peaks[f"S{i}"] = nm
+            peak_sites.append({"id": f"S{i}", "row": r, "col": c, "name": nm,
+                               "height_m": round(height), "range": f"M{i}"})
+        if peaks:
+            out["peaks"], out["peak_sites"] = peaks, peak_sites
 
         out["etymology"] = self.etymology
         # What each tongue is, for the gazetteer's lexicon appendix and the

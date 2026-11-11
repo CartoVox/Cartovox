@@ -451,6 +451,7 @@
     "map-list-all": "MODE:library",
     "map-list-favourites": "MODE:library",
     "map-list-recent": "MODE:library",
+    "map-names-heights": "NESTED:btn-map-lettering",
     "map-names-toggle": "NESTED:btn-map-lettering",
     "map-polyhedral-turn-select": "MODE:view",
     "map-projection-select": "MODE:view",
