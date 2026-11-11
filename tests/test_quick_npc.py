@@ -37,3 +37,16 @@ def test_an_unlinked_scene_has_no_people_to_draw_on(tmp_path, monkeypatch):
     identifier = scenes.create("Nowhere")["id"]
     with pytest.raises(ValueError, match="Link this scene"):
         quick_npc.make(identifier)
+
+
+def test_a_quick_npc_is_kept_as_a_character_page_in_the_linked_world(linked_scene):
+    from world.manuscript.characters import list_characters
+    world, identifier = linked_scene
+    npc = {**quick_npc.make(identifier, random.Random(3)), "role": "Ferry keeper", "notes": "Wants the strangers gone."}
+    page = quick_npc.keep(identifier, npc)
+    assert page["path"] == f"codex/characters/{npc['name']}.md"
+    row, = [row for row in list_characters(str(world)) if row["id"] == page["id"]]
+    assert (row["fields"]["home"], row["fields"]["role"]) == ("Westhaven", "Ferry keeper")
+    assert "Wants the strangers gone." in (world / row["path"]).read_text()
+    with pytest.raises(ValueError, match="already exists"):
+        quick_npc.keep(identifier, npc)  # never overwrites a page

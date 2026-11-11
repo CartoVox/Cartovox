@@ -689,6 +689,7 @@
     "POST /api/scenes/{scene_id}/restore": {"service": "world.scene_projects", "side_effect": "background-job-and-world-write"},
     "POST /api/scenes/{scene_id}/tabletop": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
     "POST /api/scenes/{scene_id}/tabletop/invite": {"service": "world.scene_projects", "side_effect": "local-session-control"},
+    "POST /api/scenes/{scene_id}/tabletop/npc": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
     "POST /api/scenes/{scene_id}/tabletop/render": {"service": "world.scene_projects", "side_effect": "read-only-computation"},
     "POST /api/scenes/{scene_id}/trash": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},
     "POST /api/scenes/{scene_id}/views": {"service": "world.scene_projects", "side_effect": "local-project-mutation"},

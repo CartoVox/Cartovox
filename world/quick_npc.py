@@ -5,7 +5,8 @@ scene's linked place: a given name in the tongue spoken there (built the way
 the world names its people, world/gazetteer.py `_person_names`), the people
 and realm they belong to, and a role, a manner and a want to play them by.
 Each press gives someone new. The role, manner and want are interface
-messages, said in the reader's language; the world is only read.
+messages, said in the reader's language; the world is only read, until the
+game master keeps someone as a character page (:func:`keep`).
 """
 from __future__ import annotations
 
@@ -39,6 +40,31 @@ def _settlement_id(world: Any, feature: Optional[Dict[str, Any]], folder: str) -
         if near and str(near) in cities:
             return str(near)
     return next(iter(sorted(cities)), None)
+
+
+def keep(identifier: str, npc: Any) -> Dict[str, Any]:
+    """Keep a quick NPC as a character page in the scene's linked world.
+
+    ``npc`` is what :func:`make` answered (the role, manner and want as the
+    reader's own words) with the token's GM notes as ``notes``. The page
+    takes their home, realm, people and role, and the notes as its summary;
+    an existing page of the same name is never overwritten.
+    """
+    from . import scene_links
+    from .manuscript.characters import create_character
+    if not isinstance(npc, dict):
+        raise ValueError("Send the quick NPC to keep")
+    link = scene_links.read(identifier).get("link")
+    if not link:
+        raise ValueError("Link this scene to a world in Scene Studio first.")
+    folder, manifest = scene_links.world(link["world_id"])
+    if manifest.get("created_at") != link.get("world_created_at"):
+        raise ValueError("The linked world has changed; link the scene again.")
+    field = lambda key: str(npc.get(key) or "")[:200]
+    row = create_character(str(folder), npc.get("name"), {
+        "home": field("home"), "realm": field("realm"), "culture": field("people"), "role": field("role")},
+        str(npc.get("notes") or "")[:4000])
+    return {**row, "world_id": link["world_id"], "world_created_at": link["world_created_at"]}
 
 
 def make(identifier: str, pick: Any = secrets.SystemRandom()) -> Dict[str, Any]:

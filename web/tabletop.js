@@ -20,7 +20,7 @@
   let data = null, context = null, sceneRows = [], selected = null, draft = null, tokenDirty = false, notesDirty = false;
   let busy = false, loading = false, epoch = 0, renderKey = '', imageUrl = null, tool = 'select', drag = null, previousParty = [];
   let zoom = 1, offset = {x: 0, y: 0}, fitScale = 1, previousWorld = null, previousCampaign = '';
-  let invite = null, inviteBusy = false, inviteOpener = null, invitePolling = false;
+  let invite = null, inviteBusy = false, inviteOpener = null, invitePolling = false, quickNpc = null;
   const seenPings = new Set();
   const status = (key, values = {}) => {
     statusMessage = {key, values};
@@ -425,6 +425,7 @@
     node('tabletop-token-lore').hidden = !character || !context?.scene.link;
     if (character && context.scene.link) node('tabletop-token-lore').href = '/?' + new URLSearchParams({scene_world: context.scene.link.world_id, scene_page: character.path});
     node('tabletop-token-remove').hidden = !selected;
+    quickNpc = null; node('tabletop-token-keep').hidden = true;
     node('tabletop-token-form').hidden = false; tokenDirty = false; tab('tokens'); drawTokens(); drawLists();
   }
   function selectToken(id) {
@@ -666,10 +667,27 @@
       if (npc.people || npc.realm) who.push(t('{people} of {realm}, from {home}.', {people: npc.people || t('A stranger'), realm: npc.realm || t('no realm'), home: npc.home}));
       who.push(t('{role}: {manner}; {want}.', {role: label, manner: t(npc.manner), want: t(npc.want)}));
       newToken({name: npc.name, label, kind: 'npc', color: '#8a7a5a', notes: who.join(' ')});
+      quickNpc = {...npc, role: label, manner: t(npc.manner), want: t(npc.want)};
+      node('tabletop-token-keep').hidden = false;
       status('A new face: {name}. Save the token to put them on the table.', {name: npc.name});
     } catch (error) {status(error.message);}
   });
   node('tabletop-token-form').addEventListener('input', () => {tokenDirty = true; controls();});
+  /* Keep the quick NPC as a character page in the linked world; the token
+     then comes from that page, so its Compendium link opens it. */
+  node('tabletop-token-keep').addEventListener('click', async () => {
+    if (!quickNpc || busy || loading) return;
+    try {
+      const page = await json(`${base()}/npc`, {...quickNpc, name: node('tabletop-token-name').value.trim() || quickNpc.name,
+        notes: node('tabletop-token-notes').value});
+      quickNpc = null; node('tabletop-token-keep').hidden = true;
+      context = await json(base() + '/context');
+      draft = {...draft, source: 'characters:' + page.id, source_world: {id: page.world_id, created_at: page.world_created_at}};
+      node('tabletop-token-source').textContent = t('Source: {source}', {source: draft.source});
+      relatedContext(); tokenDirty = true; controls();
+      status('{name} is kept as a character page. Save the token to put them on the table.', {name: page.name});
+    } catch (error) {status(error.message);}
+  });
   async function saveToken() {
     if (!draft || busy || loading || !node('tabletop-token-form').reportValidity()) return false;
     const row = {...draft, id: draft.id || makeId()};
