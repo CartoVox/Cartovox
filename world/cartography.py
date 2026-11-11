@@ -284,6 +284,73 @@ SHOWCASE_CORRECTION_AREAS = (
 )
 SHOWCASE_CORRECTION_AREA_IDS = tuple(item["id"] for item in SHOWCASE_CORRECTION_AREAS)
 
+#: The coastline's and realm borders' line looks, by layer and style key. A
+#: choice lists its options, first the one a sheet draws when the key is
+#: absent; a number is (low, high, step, default). An absent key draws the
+#: line every sheet drew before these existed, so nothing saved moves.
+LINE_STYLES = {
+    "coastline": {
+        "coast_style": (("plain", "Plain line"), ("water_lines", "Water lines"),
+                        ("hatched", "Hatched shore")),
+        # How many water lines follow the coast out, or how deep the hatching runs.
+        "lines": (1, 8, 1, 4),
+        # Their distance apart, as a multiple of the usual.
+        "spacing": (.5, 4, .1, 1),
+        # Each water line's strength against the one inside it.
+        "fade": (.2, 1, .05, .7),
+    },
+    "borders": {
+        "dash": (("solid", "Solid"), ("dashed", "Dashed"), ("dotted", "Dotted"),
+                 ("dash_dot", "Dash and dot"), ("double", "Double line")),
+        # A band of each realm's own colour along the inside of its border;
+        # 0 draws none.
+        "tint": (0, 4, .25, 0),
+        "tint_opacity": (0, 1, .05, .45),
+    },
+}
+
+
+def line_style_catalog():
+    """LINE_STYLES as the Render Studio catalogue sends it to the page."""
+    out = {}
+    for layer, keys in LINE_STYLES.items():
+        out[layer] = {}
+        for key, spec in keys.items():
+            if isinstance(spec[0], tuple):
+                out[layer][key] = {"choices": [{"id": value, "label": label} for value, label in spec]}
+            else:
+                low, high, step, default = spec
+                out[layer][key] = {"min": low, "max": high, "step": step, "default": default}
+    return out
+
+
+def line_style(plan, layer, key):
+    """One line-style key of a layer, or the value that draws today's line."""
+    spec = LINE_STYLES[layer][key]
+    value = style(plan, layer).get(key)
+    if value is None:
+        return spec[0][0] if isinstance(spec[0], tuple) else spec[3]
+    return value
+
+
+def _clean_line_style(layer, spec, clean):
+    """Check the line-look keys of a coastline or borders style into ``clean``."""
+    allowed = LINE_STYLES.get(layer, {})
+    for key in set(spec) & {name for keys in LINE_STYLES.values() for name in keys}:
+        if key not in allowed:
+            raise ValueError(f"the {layer} layer has no {key} option")
+        rule = allowed[key]
+        if isinstance(rule[0], tuple):
+            if spec[key] not in [value for value, _ in rule]:
+                raise ValueError(f"invalid {layer} {key}")
+            clean[key] = spec[key]
+        else:
+            clean[key] = _number(spec[key], rule[0], rule[1], f"{layer} {key}")
+            if rule[2] == 1:
+                if clean[key] != int(clean[key]):
+                    raise ValueError(f"{layer} {key} must be a whole number")
+                clean[key] = int(clean[key])
+
 DEFAULTS = {
     "art_direction": "custom", "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
@@ -472,9 +539,11 @@ def clean_appearance(value, layer_ids):
     result["layer_styles"] = {}
     for layer, spec in styles.items():
         from .map_furniture import FURNITURE_KEYS, clean_style as clean_furniture
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "blend", "color", "water_color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
+        line_keys = {name for keys in LINE_STYLES.values() for name in keys}
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "blend", "color", "water_color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS - line_keys:
             raise ValueError(f"invalid style for {layer}")
         clean = clean_furniture(layer, spec)
+        _clean_line_style(layer, spec, clean)
         for key in ("opacity", "width", "size", "density", "halo_width"):
             if key in spec:
                 low, high = (0, 1) if key == "opacity" else (0, 4) if key == "halo_width" else (.25, 4)
@@ -647,7 +716,10 @@ def finish_layer(pixels, plan, layer):
     # already, around the colours the author chose for those divisions.
     if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "cartouche", "legend", "border",
                                              "inset", "settlements", "landmarks", "captions", "paper"}
-            and not (layer == "divisions" and division_styles(plan))):
+            and not (layer == "divisions" and division_styles(plan))
+            # A tinted border band keeps each realm's colour; its lines took
+            # the chosen colour as they were drawn.
+            and not (layer == "borders" and spec.get("tint"))):
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
     return pixels

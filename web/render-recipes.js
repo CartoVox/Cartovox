@@ -182,6 +182,13 @@
           clean[key] = rows.filter(row => value.includes(row));
         } else if (id === 'border' && key === 'inset') {
           clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
+        } else if (catalog.line_styles?.[id]?.[key]) {
+          // The coastline's and realm borders' line looks (cartography.LINE_STYLES).
+          const rule = catalog.line_styles[id][key];
+          if (rule.choices) {
+            if (!rule.choices.some(choice => choice.id === value)) throw new Error('Unknown line style.');
+            clean[key] = value;
+          } else clean[key] = number(value, rule.min, rule.max);
         } else throw new Error('Unknown layer style option.');
       }
       appearance.layer_styles[id] = clean;
@@ -531,10 +538,15 @@
         if (id === 'legend') keys.push('columns', 'title');
         if (id === 'border') keys.push('inset');
         if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
+        const lineStyles = studio.catalog.line_styles?.[id] || {};
+        keys.push(...Object.keys(lineStyles));
         keys.forEach(key => {
           const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain color') : ['mountains', 'forests', 'clouds', 'paint'].includes(id) ? t('Recolor') : t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), water_color: t('Water names color'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
-            blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
-          const select = ['font', 'symbol', 'design', 'columns', 'blend'].includes(key);
+            blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date'),
+            coast_style: t('Coast style'), lines: t('Number of lines'), spacing: t('Line spacing'), fade: t('Fade'),
+            dash: t('Line pattern'), tint: t('Tint band width'), tint_opacity: t('Tint band opacity')}[key];
+          const lineRule = lineStyles[key];
+          const select = ['font', 'symbol', 'design', 'columns', 'blend'].includes(key) || Boolean(lineRule?.choices);
           const input = doc.createElement(select ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           // German nouns keep their capitals.
           input.setAttribute('aria-label', `${named} ${doc.documentElement?.lang === 'de' ? field.textContent : field.textContent.toLowerCase()}`);
@@ -543,10 +555,12 @@
               : key === 'design' ? (id === 'paper' ? studio.catalog.paper.designs : furniture.designs[id]).map(design => [design.id, t(design.label)])
               : key === 'columns' ? [['1', t('One column')], ['2', t('Two columns')]]
               : key === 'blend' ? studio.catalog.blends.map(mode => [mode, t(BLEND_LABELS[mode] || mode)])
+              : lineRule ? lineRule.choices.map(choice => [choice.id, t(choice.label)])
               : symbols();
             choices.forEach(([value, text]) => option(input, value, text));
             input.value = key === 'columns' ? String(spec.columns || 1)
               : key === 'blend' ? spec.blend || layer.blend || 'normal'
+              : lineRule ? spec[key] || choices[0][0]
               : spec[key] || (key === 'symbol' ? 'default' : key === 'design' ? choices[0][0] : id === 'captions' ? 'display' : 'serif');
           } else if (['title', 'subtitle', 'author', 'date'].includes(key)) {
             input.type = 'text'; input.value = spec[key] || '';
@@ -558,7 +572,10 @@
             const fallback = position ? furniture.positions[id]?.[key] ?? 50 : key === 'inset' ? furniture.border_inset?.default ?? 2 : 1;
             input.value = spec[key] ?? (key === 'color' ? (id === 'paper' ? '#7a5c38' : '#333333') : key === 'halo_color' ? '#ffffff'
               : key === 'water_color' ? '#243e60' : fallback);
-            if (input.type !== 'color') {
+            if (lineRule) {
+              input.min = lineRule.min; input.max = lineRule.max; input.step = lineRule.step;
+              input.value = spec[key] ?? lineRule.default;
+            } else if (input.type !== 'color') {
               input.min = position || ['opacity', 'halo_width', 'inset'].includes(key) ? 0 : .25;
               input.max = position ? 100 : key === 'opacity' ? 1 : key === 'inset' ? furniture.border_inset?.max ?? 12 : 4;
               input.step = position || key === 'inset' ? .1 : .05;

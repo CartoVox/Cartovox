@@ -1612,8 +1612,158 @@ def _layer_coastline(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     polylines = coast_polylines(window.source, cache)
     weight = stroke_weight(window.plan["resolution"]["width"])
     colour = INK + (255,) if window.plan["base"] != "mono" else (0, 0, 0, 255)
-    image = _draw_polylines(window, polylines, colour, weight * 1.4 * cartography.style(window.plan, "coastline").get("width", 1))
+    stroke = weight * 1.4 * cartography.style(window.plan, "coastline").get("width", 1)
+    image = _draw_polylines(window, polylines, colour, stroke)
+    look = cartography.line_style(window.plan, "coastline", "coast_style")
+    if look == "water_lines":
+        for opacity, lines in water_lines(window.source, window.plan, cache):
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, lines, colour[:3] + (int(round(colour[3] * opacity)),),
+                max(1.0, stroke * 0.7), centres=False))
+    elif look == "hatched":
+        image = Image.alpha_composite(image, _draw_polylines(
+            window, shore_hatching(window.source, window.plan, cache),
+            colour[:3] + (int(round(colour[3] * HATCH_OPACITY)),),
+            max(1.0, stroke * 0.5), centres=False))
     return np.asarray(image)
+
+
+#: Sheet pixels between water lines at spacing 1, per unit of stroke weight.
+WATER_LINE_SPACING = 7.0
+#: The first water line's strength against the coast's own ink.
+WATER_LINE_OPACITY = 0.6
+#: A hatched shore's ink against the coast's own.
+HATCH_OPACITY = 0.6
+#: The most samples a sheet's distance-from-coast field is measured on.
+COAST_FIELD_SAMPLES = 6_000_000
+
+
+def _coast_distance(source: "Source", plan_data: Dict[str, Any], cache: Dict[str, Any],
+                    reach_px: float) -> Dict[str, Any]:
+    """Each sea point's distance from the drawn coast in sheet pixels.
+
+    Measured once per sheet on a grid at most one sample a pixel, over the
+    sheet's own window and ``reach_px`` round it, so the lines a tile draws
+    are the lines its neighbours draw. A whole-world sheet wraps across the
+    date line; ``core`` marks the samples inside the sheet.
+    """
+    key = ("coast_distance", round(float(reach_px), 3))
+    if key in cache:
+        return cache[key]
+    import cv2
+    width = plan_data["resolution"]["width"]
+    height = plan_data["resolution"]["height"]
+    fx, fy, x0, y0 = sheet_factors(plan_data)
+    step = max(1.0, math.sqrt(width * height / COAST_FIELD_SAMPLES))
+    columns, rows = int(math.ceil(width / step)), int(math.ceil(height / step))
+    pad = int(math.ceil(reach_px / step)) + 4
+    px, py = width / columns / fx, height / rows / fy
+    box = (x0 - pad * px, y0 - pad * py, x0 + (columns + pad) * px, y0 + (rows + pad) * py)
+    shore = sample_continuous(getattr(source, "coast_ink", source.elevation), box,
+                              (columns + 2 * pad, rows + 2 * pad))
+    land = shore > 0.0
+    if land.all() or not land.any():
+        distance = None
+    else:
+        distance = cv2.distanceTransform((~land).astype(np.uint8), cv2.DIST_L2,
+                                         cv2.DIST_MASK_PRECISE).astype(np.float32)
+        # Smoothed, so the lines curve instead of stepping with the samples.
+        distance = cv2.GaussianBlur(distance, (0, 0), 1.0) * step
+        distance = np.where(land, -1.0, distance)
+    core = np.zeros(land.shape, dtype=bool)
+    core[pad:pad + rows, pad:pad + columns] = True
+    cache[key] = {"distance": distance, "box": box, "px": px, "py": py, "core": core,
+                  "step": step, "pad": pad}
+    return cache[key]
+
+
+def _field_to_cells(points: np.ndarray, field: Dict[str, Any]) -> np.ndarray:
+    """Distance-field sample indices (column, row) as fill-lattice cell units."""
+    return np.column_stack([field["box"][0] + (points[:, 0] + 0.5) * field["px"],
+                            field["box"][1] + (points[:, 1] + 0.5) * field["py"]])
+
+
+def _inside_core(points: np.ndarray, core: np.ndarray) -> List[np.ndarray]:
+    """The runs of a polyline (in sample indices) inside the sheet, each with
+    one point either side so a run meets the next across the date line."""
+    rows = np.clip(np.rint(points[:, 1]).astype(np.int64), 0, core.shape[0] - 1)
+    columns = np.clip(np.rint(points[:, 0]).astype(np.int64), 0, core.shape[1] - 1)
+    inside = core[rows, columns]
+    pieces: List[np.ndarray] = []
+    start = None
+    for index, ok in enumerate(list(inside) + [False]):
+        if ok and start is None:
+            start = index
+        elif not ok and start is not None:
+            piece = points[max(start - 1, 0):min(index + 1, len(points))]
+            if len(piece) >= 2:
+                pieces.append(piece)
+            start = None
+    return pieces
+
+
+def water_lines(source: "Source", plan_data: Dict[str, Any],
+                cache: Dict[str, Any]) -> List[Tuple[float, List[np.ndarray]]]:
+    """``(opacity, polylines)`` for each water line out from the coast, in
+    fill-lattice cell units: the echoed shore of a hand-drawn chart, each line
+    the same distance from the last and fainter."""
+    count = int(cartography.line_style(plan_data, "coastline", "lines"))
+    spacing = float(cartography.line_style(plan_data, "coastline", "spacing"))
+    fade = float(cartography.line_style(plan_data, "coastline", "fade"))
+    gap = stroke_weight(plan_data["resolution"]["width"]) * WATER_LINE_SPACING * spacing
+    key = ("water_lines", count, round(gap, 3), fade)
+    if key in cache:
+        return cache[key]
+    field = _coast_distance(source, plan_data, cache, gap * (count + 1))
+    out: List[Tuple[float, List[np.ndarray]]] = []
+    distance = field["distance"]
+    if distance is not None:
+        for k in range(1, count + 1):
+            lines = []
+            for points in contour_polylines(distance, gap * k):
+                for piece in _inside_core(points, field["core"]):
+                    lines.append(_field_to_cells(piece, field))
+            out.append((WATER_LINE_OPACITY * fade ** (k - 1), lines))
+    cache[key] = out
+    return out
+
+
+def shore_hatching(source: "Source", plan_data: Dict[str, Any],
+                   cache: Dict[str, Any]) -> List[np.ndarray]:
+    """Short level strokes ruled across the sea along every coast, in
+    fill-lattice cell units: the engraver's hatched shore. Each stroke ends at
+    its own distance out, so the band's outer edge is ragged like a hand's."""
+    count = int(cartography.line_style(plan_data, "coastline", "lines"))
+    spacing = float(cartography.line_style(plan_data, "coastline", "spacing"))
+    weight = stroke_weight(plan_data["resolution"]["width"])
+    depth = weight * WATER_LINE_SPACING * spacing * count * 0.5
+    ruling = max(2.5, weight * 3.0 * spacing)
+    key = ("hatching", round(depth, 3), round(ruling, 3))
+    if key in cache:
+        return cache[key]
+    field = _coast_distance(source, plan_data, cache, depth)
+    distance = field["distance"]
+    out: List[np.ndarray] = []
+    if distance is not None:
+        pad, step = field["pad"], field["step"]
+        height = plan_data["resolution"]["height"]
+        y = ruling * 0.5
+        while y < height:
+            row = int(pad + y / step)
+            # A fixed hash of the ruling's own place, so a re-render draws
+            # the same edge.
+            jitter = 0.55 + 0.45 * ((math.sin(y * 12.9898 + 4.1414) * 43758.5453) % 1.0)
+            band = (distance[row] > 0.0) & (distance[row] < depth * jitter)
+            band &= field["core"][row]
+            edges = np.flatnonzero(np.diff(np.concatenate([[0], band.astype(np.int8), [0]])))
+            for start, stop in zip(edges[0::2], edges[1::2]):
+                if stop - start < 2:
+                    continue
+                points = np.array([[start, row], [stop - 1, row]], dtype=np.float64)
+                out.append(_field_to_cells(points, field))
+            y += ruling
+    cache[key] = out
+    return out
 
 
 def _split_on_mask(points: np.ndarray, keep: np.ndarray) -> List[np.ndarray]:
@@ -1635,10 +1785,12 @@ def _split_on_mask(points: np.ndarray, keep: np.ndarray) -> List[np.ndarray]:
     return pieces
 
 
-def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
-    """Realm frontiers over land in (column, row) cell units, traced once per sheet."""
-    polylines = cache.get("borders")
-    if polylines is None:
+def realm_border_polylines(source: "Source", cache: Dict[str, Any]) -> List[Tuple[int, np.ndarray]]:
+    """``(realm, polyline)`` for every stretch of each realm's frontier over
+    land, in (column, row) cell units, traced once per sheet. A frontier
+    between two realms comes once from each side."""
+    pieces = cache.get("realm_borders")
+    if pieces is None:
         from .render import _chaikin
 
         realm = np.asarray(source.realm, dtype=np.int64)
@@ -1650,7 +1802,7 @@ def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray
         interior = land.copy()
         for shift, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
             interior &= np.roll(land, shift, axis=axis)
-        polylines = []
+        pieces = []
         for identifier in np.unique(realm[land]):
             if identifier < 0:
                 continue
@@ -1665,15 +1817,252 @@ def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray
                     # centres. Chaikin rounds the staircase without moving the
                     # line more than half a cell, which is the same tolerance
                     # the boundary itself carries.
-                    polylines.append(_chaikin(piece, rounds=2))
+                    pieces.append((int(identifier), _chaikin(piece, rounds=2)))
+        cache["realm_borders"] = pieces
+    return pieces
+
+
+def border_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
+    """Realm frontiers over land in (column, row) cell units, traced once per sheet."""
+    polylines = cache.get("borders")
+    if polylines is None:
+        polylines = [line for _, line in realm_border_polylines(source, cache)]
         cache["borders"] = polylines
     return polylines
 
 
+def frontier_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
+    """Each frontier once, from the side of the realm with the lower ID.
+
+    A solid line drawn twice over itself is the same line; a dashed one is
+    not, because the two sides start their dashes in different places and
+    together read as solid. A frontier with unclaimed land keeps its one side.
+    """
+    polylines = cache.get("frontiers")
+    if polylines is None:
+        realm = np.asarray(source.realm, dtype=np.int64)
+        rows, columns = realm.shape
+        polylines = []
+        for identifier, line in realm_border_polylines(source, cache):
+            # The realm across the line: the nearest of the four cells round
+            # each point that is not this realm.
+            base_x, base_y = np.floor(line[:, 0]), np.floor(line[:, 1])
+            best = np.full(len(line), np.inf)
+            other = np.full(len(line), -1, dtype=np.int64)
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    cx, cy = base_x + dx, base_y + dy
+                    found = realm[np.clip(cy, 0, rows - 1).astype(np.int64),
+                                  cx.astype(np.int64) % columns]
+                    near = np.hypot(line[:, 0] - cx, line[:, 1] - cy)
+                    take = (found != identifier) & (near < best)
+                    best = np.where(take, near, best)
+                    other = np.where(take, found, other)
+            keep = (other > identifier) | (other < 0)
+            polylines.extend(_split_runs(line, keep))
+        cache["frontiers"] = polylines
+    return polylines
+
+
+def _split_runs(points: np.ndarray, keep: np.ndarray) -> List[np.ndarray]:
+    """The runs of ``points`` where ``keep`` holds, two points or longer."""
+    pieces: List[np.ndarray] = []
+    start = None
+    for index, ok in enumerate(list(keep) + [False]):
+        if ok and start is None:
+            start = index
+        elif not ok and start is not None:
+            if index - start >= 2:
+                pieces.append(points[start:index])
+            start = None
+    return pieces
+
+
+#: Dash patterns in units of the border's stroke: on, off, on, off...
+BORDER_DASHES = {
+    "dashed": (5.0, 3.0),
+    "dash_dot": (5.0, 2.2, 0.9, 2.2),
+}
+#: Dots a dotted border spaces apart, centre to centre, in strokes.
+BORDER_DOT_GAP = 2.6
+
+
+def _sheet_lengths(points: np.ndarray, fx: float, fy: float, columns: int) -> np.ndarray:
+    """Each segment's length in sheet pixels; a date-line jump counts as none."""
+    dx = np.diff(points[:, 0])
+    dy = np.diff(points[:, 1])
+    lengths = np.hypot(dx * fx, dy * fy)
+    lengths[np.abs(dx) > columns * 0.5] = 0.0
+    return lengths
+
+
+def dash_polylines(polylines: Iterable[np.ndarray], pattern: Sequence[float], fx: float,
+                   fy: float, columns: int) -> List[np.ndarray]:
+    """Cut each polyline into the "on" stretches of ``pattern`` (sheet pixels).
+
+    Cut once per sheet in cell units, so every tile draws the same dashes."""
+    period = float(sum(pattern))
+    out: List[np.ndarray] = []
+    for points in polylines:
+        points = np.asarray(points, dtype=np.float64)
+        if len(points) < 2:
+            continue
+        along = np.concatenate([[0.0], np.cumsum(_sheet_lengths(points, fx, fy, columns))])
+        total = along[-1]
+        start = 0.0
+        while start < total:
+            offset = start
+            for index, length in enumerate(pattern):
+                low, high = offset, min(offset + length, total)
+                offset += length
+                if index % 2 or high <= low:
+                    continue
+                inner = (along > low) & (along < high)
+                xs = np.concatenate([[np.interp(low, along, points[:, 0])], points[inner, 0],
+                                     [np.interp(high, along, points[:, 0])]])
+                ys = np.concatenate([[np.interp(low, along, points[:, 1])], points[inner, 1],
+                                     [np.interp(high, along, points[:, 1])]])
+                out.append(np.column_stack([xs, ys]))
+            start += period
+    return out
+
+
+def dot_points(polylines: Iterable[np.ndarray], gap: float, fx: float, fy: float,
+               columns: int) -> np.ndarray:
+    """Points every ``gap`` sheet pixels along each polyline, in cell units."""
+    out = []
+    for points in polylines:
+        points = np.asarray(points, dtype=np.float64)
+        if len(points) < 2:
+            continue
+        along = np.concatenate([[0.0], np.cumsum(_sheet_lengths(points, fx, fy, columns))])
+        marks = np.arange(gap * 0.5, along[-1], gap)
+        if len(marks):
+            out.append(np.column_stack([np.interp(marks, along, points[:, 0]),
+                                        np.interp(marks, along, points[:, 1])]))
+    return np.concatenate(out) if out else np.zeros((0, 2))
+
+
+def offset_polylines(polylines: Iterable[np.ndarray], distance: float, fx: float,
+                     fy: float) -> List[np.ndarray]:
+    """Each polyline moved ``distance`` sheet pixels to its left (negative:
+    right), along its own smoothed normals, for a double line."""
+    out = []
+    for points in polylines:
+        points = np.asarray(points, dtype=np.float64)
+        if len(points) < 2:
+            continue
+        sheet = points * (fx, fy)
+        tangent = np.gradient(sheet, axis=0)
+        norm = np.maximum(np.hypot(tangent[:, 0], tangent[:, 1]), 1e-9)
+        normal = np.column_stack([-tangent[:, 1], tangent[:, 0]]) / norm[:, None]
+        out.append((sheet + normal * distance) / (fx, fy))
+    return out
+
+
+def _draw_dots(window: _Window, points: np.ndarray, colour: Tuple[int, int, int, int],
+               radius: float) -> Image.Image:
+    """Round dots at points in cell units on the grid's own lattice."""
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    if not len(points):
+        return image
+    draw = ImageDraw.Draw(image, "RGBA")
+    fx, fy, wx0, wy0 = sheet_factors(window.plan)
+    xs = (points[:, 0] - wx0 + CELL_CENTRE) * fx - 0.5 - window.origin[0]
+    ys = (points[:, 1] - wy0 + CELL_CENTRE) * fy - 0.5 - window.origin[1]
+    sheet_width = window.plan["resolution"]["width"]
+    wraps = ((-sheet_width, 0.0, sheet_width)
+             if (window.plan.get("window") or {}).get("whole_world", True) else (0.0,))
+    for shift in wraps:
+        x = xs + shift
+        seen = ((x > -radius - 2) & (x < window.size[0] + radius + 2)
+                & (ys > -radius - 2) & (ys < window.size[1] + radius + 2))
+        for cx, cy in zip(x[seen], ys[seen]):
+            draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=colour)
+    return image
+
+
+def _realm_tint(identifier: int) -> Tuple[int, int, int]:
+    """A realm's edge colour: its fill's hue, deeper, as a colourist's wash
+    pools at the edge of a painted country."""
+    import colorsys
+    tint = colorsys.hsv_to_rgb((int(identifier) * .61803398875) % 1, .62, .78)
+    return tuple(int(round(value * 255)) for value in tint)
+
+
+def _tint_bands(window: _Window, cache: Dict[str, Any], band_px: float,
+                opacity: float) -> Image.Image:
+    """A band of each realm's own colour along the inside of its border,
+    strongest at the line: three nested strokes over the frontier, kept to the
+    realm's own ground."""
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    realm = window.realm
+    land = window.land
+    present = set(np.unique(realm[land]).tolist())
+    lines_of: Dict[int, List[np.ndarray]] = {}
+    for identifier, line in realm_border_polylines(window.source, cache):
+        if identifier in present:
+            lines_of.setdefault(identifier, []).append(line)
+    for identifier, lines in lines_of.items():
+        strength = np.zeros(window.size[::-1], dtype=np.float32)
+        for share in (1.0, 0.62, 0.3):
+            stroke = _draw_polylines(window, lines, (255, 255, 255, 255), band_px * 2 * share)
+            strength += np.asarray(stroke)[..., 3].astype(np.float32) / 255.0
+        alpha = np.clip(strength / 3.0 * opacity, 0.0, 1.0) * ((realm == identifier) & land)
+        if not alpha.any():
+            continue
+        layer = np.zeros(window.size[::-1] + (4,), dtype=np.uint8)
+        layer[..., :3] = _realm_tint(identifier)
+        layer[..., 3] = np.rint(alpha * 255).astype(np.uint8)
+        image = Image.alpha_composite(image, Image.fromarray(layer, "RGBA"))
+    return image
+
+
 def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
-    polylines = border_polylines(window.source, cache)
     weight = stroke_weight(window.plan["resolution"]["width"])
-    image = _draw_polylines(window, polylines, (168, 74, 62, 220), weight * 1.2 * cartography.style(window.plan, "borders").get("width", 1))
+    stroke = weight * 1.2 * cartography.style(window.plan, "borders").get("width", 1)
+    dash = cartography.line_style(window.plan, "borders", "dash")
+    tint = float(cartography.line_style(window.plan, "borders", "tint"))
+    if dash == "solid" and not tint:
+        # Today's line, drawn exactly as it always was.
+        image = _draw_polylines(window, border_polylines(window.source, cache),
+                                (168, 74, 62, 220), stroke)
+        return np.asarray(image)
+    # The chosen colour goes on the line here when a tint band is drawn, which
+    # finish_layer then leaves in its realms' own colours.
+    colour = cartography.color(window.plan, "borders", (168, 74, 62, 220))
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    if tint:
+        image = _tint_bands(window, cache, weight * 10.0 * tint,
+                            float(cartography.line_style(window.plan, "borders", "tint_opacity")))
+    fx, fy, _, _ = sheet_factors(window.plan)
+    columns = window.source.columns
+    if dash == "solid":
+        lines = border_polylines(window.source, cache)
+        image = Image.alpha_composite(image, _draw_polylines(window, lines, colour, stroke))
+    elif dash == "dotted":
+        key = ("border_dots", round(stroke, 3))
+        if key not in cache:
+            cache[key] = dot_points(frontier_polylines(window.source, cache),
+                                    max(3.0, stroke * BORDER_DOT_GAP), fx, fy, columns)
+        image = Image.alpha_composite(image, _draw_dots(window, cache[key], colour,
+                                                        max(0.9, stroke * 0.6)))
+    elif dash == "double":
+        key = ("border_double", round(stroke, 3))
+        if key not in cache:
+            frontiers = frontier_polylines(window.source, cache)
+            gap = max(1.5, stroke * 1.1)
+            cache[key] = (offset_polylines(frontiers, gap, fx, fy)
+                          + offset_polylines(frontiers, -gap, fx, fy))
+        image = Image.alpha_composite(image, _draw_polylines(window, cache[key], colour,
+                                                             max(1.0, stroke * 0.6)))
+    else:
+        key = ("border_dashes", dash, round(stroke, 3))
+        if key not in cache:
+            pattern = [max(1.0, stroke * part) for part in BORDER_DASHES[dash]]
+            cache[key] = dash_polylines(frontier_polylines(window.source, cache), pattern,
+                                        fx, fy, columns)
+        image = Image.alpha_composite(image, _draw_polylines(window, cache[key], colour, stroke))
     return np.asarray(image)
 
 
@@ -3492,6 +3881,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
         "blends": list(cartography.SHEET_BLENDS),
+        "line_styles": cartography.line_style_catalog(),
         "furniture": map_furniture.catalog(),
         "paper": paper_texture.catalog(),
     }
