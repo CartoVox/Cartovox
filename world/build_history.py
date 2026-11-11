@@ -168,6 +168,7 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
            label_output: str = "both",
            sheet_types: Optional[List[str]] = None,
            requested_plate_count: int = 0, completed_plate_count: int = 0,
+           drawn_plate_count: Optional[int] = None,
            render_bundles: Optional[List[str]] = None,
            output_bytes: int = 0,
            atlas_source: bool = False,
@@ -228,6 +229,10 @@ def record(seconds: float, *, tier: str = "full", atlas: bool = False,
                 "sheet_types": sorted(str(value) for value in (sheet_types or [])),
                 "requested_plate_count": max(0, int(requested_plate_count)),
                 "completed_plate_count": max(0, int(completed_plate_count)),
+                # Drawn, not kept from the last build: what the plate stage
+                # timed (world/build_estimate.plate_pace).
+                "drawn_plate_count": max(0, int(completed_plate_count if drawn_plate_count is None
+                                                else drawn_plate_count)),
             })
         rows.append(row)
         payload = {"schema_version": SCHEMA_VERSION, "builds": _latest_of_each_kind(rows)}

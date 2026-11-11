@@ -383,3 +383,78 @@ def test_a_quote_from_this_machine_adds_the_time_spent_outside_phases():
     expected = build_estimate._band(wall, True)
     assert list(prior.band) == [float(value) for value in expected]
     assert expected != build_estimate._band(timed, True)
+
+
+def test_a_rebuilds_plates_are_the_ones_it_draws_at_this_machines_pace():
+    """A Quick local rebuild with its atlas quoted about 14 minutes during its
+    plates and finished in under 4: every plate was priced at the reference
+    stage although most were kept. The plates drawn are priced at the pace
+    this machine drew its own, counting none it kept."""
+    from world import build_estimate, build_history
+    from world.config import CONFIG
+    cfg = dataclasses.replace(CONFIG, width=720, height=360)
+    machine = build_history.timing_machine()
+    built = {"seconds": 470.0, "width": 720, "height": 360, "atlas": True,
+             "completed_plate_count": 12,
+             "workload": {"build_kind": "generation", "machine": machine},
+             "phases": [{"key": "plates", "seconds": 240.0}]}
+    # A rebuild that kept 8 of its 12 and drew 4 in 100 s.
+    rebuilt = dict(built, completed_plate_count=12, drawn_plate_count=4,
+                   workload={"build_kind": "local_rebuild", "machine": machine},
+                   phases=[{"key": "plates", "seconds": 100.0}])
+    assert build_estimate.plate_pace([built, rebuilt], 720, 360) == pytest.approx(22.5)
+    request = {"draw": True, "selection": {}}
+    whole = build_estimate.prior("local_rebuild", cfg, history=[], atlas_request=request)
+    reference = build_estimate.prior("local_rebuild", cfg, history=[], atlas_request=request,
+                                     plates=(12, 3))
+    assert reference.seconds["plates"] == pytest.approx(whole.seconds["plates"] * 3 / 12)
+    assert reference.plate_seconds == pytest.approx(whole.seconds["plates"] / 12)
+    own = build_estimate.prior("local_rebuild", cfg, history=[built], atlas_request=request,
+                               plates=(12, 3))
+    assert own.seconds["plates"] == pytest.approx(60.0)
+    assert own.plate_seconds == pytest.approx(20.0)
+
+
+def test_a_local_rebuild_expects_to_draw_the_plates_its_area_reaches():
+    from types import SimpleNamespace
+    import numpy as np
+    from world.override import _plates_planned
+    from world.sphere import Grid
+    grid = Grid(144, 72, 6371.0)
+    ground = np.zeros((72, 144), dtype=bool)
+    ground[30:33, 20:23] = True  # about 15-25 N, 130-125 W
+    plates = [{"file": "world", "region": None},
+              {"file": "west", "region": [0.0, 40.0, -140.0, -100.0]},
+              {"file": "east", "region": [0.0, 40.0, 60.0, 100.0]},
+              {"file": "east-unlabelled", "source_file": "east", "variant": "unlabelled",
+               "region": [0.0, 40.0, 60.0, 100.0]}]
+    ctx = SimpleNamespace(generation=False, atlas_request={"draw": True}, grid=grid,
+                          previous_summary={"atlas_plates": plates},
+                          planned_influence=SimpleNamespace(masks={"ground": ground}))
+    assert _plates_planned(ctx) == (3, 2)
+    ctx.planned_influence = None
+    assert _plates_planned(ctx) == (3, 3)
+    ctx.atlas_request = {"draw": False}
+    assert _plates_planned(ctx) is None
+
+
+def test_the_plate_stage_is_revised_once_the_plates_kept_are_known():
+    prior = Prior(seconds={"tectonics": 10.0, "climate": 60.0, "names": 20.0, "maps": 600.0},
+                  band=(600.0, 900.0), basis="history")
+    progress, clock = _progress(prior=prior)
+    progress.enter("tectonics")
+    clock.now = 10.0
+    progress.enter("climate")
+    clock.now = 70.0
+    progress.enter("names")
+    clock.now = 90.0
+    progress.enter("maps")
+    assert progress.estimate()["eta"] == pytest.approx(600, abs=1)
+    progress.revise("maps", 100.0)
+    assert progress.expected("maps") == 100.0
+    assert progress.estimate()["eta"] == pytest.approx(100, abs=1)
+    clock.now = 190.0
+    progress.finish()
+    # A finished phase keeps what it took.
+    progress.revise("maps", 5.0)
+    assert progress.expected("maps") == 100.0

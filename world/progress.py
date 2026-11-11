@@ -152,6 +152,9 @@ class Prior:
     seconds: Mapping[str, float]
     band: Tuple[float, float]
     basis: str = "reference"
+    #: One plate's expected seconds, when a rebuild knew how many it had:
+    #: the plate stage is revised by it once the plates kept are known.
+    plate_seconds: Optional[float] = None
 
 
 # How much the prior counts against what the run has measured, as a share of
@@ -276,6 +279,21 @@ class Progress:
             rows.append({"key": key, "label": self._labels[key],
                          "seconds": round(seconds, 1)})
         return rows
+
+    def expected(self, key: str) -> Optional[float]:
+        """The seconds a phase is expected to take, or None without a prior."""
+        if self._prior is None or key not in self._expected:
+            return None
+        return self._expected[key]
+
+    def revise(self, key: str, seconds: float) -> None:
+        """Expect ``seconds`` of a phase that has not finished, once the run
+        knows better than the prior (the plates a rebuild keeps are known
+        when the plate stage opens). The time left reads it; the bar keeps
+        the spans it opened with, so it never walks backwards."""
+        if self._prior is None or key not in self._expected or key in self._seconds:
+            return
+        self._expected[key] = max(0.0, float(seconds))
 
     def sub(self, done: float, total: float = 1.0, detail: str = "") -> None:
         """Report progress *within* the current phase; done/total in [0, 1]."""

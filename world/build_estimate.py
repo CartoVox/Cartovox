@@ -18,7 +18,7 @@ build window agree; a rebuild's is built the same way around its own figure.
 from __future__ import annotations
 
 import statistics
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
 from .progress import Prior
 
@@ -210,6 +210,32 @@ def _plate_seconds(cfg: Any, tier: str, request: Mapping[str, Any]) -> float:
     return PLATE_STAGE_SECONDS * _reference_plate_work(cfg, shape)
 
 
+def plate_pace(history: Sequence[Mapping[str, Any]], width: int, height: int) -> Optional[float]:
+    """Seconds this machine took to draw one plate of a world on this grid:
+    the median over its latest builds of any kind that drew plates, of the
+    plate stage over the plates it drew (not those kept from the last build).
+    None when it has drawn none yet."""
+    from .build_history import timing_machine
+    machine = timing_machine()
+    paces = []
+    for row in reversed(list(history or [])):
+        workload = row.get("workload") if isinstance(row, Mapping) else None
+        if (not isinstance(workload, Mapping) or workload.get("machine") != machine
+                or row.get("width") != width or row.get("height") != height
+                or not row.get("atlas") or not isinstance(row.get("phases"), list)):
+            continue
+        drawn = row.get("drawn_plate_count")
+        if drawn is None and FAMILY.get(str(workload.get("build_kind"))) == "generation":
+            drawn = row.get("completed_plate_count")
+        seconds = sum(float(phase.get("seconds") or 0.0) for phase in row["phases"]
+                      if isinstance(phase, Mapping) and phase.get("key") == "plates")
+        if isinstance(drawn, int) and drawn > 0 and seconds > 0:
+            paces.append(seconds / drawn)
+        if len(paces) >= HISTORY_ROWS:
+            break
+    return statistics.median(paces) if paces else None
+
+
 def _band(total: float, measured: bool) -> tuple:
     """A band around a figure, rounded as the preflight rounds its own: the
     reference band, or a narrower one around this machine's own phases."""
@@ -276,10 +302,17 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
           atlas_request: Optional[Mapping[str, Any]] = None,
           history: Optional[Sequence[Mapping[str, Any]]] = None,
           memory_profile: str = "standard",
-          source_kind: str = "procedural") -> Optional[Prior]:
+          source_kind: str = "procedural",
+          plates: Optional[Tuple[int, int]] = None) -> Optional[Prior]:
     """What ``kind`` of build on ``cfg``'s grid is expected to take, phase by
     phase, on this machine. None when it cannot be worked out: the bar then
-    keeps its fixed weights and the time left its straight line."""
+    keeps its fixed weights and the time left its straight line.
+
+    ``plates``, for a rebuild of a world with plates: how many it has and how
+    many this rebuild is expected to draw again (a local rebuild keeps those
+    its edit does not reach). The plate stage is then that many plates at
+    this machine's own pace (:func:`plate_pace`), or the reference stage's
+    share of them."""
     from .build_history import load
     from .generation_quality import tier_for_grid
     try:
@@ -311,8 +344,14 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
                 local = True
         seconds = {key: measured.get(key, value * ratio)
                    for key, value in reference.items() if key not in skip}
+        each = None
         if "plates" not in skip and request.get("draw"):
             seconds["plates"] = _plate_seconds(cfg, tier, request) * ratio
+            if plates is not None and plates[0] > 0:
+                total_plates, to_draw = int(plates[0]), max(0, int(plates[1]))
+                pace = plate_pace(history, int(cfg.width), int(cfg.height))
+                each = pace if pace is not None else seconds["plates"] / total_plates
+                seconds["plates"] = each * to_draw
         total = sum(seconds.values())
         if total <= 0:
             return None
@@ -326,6 +365,6 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
         if band is None:
             band = _band(total, local)
         return Prior(seconds=seconds, band=(float(band[0]), float(band[1])),
-                     basis="history" if local else "reference")
+                     basis="history" if local else "reference", plate_seconds=each)
     except Exception:  # noqa: BLE001 - an estimate never fails a build
         return None

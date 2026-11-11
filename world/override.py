@@ -827,11 +827,36 @@ def _build_prior(ctx: SimpleNamespace, skip: Sequence[str]):
     from .build_estimate import prior
     from .low_memory import saved_profile
     try:
-        return prior(ctx.build_kind, ctx.cfg, skip=skip, atlas_request=ctx.atlas_request,
-                     memory_profile=saved_profile(ctx.out_dir),
-                     source_kind=_source_kind(ctx))
+        expected = prior(ctx.build_kind, ctx.cfg, skip=skip, atlas_request=ctx.atlas_request,
+                         memory_profile=saved_profile(ctx.out_dir),
+                         source_kind=_source_kind(ctx), plates=_plates_planned(ctx))
     except Exception:  # noqa: BLE001 - an estimate never fails a build
         return None
+    ctx.plate_seconds_each = getattr(expected, "plate_seconds", None)
+    return expected
+
+
+def _plates_planned(ctx: SimpleNamespace) -> Optional[Tuple[int, int]]:
+    """How many plates a rebuilt world has and how many this rebuild is
+    expected to draw again, before it starts: a local rebuild keeps each
+    plate framed away from the area it solves (``_render_plates``). None for
+    a new world or a rebuild that draws none."""
+    if ctx.generation or not ctx.atlas_request.get("draw"):
+        return None
+    plates: Dict[str, Mapping[str, Any]] = {}
+    for row in (ctx.previous_summary or {}).get("atlas_plates") or []:
+        if isinstance(row, Mapping) and (row.get("source_file") or row.get("file")):
+            plates.setdefault(str(row.get("source_file") or row.get("file")), row)
+    if not plates:
+        return None
+    influence = getattr(ctx, "planned_influence", None)
+    if influence is None:
+        return len(plates), len(plates)
+    from .local_peoples import MARGIN_CELLS, _dilate
+    from .stage_checkpoint import plate_reach
+    reached = _dilate(np.asarray(influence.masks["ground"], dtype=bool), MARGIN_CELLS)
+    drawn = sum(1 for row in plates.values() if (reached & plate_reach(row, ctx.grid)).any())
+    return len(plates), drawn
 
 
 def _generation_atlas_request(atlas_enabled, atlas_region, atlas_plan,
@@ -1102,6 +1127,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                       else "peoples_rebuild" if terrain is not None
                       else "climate_rebuild" if climate_ground is not None
                       else "local_rebuild" if influence is not None else "rebuild")
+    # The area a local rebuild is expected to solve, for the plates it is
+    # expected to draw again (``_plates_planned``).
+    ctx.planned_influence = influence
 
     prog = Progress(RESIM_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback, prior=_build_prior(ctx, skip))
@@ -3667,6 +3695,13 @@ def _render_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
                 plates_kept += 1
                 continue
             pending.append((i, pl, paths, fingerprint, live))
+        # The plates kept are known now: the time left counts those drawn.
+        ctx.plates_drawn = len(pending)
+        planned = ctx.prog.expected("plates")
+        if planned is not None and plates:
+            each = getattr(ctx, "plate_seconds_each", None)
+            ctx.prog.revise("plates", (planned / len(plates) if each is None else each)
+                            * len(pending))
         outcomes.update(_draw_plates(ctx, sim, named, plates, pending, pdir,
                                      plate_fingerprints, deferred_plates))
         for i in sorted(outcomes):
@@ -4052,6 +4087,7 @@ def _record_build(ctx: SimpleNamespace, stats: Dict[str, Any],
                      requested_plate_count=int(
                          simulated_plate_count(plates_meta) + len(deferred_plates)),
                      completed_plate_count=int(simulated_plate_count(plates_meta)),
+                     drawn_plate_count=getattr(ctx, "plates_drawn", None),
                      render_bundles=["maps", "vectors", "record", "writing"]
                      + (["atlas"] if request["draw"] else []),
                      atlas_source=os.path.exists(os.path.join(o, "atlas_source.json")),
