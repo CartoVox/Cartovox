@@ -221,7 +221,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-print-stl", "Printable terrain or globe", "STL"),
         ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
         ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),
-        ("btn-dl-project-backup", "Complete project backup", ".cartovox"),
+        ("btn-dl-project-backup", "Complete project backup", "CARTOVOX"),
         ("btn-dl-terrain-kit", "Terrain kit", "ZIP"),
         ("btn-dl-rebuild-map", "Rebuild map", "NPZ"),
     ):
