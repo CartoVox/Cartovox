@@ -261,3 +261,22 @@ def test_a_world_city_grown_to_more_people_is_named_wholly_in_its_tongue(atlas_p
     assert latest and (first is None or latest['total'] != first['total'])
     seconds = page.locator('#city-stats').inner_text().split('Generated in')[1].split()[0]
     assert abs(float(seconds) - latest['total'] / 1000) < .01
+
+
+@pytest.mark.viewports('desktop', reason='which radio a door selects is the same at every width')
+def test_new_settlement_from_a_world_starts_on_that_worlds_settlement(atlas_page):
+    from conftest import FIXTURE_ID
+    from test_standalone_scene_flow import navigating
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + f'/scene-studio.html?world_id={FIXTURE_ID}')
+    door = page.locator('#scene-settlement-from-world')
+    expect_href = f'/city-builder.html?world_id={FIXTURE_ID}&start=world'
+    page.wait_for_function('href => document.getElementById("scene-settlement-from-world")'
+                           '.getAttribute("href") === href', arg=expect_href)
+    with navigating(atlas_page):
+        door.click()
+    page.wait_for_function(f'!!{BUILDER}')
+    page.locator('#city-place option').first.wait_for(state='attached')
+    page.wait_for_function("document.getElementById('city-start-world').checked")

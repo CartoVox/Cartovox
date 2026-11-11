@@ -962,4 +962,10 @@ await refreshSaved(params.get('city'));
 if(params.get('city'))await open(params.get('city'));
 else if(state.worldId&&state.placeId)await openFromWorld();
 else if(params.get('scene'))await planOldScene(params.get('scene'));
-else if(state.worldId)await listPlaces();
+else if(state.worldId){
+ await listPlaces();
+ // Scene maps' "New settlement from <world>" asks for the world's own
+ // settlement (start=world). Left on Blank ground, Generate planned a
+ // 200,000-person Westmarch that had nothing to do with the world.
+ if(params.get('start')==='world'&&!node('city-start-world').disabled)node('city-start-world').checked=true;
+}

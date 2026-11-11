@@ -638,6 +638,7 @@ let renderStudioDomain;
       const fromWorld = node('scene-settlement-from-world');
       const plan = new URLSearchParams({ world_id: scope.get('world_id') });
       if (scope.get('feature_id')) plan.set('place', scope.get('feature_id'));
+      else plan.set('start', 'world');
       fromWorld.href = '/city-builder.html?' + plan;
       json('/api/scenes/targets').then(data => {
         const world = (data.worlds || []).find(row => row.id === scope.get('world_id'));
