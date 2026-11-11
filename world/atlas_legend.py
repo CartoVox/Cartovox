@@ -432,7 +432,7 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
                          [{"type": "road", "class": kind}])
                     continue
                 key = {"trunk": "road_trunk", "track": "road_track"}.get(cls, "road_spur")
-                label = {"road_trunk": "Trunk road, joining the great towns",
+                label = {"road_trunk": "Trunk road, carrying the most traffic",
                          "road_spur": "Road", "road_track": "Track"}[key]
                 mark("lines", key, label, plate, [{"type": "road", "class": cls}])
         rail_lines = list(getattr(settle, "railway_class", None) or [])

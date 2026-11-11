@@ -74,10 +74,12 @@ SUPERSAMPLE = 3
 #: The rows a legend can show, by key: the layer that draws each and what
 #: the row is called where the author chooses rows to leave out.
 LEGEND_ROWS = {
-    "capital": ("settlements", "Capital"), "town": ("settlements", "Town"),
+    "capital": ("settlements", "Capital"), "regional": ("settlements", "Regional centre"),
+    "town": ("settlements", "Town"),
     "settlement": ("settlements", "Settlement"), "wonders": ("landmarks", "Wonder"),
     "passes": ("landmarks", "Mountain pass"), "story_pins": ("landmarks", "Story pin"),
-    "roads": ("roads", "Road"), "sea_lanes": ("sea_lanes", "Sea lane"),
+    "trunk_roads": ("roads", "Trunk road"), "roads": ("roads", "Road"),
+    "tracks": ("roads", "Track"), "sea_lanes": ("sea_lanes", "Sea lane"),
     "borders": ("borders", "Realm border"), "divisions": ("divisions", "Region boundary"),
     "rivers": ("rivers", "River"), "lakes": ("lakes", "Lake"), "salt_pans": ("lakes", "Salt pan"),
     "contours": ("contours", "Contours"), "graticule": ("graticule", "Parallels and meridians"),
@@ -1059,13 +1061,18 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
         kept, _ = cartography.settlement_records(
             source, width, appearance.get("settlement_density", 1),
             cartography.style(plan, "settlements").get("size", 1), plan)
-        ranks = {record["rank"] == 0 for record in kept
+        ranks = {min(int(record["rank"]), 2) for record in kept
                  if _shows_point(plan, source, record["row"], record["column"])}
         if ranks and symbol == "default" and appearance.get("stamp_style") != "painted":
-            if True in ranks:
-                entries.append({"key": "capital", "kind": "symbol", "symbol": "square", "colour": colour, "label": Text("Capital")})
-            if False in ranks:
-                entries.append({"key": "town", "kind": "symbol", "symbol": "circle", "colour": colour, "label": Text("Town")})
+            # A row for each tier the sheet draws, its mark at the tier's own
+            # size against a capital's (cartography.TIER_SYMBOL_SCALE).
+            scales = cartography.TIER_SYMBOL_SCALE
+            for rank, key, shape, words in ((0, "capital", "square", Text("Capital")),
+                                            (1, "regional", "circle", Text("Regional centre")),
+                                            (2, "town", "circle", Text("Town"))):
+                if rank in ranks:
+                    entries.append({"key": key, "kind": "symbol", "symbol": shape, "colour": colour,
+                                    "size": scales[rank] / scales[0], "label": words})
         elif ranks and symbol != "default":
             entries.append({"key": "settlement", "kind": "symbol", "symbol": symbol, "colour": colour, "label": Text("Settlement")})
     if "landmarks" in chosen:
@@ -1078,8 +1085,17 @@ def legend_entries(plan: Mapping[str, Any], source: Any) -> List[Dict[str, Any]]
                 entries.append({"key": category, "kind": "symbol", "symbol": symbol, "colour": colour, "label": words})
         if categories - {"wonders", "passes"}:
             entries.append({"key": "story_pins", "kind": "symbol", "symbol": "diamond", "colour": colour, "label": Text("Story pin")})
-    if "roads" in chosen and cartography.lore_records(source, "roads"):
-        entries.append({"key": "roads", "kind": "line", "colour": ink("roads", (142, 92, 52)), "width": .22, "label": Text("Road")})
+    if "roads" in chosen:
+        # A row for each rank the sheet's roads hold, at its own weight
+        # (cartography.ROAD_RANK_WIDTH), the busiest first.
+        from .route_kinds import rank_of
+        held = {rank_of(record.get("kind")) for record in cartography.lore_records(source, "roads")}
+        widths = dict(cartography.ROAD_RANK_WIDTH)
+        for rank, key, words in (("trunk", "trunk_roads", Text("Trunk road")), ("spur", "roads", Text("Road")),
+                                 ("track", "tracks", Text("Track"))):
+            if rank in held:
+                entries.append({"key": key, "kind": "line", "colour": ink("roads", (142, 92, 52)),
+                                "width": .22 * widths[rank], "label": words})
     if "sea_lanes" in chosen and cartography.lore_records(source, "sea_lanes"):
         entries.append({"key": "sea_lanes", "kind": "line", "colour": ink("sea_lanes", cartography.DIVISION_INK),
                         "width": .22, "label": Text("Sea lane")})
@@ -1140,7 +1156,7 @@ def _chip(entry: Mapping[str, Any], x: float, y: float, w: float, h: float, u: f
         return ops + [rect(x, y, x + w, y + h, None, edge, weight)]
     if kind == "line":
         return [line([(x, y + h / 2), (x + w, y + h / 2)], entry["colour"], max(.8, entry["width"] * u * 1.6))]
-    cx, cy, r = x + w / 2, y + h / 2, h * .42
+    cx, cy, r = x + w / 2, y + h / 2, h * .42 * float(entry.get("size", 1))
     colour = entry["colour"]
     symbol = entry["symbol"]
     if symbol == "circle":
