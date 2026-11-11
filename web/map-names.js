@@ -50,6 +50,7 @@
   const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal']);
   const OPEN_WATER = Object.freeze({ ink: 'rgb(218, 234, 244)', halo: 'rgba(8, 28, 48, 0.55)' });
   const SERIF_ITALIC = 'Newsreader, Georgia, serif';
+  const ARCHED = new Set(['ocean', 'sea']);
 
   /* The label zoom a plate this many CSS pixels wide is at: zoom 0 holds
      the world's longer side in one 512-pixel tile (continent_labels). */
@@ -82,10 +83,21 @@
   /* The line a name is set along, in the layer's units (`k` per screen
      pixel): through its letters' centres, carried on past the first and
      the last by half a letter and more, and rounded at each letter so the
-     type turns smoothly. */
-  function namePath(shape, k) {
+     type turns smoothly. `bow` (px) arches a straight name, highest at its
+     middle, as an atlas sets an ocean's name across its water. */
+  function namePath(shape, k, bow = 0) {
     const points = shape.glyphs.map(glyph => [glyph.x, glyph.y]);
     if (points.length === 1) points.push([points[0][0] + 1, points[0][1]]);
+    if (bow && points.length > 2) {
+      const x0 = points[0][0];
+      const span = points[points.length - 1][0] - x0;
+      if (span > 0) {
+        for (const point of points) {
+          const t = (point[0] - x0) / span * 2 - 1;
+          point[1] -= bow * (1 - t * t);
+        }
+      }
+    }
     const first = points[0];
     const second = points[1];
     const last = points[points.length - 1];
@@ -272,14 +284,18 @@
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', (Math.max(2, shape.size * (open ? 0.2 : 0.26)) * k).toFixed(3));
+        group.setAttribute('stroke-width', (Math.max(2, shape.size * (open ? 0.18 : 0.22)) * k).toFixed(3));
         // The name set along a line through its letters' centres, in the
         // face's own spacing stretched to the width the placement kept
         // clear, so letters neither crowd nor gape as single glyphs did.
         const pathId = `cvx-map-name-${drawnCount}`;
         const line = doc.createElementNS(SVG, 'path');
         line.id = pathId;
-        line.setAttribute('d', namePath(shape, k));
+        // Oceans and seas arch gently across their water; the arch stays
+        // within the room the placement kept round the name's box.
+        const straight = shape.glyphs.every(glyph => !glyph.angle);
+        const bow = straight && ARCHED.has(label.kind) ? Math.min(shape.width * 0.04, shape.size * 0.6) : 0;
+        line.setAttribute('d', namePath(shape, k, bow));
         defs.appendChild(line);
         const text = doc.createElementNS(SVG, 'text');
         const along = doc.createElementNS(SVG, 'textPath');
