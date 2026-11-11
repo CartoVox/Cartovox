@@ -949,7 +949,10 @@ def get_settlement_context(
     try:
         # region: a refined child map the town was opened from (a county
         # lens); its ground stands in for the world's cell.
-        return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual'),region=query_value(query,'region','') or None))
+        from world.manifest import shared_reads
+        # Its readers only read the saved files (see get_city_site).
+        with shared_reads():
+            return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual'),region=query_value(query,'region','') or None))
     except FileNotFoundError as error:
         return JsonResponse({'error':str(error)},404)
     except (ValueError, OSError, KeyError) as error:

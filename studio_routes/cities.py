@@ -101,11 +101,17 @@ def get_city_site(world_id: str, world_dir: str, query: QueryParams,
             return float(raw)
         except ValueError as exc:
             raise ValueError(f'{name} must be a number') from exc
+    from world.manifest import shared_reads
     try:
-        return JsonResponse(city_site(world_dir, world_id, params['place_id'],
-                                      extent_m=number('extent_m'), cell_m=number('cell_m'),
-                                      region=query_value(query, 'region') or None,
-                                      season=query_value(query, 'season', 'annual') or 'annual'))
+        # The site and the place's recipe read the world summary and its
+        # neighbours some fourteen times; every reader only reads them (the
+        # sites and recipes of 60 places of a Quick world drawn both ways
+        # are the same, and no shared file's object had changed).
+        with shared_reads():
+            return JsonResponse(city_site(world_dir, world_id, params['place_id'],
+                                          extent_m=number('extent_m'), cell_m=number('cell_m'),
+                                          region=query_value(query, 'region') or None,
+                                          season=query_value(query, 'season', 'annual') or 'annual'))
     except FileNotFoundError as error:
         return JsonResponse({'error': str(error)}, 404)
     except (ValueError, OSError, KeyError) as error:
