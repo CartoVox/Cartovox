@@ -273,24 +273,19 @@ def test_a_river_leaving_a_coastal_lake_reaches_the_sea_and_can_build_its_delta(
 def test_a_routing_read_for_its_mouths_finds_them_without_drawing_its_rivers(monkeypatch):
     # The routing the deltas and drowned coasts are read from is let go
     # without its rivers drawn (world/override.py): it must find the same
-    # mouths, channels and reaches as one that draws them.
+    # mouths and channels as one that draws them. Since f08675554 it builds
+    # no reach graph at all (nothing reading the mouths reads the reaches),
+    # so the reach-derived grids (stream order, channel width) stay empty.
     import world.hydrology as hydrology
     wet = dict(rain_mm=4000.0, temperature_c=26.0)
     drawn, _ = _coastal_lake_valley(**wet)
     monkeypatch.setattr(hydrology.Hydrology, "draw_courses", False)
     undrawn, _ = _coastal_lake_valley(**wet)
     assert drawn.river_reaches and all(r["geometry_xy"] is not None for r in drawn.river_reaches)
-    assert all(r["geometry_xy"] is None for r in undrawn.river_reaches)
+    assert undrawn.river_reaches == []
     assert drawn.deltas == undrawn.deltas
     assert [list(r["path"]) for r in drawn.rivers] == [list(r["path"]) for r in undrawn.rivers]
-    leave = {"geometry_xy", "geometry_terrain_fallback", "geometry_terrain_fallback_legs",
-             "lake_crossing_xy"}
-    for a, b in zip(drawn.river_reaches, undrawn.river_reaches):
-        assert a.keys() - leave == b.keys() - leave
-        for key in a.keys() - leave:
-            assert np.array_equal(np.asarray(a[key]), np.asarray(b[key])), key
-    for name in ("is_river", "drainage_km2", "channel_downstream", "stream_order",
-                 "channel_width_m", "lake_id"):
+    for name in ("is_river", "drainage_km2", "channel_downstream", "lake_id"):
         assert np.array_equal(getattr(drawn, name), getattr(undrawn, name)), name
     built = db.build_deltas(drawn.g, drawn, drawn.elev, drawn.land)
     again = db.build_deltas(undrawn.g, undrawn, undrawn.elev, undrawn.land)
