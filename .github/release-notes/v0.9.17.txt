@@ -1825,6 +1825,21 @@ This note grows as the work lands.
 - The chapter list shows how many suggestions each chapter holds, and a
   Suggestions filter above it keeps only the chapters with suggestions to
   review.
+- In Suggest mode, taking a paragraph out of a list is now a suggestion you
+  can accept or reject, and pasting paragraphs that contain a list proposes
+  the list too, so rejecting the paste takes it all away.
+- Suggestions now record the time to the second, and hovering shows it. The
+  hover note for a proposed paragraph appears only on its ¶ mark and on the
+  proposed words, not anywhere in the paragraph.
+- Notes on the selected words are now comments: each says who wrote it and
+  when, takes a thread of replies, and can be resolved (it folds away and
+  its highlight goes) and reopened. Comments stay with the chapter, never
+  appear in an export, and a new Comments filter in the chapter list shows
+  only the chapters with open comments.
+- Compare in a chapter's Versions now compares any two versions, not just
+  one against the chapter now: pick each side from the chapter now, your
+  named versions or any saved copy, and see them side by side with the
+  removed and added words highlighted, or switch to a single column.
 
 ## Campaigns and the tabletop
 
