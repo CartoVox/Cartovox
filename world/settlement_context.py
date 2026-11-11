@@ -698,10 +698,6 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
             return 1.0 if land else -1.0
         sea = field(coast_height)
         lakes = field(lambda y, x: sample('lake', y, x))
-        centre = (SHORE_WINDOW_CELLS, SHORE_WINDOW_CELLS)
-        shores = {'coast': surroundings.shore(sea, 0.0, east_m=east_km*1000, north_m=north_km*1000, centre=centre),
-                  'lake': (surroundings.shore(lakes, .5, east_m=east_km*1000, north_m=north_km*1000, centre=centre, water_below=False)
-                           if all(v is not None for line in lakes for v in line) else None)}
         digest = data.key[1].hex()
     refined = region_ground or (_refined_ground(folder, region, settlement_id) if region else None)
     if refined:
@@ -752,7 +748,35 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     reach_m = surroundings.sheet_reach_m(population)
     cell_m = math.hypot(north_km, east_km) * 1000
     project = surroundings.projector(lat, lon, radius)
-    river = surroundings.river_course(features, project, search_m=max(cell_m, 30000), clip_m=max(3000, reach_m * 3))
+    ground_cell = evidence['grid_cell_km']
+    find_river = lambda: surroundings.river_course(
+        features, project, search_m=max(cell_m, 30000), clip_m=max(3000, reach_m * 3),
+        cell=(ground_cell['east_west'] * 500, ground_cell['north_south'] * 500))
+    river = find_river()
+    # A river town stands on its river as the map draws it. The world records a town by
+    # its cell, and the drawn course swings across the cell (world/river_course.py), so
+    # a town planned from the cell's centre stood kilometres off its own river, or had
+    # none on its sheet. Where the drawn line crosses the town's cell, the town's centre
+    # moves to that line's nearest point there, stopping on its own bank (half the
+    # channel's width short); the plans clear the channel off the market from there.
+    onto = river.get('in_cell') if river and evidence.get('is_river') else None
+    bank = _local_river_width({'discharge_mean_m3s': river.get('discharge_m3s')}) / 2 if onto else 0
+    if onto and math.hypot(*onto) > bank + 1:
+        step = (math.hypot(*onto) - bank) / math.hypot(*onto)
+        moved = (onto[0] * step, onto[1] * step)
+        evidence['centre_on_river'] = {'moved_m': round(math.hypot(*moved), 1), 'bearing_deg': surroundings.bearing(*moved),
+                                       'recorded_lat': lat, 'recorded_lon': lon}
+        lat, lon = surroundings.unproject(lat, lon, radius, moved)
+        project = surroundings.projector(lat, lon, radius)
+        river = find_river()
+    # The shores as the world draws them, measured from where the town stands.
+    centre = (SHORE_WINDOW_CELLS, SHORE_WINDOW_CELLS)
+    if 'centre_on_river' in evidence:
+        x, y = moved
+        centre = (SHORE_WINDOW_CELLS + y / (north_km * 1000), SHORE_WINDOW_CELLS + x / (east_km * 1000))
+    shores = {'coast': surroundings.shore(sea, 0.0, east_m=east_km*1000, north_m=north_km*1000, centre=centre),
+              'lake': (surroundings.shore(lakes, .5, east_m=east_km*1000, north_m=north_km*1000, centre=centre, water_below=False)
+                       if all(v is not None for line in lakes for v in line) else None)}
     around = {'sheet_reach_km': round(reach_m / 1000, 2)}
     for kind, near in (('river', river), ('lake', shores['lake']), ('coast', shores['coast'])):
         if near is None:
@@ -804,7 +828,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
                     'direction': 'south', 'on_sheet': False, 'side_unknown': True}
         if near is not None:
             around[recorded] = {**near, 'recorded': True, 'kept': not near['on_sheet'], 'on_sheet': True}
-    evidence['surroundings'] ={key: ({k: v for k, v in value.items() if k != 'course'} if isinstance(value, dict) else value)
+    evidence['surroundings'] ={key: ({k: v for k, v in value.items() if k not in ('course', 'in_cell')} if isinstance(value, dict) else value)
                                 for key, value in around.items()}
     # What the studio reports as nearby water: the world's own lines, not cell centres.
     for kind in ('river', 'lake'):

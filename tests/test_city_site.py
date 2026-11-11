@@ -284,6 +284,32 @@ def test_the_city_site_reads_the_place_as_a_city_so_a_fort_is_its_garrison_town(
     assert seen == [True]
 
 
+def test_a_river_towns_city_is_sited_on_its_drawn_river(tmp_path):
+    """The map draws the town's river meandering across its cell, its nearest bend 3.4 km
+    east of the cell's centre: the city stands on that line, and is still on its place."""
+    from settlement_world_fixtures import inland_site
+    from tests.test_settlement_context import add_features, river_reach
+    from world import city_world
+    from world.settlement_context import _places
+    world = build_professionalization_world(tmp_path)
+    row, col = inland_site(world)
+    path = world / 'world_data.npz'
+    with np.load(path, allow_pickle=False) as saved:
+        fields = {key: saved[key].copy() for key in saved.files}
+    fields['is_river'][row, col] = True
+    np.savez_compressed(path, **fields)
+    bend = [(4600 - 1200 * math.cos(2 * math.pi * y / 8000), y) for y in range(-30000, 30001, 100)]
+    add_features(world, [river_reach(world, bend, discharge=150)])
+    site = cs.city_site(str(world), world.name, 'C1', extent_m=3000, cell_m=10)
+    rivers = [b for b in site['terrain']['water'] if b['kind'] == 'river']
+    assert len(rivers) == 1 and min(math.hypot(*p) for p in rivers[0]['centreline']) < 150
+    recorded = site['site']['recorded_lonlat']
+    assert site['site']['lonlat'][0] > recorded[0], 'east of the recorded centre'
+    place = next(row for row in _places(str(world))[1] if row['id'] == 'C1')
+    assert [place['lon'], place['lat']] == recorded
+    assert 'moved' not in city_world.ground_state(str(world), {'frame': {'site': site['site']}}, place)['reasons']
+
+
 def test_a_coarse_sources_straight_coast_is_drawn_straight_not_as_its_cells_staircase():
     # A straight shallow coast on 2 km source cells, across a 14 km sheet: plain
     # bilinear resampling put it on a staircase of the cells, treads a kilometre long.

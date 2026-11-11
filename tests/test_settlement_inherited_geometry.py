@@ -77,6 +77,36 @@ def test_a_river_beyond_the_sheet_is_reported_at_its_true_distance_and_not_drawn
     assert rivers == 0, 'no river invented through the middle'
 
 
+def test_a_river_town_stands_on_its_drawn_meandering_river(tmp_path):
+    # The world records the town in a river cell, and the map draws that river meandering
+    # across the cell: its nearest bend 3.4 km east of the cell's centre, beyond the sheet.
+    # The town stands on that line, on its own bank, and its sheet draws the river there.
+    import numpy as np
+    world = build_professionalization_world(tmp_path)
+    row, col = inland_site(world)
+    path = world / 'world_data.npz'
+    with np.load(path, allow_pickle=False) as saved:
+        fields = {key: saved[key].copy() for key in saved.files}
+    fields['is_river'][row, col] = True
+    np.savez_compressed(path, **fields)
+    bend = [(4600 - 1200 * math.cos(2 * math.pi * y / 8000), y) for y in range(-30000, 30001, 100)]
+    add_features(world, [river_reach(world, bend, discharge=150)])
+    result = settlement_context(str(world), world.name, 'C1')
+    evidence, water = result['context']['evidence'], result['recipe']['waterSystem']
+    bank = 4 * 150 ** .5 / 2
+    moved = evidence['centre_on_river']
+    assert abs(moved['moved_m'] - (3400 - bank)) < 2 and moved['bearing_deg'] == 90
+    source = result['context']['source']
+    assert (source['lat'], source['lon']) != (moved['recorded_lat'], moved['recorded_lon'])
+    report = evidence['surroundings']['river']
+    assert report['on_sheet'] and abs(report['distance_km'] * 1000 - bank) < 10
+    assert water['surface'] == 'river' and abs(water['bearingDeg'] - 180) < 3, 'along the bend, downstream south'
+    assert gap((0, 0), water['course']) < bank + 2, 'the course runs past the town at its bank'
+    out = generate(result['recipe'], "features.filter(f=>f.properties.water_kind==='river').map(f=>f.properties)")
+    assert len(out) == 1 and out[0]['source_basis'] == 'world course'
+    assert out[0]['distance_m'] < bank + 2
+
+
 def test_a_river_on_the_sheet_runs_along_the_worlds_own_course(tmp_path):
     world = build_professionalization_world(tmp_path)
     inland_site(world)

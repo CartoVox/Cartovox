@@ -176,7 +176,9 @@ def ground_state(world_dir: str, header: Mapping[str, Any], place: Optional[Mapp
     if read_revision and now and read_revision != now:
         reasons.append('rebuilt')
     site = (header.get('frame') or {}).get('site') or {}
-    lonlat = site.get('lonlat') or [None, None]
+    # Where the place was recorded when the city was sited: a river town's site
+    # stands on its drawn river, off that centre.
+    lonlat = site.get('recorded_lonlat') or site.get('lonlat') or [None, None]
     if place and all(isinstance(v, (int, float)) for v in (*lonlat, place.get('lat'), place.get('lon'))):
         radius = float((read_json(os.path.join(world_dir, 'world_config.json'), {}) or {}).get('radius_km') or 6371)
         k = math.pi * radius * 1000 / 180

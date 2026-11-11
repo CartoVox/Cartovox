@@ -1529,6 +1529,11 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
             'world_id': world_id, 'place_id': place_id, 'region_id': region_id,
             'level': level,
             'lonlat': [lon, lat],
+            # A river town's site stands on its drawn river, off the place's
+            # recorded centre (world/settlement_context.py); the city is on
+            # its ground while the place stays there.
+            **({'recorded_lonlat': [moved['recorded_lon'], moved['recorded_lat']]}
+               if (moved := evidence.get('centre_on_river')) else {}),
             'north_rad': round(grid.north_rad, 6),
             'source_cell_m': round(finest) if finest else None,
         },

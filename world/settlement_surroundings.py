@@ -48,6 +48,13 @@ def projector(lat: float, lon: float, radius_km: float):
     return project
 
 
+def unproject(lat: float, lon: float, radius_km: float, point) -> tuple:
+    """(east, south) metres from the town -> (lat, lon), the inverse of :func:`projector`."""
+    k = math.pi * radius_km * 1000 / 180
+    coslat = max(.05, math.cos(math.radians(lat)))
+    return lat - float(point[1]) / k, (lon + float(point[0]) / (k * coslat) + 180) % 360 - 180
+
+
 def bearing(x: float, y: float) -> float:
     """Compass bearing of (x east, y south) from the town, degrees clockwise from north."""
     return round(math.degrees(math.atan2(x, -y)) % 360, 1)
@@ -76,6 +83,33 @@ def nearest_on_line(line, point=(0.0, 0.0)):
             best = (d, q, i - 1, t)
     if best is None and line:
         return math.hypot(point[0] - line[0][0], point[1] - line[0][1]), tuple(line[0]), 0, 0.0
+    return best
+
+
+def nearest_in_box(line, half_x, half_y):
+    """The point of a polyline nearest the town's centre among its points inside the box
+    |x| <= half_x, |y| <= half_y (the town's own cell), or None where it does not cross it."""
+    best = None
+    for (x0, y0), (x1, y1) in zip(line, line[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        # The part of the segment inside the box (Liang-Barsky), as t0..t1 along it.
+        t0, t1 = 0.0, 1.0
+        for p, q in ((-dx, x0 + half_x), (dx, half_x - x0), (-dy, y0 + half_y), (dy, half_y - y0)):
+            if p == 0:
+                if q < 0:
+                    t0, t1 = 1.0, 0.0
+                continue
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+        if t0 > t1:
+            continue
+        t = max(t0, min(t1, -(x0 * dx + y0 * dy) / (dx * dx + dy * dy or 1)))
+        point = (x0 + t * dx, y0 + t * dy)
+        if best is None or math.hypot(*point) < math.hypot(*best):
+            best = point
     return best
 
 
@@ -119,7 +153,7 @@ def _reach_number(props):
         return None
 
 
-def river_course(features, project, *, search_m, clip_m):
+def river_course(features, project, *, search_m, clip_m, cell=None):
     """The nearest river reach to the town, as the world draws it.
 
     Returns None when no reach comes within `search_m`. Otherwise {reach, distance_m,
@@ -128,7 +162,9 @@ def river_course(features, project, *, search_m, clip_m):
     `flow_bearing_deg` the way it runs past the town's nearest point. A reach ends at a
     confluence, often at a town: the course runs on through it, downstream into the reach
     it feeds and upstream into the biggest reach feeding it, so it does not stop (and get
-    carried on straight) at the town's market.
+    carried on straight) at the town's market. Given `cell` (its half-sides east and
+    south, metres), `in_cell` is the course's point nearest the town inside its own cell,
+    or None where the drawn line does not cross it.
     """
     best, pool = None, {}
     for feature in features:
@@ -180,10 +216,13 @@ def river_course(features, project, *, search_m, clip_m):
     a, b = line[i], line[i + 1]
     runs = _clip(line, window)
     course = next((r for r in runs if nearest_on_line(r)[0] <= d + 1e-6), runs[0] if runs else line)
-    return {'reach': _reach_number(props), 'distance_m': round(d, 1), 'bearing_deg': bearing(*q),
-            'flow_bearing_deg': bearing(b[0] - a[0], b[1] - a[1]),
-            'discharge_m3s': float(props.get('mean_discharge_m3s') or 0),
-            'course': _round(course[:400])}
+    found = {'reach': _reach_number(props), 'distance_m': round(d, 1), 'bearing_deg': bearing(*q),
+             'flow_bearing_deg': bearing(b[0] - a[0], b[1] - a[1]),
+             'discharge_m3s': float(props.get('mean_discharge_m3s') or 0),
+             'course': _round(course[:400])}
+    if cell is not None:
+        found['in_cell'] = nearest_in_box(line, *cell)
+    return found
 
 
 def contour_segments(values, level):
@@ -239,8 +278,9 @@ def shore(values, level, *, east_m, north_m, centre, water_below=True):
         if best is None or d < best[0]:
             best = (d, q)
     d, q = best
-    here = values[cr][cc]
-    wet = here is not None and ((here < level) == water_below)
+    # The centre may stand off its cell's centre (a town on its river's bank).
+    here = values[round(cr)][round(cc)]
+    wet =here is not None and ((here < level) == water_below)
     toward = bearing(*q)
     # A town recorded in a water cell stands on that water's shore: the town cannot be
     # built in it, and the water lies away from the nearest land.

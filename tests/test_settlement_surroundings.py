@@ -58,6 +58,25 @@ def test_a_course_runs_on_through_the_confluence_a_town_stands_at():
     assert all(abs(abs(x) + y) < 1 for x, y in river['course']), 'the line turns at the town'
 
 
+def test_the_course_point_nearest_the_town_inside_its_cell():
+    # A meander whose nearest bend to the town lies 1.3 km east; the cell is 20 km across.
+    bend = [(2500 - 1200 * math.cos(2 * math.pi * y / 8000), y) for y in range(-30000, 30001, 100)]
+    river = s.river_course([reach(1, bend)], project_for(), search_m=30000, clip_m=3000, cell=(10000, 10000))
+    x, y = river['in_cell']
+    assert abs(math.hypot(x, y) - river['distance_m']) < 1 and abs(x - 1300) < 5
+    # The nearest point inside a smaller cell is on its edge, and a line that misses the
+    # cell has none.
+    assert s.nearest_in_box([(1000, -500), (1000, 500)], 800, 800) is None
+    assert s.nearest_in_box([(-2000, 600), (2000, 600)], 800, 800) == (0.0, 600.0)
+    assert s.nearest_in_box([(500, -2000), (500, 2000)], 800, 300) == (500.0, 0.0)
+    corner = s.nearest_in_box([(700, 900), (900, 700)], 800, 800)
+    assert abs(corner[0] - 800) < 1e-9 and abs(corner[1] - 800) < 1e-9
+    # Back from town metres to the globe, as the projector has it.
+    lat, lon = s.unproject(10.0, 20.0, 6371.0, (3400, -1200))
+    x, y = project_for()((lon, lat))
+    assert abs(x - 3400) < .01 and abs(y + 1200) < .01
+
+
 def test_no_river_within_the_search_is_none():
     assert s.river_course([reach(1, [(50000, -1000), (50000, 1000)])], project_for(), search_m=30000, clip_m=3000) is None
 
