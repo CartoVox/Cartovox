@@ -54,8 +54,9 @@ from . import continent_views as cv
 from . import region_maps as rm
 
 #: Bumped when a region view's drawing changes. 3: lakes traced from their
-#: water's level (continent_views.lake_sign).
-VERSION = 3
+#: water's level (continent_views.lake_sign). 4: a finer level is blended
+#: into the level below over FINER_BLEND_CELLS where its built tiles end.
+VERSION = 4
 TILE_SIZE = cv.TILE_SIZE
 #: The deepest level shows a finest cell this many pixels across; below the
 #: finest cell, the coast's vectors keep the edge crisp.
@@ -419,6 +420,11 @@ _FINER: "OrderedDict[tuple, tuple]" = OrderedDict()
 #: Cells of a finer level kept off the edge of what is built, where it
 #: meets the level below: their samples and shading read unbuilt cells.
 SHADE_EDGE_CELLS = 2
+#: Cells of a finer level's step over which it is blended into the level
+#: below where its built tiles end: the two levels' grounds are made apart
+#: and differ in their detail, and drawn edge to edge the hill shading
+#: stepped in brightness along the built tiles' edges.
+FINER_BLEND_CELLS = 8
 
 
 def finer(world_dir: str, rid: str, level: str) -> Optional[Dict[str, Any]]:
@@ -560,12 +566,26 @@ def _draw_level(row: Mapping[str, Any], finest: rm.StepFrame, rows: np.ndarray,
     mask = known[np.ix_(ir, ic)] & inside
     if not mask.any():
         return
+    # How far into the built tiles each pixel lies, in the step's cells: the
+    # finer level is blended in over FINER_BLEND_CELLS from their edge.
+    # Read FINER_BLEND_CELLS past the box, so a tile's neighbour finds the
+    # same edges.
+    import cv2
+    b = FINER_BLEND_CELLS
+    wider = _built_cells(row, sf, (box[0] - b, box[1] + b, box[2] - b, box[3] + b))
+    inward = cv2.distanceTransform(wider.astype(np.uint8), cv2.DIST_L2, 5)[b:-b, b:-b]
+    weight = np.where(mask, np.clip(inward[np.ix_(ir, ic)] / FINER_BLEND_CELLS, 0.0, 1.0), 0.0)
     over = sample(row, frows, fcols, scale)
     for name, value in over.items():
         if name not in sampled:
             continue
-        here = mask if value.ndim == 2 else mask[..., None]
-        sampled[name] = np.where(here, value, sampled[name])
+        below = sampled[name]
+        if name in cv._CLASS_FIELDS or not np.issubdtype(np.asarray(value).dtype, np.floating):
+            here = weight >= 0.5
+            sampled[name] = np.where(here if value.ndim == 2 else here[..., None], value, below)
+            continue
+        w = weight if value.ndim == 2 else weight[..., None]
+        sampled[name] = (w * value + (1.0 - w) * below).astype(np.asarray(value).dtype)
 
 
 def _whole_first_step(world_dir: str, rid: str, level: str, names: Sequence[str]
