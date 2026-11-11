@@ -3201,6 +3201,58 @@
          files make, so a saved world, its rebuilds and its backups keep
          those PNGs rather than the .psd. */
       const PSD_FILE = /\.psd$/i;
+      const SVG_FILE = /\.svg$/i;
+      // The longest side an SVG map is drawn at before it is read; the
+      // reader works below this anyway (MAX_WORKING_WIDTH on the server).
+      const SVG_RASTER_SIDE = 4096;
+
+      /* An SVG map (Inkscape, Illustrator, Affinity, a vector export) is
+         drawn here, at up to SVG_RASTER_SIDE pixels on its longest side,
+         and read as the PNG that drawing makes: the server reads pictures.
+         Shapes on a transparent page become a land silhouette, as any
+         transparent PNG does. */
+      function rasteriseSvg(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReaderClass();
+          reader.onerror = () => reject(new Error('The browser could not read that SVG.'));
+          reader.onload = () => {
+            const image = doc.createElement('img');
+            image.onerror = () => reject(new Error(
+              'That SVG could not be drawn. Save it again as a plain SVG, or export the map as a PNG.'));
+            image.onload = () => {
+              let width = image.naturalWidth || 0;
+              let height = image.naturalHeight || 0;
+              if (!width || !height) {
+                width = 2048;
+                height = 1024;
+              }
+              const scale = SVG_RASTER_SIDE / Math.max(width, height);
+              const canvas = doc.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(width * scale));
+              canvas.height = Math.max(1, Math.round(height * scale));
+              canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/png'));
+            };
+            image.src = reader.result;
+          };
+          reader.readAsDataURL(file.type ? file : new File([file], file.name, { type: 'image/svg+xml' }));
+        });
+      }
+
+      async function readSvgFile(file) {
+        const status = node('terrain-heightfield-status');
+        if (status) status.textContent = t('Drawing {name}…', { name: file.name });
+        let dataUrl;
+        try {
+          dataUrl = await rasteriseSvg(file);
+        } catch (error) {
+          if (status) status.textContent = error.message;
+          return false;
+        }
+        const stem = String(file.name || 'map').replace(SVG_FILE, '') || 'map';
+        const picture = await (await globalThis.fetch(dataUrl)).blob();
+        return readImportFile(new File([picture], `${stem}.png`, { type: 'image/png' }));
+      }
       const PSD_ROLES = Object.freeze(['ignore', 'main', 'height', 'mountains', 'rivers', 'biome', 'koppen', 'tectonic']);
       const psdRoleLabel = role => (role === 'ignore' ? 'Ignore'
         : role === 'main' ? 'Main map' : cardFor(role).title);
@@ -3425,6 +3477,10 @@
         exampleVersion += 1;
         if (PSD_FILE.test(String(file.name || '')) || file.type === 'image/vnd.adobe.photoshop') {
           return readPsdFile(file);
+        }
+        if ((SVG_FILE.test(String(file.name || '')) || file.type === 'image/svg+xml') && doc.createElement) {
+          readSvgFile(file);
+          return true;
         }
         const input = node('terrain-heightfield-file');
         const status = node('terrain-heightfield-status');
