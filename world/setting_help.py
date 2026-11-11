@@ -2384,6 +2384,66 @@ def help_for(field: str, note: str = "",
     }
 
 
+#: The Advanced sheet by question. The groups follow the simulation's
+#: stages (tectonics, circulation, hydrology), which is how the code is laid
+#: out and not how an author thinks: "how wet is it?" spans the rainfall,
+#: circulation, rules and biome groups. Each question names the settings
+#: that answer it, a few from each stage, and the sheet can show just those.
+QUESTIONS: Tuple[Dict[str, Any], ...] = (
+    {"id": "wet", "question": "How wet or dry is it?",
+     "fields": ("global_mean_precip_mm", "evaporation_rate", "orographic_gain",
+                "subsidence_suppression", "land_recycle", "itcz_shift_deg",
+                "thermal_pressure_gain", "dry_line_scale", "desert_min_area_km2",
+                "savanna_max_precip_mm", "wetland_cover", "forest_cover")},
+    {"id": "warm", "question": "How warm or cold is it?",
+     "fields": ("equator_sst_c", "polar_sst_c", "atmospheric_greenhouse_c",
+                "star_luminosity_solar", "orbital_distance_au",
+                "target_ice_fraction", "ice_albedo_cooling_c",
+                "lapse_rate_c_per_km", "glacial_history_strength")},
+    {"id": "seasons", "question": "How strong are the seasons?",
+     "fields": ("axial_tilt_deg", "orbital_eccentricity", "year_length_days",
+                "seasons", "max_seasonal_swing_c", "continentality_gain")},
+    {"id": "relief", "question": "How high and rugged is the land?",
+     "fields": ("relief_scale", "max_orogeny_m", "volcanism", "n_plates",
+                "range_relief_share", "dissection_m", "erosion_strength",
+                "land_relief", "n_hotspots")},
+    {"id": "land", "question": "How much land, and what shape?",
+     "fields": ("target_land_fraction", "continental_crust_fraction",
+                "continent_target", "n_cratons", "n_microcontinents",
+                "coast_raggedness", "continent_zones", "n_interior_basins")},
+    {"id": "coasts", "question": "What are the coasts and seas like?",
+     "fields": ("coast_raggedness", "coastal_erosion", "coastal_deposition",
+                "shelf_outer_km", "shelf_sea_depth_m", "reef_max_depth_m",
+                "moon_mass_lunar", "tidal_amplification", "ocean_salinity_ppt",
+                "glacial_fjord_depth_m")},
+    {"id": "water", "question": "How many rivers and lakes?",
+     "fields": ("river_threshold_km2", "major_river_threshold_km2",
+                "lake_min_area_km2", "glacial_lake_density",
+                "delta_min_drainage_km2", "channel_meander_scale",
+                "floodplain_development", "groundwater_baseflow_fraction")},
+    {"id": "people", "question": "Where do people live, and how many?",
+     "fields": ("civilisation", "n_cradles", "n_secondary", "n_towns",
+                "n_minor_realms", "realm_reach_km", "wilderness_share",
+                "build_roads", "port_share", "irrigation_gain")},
+    {"id": "names", "question": "What do the names sound like?",
+     "fields": ("name_max_syllables", "name_apostrophe_policy",
+                "name_family_min", "name_family_max", "name_family_relation",
+                "name_allowed_families", "name_forbidden_families")},
+    {"id": "magic", "question": "How much magic is there?",
+     "fields": ("fantasy_enabled", "n_themes", "theme_volcanic", "theme_blight",
+                "theme_fey", "theme_ocean", "theme_frost", "theme_fungal",
+                "magic_source", "magic_cost", "power_radius_km", "draw_leylines")},
+    {"id": "sky", "question": "What are the planet and its sky like?",
+     "fields": ("radius_km", "gravity", "day_length_hours", "rotation_direction",
+                "illumination_mode", "star_luminosity_solar", "moon_mass_lunar",
+                "exomoon_enabled", "surface_pressure_bar")},
+    {"id": "look", "question": "How do the maps look?",
+     "fields": ("palette", "atlas_label_profile", "atlas_margin",
+                "hillshade_exaggeration", "draw_graticule", "atlas_coast_hachures",
+                "atlas_depth_contours", "draw_titles")},
+)
+
+
 def describe(preset_config: Optional[PlanetConfig] = None,
              values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Help for every setting the studio exposes, grouped as the sheet is.
@@ -2415,6 +2475,8 @@ def describe(preset_config: Optional[PlanetConfig] = None,
         "costs": [dict(COSTS[k]) for k in
                   ("deep", "late", "presentation", "tooling", "none")],
         "inert": list(inert_fields()),
+        "questions": [{"id": row["id"], "question": row["question"],
+                       "fields": list(row["fields"])} for row in QUESTIONS],
         "note": "Which systems a setting reaches is measured by reading the "
                 "source of every pipeline module, not written down by hand, "
                 "so it cannot drift away from the code.",

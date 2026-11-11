@@ -465,3 +465,27 @@ def test_search_words_do_not_reach_into_the_middle_of_a_name():
     assert "rainfall" not in sh.search_words("terrain_image_mode")
     assert "mining" not in sh.search_words("nearshore_depth_m_per_km")
     assert "harbours" not in sh.search_words("heat_transport_passes")
+
+
+def test_every_question_names_settings_on_the_sheet():
+    names = {field["name"] for group in config_schema(CONFIG) for field in group["fields"]}
+    for question in sh.QUESTIONS:
+        missing = [name for name in question["fields"] if name not in names]
+        assert missing == [], (question["id"], missing)
+        assert question["question"].endswith("?")
+    described = sh.describe()
+    assert [row["id"] for row in described["questions"]] == [row["id"] for row in sh.QUESTIONS]
+
+
+def test_the_physical_questions_span_more_than_one_group():
+    """The point of asking by question: how wet, how warm or how rugged a
+    world is is spread over groups laid out by simulation stage. Peoples,
+    names, magic, the sky and the maps' look each live in one group, where
+    the chip is a shortcut rather than a gathering."""
+    group_of = {field["name"]: group["id"] for group in config_schema(CONFIG)
+                for field in group["fields"]}
+    for question in sh.QUESTIONS:
+        if question["id"] in ("names", "people", "magic", "sky", "look"):
+            continue
+        groups = {group_of[name] for name in question["fields"]}
+        assert len(groups) > 1, question["id"]

@@ -92,6 +92,42 @@
   white-space: nowrap;
 }
 
+/* The sheet by question: a wrapping row of chips under the search. */
+:where(body.create-workspace-ready) #tab-explorer .settings-questions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+}
+
+:where(body.create-workspace-ready) #tab-explorer .settings-questions[hidden] {
+  display: none;
+}
+
+.settings-question-chip {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.settings-question-chip:hover,
+.settings-question-chip:focus-visible {
+  border-color: var(--accent-line);
+  color: var(--accent-hi);
+}
+
+.settings-question-chip[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--bg-active);
+  color: var(--accent-hi);
+}
+
 /* The list of groups beside the group on screen. */
 :where(body.create-workspace-ready) #tab-explorer .advanced-sheet {
   display: grid;

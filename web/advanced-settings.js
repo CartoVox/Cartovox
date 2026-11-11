@@ -220,7 +220,15 @@
       }
       const searchInput = doc.getElementById?.('settings-search');
       if (searchInput?.addEventListener) {
-        const onSearch = () => applySettingsSearch();
+        // Typing asks a new question of the whole sheet, so a chosen
+        // question gives way rather than narrowing the words to nothing.
+        const onSearch = () => {
+          if (state.settingsQuestion) {
+            state.settingsQuestion = null;
+            renderQuestions();
+          }
+          applySettingsSearch();
+        };
         const onSearchKey = event => {
           if (event.key === 'Escape' && searchInput.value) {
             event.preventDefault?.();
@@ -236,6 +244,22 @@
         searchInput.addEventListener('keydown', onSearchKey);
         historyListeners.push([searchInput, onSearch, 'input'],
           [searchInput, onSearchKey, 'keydown']);
+      }
+      const questionList = doc.getElementById?.('settings-questions');
+      if (questionList?.addEventListener) {
+        const onQuestion = event => {
+          const button = event.target?.closest?.('[data-settings-question]');
+          if (!button) return;
+          const id = button.dataset.settingsQuestion;
+          state.settingsQuestion = state.settingsQuestion === id ? null : id;
+          // A question is asked of the whole sheet, as a search is: the
+          // two take turns rather than narrowing each other.
+          if (searchInput) searchInput.value = '';
+          renderQuestions();
+          applySettingsSearch();
+        };
+        questionList.addEventListener('click', onQuestion);
+        historyListeners.push([questionList, onQuestion]);
       }
 
       state.settingsSchema = [];
@@ -385,6 +409,7 @@
           });
           state.settingsHelp = byField;
           state.settingsHelpMeta = data;
+          renderQuestions();
           if (options.inPlace) refreshSettingHelpBlocks();
           else renderSettings();
           updateOverrideCount();
@@ -547,15 +572,41 @@
       }
 
       function isSearching() {
-        return Boolean(String(doc.getElementById?.('settings-search')?.value || '').trim());
+        return Boolean(String(doc.getElementById?.('settings-search')?.value || '').trim())
+          || Boolean(activeQuestion());
       }
 
       function clearSearch() {
         const search = doc.getElementById?.('settings-search');
-        if (search && search.value) {
-          search.value = '';
-          applySettingsSearch();
-        }
+        const asking = Boolean(state.settingsQuestion);
+        state.settingsQuestion = null;
+        if (asking) renderQuestions();
+        const typed = Boolean(search && search.value);
+        if (typed) search.value = '';
+        if (asking || typed) applySettingsSearch();
+      }
+
+      /* The sheet by question: "How wet or dry is it?" shows the settings
+         from every group that answer it (world/setting_help.py QUESTIONS).
+         One question at a time; choosing it again shows every group. */
+      function activeQuestion() {
+        const id = state.settingsQuestion;
+        return id ? (state.settingsHelpMeta?.questions || [])
+          .find(question => question.id === id) || null : null;
+      }
+
+      function renderQuestions() {
+        const holder = doc.getElementById?.('settings-questions');
+        if (!holder) return;
+        const questions = state.settingsHelpMeta?.questions || [];
+        holder.hidden = !questions.length;
+        holder.innerHTML = questions.map(question => {
+          const pressed = question.id === state.settingsQuestion;
+          return `<button type="button" class="settings-question-chip"
+            data-settings-question="${escapeHtml(question.id)}"
+            aria-pressed="${pressed ? 'true' : 'false'}">${
+            escapeHtml(t(question.question))}</button>`;
+        }).join('');
       }
 
       /* Show one group, or Recipes. The list marks it; the pane starts at
@@ -919,10 +970,14 @@
         // not every terrain setting, and "ore" finds ore but not shore.
         const starts = words.map(word => new RegExp(
           `(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'));
+        const question = activeQuestion();
+        const asked = question ? new Set(question.fields) : null;
+        const filtering = Boolean(words.length || asked);
         let shown = 0;
         body.querySelectorAll('[data-setting-row]').forEach(row => {
           const text = row.dataset.search || '';
-          const match = !words.length || starts.every(start => start.test(text));
+          const match = (!words.length || starts.every(start => start.test(text)))
+            && (!asked || asked.has(row.dataset.settingRow));
           row.hidden = !match;
           if (match) shown += 1;
         });
@@ -930,15 +985,16 @@
         // under its heading. Clearing it returns to the group that was open.
         body.querySelectorAll('[data-settings-group]').forEach(group => {
           const any = group.querySelector('[data-setting-row]:not([hidden])');
-          if (words.length) group.hidden = !any;
+          if (filtering) group.hidden = !any;
         });
-        body.classList.toggle('is-searching', Boolean(words.length));
+        body.classList.toggle('is-searching', filtering);
         doc.getElementById?.('settings-layout')?.classList?.toggle(
-          'is-searching', Boolean(words.length));
+          'is-searching', filtering);
         showGroup(currentGroup(), { remember: false, keepScroll: true });
         if (count) {
-          count.textContent = words.length
-            ? `${shown} setting${shown === 1 ? '' : 's'} match` : '';
+          count.textContent = filtering
+            ? t(shown === 1 ? '{count} setting matches' : '{count} settings match',
+              { count: shown }) : '';
         }
       }
 

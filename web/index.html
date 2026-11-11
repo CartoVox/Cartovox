@@ -1622,6 +1622,11 @@
                 <span id="settings-search-count" class="advanced-search-count" aria-live="polite"></span>
                 <span id="settings-draft-status" class="advanced-draft-status" role="status" aria-live="polite"></span>
               </div>
+              <!-- The sheet by question (world/setting_help.py QUESTIONS):
+                   each chip shows the settings that answer it, from every
+                   group (advanced-settings.js renderQuestions). -->
+              <div id="settings-questions" class="settings-questions" role="group"
+                   aria-label="Show the settings that answer a question" data-i18n-attrs="aria-label" hidden></div>
               <div class="advanced-sheet" id="settings-layout">
                 <nav id="settings-group-nav" class="settings-group-nav" aria-label="Setting groups" data-i18n-attrs="aria-label"></nav>
                 <select id="settings-group-select" class="settings-group-select" aria-label="Setting group" data-i18n-attrs="aria-label"></select>
