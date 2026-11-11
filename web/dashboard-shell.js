@@ -386,7 +386,14 @@
 
     const main = document.querySelector('.main-content');
     if (main && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(syncWorkspaceFromView).observe(main, {
+      // Which workspace is current follows the active tab view (or tab
+      // button) alone; the map's own class changes, every frame of a drag,
+      // leave both as they were.
+      new MutationObserver(records => {
+        if (records.some(record => record.target.matches?.('.tab-view, .tab-btn'))) {
+          syncWorkspaceFromView();
+        }
+      }).observe(main, {
         subtree: true,
         attributes: true,
         attributeFilter: ['class'],
@@ -522,7 +529,7 @@
     }), 'Workspace area');
   }
 
-  function controlLabel(control, labels = control.labels) {
+  function controlLabel(control, labels) {
     const labelled = control.getAttribute('aria-labelledby');
     const labelledText = labelled && readableText(document.getElementById(labelled));
     const explicit = readableText(labels?.[0]);
@@ -751,7 +758,7 @@
       const own = labels.get(control);
       const definition = {
         key: `control:${control.id}`,
-        label: controlLabel(control, own),
+        label: controlLabel(control, own || null),
         group: layoutGroupForElement(control),
         kind: 'control',
         note: 'Individual control',
@@ -764,6 +771,22 @@
         registerLayoutZone({ ...definition, element: named });
       }
     });
+  }
+
+  /* Everything discoverLayoutZones() registers, as one selector: a mutation
+     that adds none of it gives a pass nothing new to find. */
+  const LAYOUT_DISCOVERABLE = [
+    ...LAYOUT_REGION_CATALOG.map(definition => definition.selector),
+    '.tab-view [data-collapsible]', '.tab-view [data-map-surface]',
+    '.tab-view .page-head', '.tab-view details[id]', '#settings-body > .settings-group',
+    '.workspace-btn[data-workspace]', '.tab-btn[data-tab]',
+    '.tab-view button[id]', '.tab-view input[id]', '.tab-view select[id]',
+    '.tab-view textarea[id]', '.tab-view a[id]',
+  ].join(', ');
+
+  function addsLayoutZone(record) {
+    return Array.from(record.addedNodes).some(node => node.nodeType === 1
+      && (node.matches(LAYOUT_DISCOVERABLE) || node.querySelector(LAYOUT_DISCOVERABLE)));
   }
 
   function discoverLayoutZones() {
@@ -1372,7 +1395,12 @@
 
     const main = document.querySelector('.main-content');
     if (main && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(() => {
+      new MutationObserver(records => {
+        // Map tiles, overlays and readouts change many times a second and
+        // hold nothing discovery registers; each pass reads every control in
+        // the app. The open drawer lists what is connected, so it hears all.
+        if (!document.body.classList.contains('layout-drawer-open')
+            && !records.some(addsLayoutZone)) return;
         window.clearTimeout(layoutDiscoveryTimer);
         layoutDiscoveryTimer = window.setTimeout(() => {
           discoverLayoutZones();
