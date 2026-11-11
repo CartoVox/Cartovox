@@ -15416,6 +15416,7 @@
     "{one} of land to {other}": "{one} de terra a {other}",
     "{parts}. About 1 outlet running a litre a second would meet {demand} m³ a day.": "{parts}. Cerca de 1 saída a correr um litro por segundo cobriria {demand} m³ por dia.",
     "{parts}. About {count} outlets running a litre a second would meet {demand} m³ a day.": "{parts}. Cerca de {count} saídas a correr um litro por segundo cobririam {demand} m³ por dia.",
+    "{part}: {title}": "{part}: {title}",
     "{passed} of {total} active checks passed": "{passed} de {total} verificações ativas aprovadas",
     "{pattern}, {rain} of rain": "{pattern}, {rain} de chuva",
     "{pattern}, {rain} of rain, on the coast": "{pattern}, {rain} de chuva, na costa",

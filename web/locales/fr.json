@@ -15416,6 +15416,7 @@
     "{one} of land to {other}": "{one} de terres à {other}",
     "{parts}. About 1 outlet running a litre a second would meet {demand} m³ a day.": "{parts}. Environ 1 sortie débitant un litre par seconde couvrirait {demand} m³ par jour.",
     "{parts}. About {count} outlets running a litre a second would meet {demand} m³ a day.": "{parts}. Environ {count} sorties débitant chacune un litre par seconde couvriraient {demand} m³ par jour.",
+    "{part}: {title}": "{part} : {title}",
     "{passed} of {total} active checks passed": "{passed} vérifications actives réussies sur {total}",
     "{pattern}, {rain} of rain": "{pattern}, {rain} de pluie",
     "{pattern}, {rain} of rain, on the coast": "{pattern}, {rain} de pluie, sur la côte",

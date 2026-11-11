@@ -111,7 +111,7 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
 
 def _part_line(part: dict[str, str]) -> str:
     """A Part as one line, for a contents list: "Part II: The Road"."""
-    return f"{part['label']}: {part['title']}" if part.get("title") else part["label"]
+    return part.get("line") or part["label"]
 
 
 #: Kept under its old name for the package surface; the one definition lives

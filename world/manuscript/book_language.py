@@ -80,7 +80,11 @@ def book_parts(chapters: list[Mapping[str, Any]], code: str) -> list[dict[str, s
             out.append(None)
             continue
         number += 1
-        out.append({"label": part_label(number, code), "title": title})
+        label = part_label(number, code)
+        # As one line ("Part II: The Road"), the way the book's language
+        # joins a label to a title (French sets a space before the colon).
+        out.append({"label": label, "title": title,
+                    "line": words("{part}: {title}", code, part=label, title=title)})
     return out
 
 

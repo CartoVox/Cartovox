@@ -15416,6 +15416,7 @@
     "{one} of land to {other}": "{one} of land to {other}",
     "{parts}. About 1 outlet running a litre a second would meet {demand} m³ a day.": "{parts}. About 1 outlet running a litre a second would meet {demand} m³ a day.",
     "{parts}. About {count} outlets running a litre a second would meet {demand} m³ a day.": "{parts}. About {count} outlets running a litre a second would meet {demand} m³ a day.",
+    "{part}: {title}": "{part}: {title}",
     "{passed} of {total} active checks passed": "{passed} of {total} active checks passed",
     "{pattern}, {rain} of rain": "{pattern}, {rain} of rain",
     "{pattern}, {rain} of rain, on the coast": "{pattern}, {rain} of rain, on the coast",

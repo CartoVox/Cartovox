@@ -483,12 +483,13 @@
       const title = String(row?.part || '').trim();
       if (!title) return null;
       number += 1;
-      return { number, label: say('Part {number}', { number: roman(number) }), title };
+      const label = say('Part {number}', { number: roman(number) });
+      return { number, label, title, line: say('{part}: {title}', { part: label, title }) };
     });
   }
 
   function partLine(part) {
-    return part.title ? `${part.label}: ${part.title}` : part.label;
+    return part.line || part.label;
   }
 
   function longDate(date, say = english) {

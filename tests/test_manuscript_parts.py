@@ -42,8 +42,10 @@ def test_a_part_is_kept_on_the_chapter_that_opens_it(tmp_path):
     rows = list_manuscript(world)["books"][0]["chapters"]
     assert [row["part"] for row in rows] == ["The Road North", "", "The Coast"]
     assert roman(4) == "IV" and roman(1999) == "MCMXCIX"
-    assert book_parts(rows, "de") == [{"label": "Teil I", "title": "The Road North"}, None,
-                                      {"label": "Teil II", "title": "The Coast"}]
+    assert book_parts(rows, "de") == [
+        {"label": "Teil I", "title": "The Road North", "line": "Teil I: The Road North"}, None,
+        {"label": "Teil II", "title": "The Coast", "line": "Teil II: The Coast"}]
+    assert book_parts(rows, "fr")[2]["line"] == "Partie II : The Coast"
 
 
 def test_every_export_prints_part_pages_and_lists_them(tmp_path):
