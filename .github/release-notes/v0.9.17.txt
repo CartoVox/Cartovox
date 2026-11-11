@@ -3676,6 +3676,24 @@ This note grows as the work lands.
 - Start from a template, Add several, Roll the road and its Road seed, the
   research shelf's File, Clipping and Link buttons, and the room key's New
   draws and Players' copy now say what they do when you point at them.
+- While a world, a continent or region map, an atlas or an export is being
+  made, the progress lines say what is happening in your language: each
+  phase, each plate and its stage, the time left and how sure that estimate
+  is, and the line it ends on. In Delta V15 they stayed English.
+- When a build fails or is cut short, the Library's explanation of where it
+  stopped and what to do next is in your language, even after CartoVox
+  restarts. The species range hover line and the ocean current notes in the
+  cell inspector are translated too.
+- The Help manual is translated paragraph by paragraph, with the buttons and
+  keys it names kept in place, along with a few labels that stayed English
+  (the seed-only build title, the Chronicle's year comparison, the Writing
+  guide).
+- The lore importer's messages, the rebuild review's match labels, the
+  custom theme check, the description of map pictures and Scene Studio's
+  filming error now read in your language.
+- The left rail's labels no longer break in the middle of a word in German
+  ("ERSTEL-LEN", "EINSTEL-LUNGEN") or French; long words are set a little
+  tighter so each stays on one line.
 
 ## Known limits
 
