@@ -9912,7 +9912,7 @@
     "Open Roll tables to read this world.": "Öffne die Würfeltabellen, um diese Welt zu lesen.",
     "Open Scene Studio": "Szenenstudio öffnen",
     "Open Sculpt": "Formen öffnen",
-    "Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose Review & re-simulate, then Apply and re-simulate: only the area around your edit is rebuilt.": "Öffne „Gelände formen“, wähle „Gipfel“ und klicke aufs Land, um einen Hügel zu heben. Wähle dann „Prüfen und neu simulieren“ und „Anwenden und neu simulieren“: Nur die Umgebung deiner Änderung wird neu gebaut.",
+    "Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose {review}, then Apply and re-simulate: only the area around your edit is rebuilt.": "Öffne „Gelände formen“, wähle „Gipfel“ und klicke aufs Land, um einen Hügel zu heben. Wähle dann „{review}“ und „Anwenden und neu simulieren“: Nur die Umgebung deiner Änderung wird neu gebaut.",
     "Open Settlement Studio": "Settlement Studio öffnen",
     "Open Travel with the journey from {from} to {to}": "Reisen mit der Reise von {from} nach {to} öffnen",
     "Open Travel with this place as the destination": "Reisen mit diesem Ort als Ziel öffnen",

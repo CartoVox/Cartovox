@@ -150,7 +150,7 @@
         {
           id: 'sculpt',
           title: 'Sculpt a hill and rebuild',
-          text: 'Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose Review & re-simulate, then Apply and re-simulate: only the area around your edit is rebuilt.',
+          text: 'Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose {review}, then Apply and re-simulate: only the area around your edit is rebuilt.',
           tab: 'studio',
           needsWorld: true,
           targets: probe => {
@@ -681,7 +681,7 @@
           const needsWorld = current.needsWorld && !hasWorld();
           setText('guided-tutorial-text', needsWorld
             ? t('Open a world first: choose Open generated world when a build finishes, or open one from the Library.')
-            : t(current.text));
+            : t(current.text, { review: t('Review & re-simulate') }));
           const waiting = current.waiting?.(probe, memory) || '';
           setText('guided-tutorial-status', waiting ? t(waiting) : status);
         }

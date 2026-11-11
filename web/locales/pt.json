@@ -9912,7 +9912,7 @@
     "Open Roll tables to read this world.": "Abre Tabelas de rolagem para ler este mundo.",
     "Open Scene Studio": "Abrir o Estúdio de cenas",
     "Open Sculpt": "Abrir Esculpir",
-    "Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose Review & re-simulate, then Apply and re-simulate: only the area around your edit is rebuilt.": "Abra «Modelar o terreno», escolha «Pico» e clique na terra para erguer uma colina. Depois escolha «Rever e ressimular» e «Aplicar e ressimular»: só a zona da alteração é reconstruída.",
+    "Open Sculpt terrain, choose Peak and click the land to raise a hill. Then choose {review}, then Apply and re-simulate: only the area around your edit is rebuilt.": "Abra «Modelar o terreno», escolha «Pico» e clique na terra para erguer uma colina. Depois escolha «{review}» e «Aplicar e ressimular»: só a zona da alteração é reconstruída.",
     "Open Settlement Studio": "Abrir o Settlement Studio",
     "Open Travel with the journey from {from} to {to}": "Abrir Viagens com a viagem de {from} a {to}",
     "Open Travel with this place as the destination": "Abrir Viagens com este lugar como destino",
