@@ -6366,6 +6366,16 @@
             <label class="travel-field"><span data-i18n="Mode">Mode</span>
               <select id="travel-mode" disabled><option value="" data-i18n="Open a world first">Open a world first</option></select>
             </label>
+            <!-- Stops on the way (travel.js stopRow): a journey of several legs,
+                 each reached by its own way of travel with days of rest there;
+                 the last leg goes by the Mode above (world/travel.py
+                 solve_itinerary). -->
+            <details id="travel-itinerary" class="travel-assumptions travel-itinerary">
+              <summary data-i18n="Stops on the way">Stops on the way</summary>
+              <ol id="travel-stops" class="travel-stops"></ol>
+              <button type="button" id="travel-add-stop" class="btn btn-ghost btn-sm" disabled data-i18n="Add a stop on the way">Add a stop on the way</button>
+              <p class="side-note" data-i18n="Each stop is reached by its own way of travel, and the party rests there as many days as you say. The last leg goes by the Mode above.">Each stop is reached by its own way of travel, and the party rests there as many days as you say. The last leg goes by the Mode above.</p>
+            </details>
             <!-- What the route assumes beyond where and how: the season, what
                  it optimises and how many travel. Their values stay readable
                  in the summary while the controls are folded away. -->

@@ -244,6 +244,9 @@
         weatherTimeline: doc.getElementById('travel-weather-timeline'),
         weatherNote: doc.getElementById('travel-weather-note'),
         scope: doc.getElementById('travel-scope'),
+        itinerary: doc.getElementById('travel-itinerary'),
+        stops: doc.getElementById('travel-stops'),
+        addStop: doc.getElementById('travel-add-stop'),
         scopeRegion: doc.getElementById('travel-scope-region'),
         scopePlanet: doc.getElementById('travel-scope-planet'),
       };
@@ -668,6 +671,8 @@
       [el.year, el.historyBranch, el.setOut].forEach(control => {
         if (control && region) control.disabled = true;
       });
+      // An itinerary is the planet's too: a region plans one leg at a time.
+      if (el.itinerary) el.itinerary.hidden = region;
     }
 
     function chooseScope(scope) {
@@ -1068,8 +1073,54 @@
         mode: el.mode?.value || '', season: el.season?.value || '',
         profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
         year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
-        departure_day: el.setOut?.value || '',
+        departure_day: el.setOut?.value || '', stops: routeStops(),
       };
+    }
+
+    /* --- stops on the way --------------------------------------------------------
+       An itinerary (world/travel.py solve_itinerary): From, each stop reached
+       by its own way of travel and rested at for so many days, then To by
+       the Mode above. A region's Travel plans one leg at a time. */
+    function routeStops() {
+      if (regionCatalog()) return [];
+      return [...(travelElements().stops?.querySelectorAll?.('[data-travel-stop]') || [])].map(row => ({
+        id: row.querySelector('[data-travel-stop-place]')?.value || '',
+        mode: row.querySelector('[data-travel-stop-mode]')?.value || 'foot',
+        rest_days: Math.max(0, Math.min(60, Math.floor(Number(row.querySelector('[data-travel-stop-rest]')?.value) || 0))),
+      }));
+    }
+
+    function stopRow(stop) {
+      const places = state.travelCatalog?.places || [];
+      const modes = state.travelCatalog?.modes || [];
+      const place = places.map(row => `<option value="${escapeHtml(row.id)}" ${row.id === stop.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`).join('');
+      const mode = modes.map(row => `<option value="${escapeHtml(row.id)}" ${row.id === stop.mode ? 'selected' : ''}>${escapeHtml(t(row.label))}</option>`).join('');
+      return `<li class="travel-stop" data-travel-stop>
+          <label class="travel-field"><span data-i18n="Stop">Stop</span><select data-travel-stop-place>${place}</select></label>
+          <div class="travel-pair">
+            <label class="travel-field"><span data-i18n="Getting there">Getting there</span><select data-travel-stop-mode>${mode}</select></label>
+            <label class="travel-field"><span data-i18n="Rest days">Rest days</span><input type="number" min="0" max="60" step="1" value="${Number(stop.rest_days) || 0}" data-travel-stop-rest></label>
+          </div>
+          <button type="button" class="text-btn" data-travel-stop-remove aria-label="${escapeHtml(t('Remove this stop'))}">${escapeHtml(t('Remove'))}</button>
+        </li>`;
+    }
+
+    function addStop() {
+      const el = travelElements();
+      const places = state.travelCatalog?.places || [];
+      if (!el.stops || !places.length || el.stops.children.length >= 6) return;
+      const used = new Set([el.start?.value, el.end?.value, ...routeStops().map(row => row.id)]);
+      const next = places.find(row => !used.has(row.id)) || places[0];
+      el.stops.insertAdjacentHTML('beforeend', stopRow({ id: next.id, mode: el.mode?.value || 'foot', rest_days: 1 }));
+      if (el.itinerary) el.itinerary.open = true;
+      if (el.addStop) el.addStop.disabled = el.stops.children.length >= 6;
+      refreshTravelModes();
+    }
+
+    function clearStops() {
+      const el = travelElements();
+      if (el.stops) el.stops.innerHTML = '';
+      if (el.addStop) el.addStop.disabled = !state.travelCatalog || Boolean(regionCatalog());
     }
 
     function routeInputKey() {
@@ -1225,6 +1276,7 @@
       if (el.startName) el.startName.innerHTML = '';
       if (el.endName) el.endName.innerHTML = '';
       if (el.assumptionsSummary) el.assumptionsSummary.textContent = '';
+      clearStops();
       resetTravelView(false);
       if (el.solve) el.solve.disabled = true;
       if (el.saveCampaign) el.saveCampaign.disabled = true;
@@ -1266,7 +1318,9 @@
       }).join('');
       const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
-      if (el.solve) el.solve.disabled = solving || !start || !end || start.id === end.id || !el.mode.value;
+      // A round trip comes back to where it began by way of its stops.
+      if (el.solve) el.solve.disabled = solving || !start || !end || !el.mode.value
+        || (start.id === end.id && !routeStops().length);
       syncEndpointNames();
       syncAssumptions();
       syncResultState();
@@ -1328,6 +1382,7 @@
         catalog.includeKey = key;
         state.travelCatalog = catalog;
         clearTravelResult();
+        clearStops();
         setPicking(null);
         [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.setOut, el.historyBranch, el.swap,
           el.pickStart, el.pickEnd]
@@ -1705,6 +1760,87 @@
       return `<p class="travel-estimate-note" data-travel-year-legs>${escapeHtml(note)}</p>`;
     }
 
+    /* The day-by-day journal, with Roll the road above it; an itinerary's
+       days are marked with their leg's colour. */
+    function journalMarkup(rows) {
+      const journal = Array.isArray(rows) ? rows : [];
+      if (!journal.length) return '';
+      const colours = state.travelResult?.legs?.map(leg => leg.colour) || [];
+      return `
+        <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
+          <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
+          ${roadToolsMarkup()}
+          <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day${row.rest ? ' is-rest' : ''}" data-travel-journal-day="${Number(row.day)}" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}${Number.isInteger(row.leg) && colours[row.leg] ? ` style="--travel-leg-colour:${escapeHtml(colours[row.leg])}"` : ''}>
+            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
+            <div class="travel-road-slot" data-travel-road-slot></div></li>`).join('')}</ol>
+        </div>`;
+    }
+
+    /* An itinerary's result (world/travel.py solve_itinerary): its legs in
+       their colours on the map, one row each with its way of travel, days
+       and rest, and the one journal across them. */
+    function renderItinerary(result) {
+      const el = travelElements();
+      roadVersion += 1;
+      state.travelRoad = null;
+      state.travelResult = result;
+      solvedInputs = routeInputKey();
+      state.travelDisplayedAlternative = -1;
+      el.title.textContent = (result.stops || []).map(stop => stop.name).join(' → ');
+      el.subtitle.textContent = `${t('{count} legs', { count: result.legs.length })} · ${t(result.season_label)} · ${
+        t(result.profile_label || 'Balanced')} · ${t('party of {count}', { count: Number(result.party_size || 4) })}`;
+      const lines = result.legs.map(leg => travelSvgGeometry(leg.route.coordinates).map(points => {
+        const value = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+        return `<polyline class="travel-route-shadow" points="${value}"></polyline><polyline class="travel-route-line" style="--travel-route-colour:${escapeHtml(leg.colour)}" points="${value}"></polyline>`;
+      }).join('')).join('');
+      const marks = (result.stops || []).map((stop, index) => {
+        const leg = result.legs[Math.min(index, result.legs.length - 1)];
+        const point = index === 0 ? leg.route.coordinates[0] : result.legs[index - 1].route.coordinates.at(-1);
+        const at = point ? sheetFraction({ lon: point[0], lat: point[1] }) : null;
+        const cls = index === 0 ? 'travel-route-start' : index === result.stops.length - 1 ? 'travel-route-end' : 'travel-route-stop';
+        return at ? `<circle class="${cls}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${index && index < result.stops.length - 1 ? 4.5 : 6}"><title>${escapeHtml(stop.name)}</title></circle>` : '';
+      }).join('');
+      el.overlay.innerHTML = lines + marks;
+      if (picking) el.overlay.insertAdjacentHTML?.('beforeend', pickLayer());
+      fitTravelRoute(result.route?.coordinates, true);
+      if (el.summary) el.summary.innerHTML = `
+        <div class="travel-metrics travel-summary-metrics">
+          <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: result.travel_days.toLocaleString() }))}</strong></article>
+          <article><span data-i18n="Distance">Distance</span><strong>${escapeHtml(displayUnit('distance-km', result.distance_km, 0))}</strong></article>
+        </div>
+        <p class="travel-key-facts">${escapeHtml(t('{moving} days on the move · {resting} days resting · {borders} realm borders', {
+          moving: result.moving_days, resting: result.rest_days, borders: result.border_crossings }))}</p>
+        <p class="travel-estimate-note">${escapeHtml(t('Each leg is solved as its own journey and sets out the day the last rest ends. Explore departure weather for conditions along the way.'))}</p>`;
+      if (el.overview) el.overview.hidden = false;
+      desk?.shown();
+      const legRows = result.legs.map(leg => `<tr>
+          <td><span class="travel-leg-swatch" style="--travel-leg-colour:${escapeHtml(leg.colour)}"></span>${escapeHtml(t('Leg {leg}', { leg: leg.index + 1 }))}</td>
+          <td>${escapeHtml(leg.start.name)} → ${escapeHtml(leg.end.name)}</td><td>${escapeHtml(t(leg.mode_label))}</td>
+          <td class="society-num">${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</td>
+          <td class="society-num">${escapeHtml(daysText(leg.travel_days))}</td>
+          <td class="society-num">${leg.rest_days ? escapeHtml(t('rest {days}', { days: leg.rest_days })) : ''}</td></tr>`).join('');
+      if (el.report) el.report.innerHTML = `
+        <section id="travel-route-details" class="travel-report-section travel-itinerary-legs" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
+          <span class="eyebrow" data-i18n="Legs of the journey">Legs of the journey</span>
+          <div class="society-table"><table><tbody>${legRows}</tbody></table></div>
+          <button type="button" class="btn btn-ghost btn-sm" data-travel-itinerary-md data-i18n="Download the itinerary (Markdown)">Download the itinerary (Markdown)</button>
+        </section>
+        ${journalMarkup(result.journal)}`;
+      syncResultState();
+      el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
+      if (el.departure && Number(result.departure_day) >= 1) el.departure.value = String(Math.round(Number(result.departure_day) - 1));
+      loadRouteWeather();
+      if (state.travelRoadOn) rollRoad();
+    }
+
+    function downloadItinerary() {
+      const result = state.travelResult;
+      if (!result?.itinerary || !result.markdown) return;
+      Helpers.saveBlob(new win.Blob([result.markdown], { type: 'text/markdown' }),
+        `${Helpers.safeFilename((result.stops || []).map(stop => stop.name).join(' to ') || 'itinerary')}.md`,
+        { document: doc });
+    }
+
     function renderTravelRoute(result) {
       if (result?.scope === 'region') { renderRegionRoute(result); return; }
       const el = travelElements();
@@ -1738,15 +1874,7 @@
         <li><strong>${escapeHtml(row.goods)}</strong><span>${escapeHtml(row.source)} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
         : dated ? '<li><strong data-i18n="Markets are unknown in this year">Markets are unknown in this year</strong><span data-i18n="Current market and trade records are undated.">Current market and trade records are undated.</span></li>'
           : '<li><strong data-i18n="No dominant trade good inferred">No dominant trade good inferred</strong></li>';
-      const journal = Array.isArray(result.journal) ? result.journal : [];
-      const journalHtml = journal.length ? `
-        <div id="travel-journal" class="travel-journal" tabindex="-1" aria-label="Travel journal" data-i18n-attrs="aria-label">
-          <span class="eyebrow" data-i18n="Travel journal">Travel journal</span>
-          ${roadToolsMarkup()}
-          <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" data-travel-journal-day="${Number(row.day)}" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
-            <strong>${escapeHtml(say(row.i18n?.title, row.title))}</strong><span>${escapeHtml(say(row.i18n?.text, row.text))}</span>
-            <div class="travel-road-slot" data-travel-road-slot></div></li>`).join('')}</ol>
-        </div>` : '';
+      const journalHtml = journalMarkup(result.journal);
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ` · ${escapeHtml(t('port'))}` : ''}</span>`).join('')
         : dated ? '<span class="travel-chip muted" data-i18n="Dated market stops are not established">Dated market stops are not established</span>'
@@ -1885,12 +2013,25 @@
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
         // while it works and a notice holds if a long sea route runs on.
+        const itinerary = inputs.stops.length > 0 && !regionCatalog();
+        const { stops, ...single } = inputs;
+        const world = encodeURIComponent(state.activeWorldId);
         const { response, result } = await trackWork(async () => {
-          const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/travel/route`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(regionCatalog() ? { ...inputs, scope: 'region' } : inputs),
-          });
+          const answer = itinerary
+            ? await request(`/api/worlds/${world}/travel/itinerary`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...single,
+                stops: [inputs.start_id, ...stops.map(row => row.id), inputs.end_id],
+                legs: [...stops.map(row => ({ mode: row.mode, rest_days: row.rest_days })), { mode: inputs.mode }],
+              }),
+            })
+            : await request(`/api/worlds/${world}/travel/route`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(regionCatalog() ? { ...single, scope: 'region' } : single),
+            });
           return { response: answer, result: await answer.json() };
         }, {
           control: el.solve, working: t('Calculating…'), region: [el.results, el.report],
@@ -1902,8 +2043,9 @@
           if (el.note) el.note.textContent = t('Inputs changed during calculation. Calculate journey again.');
           return;
         }
-        if (!response.ok) throw new Error(result.error || t('Could not solve that journey'));
-        renderTravelRoute(result);
+        if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('Could not solve that journey'));
+        if (result.itinerary) renderItinerary(result);
+        else renderTravelRoute(result);
         if (el.note) el.note.textContent = '';
       } catch (error) {
         if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) el.note.textContent = error.message;
@@ -1943,6 +2085,7 @@
         const reroll = event.target.closest('[data-travel-road-reroll]');
         if (reroll) { rollRoad({ day: Number(reroll.dataset.travelRoadReroll) }); return; }
         if (event.target.closest('[data-travel-road-md]')) { downloadRoad(); return; }
+        if (event.target.closest('[data-travel-itinerary-md]')) { downloadItinerary(); return; }
         const button = event.target.closest('[data-travel-choice]');
         if (button && !solving) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
@@ -1956,6 +2099,16 @@
       weatherSweep: event => {
         const target = event.target?.closest?.('[data-travel-departure]');
         if (target) chooseDeparture(target.getAttribute('data-travel-departure'));
+      },
+      addStop: () => addStop(),
+      stops: event => {
+        const remove = event.target?.closest?.('[data-travel-stop-remove]');
+        if (remove && event.type === 'click') {
+          remove.closest('[data-travel-stop]')?.remove();
+          const el = travelElements();
+          if (el.addStop) el.addStop.disabled = false;
+        }
+        refreshTravelModes();
       },
       swap: () => {
         const el = travelElements();
@@ -2098,6 +2251,9 @@
       el.report?.addEventListener('click', handlers.results);
       el.report?.addEventListener('change', handlers.reportChange);
       el.swap?.addEventListener('click', handlers.swap);
+      el.addStop?.addEventListener('click', handlers.addStop);
+      el.stops?.addEventListener('click', handlers.stops);
+      el.stops?.addEventListener('change', handlers.stops);
       el.pickStart?.addEventListener('click', handlers.pickStart);
       el.pickEnd?.addEventListener('click', handlers.pickEnd);
       el.season?.addEventListener('change', handlers.assumptions);
@@ -2138,6 +2294,9 @@
       el.report?.removeEventListener('click', handlers.results);
       el.report?.removeEventListener('change', handlers.reportChange);
       el.swap?.removeEventListener('click', handlers.swap);
+      el.addStop?.removeEventListener('click', handlers.addStop);
+      el.stops?.removeEventListener('click', handlers.stops);
+      el.stops?.removeEventListener('change', handlers.stops);
       el.pickStart?.removeEventListener('click', handlers.pickStart);
       el.pickEnd?.removeEventListener('click', handlers.pickEnd);
       el.season?.removeEventListener('change', handlers.assumptions);
@@ -2191,6 +2350,8 @@
       picking: () => picking,
       solve: solveTravelRoute,
       rollRoad,
+      addStop,
+      routeStops,
       loadWeather: loadRouteWeather,
       renderWeather: renderRouteWeather,
       chooseDeparture,

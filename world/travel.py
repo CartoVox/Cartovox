@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 from types import SimpleNamespace
-from typing import Any, Dict
+from typing import Any, Dict, List, Mapping
 
 import numpy as np
 
@@ -23,7 +23,7 @@ from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
 from .travel_geometry import TravelGrid
-from .ui_text import Text
+from .ui_text import Joined, Text, messages
 from world.travel_ground import (
     SAILING_FACTOR_BOUNDS,
     _astar,
@@ -402,8 +402,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
                        party_size: int = 4, *, year=None, history_branch="canon",
-                       year_turns=None, departure_day=None) -> Dict[str, Any]:
+                       year_turns=None, departure_day=None, alternatives: bool = True) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements.
+
+    ``alternatives`` False leaves out the other objectives' routes (an
+    itinerary's legs, :func:`solve_itinerary`, need only their own).
 
     ``year`` reads the roads, borders and towns of that year of the world's
     history. ``year_turns`` (pairs of travel days from departure and the
@@ -804,8 +807,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         edge_days=edge_days,
         coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy)
     primary_cells = set(path)
+    other_profiles = PROFILES if alternatives else ()
     alternatives = []
-    for alternate_profile in PROFILES:
+    for alternate_profile in other_profiles:
         if alternate_profile == profile:
             continue
         alternate_cost = _profile_cost(
@@ -905,3 +909,143 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "grid_note": grid_note,
         "i18n": {"grid_note": grid_note.message()},
     }
+
+
+#: Stops an itinerary takes at most, its start and end among them, and the
+#: days a party may rest at a stop.
+MAX_STOPS = 8
+MAX_REST_DAYS = 60
+#: Each leg's colour on the map, in turn.
+LEG_COLOURS = ("#71bfd0", "#db8a73", "#a7c86f", "#c49be0", "#e0c36a", "#7fa6cf", "#d77a8c")
+
+
+def _rest_days(value: Any) -> int:
+    try:
+        days = float(value or 0)
+    except (TypeError, ValueError):
+        raise ValueError(Text("Rest days must be a whole number from 0 to {count}.", count=MAX_REST_DAYS)) from None
+    if not np.isfinite(days) or not 0 <= days <= MAX_REST_DAYS:
+        raise ValueError(Text("Rest days must be a whole number from 0 to {count}.", count=MAX_REST_DAYS))
+    return int(days)
+
+
+def solve_itinerary(world_dir: str, stops: Any, legs: Any, *, season: str = "annual",
+                    profile: str = "balanced", party_size: int = 4, year=None,
+                    history_branch: str = "canon", departure_day=None) -> Dict[str, Any]:
+    """A journey of several legs in order, each with its own way of travel
+    and the days rested where it ends: "ride to Kelmar, ship to Saltmere,
+    walk the pass".
+
+    Each leg is solved as a journey of its own (:func:`solve_travel_route`),
+    setting out the day the last leg's rest ended, so a dated itinerary's
+    legs run on their real dates, into the next year when the year turns.
+    The answer reads as one journey: its days and distance summed, its route
+    the legs' in turn with a colour each, and one journal across the legs
+    with the rest days in it."""
+    if not isinstance(stops, list) or not 2 <= len(stops) <= MAX_STOPS:
+        raise ValueError(Text("An itinerary needs from 2 to {count} stops.", count=MAX_STOPS))
+    stops = [str(stop or "") for stop in stops]
+    if not isinstance(legs, list) or len(legs) != len(stops) - 1:
+        raise ValueError(Text("Each leg between two stops needs its way of travel."))
+    if any(a == b for a, b in zip(stops, stops[1:])):
+        raise ValueError(Text("Two stops in a row are the same place; choose another."))
+    from .travel_reading import ENCOUNTER_LEAST
+    day0, year_days = departure_day_of_year(world_dir, departure_day)
+    elapsed = 0.0
+    solved: List[Dict[str, Any]] = []
+    journal: List[Dict[str, Any]] = []
+    coordinates: List[Any] = []
+    for index, (a, b, leg) in enumerate(zip(stops, stops[1:], legs)):
+        leg = leg if isinstance(leg, Mapping) else {}
+        mode = str(leg.get("mode") or "foot")
+        # The party rests where a leg ends; at the journey's end it has arrived.
+        rest = 0 if index == len(legs) - 1 else _rest_days(leg.get("rest_days"))
+        dated: Dict[str, Any] = {}
+        if day0 is not None:
+            absolute = day0 - 1 + elapsed
+            dated["departure_day"] = int(absolute % year_days) + 1
+            if year not in (None, ""):
+                dated.update(year=int(year) + int(absolute // year_days), history_branch=history_branch)
+        elif year not in (None, ""):
+            dated.update(year=year, history_branch=history_branch)
+        try:
+            result = solve_travel_route(world_dir, a, b, mode=mode, season=season, profile=profile,
+                                        party_size=party_size, alternatives=False, **dated)
+        except ValueError as exc:
+            reason = exc.args[0] if exc.args else str(exc)
+            raise ValueError(Text("Leg {leg}: {why}", leg=index + 1, why=reason)) from None
+        offset = journal[-1]["until"] if journal else 0
+        for row in result["journal"]:
+            first, last = row["day"] + offset, row["until"] + offset
+            entry = {**row, "day": first, "until": last, "leg": index,
+                     "title": (Text("Day {day}", day=first) if first == last
+                               else Text("Days {first}–{last}", first=first, last=last))}
+            entry["i18n"] = messages(entry, ("title", "text", "encounter_why"))
+            journal.append(entry)
+        arrives = elapsed + float(result["travel_days"])
+        if rest:
+            first = (journal[-1]["until"] if journal else 0) + 1
+            last = first + rest - 1
+            end = result["end"]
+            entry = {"day": first, "until": last, "leg": index, "rest": True, "ground": "",
+                     "title": (Text("Day {day}", day=first) if first == last
+                               else Text("Days {first}–{last}", first=first, last=last)),
+                     "text": Text("Resting at {place}.", place=end["name"]),
+                     "lat": end.get("lat"), "lon": end.get("lon"), "distance_km": 0.0,
+                     "encounter_chance": ENCOUNTER_LEAST, "encounter_why": Joined([Text("near a town")], ", ")}
+            entry["i18n"] = messages(entry, ("title", "text", "encounter_why"))
+            journal.append(entry)
+        route = result["route"]["coordinates"]
+        coordinates += route[1:] if coordinates and route and coordinates[-1] == route[0] else route
+        solved.append({
+            "index": index, "start": {"id": result["start"]["id"], "name": result["start"]["name"]},
+            "end": {"id": result["end"]["id"], "name": result["end"]["name"]},
+            "mode": result["mode"], "mode_label": result["mode_label"],
+            "distance_km": result["distance_km"], "travel_days": result["travel_days"],
+            "rest_days": rest, "sets_out_after_days": round(elapsed, 1), "arrives_after_days": round(arrives, 1),
+            "departure_day": result.get("departure_day"), "year": result.get("year"),
+            "border_crossings": result["border_crossings"], "river_crossings": result["river_crossings"],
+            "colour": LEG_COLOURS[index % len(LEG_COLOURS)], "route": result["route"],
+            "start_place": result["start"], "end_place": result["end"]})
+        elapsed = arrives + rest
+    modes = {row["mode"] for row in solved}
+    first, last = solved[0], solved[-1]
+    moving = round(sum(row["travel_days"] for row in solved), 1)
+    resting = sum(row["rest_days"] for row in solved)
+    out = {
+        "itinerary": True, "start": first["start_place"], "end": last["end_place"],
+        "stops": [first["start"]] + [row["end"] for row in solved],
+        # One way of travel for the weather: a sailing itinerary sails;
+        # any other reads the weather as a land journey.
+        "mode": modes.pop() if len(modes) == 1 else "foot",
+        "mode_label": " · ".join(dict.fromkeys(row["mode_label"] for row in solved)),
+        "season": season, "season_label": SEASONS.get(season, season), "profile": profile,
+        "profile_label": PROFILES.get(profile, {}).get("label", profile), "party_size": max(1, min(50, int(party_size))),
+        "year": None if year in (None, "") else int(year), "history_branch": history_branch,
+        "departure_day": day0, "distance_km": round(sum(row["distance_km"] for row in solved), 1),
+        "moving_days": moving, "rest_days": resting, "travel_days": round(moving + resting, 1),
+        "border_crossings": sum(row["border_crossings"] for row in solved),
+        "river_crossings": sum(row["river_crossings"] for row in solved),
+        "legs": [{key: value for key, value in row.items() if key not in ("start_place", "end_place")}
+                 for row in solved],
+        "journal": journal, "route": {"type": "LineString", "coordinates": coordinates},
+        "routing_model": ROUTING_MODEL,
+    }
+    return out
+
+
+def itinerary_markdown(result: Mapping[str, Any]) -> str:
+    """An itinerary as Markdown: its legs, then its journal day by day."""
+    names = " → ".join(stop["name"] for stop in result["stops"])
+    lines = [f"# {names}", "",
+             f"*{result['distance_km']:,.0f} km in about {result['travel_days']:g} days: "
+             f"{result['moving_days']:g} on the move and {result['rest_days']} resting. "
+             f"{result['season_label']}, party of {result['party_size']}.*", "",
+             "## Legs", "", "| Leg | From | To | Travel | Distance | Days | Rest |", "|---|---|---|---|---|---|---|"]
+    for row in result["legs"]:
+        lines.append(f"| {row['index'] + 1} | {row['start']['name']} | {row['end']['name']} | {row['mode_label']} "
+                     f"| {row['distance_km']:,.0f} km | {row['travel_days']:g} | {row['rest_days']} |")
+    lines += ["", "## Journal", ""]
+    lines += [f"- **{row['title']}**: {row['text']}" for row in result["journal"]]
+    lines.append("")
+    return "\n".join(lines)

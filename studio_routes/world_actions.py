@@ -371,6 +371,28 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_travel_itinerary(_world_id: str, world_dir: str, body: Body,
+                          _context: Context) -> JsonResponse:
+    """A journey of several legs (world/travel.py solve_itinerary), each with
+    its own way of travel and rest days, with its Markdown."""
+    from world.travel import itinerary_markdown, solve_itinerary
+
+    try:
+        result = solve_itinerary(
+            world_dir, body.get("stops"), body.get("legs"),
+            season=str(body.get("season") or "annual"),
+            profile=str(body.get("profile") or "balanced"),
+            party_size=body.get("party_size") or 4,
+            year=body.get("year"), history_branch=str(body.get("history_branch") or "canon"),
+            departure_day=body.get("departure_day"))
+        result["markdown"] = itinerary_markdown(result)
+        return JsonResponse(result)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def post_travel_roll(_world_id: str, world_dir: str, body: Body,
                      _context: Context) -> JsonResponse:
     """Roll the road (world/travel_reading.py roll_road): an encounter check
@@ -1325,6 +1347,8 @@ WORLD_ACTION_ROUTES = (
                  post_travel_route),
     _world_route("/api/worlds/{world_id}/travel/roll", "travel/roll",
                  post_travel_roll),
+    _world_route("/api/worlds/{world_id}/travel/itinerary", "travel/itinerary",
+                 post_travel_itinerary),
     _world_route("/api/worlds/{world_id}/weather-year/route",
                  "weather-year/route", post_weather_route),
     _world_route("/api/worlds/{world_id}/campaign-battle",
