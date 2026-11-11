@@ -813,7 +813,44 @@
       closeCardMenus();
     }
 
+    /* The arrows walk the shelf from a card's picture, as a file
+       browser's do: left and right through the shelf's order, up and down
+       to the nearest card in the row above or below (one row in the list).
+       Home and End go to the first and last world. */
+    function moveOnShelf(event) {
+      const from = event.target?.closest?.('.card-media-open');
+      const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+      if (!from || !keys.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const targets = [...elements.archiveGrid.querySelectorAll('.world-card .card-media-open')];
+      const at = targets.indexOf(from);
+      if (at < 0) return false;
+      let next = null;
+      if (event.key === 'Home') next = targets[0];
+      else if (event.key === 'End') next = targets[targets.length - 1];
+      else if (event.key === 'ArrowLeft') next = targets[at - 1];
+      else if (event.key === 'ArrowRight') next = targets[at + 1];
+      else {
+        const here = from.getBoundingClientRect();
+        const down = event.key === 'ArrowDown';
+        const rows = targets.map(target => ({ target, box: target.getBoundingClientRect() }))
+          .filter(({ box }) => (down ? box.top > here.top + 4 : box.top < here.top - 4));
+        const rowTop = rows.length ? (down ? Math.min(...rows.map(row => row.box.top))
+          : Math.max(...rows.map(row => row.box.top))) : null;
+        const centre = here.left + here.width / 2;
+        next = rows.filter(({ box }) => Math.abs(box.top - rowTop) <= 4)
+          .sort((a, b) => Math.abs(a.box.left + a.box.width / 2 - centre)
+            - Math.abs(b.box.left + b.box.width / 2 - centre))[0]?.target || null;
+      }
+      event.preventDefault();
+      if (next) {
+        next.focus();
+        next.scrollIntoView?.({ block: 'nearest' });
+      }
+      return true;
+    }
+
     function onCardMenuKey(event) {
+      if (moveOnShelf(event)) return;
       const menu = event.target?.closest?.('.card-more-menu');
       if (!menu) return;
       const items = [...menu.querySelectorAll('[role="menuitem"]')];
