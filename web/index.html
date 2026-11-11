@@ -1065,6 +1065,10 @@
               <p data-i18n="Start with your idea. Keep the defaults or refine any section.">Start with your idea. Keep the defaults or refine any section.</p>
               <!-- What Surprise me rolled (create-surprise.js). -->
               <p id="create-surprise-note" class="create-surprise-note" role="status" aria-live="polite"></p>
+              <!-- Search waits for the purpose question beside the brief;
+                   its dimmed buttons said nothing about why they did not
+                   answer, so newcomers typed a brief and clicked in vain. -->
+              <p class="create-asking-hint" data-i18n="To search, first choose what this world is for, on the right.">To search, first choose what this world is for, on the right.</p>
             </div>
             <div class="create-stage-tools create-describe-actions">
               <button type="button" id="btn-create-back-describe" class="btn btn-ghost btn-sm create-stage-back"
@@ -1080,7 +1084,7 @@
                       aria-label="Start a new brief"
                data-i18n-attrs="title aria-label"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="New brief">New brief</span></button>
               <button type="button" id="btn-create-to-candidates" class="btn btn-primary btn-sm create-stage-next"
-                      data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg>Search candidates</button>
+                      data-create-go="candidates"><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Search candidates">Search candidates</span></button>
             </div>
           </header>
           <!-- What an earlier session left in Create, shown before it is

@@ -652,6 +652,16 @@ body.create-workspace-ready {
   font-size: var(--text-xs);
 }
 :where(body.create-workspace-ready) #tab-explorer .create-surprise-note:empty { display: none; }
+/* Why Search candidates is dimmed: shown only while the purpose is asked. */
+:where(body.create-workspace-ready) #tab-explorer .create-stage-intro .create-asking-hint {
+  display: none;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--brass);
+  font-size: var(--text-xs);
+}
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching) .create-stage-intro .create-asking-hint {
+  display: block;
+}
 
 :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {
   display: grid;
