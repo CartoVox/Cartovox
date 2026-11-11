@@ -629,3 +629,30 @@ def test_rivers_across_a_filled_basin_wander_and_its_water_leaves_where_it_did(m
     off = wandering["land"] & ~hollow
     assert np.allclose(wandering["flow_accumulation_km2"][off],
                        ruled["flow_accumulation_km2"][off], rtol=1e-9)
+
+
+def test_a_river_from_beyond_the_window_enters_it_with_the_land_it_drains():
+    # A valley falling east to the sea at column 100, and a great river the
+    # world routes along its floor, row 32.
+    height, width = 60, 120
+    elevation = np.full((height, width), -2000.0)
+    elevation[20:45, 20:100] = (600.0 - 5.0 * np.arange(20, 100))[None, :] \
+        + 150.0 * np.abs(np.arange(20, 45) - 32)[:, None]
+    fields = fields_for(elevation)
+    receiver = np.full((height, width), -1, dtype=np.int64)
+    drainage = np.zeros((height, width))
+    for column in range(25, 100):
+        receiver[32, column] = 32 * width + column + 1
+        drainage[32, column] = 200_000.0 * (column - 24)
+    bounds = (-6.0, -12.0, 0.0, 21.0)
+    alone = ds.downscale_window(fields, bounds=bounds, scale=2, seed=7, biomes=False)
+    routed = ds.downscale_window(
+        {**fields, "channel_receiver": receiver, "drainage_km2": drainage},
+        bounds=bounds, scale=2, seed=7, biomes=False)
+    # The trunk carries what the world says it drains where it enters.
+    entering = drainage[32, 53]
+    gained = routed["flow_accumulation_km2"].max() - alone["flow_accumulation_km2"].max()
+    assert gained > 0.8 * entering
+    # And no more: nothing it brings is counted twice.
+    total = routed["flow_accumulation_km2"].max()
+    assert total < drainage[32, 99] + alone["flow_accumulation_km2"].max()

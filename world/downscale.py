@@ -107,7 +107,10 @@ import numpy as np
 #: 19 (7 November 2026): barriers, spits, cays, lagoons and inlets keep
 #: their own heights and depths when a pinned cell's held cells are let go
 #: (regional_refinement_geometry.release_pinned ``keep``).
-SCHEMA_VERSION = 19
+#: 20 (10 November 2026): the world's rivers enter a window with the land
+#: they drain beyond it (``_world_inflow``), so a trunk river crossing it is
+#: drawn and cuts its valley as the trunk it is.
+SCHEMA_VERSION = 20
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -117,6 +120,13 @@ ALLOWED_SCALES = (2, 4, 8)
 #: filling and flow routing never see the edge from inside the region asked
 #: about. Trimmed off before anything is reported.
 MARGIN_CELLS = 6
+
+#: How many world cells past a window's edge a river from beyond it is let
+#: in (``_world_inflow``): within the margin, away from its draining rim.
+INFLOW_STEPS = 2
+#: The least a window lets in from beyond it, in the world's cells of land:
+#: below it the difference is the world's split flow, not a river.
+INFLOW_MIN_CELLS = 2.0
 
 #: Roughness of generated terrain. Real landscapes sit near 0.7; lower is
 #: spikier, higher is smoother.
@@ -842,6 +852,107 @@ def _window_slice(bounds, height, width, scale_deg_lat, scale_deg_lon,
     return row0, row1, col0, col1
 
 
+def _world_inflow(fields, rows, columns, height, width, scale, planet_radius_km,
+                  fine_elevation, fine_land, rim) -> np.ndarray:
+    """The land the world's rivers drain beyond a window, in square
+    kilometres at the fine cell where it joins them; zeros without the
+    world's routing (``drainage_km2`` and ``channel_receiver``, or
+    ``flow_receiver_a``).
+
+    A window's water is gathered inside it, so a great river crossing it
+    used to begin at its edge with nothing upstream: drawn as a brook, or
+    not at all, where the World map draws a trunk river. Each world cell of
+    the padded window drains its own land and what the window's cells
+    upstream of it bring (a lake's cells its whole water, once); whatever
+    more the world says it drains came from beyond: a river entering, a
+    lake fed from outside letting out (``lake_id`` tells a lake's cells
+    apart). That excess, where it is more than ``INFLOW_MIN_CELLS`` cells'
+    land, joins at the lowest dry fine cell of
+    the cell the world's course reaches ``INFLOW_STEPS`` cells further in,
+    off the window's draining rim; the margin carries it to the reported
+    window on the window's own ground. A river that left the window and
+    comes back brings back only what it gathered outside.
+    """
+    out = np.zeros(fine_elevation.shape)
+    drainage = fields.get("drainage_km2")
+    receiver = fields.get("channel_receiver")
+    if receiver is None:
+        receiver = fields.get("flow_receiver_a")
+    if receiver is None or drainage is None:
+        return out
+    shape = (len(rows), len(columns))
+    flat_cells = (np.asarray(rows)[:, None] * width + np.asarray(columns)[None, :]).reshape(-1)
+    world_receiver = np.asarray(receiver).reshape(-1).astype(np.int64)
+    world_drainage = np.nan_to_num(np.asarray(drainage, dtype=float).reshape(-1))
+    if world_receiver.size != height * width or world_drainage.size != height * width:
+        return out
+    local = {int(cell): k for k, cell in enumerate(flat_cells)}
+    count = flat_cells.size
+    drains_to = np.array([local.get(int(world_receiver[cell]), -1) for cell in flat_cells])
+    area = world_drainage[flat_cells]
+    lake = fields.get("lake")
+    lake = (np.zeros(count, dtype=bool) if lake is None
+            else np.asarray(lake).reshape(-1)[flat_cells] > 0.5)
+    lat = np.deg2rad(90.0 - (np.asarray(rows) + 0.5) * 180.0 / height)
+    cell_km2 = ((math.pi * planet_radius_km / height) * (2.0 * math.pi * planet_radius_km / width)
+                * np.cos(lat))[:, None] * np.ones(shape)
+    cell_km2 = cell_km2.reshape(-1)
+    # What the window's own cells bring each cell. Every cell of a lake
+    # carries the whole lake's water toward its outlet, so a cell fed from a
+    # lake is brought the lake once, not once for each lake cell beside it.
+    brought = np.zeros(count)
+    fed = drains_to >= 0
+    np.add.at(brought, drains_to[fed & ~lake], area[fed & ~lake])
+    from_lake = np.zeros(count)
+    np.maximum.at(from_lake, drains_to[fed & lake], area[fed & lake])
+    brought += from_lake
+    excess = np.where(lake, 0.0, area - cell_km2 - brought)
+    # A lake fed from beyond the window (a lake upstream of it, its own
+    # shore outside) lets the difference out where its water leaves it.
+    lake_id = fields.get("lake_id")
+    if lake.any() and lake_id is not None and np.size(lake_id) == height * width:
+        ids = np.asarray(lake_id).reshape(-1)[flat_cells].astype(np.int64)
+        for key in np.unique(ids[lake]):
+            members = lake & (ids == key)
+            onward = drains_to[members]
+            leaves = onward[(onward >= 0)]
+            leaves = leaves[~lake[leaves]]
+            if leaves.size == 0:
+                continue
+            into = fed & np.isin(drains_to, np.flatnonzero(members)) & ~members
+            own = float(area[into & ~lake].sum())
+            for other in np.unique(ids[into & lake]):
+                own += float(area[into & lake & (ids == other)].max())
+            gathered = float(area[members].max()) - own - float(cell_km2[members].sum())
+            excess[int(np.bincount(leaves).argmax())] += max(gathered, 0.0)
+    # A river back from outside the window brings back what it took out.
+    for k in np.flatnonzero((drains_to < 0) & ~lake):
+        cursor = int(world_receiver[flat_cells[k]])
+        for _step in range(4 * MARGIN_CELLS):
+            if cursor < 0:
+                break
+            onward = int(world_receiver[cursor])
+            if onward in local:
+                excess[local[onward]] -= area[k]
+                break
+            cursor = onward
+    for k in np.flatnonzero(excess > INFLOW_MIN_CELLS * cell_km2):
+        entered = k
+        for _step in range(INFLOW_STEPS):
+            if drains_to[entered] < 0 or lake[drains_to[entered]]:
+                break
+            entered = int(drains_to[entered])
+        i, j = divmod(int(entered), shape[1])
+        block = (slice(i * scale, (i + 1) * scale), slice(j * scale, (j + 1) * scale))
+        dry = fine_land[block] & ~rim[block]
+        if not dry.any():
+            continue
+        heights = np.where(dry, fine_elevation[block], np.inf)
+        a, b = np.unravel_index(int(np.argmin(heights)), heights.shape)
+        out[i * scale + a, j * scale + b] += float(excess[k])
+    return out
+
+
 def _window_biomes(fields, window, cfg, coarse_biome, elevation, land, lake, temp, precip,
                    built, shaped, months, fine_lat, warp) -> np.ndarray:
     """The biomes of a window's refined ground, as a child map draws its own
@@ -1019,7 +1130,12 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # restoring conservation afterwards keeps the global simulation intact:
     # water reorganises the landscape inside a coarse cell without changing
     # the elevation that cell reports.
-    carved = erode(fine_elevation, fine_land, drains, cell_area, km_per_cell,
+    # The rivers the world brings in from beyond the window, each entering
+    # with the land it already drains, so they cut their valleys and are
+    # drawn as the rivers they are.
+    inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
+                           fine_elevation, fine_land, rim)
+    carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
                    turn=_wandering(window_grid, fine_land, seed), rise=flat_rise)
     # Rivers cut their valleys down to the sea, not below it, as a child
     # map's do: a channel steeper than the most active one would otherwise
@@ -1103,7 +1219,8 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # Paving is sealed: no river rises on it, and one reaching it runs on in
     # culverts, unseen.
     flow = accumulate_flow(filled, fine_land,
-                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0),
+                           np.where(fine_land & ~fine_built, cell_area * runoff, 0.0)
+                           + np.where(fine_land, inflow, 0.0),
                            turn=_wandering(window_grid, fine_land, seed), ground=fine_elevation)
     accumulation = flow["accumulation"]
     channel_threshold = (float(np.median(cell_area))
@@ -1214,7 +1331,8 @@ MIN_SPAN_DEG = 2.0
 #: (world/built_islands.py saved_platform) and, with the warmest and coldest
 #: months, for the window's own biomes (_window_biomes).
 SOURCE_FIELDS = ("elevation", "land", "temp_annual", "precip_annual",
-                 "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest")
+                 "wind_u", "wind_v", "biome_id", "lake", "temp_warmest", "temp_coldest",
+                 "flow_receiver_a", "channel_receiver", "drainage_km2", "lake_id")
 
 #: The sub-cell coast the window reads too, where the world saved it
 #: (world/regional_coasts.py COAST_FIELDS).
