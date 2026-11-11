@@ -132,6 +132,10 @@ This note grows as the work lands.
 - In the city builder, Generate city on a world's place plans with the name,
   population and seed you set in the form, instead of quietly putting the
   place's own population back.
+- Opening the city builder from Scene maps' New settlement from your world
+  now fills the name and population from the settlement it offers (for
+  example Kawakura, 91,000 people) instead of a 200,000-person Westmarch, so
+  Generate plans the town you chose at its own size.
 
 ## Create
 
@@ -389,6 +393,12 @@ This note grows as the work lands.
   side, the world as your sheet stands and the same world with that setting
   changed. If you have already changed the setting, the second map shows the
   preset's value, so you see what your change did.
+- Before the first search, the Candidates step now names the button that
+  starts it ("find 12 matches") instead of telling you to press Search
+  candidates again, and says so in your interface language.
+- Opening a finished world from its "World ready" window now also puts away
+  the build notice at the foot of the screen, so a second "Open the map" no
+  longer sits over the map you just opened.
 
 ## Imported and drawn worlds
 
@@ -659,6 +669,16 @@ This note grows as the work lands.
   Delta V15 an islet lifted off a steep coast could leave a hill of new land
   at its old place on the region's coarser view, which then came back on the
   detailed map too.
+- The World map's Tools menu is regrouped: Inspect keeps the readings
+  (Measure, Landmarks, Explain climate, World facts, Report), a new Viewing
+  heading holds Day & night, Turn world and 3D terrain, and a new Closer
+  maps heading gathers Continents & regions, Regional lens, Child maps and
+  Atlas rectangle. Every tool fits on screen at once, and in Essentials a
+  heading with nothing left under it is hidden.
+- With a continent or region map open, Sculpt terrain in the bar at the foot
+  of the map now opens that map's own Sculpt, the same as the Sculpt button
+  over the map, instead of the World map's sculptor painting on the world
+  hidden underneath.
 
 ## Render Studio
 
@@ -1365,6 +1385,19 @@ This note grows as the work lands.
   The World map and continents still offer it.
 - Building a continent or region no longer writes a deposits file into your
   world.
+- Measure on the World map no longer squeezes its distance reading into a
+  column one word wide when the profile, viewshed and beacon tools appear:
+  they now sit on their own line under it.
+- The World map has one way to compare two of its views: choosing a map
+  under Compare with in the Maps list now opens Split view with that map,
+  instead of laying a second, separate divider over the map beside Split
+  view's own.
+- When a continent or region map finishes building, Open the map in the
+  build notice now opens that map, instead of taking you back to the World
+  map it was built from, and the region list says the region map is ready.
+- In the Export menu, Vector map quick, Bound atlas quick A4 and Bound atlas
+  now say what each makes when you point at them, so the quick atlas and the
+  one with choices are told apart.
 
 ## Writing, lore and history
 
@@ -2192,6 +2225,16 @@ This note grows as the work lands.
 - A one-scene Foundry module's import menu and dialog now say "Import
   CartoVox scene" and "Import scene" instead of the world module's wording,
   and its read-me names the same menu.
+- The campaign's Today card and session prep now say "Where the party
+  stands" rather than "Where The party stands".
+- On the tabletop, Add token puts each new token in the next free square
+  beside the middle of the map, so a second token no longer hides exactly
+  under the first.
+- A tabletop opened from a campaign keeps its world when you follow Create
+  or import a scene or Scene library, so Scene maps offers that world's own
+  settlements and scenes.
+- The tabletop's drop-down lists now show the same arrow as the rest of
+  CartoVox.
 
 ## The living world
 
@@ -2656,6 +2699,10 @@ This note grows as the work lands.
   next time. Zoom In, Zoom Out and Actual Size are in the View part of the
   command palette and on Ctrl (or Cmd) with +, − and 0 on Windows, Linux and
   Mac alike, not only in the Mac menu bar.
+- Searching the command palette for "compare" now finds Split view, the
+  World map's side-by-side comparison, and "terrain detail" finds HD region.
+- In Settings, CartoVox Dark and Parchment Light now name their colours
+  under their titles, as the other themes do.
 
 ## Known limits
 
