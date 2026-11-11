@@ -472,3 +472,18 @@ def test_trade_distinguishes_mapped_connections_suggested_goods_and_authored_cho
     assert "actual shipments are not measured" in result["modelled"]
     assert "Authored resources" in result["authored"] and "Authored trade routes" in result["authored"]
     assert "moon dust" in result["authored"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_era_without_a_summary_shows_no_undefined_line():
+    page = _run("""
+      const controller = content.create({document:{}});
+      return controller.timeline({timeline:[
+        {era:'I. Before the hearths', summary:'The plates, the rain.', events:[]},
+        {era:'II. Unwritten', events:[{year:'12', event:'A ford is found.'}]},
+        {events:[]}]});
+    """)
+    assert "undefined" not in page
+    assert "*The plates, the rain.*" in page
+    assert "## II. Unwritten\n\n- **12** — A ford is found." in page
+    assert "## Untitled era" in page

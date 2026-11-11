@@ -687,10 +687,8 @@ function generateTimelineMarkdown(lore) {
 > ${words.suggested} entries stay out of ${words.canon.toLowerCase()} until you accept them.
 
 ${(lore.timeline || []).map(era => `
-## ${era.era}
-
-*${era.summary}*
-
+## ${era.era || 'Untitled era'}
+${loreFieldValue(era, 'summary') ? `\n*${era.summary}*\n` : ''}
 ${(era.events || []).map(ev => {
     const year = loreFieldValue(ev, 'year');
     const details = [
