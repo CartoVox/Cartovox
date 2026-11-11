@@ -175,6 +175,24 @@ class DaughterTongueTests(unittest.TestCase):
         self.assertIn("**Descends from**: Old Varic", page)
         self.assertIn("`a > e / _#`", page)
 
+    def test_a_tongue_may_write_its_sounds_with_marked_letters(self):
+        """Sound changes can be a spelling: sh > š, aa > ā. A marked letter
+        is said and compared as the letters it stands for."""
+        self.assertEqual(names.pronounce("Šorāvik"), ("sho-RAH-vik", "/ʃɔ.ˈrɑː.vɪk/"))
+        self.assertEqual(names.collision_signature("Šora")[0], names.collision_signature("Shora")[0])
+        sounds = {"consonants": "k t sh r l", "vowels": "a i aa", "syllables": "CV CVC"}
+        spec = tg.build_family({"id": "ost", "name": "Ost", "flavours": {"norse": 1},
+                                "sounds": sounds, "changes": "sh > š; aa > ā"})
+        self.assertIn("š", spec["sounds"]["consonants"])
+        self.assertIn("ā", spec["sounds"]["vowels"])
+        forms = [m["form"] for bank in ("prefixes", "stems", "suffixes") for m in spec[bank]]
+        self.assertFalse(any("sh" in form or "aa" in form for form in forms))
+        script = ("const t=require(%s); process.stdout.write(t.withSpelling('k > ch / _i', 'marks'));"
+                  % json.dumps(os.path.join(ROOT, "web", "tongues.js")))
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.stdout.splitlines(), ["k > ch / _i", "sh > š", "zh > ž", "ch > č",
+                                                      "th > þ", "dh > ð"])
+
     def test_a_line_that_loops_builds_each_tongue_from_its_own_flavours(self):
         looped = tg.family_specs_for([{**OLD_VARIC, "parent": "low-varic"}, LOW_VARIC])
         self.assertFalse(any(spec.get("parent") for spec in looped.values()))

@@ -411,8 +411,17 @@ _BANNED = {
 }
 
 
+#: Letters a tongue may be written with instead of a digraph or a doubled
+#: vowel (its sound changes can write sh as š, aa as ā). Read as the plain
+#: spelling wherever a name is split or compared, so Šora is said like Shora
+#: and looks like Shora to the look-alike check.
+MARKED_LETTERS = {"š": "sh", "ž": "zh", "č": "ch", "þ": "th", "ð": "dh", "ŋ": "ng",
+                  "ā": "aa", "ē": "ee", "ī": "ii", "ō": "oo", "ū": "uu"}
+_PLAIN = str.maketrans(MARKED_LETTERS)
+
+
 def _letters(w):
-    s = _unaccent(w).lower()
+    s = _unaccent(w).lower().translate(_PLAIN)
     if s.startswith("al-") or s.startswith("el-"):
         s = s[3:]
     return "".join(ch for ch in s if ch.isalpha())
@@ -696,6 +705,8 @@ _IPA = [
     ("ch", "tʃ"), ("ph", "f"), ("ng", "ŋ"), ("qu", "kw"), ("dh", "ð"),
     ("rh", "r"), ("wh", "f"), ("oy", "ɔɪ"), ("ay", "eɪ"), ("q", "ʔ"), ("x", "ks"), ("c", "k"), ("j", "j"),
     ("a", "ɑ"), ("e", "ɛ"), ("i", "ɪ"), ("o", "ɔ"), ("u", "ʊ"), ("y", "i"),
+    ("š", "ʃ"), ("ž", "ʒ"), ("č", "tʃ"), ("þ", "θ"), ("ð", "ð"), ("ŋ", "ŋ"),
+    ("ā", "ɑː"), ("ē", "eː"), ("ī", "iː"), ("ō", "oː"), ("ū", "uː"),
 ]
 
 
@@ -753,7 +764,7 @@ def _syllables(name):
         if not part:
             continue
         for chunk in [c for c in part.split("'") if c]:
-            s = re.sub(r"[^a-z]", "", _unaccent(chunk).lower())
+            s = re.sub(r"[^a-z]", "", _unaccent(chunk).lower().translate(_PLAIN))
             toks, i = [], 0
             while i < len(s):
                 two = s[i:i + 2]

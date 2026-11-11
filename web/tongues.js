@@ -131,6 +131,24 @@
     return rules + pairs;
   }
 
+  /* Ways to write a tongue's sounds, as sound changes the author can read
+     and edit: digraphs as single marked letters, long vowels with a bar. */
+  const SPELLINGS = Object.freeze({
+    marks: ['sh > š', 'zh > ž', 'ch > č', 'th > þ', 'dh > ð'],
+    bars: ['aa > ā', 'ee > ē', 'ii > ī', 'oo > ō', 'uu > ū'],
+  });
+
+  /* The changes text with a spelling's lines added, once each, at the end:
+     a spelling is the last thing that happens to a word. */
+  function withSpelling(text, spelling) {
+    const lines = String(text || '').split(/[\n;]+/).map(line => line.trim()).filter(Boolean);
+    const said = new Set(lines.map(line => line.replace(/\s+/g, '')));
+    (SPELLINGS[spelling] || []).forEach((line) => {
+      if (!said.has(line.replace(/\s+/g, ''))) lines.push(line);
+    });
+    return lines.join('\n');
+  }
+
   /* Ready-made syllable shapes, offered as the shape field is typed in. */
   const SHAPE_PRESETS = Object.freeze(['CV', 'CV CVC', '(C)V(C)', 'CV CCV CVC', '(C)(C)V(C)(C)']);
 
@@ -307,6 +325,10 @@
                 <textarea data-tongue-field="changes" rows="3" maxlength="900" spellcheck="false"
                           placeholder="p &gt; f&#10;a &gt; e / _#&#10;s &gt; z / V_V" aria-label="Sound changes" data-i18n-attrs="aria-label">${escapeHtml(tongue.changes || '')}</textarea></label>
             </div>
+            <div class="tongue-spellings">
+              <button type="button" class="text-btn" data-tongue-spelling="marks" data-i18n="Write sh, zh, ch, th and dh as š, ž, č, þ and ð">Write sh, zh, ch, th and dh as š, ž, č, þ and ð</button>
+              <button type="button" class="text-btn" data-tongue-spelling="bars" data-i18n="Write long vowels with a bar: ā, ē, ī, ō, ū">Write long vowels with a bar: ā, ē, ī, ō, ū</button>
+            </div>
             <div class="tongue-line-notes" data-tongue-line-notes>${lineNotes(preview.family, escapeHtml)}</div>
           </details>
           <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
@@ -479,6 +501,15 @@
         chip.className = `tongue-chip level-${next}`;
         chip.setAttribute('aria-pressed', String(next > 0));
         chip.querySelector('i').textContent = '●'.repeat(next) + '○'.repeat(MAX_WEIGHT - next);
+        commit(tongue);
+        return;
+      }
+      const spelling = target.closest('[data-tongue-spelling]');
+      if (spelling) {
+        const box = cardNode.querySelector('[data-tongue-field="changes"]');
+        if (!box) return;
+        box.value = withSpelling(box.value, spelling.dataset.tongueSpelling);
+        tongue.changes = box.value;
         commit(tongue);
         return;
       }
@@ -660,5 +691,5 @@
   }
 
   return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, soundText,
-    hasSounds, stressLine, soundNotes, lineNotes, toggleLetter, hasLetter, SOUND_CHART, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+    hasSounds, stressLine, soundNotes, lineNotes, withSpelling, SPELLINGS, toggleLetter, hasLetter, SOUND_CHART, STRESS_CHOICES, STRESS_LINES, MAX_TONGUES, MAX_WEIGHT, LEVELS };
 }));

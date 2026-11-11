@@ -23,6 +23,7 @@ lines or semicolons; a line that cannot be read is reported, not guessed at.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 MAX_RULES = 24
@@ -141,17 +142,24 @@ def new_letters(rules: Sequence[Mapping[str, Any]], vowels: Sequence[str] = DEFA
                 ) -> Tuple[List[str], List[str]]:
     """The letters the rules write that a sound inventory must learn:
     (consonants, vowels)."""
-    letters = {ch for unit in vowels for ch in unit}
+    letters = {ch for unit in vowels for ch in _bare(unit)} | set(DEFAULT_VOWELS)
     consonants: List[str] = []
     vowel_units: List[str] = []
     for rule in rules:
         target = rule["target"]
         if not target:
             continue
-        bucket = vowel_units if all(ch in letters for ch in target) else consonants
+        # A marked vowel (ā, ö) is a vowel: its bare letter is one.
+        bucket = vowel_units if all(ch in letters for ch in _bare(target)) else consonants
         if target not in bucket:
             bucket.append(target)
     return consonants, vowel_units
+
+
+def _bare(text: str) -> str:
+    """The letters without their marks: ā is a, š is s."""
+    return "".join(ch for ch in unicodedata.normalize("NFD", text)
+                   if not unicodedata.combining(ch))
 
 
 def describe(rules: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
