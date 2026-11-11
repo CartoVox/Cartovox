@@ -1331,13 +1331,38 @@ OVERLAY_VIEW_PX = 1400
 OWN_RIVER_ZOOMS = (1, 2, 4, 8, 16, 32)
 
 
+#: Passes of the 1-2-1 easing a continent's or region's own reaches are
+#: drawn with (:func:`_eased`): a fine cell's corner smoothed over about
+#: two cells either side.
+EASE_PASSES = 3
+
+
+def _eased(points: np.ndarray, starts, counts) -> np.ndarray:
+    """Each reach's points (``points[start:start + count]``) eased along
+    itself by ``EASE_PASSES`` passes of 1-2-1 weights, its first and last
+    point (a source, a confluence shared with the reach it joins, a mouth)
+    held. The reach graph runs through its fine cells' centres, eight ways
+    only: drawn as it is, a small stream crossing the cells at a slant was
+    a stair of steps square and diagonal to the grid."""
+    out = points.copy()
+    for start, count in zip(np.asarray(starts).tolist(), np.asarray(counts).tolist()):
+        if count < 3:
+            continue
+        line = out[start:start + count]
+        for _ in range(EASE_PASSES):
+            line[1:-1] = 0.25 * line[:-2] + 0.5 * line[1:-1] + 0.25 * line[2:]
+    return out
+
+
 def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
     """A continent's or region's own reach graph (world/continent_hydrology
     ``reach_graph``) as lines in fractions of ``frame``, or None without
     one. Each carries its stroke weight and ``zoom``, the least zoom over
     the map seen whole (``OVERLAY_VIEW_PX`` across) whose scale draws it:
     seen whole the map shows its great rivers, and their tributaries come
-    in as it is zoomed, as the World map's do."""
+    in as it is zoomed, as the World map's do. Each reach is eased along
+    its cells (:func:`_eased`), its ends where they were, so a stream is
+    drawn as a curve and not a stair of fine cells."""
     from .river_display import drawn_lines
     if not path or not os.path.isfile(path):
         return None
@@ -1347,7 +1372,8 @@ def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
         if not all(name in data.files for name in names):
             return None
         arrays = {name: np.asarray(data[name]) for name in names}
-    points = arrays["points_km"].astype(float)
+    points = _eased(arrays["points_km"].astype(float), arrays["reach_start"],
+                    arrays["reach_count"])
     whole_km_per_px = max(frame.w, frame.h) * float(frame.cell_km) / OVERLAY_VIEW_PX
     zoom = np.zeros(arrays["reach_start"].size)
     for level in reversed(OWN_RIVER_ZOOMS):

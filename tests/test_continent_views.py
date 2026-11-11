@@ -237,3 +237,21 @@ def test_class_edges_are_smooth_when_zoomed_and_keep_each_cells_centre():
     assert np.array_equal(smooth[np.ix_(centres, centres)], field)
     # Zoomed in, the square patch is drawn with rounded corners.
     assert (smooth == 5).sum() < (blocky == 5).sum()
+
+
+def test_a_continents_own_streams_are_eased_not_drawn_as_stairs_of_cells():
+    # Two reaches through fine cell centres: a stream crossing the cells at
+    # a slant (east, east, north-east...) and the river it joins. Eased,
+    # the stair's steps are gone, every end stays put (the confluence the
+    # two share), and no point leaves its cell.
+    cols = np.arange(12, dtype=float)
+    stair = np.column_stack((cols, np.floor(cols / 3.0)))
+    trunk = np.column_stack((np.full(5, 11.0), 3.0 + np.arange(5)))
+    points = np.vstack((stair, trunk))
+    eased = cv._eased(points, [0, 12], [12, 5])
+    assert np.array_equal(eased[[0, 11, 12, 16]], points[[0, 11, 12, 16]])
+    assert np.abs(eased - points).max() < 0.5
+    # The stair's rows rose in jumps of a cell; eased, they rise evenly.
+    rise = np.diff(eased[2:10, 1])
+    assert rise.max() - rise.min() < 0.3 * (np.diff(stair[2:10, 1]).max())
+    assert np.allclose(eased[13:16, 0], 11.0)
