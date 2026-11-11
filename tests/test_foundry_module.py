@@ -400,3 +400,30 @@ def test_regional_scene_keeps_the_saved_view(saved, monkeypatch, view):
     filename = scene['document']['background']['src'].removeprefix('modules/')
     with Image.open(io.BytesIO(archive.read(filename))) as image:
         assert image.getpixel((50,50)) == (201,20,150)
+
+
+def test_pin_notes_wear_the_icon_the_author_chose(saved):
+    from world.gazetteer import build_gazetteer_index
+    from world.regional_projects import save_regional_projects
+    save_regional_projects(str(saved), {'projects': [dict(id='east', title='Eastern lens',
+        center={'lat': 0, 'lon': 179}, radius_km=1200,
+        pins=[dict(id='keep', title='Sea keep', lat=0, lon=-179, icon='castle', colour='#6cc4ff'),
+              dict(id='plain', title='Plain place', lat=0.5, lon=-179)])]})
+    # A story pin is a place of power in the gazetteer once the world is built.
+    summary = json.loads((saved / 'world_summary.json').read_text())
+    summary['places_of_power'] = [dict(name='Old Keep', kind='Landmark', lat=10.0, lon=20.0,
+                                       magical=False)]
+    (saved / 'world_summary.json').write_text(json.dumps(summary))
+    power = next(row for row in build_gazetteer_index(str(saved))['entries'] if row['kind'] == 'powers')
+    (saved / 'overrides.json').write_text(json.dumps({'custom_pois': [dict(
+        id='p1', name=power['name'], lat=power['lat'] + 0.2, lon=power['lon'], icon='skull',
+        colour='#c9a7ff')]}))
+    built = module.build(saved)
+    archive, value = content(built)
+    notes = {row['key']: row for scene in value['scenes'] for row in scene['document']['notes']}
+    keep = notes['region:east:pin:keep']['texture']['src']
+    assert keep == f"modules/{built['module']}/icons/castle-6cc4ff.svg"
+    assert notes['region:east:pin:plain']['texture']['src'] == 'icons/svg/book.svg'
+    assert notes[power['id']]['texture']['src'].endswith('/icons/skull-c9a7ff.svg')
+    svg = archive.read(built['module'] + '/icons/castle-6cc4ff.svg').decode()
+    assert svg.startswith('<svg') and 'fill="#6cc4ff"' in svg

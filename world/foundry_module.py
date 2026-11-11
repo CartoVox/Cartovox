@@ -15,6 +15,7 @@ import tempfile
 import zipfile
 
 from PIL import Image
+from .pin_icons import clean_colour, clean_icon, svg_file as pin_svg
 from .windows_safe import replace_file
 
 MAX_ENTRIES = 3000
@@ -314,6 +315,35 @@ def build(world_dir):
                 build_gazetteer_entry(str(root), entry['id'], world=world))))
     journal_keys = {row['key'] for row in journals}
 
+    def note_texture(icon=None, colour=None):
+        """A note's icon: the pin's own symbol (world/pin_icons.py) as an SVG
+        in the module, or Foundry's book for a place without one."""
+        icon = clean_icon(icon)
+        if not icon:
+            return {'src': 'icons/svg/book.svg'}
+        colour = clean_colour(colour) or '#e57b6f'
+        filename = f'icons/{icon}-{colour[1:]}.svg'
+        assets[filename] = pin_svg(icon, colour)
+        return {'src': f'modules/{module_id}/{filename}'}
+
+    # A story pin is a place of power or landmark once the world is rebuilt;
+    # its note wears the icon the author chose for the pin on the World map.
+    pin_styles = {}
+    for pin in _json(root, 'overrides.json', {}).get('custom_pois') or []:
+        if isinstance(pin, dict) and clean_icon(pin.get('icon')):
+            pin_styles.setdefault(str(pin.get('name') or '').strip().lower(), []).append(pin)
+
+    def entry_texture(entry):
+        for pin in pin_styles.get(str(entry.get('name') or '').strip().lower(), ()):
+            try:
+                near = (abs(float(pin['lat']) - float(entry['lat'])) <= 1.0 and
+                        abs((float(pin['lon']) - float(entry['lon']) + 180.0) % 360.0 - 180.0) <= 1.0)
+            except (KeyError, TypeError, ValueError):
+                near = False
+            if near:
+                return note_texture(pin.get('icon'), pin.get('colour'))
+        return note_texture()
+
     def add_map(key, title, data, bounds=None, scene=None):
         if len(scenes) >= MAX_MAPS:
             raise ValueError('Foundry modules support up to 200 maps')
@@ -371,7 +401,8 @@ def build(world_dir):
             pixel = point(pin['lat'], pin['lon'], bounds, document['width'], document['height'])
             if pixel:
                 document['notes'].append(dict(key=pin_key, journal=pin_key, x=pixel[0], y=pixel[1],
-                    text=pin['title'], texture={'src': 'icons/svg/book.svg'}, iconSize=32))
+                    text=pin['title'], texture=note_texture(pin.get('icon'), pin.get('colour')),
+                    iconSize=32))
     for town in _json(root, 'city_plans/city_plans.json', {}).get('plans') or []:
         key = 'town:' + town['key']
         add_map(key, town['name'], _read(root, town['path']))
@@ -464,14 +495,15 @@ def build(world_dir):
         if not scene['bounds']:
             continue
         document = scene['document']
-        places = [(row['id'], row['name'], row.get('lat'), row.get('lon')) for row in entries]
-        places += [('hotspot:' + row['id'], row['label'], row['lat'], row['lon']) for row in hotspots
+        places = [(row['id'], row['name'], row.get('lat'), row.get('lon'),
+                   entry_texture(row) if row.get('kind') == 'powers' else None) for row in entries]
+        places += [('hotspot:' + row['id'], row['label'], row['lat'], row['lon'], None) for row in hotspots
                    if not row.get('map') or scene['key'] == 'region:' + row['map']]
-        for key, label, lat, lon in places:
+        for key, label, lat, lon, texture in places:
             pixel = point(lat, lon, scene['bounds'], document['width'], document['height'])
             if pixel and key in journal_keys:
                 document['notes'].append(dict(key=key, journal=key, x=pixel[0], y=pixel[1],
-                    text=label, texture={'src': 'icons/svg/book.svg'}, iconSize=32))
+                    text=label, texture=texture or note_texture(), iconSize=32))
     journal_rows = {row['key']: row for row in journals}
     for scene in scenes:
         key = scene['key']

@@ -89,3 +89,11 @@ def svg_mark(icon: str, colour: str, x: float, y: float, scale: float = 1.0) -> 
     glyph = (f'<path d="{drawn}" fill="none" stroke="#ffffff" stroke-width="1.2" '
              'stroke-linecap="round" stroke-linejoin="round"/>') if drawn else ""
     return f'<g transform="translate({x:.2f} {y:.2f}) scale({scale:.3f})">{disc}{glyph}</g>'
+
+
+def svg_file(icon: str, colour: str, pixels: int = 64) -> bytes:
+    """One pin as a standalone SVG file, ``pixels`` square: a Foundry note's
+    icon, for instance."""
+    mark = svg_mark(icon, clean_colour(colour) or "#e57b6f", 0.0, 0.0)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 14 14" '
+            f'width="{int(pixels)}" height="{int(pixels)}">{mark}</svg>').encode("utf-8")
