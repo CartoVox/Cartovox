@@ -256,14 +256,23 @@
               state.activeLayer = null;
             }
             await actions.loadMapCatalog();
-            await services.climateLabDomain?.worldChanged?.(world.id);
-            await actions.loadTravelLab({ force: true });
-            await actions.loadWorldExploration({ force: changedWorld || rebuilt });
-            // A rebuilt world places its deposits again from the new rock.
-            services.depositsDomain.reset();
-            await actions.loadCampaigns({ force: true });
-            await actions.loadRegionalProjects({ force: true });
-            await actions.loadHistoricalMap({ force: true });
+            // Each panel reads its own route and renders only itself, so they
+            // are asked for together: one after another, a world opened in
+            // the sum of five server answers rather than the longest of them.
+            // Campaigns place their pins on the map lore, so they still follow
+            // the exploration read.
+            await Promise.all([
+              services.climateLabDomain?.worldChanged?.(world.id),
+              actions.loadTravelLab({ force: true }),
+              (async () => {
+                await actions.loadWorldExploration({ force: changedWorld || rebuilt });
+                // A rebuilt world places its deposits again from the new rock.
+                services.depositsDomain.reset();
+                await actions.loadCampaigns({ force: true });
+              })(),
+              actions.loadRegionalProjects({ force: true }),
+              actions.loadHistoricalMap({ force: true }),
+            ]);
             // Startup restores the last world asynchronously; a Manuscript
             // opened meanwhile saw no world, so refresh it if it is open.
             if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
