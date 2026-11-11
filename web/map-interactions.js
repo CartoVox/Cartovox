@@ -58,6 +58,8 @@
       const listeners = [];
       let initialized = false;
       let resizeObserver = null;
+      // The picture's laid-out box when the resize observer last saw it.
+      let laidOut = null;
       let focusVersion = 0;
       let pendingFocus = null;
       /* The health finding's place outlined on the map (showFocusArea). */
@@ -133,6 +135,7 @@
         const ResizeObserverClass = context.ResizeObserver;
         if (ResizeObserverClass && image) {
           resizeObserver = new ResizeObserverClass(() => {
+            keepCentreOnResize();
             handleOverlaySync();
             // A layout change can resize the plate without a window resize
             // or zoom gesture. Sharp tiles share that plate with the overlays.
@@ -215,6 +218,34 @@
 
       function handleResolutionRefresh() {
         context.updateMapResolutionBadge?.();
+      }
+
+      /* A zoomed-in map keeps the place in the middle of it, at the same
+         size on screen, when the stage changes size under it. Docking the
+         Sculptor narrows the stage: the pan stayed put while the sheet
+         shrank, so the view jumped -- often off the world, past a pole. A
+         fitted map stays fitted. */
+      function keepCentreOnResize() {
+        const stage = elements.mapContainer || node('map-container');
+        const image = elements.activeMapImg;
+        if (!stage || !image?.offsetParent) return;
+        const box = { left: image.offsetLeft, top: image.offsetTop,
+          width: image.offsetWidth, height: image.offsetHeight,
+          stageWidth: stage.clientWidth, stageHeight: stage.clientHeight };
+        const before = laidOut;
+        laidOut = box;
+        if (!before || !image.naturalWidth || !(state.mapZoom > 1)
+            || ['width', 'height', 'stageWidth', 'stageHeight'].every(key => before[key] === box[key])) return;
+        const old = geometry.geoRect?.(before, image.naturalWidth, image.naturalHeight, null);
+        const now = geometry.geoRect?.(box, image.naturalWidth, image.naturalHeight, null);
+        if (!old?.width || !now?.width) return;
+        const fx = (before.stageWidth / 2 - state.mapPan.x / state.mapZoom - old.left) / old.width;
+        const fy = (before.stageHeight / 2 - state.mapPan.y / state.mapZoom - old.top) / old.height;
+        const zoom = Math.max(1, Math.min(maxZoom(), state.mapZoom * old.width / now.width));
+        applyView({ zoom, pan: {
+          x: (box.stageWidth / 2 - now.left - fx * now.width) * zoom,
+          y: (box.stageHeight / 2 - now.top - fy * now.height) * zoom,
+        } }, true);
       }
 
       function handleDetailResize() {
