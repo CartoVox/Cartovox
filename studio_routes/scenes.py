@@ -140,6 +140,9 @@ def dispatch_scene_route(
         if suffix == 'ground' and method == 'GET':
             # The linked place's ground, laid out as a starting battle map.
             from world import battle_ground
+            # ?inside=1: the rock under the place, read as a cave.
+            if (query.get('inside') or [''])[0] == '1':
+                return JsonResponse(battle_ground.read_cave(identifier))
             return JsonResponse(battle_ground.read(identifier, (query.get('season') or [None])[0] or None))
         if suffix == 'thumbnail' and method == 'GET':
             return scene_thumbnail(identifier, (query.get('document') or ['composition'])[0])

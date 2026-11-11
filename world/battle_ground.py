@@ -364,10 +364,9 @@ def refine(ground: Dict[str, Any], fine: Dict[str, Any] | None) -> Dict[str, Any
     return out
 
 
-def read(identifier: str, season: Any = None) -> Dict[str, Any]:
-    """The linked place's ground and the layout it gives, for one scene."""
+def _linked(identifier: str):
+    """The scene's link, its world's folder and the linked place."""
     from . import scene_links
-    from .cell_inspector import inspect_world_cell
     from .lore_map import build_lore_overlay
 
     link = scene_links.read(identifier).get("link")
@@ -378,6 +377,46 @@ def read(identifier: str, season: Any = None) -> Dict[str, Any]:
                     if row["id"] == link["feature_id"]), None)
     if not feature or feature.get("lat") is None:
         raise ValueError("The linked place is no longer in its world; choose it again.")
+    return link, folder, feature
+
+
+#: What each kind of cave is called in the reading.
+CAVE_KINDS = {"karst": "a limestone cave of wide galleries", "lava-tube": "a lava tube",
+              "fissure": "a fissure cave of narrow cracks"}
+
+
+def cave(rock_key: str, rock: str) -> Dict[str, Any]:
+    """What kind of cave the rock makes, for a battle map of its inside
+    (laid out on the scene's grid by web/render-scenes.js caveCells):
+    carbonate rock dissolves into wide karst galleries, basalt leaves a
+    long lava tube, and other hard rock opens in narrow fissures, as
+    world/cave_scenes.py reads it."""
+    from . import cave_scenes
+    kind = "karst" if rock_key in cave_scenes.CARBONATES else "lava-tube" if rock_key == "basalt" else "fissure"
+    said = [{"key": "Inside the cave: " + CAVE_KINDS[kind] + " in {rock}", "values": {"rock": (rock or "the rock").lower()}},
+            {"key": "two chambers walled as an old dungeon", "values": {}}]
+    return {"kind": kind, "rock": rock, "background": "#2b2824", "objects": [], "reading": said}
+
+
+def read_cave(identifier: str) -> Dict[str, Any]:
+    """The rock under the scene's linked place, read as a cave."""
+    import numpy as np
+    from . import lithology
+
+    _link, folder, feature = _linked(identifier)
+    with np.load(os.path.join(str(folder), "world_data.npz"), allow_pickle=False) as fields:
+        h, w = fields["land"].shape
+        row = min(h - 1, max(0, int((90 - feature["lat"]) / 180 * h)))
+        col = int(((feature["lon"] + 180) % 360) / 360 * w) % w
+        rock = lithology.cell_reading(str(folder), row, col, fields)
+    return {"place": feature.get("name") or "", **cave(rock.get("rock_key") or "", rock.get("rock") or "")}
+
+
+def read(identifier: str, season: Any = None) -> Dict[str, Any]:
+    """The linked place's ground and the layout it gives, for one scene."""
+    from .cell_inspector import inspect_world_cell
+
+    link, folder, feature = _linked(identifier)
     ground = summary(inspect_world_cell(str(folder), feature["lat"], feature["lon"]), feature)
     ground = refine(ground, _finer(folder, feature["lat"], feature["lon"]))
     result = layout(ground, f"{link['world_id']}:{link['feature_id']}:{identifier}", season or None)

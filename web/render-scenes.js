@@ -42,11 +42,14 @@
      much of the canvas as it can and, on an upright canvas, turned a quarter
      so the long side runs down it. Sizes are fractions of the sheet's width,
      so they scale with the drawing; line shapes ride on their object. */
-  function fit(objects,aspect=2){
-    const height=1000/aspect,flat=Math.min(1,height/500),turned=Math.min(2,height/1000);
+  function fit(objects,aspect=2,drawn=2){
+    // `drawn` is the proportion the layout was drawn at: 2 (the wide
+    // sheet) or 1 (a square one).
+    const height=1000/aspect,tall=1000/drawn;
+    const flat=Math.min(1,height/tall),turned=Math.min(1000/tall,height/1000);
     const turn=turned>flat,scale=turn?turned:flat;
     return objects.map(item=>{
-      let dx=item.x*10-500,dy=item.y*5-250;
+      let dx=item.x*10-500,dy=(item.y-50)*tall/100;
       if(turn)[dx,dy]=[-dy,dx];
       const angle=turn?((Number(item.angle)||0)+90+180)%360-180:Number(item.angle)||0;
       return {...item,x:Math.round((500+dx*scale)/10*100)/100,y:Math.round((height/2+dy*scale)/height*10000)/100,
@@ -90,6 +93,9 @@
     // A road or ridge laid down the whole sheet still reaches both edges of
     // an upright canvas: its line is stretched along its own length.
     const height=1000/aspect;
+    // A cave is drawn on a square sheet, fitted to the canvas whole.
+    if(ground.square)return fit(ground.objects.map(item=>({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),
+      name:item.kind[0].toUpperCase()+item.kind.slice(1).replaceAll('_',' '),...item})),aspect,1);
     return ground.objects.map(item=>{
       const along=item.kind==='path'&&item.size>=100&&Math.abs(Math.abs(Number(item.angle)||0)-90)<1e-6;
       return {...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),
@@ -350,7 +356,9 @@
       width:Math.max(3,Math.min(14,Math.round(cellOf(spec)*.3*4)/4)),height:WALL_HEIGHT[spec.unit]??10};
   }
   /* The room tool's objects for these floor cells: floors, then walls. */
-  function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n)){
+  /* `fills` keeps a room's own floor colour (a cave's rock, a floor the
+     author recoloured) through every redraw; others take the stone. */
+  function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n),fills=new Map()){
     const {cell}=gridSize(spec,height),style=roomStyle(spec),base=JSON.parse(JSON.stringify(defaults));
     const rooms=cells instanceof Map?cells:new Map([...cells].map(key=>[key,'a'])),byRoom=new Map();
     for(const [key,room] of rooms){if(!byRoom.has(room))byRoom.set(room,[]);byRoom.get(room).push(key);}
@@ -359,7 +367,7 @@
       for(const rect of floorRects(keys,Math.max(1,Math.floor(1000/cell+1e-6)))){
         const w=(rect.c1-rect.c0+1)*cell,h=(rect.r1-rect.r0+1)*cell;
         floors.push({...base,id:`${ROOM_FLOOR}${room}_${id(floors.length)}`,kind:'rectangle',name:'Room floor',x:round6((rect.c0*cell+w/2)/10),
-          y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:style.floor,stroke:style.floor,width:1});
+          y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:fills.get(room)||style.floor,stroke:fills.get(room)||style.floor,width:1});
       }
     }
     const walls=wallLines(wallEdges(cells,spec,height,doors)).map((line,i)=>pathObject(line,height,{...base,id:ROOM_WALL+id(i),
@@ -415,7 +423,175 @@
       size:round6(size),angle,fill:style.door,stroke:style.wall,width:2,door_state:'closed'};
   }
 
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,
+  /* Each room's floor colour, from its floor objects. */
+  function roomFills(items){
+    const fills=new Map();
+    for(const item of items)if(isFloor(item)&&!fills.has(roomOf(item)))fills.set(roomOf(item),item.fill);
+    return fills;
+  }
+
+  /* ---- A cave on the grid, shaped by its rock (world/battle_ground.py
+     cave): karst dissolves into rounded chambers joined by wide passages,
+     a lava tube runs long and sinuous with chambers off it, a fissure is a
+     zigzag of narrow cracks. Two masonry rooms open off it by doors: the
+     old dungeon. The floor is the room tool's, so it stays editable. ---- */
+  function seeded(seed){
+    let a=seed>>>0;
+    return ()=>{
+      a=(a+0x6D2B79F5)>>>0;
+      let t=a;
+      t=Math.imul(t^t>>>15,t|1);
+      t^=t+Math.imul(t^t>>>7,t|61);
+      return ((t^t>>>14)>>>0)/4294967296;
+    };
+  }
+  function caveCells(spec,height,kind,seed){
+    const {cell,cols,rows}=gridSize(spec,height),rand=seeded(seed),cells=new Map();
+    const span=(lo,hi)=>lo+rand()*(hi-lo),inGrid=(c,r)=>c>=1&&r>=1&&c<cols-1&&r<rows-1;
+    function disc(x,y,radius,rough=.35){
+      for(let r=Math.floor(y-radius-1);r<=Math.ceil(y+radius+1);r++){
+        for(let c=Math.floor(x-radius-1);c<=Math.ceil(x+radius+1);c++){
+          if(inGrid(c,r)&&Math.hypot(c+.5-x,r+.5-y)<=radius+(rand()-.5)*rough)cells.set(c+','+r,'cave');
+        }
+      }
+    }
+    function passage(a,b,radius,bend=0){
+      const length=Math.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.max(2,Math.ceil(length*2)),sway=(rand()-.5)*bend;
+      const nx=-(b[1]-a[1])/(length||1),ny=(b[0]-a[0])/(length||1);
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,off=Math.sin(t*Math.PI)*sway;
+        disc(a[0]+(b[0]-a[0])*t+nx*off,a[1]+(b[1]-a[1])*t+ny*off,radius,.2);
+      }
+    }
+    const small=Math.min(cols,rows),chambers=[];
+    if(kind==='karst'){
+      const count=Math.max(3,Math.round(cols*rows/240)),gap=small/4;
+      for(let tries=0;chambers.length<count&&tries<500;tries++){
+        const p=[span(4,cols-4),span(4,rows-4)];
+        if(chambers.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>gap))chambers.push(p);
+      }
+      chambers.forEach((p,i)=>{
+        disc(p[0],p[1],span(2.2,Math.max(2.8,small/8)),.9);
+        if(!i)return;
+        const near=chambers.slice(0,i).reduce((best,q)=>Math.hypot(q[0]-p[0],q[1]-p[1])<Math.hypot(best[0]-p[0],best[1]-p[1])?q:best);
+        passage(near,p,1.1,small/5);
+      });
+      // Water-worn: a gap nearly ringed by floor is floor too.
+      for(let pass=0;pass<2;pass++){
+        const add=[];
+        for(let r=1;r<rows-1;r++)for(let c=1;c<cols-1;c++){
+          if(cells.has(c+','+r))continue;
+          let n=0;
+          for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)if((dr||dc)&&cells.has((c+dc)+','+(r+dr)))n++;
+          if(n>=5)add.push(c+','+r);
+        }
+        for(const key of add)cells.set(key,'cave');
+      }
+    }else if(kind==='lava-tube'){
+      const across=cols>=rows,long=across?cols:rows,short=across?rows:cols,radius=Math.max(1.4,short/14);
+      let along=2,side=short/2,heading=0;
+      const at=()=>across?[along,side]:[side,along];
+      let last=at();
+      while(along<long-3){
+        along+=2;
+        heading=Math.max(-.9,Math.min(.9,heading+(rand()-.5)*.6));
+        side=Math.max(radius+3,Math.min(short-radius-3,side+heading*2));
+        const next=at();
+        passage(last,next,radius);
+        last=next;
+        if(rand()<.14)chambers.push(next);
+      }
+      if(chambers.length<2)chambers.push(at());
+      for(const p of chambers)disc(p[0],p[1],radius*1.8,.7);
+    }else{
+      let p=[span(3,5),span(rows/3,rows*2/3)],heading=span(-.5,.5);
+      chambers.push(p);
+      while(p[0]<cols-6){
+        heading=Math.max(-1.1,Math.min(1.1,heading+(rand()<.5?-1:1)*span(.5,1)));
+        const length=span(3,7),next=[Math.min(cols-3,p[0]+Math.cos(heading)*length),Math.max(3,Math.min(rows-4,p[1]+Math.sin(heading)*length))];
+        passage(p,next,.75);
+        if(rand()<.25){
+          const branch=[Math.min(cols-3,next[0]+span(0,4)),Math.max(3,Math.min(rows-4,next[1]+span(-6,6)))];
+          passage(next,branch,.7);
+        }
+        p=next;
+        if(rand()<.3)chambers.push(p);
+      }
+      for(const q of chambers)disc(q[0],q[1],span(1.4,2.3),.5);
+    }
+    // Only the largest connected floor is kept.
+    const seen=new Set();
+    let best=[];
+    for(const start of cells.keys()){
+      if(seen.has(start))continue;
+      const part=[start];
+      seen.add(start);
+      for(let i=0;i<part.length;i++){
+        const [c,r]=part[i].split(',').map(Number);
+        for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const key=(c+dc)+','+(r+dr);
+          if(cells.has(key)&&!seen.has(key)){seen.add(key);part.push(key);}
+        }
+      }
+      if(part.length>best.length)best=part;
+    }
+    const kept=new Set(best);
+    for(const key of [...cells.keys()])if(!kept.has(key))cells.delete(key);
+    // The old dungeon: two masonry rooms beside the cave, a door into each.
+    const doors=[],vaults=[];
+    for(const name of ['vault1','vault2']){
+      for(let tries=0;tries<400;tries++){
+        const w=Math.round(span(3,6)),h=Math.round(span(3,5)),c0=Math.floor(span(1,cols-w-1)),r0=Math.floor(span(1,rows-h-1));
+        let clear=true;
+        for(let r=r0-1;r<=r0+h&&clear;r++)for(let c=c0-1;c<=c0+w&&clear;c++){
+          const owner=cells.get(c+','+r),edge=r===r0-1||r===r0+h||c===c0-1||c===c0+w;
+          if(owner&&(!edge||owner!=='cave'))clear=false;
+        }
+        if(!clear)continue;
+        const ways=[];
+        for(let r=r0;r<r0+h;r++)for(let c=c0;c<c0+w;c++){
+          for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+            const nc=c+dc,nr=r+dr;
+            if(nc>=c0&&nc<c0+w&&nr>=r0&&nr<r0+h)continue;
+            if(cells.get(nc+','+nr)!=='cave')continue;
+            ways.push(dc?[Math.max(c,nc)*cell,r*cell,Math.max(c,nc)*cell,(r+1)*cell]:[c*cell,Math.max(r,nr)*cell,(c+1)*cell,Math.max(r,nr)*cell]);
+          }
+        }
+        if(!ways.length)continue;
+        for(let r=r0;r<r0+h;r++)for(let c=c0;c<c0+w;c++)cells.set(c+','+r,name);
+        doors.push(ways[Math.floor(rand()*ways.length)]);
+        vaults.push({name,x:(c0+w/2)*cell,y:(r0+h/2)*cell,w:w*cell,h:h*cell});
+        break;
+      }
+    }
+    // Dressing the rock leaves on the cave floor, and the dungeon's own.
+    const floor=[...cells].filter(([,room])=>room==='cave').map(([key])=>key.split(',').map(Number));
+    const spot=()=>{const [c,r]=floor[Math.floor(rand()*floor.length)];return {x:(c+.5)*cell,y:(r+.5)*cell};};
+    const dressing=[];
+    if(kind==='karst'){
+      const [c,r]=chambers[0].map(Math.floor);
+      dressing.push({kind:'pond',name:'Cave pool',x:(c+.5)*cell,y:(r+.5)*cell,cells:2.4,fill:'#5f8590'});
+      for(let i=0;i<Math.max(4,Math.round(floor.length/30));i++)dressing.push({kind:'pillar',name:'Stalagmite',...spot(),cells:.6,fill:'#d9ccb0'});
+    }else if(kind==='lava-tube'){
+      for(let i=0;i<Math.max(3,Math.round(floor.length/45));i++)dressing.push({kind:'rubble',name:'Fallen lava crust',...spot(),cells:1.2,fill:'#4a4448'});
+    }else{
+      for(let i=0;i<Math.max(3,Math.round(floor.length/30));i++)dressing.push({kind:'boulder',name:'Fallen boulder',...spot(),cells:span(.8,1.3)});
+    }
+    if(vaults[0]){
+      const v=vaults[0];
+      dressing.push({kind:'sarcophagus',x:v.x,y:v.y,cells:Math.min(2,v.h/cell-1)});
+      dressing.push({kind:'brazier',x:v.x-v.w/2+cell*.6,y:v.y-v.h/2+cell*.6,cells:.8},{kind:'brazier',x:v.x+v.w/2-cell*.6,y:v.y-v.h/2+cell*.6,cells:.8});
+    }
+    if(vaults[1]){
+      const v=vaults[1];
+      dressing.push({kind:'chest',x:v.x,y:v.y-v.h/2+cell*.7,cells:1},{kind:'crate',x:v.x-v.w/2+cell*.6,y:v.y+v.h/2-cell*.6,cells:1},
+        {kind:'barrel',x:v.x+v.w/2-cell*.6,y:v.y+v.h/2-cell*.6,cells:.9});
+    }
+    return {cells,doors,vaults,dressing};
+  }
+  const CAVE_FLOOR={karst:'#a99c84',['lava-tube']:'#6f666a',fissure:'#968e80'};
+
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
-      replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle}};
+      replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle,roomFills}};
 }));

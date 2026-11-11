@@ -117,3 +117,11 @@ def test_the_finest_region_map_covering_the_place_is_read_whichever_region_it_is
     assert battle_ground._finer(tmp_path, 0, 15) is None
     monkeypatch.undo()
     assert battle_ground._built_regions(tmp_path) == []
+
+
+def test_the_inside_of_a_cave_follows_its_rock():
+    rocks = (("limestone", "Limestone"), ("basalt", "Basalt"), ("granite", "Granite"), ("", ""))
+    kinds = [battle_ground.cave(key, name)["kind"] for key, name in rocks]
+    assert kinds == ["karst", "lava-tube", "fissure", "fissure"]
+    reading = battle_ground.cave("chalk", "Chalk")["reading"][0]
+    assert reading["values"]["rock"] == "chalk" and "limestone cave" in reading["key"]

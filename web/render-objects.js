@@ -2696,11 +2696,11 @@
       svg('text', {x: box.left + 4, y: Math.max(14, box.top - 6), 'font-size': 14, 'font-family': 'sans-serif', fill: '#1d2b3a',
         stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke'}, group).textContent = label;
     }
-    function rebuildRooms(cells, items) {
+    function rebuildRooms(cells, items, fills = null) {
       const doors = items.filter(item => item.kind === 'door' && onActiveLayer(item));
       const prefix = crypto.randomUUID().slice(0, 8);
       const made = roomTools.roomObjects(cells, sceneSpec(), canvasHeight(), {...studio.catalog.object_defaults, layer: activeLayer},
-        doors, index => `${prefix}-${index}`);
+        doors, index => `${prefix}-${index}`, fills || roomTools.roomFills(items.filter(onActiveLayer)));
       return roomTools.replaceRooms(items, made, onActiveLayer);
     }
     function finishRoom(cancel) {
@@ -3999,13 +3999,14 @@
 
     /* "From the linked place": the scene's linked world place, read on the
        server and laid out as ground, water, trees and rock. */
-    async function placeLayout() {
+    async function placeLayout(inside = null) {
       const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
         ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const scene = state.activeWorldId;
       if (!/^scene_[0-9a-f]{32}$/.test(scene || '')) throw Error(say('Open a saved scene first.'));
       const season = node('render-scene-season')?.value || '';
-      const response = await request(`/api/scenes/${scene}/ground${season ? '?season=' + encodeURIComponent(season) : ''}`);
+      const query = inside !== null ? '?inside=1' : season ? '?season=' + encodeURIComponent(season) : '';
+      const response = await request(`/api/scenes/${scene}/ground${query}`);
       const ground = await response.json();
       if (!response.ok) throw Error(ground.error || say('The linked place could not be read.'));
       return {ground, objects: sceneTools.fromGround(ground, studio.catalog.object_defaults, sceneTools.aspect(studio.appearance.scene || {})),
@@ -4013,8 +4014,41 @@
           reading: ground.reading.map(row => say(row.key, row.values)).join(', ')})};
     }
 
+    /* Inside the linked cave: the rock under the place says which kind of
+       cave (world/battle_ground.py cave), and render-scenes.js caveCells
+       lays a new one of that kind on the grid each time, with the old
+       dungeon's two rooms opening off it. */
+    async function caveLayout() {
+      let place;
+      try { place = await placeLayout(1); } catch (error) { message(error.message); return; }
+      const spec = sceneSpec(), height = canvasHeight(), kind = place.ground.kind;
+      const made = sceneTools.caveCells(spec, height, kind, Math.floor(Math.random() * 2147483647));
+      const fills = new Map([['cave', sceneTools.CAVE_FLOOR[kind] || '#968e80'], ['vault1', '#c9c0ae'], ['vault2', '#c9c0ae']]);
+      const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
+      change(() => {
+        studio.appearance.scene.space = 'local';
+        studio.appearance.scene.background = place.ground.background;
+        studio.layers = [...sceneLayers];
+        studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
+        const doors = made.doors.map(edge => ({...roomTools.doorOn(edge, spec, height, made.cells, studio.catalog.object_defaults),
+          id: crypto.randomUUID(), layer: activeLayer}));
+        studio.appearance.objects = rebuildRooms(made.cells, [...objects(), ...doors], fills);
+        for (const piece of made.dressing) {
+          const look = stampLook(piece.kind);
+          objects().push(newObject(piece.kind, {...look, name: say(piece.name || studio.catalog.object_symbols[piece.kind].label),
+            x: Math.round(piece.x / 10 * 1e4) / 1e4, y: Math.round(piece.y / yScale() * 1e4) / 1e4,
+            size: Math.round(clamp(piece.cells * 1000 / spec.columns / 10, .25, 100) * 1e4) / 1e4,
+            ...(piece.fill ? {fill: piece.fill} : {})}));
+        }
+        selection.clear();
+        selected = '';
+      }, 'lay out a cave');
+      message(place.said);
+    }
+
     async function createScene() {
       const template = node('render-scene-template').value;
+      if (template === 'cave') { await caveLayout(); return; }
       let layout, place = null;
       try {
         if (template === 'place') {

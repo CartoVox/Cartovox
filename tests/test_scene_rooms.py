@@ -118,3 +118,29 @@ def test_room_objects_pass_the_saved_object_rules():
     items = map_objects.clean_objects(json.loads(out))
     assert any(item['kind'] == 'door' for item in items)
     assert sum(item['id'].startswith('roomwall-') for item in items) >= 2
+
+
+def test_a_cave_on_the_grid_is_one_connected_floor_with_its_dungeon():
+    run('''
+      for(const kind of ['karst','lava-tube','fissure']){
+        for(const seed of [1,2,3]){
+          const made=scenes.caveCells(spec,height,kind,seed);
+          const cave=[...made.cells].filter(([,room])=>room==='cave').map(([key])=>key);
+          assert.ok(cave.length>20,kind+' has a floor');
+          // One piece: every cave cell is reached from the first.
+          const seen=new Set([cave[0]]),todo=[cave[0]];
+          while(todo.length){const [c,r]=todo.pop().split(',').map(Number);
+            for(const k of [(c+1)+','+r,(c-1)+','+r,c+','+(r+1),c+','+(r-1)])if(made.cells.get(k)==='cave'&&!seen.has(k)){seen.add(k);todo.push(k);}}
+          assert.equal(seen.size,cave.length,kind+' is connected');
+          assert.equal(made.doors.length,made.vaults.length);
+          // Each door opens a wall between a vault and the cave.
+          const walls=rooms.wallEdges(made.cells,spec,height).length;
+          const doors=made.doors.map(edge=>rooms.doorOn(edge,spec,height,made.cells,defaults));
+          assert.equal(rooms.wallEdges(made.cells,spec,height,doors).length,walls-made.doors.length);
+          assert.deepEqual(scenes.caveCells(spec,height,kind,seed).dressing,made.dressing);
+        }
+      }
+      const karst=scenes.caveCells(spec,height,'karst',5).cells,fissure=scenes.caveCells(spec,height,'fissure',5).cells;
+      const share=cells=>[...cells.values()].filter(v=>v==='cave').length;
+      assert.ok(share(karst)>share(fissure),'karst opens wider than a fissure');
+    ''')
