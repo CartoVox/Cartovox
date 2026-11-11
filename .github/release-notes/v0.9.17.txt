@@ -225,6 +225,24 @@ This note grows as the work lands.
   and ink for offset printing on coated paper and tells the press which
   colour profile it was made for, so a print shop can take the file as it
   is.
+- On the relief and biome maps drawn at 2x to 4x detail, lakes, salt pans
+  and the shores of inland seas are smooth, rounded outlines that follow how
+  deep the water is and how low its banks are, instead of blocks and
+  staircases of square cells; a one-cell lake is a small round pool.
+- On continent and region maps, plains standing a metre or so above the sea
+  rise gently into the higher ground around them, instead of showing as flat
+  squares with straight edges. Continent and region maps you have built are
+  built again.
+- A region map's finest detail has its own small streams: every valley its
+  ground shows carries water down to the river, lake or sea it joins, about
+  as densely as the next coarser detail shows its rivers.
+- In Sharpen as I zoom, a great river carried through the sharpened view
+  bends and meanders as wide rivers do, rather than running dead straight
+  wherever the World map's course is straight.
+- Low flats that drain along a sea or lake shore on continent and region
+  maps and in Sharpen as I zoom gather their water into a few natural
+  outlets, instead of sending a separate trickle straight to the shore from
+  every point along it.
 
 ## Writing, lore and history
 

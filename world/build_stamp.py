@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 139
+GENERATOR_EPOCH = 142
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -468,6 +468,12 @@ GENERATOR_CHANGES = (
      "Extra planetarium moons raise the tides of the next build; worlds without them are unchanged."),
     (139, "Delta V16",
      "Lakes that never settled fill the hollows beside their level ground first; every other world is unchanged."),
+    (140, "Delta V16",
+     "Continent and region low plains a metre above the sea rise a few metres into the ground round them, not flat blocks."),
+    (141, "Delta V16",
+     "A region's finest step routes its own ground and draws small streams from a threshold scaled to its cells."),
+    (142, "Delta V16",
+     "Flats draining along a sea or lake shore gather to a few outlets on continents, regions and sharpened views."),
 )
 
 
