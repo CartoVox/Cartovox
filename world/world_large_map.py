@@ -24,8 +24,8 @@ banded, tile-by-tile writer at up to 16,384 pixels.
 
 Symbols and roads are a continent's and a region's; the whole world offers
 its coast, rivers, borders, its geographic names (world/world_labels.py, as
-the World map letters them, set again through the projection), a graticule
-and its title.
+the World map letters them, set again through the projection), the author's
+story pins with their icons, a graticule and its title.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ import numpy as np
 from . import continent_views as cv
 
 #: What the whole world can draw over its raster.
-WORLD_LAYERS = ("coast", "rivers", "borders", "labels", "graticule", "furniture")
+WORLD_LAYERS = ("coast", "rivers", "borders", "labels", "pins", "graticule", "furniture")
 #: Fields derived from the saved ones (the continent's own rules).
 DERIVED = ("_signed", "_shade", "_koppen", "_natural", "_vegetation", "_sea_floor")
 #: Paper round the world on the shaped sheets.

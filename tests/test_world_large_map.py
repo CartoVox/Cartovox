@@ -213,3 +213,36 @@ def test_the_whole_world_colours_its_sea_from_a_softened_floor(world):
     assert np.nanmax(soft_steps) < np.nanmax(raw_steps)
     with np.load(os.path.join(str(world), "world_data.npz")) as data:
         assert np.array_equal(data["elevation"], elevation)
+
+
+@pytest.mark.parametrize("fmt", ["svg", "pdf"])
+def test_story_pins_are_drawn_with_their_icons_and_names(world, tmp_path, fmt):
+    """The author's story pins stand on a large map as on the World map: a
+    disc in the pin's colour, its icon in white, its name beside it."""
+    directory = tmp_path / "pinned"
+    directory.mkdir()
+    for name in ("world_data.npz", "world_config.json", "manifest.json"):
+        (directory / name).write_bytes((world / name).read_bytes())
+    (directory / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": "p1", "name": "Hollow Gate", "lat": 12.0, "lon": 30.0, "icon": "tower",
+         "colour": "#3366cc"},
+        {"id": "p2", "name": "Nowhere", "lat": "x", "lon": 0.0}]}))
+    subject = wl.WorldSubject(str(directory), "equirectangular")
+    layout = lm.Layout(subject.frame, 1024, 1.0)
+    marks, letters = lm.story_pins(subject, layout, names=True)
+    discs = [mark for mark in marks if isinstance(mark, lm.Shape)]
+    assert len(discs) == 1 and len(letters) == 1
+    # Where the projection puts 12° N, 30° E: the disc's middle.
+    x, y = layout.px(np.stack(subject.frame.forward_km(np.array([12.0]), np.array([30.0])), axis=-1))[0]
+    middle = discs[0].vertices[:-1, :2].mean(axis=0)
+    assert middle == pytest.approx((x, y), abs=1.0)
+    assert any(isinstance(mark, lm.Line) for mark in marks), "the icon's white strokes"
+    assert "".join(glyph[0] for glyph in letters[0].glyphs) == "Hollow Gate"
+    result = lm.export(str(directory), _request("equirectangular", format=fmt,
+                                                layers=["pins", "labels"]),
+                       str(tmp_path / f"pins.{fmt}"))
+    assert result["pins"] == 1
+    # Unticked, no pin is drawn.
+    plain = lm.export(str(directory), _request("equirectangular", format=fmt, layers=["labels"]),
+                      str(tmp_path / f"plain.{fmt}"))
+    assert "pins" not in plain

@@ -59,8 +59,9 @@ MIN_LONG_PX = 1024
 MAX_LONG_PX = 16384
 FORMATS = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml"}
 #: What can be drawn over the raster, and what is on unless asked.
-LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "graticule", "furniture")
-DEFAULT_LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "furniture")
+LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "pins", "graticule",
+          "furniture")
+DEFAULT_LAYERS = ("coast", "rivers", "borders", "symbols", "labels", "places", "pins", "furniture")
 #: How much larger than on screen names and symbols are set; a picture
 #: viewed close as a print wants them larger.
 TEXT_SCALES = (1.0, 1.5, 2.0, 3.0)
@@ -133,6 +134,8 @@ GRATICULE_INK = "rgba(40, 52, 64, 0.38)"
 #: A region's roads and a continent's routes (web/continent-maps.js
 #: ROAD_STYLES): width and dash, px, and the ink of the routes not roads.
 ROAD_INK = "rgba(120, 82, 44, 0.85)"
+#: A story pin's name, beside its disc.
+PIN_NAME_INK = "rgba(34, 34, 38, 0.95)"
 ROAD_STYLES = {"main_road": (2.2, None), "road": (1.4, None), "track": (1.0, (4.0, 3.0)),
                "trunk": (2.2, None), "spur": (1.4, None), "railway": (1.6, (6.0, 2.0)),
                "sea_lane": (1.2, (5.0, 4.0))}
@@ -1230,6 +1233,67 @@ def _symbols(subject: Subject, layout: Layout, scene: Scene, stop) -> List[Use]:
     return out
 
 
+def story_pins(subject: Subject, layout: Layout, *, names: bool
+               ) -> Tuple[List[Any], List[Lettering]]:
+    """The author's story pins on the map: each a disc in the colour the
+    author chose with its icon in white over it, as the World map and the
+    vector map draw them (world/pin_icons.py), and its name beside it."""
+    from matplotlib.path import Path
+    from .manifest import read_json
+    from .pin_icons import clean_colour, clean_icon, path as icon_path
+    from .svg_path import polylines
+    from .vector_map import PIN_COLOUR, PIN_ICON
+    overrides = read_json(os.path.join(subject.world_dir, "overrides.json"), {}) or {}
+    rows = []
+    for index, item in enumerate(overrides.get("custom_pois") or [], start=1):
+        if not isinstance(item, Mapping):
+            continue
+        try:
+            lat, lon = float(item["lat"]), float(item["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(lat) and math.isfinite(lon)):
+            continue
+        if subject.kind != "world":
+            # A continent's or a region's frame is a projection about its
+            # middle; a pin on the far side of the world would land on it
+            # somewhere it is not.
+            frame = subject.frame
+            near = (math.sin(math.radians(lat)) * math.sin(math.radians(frame.lat0))
+                    + math.cos(math.radians(lat)) * math.cos(math.radians(frame.lat0))
+                    * math.cos(math.radians(lon - frame.lon0)))
+            if near <= 0.0:
+                continue
+        rows.append((lat, lon, str(item.get("name") or f"Story pin {index}"),
+                     clean_icon(item.get("icon")) or PIN_ICON,
+                     clean_colour(item.get("colour")) or PIN_COLOUR))
+    if not rows:
+        return [], []
+    x, y = subject.frame.forward_km(np.array([row[0] for row in rows]), np.array([row[1] for row in rows]))
+    points = layout.px(np.stack([np.asarray(x, dtype=float), np.asarray(y, dtype=float)], axis=-1))
+    k = layout.text_scale
+    radius = 7.0 * k
+    scale = radius / 6.2
+    marks: List[Any] = []
+    letters: List[Lettering] = []
+    for (_lat, _lon, name, icon, colour), (px, py) in zip(rows, points.tolist()):
+        if not (math.isfinite(px) and math.isfinite(py)
+                and -radius <= px <= layout.width + radius and -radius <= py <= layout.height + radius):
+            continue
+        disc = Path.circle((px, py), radius)
+        marks.append(Shape(np.asarray(disc.vertices), np.asarray(disc.codes), fill=rgba(colour),
+                           stroke=rgba("#1b1b1b"), width=0.9 * k))
+        for stroke, closed in polylines(icon_path(icon) or ""):
+            line = np.vstack([stroke, stroke[:1]]) if closed else stroke
+            marks.append(Line(line * scale + (px, py), rgba("#ffffff"), 1.2 * scale))
+        if names:
+            letter = _text_line(name, "italic", 10.0 * k, px + radius + 3.0 * k, py,
+                                rgba(PIN_NAME_INK))
+            letter.halo, letter.halo_width = rgba(HALO), 2.0 * k
+            letters.append(letter)
+    return marks, letters
+
+
 def _group(label: Mapping[str, Any]) -> str:
     kind = label["kind"]
     if kind == "place":
@@ -1822,6 +1886,13 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
             scene.add("place-marks", marks)
             scene.add("names", letters)
             info.update({"label_zoom": zoom, "label_ratio": round(ratio, 4), "names": len(names)})
+    if "pins" in layers:
+        # Over the names, as the World map draws its pins over its lettering.
+        marks, letters = story_pins(subject, layout, names="labels" in layers)
+        if marks:
+            scene.add("pins", marks)
+            scene.add("pin-names", letters)
+            info["pins"] = sum(isinstance(mark, Shape) for mark in marks)
     if furniture_items[0] or furniture_items[1]:
         scene.add("furniture", furniture_items[0])
         scene.add("furniture-text", furniture_items[1])

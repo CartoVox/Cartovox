@@ -48,6 +48,7 @@
     { value: 'symbols', label: 'Symbols', on: true },
     { value: 'labels', label: 'Names', on: true },
     { value: 'places', label: 'Places', on: true },
+    { value: 'pins', label: 'Story pins', on: true },
     { value: 'graticule', label: 'Graticule', on: false },
     { value: 'furniture', label: 'Title, scale and north arrow', on: true },
   ]);
