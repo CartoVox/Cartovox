@@ -570,8 +570,12 @@ def test_current_map_provenance_exports_class_scale_sources_and_limitations():
       const controller=exportsModule.create(base);
       controller.downloadMapProvenance({preventDefault(){}});
       const payload=JSON.parse(await lastBlob.text());
+      // Named by the world's export stem once its record is open, as the
+      // server names its own downloads.
+      state.activeWorldData={id:'world-a',export_stem:'ashen-reach'};
+      controller.downloadMapProvenance({preventDefault(){}});
       process.stdout.write(JSON.stringify({payload,
-        filename:created[0].download,clicked:created[0].clicked,calls}));
+        filename:created[0].download,named:created[1].download,clicked:created[0].clicked,calls}));
     """)
     assert result["payload"]["kind"] == "atlas-map-provenance"
     assert result["payload"]["map"]["active_url"].endswith("scale=2")
@@ -579,6 +583,7 @@ def test_current_map_provenance_exports_class_scale_sources_and_limitations():
     assert result["payload"]["source"]["fields"][0] == {
         "id": "elevation", "unit": "m"}
     assert result["filename"] == "world-a_relief_provenance.json"
+    assert result["named"] == "ashen-reach_relief_provenance.json"
     assert result["clicked"] is True
     assert result["calls"][-1][0:3] == [
         "announce", "completed", "Map provenance downloaded"]

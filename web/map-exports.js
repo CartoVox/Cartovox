@@ -854,6 +854,14 @@
           `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}${under}`, '_blank'));
       }
 
+      /* What a file exported from the open world is called: its name made
+         safe (world/world_ids.py export_stem, sent with the world), as the
+         server names the downloads it makes; the id before it arrives. */
+      function exportStem(worldId) {
+        const world = state.activeWorldData;
+        return (world?.id === worldId && world.export_stem) || worldId;
+      }
+
       async function saveJsonResponse(response, worldId, suffix) {
         const href = urlApi.createObjectURL(await response.blob());
         const link = doc.createElement?.('a');
@@ -862,7 +870,7 @@
           return;
         }
         link.href = href;
-        link.download = `${worldId}_${suffix}.json`;
+        link.download = `${exportStem(worldId)}_${suffix}.json`;
         link.click?.();
         urlApi.revokeObjectURL?.(href);
       }
@@ -942,7 +950,7 @@
           return;
         }
         link.href = href;
-        link.download = `${worldId}_${view.id}_provenance.json`;
+        link.download = `${exportStem(worldId)}_${view.id}_provenance.json`;
         link.click?.();
         urlApi.revokeObjectURL?.(href);
         announce(

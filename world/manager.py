@@ -498,6 +498,10 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     if card_checks:
         checks = [*checks, *card_checks]
     world["story_checks"] = checks
+    # What a file exported from it is called (world/world_ids.py), so a
+    # download the page builds itself is named as the server names its own.
+    from .world_ids import export_stem
+    world["export_stem"] = export_stem(world_dir)
     # A world built from a chosen candidate says which of the card's
     # promises the saved world kept.
     world["candidate_promise"] = promise_report(promise, checks)
