@@ -88,6 +88,32 @@ export function chooseArchetype(recipe,rng){
  * Build the primary street skeleton for an archetype.
  * `radius` is the intended built radius; the real outline emerges from the blocks.
  */
+/* A ring plan's spoke directions (radians in the plan's own frame, before its `axis`
+   turns it) with its roads in on spokes of their own: each road's line is a main spoke,
+   and the rest of the `count` spokes fill the widest gaps between them, every other one
+   a main spoke. Null with fewer than two roads (compass bearings) or more roads than
+   spokes. [{a, main}] in turn order. */
+function spokeAngles(roads,axis,count){
+ const lines=[];
+ for(const entry of roads||[]){
+  const bearing=typeof entry==='number'?entry:Number(entry?.bearing_deg);
+  if(!Number.isFinite(bearing)||typeof entry==='object'&&(entry?.kind==='sea'||entry?.route_type==='railway'))continue;
+  const a=((((bearing-90)*Math.PI/180-axis)%TAU)+TAU)%TAU;
+  if(!lines.some(b=>Math.abs(((a-b)%TAU+TAU+Math.PI)%TAU-Math.PI)<.2))lines.push(a);
+ }
+ if(lines.length<2||lines.length>count)return null;
+ const out=lines.map(a=>({a,main:true}));
+ while(out.length<count){
+  out.sort((p,q)=>p.a-q.a);
+  let gap=-1,at=0;
+  for(let k=0;k<out.length;k++){const next=k+1<out.length?out[k+1].a:out[0].a+TAU,g=next-out[k].a;if(g>gap){gap=g;at=k;}}
+  // A spoke between two main ones is a lesser street; one beside a lesser one, main.
+  const next=at+1<out.length?out[at+1]:out[0];
+  out.push({a:(out[at].a+gap/2)%TAU,main:!(out[at].main&&next.main)});
+ }
+ return out.sort((p,q)=>p.a-q.a);
+}
+
 export function planSeed(archetype,radius,rng,context={}){
  const lines=[],anchors=[];
  const axis=context.axis??rng()*TAU;
@@ -229,13 +255,18 @@ export function planSeed(archetype,radius,rng,context={}){
   // its ring streets and lanes are cut round them. Before, the road in was re-laid in
   // ramps after the plan was drawn, over the blocks between the rings, at up to 1 in 7.
   const turn=archetype==='hilltop'&&context.climb?(rng()<.5?-1:1)/Det.tan(context.climb):0;
+  // A ring town the roads cross (a crossroads market town) has its main spokes on the
+  // roads' own lines, so each road runs on into the market as its street: laid evenly
+  // round it, the roads came in between the spokes and reached the market by side lanes.
+  const roadSpokes=archetype==='radial'&&!turn?spokeAngles(context.roads,axis,spokes):null;
   for(let i=0;i<spokes;i++){
-   const a=i/spokes*TAU+rng()*.18;
+   const jitter=rng()*.18,a=roadSpokes?roadSpokes[i].a:i/spokes*TAU+jitter;
+   const minor=roadSpokes?!roadSpokes[i].main:i%2;
    // not every spoke reaches the centre, which is what stops a wheel pattern
    let from=rng()<.45?radius/rings*first*.85:0;
    // Round a market place only the main spokes reach it, each stopping just inside its
    // ring (the stub past the ring is pruned), so the houses between them front it.
-   if(market)from=i%2?radius/rings*first*.85:market*.9-8;
+   if(market)from=minor?radius/rings*first*.85:market*.9-8;
    if(turn&&!(i%2)){
     // Straight up the hill's nearly level top to the first ring, then the spiral.
     // A corner every 16 m or so along it, so no chord cuts in up the hill.
@@ -248,7 +279,7 @@ export function planSeed(archetype,radius,rng,context={}){
     add2(out,4,7,'main');
     continue;
    }
-   add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
+   add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],minor?3:4,minor?5:7,'spoke');
   }
   anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});
  }else if(archetype==='harbour'){

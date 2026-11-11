@@ -949,7 +949,22 @@ export function fillDistrict(spec){
     clear=p=>site.side(p)<0;oneBank=true;
    }
   }
-  const ring=walled.length?wallCircuit(walled.map(b=>b.ring),{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05),fill,fillWithin,clear}):null;
+  // A town's castle stands within its wall, the circuit carried round its ditch: sited on
+  // the town's edge, it stood outside a walled border town of 5,000, its gate on the
+  // fields. A neck of ground joins it to the nearest houses, so the wall runs round the
+  // two as one rather than round the hull of both and the fields between.
+  const keep=[];
+  const fort=citadel?.plan?.footprint;
+  if(fort?.length>=3&&!(oneBank&&clear(centroid(fort)))){
+   let near=null;
+   for(const p of fort)for(const b of walled)for(const q of b.ring){const d=Det.hypot(p[0]-q[0],p[1]-q[1]);if(!near||d<near.d)near={d,p,q};}
+   if(near&&near.d<=R*.5){
+    keep.push(fort);
+    const {p,q,d}=near,half=Math.min(30,Math.max(12,R*.08));
+    if(d>1){const n=[-(q[1]-p[1])/d*half,(q[0]-p[0])/d*half];keep.push([[p[0]+n[0],p[1]+n[1]],[q[0]+n[0],q[1]+n[1]],[q[0]-n[0],q[1]-n[1]],[p[0]-n[0],p[1]-n[1]]]);}
+   }
+  }
+  const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05),fill,fillWithin,clear,hull:!keep.length}):null;
   if(ring&&ring.length>=3){
    const wall={id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
    // A one-bank town's circuit closes along the river: only its runs on dry ground are

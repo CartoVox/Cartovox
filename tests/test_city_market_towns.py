@@ -268,3 +268,51 @@ out(rows);
     assert result['desert']['flat'] == result['desert']['houses'] > 100, result
     assert result['desert']['flatChurches'] == 0 and result['desert']['churches'] >= 1, result
     assert result['temperate']['flat'] == 0, result
+
+
+def test_six_settlements_walked_in_round_thirteen():
+    """Delta V16 round thirteen's walk: a mountain town's sheet draws the hill its streets
+    climb; a crossroads town's roads run on into its market as its main spokes; a border
+    fortress's castle stands inside its town wall; a fishing village has more than one
+    landing; an abbey's precinct carries no quarter's name; and a city's cemetery is a
+    few hectares, not a whole outer district."""
+    result = run("""
+const tiles=await import('./web/cartovox-city-tiles.js'),labels=await import('./web/cartovox-city-labels.js');
+const plans=await import('./web/cartovox-settlement-plan.js'),districts=await import('./web/cartovox-city-districts.js');
+const geom=await import('./web/cartovox-settlement-geom.js'),works=await import('./web/cartovox-city-art-works.js');
+const make=async(population,seed,settlement,extra={})=>{const recipe=recipeFor(population,{seed,...extra});Object.assign(recipe.settlement,settlement);return city.generateCity({version:1,recipe});};
+const viewOf=g=>tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+const hills={version:1,design:{forest_fraction:.5,farm_fraction:.2,orientation_rad:0},evidence:{regional_relief_m:900,uphill_angle_rad:1.2}};
+// The mountain town: its sheet's middle stands well above its edge.
+const mine=await make(2500,201,{goods:['iron','silver'],roadBearings:[40,250]},{worldContext:hills});
+const rise=mine.terrain.heightAt([0,0])-mine.terrain.heightAt([mine.header.frame.extent[0]+5,0]);
+const flat=await make(2500,201,{roadBearings:[40,250]});
+// The crossroads: a ring plan's main spokes on the roads' lines.
+const axis=.7,{lines}=plans.planSeed('radial',300,(()=>{let a=7;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};})(),{axis,roads:[0,90,180,270]});
+const mainAngles=lines.filter(l=>l.role==='spoke'&&l.cls===4).map(l=>Math.atan2(l.pts[1][1]-l.pts[0][1],l.pts[1][0]-l.pts[0][0]));
+const missed=[0,90,180,270].map(b=>(b-90)*Math.PI/180).filter(a=>!mainAngles.some(m=>Math.abs(((m-a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<.02)).length;
+// The fortress: its castle inside its wall.
+const fort=await make(5000,205,{walls:true,citadel:true,roadBearings:[10,170]},{layout:'hilltop',worldContext:{version:1,design:{forest_fraction:.2,farm_fraction:.5,orientation_rad:0},evidence:{regional_relief_m:300,uphill_angle_rad:.4}}});
+const wall=fort.header.plan.walls.find(w=>w.name==='Town wall'),keep=fort.header.plan.citadel;
+const inside=!!(wall&&keep)&&keep.footprint.every(p=>geom.pointInRing(p,wall.ring));
+// The fishing village: landings along its shore.
+const fjord=await make(500,202,{port:true,goods:['fish'],roadBearings:[300]},{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}});
+const fv=viewOf(fjord),chunk=fv.chunks.get('d1').chunk;
+const one=works.chunkHarbour(chunk,fv.field,{village:true,landings:1}).jetties.length,many=works.chunkHarbour(chunk,fv.field,{village:true,landings:fv.ctx.landings}).jetties.length;
+// The abbey village: no quarter label over the precinct.
+const abbey=await make(250,204,{roadBearings:[120]},{worldContext:{version:1,design:{forest_fraction:.3,farm_fraction:.6},faith_seat:{faith:'The Lantern',seat:'Holyford',distance_km:12}}});
+const av=viewOf(abbey),ac=av.chunks.get('d1'),k=ac.chunk.enums['buildings.kind'].indexOf('abbey');
+const lot=ac.chunk.buildings.lot[[...ac.chunk.buildings.kind].indexOf(k)],block=ac.chunk.lots.block[lot];
+const [ox,oy]=ac.chunk.origin,ring=[];for(let v=ac.chunk.blocks.offsets[block];v<ac.chunk.blocks.offsets[block+1];v++)ring.push([ac.chunk.blocks.coords[2*v]+ox,ac.chunk.blocks.coords[2*v+1]+oy]);
+const overPrecinct=labels.quarters(ac).filter(q=>geom.pointInRing(q.at,ring)).length;
+// The cemetery: an outer district of fifty hectares is not one.
+let id=null;for(let n=0;n<5000&&!id;n++){const t=`d${n.toString(36)}`;const x=districts.autoType({id:t,era:2,edge:.3,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2:50000},{eras:[{},{},{},{}],lastWalled:-1,population:60000,industryAllowed:true});if(x==='cemetery')id=t;}
+const big=districts.autoType({id,era:2,edge:.3,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2:500000},{eras:[{},{},{},{}],lastWalled:-1,population:60000,industryAllowed:true});
+out({rise,flatRise:flat.terrain.heightAt([0,0])-flat.terrain.heightAt([flat.header.frame.extent[0]+5,0]),missed,inside,one,many,landings:fv.ctx.landings,overPrecinct,abbeys:k>=0,id,big});
+""", timeout=300)
+    assert result['rise'] > 30 and result['flatRise'] == 0, result
+    assert result['missed'] == 0, result
+    assert result['inside'], result
+    assert result['landings'] >= 2 and result['many'] > result['one'], result
+    assert result['abbeys'] and result['overPrecinct'] == 0, result
+    assert result['id'] and result['big'] != 'cemetery', result

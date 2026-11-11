@@ -125,7 +125,7 @@ function attempt(archetype,radius,seed,context){
  const climb=archetype==='hilltop'&&!hillStreet&&ground?.hill_m>0&&ground.maxSlope>MAX_ROAD_GRADE*1.05
   ?Math.max(HILL_CLIMB_DEG*Math.PI/180,Det.asin(Math.min(1,MAX_ROAD_GRADE*.9/ground.maxSlope))):null;
  const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height})
-  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb});
+  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb,roads:context.bearings});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at

@@ -502,12 +502,12 @@ function segGap(a,b,c,d){
  * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
  * chunk against the water the terrain field holds. Chunk-relative metres.
  */
-export function chunkHarbour(chunk,field,{village=false}={}){
+export function chunkHarbour(chunk,field,{village=false,landings=1}={}){
  const t=chunk.streets,[ox,oy]=chunk.origin,roles=chunk.enums['streets.role'],quay=roles.indexOf('quay');
  const out={bollards:[],jetties:[],hulls:[],decks:[],masts:[],yards:[]};
  if(quay<0)return out;
  const wet=(x,y)=>field.isWet([x+ox,y+oy]);
- if(village)return villageLanding(chunk,wet,quay,out);
+ if(village)return villageLanding(chunk,wet,quay,out,landings);
  // A jetty is laid from the water's edge (a metre or so up the strand) out into the
  // water, every JETTY_EVERY_M along each quay street as a whole (counted on round its
  // corners, and never nearer than seven tenths of that to another quay's), and only
@@ -589,7 +589,7 @@ export function chunkHarbour(chunk,field,{village=false}={}){
  * quays every 34 m a town's waterfront has, jetty after jetty along the whole strand,
  * were a port's.
  */
-function villageLanding(chunk,wet,quay,out){
+function villageLanding(chunk,wet,quay,out,landings=1){
  const t=chunk.streets,b=chunk.blocks,wards=chunk.enums['blocks.ward'],green=wards.indexOf('green');
  let sx=0,sy=0,n=0;
  for(const only of [true,false]){
@@ -601,8 +601,9 @@ function villageLanding(chunk,wet,quay,out){
  }
  if(!n)return out;
  const middle=[sx/n,sy/n];
- // The stretch of strand nearest the middle with open water off it.
- let best=null;
+ // The stretch of strand nearest the middle with open water off it (and, in a fishing
+ // village, the next nearest ones apart from it: a landing for each part of its shore).
+ const stretches=[];
  for(let i=0;i<t.count;i++){
   if(t.role[i]!==quay)continue;
   const half=t.width[i]/2;
@@ -613,10 +614,25 @@ function villageLanding(chunk,wet,quay,out){
    let nrm=[-u[1],u[0]];
    if(!wet(mid[0]+nrm[0]*(half+20),mid[1]+nrm[1]*(half+20))){nrm=[-nrm[0],-nrm[1]];if(!wet(mid[0]+nrm[0]*(half+20),mid[1]+nrm[1]*(half+20)))continue;}
    const d=Math.hypot(mid[0]-middle[0],mid[1]-middle[1]);
-   if(!best||d<best.d)best={d,mid,u,n:nrm,half,l,h:hash32(t.serial[i],v)};
+   stretches.push({d,mid,u,n:nrm,half,l,h:hash32(t.serial[i],v),order:stretches.length});
   }
  }
- if(!best)return out;
+ stretches.sort((p,q)=>p.d-q.d||p.order-q.order);
+ const chosen=[];
+ for(const c of stretches){
+  if(chosen.length>=landings)break;
+  if(chosen.every(o=>Math.hypot(o.mid[0]-c.mid[0],o.mid[1]-c.mid[1])>=LANDING_APART_M))chosen.push(c);
+ }
+ for(const best of chosen)landing(best,wet,out);
+ return out;
+}
+
+/* Landings in a fishing village stand at least this far apart along its shore. */
+const LANDING_APART_M=70;
+
+/* One village landing on a stretch of strand: a slipway, a stage with boats tied up at
+   it, boats drawn up on the strand. */
+function landing(best,wet,out){
  const {mid,u,n:nrm,half,l,h}=best,angle=Math.atan2(nrm[1],nrm[0]);
  // Where the water begins off the strand.
  let edge=half;while(edge<half+14&&!wet(mid[0]+nrm[0]*edge,mid[1]+nrm[1]*edge))edge+=.5;

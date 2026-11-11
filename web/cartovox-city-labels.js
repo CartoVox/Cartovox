@@ -244,10 +244,18 @@ function principalAngle(ring){
 export function quarters(view){
  const chunk=view.chunk,t=chunk.blocks,[ox,oy]=chunk.origin,wards=chunk.enums['blocks.ward'];
  const named=new Set(['market','temple','docks','gentry','manor','craft','slum','industry','university','civic','barracks','warehouse','park','cemetery','green']);
+ // An abbey's precinct carries its abbey's own name, not a quarter's: joined to the
+ // village's churchyard it was labelled "Mill Close" under "St Osric's Abbey".
+ const abbey=chunk.enums['buildings.kind']?.indexOf('abbey')??-1,precincts=new Set();
+ if(abbey>=0&&chunk.lots?.count)for(let k=0;k<chunk.buildings.count;k++){
+  if(chunk.buildings.kind[k]!==abbey)continue;
+  const lot=chunk.buildings.lot[k];
+  if(lot<chunk.lots.count)precincts.add(chunk.lots.block[lot]);
+ }
  const cells=new Map(),info=[];
  for(let i=0;i<t.count;i++){
   const ward=wards[t.ward[i]];
-  if(!named.has(ward))continue;
+  if(!named.has(ward)||precincts.has(i))continue;
   const ring=[];for(let v=t.offsets[i];v<t.offsets[i+1];v++)ring.push([t.coords[2*v]+ox,t.coords[2*v+1]+oy]);
   let x=0,y=0;for(const p of ring){x+=p[0];y+=p[1];}
   const c=[x/ring.length,y/ring.length],area=ringArea(ring),k=`${Math.floor(c[0]/150)}|${Math.floor(c[1]/150)}`;

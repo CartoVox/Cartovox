@@ -209,7 +209,7 @@ export function floodplainRings(ring,{grow,half,exclude=[],cell=null}){
  * of a river the town does not cross). The largest traced circuit is then simplified to
  * a small number of straight runs, as a wall is built.
  */
-export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithin=null,clear=null,maxRuns=30,minRuns=7}={}){
+export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithin=null,clear=null,maxRuns=30,minRuns=7,hull:hullRule=true}={}){
  const usable=rings.filter(r=>Array.isArray(r)&&r.length>=3);
  if(!usable.length)return null;
  const pad=close+standoff+cell*4,box=bbox(usable.flat());
@@ -235,7 +235,9 @@ export function wallCircuit(rings,{cell=4,close=24,standoff=18,fill=[],fillWithi
   for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++)if(grid[iy*cols+ix]){filled++;
    const left=ix===0||!grid[iy*cols+ix-1],right=ix===cols-1||!grid[iy*cols+ix+1];if(left||right)pts.push([x0+(ix+.5)*cell,y0+(iy+.5)*cell]);}
   const hull=convexHull(pts);
-  if(hull.length>=3&&filled*cell*cell>=ringArea(hull)*.88){grid=new Uint8Array(cols*rows);fillRing(grid,cols,rows,x0,y0,cell,hull);}
+  // (Not round a castle the circuit takes in at one side: its hull walled the fields
+  // between the castle and the town.)
+  if(hullRule&&hull.length>=3&&filled*cell*cell>=ringArea(hull)*.88){grid=new Uint8Array(cols*rows);fillRing(grid,cols,rows,x0,y0,cell,hull);}
  }
  if(clear)for(let iy=0;iy<rows;iy++)for(let ix=0;ix<cols;ix++){const k=iy*cols+ix;if(grid[k]&&clear([x0+(ix+.5)*cell,y0+(iy+.5)*cell]))grid[k]=0;}
  const outline=traceAll(grid,cols,rows,x0,y0,cell,cell*.75)[0];

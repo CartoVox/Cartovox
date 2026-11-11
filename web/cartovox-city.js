@@ -9,6 +9,7 @@
  */
 import {CITY_FORMAT,CITY_VERSION,ENGINE,validateHeader,tileIndex,canonicalJSON} from './cartovox-city-doc.js';
 import {flatField,fieldToDocument,fieldFromDocument} from './cartovox-city-terrain.js';
+import {siteTerrain} from './cartovox-settlement-terrain.js';
 
 /** Two minutes for the whole job, as Settlement Studio's worker deadline. */
 export const DEADLINE_MS=120000;
@@ -61,6 +62,23 @@ export async function generateCity(input,{onProgress=()=>{},runner=inlineRunner}
  return doc;
 }
 
+/* A blank town's ground given the height model its plan stood on (siteTerrain at the
+   plan's own radius and archetype): its hill and the regional slope, laid on the flat
+   field in place. Level ground is left as it is. */
+function shapeGround(field,recipe,report){
+ const radius=Number(report?.plan_radius_m);
+ if(!(radius>0))return;
+ const ground=siteTerrain(recipe,{radius,archetype:report.archetype,hillRadius:Math.max(60,radius*1.5)});
+ if(!ground.hill_m&&!ground.tilt)return;
+ const {cols,rows,cellM,origin:[ox,oy]}=field;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  const i=r*cols+c,h=field.height[i]+ground.height([ox+(c+.5)*cellM,oy+(r+.5)*cellM])*10;
+  field.height[i]=Math.max(-32768,Math.min(32767,Math.round(h)));
+ }
+ field.provenance=[{layer:'height',source:'model',basis:ground.basis.join('; ')}];
+ field.invalidate?.();
+}
+
 /** Put the planned districts' fills together into one document. */
 export function assembleCity(plan,fills){
  if(plan.layout)return assembleDistricts(plan,fills);
@@ -91,6 +109,10 @@ export function assembleCity(plan,fills){
  }else{
   // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
   terrain=flatField({extent,cellM:population<50000?5:10,heightM:recipe.settlement.elevation??0,water:siteWater});
+  // The hill a hilltop town was planned on, and the slope of its country, are the
+  // sheet's ground too: before, a mountain town's streets wound up a hill the sheet drew
+  // as a level plain.
+  shapeGround(terrain,recipe,fills[0]?.report);
  }
  const files=fieldToDocument(terrain);
  if(plan.terrainBase)files.meta.base='terrain/base.i16.gz';

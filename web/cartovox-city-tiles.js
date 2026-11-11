@@ -61,7 +61,11 @@ function placeContext(header){
  const rings=header.plan.footprint||[];
  let reach=0;
  for(const ring of rings)for(const p of ring)reach=Math.max(reach,Math.hypot(p[0],p[1]));
- return {climate:climateOf(header.recipe),farming:farmingFor(header),core:[0,0],reach:reach||1000};
+ // A fishing village (a port, or one that lands fish) has a landing for every 160 or so
+ // of its people, two to five, along its shore; any other village one.
+ const s=header.recipe?.settlement||{},fishing=!!s.port||(Array.isArray(s.goods)&&s.goods.includes('fish'));
+ const landings=fishing?Math.max(2,Math.min(5,Math.round((Number(s.population)||0)/160))):1;
+ return {climate:climateOf(header.recipe),farming:farmingFor(header),landings,core:[0,0],reach:reach||1000};
 }
 
 /**

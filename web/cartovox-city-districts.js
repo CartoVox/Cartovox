@@ -29,6 +29,8 @@ export const MAX_DISTRICT_M2=1.5e6;
 export const MAX_DISTRICT_PEOPLE=28000;
 /** A district's outline stands this far from the edge of the road beside it. */
 export const VERGE_M=1;
+/** The most ground a district is laid out as a cemetery on, in square metres. */
+export const CEMETERY_MAX_M2=120000;
 /** Below this many people a town's districts are its centre, its waterside and houses. */
 export const SMALL_TOWN=8000;
 
@@ -251,7 +253,9 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  if(d.era===1&&h%9===1)return 'temple';
  if(population>=200000&&d.era===1&&h%13===2)return 'university';
  if(d.era>=2&&h%19===3)return 'park';
- if(d.edge>.2&&h%17===4)return 'cemetery';
+ // A city's burial ground is a few hectares at its edge: a whole outer district of fifty
+ // hectares of graves (a city of 60,000 had one) is houses, as its neighbours are.
+ if(d.edge>.2&&h%17===4&&d.area_m2<=CEMETERY_MAX_M2)return 'cemetery';
  if(population>=300000&&d.era===eras.length-1&&h%23===5)return 'barracks';
  if(d.era===eras.length-1&&eras.length>=3)return h%11===0?'farm':'suburb';
  return 'residential';
