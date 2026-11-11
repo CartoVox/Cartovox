@@ -847,6 +847,30 @@ def _seed(world_dir: str, seed: Optional[int]) -> int:
     return int((_read(os.path.join(world_dir, "world_config.json"), {}) or {}).get("seed") or 0)
 
 
+def authored_arms(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The author's own arms for houses and places (lore_overrides.json
+    ``arms``): ``{"houses": {id: spec}, "places": {id: spec}}``. A saved
+    design that no longer draws is left out, and the world's is drawn."""
+    saved = (_read(os.path.join(world_dir, "lore_overrides.json"), {}) or {}).get("arms") or {}
+    out: Dict[str, Dict[str, Any]] = {"houses": {}, "places": {}}
+    for group in out:
+        for key, spec in (saved.get(group) or {}).items() if isinstance(saved, Mapping) else ():
+            try:
+                out[group][str(key)] = clean_spec(spec)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+    return out
+
+
+def _bear_authored(row: Dict[str, Any], authored: Mapping[str, Any]) -> None:
+    """The author's arms on a row, the world's kept beside them."""
+    spec = authored.get(row["id"])
+    row["generated"] = row["spec"]
+    row["authored"] = spec is not None
+    if spec is not None:
+        row["spec"] = spec
+
+
 def _house_spec(seed: int, house: str, realm: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     rng = random.Random(f"{int(seed)}:house:{house}")
     principal = realm["spec"]["field"]["tinctures"][0] if realm else rng.choice(list(TINCTURES))
@@ -908,14 +932,18 @@ def house_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
                          "realm": realm["name"] if realm else "",
                          "members": sorted(houses[house]["members"], key=str.casefold),
                          "spec": _house_spec(seed, house, realm)})
+    authored = authored_arms(world_dir)["houses"]
     by_name = {row["name"].casefold(): row for row in rows}
-    for row in rows:
+    # A cadet bears its parent's arms differenced, the author's where the
+    # author drew the parent's: parents (the shorter names) come first.
+    for row in sorted(rows, key=lambda item: len(item["name"])):
         own = row["name"].casefold()
         parent = max((other for name, other in by_name.items() if name != own and len(name) >= 3
                       and f" {name} " in f" {own} "), key=lambda other: len(other["name"]), default=None)
         if parent:
             row["cadet_of"] = parent["name"]
             row["spec"] = _difference(parent["spec"])
+        _bear_authored(row, authored)
         row["blazon"] = blazon(row["spec"])
     return rows
 
@@ -988,6 +1016,10 @@ def place_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
             charge = _place_charge(seat, False, seed) if seat else charge_for_name(str(province.get("name")), seed)
             bear("province", str(province["id"]), str(province.get("name") or province["id"]), realm,
                  charge, "per pale")
+    authored = authored_arms(world_dir)["places"]
+    for row in out:
+        _bear_authored(row, authored)
+        row["blazon"] = blazon(row["spec"])
     return out
 
 

@@ -77,6 +77,10 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     # speaks, and a second one in part of it, for the next rebuild of the
     # names (world/realm_tongues.py).
     "realm_tongues": {},
+    # {"houses": {house id: arms}, "places": {town or province id: arms}}
+    # -- the author's own arms for a noble house or a place, drawn instead
+    # of the world's (world/heraldry.py house_arms, place_arms).
+    "arms": {"houses": {}, "places": {}},
 }
 
 
@@ -188,6 +192,18 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
                 realm.pop("colour")
             else:
                 realm["colour"] = colour
+    if isinstance(data.get("arms"), dict):
+        # A house's or a place's arms are drawn as they are saved: one that
+        # cannot be drawn is refused here, not found broken on the page.
+        from .heraldry import clean_spec as clean_arms
+        for group in ("houses", "places"):
+            bucket = data["arms"].get(group)
+            if bucket is None:
+                continue
+            if not isinstance(bucket, dict):
+                raise ValueError(f"arms.{group} must map ids to arms")
+            data["arms"][group] = {str(key)[:120]: clean_arms(spec) for key, spec in bucket.items()
+                                   if isinstance(spec, dict)}
     if isinstance(data.get("realm_powers"), dict):
         # A generated nation's claim on ground: clamped, and kept only off
         # the default, as the roster keeps a roster nation's.

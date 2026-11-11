@@ -54,3 +54,42 @@ def test_seats_and_provinces_bear_their_realms_colour_in_chief(tmp_path, monkeyp
     provinces = [row for row in rows if row["kind"] == "province"]
     assert all(row["spec"]["field"]["division"] == "per pale" for row in provinces)
     assert all(row["realm"] == "Westmark" for row in rows)
+
+
+def test_an_authors_arms_for_a_house_or_a_place_are_kept_and_drawn(tmp_path, monkeypatch):
+    import pytest
+    from tests.test_markets import marketed
+    from world.lore_override import get_lore_overrides, save_lore_overrides
+    folder = str(tmp_path)
+    summary, lore = marketed()
+    lore["realm_settlements"] = {"realm_a": [{"id": "C1", "name": "Aldhaven"}]}
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    realm = {"id": "realm_a", "key": "C1", "name": "Westmark", "authored": False,
+             "spec": heraldry.clean_spec({"shape": "heater", "field": {"division": "plain", "tinctures": ["gules"]}})}
+    monkeypatch.setattr(heraldry, "realm_arms", lambda *args, **kwargs: [realm])
+    create_character(folder, "Aldric Vane", {"house": "Vane", "realm": "Westmark"})
+    create_character(folder, "Odo", {"house": "Lesser Vane"})
+    mine = {"shape": "french", "field": {"division": "plain", "tinctures": ["vert"]},
+            "ordinary": {"kind": "chief", "line": "plain", "tincture": "or"}}
+    overrides = get_lore_overrides(folder)
+    overrides["arms"] = {"houses": {"vane": mine}, "places": {"C1": mine}}
+    save_lore_overrides(folder, overrides)
+    houses = {row["name"]: row for row in heraldry.house_arms(folder, lore={}, summary={}, seed=3)}
+    vane = houses["Vane"]
+    assert vane["authored"] and vane["spec"] == heraldry.clean_spec(mine)
+    assert vane["generated"]["field"]["tinctures"] == ["gules"] and vane["blazon"].startswith("Vert")
+    # A cadet differences the parent's arms as the author drew them.
+    assert not houses["Lesser Vane"]["authored"]
+    assert houses["Lesser Vane"]["spec"]["field"]["tinctures"] == ["vert"]
+    town = next(row for row in heraldry.place_arms(folder, lore=lore, summary=summary, seed=1)
+                if row["id"] == "C1")
+    assert town["authored"] and town["spec"]["shape"] == "french"
+    # Redrawn into the arms folder as the author's.
+    drawn = heraldry.more_arms(folder)
+    assert "Vert" in (tmp_path / "arms" / "places" / "C1.svg").read_text()
+    assert next(row for row in drawn["places"] if row["id"] == "C1")["authored"]
+    # Arms that cannot be drawn are refused when saved.
+    overrides["arms"] = {"houses": {"vane": {"shape": "nonsense"}}, "places": {}}
+    with pytest.raises(ValueError):
+        save_lore_overrides(folder, overrides)
