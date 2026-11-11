@@ -55,7 +55,12 @@ export function chunkMaterials(chunk,ctx){
  for(let i=0;i<n;i++){
   const own=mats[t.material[i]];
   if(MATERIALS.includes(own)){out[i]=index(own);continue;}
-  const kind=kinds[t.kind[i]],roof=roofs[t.roof[i]],h=hash32(salt,t.serial[i]),u=(h&0xffff)/65536;
+  const kind=kinds[t.kind[i]],roof=roofs[t.roof[i]],h=hash32(salt,t.serial[i]);
+  // A street was roofed by its builders a run at a time: most houses take their block's
+  // draw, a third their own, so tile and slate lie in runs rather than a checkerboard.
+  const lotOf=t.lot[i],blockOf=lotOf!==NONE?chunk.lots.block[lotOf]:NONE;
+  const single=(h&0xffff)/65536,shared=blockOf!==NONE?(hash32(salt,0xb10c,chunk.blocks.serial[blockOf])&0xffff)/65536:single;
+  const u=((h>>>20)&15)<11?shared:single;
   if(kind==='church'){out[i]=index(h%3===0?'copper':'lead');continue;}
   if(kind==='stall'){out[i]=index('canvas');continue;}
   const lot=t.lot[i],block=lot!==NONE?chunk.lots.block[lot]:NONE,ward=block!==NONE?wards[chunk.blocks.ward[block]]:'residential';
@@ -134,7 +139,8 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
  for(const i of items){
   if(mode==='tint')add('w:'+wardOf(chunk,i),i);
   else if(mode==='outline'||mode==='wash')add('m:'+(kinds[t.kind[i]]==='church'?'church':'house'),i);
-  else add('m:'+MATERIALS[mats[i]],i);
+  // Three tones of each material, by the house: old tiles and new, weathered slate.
+  else add('m:'+MATERIALS[mats[i]]+'|'+hash32(t.serial[i],0x70e)%3,i);
  }
  const lineWidth=full?.3:.22;
  for(const [key,list] of groups){
@@ -143,8 +149,11 @@ export function paintBuildings(view,items,style,lod,ctx,mpp=null){
   if(mode==='tint'){const tint=style.wards[name]||style.lot;fill=darker(tint,.16);stroke=darker(tint,.5);}
   else if(mode==='outline'){fill=name==='church'?mix(style.roof,style.ink,.25):style.roof;stroke=style.ink;}
   else if(mode==='wash'){fill=name==='church'?mix(style.mass,style.ink,.35):style.mass;stroke=style.ink;}
-  else{const m=style.materials[name];fill=m.base;stroke=mix(m.line,style.ink,.5);}
-  ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,legend:mode==='roofs'?'roof:'+name:'buildings',source:source(list)});
+  else{
+   const [material,tone]=name.split('|'),m=style.materials[material];
+   fill=tone==='1'?darker(m.base,.08):tone==='2'?mix(m.base,'#fff4dc',.1):m.base;stroke=mix(m.line,style.ink,.5);
+  }
+  ops.push({layer:LAYERS.buildings,kind:'polygons',fill,stroke,width:lineWidth,minPx:.5,legend:mode==='roofs'?'roof:'+name.split('|')[0]:'buildings',source:source(list)});
  }
 
  // Planes, ridges, domes and chimneys, from each building's roof ranges.
