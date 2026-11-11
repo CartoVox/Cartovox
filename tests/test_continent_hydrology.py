@@ -517,8 +517,15 @@ def test_a_finer_region_step_holds_the_step_above_s_rivers_along_bends():
     for here, there in zip(chain[:-1], chain[1:]):
         assert np.allclose(here[-1], there[0])
     points = np.asarray([p for piece in chain for p in piece])
-    # Square to the diagonal, in the step above's cells.
+    # Laid on the fine cells the curve crosses, centre to centre: one cell's
+    # step at a time.
+    assert np.allclose(points % 1.0, 0.5)
+    for piece in chain:
+        step = np.abs(np.diff(np.asarray(piece), axis=0))
+        assert step.max() <= 1.0 and (step.sum(axis=1) > 0).all()
+    # Square to the diagonal, in the step above's cells: the bend, and half
+    # a fine cell's diagonal for the cells it crosses.
     off = np.abs(points[:, 0] - points[:, 1]) / np.sqrt(2.0) / f
-    assert off.max() <= LINK_BEND_CELLS + 1e-9
+    assert off.max() <= LINK_BEND_CELLS + 0.5 * np.sqrt(2.0) / f + 1e-9
     assert off.max() >= 0.3 * LINK_BEND_CELLS
     assert bent_links(window, crop, 11) == links

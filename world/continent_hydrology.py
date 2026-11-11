@@ -1546,6 +1546,7 @@ def _course_fixed(window: TileWindow, crop: WorldCrop,
         largest = crop.neighbourhood(largest, np.max)
     if getattr(crop, "nested", False) and seed is not None:
         # Weighted as :func:`_course_segments` weights the links.
+        from .regional_refinement_hydrology import _channel_receivers
         from .regional_refinement_settings import FLOW_PATH_MIN_CELLS, FLOW_PATH_WEIGHT
         land = np.asarray(fields["land"], dtype=bool)
         paths = land & ~rivers & (area >= FLOW_PATH_MIN_CELLS * crop.cell_area_km2()[:, None])
@@ -1555,6 +1556,19 @@ def _course_fixed(window: TileWindow, crop: WorldCrop,
             largest = crop.neighbourhood(largest, np.max)
         share = (np.sqrt(drainage / np.maximum(largest, 1e-9))
                  * np.where(rivers, 1.0, FLOW_PATH_WEIGHT)).ravel()
+        # A course is held no shallower than anywhere above it: a river
+        # coming beside a larger one was held less deep there, and the hold
+        # standing a step higher than above it is a hollow its water left
+        # by a straight breach across the corridor, off its course.
+        receiver = np.asarray(_channel_receivers(fields), dtype=np.int64).ravel()
+        links = np.flatnonzero((share > 0.0) & (receiver >= 0))
+        links = links[share[receiver[links]] > 0.0]
+        for _ in range(share.size):
+            deeper = share.copy()
+            np.maximum.at(deeper, receiver[links], share[links])
+            if np.array_equal(deeper, share):
+                break
+            share = deeper
         out = []
         for cell, points in bent_links(window, crop, seed).items():
             weight = float(share[cell])

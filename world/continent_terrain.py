@@ -515,7 +515,8 @@ def _point_fbm(seed: int, y_km: np.ndarray, x_km: np.ndarray, start_km: float,
 def bent_links(window: TileWindow, crop: WorldCrop, seed: int) -> Dict[int, list]:
     """The step above's river and flow-path links as a region's finer step
     holds them: for each (keyed by its first cell's flat index in ``crop``),
-    the points on the window's fine cells its stretch of course runs through.
+    the centres of the window's fine cells its stretch of course runs
+    through, in order.
 
     The step above routed its rivers cell to cell, eight ways; held along
     the straight links between its cells' centres, a river running three of
@@ -566,15 +567,143 @@ def bent_links(window: TileWindow, crop: WorldCrop, seed: int) -> Dict[int, list
     # moved middle: a quadratic whose control point lies twice as far off.
     ctrl_y = 2.0 * mid_y - 0.5 * (a_y + b_y)
     ctrl_x = 2.0 * mid_x - 0.5 * (a_x + b_x)
-    t = np.linspace(0.0, 1.0, 2 * LINK_BEND_SAMPLES + 1)
+    # Each curve is laid on the fine cells it crosses, centre to centre: a
+    # course held along the curve itself was held deepest only where a
+    # cell's centre lay on it, the cells along it standing up to a third of
+    # the hold higher or lower, and the water crossed each hollow that left
+    # by a straight breach over the corridor's side, off its valley.
+    t = np.linspace(0.0, 1.0, (2 * LINK_BEND_SAMPLES) * max(4, int(math.ceil(2.0 * f))) + 1)
     out: Dict[int, list] = {}
     for k, cell in enumerate(links.tolist()):
         if not usable[k]:
             continue
         ys = (1 - t) ** 2 * a_y[k] + 2 * t * (1 - t) * ctrl_y[k] + t ** 2 * b_y[k]
         xs = (1 - t) ** 2 * a_x[k] + 2 * t * (1 - t) * ctrl_x[k] + t ** 2 * b_x[k]
-        out[cell] = list(zip(ys.tolist(), xs.tolist()))
+        rows, cols = np.floor(ys), np.floor(xs)
+        keep = np.r_[True, (rows[1:] != rows[:-1]) | (cols[1:] != cols[:-1])]
+        out[cell] = list(zip((rows[keep] + 0.5).tolist(), (cols[keep] + 0.5).tolist()))
     return out
+
+
+#: A carried river's valley (:func:`course_valleys`): its floor, as wide on
+#: each side as this share of the corridor's half width (never under
+#: :data:`VALLEY_BED_MIN_CELLS` fine cells), and its sides rising from it to
+#: the ground at the corridor's edge.
+VALLEY_BED_SHARE = 0.25
+VALLEY_BED_MIN_CELLS = 0.75
+
+
+def valley_bed_cells(factor: int) -> float:
+    """How far either side of a carried river's course its valley's floor
+    reaches, in fine cells (:func:`course_valleys`)."""
+    reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
+    return max(VALLEY_BED_MIN_CELLS, VALLEY_BED_SHARE * reach)
+
+
+def _course_profile(z: np.ndarray, valleys: Sequence[Any], low: float) -> list:
+    """Each valley's floor at its points, read off the ground ``z`` along
+    the courses: half way between the ground cut down to the lowest point
+    above (a running minimum, source to mouth) and filled up to the highest
+    point below (a running maximum, mouth to source). Both fall along every
+    course, so their mean does too, and it moves the ground along a course
+    as little one way as the other. A course's ends are shared by the
+    courses joining there; a point off the window reads nothing; a course
+    into the sea ends at ``low``."""
+    height, width = z.shape
+    keys: Dict[Any, int] = {}
+    ground: list = []
+    nodes = []
+    for index, (points, first, last, to_sea) in enumerate(valleys):
+        ids = []
+        for j, (y, x) in enumerate(points):
+            key = first if j == 0 else last if j == len(points) - 1 else (index, j)
+            if key not in keys:
+                keys[key] = len(ground)
+                r, c = int(math.floor(y)), int(math.floor(x))
+                inside = 0 <= r < height and 0 <= c < width
+                ground.append(float(z[r, c]) if inside else math.nan)
+            ids.append(keys[key])
+        if to_sea:
+            ground[ids[-1]] = low
+        nodes.append(ids)
+    g = np.asarray(ground, dtype=float)
+    src = np.concatenate([np.asarray(ids[:-1]) for ids in nodes]) if nodes else np.zeros(0, int)
+    dst = np.concatenate([np.asarray(ids[1:]) for ids in nodes]) if nodes else np.zeros(0, int)
+    known = np.isfinite(g)
+    cut = np.where(known, g, np.inf)
+    fill = np.where(known, g, -np.inf)
+    for _ in range(g.size):
+        lower = cut.copy()
+        np.minimum.at(lower, dst, cut[src])
+        if np.array_equal(lower, cut):
+            break
+        cut = lower
+    for _ in range(g.size):
+        higher = fill.copy()
+        np.maximum.at(higher, src, fill[dst])
+        if np.array_equal(higher, fill):
+            break
+        fill = higher
+    floor = np.where(np.isfinite(cut) & np.isfinite(fill), 0.5 * (cut + fill),
+                     np.where(np.isfinite(cut), cut, fill))
+    return [floor[np.asarray(ids)] for ids in nodes]
+
+
+def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: float):
+    """``z`` with a valley along each carried river's course: ``valleys``
+    are (its fine cells' centres, source to mouth; its start's and end's
+    cells of the step above; whether it ends in the sea), as
+    :func:`tile_boundary` gives them.
+
+    The finer step holds the step above's rivers along bends between its
+    cells' centres (:func:`bent_links`), but its ground was made from those
+    cells' heights and its own detail: a course could cross a ridge 100 m
+    and more high between two cells, and the river held to it was cut
+    through it as a trench (``continent_hydrology.carve_channels`` lowers a
+    bed only). Here the ground is shaped to a valley along the course: its
+    floor, read off the ground along the course (:func:`_course_profile`),
+    falls along it, :func:`valley_bed_cells` either side of it; its sides
+    run smoothly from the floor to the ground at the corridor's edge, cut
+    and filled alike. No land goes under ``low``. Returns the ground and
+    its valleys' floors (a mask), which the means put back leave where they
+    are (:func:`tile_ground`)."""
+    reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
+    bed = valley_bed_cells(factor)
+    height, width = z.shape
+    out = np.asarray(z, dtype=float).copy()
+    nearest = np.full(z.shape, np.inf)
+    floors = np.zeros(z.shape, dtype=bool)
+    for (points, *_ends), heights in zip(valleys, _course_profile(z, valleys, low)):
+        if len(points) < 2 or not np.all(np.isfinite(heights)):
+            continue
+        for j in range(len(points) - 1):
+            (ay, ax), (by, bx) = points[j], points[j + 1]
+            top = max(0, int(math.floor(min(ay, by) - reach)))
+            bottom = min(height, int(math.ceil(max(ay, by) + reach)) + 1)
+            left = max(0, int(math.floor(min(ax, bx) - reach)))
+            right = min(width, int(math.ceil(max(ax, bx) + reach)) + 1)
+            if top >= bottom or left >= right:
+                continue
+            yy, xx = np.mgrid[top:bottom, left:right].astype(float)
+            yy += 0.5
+            xx += 0.5
+            vy, vx = by - ay, bx - ax
+            length = vy * vy + vx * vx
+            t = np.zeros_like(yy) if length <= 0 else np.clip(
+                ((yy - ay) * vy + (xx - ax) * vx) / length, 0.0, 1.0)
+            distance = np.hypot(yy - (ay + t * vy), xx - (ax + t * vx))
+            floor = heights[j] + (heights[j + 1] - heights[j]) * t
+            rise = np.clip((distance - bed) / max(reach - bed, 1e-9), 0.0, 1.0)
+            rise = rise * rise * (3.0 - 2.0 * rise)
+            # The course nearest a cell shapes it.
+            closest = nearest[top:bottom, left:right]
+            here = (distance < reach) & (distance < closest)
+            region = out[top:bottom, left:right]
+            region[here] = (floor + (z[top:bottom, left:right] - floor) * rise)[here]
+            closest[here] = distance[here]
+            floors[top:bottom, left:right] |= distance < bed
+    land = z >= low
+    return np.where(land, np.maximum(out, low), z), floors & land
 
 
 def tile_boundary(window: TileWindow, crop: WorldCrop,
@@ -604,7 +733,8 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
 
     A region's finer step (``crop.nested``) given the step's ``seed`` holds
     the step above's rivers along :func:`bent_links` (``fixed`` too), not
-    along the straight links between its cells.
+    along the straight links between its cells, and its rivers' links are
+    its ``valleys`` (:func:`course_valleys`).
     """
     shape = window.shape
     width = crop.width
@@ -637,6 +767,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     bent = (bent_links(window, crop, seed)
             if getattr(crop, "nested", False) and seed is not None else {})
     bent_fixed = []
+    valleys = []
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -674,6 +805,9 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
         if weight and r * width + c in bent:
             points = bent[r * width + c]
             bent_fixed.extend((p, q, weight) for p, q in zip(points[:-1], points[1:]))
+            if rivers[r, c]:
+                end = int(target[k])
+                valleys.append((points, r * width + c, end, not bool(land.flat[end])))
             weight = 0.0
         if weight:
             segments.append((here, there, weight))
@@ -689,8 +823,8 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
             inflow_discharge[y, x] += float(discharge[r, c])
     fixed = [(a, b, 1.0) for a, b, _flow, _row, _col in course_segments(window, crop)]
     fixed.extend(bent_fixed)
-    return {"segments": segments, "fixed": fixed, "exits": exits, "sinks": sinks,
-            "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
+    return {"segments": segments, "fixed": fixed, "valleys": valleys, "exits": exits,
+            "sinks": sinks, "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 
 
 def _release(fields, crop: WorldCrop, row: int, col: int, cell_area_km2: float) -> float:
@@ -1311,6 +1445,19 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     z = keep_world_means(z, window, crop, target, low, high, fixed=fixed,
                          iterations=MEAN_PASSES, floor=floor,
                          keep=None if shaped is None else shaped.forms)
+    if boundary.get("valleys"):
+        # A finer step's carried rivers run in valleys falling along their
+        # courses, laid on the finished ground, and the means put back once
+        # more with the valleys' floors held: laid before, a floor was raised
+        # with the rest of a cell whose ridge it crossed, as high as the
+        # ridge again.
+        valley, floors = course_valleys(z, boundary["valleys"], factor,
+                                        sea_level + SHORE_MARGIN_M)
+        floors &= land & ~held
+        if floors.any():
+            z = keep_world_means(valley, window, crop, target, low, high,
+                                 fixed=fixed | floors, iterations=MEAN_PASSES, floor=floor,
+                                 keep=None if shaped is None else shaped.forms)
     ease = crop.fields.get(SEA_FLOOR_EASE_FIELD)
     if ease is not None and np.any(ease):
         # The open sea's means eased between the world's cells, read off the

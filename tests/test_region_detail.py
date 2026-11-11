@@ -486,6 +486,37 @@ def test_a_hollow_on_a_stream_holds_a_pond_and_a_groove_is_filled():
     assert np.isfinite(fill[groove]).all() and not np.isfinite(fill[round_hollow]).any()
 
 
+def test_a_carried_river_crossing_a_ridge_runs_in_a_valley_that_falls_along_it():
+    # A finer step held the step above's course over a ridge its own detail
+    # stood across it, and the river was cut through it as a trench. Its
+    # ground now falls along the course, the ridge cut and the hollow below
+    # it filled alike, with the sides rising to the ground at the
+    # corridor's edge; a tributary joining it falls to the trunk's floor.
+    f = 8
+    rows, cols = np.mgrid[0:40, 0:64].astype(float)
+    z = 200.0 - 2.0 * cols + 140.0 * np.exp(-((cols - 30.0) / 3.0) ** 2) \
+        - 30.0 * np.exp(-((cols - 44.0) / 3.0) ** 2)
+    trunk = [(20.5, c + 0.5) for c in range(2, 60)]
+    branch = [(r + 0.5, 40.5) for r in range(4, 21)]
+    valleys = [(trunk[:41], 1, 2, False), (trunk[40:], 2, 3, True), (branch, 4, 2, False)]
+    shaped, floors = ctr.course_valleys(z, valleys, f, SEA + MARGIN)
+    along = [shaped[int(r), int(c)] for r, c in trunk]
+    assert np.all(np.diff(along) <= 1e-9)
+    down = [shaped[int(r), int(c)] for r, c in branch]
+    assert np.all(np.diff(down) <= 1e-9)
+    # Cut and filled alike: the ridge is cut, the hollow below it filled.
+    assert shaped[20, 30] < z[20, 30] - 50.0 and shaped[20, 44] > z[20, 44] + 5.0
+    # The sea's end is at the shore; land stays land.
+    assert shaped[20, 59] == pytest.approx(SEA + MARGIN)
+    assert (shaped[z >= SEA + MARGIN] >= SEA + MARGIN).all()
+    # The floor along the course is held; past the corridor nothing moves.
+    reach = ctr.CORRIDOR_HALF_WIDTH_CELLS * f
+    assert floors[20, 2:60].all() and floors[4:21, 40].all() and not floors[10, 10:20].any()
+    far = np.abs(rows - 20.5) > reach + 1
+    far &= np.abs(cols - 40.5) > reach + 1
+    assert np.array_equal(shaped[far], z[far])
+
+
 # ---------------------------------------------------------------------------
 # On a generated region
 # ---------------------------------------------------------------------------
