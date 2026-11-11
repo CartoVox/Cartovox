@@ -494,6 +494,27 @@
       });
     }
 
+    /* The manual's sections, each opened at its heading: "rivers" or
+       "support" finds the page that explains it, not only the tool. */
+    function manualCommands() {
+      return Array.from(doc.querySelectorAll('#manual-modal :is(.manual-section, .manual-limits) > h3'))
+        .map((heading, index) => ({
+          id: `manual:${index}`, group: 'Manual',
+          label: plainCaption(heading),
+          hint: uiText('In the manual'),
+          keywords: plainCaption(heading.parentElement).slice(0, 600),
+          run: () => {
+            doc.querySelector('[data-open-manual]')?.click();
+            after(() => {
+              heading.scrollIntoView({ block: 'start', behavior: 'auto' });
+              heading.classList.add('route-highlight');
+              win.setTimeout(() => heading.classList.remove('route-highlight'), 1600);
+            }, 120);
+          },
+        }))
+        .filter(cmd => cmd.label);
+    }
+
     /* Every labelled control in the workspaces, reached by revealing it. */
     function controlCommands() {
       const out = [];
@@ -565,7 +586,7 @@
       return [
         ...sectionCommands(), ...actionCommands(), ...preferenceCommands(),
         ...worldCommands(), ...mapViewCommands(), ...toolCommands(), ...featureCommands(),
-        ...controlCommands(),
+        ...controlCommands(), ...manualCommands(),
       ].map(said);
     }
 

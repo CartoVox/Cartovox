@@ -191,3 +191,26 @@ def test_ctrl_and_a_digit_switch_workspace(palette):
     assert palette.evaluate('window.__went') == 'home'
     palette.keyboard.press('Control+2')
     assert palette.evaluate('window.__went') == 'world'
+
+
+def test_a_manual_section_is_found_and_opened_at_its_heading(palette):
+    palette.keyboard.press('Escape')
+    palette.evaluate("""() => {
+      const modal = document.createElement('div');
+      modal.id = 'manual-modal';
+      modal.innerHTML = '<section class="manual-section"><h3>Continent and region maps</h3>'
+        + '<p>Finer maps of one continent, built inside the world.</p></section>'
+        + '<section class="manual-limits"><h3>Support</h3><p>Discord.</p></section>';
+      document.body.appendChild(modal);
+      const open = document.createElement('button');
+      open.setAttribute('data-open-manual', '');
+      open.onclick = () => { window.__manual = true; };
+      document.body.appendChild(open);
+    }""")
+    found = palette.evaluate("AtlasCommand.instance.find('finer maps')")
+    assert found[0]['label'] == 'Continent and region maps'
+    assert found[0]['group'] == 'Manual'
+    palette.locator('#rail-search').click()
+    palette.locator('.cmdk-input').fill('support')
+    palette.keyboard.press('Enter')
+    palette.wait_for_function('window.__manual === true')
