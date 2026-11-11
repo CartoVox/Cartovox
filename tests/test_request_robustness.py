@@ -251,7 +251,9 @@ class CorruptAuthorDataTests(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("function skippedRecordNote", campaign)
         self.assertIn("${skippedRecordNote(state.campaignData)}", campaign)
-        self.assertIn("${skippedRecordNote(state.regionalProjectData)}",
+        # The regional status line is a translated sentence now; the note is
+        # appended to it rather than interpolated into one template.
+        self.assertIn("+ skippedRecordNote(state.regionalProjectData)",
                       regional)
         self.assertIn("${skippedRecordNote(data)}", chronicle)
 
