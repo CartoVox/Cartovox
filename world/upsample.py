@@ -60,7 +60,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: 37: lakes, salt pans and inland seas' shores are traced between cell
 #: centres from the level their water stands at (``upsample_water``), not
 #: drawn as blocks of cells.
-SCALED_RENDER_VERSION = 37
+#: 38: the channel class maps (stream order, river regimes) draw their classes
+#: along the rivers' courses, and every class map traces its lakes.
+SCALED_RENDER_VERSION = 38
 #: Within this many metres of the level water stands at, a shore cell's
 #: height moves the drawn shore off the line half way between its centre
 #: and its neighbour's (:func:`level_sign`): toward a lake's centre where

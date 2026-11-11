@@ -785,13 +785,17 @@ def _saved_land(world_dir: str, shape) -> np.ndarray | None:
 
 
 def _draw_river_reaches(image: Image.Image, world_dir: str | None,
-                        scale: int, frame=None) -> Image.Image | None:
+                        scale: int, frame=None, colour_of=None) -> Image.Image | None:
     """Draw the saved reach graph as lines whose weight follows discharge.
 
     At Original scale the historical mask painter stays; at 2x and beyond a
     dilated cell mask turns every channel into a blob and a dense first-order
     network into a fan.  The persisted reach graph carries the real
     hierarchy, so density redraws use it.
+
+    ``colour_of`` (a reach to its colour, or None to leave it out) draws a
+    map of the channels' own classes along their courses
+    (:func:`channel_class_colours`).
     """
     from .species_ranges import saved_radius_km
     from .upsample import saved_river_reaches
@@ -840,6 +844,12 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
         width = 0.35 * scale + 0.28 * scale * max(relative, 0.0) + 0.12 * scale * (order - 1)
         width = int(round(min(max(width, 1.0), 1.6 * scale)))
         alpha = int(min(255, 150 + 24 * order))
+        colour = (40, 111, 174)
+        if colour_of is not None:
+            colour = colour_of(row)
+            if colour is None:
+                continue
+            alpha = 255
         points = [(float(x), float(y)) for x, y in row["geometry_xy"]]
         if len(points) < 2:
             continue
@@ -857,8 +867,41 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
                                split_seam=frame.wraps, wrap=frame.wraps)
         for run in runs:
             if len(run) >= 2:
-                draw.line(run, fill=(40, 111, 174, alpha), width=width, joint="curve")
+                draw.line(run, fill=(*colour, alpha), width=width, joint="curve")
     return Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
+
+
+#: The views whose classes are the channels' own: drawn along the courses
+#: at 2x and beyond rather than as each cell's square (_render).
+CHANNEL_CLASS_VIEWS = {"stream_order": "stream_order", "river_regimes": "channel_regime_id"}
+
+
+def channel_class_colours(world_dir: str, view_id: str, categories: list[dict],
+                          selected: set):
+    """A reach's colour on a channel class map (:data:`CHANNEL_CLASS_VIEWS`),
+    None where its class is not shown: its Strahler order, or the regime
+    most of its cells keep."""
+    import os
+    colours = {int(row["value"]): ImageColor_getrgb(row["color"]) for row in categories
+               if row["key"] in selected}
+    field = CHANNEL_CLASS_VIEWS[view_id]
+    values = None
+    if field != "stream_order":
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            if field in data.files:
+                values = np.asarray(data[field], dtype=np.int64).ravel()
+
+    def colour_of(row):
+        if values is None:
+            value = int(row.get(field) or 0)
+        else:
+            path = np.asarray(row.get("path") if row.get("path") is not None else [],
+                              dtype=np.int64)
+            path = path[(path >= 0) & (path < values.size)]
+            kept = values[path][values[path] > 0]
+            value = int(np.bincount(kept).argmax()) if kept.size else 0
+        return colours.get(value)
+    return colour_of
 
 
 def _paint_coast(rgb: np.ndarray, grid: Grid, land: np.ndarray) -> np.ndarray:

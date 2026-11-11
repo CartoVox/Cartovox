@@ -11,12 +11,13 @@ import numpy as np
 
 from .frames import GlobalFrame
 from .sphere import Grid
-from .upsample import validate_scale, validate_view_variant
+from .upsample import upsample_water, validate_scale, validate_view_variant
 from world.dynamic_map_controls import (
     _HAZARD_CATEGORY_VIEWS, dynamic_map_spec, seasonal_source_issue,
 )
 from world.dynamic_map_fields import _resampled_fields
 from world.dynamic_map_paint import (
+    CHANNEL_CLASS_VIEWS,
     _draw_domestication_cradles,
     _draw_groundwater_labels,
     _draw_maritime_ports,
@@ -36,8 +37,29 @@ from world.dynamic_map_paint import (
     _paint_rivers,
     _paint_scalar,
     _region_label_font,
+    channel_class_colours,
 )
-from world.dynamic_map_types import DYNAMIC_VIEW_IDS, _VIEW_ARRAY
+from world.dynamic_map_types import DYNAMIC_VIEW_IDS, _VIEW_ARRAY, _FieldBundle
+
+
+def _traced_lakes(data, render_data, scale: int, land: np.ndarray):
+    """The lakes a dynamic map paints: at 2x and beyond traced from their
+    water's level as the relief sheets' are (``upsample.upsample_water``),
+    not each cell's square."""
+    if scale <= 1 or "lake" not in data.files or "lake" not in render_data.files:
+        return render_data
+
+    def field(name):
+        return np.asarray(data[name]) if name in data.files else None
+    lake = np.asarray(data["lake"], dtype=bool)
+    if not lake.any():
+        return render_data
+    pan = field("salt_pan")
+    traced, _pan, _water = upsample_water(
+        np.asarray(data["elevation"], dtype=float), lake,
+        np.zeros(lake.shape, dtype=bool) if pan is None else pan.astype(bool),
+        field("lake_depth_m"), land, scale, lake_id=field("lake_id"))
+    return _FieldBundle({"lake": traced})
 
 
 def _render(data_path: str, view_id: str, variant_key: str,
@@ -88,8 +110,12 @@ def _render(data_path: str, view_id: str, variant_key: str,
         frame = GlobalFrame(elevation.shape[1] // scale, elevation.shape[0] // scale, radius_km)
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
+        # A channel class map at 2x and beyond draws its classes along the
+        # courses, not as each cell's square of the world's grid.
+        class_courses = view_id in CHANNEL_CLASS_VIEWS and scale > 1 and bool(world_dir)
         rgb = paint_view(
-            view_id, rgb, shade, render_data, spec, selected, land, frame=frame,
+            view_id, rgb, shade, render_data, spec, set() if class_courses else selected, land,
+            frame=frame,
             world_dir=world_dir, variant_key=variant_key, palette_key=palette_key,
             land_fill_key=land_fill_key, marine_sediments=marine_sediments,
             land_deposits=land_deposits, ice_cover=ice_cover, spread_enabled=spread_enabled,
@@ -98,11 +124,19 @@ def _render(data_path: str, view_id: str, variant_key: str,
         if view_id in {"natural_regions", "groundwater"}:
             values = np.asarray(render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
 
-        rgb = _paint_lakes(rgb, render_data, lake_enabled)
+        rgb = _paint_lakes(rgb, _traced_lakes(data, render_data, scale, land), lake_enabled)
         rgb = _paint_coast(rgb, grid, land)
         vector_rivers = bool(river_enabled) and scale > 1 and bool(world_dir)
         drawn = None
-        if vector_rivers:
+        if class_courses:
+            probe = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+            drawn = _draw_river_reaches(probe, world_dir, scale, frame=frame,
+                                        colour_of=channel_class_colours(
+                                            world_dir, view_id, categories, selected))
+            if drawn is None:
+                rgb = paint_view(view_id, rgb, shade, render_data, spec, selected, land,
+                                 frame=frame, world_dir=world_dir, scale=scale)
+        elif vector_rivers:
             probe = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
             drawn = _draw_river_reaches(probe, world_dir, scale, frame=frame)
         if drawn is None:

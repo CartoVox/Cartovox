@@ -1053,3 +1053,53 @@ class LegendCoverageTests(unittest.TestCase):
                 self.assertTrue(spec["overlays"], f"{view_id} lost its overlays")
                 for row in spec["categories"]:
                     self.assertTrue(row.get("color"), f"{view_id} class has no swatch")
+
+
+class ChannelClassCourseTests(unittest.TestCase):
+    """At 2x and beyond a channel class map draws its classes along the
+    rivers' courses, and every dynamic map traces its lakes."""
+
+    def test_a_reach_takes_its_order_or_the_regime_most_of_its_cells_keep(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            regime = np.zeros((2, 4), dtype=np.int8)
+            regime[0, :3] = 2
+            regime[0, 3] = 1
+            np.savez(os.path.join(world_dir, "world_data.npz"), channel_regime_id=regime)
+            categories = [{"key": "perennial", "value": 1, "color": "#1f63ab"},
+                          {"key": "seasonal", "value": 2, "color": "#22a3b4"}]
+            colour_of = dynamic_map_paint.channel_class_colours(
+                world_dir, "river_regimes", categories, {"perennial", "seasonal"})
+            self.assertEqual(colour_of({"path": [0, 1, 2, 3]}), (34, 163, 180))
+            self.assertEqual(colour_of({"path": [3]}), (31, 99, 171))
+            # A class not shown leaves its reaches out.
+            colour_of = dynamic_map_paint.channel_class_colours(
+                world_dir, "river_regimes", categories, {"perennial"})
+            self.assertIsNone(colour_of({"path": [0, 1, 2, 3]}))
+            orders = [{"key": "order_2", "value": 2, "color": "#3a8cc9"}]
+            colour_of = dynamic_map_paint.channel_class_colours(
+                world_dir, "stream_order", orders, {"order_2"})
+            self.assertEqual(colour_of({"stream_order": 2}), (58, 140, 201))
+            self.assertIsNone(colour_of({"stream_order": 1}))
+
+    def test_a_channel_map_without_a_reach_graph_still_paints_its_cells(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            shown = _image(render_dynamic_map(world_dir, "stream_order", None,
+                                              rivers=False, lakes=False, scale=2))
+            hidden = _image(render_dynamic_map(world_dir, "stream_order", [],
+                                               rivers=False, lakes=False, scale=2))
+            self.assertFalse(np.array_equal(shown, hidden))
+
+    def test_lakes_are_traced_not_squares_at_2x(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            with_lakes = _image(render_dynamic_map(world_dir, "stream_order", [],
+                                                   rivers=False, lakes=True, scale=4))
+            without = _image(render_dynamic_map(world_dir, "stream_order", [],
+                                                rivers=False, lakes=False, scale=4))
+            water = np.any(with_lakes != without, axis=-1)
+            # The saved lake is a 2 x 2 block of cells; drawn, its corners
+            # are rounded off.
+            self.assertTrue(water[24, 60])
+            self.assertFalse(water[20, 56] and water[20, 63] and water[27, 56]
+                             and water[27, 63])
