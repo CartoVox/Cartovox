@@ -84,6 +84,40 @@ MAX_FEATURES = 50_000
 #: goes with the tabletop's objects, like a settlement's fences.
 EYE_LEVEL_M = 1.5
 
+#: Ground that slows a walker, as Foundry V13's difficult terrain: a Region
+#: with the ``modifyMovementCost`` behaviour, costing this many times as
+#: much to cross on foot (the D&D convention every system Foundry runs uses).
+DIFFICULT_COST = 2
+
+#: The scene textures that are difficult ground (web/scene-textures.js asset ids).
+DIFFICULT_TEXTURES = {"scene-texture-water": "water", "scene-texture-deep-water": "water"}
+
+#: The area kinds that are difficult ground, by the fill the Area-is menu
+#: gives them (web/render-objects.js AREA_KINDS).
+DIFFICULT_FILLS = {"#8cb7c2": "water", "#4f7f95": "water", "#6f5a43": "mud"}
+
+#: An area named for difficult ground, in any of these words, is difficult
+#: whatever it is painted with: naming an area "Undergrowth" or "Deep snow"
+#: is how an author marks it.
+DIFFICULT_WORDS = re.compile(
+    r"\b(water|shallows?|ford|pools?|mud|bog|marsh|swamp|mire|rubble|scree|debris|undergrowth|"
+    r"brambles?|briars?|thickets?|brush|snow|ice|difficult)\b", re.I)
+
+#: Stamps that stand for difficult ground under their own footprint.
+DIFFICULT_STAMPS = {"rubble": "rubble", "web": "webs", "bush": "undergrowth", "marsh_reeds": "marsh"}
+
+#: Area names that only say what the floor is made of: an area with one of
+#: these names is floor, not a named place, and is not exported as a Region.
+FLOOR_NAMES = frozenset({
+    "freeform polygon", "rectangle", "ellipse", "stone floor", "cobbled ground", "wooden floor",
+    "grass", "dirt", "sand", "plain area", "room floor", "solid rock", "cobbles", "flagstones",
+    "planks"})
+
+#: Region colours in Foundry's region list: water, other difficult ground, a named area.
+REGION_COLOURS = {"water": "#3f7fa8", "difficult": "#a0722d", "named": "#7a6f9b"}
+
+MAX_REGIONS = 200
+
 
 def _rings(geometry: Dict[str, Any]) -> List[List[Sequence[float]]]:
     """Every point run in a feature, whatever shape it was stored as."""
@@ -350,7 +384,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
                   pixels_per_grid: int = DEFAULT_PIXELS_PER_GRID,
                   background: str = "", extent=None,
                   lights_m: Sequence[Dict[str, Any]] = (), table=None,
-                  pins: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
+                  pins: Sequence[Dict[str, Any]] = (),
+                  regions_m: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     """A Foundry VTT scene, coordinates in pixels, readable with no module.
 
     ``table`` is a callable given the scene's width, height, square size in
@@ -360,6 +395,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
     of the sheet, ``text``): each becomes a map note under its label. A scene
     file carries no journal of its own, so what the hotspot leads to is kept
     in the note's flags for the game master to link to a journal in Foundry.
+    ``regions_m`` are the scene's areas in metres (``scene_regions``); they
+    become Regions, difficult ground with its movement cost.
     """
     document = universal_vtt(geojson, grid=grid,
                              pixels_per_grid=pixels_per_grid, extent=extent,
@@ -418,6 +455,8 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "texture": {"src": "icons/svg/book.svg"}, "iconSize": 32, "fontSize": 24,
         "flags": {"cartovox": {"hotspot": pin.get("id", ""), "leads_to": str(pin.get("text") or "")}},
     } for pin in pins]
+    origin = extent if extent is not None else _extent(_features(geojson))
+    regions = foundry_regions(regions_m, _shift(None, metres, origin[0], origin[1]), scale, width, height)
     return {
         "name": (name or "CartoVox settlement")[:120],
         "width": squares["x"] * scale,
@@ -432,6 +471,7 @@ def foundry_scene(geojson: Dict[str, Any], *, name: str = "",
         "tokens": tokens,
         "templates": templates,
         "notes": notes,
+        "regions": regions,
         "tokenVision": True,
         "globalLight": False,
         "flags": {"cartovox": {"generator": "cartovox-vtt", "version": 1}},
@@ -513,10 +553,123 @@ def scene_features(appearance: Dict[str, Any]):
             (0.0, 0.0, width_m, height_m), square_m, lights)
 
 
+def _sheet(appearance: Dict[str, Any]):
+    """A scene's sheet: its editor units across and down, and its metres."""
+    from .map_scene import ratio
+    from .scene_height import metres_per_unit
+
+    scene = appearance["scene"]
+    across, down = ratio(scene["canvas"])
+    square_m = float(scene["cell_size"]) * metres_per_unit(scene)
+    width_m = float(scene["columns"]) * square_m
+    return 1000.0, 1000.0 * down / across, width_m, width_m * down / across
+
+
+def scene_regions(appearance: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """A scene's difficult ground and named areas, in metres from its top left.
+
+    Each is ``{"name", "terrain", "cost", "points"}``: ``cost`` is
+    ``DIFFICULT_COST`` for ground that slows a walker (water, mud, rubble,
+    undergrowth, snow, by texture, area kind, stamp or name) and 1 for an area
+    the author named that is none of those. Floors (an area called only what
+    it is made of) and the room tool's floors are left out; the room key
+    (world/room_key.py) names rooms itself. Only the floor the scene shows is
+    read, as ``scene_features``.
+    """
+    from .map_objects import SYMBOLS, effective, geometry, transform_points
+
+    labels = {str(row["label"]).lower() for row in SYMBOLS.values()}
+    width, height, width_m, height_m = _sheet(appearance)
+
+    def metres(points):
+        return [[float(px) / width * width_m, float(py) / height * height_m] for px, py in points]
+
+    regions: List[Dict[str, Any]] = []
+    for raw in appearance.get("objects") or []:
+        if len(regions) >= MAX_REGIONS:
+            break
+        item = effective(raw, appearance)
+        if not item["visible"] or str(item.get("id", "")).startswith("roomfloor-"):
+            continue
+        name = str(item.get("name") or "").strip()
+        if item["kind"] in DIFFICULT_STAMPS:
+            ring = metres(transform_points(item, [[-1, -1], [1, -1], [1, 1], [-1, 1]], width, height))
+            regions.append({"name": name or DIFFICULT_STAMPS[item["kind"]].capitalize(),
+                            "terrain": DIFFICULT_STAMPS[item["kind"]], "cost": DIFFICULT_COST, "points": ring})
+            continue
+        if item["kind"] not in ("polygon", "rectangle", "ellipse"):
+            continue
+        terrain = (DIFFICULT_TEXTURES.get(item.get("texture") or "")
+                   or DIFFICULT_FILLS.get(str(item.get("fill") or "").lower()))
+        if not terrain:
+            found = DIFFICULT_WORDS.search(name)
+            terrain = found.group(1).lower() if found else ""
+        # A named area is flat ground the author named: a tall shape is a
+        # wall or a table, and a shape still called what it was drawn as
+        # (a symbol's own label) was never named.
+        if not terrain and (not name or name.lower() in FLOOR_NAMES or float(item.get("height") or 0) > 0
+                            or name.lower() in labels):
+            continue
+        for points, _spec in geometry(item, width, height):
+            ring = metres(points)
+            if len(ring) >= 3:
+                regions.append({"name": name or terrain.capitalize(), "terrain": terrain,
+                                "cost": DIFFICULT_COST if terrain else 1, "points": ring})
+    return regions[:MAX_REGIONS]
+
+
+def foundry_regions(regions_m: Sequence[Dict[str, Any]], convert, scale: float,
+                    width: float, height: float) -> List[Dict[str, Any]]:
+    """Scene areas as Foundry Region documents, in the scene's pixels.
+
+    Difficult ground carries Foundry V13's ``modifyMovementCost`` behaviour;
+    the CartoVox importer leaves a behaviour out on a Foundry that does not
+    know it (assets/foundry/importer.js), so the areas still arrive as
+    Regions there. ``convert`` takes metres to grid squares, as in
+    ``universal_vtt``.
+    """
+    out = []
+    for region in regions_m:
+        flat: List[float] = []
+        for point in region["points"]:
+            x, y = convert(point)
+            flat += [round(min(width, max(0.0, x * scale)), 2), round(min(height, max(0.0, y * scale)), 2)]
+        if len(flat) < 6:
+            continue
+        difficult = region["cost"] > 1
+        colour = REGION_COLOURS["water" if region["terrain"] == "water" else "difficult" if difficult else "named"]
+        behaviours = [{
+            "name": "Difficult terrain", "type": "modifyMovementCost", "disabled": False,
+            "system": {"difficulties": {"walk": region["cost"], "crawl": region["cost"]}},
+        }] if difficult else []
+        out.append({
+            "name": str(region["name"])[:80], "color": colour,
+            "shapes": [{"type": "polygon", "points": flat, "hole": False}],
+            "elevation": {"bottom": None, "top": None},
+            "behaviors": behaviours, "visibility": 0, "locked": False,
+            "flags": {"cartovox": {"terrain": region["terrain"], "movement_cost": region["cost"]}},
+        })
+    return out
+
+
+def for_foundry_v12(document: Dict[str, Any]) -> Dict[str, Any]:
+    """The same Foundry scene, readable by Foundry V12 as well.
+
+    V12 has Regions but not the movement-cost behaviour V13 added, and
+    refuses a scene naming a behaviour it does not know. The Regions keep
+    their shapes and names; the cost stays in each Region's flags.
+    """
+    regions = [{**region, "behaviors": [row for row in region.get("behaviors") or []
+                                        if row.get("type") != "modifyMovementCost"]}
+               for region in document.get("regions") or []]
+    return {**document, "regions": regions}
+
+
 def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
     """What a tabletop would receive from a scene, counted before it is written."""
     geojson, extent, square_m, lights = scene_features(appearance)
     kinds = [feature["properties"]["kind"] for feature in geojson["features"]]
+    regions = scene_regions(appearance)
     return {
         "grid_metres": round(square_m, 4),
         # A square grid's columns × rows name a tabletop picture
@@ -524,11 +677,15 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
         "grid": appearance["scene"].get("grid", "square"),
         "squares": [math.ceil(round(extent[2] / square_m, 6)), math.ceil(round(extent[3] / square_m, 6))],
         "counts": {"walls": kinds.count("wall"), "objects": kinds.count("fence"),
-                   "doors": kinds.count("door"), "lights": len(lights)},
+                   "doors": kinds.count("door"), "lights": len(lights),
+                   "difficult": sum(row["cost"] > 1 for row in regions),
+                   "areas": sum(row["cost"] == 1 for row in regions)},
         "note": ("Shapes with a height of at least 1.5 m block sight; lower ones block movement "
                  "only; flat shapes are floor. Give a shape a height in the scene editor to make "
                  "it a wall. Place a Door across each opening you leave in a wall; it is "
-                 "exported closed, open, locked or secret, as you set it."),
+                 "exported closed, open, locked or secret, as you set it. In Foundry, water, mud, "
+                 "rubble, webs, bushes and areas named for undergrowth, snow or the like are difficult "
+                 "terrain, and other named areas are plain Regions."),
     }
 
 
@@ -583,7 +740,7 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
     The ZIP's one folder is the module: unzipped into Foundry's
     ``Data/modules``, it appears in the world's module list, and once it is
     enabled the game master imports the scene from Module Settings, with its
-    background, walls, doors, lights, tokens, areas and map notes in place and
+    background, walls, doors, lights, tokens, areas, Regions and map notes in place and
     nothing to place by hand. The importer is the world module's
     (``assets/foundry/importer.js``, world/foundry_module.py), so a scene
     imports the way a world's maps do: GM only, and a retry keeps Foundry
@@ -634,6 +791,9 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
     # The scene on its own too, for a table that would rather use Import
     # Data: its background already names the picture inside this module.
     standalone = {**document, "background": scene["background"]}
+    # Foundry V12 reads Regions but not V13's movement cost; its own copy
+    # keeps the areas and leaves the cost in their flags.
+    older = for_foundry_v12(standalone)
     readme = (
         f"{title} for Foundry VTT\n\n"
         f"1. Unzip this file into your Foundry user data's Data/modules folder, so that the folder "
@@ -646,7 +806,12 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         "doors, lights, tokens, areas and map notes in place. Keep the module enabled: it holds the "
         "picture. Importing again adds only what is missing and keeps your edits in Foundry.\n\n"
         "Or, without importing: create a scene, right-click it, choose Import Data and pick "
-        f"{module_id}/scene.json (the module must still be installed for its picture).\n")
+        f"{module_id}/scene.json (the module must still be installed for its picture). On Foundry V12 "
+        "pick scene-v12.json instead: its areas arrive as Regions without the difficult-terrain cost, "
+        "which Foundry V12 does not have.\n\n"
+        "Water, mud, rubble and areas named for undergrowth, snow and the like are Regions with "
+        "Foundry V13's difficult terrain (twice the movement on foot); other named areas are plain "
+        "Regions.\n")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         files = {
@@ -655,6 +820,7 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
             "importer.js": importer,
             picture: image_png,
             "scene.json": json.dumps(standalone, ensure_ascii=False, allow_nan=False, indent=1).encode(),
+            "scene-v12.json": json.dumps(older, ensure_ascii=False, allow_nan=False, indent=1).encode(),
             "README.txt": readme.encode(),
         }
         for relative, data in files.items():

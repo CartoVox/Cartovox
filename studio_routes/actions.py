@@ -537,8 +537,10 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                 pins = [dict(id=pin['id'], label=pin['label'], x=pin['x'], y=pin['y'],
                              text=(pin.get('destination') or pin.get('target') or pin.get('source_target') or {}).get('name') or '')
                         for pin in read_hotspots(folder)['pins'] if pin['document'] == 'composition']
+                from world.vtt_export import scene_regions
                 document = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels),
                                          extent=extent, lights_m=lights, pins=pins,
+                                         regions_m=scene_regions(appearance),
                                          table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
                 if image:
                     # The scene's picture goes with it, as its background,

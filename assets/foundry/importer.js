@@ -129,6 +129,13 @@ async function perform(data) {
     let scene = existing(game.scenes, row.key);
     if (!scene) {
       const { notes, ...document } = row.document;
+      // A Region behaviour this Foundry does not know (V12 has no movement
+      // cost) is left out, so the area itself still arrives.
+      const known = globalThis.CONFIG?.RegionBehavior?.dataModels || {};
+      if (Array.isArray(document.regions)) {
+        document.regions = document.regions.map(region => ({ ...region,
+          behaviors: (region.behaviors || []).filter(behavior => behavior.type in known) }));
+      }
       [scene] = await foundry.documents.Scene.createDocuments([{
         ...document, ownership: { default: 0 }, active: false, navigation: false,
         journal: journals.get(row.journal || row.key)?.id || null,

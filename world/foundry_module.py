@@ -443,7 +443,7 @@ def build(world_dir):
     # refinement simulation as a side effect of an export.
     from . import map_documents, render_studio, scene_projects
     from .scene_hotspots import read_folder
-    from .vtt_export import foundry_scene, scene_features
+    from .vtt_export import foundry_scene, scene_features, scene_regions
     scene_stamps = []
     linked = scene_projects.listing(world_id=identity[0])['scenes']
     for item in linked:
@@ -459,7 +459,8 @@ def build(world_dir):
         columns = float(appearance['scene']['columns'])
         pixels = max(20, min(100, 2 * math.ceil(512 / columns)))
         document = foundry_scene(geojson, name=item['name'], grid=grid,
-                                 pixels_per_grid=pixels, extent=extent, lights_m=lights)
+                                 pixels_per_grid=pixels, extent=extent, lights_m=lights,
+                                 regions_m=scene_regions(appearance))
         original_unit_m = .3048 if document['grid']['units'] == 'ft' else 1.0
         target_unit_m = .3048 if appearance['scene']['unit'] == 'ft' else 1.0
         for lamp in document.get('lights') or []:

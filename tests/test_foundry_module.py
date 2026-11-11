@@ -214,6 +214,7 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         pages:[{name:'Place',type:'text',text:{format:1,content:'original'}}],sceneLinks:['world']}],
         scenes:[{key:'world',document:{_id:'1234567890abcdef',name:'World',width:200,height:100,
           background:{src:'modules/'+id+'/map.png'},grid:{type:0},
+          regions:[{name:'Mud',behaviors:[{type:'modifyMovementCost'},{type:'executeMacro'}]}],
           notes:[{key:'pin',journal:'place',x:50,y:25,text:'Place'}]}}],
         rollTables:[{key:'roll-table:hooks',document:{name:'Hooks',formula:'1d3',
           results:[{type:'text',text:'Hook',weight:3,range:[1,3]}]}}]};
@@ -231,7 +232,9 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
           RollTable:{createDocuments:async rows=>rows.map(row=>{const doc=make(row);game.tables.contents.push(doc);return doc;})}}};
       const context={game,foundry,Hooks:{once:(name,callback)=>{assert.equal(name,'init');init=callback;}},
         fetch:async()=>({ok:true,json:async()=>structuredClone(data)}),
-        ui:{notifications:{info:()=>{},error:()=>{}}},console,structuredClone};
+        ui:{notifications:{info:()=>{},error:()=>{}}},console,structuredClone,
+        // A Foundry without V13's movement cost: that behaviour is left out.
+        CONFIG:{RegionBehavior:{dataModels:{executeMacro:{}}}}};
       vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),context);init();
       const api=game.modules.get(id).api;
       assert.equal(game.scenes.contents.length,0);assert.equal(menu.restricted,true);
@@ -242,6 +245,7 @@ def test_importer_resume_permissions_concurrency_and_preserves_edits(tmp_path):
         assert.equal(game.journal.contents.length,1);assert.equal(game.scenes.contents.length,1);
         const journal=game.journal.contents[0];journal.name='GM edited';
         const scene=game.scenes.contents[0];scene.name='My map';
+        assert.deepEqual(scene.regions[0].behaviors.map(row=>row.type),['executeMacro']);
         const results=await Promise.all([api.importWorld(),api.importWorld()]);
         assert.equal(game.journal.contents.length,1);assert.equal(game.scenes.contents.length,1);
         assert.equal(scene.notes.contents.length,1);assert.equal(journal.name,'GM edited');

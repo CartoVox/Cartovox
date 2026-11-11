@@ -345,7 +345,8 @@ def test_a_scene_exports_its_tall_shapes_as_walls_low_ones_as_objects_and_its_la
     foundry = foundry_scene(geojson, name="Hall", grid=square, extent=extent, lights_m=lights)
     assert foundry["grid"]["units"] == "ft" and foundry["grid"]["distance"] == pytest.approx(5.0)
     assert foundry["lights"][0]["config"]["color"] == "#ffaa33"
-    assert scene_plan(appearance)["counts"] == {"walls": 1, "objects": 1, "doors": 0, "lights": 1}
+    assert scene_plan(appearance)["counts"] == {"walls": 1, "objects": 1, "doors": 0, "lights": 1,
+                                                "difficult": 0, "areas": 0}
 
 
 def test_hidden_shapes_and_lights_that_are_off_are_left_out():
@@ -582,3 +583,65 @@ def test_a_foundry_scene_modules_notes_open_their_own_journals():
     assert "The Old Road" in journals["hotspot:gate"]["pages"][0]["text"]["content"]
     assert all(row["sceneLinks"] == ["scene"] for row in content["journals"])
     assert scene["walls"] and content["scenes"][0]["journal"] == "scene"
+
+
+def test_difficult_ground_and_named_areas_become_foundry_regions():
+    from world.vtt_export import DIFFICULT_COST, for_foundry_v12, scene_features, scene_plan, scene_regions
+    square = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+    water = _shape(id="pool", kind="polygon", name="Shallow water", points=square, x=25, y=50, size=5,
+                   fill="#8cb7c2", texture="scene-texture-water")
+    snow = _shape(id="snow", kind="polygon", name="Deep snow", points=square, x=50, y=50, size=5)
+    shrine = _shape(id="shrine", kind="polygon", name="The Drowned Shrine", points=square, x=75, y=50, size=5)
+    floor = _shape(id="floor", kind="polygon", name="Stone floor", points=square, x=50, y=20, size=5)
+    rubble = _shape(id="rubble", kind="rubble", name="Rubble", x=10, y=10, size=2, height=0.3)
+    room = _shape(id="roomfloor-a_0", kind="rectangle", name="Laundry", x=90, y=90, size=2)
+    appearance = _scene_appearance([water, snow, shrine, floor, rubble, room])
+    regions = scene_regions(appearance)
+    assert [(row["name"], row["terrain"], row["cost"]) for row in regions] == [
+        ("Shallow water", "water", DIFFICULT_COST), ("Deep snow", "snow", DIFFICULT_COST),
+        ("The Drowned Shrine", "", 1), ("Rubble", "rubble", DIFFICULT_COST)]
+    counts = scene_plan(appearance)["counts"]
+    assert counts["difficult"] == 3 and counts["areas"] == 1
+    geojson, extent, grid, lights = scene_features(appearance)
+    scene = foundry_scene(geojson, grid=grid, extent=extent, lights_m=lights, regions_m=regions)
+    pool, drift, named, stones = scene["regions"]
+    (behaviour,) = pool["behaviors"]
+    assert behaviour["type"] == "modifyMovementCost"
+    assert behaviour["system"]["difficulties"]["walk"] == DIFFICULT_COST
+    assert named["behaviors"] == [] and named["flags"]["cartovox"]["movement_cost"] == 1
+    # Shapes are flat pixel lists inside the scene, centred where the area is.
+    points = pool["shapes"][0]["points"]
+    assert len(points) == 8 and all(0 <= value <= scene["width"] for value in points[::2])
+    centre_x = sum(points[::2]) / 4
+    assert centre_x == pytest.approx(scene["width"] * .25, rel=.02)
+    # Foundry V12 reads the same areas without the cost it does not know.
+    older = for_foundry_v12(scene)
+    assert [len(row["behaviors"]) for row in older["regions"]] == [0, 0, 0, 0]
+    assert older["regions"][0]["flags"]["cartovox"]["movement_cost"] == DIFFICULT_COST
+    assert scene["regions"][0]["behaviors"], "the V13 scene keeps its behaviour"
+
+
+def test_the_foundry_module_keeps_its_compatibility_and_ships_a_v12_scene():
+    import io
+    import json as jsonlib
+    import zipfile
+    from world.vtt_export import foundry_bundle
+    regions = [{"name": "Mud", "terrain": "mud", "cost": 2, "points": [[1, 1], [4, 1], [4, 4]]}]
+    geojson = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[0, 0], [10, 0]]},
+         "properties": {"kind": "wall"}}]}
+    document = foundry_scene(geojson, name="Yard", extent=(0, 0, 10, 10), regions_m=regions)
+    archive = zipfile.ZipFile(io.BytesIO(foundry_bundle(document, b"picture", "Yard", "scene-1")))
+    module_id = archive.namelist()[0].split("/", 1)[0]
+    manifest = jsonlib.loads(archive.read(f"{module_id}/module.json"))
+    assert manifest["compatibility"] == {"minimum": "13", "maximum": "14"}
+    full = jsonlib.loads(archive.read(f"{module_id}/scene.json"))
+    older = jsonlib.loads(archive.read(f"{module_id}/scene-v12.json"))
+    assert full["regions"][0]["behaviors"][0]["type"] == "modifyMovementCost"
+    assert older["regions"][0]["behaviors"] == [] and older["regions"][0]["shapes"] == full["regions"][0]["shapes"]
+    content = jsonlib.loads(archive.read(f"{module_id}/content.json"))
+    assert content["scenes"][0]["document"]["regions"][0]["name"] == "Mud"
+    # The importer drops a behaviour type the running Foundry does not know.
+    importer = archive.read(f"{module_id}/importer.js").decode()
+    assert "CONFIG?.RegionBehavior" in importer and "behavior.type in known" in importer
+    assert "scene-v12.json" in archive.read(f"{module_id}/README.txt").decode()

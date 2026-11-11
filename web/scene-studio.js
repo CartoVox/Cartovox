@@ -716,8 +716,9 @@ let renderStudioDomain;
         const plan = await json('/api/vtt-export', {format: 'plan', scene_id: identifier});
         if (identifier !== state.activeWorldId) return;
         const c = plan.counts;
-        speak('scene-vtt-plan', '{columns} × {rows} squares · walls: {walls} · low obstacles: {objects} · lights: {lights}.',
-          {columns: plan.squares[0], rows: plan.squares[1], walls: c.walls, objects: c.objects, lights: c.lights});
+        speak('scene-vtt-plan', '{columns} × {rows} squares · walls: {walls} · low obstacles: {objects} · lights: {lights} · difficult terrain: {difficult} · named areas: {areas}.',
+          {columns: plan.squares[0], rows: plan.squares[1], walls: c.walls, objects: c.objects, lights: c.lights,
+            difficult: c.difficult, areas: c.areas});
       } catch (e) { speak('scene-vtt-plan', e.message); }
     }
     async function previewDataUrl() {
@@ -750,7 +751,7 @@ let renderStudioDomain;
           : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in under All scenes.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
           : data.format === 'foundry_zip'
-            ? 'Foundry module downloaded: the scene with its picture, walls, doors and lights, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unzip it into Foundry\'s Data/modules folder, enable it in your world, then import the scene from Module Settings.'
+            ? 'Foundry module downloaded: the scene with its picture, walls, doors and lights, its difficult terrain and named areas as Regions, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unzip it into Foundry\'s Data/modules folder, enable it in your world, then import the scene from Module Settings.'
             : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of buttons) node(id).disabled = false; }
