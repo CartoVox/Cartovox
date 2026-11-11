@@ -30,6 +30,7 @@ import shutil
 import tempfile
 import threading
 import time
+from collections.abc import Mapping
 from typing import Any, Dict, Iterable, Optional
 
 from .windows_safe import open_shared, replace_file
@@ -169,8 +170,35 @@ def set_aside(path: str) -> str:
     return aside
 
 
+class _MadeWhenRead(Mapping):
+    """Archive members, each a value or a call that makes it, made when read.
+
+    A world's archive is mostly float32 copies of float64 fields (150 MB at
+    Quick, 600 at Full). Made all at once they sat beside the fields until
+    the archive was written; made when read, one member's copy lives while
+    it is checked, written or indexed, and the call makes the same array
+    each time.
+    """
+
+    def __init__(self, members: Dict[str, Any]) -> None:
+        self._members = members
+
+    def __getitem__(self, key: str) -> Any:
+        value = self._members[key]
+        return value() if callable(value) else value
+
+    def __iter__(self):
+        return iter(self._members)
+
+    def __len__(self) -> int:
+        return len(self._members)
+
+
 def atomic_savez_compressed(path: str, **arrays: Any) -> None:
     """Write a ``.npz`` archive without ever truncating the one on disk.
+
+    A member may be given as a call that makes it (``name=lambda: ...``):
+    it is made each time it is read and let go after (``_MadeWhenRead``).
 
     ``np.savez_compressed`` on the live path opens it for writing first, so a
     ``MemoryError`` part-way through leaves a short archive whose central
@@ -181,6 +209,8 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
     """
     import numpy as np
 
+    if any(callable(value) for value in arrays.values()):
+        arrays = _MadeWhenRead(arrays)
     # New generation archives explicitly declare their complete field contract.
     # Validate before creating a temporary file or touching the previous save.
     # Other small NPZ files and unversioned legacy fixtures retain their format.

@@ -1234,13 +1234,26 @@ def remember_archive(path: str, arrays: Mapping[str, Any]) -> None:
         identity = (os.path.abspath(path), stat.st_ino, stat.st_size, stat.st_mtime_ns)
     except OSError:
         return
-    members = [(name, np.asanyarray(value)) for name, value in arrays.items()]
-    if any(member.dtype.hasobject for _name, member in members):
-        return
-    large = [(name, member) for name, member in members if member.size >= LIGHT_ELEMENTS]
+    # A few members at a time: an archive's members may be made when read
+    # (manifest._MadeWhenRead), and all of them at once were the archive
+    # again in memory.
     index: Dict[Tuple[Tuple[int, ...], str, str], str] = {}
-    for (name, member), digest in zip(large, _digests([member for _name, member in large])):
-        index[(member.shape, member.dtype.str, digest)] = name
+    batch: List[Tuple[str, np.ndarray]] = []
+
+    def take(batch):
+        for (name, member), digest in zip(batch, _digests([member for _name, member in batch])):
+            index[(member.shape, member.dtype.str, digest)] = name
+        batch.clear()
+
+    for name, value in arrays.items():
+        member = np.asanyarray(value)
+        if member.dtype.hasobject:
+            return
+        if member.size >= LIGHT_ELEMENTS:
+            batch.append((name, member))
+            if len(batch) >= 2 * DIGEST_WORKERS:
+                take(batch)
+    take(batch)
     if index:
         _NPZ_INDEX[0] = (identity, index)
 

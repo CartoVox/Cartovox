@@ -762,3 +762,26 @@ def test_both_checkpoints_are_written_side_by_side_and_errors_become_reasons(tmp
     with worker_limit(1):
         # Low memory writes one, then the other, on this thread.
         assert checkpoint.save_both(ctx, None, 'sim', 'ground') == (None, 'OSError: disk full')
+
+
+def test_archive_members_made_when_read_write_the_same_archive(tmp_path, monkeypatch):
+    # A world archive's float32 copies are given as calls, made one at a
+    # time as the checks, the writer and the index read them; the file and
+    # its index are the ones the arrays themselves give.
+    import time
+    from world.manifest import atomic_savez_compressed
+    monkeypatch.setattr(time, 'time', lambda: 1_790_000_000.0)
+    rng = np.random.default_rng(11)
+    source = {name: rng.normal(size=(60, 120)) for name in ('elevation', 'canopy', 'copy')}
+    plain = {name: value.astype(np.float32) for name, value in source.items()}
+    plain['land'] = source['elevation'] > 0
+    made = {name: (lambda value=value: value.astype(np.float32)) for name, value in source.items()}
+    made['land'] = plain['land']
+    monkeypatch.setattr(checkpoint, '_NPZ_INDEX', [None])
+    first, second = tmp_path / 'a' / 'world_data.npz', tmp_path / 'b' / 'world_data.npz'
+    atomic_savez_compressed(str(first), **plain)
+    plain_index = checkpoint._npz_index(str(first))
+    atomic_savez_compressed(str(second), **made)
+    made_index = checkpoint._npz_index(str(second))
+    assert first.read_bytes() == second.read_bytes()
+    assert made_index == plain_index == checkpoint._read_npz_index(str(second))
