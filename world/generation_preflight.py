@@ -180,26 +180,26 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
     measured four-season one. That rise is measured, not the per-season
     allowance ``workers_for`` admits seasons with: at Full the one-season build
     peaks later, in its maps, so four seasons add 1.3 GB, not the allowance's
-    3.0 GB. The measurements ran with the transport kernel; an installation
-    without it does not hold the kernel's grouped flows for each season.
+    3.0 GB. The measurements ran with the transport kernel, which then held
+    a second copy of each season's flows; since Delta V16 a flow is held
+    once with or without it, so an installation without the kernel is
+    quoted the same, and both on the cautious side.
     """
     cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
     serial = _measured_peak(cells, 1) * PEAK_MEMORY_MARGIN
     together = _measured_peak(cells, 2) * PEAK_MEMORY_MARGIN
-    from .generation_performance import KERNEL_BYTES_PER_CELL, workers_for
-    from .transport_kernel import available as kernel_available
-    unheld = 0 if kernel_available() else cells * KERNEL_BYTES_PER_CELL
+    from .generation_performance import workers_for
     try:
         from world.read_caches import room_for_work
         available, total = room_for_work()
     except Exception:  # noqa: BLE001 - platform readers are best-effort by design
         available, total = 0, 0
     if workers is None:
-        workers = workers_for(cfg, memory={"estimate_bytes": int(serial) - unheld,
+        workers = workers_for(cfg, memory={"estimate_bytes": int(serial),
                                            "available_bytes": available})
     workers = max(1, int(workers))
     share = (workers - 1) / (MEASURED_SEASONS - 1)
-    estimate = int(serial + (together - serial) * share) - workers * unheld
+    estimate = int(serial + (together - serial) * share)
     fits = (estimate <= available) if total and available else None
     return {
         "climate_workers": workers,

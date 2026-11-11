@@ -17,11 +17,13 @@ MAX_WORKERS = 4
 #: Apple M5 Pro (18 cores): a lone Full season gains little beyond eight,
 #: where it is waiting on memory rather than arithmetic.
 MAX_KERNEL_THREADS = 8
-EXTRA_BYTES_PER_CELL = 768  # scratch planes and source tracers per additional season
-# The compiled transport kernel keeps a receiver-grouped copy of each cached
-# flow (starts, donors, volumes): about 32 MB per Full flow, and a season
-# holds six, so about 193 MB per season at Full, or 186 bytes per cell.
-KERNEL_BYTES_PER_CELL = 192
+# What each season beyond the first holds: scratch planes, source tracers
+# and its six cached flows. A flow is about 32-39 MB at Full whether or not
+# the compiled transport kernel runs: the kernel's receiver-grouped edges
+# are the flow's only copy (world/moisture_transport.py), where until Delta
+# V16 they were a second one, 192 bytes a cell then counted for the kernel
+# alone and now in this allowance for every installation.
+EXTRA_BYTES_PER_CELL = 960
 RESERVE_BYTES = 2 * 1024**3
 
 _SCOPE = threading.local()
@@ -86,8 +88,7 @@ def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
 
 def season_bytes_per_cell() -> int:
     """What one more season solved alongside takes, per grid cell."""
-    from .transport_kernel import available
-    return EXTRA_BYTES_PER_CELL + (KERNEL_BYTES_PER_CELL if available() else 0)
+    return EXTRA_BYTES_PER_CELL
 
 
 def extra_memory(cfg, workers):
