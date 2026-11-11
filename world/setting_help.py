@@ -300,6 +300,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "sky_observatory": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
+    # The sky tool's catalogue drawn as printable star charts.
+    "star_chart": "climate_lab",
     "moon_stability": "climate_lab",
     # The impact history the sky tool and World facts read; it saves nothing.
     "impact_history": "climate_lab",
@@ -308,6 +310,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "render_studio": "render_studio",
     # Draws and exports saved regional ground without running the simulation.
     "regional_art": "render_studio",
+    # A black-and-white map of the saved world at a book's trim; saves nothing
+    # but the manuscript figure it is asked for.
+    "book_map": "render_studio",
     "downscale": "zoom",
     # The World map's land views read on a sharpened window: its dry line.
     "sharpen_views": "zoom",

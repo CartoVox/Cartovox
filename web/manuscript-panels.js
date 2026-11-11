@@ -387,6 +387,49 @@
       return result;
     }
 
+    /* Style › Book map: the world drawn in black ink at the book's trim
+       (world/book_map.py), placed in the open chapter as a figure or
+       downloaded for the printer. */
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+    async function bookMap(kind, button) {
+      const book = currentBook();
+      if (!view.worldId || !book) return;
+      const status = el('book-map-status');
+      const value = id => el(id)?.value;
+      const choices = {
+        trim: value('book-map-trim'), page: value('book-map-page'), dpi: value('book-map-dpi'),
+        ink: value('book-map-ink'), focus: value('book-map-focus'),
+        labels: el('book-map-labels')?.checked !== false, title: book.title || '',
+      };
+      const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+      const query = Design.bookMapQuery(choices, currentStyle(),
+        kind === 'insert' ? { save: '1', lang } : { format: kind, lang });
+      if (button) button.disabled = true;
+      if (status) status.textContent = t('Drawing the book map…');
+      try {
+        const response = await fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/book-map?${query}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || t('The book map could not be drawn'));
+        }
+        if (kind === 'insert') {
+          const body = await response.json();
+          hub.insertFigure?.(body.path, body.caption);
+          if (status) status.textContent = t('Placed in the chapter and saved under {path}.', { path: body.path });
+        } else {
+          const name = `${book.title || 'Book'} map.${kind === 'tiff' ? 'tif' : kind}`;
+          globalThis.AtlasHelpers.saveBlob(await response.blob(), globalThis.AtlasHelpers.safeFilename(name), { document });
+          if (status) status.textContent = t('Book map downloaded.');
+        }
+      } catch (error) {
+        if (status) status.textContent = error.message;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+
     function renderStyleForm() {
       const section = el(ids.sideStyle);
       if (!section || typeof section.querySelectorAll !== 'function') return;
@@ -862,6 +905,10 @@
         if (control?.dataset?.styleKey !== 'font_size') return;
         const sizeValue = el(ids.styleSizeValue);
         if (sizeValue) sizeValue.textContent = `${control.value}px`;
+      });
+      listen(el('manuscript-book-map'), 'click', event => {
+        const button = event?.target?.closest?.('[data-book-map]');
+        if (button && !button.disabled) bookMap(button.dataset.bookMap, button);
       });
       listen(el(ids.checksRun), 'click', () => { runChecks(); });
       listen(el(ids.checksBody), 'click', onChecksClick);

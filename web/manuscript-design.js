@@ -52,5 +52,22 @@
     return String(template || '').replace(/\{(title|author|chapter|page)\}/g, (_, key) =>
       ({ title: book.title, author: book.style?.author || '', chapter, page })[key] || '');
   }
-  return { defaults, coverHtml, imageUrl, figureOptions, figureAlias, furniture, escape };
+  /* The book map (world/book_map.py, GET /api/worlds/<id>/book-map): the
+     query for the choices in Style › Book map. "The book's page size" reads
+     the book's own page_size; the server maps it to a trim. */
+  const BOOK_MAP_TRIMS = Object.freeze(['5x8', '5.25x8', '5.5x8.5', '6x9', '6.14x9.21', 'b-format', 'a5', 'a4', 'letter']);
+  function bookMapQuery(choices = {}, style = {}, extra = {}) {
+    const trim = choices.trim === 'book' || !choices.trim ? (style.page_size || 'trade') : choices.trim;
+    const values = {
+      trim, page: choice(choices.page, ['single', 'spread'], 'single'),
+      dpi: choice(String(choices.dpi), ['300', '600'], '300'),
+      ink: choice(choices.ink, ['black', 'grey'], 'black'),
+      focus: choice(choices.focus, ['continent', 'world'], 'continent'),
+      labels: choices.labels === false ? '0' : '1',
+      ...(choices.title ? { title: String(choices.title).slice(0, 120) } : {}),
+      ...extra,
+    };
+    return Object.entries(values).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+  }
+  return { defaults, coverHtml, imageUrl, figureOptions, figureAlias, furniture, escape, BOOK_MAP_TRIMS, bookMapQuery };
 }));

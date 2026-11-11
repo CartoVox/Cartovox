@@ -7543,6 +7543,51 @@
                       <p class="manuscript-side-lead">Custom text accepts {title}, {author}, {chapter} and {page}.</p>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
                     </fieldset>
+                    <fieldset class="manuscript-style-group" id="manuscript-book-map">
+                      <legend data-i18n="Book map">Book map</legend>
+                      <p class="manuscript-side-lead" data-i18n="A black-and-white map of the world for the book's front pages, sized to its trim, inside the safe margins.">A black-and-white map of the world for the book's front pages, sized to its trim, inside the safe margins.</p>
+                      <label><span data-i18n="Trim size">Trim size</span>
+                        <select id="book-map-trim">
+                          <option value="book" data-i18n="The book's page size">The book's page size</option>
+                          <option value="5x8">5 × 8 in</option>
+                          <option value="5.25x8">5.25 × 8 in</option>
+                          <option value="5.5x8.5">5.5 × 8.5 in</option>
+                          <option value="6x9">6 × 9 in</option>
+                          <option value="6.14x9.21" data-i18n="Royal 6.14 × 9.21 in">Royal 6.14 × 9.21 in</option>
+                          <option value="b-format" data-i18n="B-format 5.06 × 7.81 in">B-format 5.06 × 7.81 in</option>
+                          <option value="a5">A5</option>
+                          <option value="a4">A4</option>
+                          <option value="letter" data-i18n="US Letter">US Letter</option>
+                        </select></label>
+                      <label><span data-i18n="Pages">Pages</span>
+                        <select id="book-map-page">
+                          <option value="single" data-i18n="One page">One page</option>
+                          <option value="spread" data-i18n="Two-page spread">Two-page spread</option>
+                        </select></label>
+                      <label><span data-i18n="Ground">Ground</span>
+                        <select id="book-map-focus">
+                          <option value="continent" data-i18n="The largest continent">The largest continent</option>
+                          <option value="world" data-i18n="All the land">All the land</option>
+                        </select></label>
+                      <label><span data-i18n="Ink">Ink</span>
+                        <select id="book-map-ink">
+                          <option value="black" data-i18n="Black line art">Black line art</option>
+                          <option value="grey" data-i18n="Greyscale">Greyscale</option>
+                        </select></label>
+                      <label><span data-i18n="Resolution">Resolution</span>
+                        <select id="book-map-dpi">
+                          <option value="300">300 dpi</option>
+                          <option value="600">600 dpi</option>
+                        </select></label>
+                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-labels" checked> <span data-i18n="Names, title and compass">Names, title and compass</span></label>
+                      <div class="manuscript-book-map-actions">
+                        <button type="button" class="btn btn-primary btn-sm" data-book-map="insert" data-i18n="Place in the chapter">Place in the chapter</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-book-map="png" data-i18n="Download PNG">Download PNG</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-book-map="tiff" data-i18n="Download TIFF">Download TIFF</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-book-map="pdf" data-i18n="Download PDF">Download PDF</button>
+                      </div>
+                      <p id="book-map-status" class="manuscript-side-lead" role="status" aria-live="polite"></p>
+                    </fieldset>
                     <fieldset class="manuscript-style-group" id="manuscript-cover-settings">
                       <legend data-i18n="Cover design">Cover design</legend>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="cover_enabled"> Include a cover page</label>
