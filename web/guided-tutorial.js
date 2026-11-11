@@ -45,6 +45,10 @@
        changes and typing look at once; the timer catches what they cannot,
        such as a build finishing. */
     const POLL_MS = 450;
+    /* What the tabletop says on its display channel (tabletop.js
+       announceDisplay) when a fight starts: initiative rolled or a turn
+       begun. */
+    const COMBAT_ACTIONS = Object.freeze(['initiative', 'turn']);
 
     function words(text) {
       return String(text || '').trim().split(/\s+/).filter(Boolean).length;
@@ -65,10 +69,12 @@
 
     /* --- the tutorials -------------------------------------------------- */
     /* A step names what to do (`title`, `text`), where it is done (`tab`,
-       and `targets`: the first one on screen is outlined), how it knows it
+       a workspace or a function of the probe that names one, and
+       `targets`: the first one on screen is outlined), how it knows it
        is done (`done`, given what `begin` noted when the step opened), and
-       optionally what to say while the app works (`waiting`) and what Show
-       me opens on the way (`prepare`). */
+       optionally what to say while the app works (`waiting`), what Show me
+       opens on the way (`prepare`) and, when nothing is outlined, the corner
+       that keeps the card off the controls (`corner`). */
     const FIRST_WORLD = Object.freeze({
       id: 'first-world',
       name: 'Your first world in ten minutes',
@@ -238,10 +244,17 @@
         {
           id: 'combat',
           title: 'Run a scene with a combat',
-          text: 'Open Scene maps, lay out a battle map and play it at the table. The tabletop’s turn order is a combat tracker.',
+          text: 'In Scene maps, open or draw a battle map and choose Play on tabletop. Add tokens, then choose Roll the rest or Next turn: the turn order is a combat tracker.',
+          tab: probe => (probe.tabActive('tabletop') ? 'tabletop' : 'scenes'),
           needsWorld: true,
-          targets: ['#world-scenes'],
-          done: probe => probe.tabActive('scenes') || probe.tabActive('tabletop'),
+          /* The tabletop is a frame of its own; on it the card outlines
+             nothing and says what it is waiting for. */
+          targets: probe => (probe.tabActive('tabletop') ? [] : ['#world-scenes']),
+          done: probe => probe.tableFought(),
+          waiting: probe => (probe.tabActive('tabletop')
+            ? 'Waiting for initiative or a turn on the tabletop…' : ''),
+          // The table's own controls fill its right-hand column.
+          corner: probe => (probe.tabActive('tabletop') ? 'bottom-left' : ''),
         },
         {
           id: 'sheet',
@@ -428,6 +441,10 @@
       /* True while the card presses a control itself, so its own clicks
          are not taken for the reader's. */
       let acting = false;
+      /* The tabletop's display channel while the combat step listens to it,
+         and whether a fight has started on it since the step opened. */
+      let table = null;
+      let fought = false;
       let initialized = false;
 
       function node(id) { return doc.getElementById?.(id) || null; }
@@ -483,6 +500,12 @@
           const mount = node('manuscript-editor-mount');
           if (mount && !mount.classList?.contains('hidden')) return String(mount.innerText ?? mount.textContent ?? '');
           return String(node('manuscript-editor')?.value || '');
+        },
+        /* Whether initiative was rolled or a turn begun on the tabletop
+           since the step opened. */
+        tableFought: () => {
+          hearTable();
+          return fought;
         },
         clicked: selector => matches(clicks, selector),
         changed: selector => matches(changes, selector),
@@ -547,6 +570,35 @@
         onProgress(readProgress(storage));
       }
 
+      /* The tabletop runs in its own frame and tells the windows following
+         it what changed on a BroadcastChannel named after the table's
+         channel id, which it writes into its address once a scene is open.
+         The combat step listens there for as long as it is the step. */
+      function hearTable() {
+        let channel = '';
+        try {
+          const address = node('tabletop-frame')?.contentWindow?.location?.search || '';
+          channel = new URLSearchParams(address).get('channel') || '';
+        } catch (_error) { channel = ''; }
+        if (!/^[a-f0-9]{32}$/.test(channel) || table?.channel === channel) return;
+        const Channel = context.BroadcastChannel || globalThis.BroadcastChannel;
+        if (typeof Channel !== 'function') return;
+        stopHearingTable();
+        const bus = new Channel(`cartovox-tabletop-${channel}`);
+        bus.onmessage = event => {
+          if (!COMBAT_ACTIONS.includes(event?.data?.action)) return;
+          fought = true;
+          later(tick, 0);
+        };
+        table = { channel, bus };
+      }
+
+      function stopHearingTable() {
+        table?.bus?.close?.();
+        table = null;
+        fought = false;
+      }
+
       function depthOpen(scope) {
         return String(node('app')?.dataset?.depthOpen || '').split(/\s+/).includes(scope);
       }
@@ -571,6 +623,7 @@
 
       function begin() {
         foldBack();
+        stopHearingTable();
         clicks = [];
         changes = [];
         const current = step();
@@ -584,7 +637,7 @@
         const placement = win.AtlasGuidePlacement;
         const rect = outlined?.getBoundingClientRect?.();
         if (!placement || !rect || (!rect.width && !rect.height)) {
-          card.dataset.corner = 'bottom-right';
+          card.dataset.corner = (!finished && step()?.corner?.(probe)) || 'bottom-right';
           card.classList.remove('is-stood-aside');
           return;
         }
@@ -712,6 +765,7 @@
         open = false;
         stopTimer();
         foldBack();
+        stopHearingTable();
         outline(null);
         render();
       }
@@ -738,8 +792,9 @@
         const current = step();
         if (!current || finished) return;
         const needsWorld = current.needsWorld && !hasWorld();
+        const tab = typeof current.tab === 'function' ? current.tab(probe) : current.tab;
         if (needsWorld) go('archive');
-        else if (current.tab && !probe.tabActive(current.tab)) go(current.tab);
+        else if (tab && !probe.tabActive(tab)) go(tab);
         later(() => {
           if (!needsWorld) current.prepare?.(probe);
           later(reveal, 60);

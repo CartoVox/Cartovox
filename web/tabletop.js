@@ -56,10 +56,14 @@
     document.body.classList.toggle('tabletop-controls-collapsed', !show);
     node('tabletop-controls-toggle').setAttribute('aria-expanded', String(show));
   }
-  function announceDisplay() {
+  // `action` is the change just saved (an initiative roll, a turn...). The
+  // player window reads only the scene; the window this table is embedded
+  // in also hears the channel, and the guided tutorial's combat step waits
+  // for initiative rolled or a turn begun on it.
+  function announceDisplay(action = '') {
     if (player || !data) return;
     const target = {scene, document: map, floor: data.floor};
-    displayBus?.postMessage(target);
+    displayBus?.postMessage({...target, action, round: data.state.round || 0});
     try {localStorage.setItem(channelKey, JSON.stringify(target));} catch (_) { /* channel or fixed URL still works */ }
   }
   function choices(select, rows, current, emptyLabel = null) {
@@ -437,7 +441,7 @@
     busy = true; controls(); drawDoors(); status('Saving table…');
     try {
       const value = await json(base(), {revision: data.revision, document: map, floor: data.floor, map_revision: data.map_revision, ...command});
-      data = value; floor = value.floor; sync(); announceDisplay();
+      data = value; floor = value.floor; sync(); announceDisplay(command.action);
       try {
         await render(epoch);
         // A token moved onto a linked stair went to the other floor's table.

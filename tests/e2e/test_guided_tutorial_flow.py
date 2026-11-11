@@ -54,3 +54,44 @@ def test_the_first_world_tutorial_waits_for_each_step_and_resumes(atlas_page):
     expect(card).to_be_visible()
     expect(card).to_have_attribute('data-step', 'sculpt')
     expect(card.locator('#guided-tutorial-progress')).to_have_text('Step 6 of 9')
+
+
+@pytest.mark.viewports('desktop', reason='the card and its steps are the same at every width')
+def test_the_game_master_combat_step_hears_initiative_rolled_on_the_tabletop(atlas_page):
+    from world import scene_projects as scenes
+    from test_standalone_scene_flow import studio_frame
+
+    page = atlas_page.page
+    page.evaluate("localStorage.removeItem('cartovox.tutorialProgress.v1')")
+    atlas_page.open_fixture_world()
+    identifier = scenes.create('Tutorial skirmish')['id']
+
+    page.locator('.header-actions [data-open-manual]').click()
+    page.locator('#manual-modal [data-start-tutorial="game-master"]').click()
+    card = page.locator('#guided-tutorial')
+    for step in ('calendar', 'today', 'combat'):
+        card.locator('#guided-tutorial-skip').click()
+        expect(card).to_have_attribute('data-step', step)
+
+    # Show me goes to Scene maps, where battle maps are drawn.
+    card.locator('#guided-tutorial-show').click()
+    page.locator('#tab-scenes.active').wait_for(state='visible')
+
+    # Opening the table, or a token on it, is not yet a fight.
+    page.evaluate("id => CartoVoxTabletop.open({scene: id})", identifier)
+    gm = studio_frame(atlas_page, 'tabletop')
+    expect(gm.locator('#tabletop-sheet')).to_be_visible(timeout=30000)
+    # The table's controls are on the right; the card keeps to the left.
+    expect(card).to_have_attribute('data-corner', 'bottom-left')
+    expect(card.locator('#guided-tutorial-status')).to_have_text(
+        'Waiting for initiative or a turn on the tabletop…')
+    gm.locator('#tabletop-new-token').click()
+    gm.locator('#tabletop-token-name').fill('Bandit')
+    gm.locator('#tabletop-token-save').click()
+    expect(gm.locator('#tabletop-status')).to_have_text('Token saved.')
+    expect(card).to_have_attribute('data-step', 'combat')
+
+    # Rolling initiative starts one, and the card hears it from the table.
+    gm.get_by_role('button', name='Turns & dice', exact=True).click()
+    gm.locator('#tabletop-initiative-rest').click()
+    expect(card).to_have_attribute('data-step', 'sheet')

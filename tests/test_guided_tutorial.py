@@ -146,7 +146,8 @@ def test_every_word_on_the_card_is_translated(language):
     data = _tutorials()
     words = {"Step {number} of {count}", "Done: {step}", "Your first world is made",
              "Skip step", "Close tutorial", "Resume the tutorial", "Guided tutorials",
-             "New here? Your first world in ten minutes"}
+             "New here? Your first world in ten minutes",
+             "Waiting for initiative or a turn on the tabletop…"}
     for row in data["tutorials"]:
         words.add(row["name"])
         for step in row["steps"]:
@@ -311,6 +312,52 @@ def test_show_me_shows_what_essentials_holds_back_and_puts_it_back_after():
     assert out["keptForUse"] == "tools"
     assert out["unmarked"] is None
     assert out["marked"] == "advanced"
+
+
+def test_the_combat_step_waits_for_a_fight_to_start_on_the_tabletop():
+    out = _run("""
+      state.activeWorldId = 'w1';
+      const buses = [];
+      class Channel {
+        constructor(name) { this.name = name; this.closed = false; buses.push(this); }
+        close() { this.closed = true; }
+      }
+      const frame = element(['#tabletop-frame']);
+      frame.contentWindow = { location: { search: '?scene=&channel=' } };
+      const tabletop = element(['#tab-tabletop']);
+      const runner = api.create({ document, window: {}, storage, state: () => state,
+        BroadcastChannel: Channel, go: () => {},
+        setTimeout: callback => callback(), setInterval: () => 1, clearInterval: () => {} });
+      runner.start('game-master', 3);
+      runner.tick();
+      out.beforeScene = buses.length;
+      // A scene opens: the table writes its channel into its address.
+      frame.contentWindow.location.search = '?scene=s&channel=' + 'a'.repeat(32);
+      tabletop.classList.add('active');
+      runner.tick();
+      out.name = buses[0]?.name;
+      out.waiting = card['guided-tutorial-status'].textContent;
+      buses[0].onmessage({ data: { scene: 's', action: 'move', round: 0 } });
+      out.afterMove = runner.current().step;
+      buses[0].onmessage({ data: { scene: 's', action: 'initiative', round: 0 } });
+      out.afterRoll = runner.current().step;
+      out.closed = buses[0].closed;
+    """)
+    assert out["beforeScene"] == 0
+    assert out["name"] == "cartovox-tabletop-" + "a" * 32
+    assert out["waiting"] == "Waiting for initiative or a turn on the tabletop…"
+    assert out["afterMove"] == "combat"
+    assert out["afterRoll"] == "sheet"
+    # The next step no longer listens.
+    assert out["closed"] is True
+
+
+def test_the_tabletop_tells_its_channel_what_it_just_saved():
+    source = (WEB / "tabletop.js").read_text(encoding="utf-8")
+    assert "displayBus?.postMessage({...target, action, round: data.state.round || 0})" in source
+    assert "announceDisplay(command.action)" in source
+    for action in ("'initiative'", "'turn'"):
+        assert f"{{action: {action}" in source
 
 
 def test_clicks_on_the_steps_own_controls_finish_it():
