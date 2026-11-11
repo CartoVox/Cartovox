@@ -514,8 +514,11 @@ export function villageFor(header){
  return Number.isFinite(people)?people<=1000:null;
 }
 
-/* A village whose country is wooded at least this much stands in a clearing in the woods. */
+/* A village or town whose country is wooded at least this much stands in a clearing in
+   the woods. */
 const CLEARING_FOREST=.55;
+/* Towns up to about this built radius stand in their clearing; a city has cleared its country. */
+const CLEARING_TOWN_R=600;
 
 export function countryside(field,footprint,extent,seed,roads=[],farming='temperate',forest=0,small=null){
  const [ex,ey,ew,eh]=extent,salt=seed>>>0;
@@ -528,17 +531,20 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // A village in the forest stands in its clearing: its fields end at the woods' edge, a
  // ragged edge of woods closing in on them, and past it the woods run to the sheet's edge
  // with its assarts, fields cut out of the woods, among them.
- const clearing=village&&forest>=CLEARING_FOREST;
+ // So does a town, its clearing wider: a forest town of 1,800 was farmed to its sheet's
+ // edges with one copse on it, as a town in open country is.
+ const clearing=(village||R<CLEARING_TOWN_R)&&forest>=CLEARING_FOREST;
  // A town small on its sheet (a village on its 2 km sheet) has its farmland end well
  // inside the sheet, so the farmland's edge is its own; with less than that room it was
  // the sheet's, cut to a square. A city that fills its sheet keeps its band of fields,
  // giving out towards the sheet's edge and running on to it where it meets it.
  const room=Math.min(ew,eh)/2-R,roomy=Math.max(0,Math.min(1,room/R-1));
- // A clearing reaches a few fields past the village, about 150 to 300 m.
+ // A clearing reaches a few fields past the village, about 150 to 300 m, or a town,
+ // about 180 to 450 m.
  // In the desert the watered ground is a garden belt round the town, a few hundred metres,
  // and the open desert beyond: a desert town of 2,500 was farmed to its sheet's edges
  // like a town in the shires, palms in place of orchards.
- const reach=clearing?Math.max(150,Math.min(300,.55*R+80)):farming==='desert'?Math.max(200,Math.min(450,.5*R+150))
+ const reach=clearing?(village?Math.max(150,Math.min(300,.55*R+80)):Math.max(180,Math.min(450,.45*R+90))):farming==='desert'?Math.max(200,Math.min(450,.5*R+150))
   :full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
  const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
  // Farms string out along a high road: narrowly round a village, broadly round a city.

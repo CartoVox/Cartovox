@@ -210,3 +210,19 @@ out({lake:await look(300,'lake',[0,180]),green:await look(400,'lake',[],{layout:
         assert v['gap'] < 25 and v['east'] >= 2, result
         # A landing (a slipway and a stage) with its boats, not a port's row of jetties.
         assert 1 <= v["jetties"] <= 2 and v["boats"] >= 2, result
+
+
+def test_a_town_in_the_forest_stands_in_its_clearing_too():
+    result = run("""
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const input=inputFor(1800,{seed:77});
+Object.assign(input.recipe.settlement,{walls:false,roadBearings:[70,250],biome:'forest'});
+const g=await city.generateCity(input);
+const field=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water);
+const land=veg.countryside(field,g.header.plan.footprint,g.header.frame.extent,g.header.seed,[],'temperate',veg.forestFor(g.header),veg.villageFor(g.header));
+const area=r=>Math.abs(r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2;
+const total=land.plots.reduce((s,p)=>s+area(p.ring),0),wood=land.plots.filter(p=>p.kind==='wood').reduce((s,p)=>s+area(p.ring),0);
+out({wood:wood/Math.max(1,total)});
+""", timeout=300)
+    # A forest town of 1,800 was farmed to its sheet's edges with one copse (Delta V16).
+    assert result['wood'] > .3, result  # wood share of the sheet's ground
