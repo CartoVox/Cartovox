@@ -2048,8 +2048,11 @@ class Language:
             return "the folk"
         s = source[0].upper() + source[1:]
         key = self.key
+        # A suffix that starts with a vowel takes the place of the word's
+        # final vowels rather than piling onto them: Tonokese, not Tonokuese.
+        bare = re.sub(r"(?<=...)[aeiou]+$", "", s, flags=re.I)
         if key == "vahlen":
-            return (s[:-1] if s[-1].lower() in "aeiouy" else s) + "ish"
+            return re.sub(r"(?<=...)y$", "", bare, flags=re.I) + "ish"
         if key == "aeloria":
             return s if s.lower().endswith("n") else s + "n"
         if key in ("qadir", "khorash"):
@@ -2058,7 +2061,7 @@ class Language:
         if key == "motu":
             return s if s.lower().endswith(("a", "i", "u")) else s + "a"
         if key == "shen":
-            return s if s.lower().endswith(("n", "i")) else s + "ese"
+            return s if s.lower().endswith(("n", "i")) else bare + "ese"
         return s
 
     def demonym_candidates(self, name):

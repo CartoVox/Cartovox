@@ -228,3 +228,13 @@ def test_locked_culture_conflicts_are_visible_on_the_world_dashboard():
     assert "lore.culture_name_conflicts" in script
     assert "Locked culture names conflict" in script
     assert "audit.locked_conflicts" in script
+
+
+def test_a_demonym_suffix_takes_the_place_of_final_vowels():
+    """Culture names read The Tonokuese and The Umisatoese: -ese was glued
+    after the place's last vowel. It now takes that vowel's place, keeps a
+    y (Umimiyese) and leaves short words whole."""
+    shen, vahlen = Language("shen", 3), Language("vahlen", 3)
+    assert [shen.demonym(word) for word in ("Tonokuma", "Umisato", "Umimiya", "Satori", "Kyo")] == [
+        "Tonokese", "Umisatese", "Umimiyese", "Satori", "Kyoese"]
+    assert [vahlen.demonym(word) for word in ("Wicei", "Frea", "Jarny")] == ["Wicish", "Freish", "Jarnish"]

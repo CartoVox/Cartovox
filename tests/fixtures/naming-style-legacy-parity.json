@@ -17,7 +17,7 @@
     {
       "seed": 7,
       "custom": true,
-      "sha256": "fd9f47af0b2f5c0b54f9a2db8b7909dca09576b25852d26b7ec190c04c1f2a61",
+      "sha256": "c2b5a2d17c1b43821187c158fe4ec645055f72337d7e5ca0e36172323ce70fdb",
       "families": [
         "tongue:legacy-custom",
         "vahlen",
@@ -30,7 +30,7 @@
     {
       "seed": 13,
       "custom": false,
-      "sha256": "97c1c37b2c3a820759a3fffdd3237d34cb8e8a2394c4d8a82d4d29b37bf63475",
+      "sha256": "dcf9a7c37e6c8ad675c1710f30b9e9f4803edab6c1cf050ab7d9455b76618c10",
       "families": [
         "qadir",
         "khorash",
@@ -43,7 +43,7 @@
     {
       "seed": 13,
       "custom": true,
-      "sha256": "82b5922dfe0da1209ec2d51769ca5436dfbff6e3d26d6f0dec19800f79480866",
+      "sha256": "239d67de4e5f47ec4271b74de13e4c64f5c559ba92ee11798710cdde82d4c719",
       "families": [
         "tongue:legacy-custom",
         "qadir",
@@ -56,7 +56,7 @@
     {
       "seed": 1741,
       "custom": false,
-      "sha256": "96c77a3b12386c209be19d731dbded77dbfc1b4f243e4fbc870c5a0562bc5595",
+      "sha256": "6a59f9961767f900153cefd5f4d0fe2d5fab63195458ade1e2ded6462a45b939",
       "families": [
         "motu",
         "qadir",
@@ -69,7 +69,7 @@
     {
       "seed": 1741,
       "custom": true,
-      "sha256": "8efd26d273c9acd50025141dceb752ce85b955c773eecc639ec4ca81dc145ff9",
+      "sha256": "255353026aa4b4dceb9c7003f0f302176f1e6d88bf6b4a494f96858f08cca9d9",
       "families": [
         "tongue:legacy-custom",
         "motu",
@@ -82,7 +82,7 @@
     {
       "seed": 60613,
       "custom": false,
-      "sha256": "ba1c5a86ec25bd68994698e5b90e507e9f9511514a8c4497f43ebafacf24092a",
+      "sha256": "855458d58225fb810c01a348466f5e204bebe60b65629e0034a93092ef852946",
       "families": [
         "vahlen",
         "khorash",
@@ -95,7 +95,7 @@
     {
       "seed": 60613,
       "custom": true,
-      "sha256": "a4996b7f737ef142dcedd6fb1285568d876419204e5f9684b904c0e975f95a61",
+      "sha256": "5d9d6881dd377d7a11182b646870232cb2a26e8712592e4cebdc8fa24ec36431",
       "families": [
         "tongue:legacy-custom",
         "vahlen",
