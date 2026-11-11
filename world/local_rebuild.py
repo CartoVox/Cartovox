@@ -836,6 +836,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .region_briefs import delta_requests, terrain_operations
     from .climate_coupling import report as coupling_report
     from .edit_influence import LOCAL_LAND_SHARE, captured_courses, courses_from
+    from .edit_plan import local_share_text
     from .stage_checkpoint import round_ground
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
@@ -1452,12 +1453,14 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             reason="the cells beside the moved ground, whose slope reads it, and their courses")
     if widened.any() or sloped.any():
         share = influence.report["share_of_land"]
+        # Worded as the review and the finish word the area.
+        reach = local_share_text(influence.report.get("share_of_world", share))
         if widened.any():
             step(f"  a river the edit turns runs through {int(widened.sum())} more cells; the "
-                 f"area solved again is now {share:.1%} of the land")
+                 f"area solved again is now {reach} of the world")
         if sloped.any():
             step(f"  {int(sloped.sum())} more cells read their slope off the moved ground or "
-                 f"carry their runoff; the area solved again is now {share:.1%} of the land")
+                 f"carry their runoff; the area solved again is now {reach} of the world")
         if share >= LOCAL_LAND_SHARE:
             raise LocalUnavailable(
                 f"a river the edit turns takes its reach to {share:.0%} of the land"

@@ -128,6 +128,10 @@ def _fields(world: Path, *names):
 def test_a_small_ridge_rebuilds_only_the_area_around_it(worlds):
     assert worlds.influence.local, worlds.influence.report["blockers"]
     assert "solves that area again" in worlds.local_log
+    # The log words the area as the review does: "less than 1%" or
+    # "about 3%" of the world, never "0.0% of the land".
+    assert re.search(r"the edit reaches (less than 1%|about \d+%) of the world",
+                     worlds.local_log), worlds.local_log[-2000:]
     assert "climate solved again in a window" in worlds.local_log
     assert "not possible" not in worlds.local_log
     assert "tectonics" not in worlds.local_log

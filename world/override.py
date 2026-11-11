@@ -1161,7 +1161,11 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         # The review's estimate: a river the edit turns widens the area once
         # the water is routed (world/local_rebuild.rebuild_ground).
         estimated_share = report.get("share_of_world")
-        step(f"  the edit reaches {report['share_of_land']:.1%} of the land, so this "
+        # Worded as the review words it (world/edit_plan.local_share_text),
+        # so a small edit reads "less than 1%" in both, never "0.0%".
+        from .edit_plan import local_share_text
+        reach = report.get("share_of_world", report["share_of_land"])
+        step(f"  the edit reaches {local_share_text(reach)} of the world, so this "
              "rebuild solves that area again and keeps the rest of the world as it was")
         try:
             saved = local_rebuild.saved_ground(ctx, stored_overrides)
