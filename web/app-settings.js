@@ -624,6 +624,7 @@
       'cartovox.untriedTools.v1',
       'cartovox.tourSeenVersion.v1',
       'cartovox.toolsShownOffered.v1',
+      'cartovox.tutorialProgress.v1',
       'cartovox.commandRecent.v1',
       'cartovox.libraryView.v1',
       'cartovox.mapKeys.v1',

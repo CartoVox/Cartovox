@@ -104,6 +104,8 @@ MENU = (
     ("Help", (
         item("CartoVox Manual", "page:act:help", "?"),
         item("Take the Tool Tour", "page:act:tour"),
+        item("Your First World in Ten Minutes", "page:act:tutorial"),
+        item("Resume the Tutorial", "page:act:tutorial-resume"),
         item("Keyboard Shortcuts", "page:act:keys"),
         SEPARATOR,
         item("Ask on Discord…", "shell:discord"),

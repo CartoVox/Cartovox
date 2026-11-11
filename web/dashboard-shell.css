@@ -752,9 +752,27 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 @media (prefers-reduced-motion: reduce) {
 @layer components {
 
-  .capability-tour { transition: none; }
+  .capability-tour,
+  .guided-tutorial { transition: none; }
 }
 
+}
+
+/* The outline breathes to catch the eye, unless motion is reduced (the
+   system's setting or App settings' Motion). */
+@media (prefers-reduced-motion: no-preference) {
+@layer components {
+
+  html:not([data-motion="reduced"]) .tutorial-target { animation: tutorial-target-pulse 1.6s ease-in-out infinite; }
+}
+
+}
+@layer components {
+
+@keyframes tutorial-target-pulse {
+  0%, 100% { outline-offset: 3px; }
+  50% { outline-offset: 6px; }
+}
 }
 @layer components {
 
@@ -791,6 +809,65 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 .create-route > .capability-crosslink { flex: 1 0 100%; padding-top: var(--space-2); border-top: 1px solid var(--line); }
 #export-dropdown-menu { min-width: 300px; }
 #export-dropdown-menu .capability-crosslink { padding: var(--space-2) 10px var(--space-2); border-bottom: 1px solid var(--line); }
+
+/* The guided tutorials (guided-tutorial.js): a card the size of the tool
+   tour's, in whichever corner covers least of the control it outlines. It is
+   never modal, so nothing behind it is dimmed or blocked. */
+.guided-tutorial {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 85;
+  transition: opacity 120ms ease;
+  width: min(360px, calc(100vw - 36px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: var(--space-3) 18px var(--space-4);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
+  box-shadow: var(--shadow-3);
+}
+.guided-tutorial[data-corner="bottom-left"] { left: 18px; right: auto; bottom: 18px; top: auto; }
+.guided-tutorial[data-corner="top-right"] { right: 18px; left: auto; top: 56px; bottom: auto; }
+.guided-tutorial[data-corner="top-left"] { left: 18px; right: auto; top: 56px; bottom: auto; }
+.guided-tutorial.is-stood-aside { opacity: 0.35; }
+.guided-tutorial.is-stood-aside:hover,
+.guided-tutorial.is-stood-aside:focus-within { opacity: 1; }
+.guided-tutorial-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.guided-tutorial-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--text-2xl);
+  cursor: pointer;
+}
+.guided-tutorial-close:hover,
+.guided-tutorial-close:focus-visible { background: var(--bg-hover); color: var(--ink); }
+.guided-tutorial-progress { display: block; margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); }
+.guided-tutorial h3 { margin: var(--space-1) 0; font: 600 var(--text-xl)/1.25 var(--display); }
+.guided-tutorial p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
+.guided-tutorial-paths { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.guided-tutorial-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.guided-tutorial-actions #guided-tutorial-show,
+.guided-tutorial-actions #guided-tutorial-done { flex: 1 1 auto; }
+.guided-tutorial .guided-tutorial-status { margin-top: var(--space-2); color: var(--ok); font-size: var(--text-xs); }
+.guided-tutorial .guided-tutorial-status:empty { display: none; }
+.guided-tutorial-note { display: block; margin-top: var(--space-2); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+/* The control the step is done with: outlined, not covered. */
+.tutorial-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.tour-tutorial-offer { margin: var(--space-2) 0 0; }
+.tour-tutorial-offer .text-btn { padding: 0; }
+.manual-tutorials { margin: var(--space-3) 0; }
+.manual-tutorials h3 { margin: 0 0 var(--space-2); font-size: var(--text-base); }
+.manual-tutorials .btn-row { flex-wrap: wrap; }
 
 /* Reusable panel disclosure. The same button hides and restores the panel. */
 [data-collapsible] { --collapse-label: 'Panel'; }

@@ -350,6 +350,9 @@
         node('tour-example-note')?.classList.toggle(
           'hidden', !current.final);
         node('tour-skip')?.classList.toggle('hidden', Boolean(current.final));
+        /* The guided path: the same first world, a step at a time on the
+           real controls (guided-tutorial.js starts it from the button). */
+        node('tour-tutorial-offer')?.classList.toggle('hidden', !current.final);
         renderToolsShown(Boolean(current.final));
 
         const dots = node('tour-dots');
@@ -484,9 +487,11 @@
             onOwnWorld();
             return;
           }
-          /* The example button belongs to `example-world.js`; closing here
-             lets the reader watch it build or land in the world it opened. */
-          if (event.target?.closest?.('[data-example-world-action]')) {
+          /* The example button belongs to `example-world.js`, and the
+             tutorial's to app-help.js; closing here lets the reader watch
+             the world build, or the tutorial's first step, unobstructed. */
+          if (event.target?.closest?.('[data-example-world-action]')
+              || event.target?.closest?.('[data-start-tutorial]')) {
             setOpen(false);
           }
         });

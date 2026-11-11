@@ -7,6 +7,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
     const CAPABILITY_TOUR_KEY = 'cartovox.capabilityTourDismissed.v1';
+    // The tutorial in progress (guided-tutorial.js owns it); here only its
+    // presence is read, to show Help's Resume the tutorial.
+    const TUTORIAL_PROGRESS_KEY = 'cartovox.tutorialProgress.v1';
     // The guide's words in the reader's language (web/interface-language.js);
     // each task's label and summary (world/workflows.py) are catalog messages.
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -246,7 +249,52 @@
         }, 0);
       }
 
+      /* --- the guided tutorials -------------------------------------------
+         guided-tutorial.js loads on the first press of a [data-start-tutorial]
+         control (Help, the welcome, the palette, the desktop Help menu), so
+         the Library never pays for it. "resume" carries on where the reader
+         closed it. */
+      let tutorial = null;
+
+      function renderTutorialResume() {
+        let saved = null;
+        try { saved = localStorage?.getItem?.(TUTORIAL_PROGRESS_KEY); }
+        catch (_error) { saved = null; }
+        document.querySelectorAll('[data-resume-tutorial]').forEach(control => {
+          control.hidden = !saved;
+        });
+      }
+
+      async function openTutorial(id) {
+        actions.setManualOpen(false);
+        await services.workspaceAssets.ensure('tutorial');
+        tutorial ||= window.CartoVoxTutorial.create({
+          document,
+          window,
+          storage: localStorage,
+          state: () => state,
+          go: tab => actions.switchTab(tab),
+          onProgress: renderTutorialResume,
+        });
+        if (id === 'resume') tutorial.resume();
+        else tutorial.start(id);
+      }
+
+      function setupGuidedTutorials() {
+        document.addEventListener('click', event => {
+          const control = event.target.closest?.('[data-start-tutorial]');
+          if (!control) return;
+          event.preventDefault();
+          openTutorial(control.dataset.startTutorial || 'first-world').catch(error => {
+            InteractionState?.notify?.(document, {
+              kind: 'failed', title: t('The tutorial could not open'), detail: error.message });
+          });
+        });
+        renderTutorialResume();
+      }
+
       function setupCapabilityTour() {
+        setupGuidedTutorials();
         // The guided tour is summoned from Help, never floated over a first
         // session: the welcome sheet explains what CartoVox is, and a second card
         // in the corner was the most generic thing on the screen. The dismissal

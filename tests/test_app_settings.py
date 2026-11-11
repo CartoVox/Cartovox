@@ -109,6 +109,11 @@ STATE_OWNERSHIP = {
         "first-run-tour.js", CLEAR,
         "which version's welcome tour has been dismissed. A preference reset "
         "is a request to be shown the introduction again"),
+    "cartovox.tutorialProgress.v1": (
+        "guided-tutorial.js", CLEAR,
+        "which guided tutorial is unfinished and the step it was closed on, "
+        "for Help's Resume the tutorial. A preference reset is a request to be "
+        "treated as a newcomer again, so the tutorials start from the top"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.libraryView.v1": ("library.js", CLEAR, ""),
     "cartovox.mapKeys.v1": ("atlas-command.js", CLEAR, ""),

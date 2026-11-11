@@ -1,0 +1,756 @@
+/* CartoVox guided tutorials.
+
+   The welcome says what CartoVox is and the first-hour guide
+   (docs/reference/first-hour.md) says where things are, but Delta V16 put
+   hundreds of features in front of someone who has not made a world yet,
+   and reading about a control is not the same as having used it. These
+   tutorials are the hands-on way in: a card names one thing to do, the real
+   control it is done with is outlined, and the card moves on when the reader
+   has actually done it.
+
+   "Onboarding never traps": the card is never modal and never covers the
+   page. Its close is in the corner at every step, Skip step moves on without
+   doing anything, and closing keeps the place, so Help and the command
+   palette offer "Resume the tutorial" until the last step is done. Show me is
+   the guided path: it opens the workspace, the menu or the panel the control
+   lives in and scrolls to it.
+
+   Each step says how it knows it is done by reading what the app already
+   shows -- the brief's text, the open map view, the inspector, a rebuild
+   finishing, a name's revision -- or a click or change on the step's own
+   controls. Nothing here does the step for the reader.
+
+   It loads on demand (index.html, data-workspace-asset="tutorial"), with
+   the first Help or welcome button that asks for it; the Library never
+   pays for it. */
+(function attachCartoVoxTutorial(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.CartoVoxTutorial = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function guidedTutorialModule() {
+    'use strict';
+
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+    /* The tutorial in progress and the step it is on ({tutorial, step}),
+       removed when its last step is done. Help's "Resume the tutorial"
+       (app-help.js) shows while it is there. */
+    const PROGRESS_KEY = 'cartovox.tutorialProgress.v1';
+    /* How often the card looks again at what the reader has done. Clicks,
+       changes and typing look at once; the timer catches what they cannot,
+       such as a build finishing. */
+    const POLL_MS = 450;
+
+    function words(text) {
+      return String(text || '').trim().split(/\s+/).filter(Boolean).length;
+    }
+
+    /* Two written lines and a [[link]] among them. */
+    function hasTwoLinesAndLink(text) {
+      const value = String(text || '');
+      const lines = value.split(/\n+/).filter(line => line.trim());
+      return lines.length >= 2 && /\[\[[^\]\n]+\]\]/.test(value);
+    }
+
+    function pendingEdits(win) {
+      const pending = win?.mapEditor?.pendingEdits || {};
+      return Object.values(pending)
+        .reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0);
+    }
+
+    /* --- the tutorials -------------------------------------------------- */
+    /* A step names what to do (`title`, `text`), where it is done (`tab`,
+       and `targets`: the first one on screen is outlined), how it knows it
+       is done (`done`, given what `begin` noted when the step opened), and
+       optionally what to say while the app works (`waiting`) and what Show
+       me opens on the way (`prepare`). */
+    const FIRST_WORLD = Object.freeze({
+      id: 'first-world',
+      name: 'Your first world in ten minutes',
+      steps: Object.freeze([
+        {
+          id: 'describe',
+          title: 'Describe a world',
+          text: 'In Create, write a sentence or two about the world you want under Your world in a few sentences. Three words are enough to start.',
+          tab: 'explorer',
+          targets: ['#brief-thesis', '#create-start-choices'],
+          begin: probe => ({ text: probe.value('#brief-thesis') }),
+          done: (probe, memory) => {
+            const text = probe.value('#brief-thesis');
+            return words(text) >= 3 && text !== memory.text;
+          },
+        },
+        {
+          id: 'candidate',
+          title: 'Pick a candidate',
+          text: 'Choose Search candidates. When the worlds come back, click the one you like and choose Continue.',
+          tab: 'explorer',
+          targets: probe => {
+            const chosen = probe.state()?.candidateSelected;
+            return chosen !== null && chosen !== undefined
+              ? ['#btn-create-to-choose']
+              : ['.candidate-card .candidate-pick', '#btn-roll-batch', '#btn-create-to-candidates'];
+          },
+          done: probe => probe.createView() === 'build',
+          waiting: probe => (probe.state()?.isScanning ? 'Finding candidates…' : ''),
+        },
+        {
+          id: 'sketch',
+          title: 'Build a Sketch world',
+          text: 'Under What to make, choose Sketch world, then Generate world. A Sketch takes about 20 seconds.',
+          tab: 'explorer',
+          targets: probe => (probe.checked('#create-make-sketch')
+            ? ['#btn-generate-full'] : ['#create-make-sketch', '#create-make']),
+          begin: probe => ({ worlds: probe.worldIds() }),
+          done: (probe, memory) => {
+            const state = probe.state();
+            if (state?.isGenerating) return false;
+            return probe.worldIds().some(id => !memory.worlds.includes(id));
+          },
+          waiting: probe => (probe.state()?.isGenerating ? 'Building your world…' : ''),
+        },
+        {
+          id: 'view',
+          title: 'Switch the map view',
+          text: 'In World → Map, open Maps and choose another map: the climate, the biomes, the peoples.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#layer-bar', '.world-task-button[data-world-task="maps"]'],
+          /* The map library is a drawer, opened from the rail's Maps. */
+          prepare: probe => {
+            if (!probe.visible('#layer-bar')) probe.click('.world-task-button[data-world-task="maps"]');
+          },
+          begin: probe => ({ layer: probe.state()?.activeLayer }),
+          done: (probe, memory) => probe.tabActive('studio')
+            && probe.state()?.activeLayer !== memory.layer,
+        },
+        {
+          id: 'place',
+          title: 'Click a place',
+          text: 'Click any land on the map. The Map cell inspector says what is there and why.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#map-container'],
+          begin: probe => ({ shown: probe.visible('#cell-inspector'),
+                             title: probe.textOf('#cell-inspector-title') }),
+          done: (probe, memory) => probe.visible('#cell-inspector')
+            && (!memory.shown || probe.textOf('#cell-inspector-title') !== memory.title),
+        },
+        {
+          id: 'sculpt',
+          title: 'Sculpt a hill and rebuild',
+          text: 'Open Sculpt, choose Peak and click the land to raise a hill. Then choose Review & re-simulate and rebuild only the area around your edit.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: probe => {
+            if (!probe.open('#editor-toolbar')) return ['#btn-open-sculptor'];
+            if (probe.pending() === 0) {
+              return probe.pressed('#editor-toolbar .editor-tool-btn[data-tool="mountain"]')
+                ? ['#map-container']
+                : ['#editor-toolbar .editor-tool-btn[data-tool="mountain"]', '#editor-toolbar'];
+            }
+            return ['#btn-apply-resimulate'];
+          },
+          begin: () => ({ sculpted: false, rebuilding: false }),
+          done: (probe, memory) => {
+            if (probe.pending() > 0) memory.sculpted = true;
+            if (memory.sculpted && probe.state()?.isGenerating) memory.rebuilding = true;
+            return memory.rebuilding && !probe.state()?.isGenerating && probe.pending() === 0;
+          },
+          waiting: (probe, memory) => (memory.rebuilding && probe.state()?.isGenerating
+            ? 'Rebuilding the area around your edit…' : ''),
+        },
+        {
+          id: 'town',
+          title: 'Name a town',
+          text: 'Click a town on the map. In the inspector, choose Rename beside its name, type a new one and choose Rename everywhere.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#cell-inspector [data-cell-name-entity]', '#map-container'],
+          begin: probe => ({ revision: probe.state()?.activeWorldData?.names_revision }),
+          done: (probe, memory) => {
+            const revision = probe.state()?.activeWorldData?.names_revision;
+            return revision !== undefined && revision !== memory.revision;
+          },
+        },
+        {
+          id: 'write',
+          title: 'Write two lines with a link',
+          text: 'In Write → Manuscript, start a book if there is none, then write two lines in the chapter. Type [[ and choose a place to link it.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-editor-pane', '[data-manuscript-empty-action]', '#manuscript-new-book'],
+          begin: probe => ({ text: probe.chapterText() }),
+          done: (probe, memory) => {
+            const text = probe.chapterText();
+            return text !== memory.text && hasTwoLinesAndLink(text);
+          },
+        },
+        {
+          id: 'export',
+          title: 'Export a PNG',
+          text: 'In World → Map, open Export and choose a projection under Current map in a projection. The PNG downloads.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#export-dropdown-menu .export-chooser', '#btn-export-dropdown'],
+          prepare: probe => probe.openExport(),
+          done: probe => probe.clicked('#export-dropdown-menu [data-projection]'),
+        },
+      ]),
+    });
+
+    const GAME_MASTER = Object.freeze({
+      id: 'game-master',
+      name: 'For game masters',
+      steps: Object.freeze([
+        {
+          id: 'campaign',
+          title: 'Start a campaign',
+          text: 'In World → Campaign, choose New campaign. It keeps what your players know apart from what you know.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-new'],
+          done: probe => probe.visible('#campaign-editor'),
+        },
+        {
+          id: 'calendar',
+          title: 'Design a calendar',
+          text: 'Under At the table, choose Design calendars to name the months, weekdays and festivals your table counts in.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-calendar-design', '#campaign-table-panel'],
+          done: probe => probe.clicked('#campaign-calendar-design') || probe.changed('#campaign-calendar'),
+        },
+        {
+          id: 'today',
+          title: 'Read the Today card',
+          text: 'Choose Next day. The Today card gives the date and the weather where the party stands.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-clock-next', '#campaign-today'],
+          done: probe => probe.clicked('#campaign-clock-next, #campaign-clock-advance'),
+        },
+        {
+          id: 'combat',
+          title: 'Run a scene with a combat',
+          text: 'Open Scene maps, lay out a battle map and play it at the table. The tabletop’s turn order is a combat tracker.',
+          needsWorld: true,
+          targets: ['#world-scenes'],
+          done: probe => probe.tabActive('scenes') || probe.tabActive('tabletop'),
+        },
+        {
+          id: 'sheet',
+          title: 'Print the session sheet',
+          text: 'Back in Campaign, choose Print the session sheet: one page with the date, the weather, supplies, secrets and encounters.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-session-sheet', '#campaign-table-panel'],
+          done: probe => probe.clicked('#campaign-session-sheet'),
+        },
+      ]),
+    });
+
+    const NOVELIST = Object.freeze({
+      id: 'novelist',
+      name: 'For novelists',
+      steps: Object.freeze([
+        {
+          id: 'book',
+          title: 'Start a book',
+          text: 'In Write → Manuscript, choose New book and give it a title.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-new-book', '[data-manuscript-empty-action]'],
+          done: probe => probe.clicked('#manuscript-new-book, [data-manuscript-empty-action]'),
+        },
+        {
+          id: 'chapter',
+          title: 'Add a chapter',
+          text: 'Choose Add chapter. Each chapter is a page in your world’s vault.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-new-chapter'],
+          done: probe => probe.clicked('#manuscript-new-chapter'),
+        },
+        {
+          id: 'corkboard',
+          title: 'Lay out the corkboard',
+          text: 'Open Outline and choose Corkboard: every scene as an index card you can move.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: probe => (probe.visible('#manuscript-outline')
+            ? ['#manuscript-outline-corkboard'] : ['#manuscript-outline-toggle']),
+          done: probe => probe.attribute('#manuscript-outline-corkboard', 'aria-pressed') === 'true',
+        },
+        {
+          id: 'book-map',
+          title: 'Make a book map',
+          text: 'In the panel’s Style tab, Book map draws a black-and-white map sized to your trim. Place it in the chapter or download it.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-book-map', '#manuscript-side-tabs [data-side-tab="style"]'],
+          prepare: probe => probe.click('#manuscript-side-tabs [data-side-tab="style"]'),
+          done: probe => probe.clicked('[data-book-map]'),
+        },
+        {
+          id: 'export',
+          title: 'Export the book',
+          text: 'Choose a format under Export book: Word, EPUB, a web page and more.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-export'],
+          done: probe => probe.changed('#manuscript-export'),
+        },
+      ]),
+    });
+
+    const MAP_MAKER = Object.freeze({
+      id: 'map-maker',
+      name: 'For map-makers',
+      steps: Object.freeze([
+        {
+          id: 'studio',
+          title: 'Open Render Studio',
+          text: 'In World → Map, choose Render Studio. It changes how the world is drawn, never what it is.',
+          tab: 'studio',
+          needsWorld: true,
+          /* The map dock keeps Render Studio in its Tools menu. */
+          targets: ['#btn-open-render', '#map-tools-menu > summary'],
+          prepare: probe => probe.setOpen('#map-tools-menu', true),
+          done: probe => probe.open('#render-studio'),
+        },
+        {
+          id: 'recipe',
+          title: 'Choose a recipe',
+          text: 'Pick a Map recipe for a whole look at once, or name your own and choose Save recipe.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#render-recipe', '#render-studio'],
+          prepare: probe => probe.setOpen('#render-studio', true),
+          done: probe => probe.changed('#render-recipe') || probe.clicked('#btn-render-save-recipe'),
+        },
+        {
+          id: 'furniture',
+          title: 'Add map furniture',
+          text: 'In the layer list, turn on the compass rose, scale bar, cartouche or legend, then drag it on the preview.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#render-layers', '#render-studio'],
+          prepare: probe => probe.setOpen('#render-studio', true),
+          done: probe => probe.changed('#render-layers') || probe.clicked('[data-furniture-handle]'),
+        },
+        {
+          id: 'large-map',
+          title: 'Make a Large map',
+          text: 'In Export, choose Large map: the whole world at up to 16K, drawn tile by tile.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#btn-dl-large-map', '#btn-export-dropdown'],
+          prepare: probe => probe.openExport(),
+          done: probe => probe.clicked('#btn-dl-large-map'),
+        },
+        {
+          id: 'cmyk',
+          title: 'Bind a CMYK PDF',
+          text: 'In Export, choose Bound atlas and set Colour to Print (CMYK) for a print shop.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#atlas-pdf-colour', '#btn-dl-atlas-pdf', '#btn-export-dropdown'],
+          prepare: probe => { if (!probe.visible('#atlas-pdf-colour')) probe.openExport(); },
+          done: probe => probe.changed('#atlas-pdf-colour') && probe.value('#atlas-pdf-colour') === 'cmyk',
+        },
+      ]),
+    });
+
+    const TUTORIALS = Object.freeze([FIRST_WORLD, GAME_MASTER, NOVELIST, MAP_MAKER]);
+    /* What the last card of any tutorial offers next. */
+    const NEXT_STEPS = Object.freeze(['game-master', 'novelist', 'map-maker']);
+
+    function tutorialNamed(id) {
+      return TUTORIALS.find(tutorial => tutorial.id === id) || null;
+    }
+
+    function readProgress(storage) {
+      if (!storage) return null;
+      try {
+        const saved = JSON.parse(storage.getItem(PROGRESS_KEY) || 'null');
+        const tutorial = tutorialNamed(saved?.tutorial);
+        if (!tutorial) return null;
+        const step = Math.max(0, Math.min(Number(saved.step) || 0, tutorial.steps.length - 1));
+        return { tutorial: tutorial.id, step };
+      } catch (_error) { return null; }
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const storage = context.storage || null;
+      const appState = context.state || (() => null);
+      const go = context.go || (() => {});
+      const onProgress = context.onProgress || (() => {});
+      const later = context.setTimeout || ((callback, delay) => setTimeout(callback, delay));
+      const every = context.setInterval || ((callback, delay) => setInterval(callback, delay));
+      const stopEvery = context.clearInterval || (handle => clearInterval(handle));
+
+      let tutorial = null;
+      let index = 0;
+      let finished = false;
+      let memory = {};
+      let open = false;
+      let timer = null;
+      let outlined = null;
+      let status = '';
+      /* Clicks and changes on the page since this step opened, as the
+         elements they landed on; `clicked`/`changed` match them against a
+         step's selectors. */
+      let clicks = [];
+      let changes = [];
+      let initialized = false;
+
+      function node(id) { return doc.getElementById?.(id) || null; }
+      function query(selector) {
+        try { return doc.querySelector?.(selector) || null; } catch (_error) { return null; }
+      }
+
+      function shown(element) {
+        if (!element || element.hidden) return false;
+        if (element.closest?.('.hidden, [hidden], [aria-hidden="true"]')) return false;
+        const rects = element.getClientRects?.();
+        if (rects && !rects.length) return false;
+        const box = element.getBoundingClientRect?.();
+        return !box || box.width > 0 || box.height > 0;
+      }
+
+      function matches(rows, selector) {
+        return rows.some(element => {
+          try { return Boolean(element?.closest?.(selector)); } catch (_error) { return false; }
+        });
+      }
+
+      const probe = Object.freeze({
+        state: () => appState(),
+        el: query,
+        visible: selector => shown(query(selector)),
+        value: selector => String(query(selector)?.value ?? ''),
+        checked: selector => Boolean(query(selector)?.checked),
+        open: selector => Boolean(query(selector)?.open),
+        pressed: selector => query(selector)?.classList?.contains('active')
+          || query(selector)?.getAttribute?.('aria-pressed') === 'true',
+        attribute: (selector, name) => query(selector)?.getAttribute?.(name) ?? null,
+        textOf: selector => String(query(selector)?.textContent || '').trim(),
+        tabActive: id => Boolean(node(`tab-${id}`)?.classList?.contains('active')),
+        createView: () => node('tab-explorer')?.dataset?.createView || '',
+        worldIds: () => (appState()?.savedWorlds || [])
+          .map(world => world?.id ?? world?.world_id).filter(Boolean).map(String),
+        pending: () => pendingEdits(win),
+        /* The chapter as written: the rich editor when it is mounted, its
+           plain textarea otherwise. */
+        chapterText: () => {
+          const mount = node('manuscript-editor-mount');
+          if (mount && !mount.classList?.contains('hidden')) return String(mount.innerText ?? mount.textContent ?? '');
+          return String(node('manuscript-editor')?.value || '');
+        },
+        clicked: selector => matches(clicks, selector),
+        changed: selector => matches(changes, selector),
+        click: selector => query(selector)?.click?.(),
+        /* The World map's Export menu, opened by its own button so it
+           closes the way it always does. */
+        openExport: () => {
+          if (node('export-dropdown-menu')?.classList?.contains('hidden')) node('btn-export-dropdown')?.click?.();
+        },
+        setOpen: (selector, value) => {
+          const element = query(selector);
+          if (element && 'open' in element) element.open = value;
+        },
+      });
+
+      function step() { return tutorial?.steps[index] || null; }
+
+      function hasWorld() { return Boolean(appState()?.activeWorldId); }
+
+      function targetsOf(current) {
+        if (!current) return [];
+        if (current.needsWorld && !hasWorld()) {
+          return ['#btn-dock-open', '#archive-grid [data-ui-action="open-world"]'];
+        }
+        const rows = typeof current.targets === 'function' ? current.targets(probe) : current.targets;
+        return Array.isArray(rows) ? rows : [];
+      }
+
+      /* The first of the step's controls that is on screen. */
+      function target() {
+        for (const selector of targetsOf(step())) {
+          const element = query(selector);
+          if (shown(element)) return element;
+        }
+        return null;
+      }
+
+      function reducedMotion() {
+        if (doc.documentElement?.getAttribute?.('data-motion') === 'reduced') return true;
+        return Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      }
+
+      function outline(element) {
+        if (outlined === element) return;
+        outlined?.classList?.remove('tutorial-target');
+        outlined?.removeAttribute?.('data-tutorial-target');
+        outlined = element || null;
+        outlined?.classList?.add('tutorial-target');
+        outlined?.setAttribute?.('data-tutorial-target', step()?.id || '');
+      }
+
+      function save() {
+        if (!storage) return;
+        try {
+          if (tutorial && !finished) {
+            storage.setItem(PROGRESS_KEY, JSON.stringify({ tutorial: tutorial.id, step: index }));
+          } else {
+            storage.removeItem(PROGRESS_KEY);
+          }
+        } catch (_error) { /* a blocked store only means it cannot resume */ }
+        onProgress(readProgress(storage));
+      }
+
+      function begin() {
+        clicks = [];
+        changes = [];
+        const current = step();
+        memory = current?.begin?.(probe) || {};
+      }
+
+      /* --- the card ------------------------------------------------------- */
+      function place() {
+        const card = node('guided-tutorial');
+        if (!card || card.classList.contains('hidden')) return;
+        const placement = win.AtlasGuidePlacement;
+        const rect = outlined?.getBoundingClientRect?.();
+        if (!placement || !rect || (!rect.width && !rect.height)) {
+          card.dataset.corner = 'bottom-right';
+          card.classList.remove('is-stood-aside');
+          return;
+        }
+        const box = card.getBoundingClientRect();
+        const dock = query('.map-hud')?.getBoundingClientRect?.();
+        const chosen = placement.bestCorner(
+          { width: box.width, height: box.height }, [rect, dock],
+          { width: win.innerWidth || 1280, height: win.innerHeight || 800 });
+        card.dataset.corner = chosen.corner;
+        card.classList.toggle('is-stood-aside', !chosen.clear);
+      }
+
+      function setText(id, text) {
+        const element = node(id);
+        if (element) element.textContent = text;
+      }
+
+      function render() {
+        const card = node('guided-tutorial');
+        if (!card) return;
+        card.classList.toggle('hidden', !open);
+        card.setAttribute('aria-hidden', String(!open));
+        if (!open || !tutorial) return;
+        card.dataset.tutorial = tutorial.id;
+        card.dataset.step = finished ? 'finished' : step().id;
+        setText('guided-tutorial-name', t(tutorial.name));
+        const paths = node('guided-tutorial-paths');
+        if (finished) {
+          setText('guided-tutorial-progress', t('Done'));
+          setText('guided-tutorial-title', t(tutorial.id === FIRST_WORLD.id
+            ? 'Your first world is made' : 'That is the path'));
+          setText('guided-tutorial-text', t(tutorial.id === FIRST_WORLD.id
+            ? 'That is the whole loop: describe, build, read, change, name, write and export. Choose a next step for what you make, or close this card.'
+            : 'Every step of it works on any world you open. Try another path, or close this card.'));
+          setText('guided-tutorial-status', '');
+        } else {
+          const current = step();
+          setText('guided-tutorial-progress', t('Step {number} of {count}',
+            { number: index + 1, count: tutorial.steps.length }));
+          setText('guided-tutorial-title', t(current.title));
+          const needsWorld = current.needsWorld && !hasWorld();
+          setText('guided-tutorial-text', needsWorld
+            ? t('Open a world first: choose Open generated world when a build finishes, or open one from the Library.')
+            : t(current.text));
+          const waiting = current.waiting?.(probe, memory) || '';
+          setText('guided-tutorial-status', waiting ? t(waiting) : status);
+        }
+        paths?.classList.toggle('hidden', !finished);
+        for (const button of paths?.querySelectorAll?.('[data-tutorial-path]') || []) {
+          button.hidden = button.dataset.tutorialPath === tutorial.id;
+        }
+        const back = node('guided-tutorial-back');
+        if (back) back.disabled = finished || index === 0;
+        node('guided-tutorial-show')?.classList.toggle('hidden', finished);
+        node('guided-tutorial-skip')?.classList.toggle('hidden', finished);
+        node('guided-tutorial-done')?.classList.toggle('hidden', !finished);
+        place();
+      }
+
+      /* Look again at what the reader has done: move the outline to the
+         control that is on screen now, and move on when the step is done. */
+      function tick() {
+        if (!open || !tutorial || finished) return;
+        const current = step();
+        if (current.done(probe, memory)) {
+          status = t('Done: {step}', { step: t(current.title) });
+          advance();
+          return;
+        }
+        outline(target());
+        render();
+      }
+
+      function advance() {
+        if (index >= tutorial.steps.length - 1) {
+          finished = true;
+          outline(null);
+          save();
+          render();
+          node('guided-tutorial-title')?.focus?.();
+          return;
+        }
+        index += 1;
+        begin();
+        save();
+        outline(target());
+        render();
+      }
+
+      function startTimer() {
+        if (timer === null) timer = every(tick, POLL_MS);
+      }
+
+      function stopTimer() {
+        if (timer !== null) stopEvery(timer);
+        timer = null;
+      }
+
+      function start(id, at = 0) {
+        const chosen = tutorialNamed(id) || FIRST_WORLD;
+        init();
+        tutorial = chosen;
+        index = Math.max(0, Math.min(Number(at) || 0, chosen.steps.length - 1));
+        finished = false;
+        status = '';
+        open = true;
+        begin();
+        save();
+        outline(target());
+        render();
+        startTimer();
+        node('guided-tutorial-show')?.focus?.({ preventScroll: true });
+        return true;
+      }
+
+      /* Where the reader left off, or the first tutorial from its start. */
+      function resume() {
+        const saved = readProgress(storage);
+        return saved ? start(saved.tutorial, saved.step) : start(FIRST_WORLD.id, 0);
+      }
+
+      /* Closing keeps the place: Help and the palette resume it. */
+      function close() {
+        open = false;
+        stopTimer();
+        outline(null);
+        render();
+      }
+
+      function skip() {
+        if (!tutorial || finished) return;
+        status = '';
+        advance();
+      }
+
+      function back() {
+        if (!tutorial || finished || index === 0) return;
+        index -= 1;
+        status = '';
+        begin();
+        save();
+        outline(target());
+        render();
+      }
+
+      /* The guided path: open the workspace the step happens in, whatever
+         menu or panel holds its control, and bring the control into view. */
+      function showMe() {
+        const current = step();
+        if (!current || finished) return;
+        const needsWorld = current.needsWorld && !hasWorld();
+        if (needsWorld) go('archive');
+        else if (current.tab && !probe.tabActive(current.tab)) go(current.tab);
+        later(() => {
+          if (!needsWorld) current.prepare?.(probe);
+          later(reveal, 60);
+        }, 0);
+      }
+
+      function reveal() {
+        let element = null;
+        for (const selector of targetsOf(step())) {
+          element = query(selector);
+          if (element) break;
+        }
+        if (!element) return;
+        win.AtlasCreateWorkspaceController?.revealStageOf?.(element);
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+          if (parent.tagName === 'DETAILS' && !parent.open) parent.open = true;
+          if (parent.tagName === 'MAIN' || parent.id === 'app') break;
+        }
+        /* Only a control that is on screen is outlined; one still behind a
+           closed menu is scrolled toward, and the next look finds it. */
+        const visibleTarget = target();
+        (visibleTarget || element).scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        outline(visibleTarget);
+        if (typeof visibleTarget?.focus === 'function') visibleTarget.focus({ preventScroll: true });
+        render();
+        later(place, 520);
+      }
+
+      function init() {
+        if (initialized) return;
+        initialized = true;
+        const card = node('guided-tutorial');
+        card?.addEventListener('click', event => {
+          const path = event.target?.closest?.('[data-tutorial-path]');
+          if (path) { start(path.dataset.tutorialPath, 0); return; }
+          if (event.target?.closest?.('[data-panel-close]')
+              || event.target?.closest?.('#guided-tutorial-done')) { close(); return; }
+          if (event.target?.closest?.('#guided-tutorial-back')) { back(); return; }
+          if (event.target?.closest?.('#guided-tutorial-skip')) { skip(); return; }
+          if (event.target?.closest?.('#guided-tutorial-show')) showMe();
+        });
+        card?.addEventListener('keydown', event => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          close();
+        });
+        /* Captured, so a control that stops its own click is still seen. */
+        const record = rows => event => {
+          if (!open || card?.contains?.(event.target)) return;
+          rows().push(event.target);
+          if (rows().length > 40) rows().shift();
+          later(tick, 0);
+        };
+        doc.addEventListener?.('click', record(() => clicks), true);
+        doc.addEventListener?.('change', record(() => changes), true);
+        doc.addEventListener?.('input', () => { if (open) later(tick, 0); }, true);
+        win.addEventListener?.('resize', () => place());
+        doc.addEventListener?.('atlas:interface-language-changed', () => render());
+      }
+
+      return {
+        init, start, resume, close, skip, back, showMe, tick, render,
+        isOpen: () => open,
+        current: () => (tutorial ? { tutorial: tutorial.id, step: finished ? null : step().id,
+                                     index, finished } : null),
+        probe: () => probe,
+      };
+    }
+
+    return { create, TUTORIALS, NEXT_STEPS, PROGRESS_KEY, readProgress, hasTwoLinesAndLink };
+  }));

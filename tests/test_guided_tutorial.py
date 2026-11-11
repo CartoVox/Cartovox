@@ -1,0 +1,327 @@
+"""The guided tutorials: "Your first world in ten minutes" and three next steps.
+
+A card names one thing to do, outlines the real control it is done with and
+moves on when the reader has done it. The rule it lives under is the
+project's "onboarding never traps": close at every step, its own path (Skip
+step), a guided path (Show me), and a resume from Help and the palette.
+These run web/guided-tutorial.js under Node against a small stand-in page.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+MODULE = (WEB / "guided-tutorial.js").as_posix()
+
+pytestmark = pytest.mark.skipif(NODE is None, reason="node is required")
+
+
+def _run(script):
+    source = textwrap.dedent(f"""
+        const api = require({json.dumps(MODULE)});
+
+        /* A stand-in page: each element answers to the selectors it is
+           registered under, and `closest` matches any of them. */
+        const registry = new Map();
+        function element(names, extra = {{}}) {{
+          const classes = new Set(extra.classes || []);
+          const attributes = new Map(Object.entries(extra.attributes || {{}}));
+          const listeners = new Map();
+          const el = {{
+            names, hidden: false, value: extra.value ?? '', open: false, textContent: '',
+            dataset: {{}}, scrolled: null, focused: 0, shown: extra.shown ?? true,
+            classList: {{
+              add: name => classes.add(name), remove: name => classes.delete(name),
+              toggle(name, on) {{ if (on) classes.add(name); else classes.delete(name); }},
+              contains: name => classes.has(name),
+            }},
+            setAttribute(name, value) {{ attributes.set(name, String(value)); }},
+            getAttribute(name) {{ return attributes.has(name) ? attributes.get(name) : null; }},
+            removeAttribute(name) {{ attributes.delete(name); }},
+            addEventListener(type, handler) {{
+              listeners.set(type, [...(listeners.get(type) || []), handler]);
+            }},
+            fire(type, event) {{ for (const handler of listeners.get(type) || []) handler(event); }},
+            closest(selector) {{
+              if (/\\.hidden|\\[hidden\\]|aria-hidden/.test(selector)) return null;
+              return selector.split(',').map(part => part.trim()).some(part => names.includes(part)) ? el : null;
+            }},
+            contains: () => false,
+            getClientRects: () => (el.shown ? [{{}}] : []),
+            getBoundingClientRect: () => ({{ left: 0, top: 0, right: 100, bottom: 40, width: el.shown ? 100 : 0, height: el.shown ? 40 : 0 }}),
+            scrollIntoView(options) {{ el.scrolled = options; }},
+            focus() {{ el.focused += 1; }},
+            click() {{ el.clicked = (el.clicked || 0) + 1; }},
+            querySelectorAll: () => [],
+            parentElement: null,
+          }};
+          for (const name of names) registry.set(name, el);
+          return el;
+        }}
+        const docListeners = new Map();
+        const root = {{ attributes: new Map(), getAttribute(name) {{ return this.attributes.get(name) ?? null; }} }};
+        const document = {{
+          documentElement: root,
+          getElementById: id => registry.get('#' + id) || null,
+          querySelector: selector => registry.get(selector) || null,
+          addEventListener(type, handler) {{
+            docListeners.set(type, [...(docListeners.get(type) || []), handler]);
+          }},
+          fire(type, event) {{ for (const handler of docListeners.get(type) || []) handler(event); }},
+        }};
+        const ids = ['guided-tutorial', 'guided-tutorial-name', 'guided-tutorial-progress',
+                     'guided-tutorial-title', 'guided-tutorial-text', 'guided-tutorial-status',
+                     'guided-tutorial-paths', 'guided-tutorial-back', 'guided-tutorial-show',
+                     'guided-tutorial-skip', 'guided-tutorial-done'];
+        const card = Object.fromEntries(ids.map(id => [id, element(['#' + id])]));
+        card['guided-tutorial'].classList.add('hidden');
+        const store = new Map();
+        const storage = {{
+          getItem: key => (store.has(key) ? store.get(key) : null),
+          setItem: (key, value) => store.set(key, String(value)),
+          removeItem: key => store.delete(key),
+        }};
+        const state = {{ activeWorldId: null, savedWorlds: [], activeLayer: 'relief' }};
+        const visited = [];
+        const tutorial = api.create({{
+          document, window: {{}}, storage, state: () => state,
+          go: tab => visited.push(tab),
+          setTimeout: callback => callback(),
+          setInterval: () => 1, clearInterval: () => {{}},
+        }});
+        const out = {{}};
+        {script}
+        console.log(JSON.stringify(out));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+def _tutorials():
+    return _run("""
+      out.tutorials = api.TUTORIALS.map(row => ({ id: row.id, name: row.name,
+        steps: row.steps.map(step => ({ id: step.id, title: step.title, text: step.text })) }));
+      out.next = api.NEXT_STEPS;
+    """)
+
+
+def test_the_first_world_walks_the_nine_things_a_newcomer_does_first():
+    data = _tutorials()
+    first = data["tutorials"][0]
+    assert first["id"] == "first-world"
+    assert first["name"] == "Your first world in ten minutes"
+    assert [step["id"] for step in first["steps"]] == [
+        "describe", "candidate", "sketch", "view", "place", "sculpt", "town", "write", "export"]
+
+
+def test_three_short_next_steps_follow_it():
+    data = _tutorials()
+    assert data["next"] == ["game-master", "novelist", "map-maker"]
+    rest = {row["id"]: row for row in data["tutorials"][1:]}
+    assert set(rest) == set(data["next"])
+    for row in rest.values():
+        assert 4 <= len(row["steps"]) <= 6, row["id"]
+    assert [step["id"] for step in rest["game-master"]["steps"]] == [
+        "campaign", "calendar", "today", "combat", "sheet"]
+    assert [step["id"] for step in rest["novelist"]["steps"]] == [
+        "book", "chapter", "corkboard", "book-map", "export"]
+    assert [step["id"] for step in rest["map-maker"]["steps"]] == [
+        "studio", "recipe", "furniture", "large-map", "cmyk"]
+
+
+@pytest.mark.parametrize("language", ["de", "fr", "es", "pt", "pl"])
+def test_every_word_on_the_card_is_translated(language):
+    messages = json.loads((WEB / "locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+    data = _tutorials()
+    words = {"Step {number} of {count}", "Done: {step}", "Your first world is made",
+             "Skip step", "Close tutorial", "Resume the tutorial", "Guided tutorials",
+             "New here? Your first world in ten minutes"}
+    for row in data["tutorials"]:
+        words.add(row["name"])
+        for step in row["steps"]:
+            words.update((step["title"], step["text"]))
+    missing = sorted(word for word in words if word not in messages)
+    assert missing == []
+
+
+def test_a_step_waits_for_the_reader_and_moves_on_when_it_is_done():
+    out = _run("""
+      const brief = element(['#brief-thesis'], { value: '' });
+      tutorial.start('first-world');
+      out.open = !card['guided-tutorial'].classList.contains('hidden');
+      out.outlined = brief.classList.contains('tutorial-target');
+      out.title = card['guided-tutorial-title'].textContent;
+      tutorial.tick();
+      out.still = tutorial.current().step;
+      brief.value = 'a cold northern sea';
+      tutorial.tick();
+      out.next = tutorial.current().step;
+      out.status = card['guided-tutorial-status'].textContent;
+      out.saved = JSON.parse(storage.getItem(api.PROGRESS_KEY));
+      out.unoutlined = !brief.classList.contains('tutorial-target');
+    """)
+    assert out["open"] and out["outlined"]
+    assert out["title"] == "Describe a world"
+    assert out["still"] == "describe"
+    assert out["next"] == "candidate"
+    assert out["status"] == "Done: Describe a world"
+    assert out["saved"] == {"tutorial": "first-world", "step": 1}
+    assert out["unoutlined"]
+
+
+def test_closing_keeps_the_place_and_resume_comes_back_to_it():
+    out = _run("""
+      tutorial.start('first-world', 4);
+      tutorial.close();
+      out.hidden = card['guided-tutorial'].classList.contains('hidden');
+      out.saved = api.readProgress(storage);
+      const again = api.create({ document, window: {}, storage, state: () => state,
+        setTimeout: callback => callback(), setInterval: () => 1, clearInterval: () => {} });
+      again.resume();
+      out.resumed = again.current();
+    """)
+    assert out["hidden"]
+    assert out["saved"] == {"tutorial": "first-world", "step": 4}
+    assert out["resumed"]["tutorial"] == "first-world" and out["resumed"]["index"] == 4
+
+
+def test_skip_and_back_never_trap_and_the_end_offers_the_next_steps():
+    out = _run("""
+      tutorial.start('map-maker');
+      tutorial.back();
+      out.first = tutorial.current().index;
+      out.backDisabled = card['guided-tutorial-back'].disabled;
+      for (let i = 0; i < 5; i += 1) tutorial.skip();
+      out.finished = tutorial.current().finished;
+      out.paths = !card['guided-tutorial-paths'].classList.contains('hidden');
+      out.done = !card['guided-tutorial-done'].classList.contains('hidden');
+      out.show = card['guided-tutorial-show'].classList.contains('hidden');
+      out.saved = storage.getItem(api.PROGRESS_KEY);
+    """)
+    assert out["first"] == 0 and out["backDisabled"]
+    assert out["finished"] and out["paths"] and out["done"] and out["show"]
+    # Finished means nothing left to resume.
+    assert out["saved"] is None
+
+
+def test_a_step_that_needs_a_world_says_so_and_show_me_goes_to_the_library():
+    out = _run("""
+      tutorial.start('first-world', 3);
+      out.text = card['guided-tutorial-text'].textContent;
+      tutorial.showMe();
+      out.visited = [...visited];
+      state.activeWorldId = 'w1';
+      const bar = element(['#layer-bar']);
+      tutorial.render();
+      tutorial.showMe();
+      out.after = visited;
+      out.scrolled = bar.scrolled;
+    """)
+    assert out["text"].startswith("Open a world first")
+    assert out["visited"] == ["archive"]
+    assert out["after"] == ["archive", "studio"]
+    assert out["scrolled"]["behavior"] == "smooth"
+
+
+def test_show_me_does_not_animate_the_scroll_when_motion_is_reduced():
+    out = _run("""
+      root.attributes.set('data-motion', 'reduced');
+      element(['#brief-thesis']);
+      tutorial.start('first-world');
+      tutorial.showMe();
+      out.scrolled = registry.get('#brief-thesis').scrolled;
+    """)
+    assert out["scrolled"]["behavior"] == "auto"
+
+
+def test_clicks_on_the_steps_own_controls_finish_it():
+    out = _run("""
+      state.activeWorldId = 'w1';
+      tutorial.start('game-master', 4);
+      const sheet = element(['#campaign-session-sheet']);
+      document.fire('click', { target: sheet });
+      out.finished = tutorial.current().finished;
+    """)
+    assert out["finished"]
+
+
+def test_the_sculpt_step_waits_for_a_real_rebuild_after_a_real_edit():
+    out = _run("""
+      state.activeWorldId = 'w1';
+      const win = { mapEditor: { pendingEdits: { elevation_nudges: [] } } };
+      const runner = api.create({ document, window: win, storage, state: () => state,
+        setTimeout: callback => callback(), setInterval: () => 1, clearInterval: () => {} });
+      runner.start('first-world', 5);
+      state.isGenerating = true;
+      runner.tick();
+      out.notYet = runner.current().step;
+      state.isGenerating = false;
+      win.mapEditor.pendingEdits.elevation_nudges.push({});
+      runner.tick();
+      state.isGenerating = true;
+      runner.tick();
+      out.waiting = card['guided-tutorial-status'].textContent;
+      state.isGenerating = false;
+      win.mapEditor.pendingEdits.elevation_nudges.length = 0;
+      runner.tick();
+      out.after = runner.current().step;
+    """)
+    assert out["notYet"] == "sculpt"
+    assert out["waiting"] == "Rebuilding the area around your edit…"
+    assert out["after"] == "town"
+
+
+def test_two_lines_and_a_link_is_what_the_writing_step_asks_for():
+    out = _run("""
+      out.rows = [
+        api.hasTwoLinesAndLink('One line with [[Aearil]]'),
+        api.hasTwoLinesAndLink('Two lines\\nbut no link'),
+        api.hasTwoLinesAndLink('The road to [[Aearil]] was long.\\nIt rained.'),
+      ];
+    """)
+    assert out["rows"] == [False, False, True]
+
+
+def test_it_loads_on_demand_and_never_with_the_library():
+    tag = re.search(r'<script src="guided-tutorial\.js"[^>]*>', INDEX).group(0)
+    assert 'type="application/x-cartovox-workspace"' in tag
+    assert 'data-workspace-asset="tutorial"' in tag
+    help_source = (WEB / "app-help.js").read_text(encoding="utf-8")
+    assert "workspaceAssets.ensure('tutorial')" in help_source
+
+
+def test_the_card_has_a_close_its_own_path_and_a_guided_path():
+    card = INDEX[INDEX.index('<aside id="guided-tutorial"'):]
+    card = card[:card.index("</aside>")]
+    assert 'data-panel-close' in card and 'aria-label="Close tutorial"' in card
+    for control in ("guided-tutorial-skip", "guided-tutorial-show", "guided-tutorial-back"):
+        assert f'id="{control}"' in card
+    # Never modal: nothing behind it is blocked.
+    assert 'aria-modal' not in card and 'role="dialog"' not in card
+
+
+def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
+    starts = set(re.findall(r'data-start-tutorial="([a-z-]+)"', INDEX))
+    data = _tutorials()
+    assert {row["id"] for row in data["tutorials"]} | {"resume"} == starts
+    assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
+    welcome = INDEX[INDEX.index('id="tour-modal"'):INDEX.index('id="manual-modal"')]
+    assert 'data-start-tutorial="first-world"' in welcome
+    command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    for action in ("act:tutorial", "act:tutorial-resume", "act:tutorial-gm",
+                   "act:tutorial-novelist", "act:tutorial-maps"):
+        assert f"id: '{action}'" in command
+    menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
+    assert '"page:act:tutorial"' in menu and '"page:act:tutorial-resume"' in menu
+

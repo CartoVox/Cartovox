@@ -633,6 +633,37 @@
       </div>
     </aside>
 
+    <!-- The guided tutorials (guided-tutorial.js, loaded on demand): one
+         thing to do at a time, its real control outlined, and the next step
+         once it is done. Never modal and never in the way: close, Skip step
+         and Show me at every step, and closing keeps the place for Help's
+         Resume the tutorial. -->
+    <aside id="guided-tutorial" class="guided-tutorial hidden"
+           aria-labelledby="guided-tutorial-title" aria-hidden="true">
+      <div class="guided-tutorial-head">
+        <span class="eyebrow" id="guided-tutorial-name" data-i18n="Your first world in ten minutes">Your first world in ten minutes</span>
+        <button type="button" id="guided-tutorial-close" class="guided-tutorial-close" data-panel-close
+                aria-label="Close tutorial" data-i18n-attrs="aria-label">&times;</button>
+      </div>
+      <span id="guided-tutorial-progress" class="guided-tutorial-progress"></span>
+      <h3 id="guided-tutorial-title" tabindex="-1"></h3>
+      <p id="guided-tutorial-text"></p>
+      <div id="guided-tutorial-paths" class="guided-tutorial-paths hidden" role="group"
+           aria-label="Next steps" data-i18n-attrs="aria-label">
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="game-master" data-i18n="For game masters">For game masters</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="novelist" data-i18n="For novelists">For novelists</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="map-maker" data-i18n="For map-makers">For map-makers</button>
+      </div>
+      <div class="guided-tutorial-actions">
+        <button type="button" id="guided-tutorial-back" class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
+        <button type="button" id="guided-tutorial-show" class="btn btn-primary btn-sm" data-i18n="Show me">Show me</button>
+        <button type="button" id="guided-tutorial-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step">Skip step</button>
+        <button type="button" id="guided-tutorial-done" class="btn btn-primary btn-sm hidden" data-i18n="Close">Close</button>
+      </div>
+      <p id="guided-tutorial-status" class="guided-tutorial-status" role="status" aria-live="polite"></p>
+      <small class="guided-tutorial-note" data-i18n="Close at any time. Help and the command palette resume where you left off.">Close at any time. Help and the command palette resume where you left off.</small>
+    </aside>
+
     <!-- ============================================== App settings ==== -->
     <!-- Global, and deliberately not a fifth author destination: it changes
          how this installation looks, never what a world is. Every control here
@@ -9905,6 +9936,12 @@
                    name="tour-tools-shown" value="everything"> Everything</label>
             <small data-i18n="Essentials tucks the specialist labs behind More.">Essentials tucks the specialist labs behind More.</small>
           </fieldset>
+          <!-- The guided path from the welcome (guided-tutorial.js): the
+               same first world, made a step at a time on the real controls. -->
+          <p id="tour-tutorial-offer" class="tour-tutorial-offer hidden">
+            <button type="button" class="text-btn" data-start-tutorial="first-world"
+                    data-i18n="New here? Your first world in ten minutes">New here? Your first world in ten minutes</button>
+          </p>
         </div>
 
         <div class="modal-foot tour-foot">
@@ -9943,6 +9980,19 @@
           </div>
           <p class="manual-intro"><strong data-i18n="CartoVox is a desktop instrument.">CartoVox is a desktop instrument.</strong>
              Preview candidates first; spend the long build on a seed you like.</p>
+
+          <!-- The guided tutorials (guided-tutorial.js, loaded on the first
+               press). Resume shows while one is unfinished (app-help.js). -->
+          <section class="manual-tutorials" aria-labelledby="manual-tutorials-title">
+            <h3 id="manual-tutorials-title" data-i18n="Guided tutorials">Guided tutorials</h3>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" data-resume-tutorial data-start-tutorial="resume" hidden data-i18n="Resume the tutorial">Resume the tutorial</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="first-world" data-i18n="Your first world in ten minutes">Your first world in ten minutes</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="game-master" data-i18n="For game masters">For game masters</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="novelist" data-i18n="For novelists">For novelists</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="map-maker" data-i18n="For map-makers">For map-makers</button>
+            </div>
+          </section>
 
           <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
                    aria-label="Workspace tour" data-i18n-attrs="aria-label">
@@ -10773,6 +10823,7 @@
   <script src="create-generation-controls.js" defer></script>
   <script src="example-world.js" defer></script>
   <script src="first-run-tour.js" defer></script>
+  <script src="guided-tutorial.js" defer type="application/x-cartovox-workspace" data-workspace-asset="tutorial"></script>
   <script src="generation-runner.js" defer></script>
   <script src="storage-manager.js" defer></script>
   <script src="layout-presets.js" defer></script>
