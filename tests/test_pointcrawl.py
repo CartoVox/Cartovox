@@ -95,3 +95,17 @@ def test_the_sheet_key_and_foundry_scene(root):
         pointcrawl.pointcrawl(root, realm='West', mode='griffon')
     with pytest.raises(LookupError):
         pointcrawl.pointcrawl(root, realm='Nowhere')
+
+
+def test_the_names_the_sheet_gives_its_own_points_are_said_in_the_readers_language(root):
+    from world.ui_text import sidecars
+    result = pointcrawl.pointcrawl(root, realm='West')
+    crossing = next(node for node in result['nodes'] if node['kind'] == 'pass')
+    road = crossing['name'].values['road']
+    assert str(crossing['name']) == f'{road} pass'
+    assert f'{road}-Pass' in pointcrawl.key_markdown(result, 'de')
+    with zipfile.ZipFile(io.BytesIO(pointcrawl.foundry_zip(result, language='fr'))) as archive:
+        notes = json.loads(archive.read('pointcrawl-scene.json'))['notes']
+    assert f'Col de {road}' in [note['text'] for note in notes]
+    said = next(node for node in sidecars(result)['nodes'] if node['kind'] == 'pass')
+    assert said['i18n']['name'] == {'key': '{road} pass', 'values': {'road': road}}

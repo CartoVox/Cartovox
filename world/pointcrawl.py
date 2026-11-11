@@ -170,7 +170,7 @@ def pointcrawl(world_dir: str, *, realm: str = "", mode: str = "foot", season: s
             pass_id = f"pass-{row['id']}"
             r, c = cells[top]
             h, w = ground.land.shape
-            nodes[pass_id] = {"id": pass_id, "name": f"{row['name']} pass", "kind": "pass",
+            nodes[pass_id] = {"id": pass_id, "name": Text("{road} pass", road=row["name"]), "kind": "pass",
                               "height_m": int(round(heights[top], -1)),
                               "lat": 90.0 - (r + 0.5) * 180.0 / h, "lon": -180.0 + (c + 0.5) * 360.0 / w,
                               "realm": realm, "beyond": False, "port": False}
@@ -232,13 +232,14 @@ def _places_of_power(world_dir, ground, realm, nodes, edges, mode):
         nearest = min(near, key=lambda node: _km(node, lat, lon, ground.radius))
         km = _km(nearest, lat, lon, ground.radius)
         node_id = str(props.get("id") or f"P{len(nodes)}")
-        nodes[node_id] = {"id": node_id, "name": str(props.get("name") or "Place of power"), "kind": "power",
+        nodes[node_id] = {"id": node_id, "name": str(props.get("name") or "") or Text("Place of power"),
+                          "kind": "power",
                           "lat": float(lat), "lon": float(lon), "realm": realm, "beyond": False, "port": False,
                           "power": str(props.get("kind") or "")}
         # Off the roads the going is rough: half again the crow's distance.
         days = km * 1.5 / float(MODES[mode]["speed_km_day"])
         edges.append({"a": nearest["id"], "b": node_id, "kind": "wild", "mode": mode, "route": None,
-                      "name": f"Off the road to {nodes[node_id]['name']}", "km": round(km * 1.5),
+                      "name": Text("Off the road to {place}", place=nodes[node_id]["name"]), "km": round(km * 1.5),
                       "days": round(days, 1), "hazards": ["wild magic"], "dangerous": True})
 
 
@@ -360,7 +361,7 @@ def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "", language:
         face = PAPER if node.get("beyond") else (DANGER if node["kind"] == "power" else INK)
         axes.plot(node["x"], node["y"], marker=marker, markersize=size, markerfacecolor=face,
                   markeredgecolor=INK, markeredgewidth=1.0, zorder=4)
-        name = node["name"] + (f" ({node['height_m']:,} m)" if node.get("height_m") else "")
+        name = say(node["name"], language) + (f" ({node['height_m']:,} m)" if node.get("height_m") else "")
         axes.text(node["x"], node["y"] - size - 4, name, ha="center", va="bottom", fontsize=8.5, color=INK,
                   zorder=5, style="italic" if node.get("beyond") else "normal",
                   bbox={"facecolor": PAPER, "edgecolor": "none", "pad": 0.6, "alpha": 0.85})
@@ -377,9 +378,11 @@ def draw(result: Dict[str, Any], fmt: str = "svg", *, title: str = "", language:
     return out.getvalue()
 
 
-def key_markdown(result: Dict[str, Any]) -> str:
-    """The links as a numbered key a game master can read at the table."""
-    names = {node["id"]: node["name"] for node in result["nodes"]}
+def key_markdown(result: Dict[str, Any], language: str = "en") -> str:
+    """The links as a numbered key a game master can read at the table; the
+    names the sheet gives its own points (a pass, a place of power) in
+    ``language``."""
+    names = {node["id"]: say(node["name"], language) for node in result["nodes"]}
     lines = [f"# {result['realm']}: pointcrawl key", "", result["note"], "",
              "| # | From | To | Way | Days | km | Hazards |", "|---|---|---|---|---|---|---|"]
     for edge in result["edges"]:
@@ -395,7 +398,7 @@ def foundry_zip(result: Dict[str, Any], *, title: str = "", language: str = "en"
     name = title or f"{result['realm']} pointcrawl"
     background = "pointcrawl.png"
     nodes = {node["id"]: node for node in result["nodes"]}
-    notes = [{"x": node["x"], "y": node["y"], "text": node["name"][:80], "entryId": None,
+    notes = [{"x": node["x"], "y": node["y"], "text": say(node["name"], language)[:80], "entryId": None,
               "texture": {"src": "icons/svg/" + ("tower.svg" if node["kind"] in ("capital", "city")
                                                  else "mountain.svg" if node["kind"] == "pass"
                                                  else "aura.svg" if node["kind"] == "power" else "village.svg")},
@@ -422,7 +425,7 @@ def foundry_zip(result: Dict[str, Any], *, title: str = "", language: str = "en"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("pointcrawl-scene.json", json.dumps(scene, indent=2))
         archive.writestr(background, draw(result, "png", title=title, language=language))
-        archive.writestr("pointcrawl-key.md", key_markdown(result))
+        archive.writestr("pointcrawl-key.md", key_markdown(result, language))
     return out.getvalue()
 
 

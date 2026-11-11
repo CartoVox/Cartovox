@@ -10,7 +10,7 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
-from world.ui_text import Text, error_body, language
+from world.ui_text import Text, error_body, language, sidecars
 
 
 def _error(exc: BaseException) -> JsonResponse:
@@ -143,7 +143,9 @@ def get_travel_pointcrawl(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> JsonResponse:
     """A realm's towns and sites as points, its roads and lanes as numbered links."""
     try:
-        return JsonResponse(_pointcrawl(world_dir, query))
+        # A pass's or a place of power's name is the sheet's own words, said
+        # in the reader's language from its sidecar.
+        return JsonResponse(sidecars(_pointcrawl(world_dir, query)))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
@@ -170,7 +172,7 @@ def get_travel_pointcrawl_file(_world_id: str, world_dir: str, query: Query,
             raise ValueError(Text("The pointcrawl downloads as SVG, PDF, PNG, Markdown, JSON or a Foundry scene"))
         result = _pointcrawl(world_dir, query)
         if fmt == "md":
-            body = pointcrawl.key_markdown(result).encode("utf-8")
+            body = pointcrawl.key_markdown(result, _language(query)).encode("utf-8")
         elif fmt == "json":
             body = json.dumps(result, ensure_ascii=False, indent=2).encode("utf-8")
         elif fmt == "foundry":

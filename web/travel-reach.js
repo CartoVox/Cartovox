@@ -325,7 +325,9 @@
         `<th scope="col">${escape(town.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
-  function pointcrawlMarkup(data) {
+  function pointcrawlMarkup(sheet) {
+    // A pass's or a place of power's name is the sheet's own words.
+    const data = globalThis.AtlasInterfaceLanguage?.sayAll?.(sheet) ?? sheet;
     const names = new Map(data.nodes.map(node => [node.id, node.name]));
     const players = Boolean(data.players);
     const rows = data.edges.map(edge => `<tr><td class="society-num">${edge.n}</td><td>${escape(names.get(edge.a))} – ${escape(names.get(edge.b))}</td>
