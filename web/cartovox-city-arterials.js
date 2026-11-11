@@ -79,9 +79,16 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  // The longest span the growth crossed is the longest a road may cross.
  const lines=[],bridges=[],nodes=[{id:'centre',point:cellCentre(grid,root),kind:'centre'}];
 
- // Where the roads come in: the world's bearings first, then evenly between them.
- const asked=(Array.isArray(recipe.settlement.roadBearings)?recipe.settlement.roadBearings:[])
-  .map(r=>typeof r==='number'?r:Number(r?.bearing_deg)).filter(Number.isFinite);
+ // Where the roads come in: the world's bearings first, then evenly between them. Two
+ // world roads arriving on one bearing (a trunk road and a spur) are one road here; a
+ // railway or a sea lane is no street.
+ const asked=[];
+ for(const r of Array.isArray(recipe.settlement.roadBearings)?recipe.settlement.roadBearings:[]){
+  const b=typeof r==='number'?r:Number(r?.bearing_deg);
+  if(!Number.isFinite(b)||r?.kind==='sea'||r?.route_type==='railway')continue;
+  if(asked.some(o=>Math.abs(((o-b)%360+540)%360-180)<8))continue;
+  asked.push(b);
+ }
  const bearings=[...asked];
  const want=Math.max(roadCount(population),asked.length);
  const phase=(hash32(`${recipe.seed>>>0}:roads`)%360);
@@ -93,14 +100,19 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
  let reach=0;
  for(const i of cells){const p=cellCentre(grid,i);reach=Math.max(reach,Det.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1]));}
  const targets=[];
- for(const b of bearings){
+ bearings.forEach((b,k)=>{
   const i=entryCell(grid,foot.inside,cells,centrePoint,bearingVector(b));
-  if(i<0)continue;
-  const p=cellCentre(grid,i);
-  if(Det.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1])<reach*.3)continue;
-  if(targets.some(t=>Det.hypot(t.point[0]-p[0],t.point[1]-p[1])<reach*.22))continue;
-  targets.push({cell:i,point:p,kind:'gate'});
- }
+  if(i<0)return;
+  const p=cellCentre(grid,i),r=Det.hypot(p[0]-centrePoint[0],p[1]-centrePoint[1]);
+  // A road the world brings in keeps its way into the town even where the town reaches
+  // only a little way that side (a river or a hill hems it in): a capital whose world
+  // roads came in from the north grew south and left them with no road at all. Its
+  // gate carries the world's bearing, so the road runs on the way the world's goes.
+  const world=k<asked.length;
+  if(r<(world?Math.max(2*grid.cell,reach*.08):reach*.3))return;
+  if(targets.some(t=>Det.hypot(t.point[0]-p[0],t.point[1]-p[1])<(world?Math.max(4*grid.cell,reach*.06):reach*.22)))return;
+  targets.push({cell:i,point:p,kind:'gate',...(world?{bearing:b}:{})});
+ });
  for(const s of satellites){const i=nearestBuildable(grid,s);if(i>=0&&foot.inside[i])targets.push({cell:i,point:cellCentre(grid,i),kind:'centre'});}
  // A harbour: the shore of the city's best harbour site (cartovox-city-water.js
  // harbourSites) when it has one, otherwise the navigable shore nearest the centre.
@@ -145,7 +157,7 @@ export function planArterials(grid,foot,{centre,satellites=[],population,eras,re
   const path=pathToRoot(tree.pred,t.cell);
   ends.add(t.cell);
   for(let k=0;k+1<path.length;k++)used.set(path[k],path[k+1]);
-  nodes.push({id:`${t.kind}-${t.cell.toString(36)}`,point:t.point,kind:t.kind});
+  nodes.push({id:`${t.kind}-${t.cell.toString(36)}`,point:t.point,kind:t.kind,...(Number.isFinite(t.bearing)?{bearing:t.bearing}:{})});
  }
  const children=new Map();
  for(const [child,parent] of used){const list=children.get(parent);if(list)list.push(child);else children.set(parent,[child]);}

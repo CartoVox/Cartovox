@@ -182,19 +182,24 @@ function extendApproaches(streets,field,builtRadius){
    lay it: steps of `step` metres that hold to the road's bearing but turn, at most 3° a
    step and 30° off it, toward the gentler grade and with a slow swing of their own, so
    the road bends with the land instead of ruling a line across the fields. The swing is
-   fixed by where the road leaves the town. Points every third step, the last at the end. */
-export function countryWay(end,bearing,field,onSheet,step){
+   fixed by where the road leaves the town. Points every third step, the last at the end.
+   `aim`, when given, is the way the road is going (a world road's own bearing, frame
+   radians): it leaves along `bearing` and swings round to `aim` at the same 3° a step,
+   then holds to it as it would to its own. */
+export function countryWay(end,bearing,field,onSheet,step,aim=null){
  const TURN=3*Math.PI/180,WIDE=30*Math.PI/180;
  const phase=((Math.round(end[0])*73856093)^(Math.round(end[1])*19349663))>>>0;
  const wave=360+phase%300,swing=(5+phase%4)*Math.PI/180,offset=(phase%628)/100;
+ const goal=Number.isFinite(aim)?aim:bearing,wrap=a=>a-2*Math.PI*Math.round(a/(2*Math.PI));
  const out=[];
- let p=end,heading=bearing,run=0;
+ let p=end,heading=goal+wrap(bearing-goal),run=0;
  for(let k=0;k<20000;k++){
-  const want=bearing+swing*Det.sin(offset+run/wave*2*Math.PI);
+  const want=goal+swing*Det.sin(offset+run/wave*2*Math.PI);
   const here=field.heightAt(p);
   let best=null;
   for(const turn of [-TURN,-TURN/2,0,TURN/2,TURN]){
-   const h=Math.max(bearing-WIDE,Math.min(bearing+WIDE,heading+turn));
+   const free=heading+turn;
+   const h=Math.abs(heading-goal)<=WIDE?Math.max(goal-WIDE,Math.min(goal+WIDE,free)):free;
    const q=[p[0]+Det.cos(h)*step,p[1]+Det.sin(h)*step];
    // A road climbs as little as it can, but not by wandering off its way.
    const cost=8*Math.abs(field.heightAt(q)-here)/step+.4*Math.abs(h-want);

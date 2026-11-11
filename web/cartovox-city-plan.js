@@ -38,7 +38,7 @@ const COUNTRY_ROAD_M=5;
  * stopping at water. Network lines of kind 'country'.
  */
 function countryRoads(network,nodes,field,sheet,footprint=[],cell=0){
- const step=8,gates=nodes.filter(n=>n.kind==='gate').map(n=>n.point);
+ const step=8,gateNodes=nodes.filter(n=>n.kind==='gate'),gates=gateNodes.map(n=>n.point);
  // A high road may end at the edge of the built ground without a gate node there.
  const atEdge=p=>footprint.some(ring=>ring.some((a,i)=>distToSegment(p,a,ring[(i+1)%ring.length])<=2*cell));
  const onSheet=p=>p[0]>sheet[0]+step&&p[1]>sheet[1]+step&&p[0]<sheet[2]-step&&p[1]<sheet[3]-step;
@@ -54,13 +54,49 @@ function countryRoads(network,nodes,field,sheet,footprint=[],cell=0){
    // The road's way out: from a point a little back along it, so a last kink does not aim it.
    let back=null;
    for(let k=last?pts.length-2:1;last?k>=0:k<pts.length;k+=last?-1:1){back=pts[k];if(Det.hypot(end[0]-back[0],end[1]-back[1])>=60)break;}
-   const way=countryWay(end,Det.atan2(end[1]-back[1],end[0]-back[0]),field,onSheet,step);
+   // A world road's gate carries the world's bearing: the road runs on that way, toward
+   // the place it goes to, rather than wherever its last street happened to point.
+   const world=gateNodes.find(n=>Number.isFinite(n.bearing)&&Det.hypot(n.point[0]-end[0],n.point[1]-end[1])<1);
+   const aim=world?Det.atan2(-Det.cos(world.bearing*Math.PI/180),Det.sin(world.bearing*Math.PI/180)):null;
+   const id=`${line.id}-country${last?'':'-0'}`,inTown=way=>way.some(p=>footprint.some(ring=>pointInRing(p,ring)));
+   let way=countryWay(end,Det.atan2(end[1]-back[1],end[0]-back[0]),field,onSheet,step,aim);
    // Out over the fields, never back across the town (an end on a river's bank inside it).
-   if(way.length<2||way.some(p=>footprint.some(ring=>pointInRing(p,ring))))continue;
-   out.push({id:`${line.id}-country${last?'':'-0'}`,points:roundPoints([end,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
+   if(inTown(way))continue;
+   if(way.length>=2)out.push({id,points:roundPoints([end,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
+   // A world road that meets a river or a lake on its way out crosses it, as the world's
+   // road does: on a bridge straight over, then on over the fields beyond. A town hemmed
+   // in by a river on that side had its world road stop dead at the bank.
+   for(let n=1;world&&n<=2;n++){
+    const tip=way.length?way.at(-1):end,far=crossing(tip,aim,field,onSheet,step);
+    if(!far)break;
+    way=countryWay(far.to,aim,field,onSheet,step,aim);
+    if(inTown(way))break;
+    out.push({id:`${id}-b${n}`,points:roundPoints([far.from,far.to]),class:'trail',width:COUNTRY_ROAD_M+1,kind:'bridge'});
+    if(way.length<2)break;
+    out.push({id:`${id}-${n+1}`,points:roundPoints([far.to,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
+   }
   }
  }
  return out;
+}
+
+/** The longest water a country road bridges, in metres: a great medieval river bridge. */
+const COUNTRY_BRIDGE_MAX_M=600;
+
+/* Where a road going `dir` (frame radians) from `tip` crosses the water just ahead of it:
+   {from, to}, its banks, or null when there is no water within a few steps, the far bank
+   is past the longest bridge or off the sheet. */
+function crossing(tip,dir,field,onSheet,step){
+ const u=[Det.cos(dir),Det.sin(dir)],at=d=>[tip[0]+u[0]*d,tip[1]+u[1]*d];
+ let from=null;
+ for(let d=2;d<=3*step+COUNTRY_BRIDGE_MAX_M;d+=2){
+  const q=at(d);
+  if(!onSheet(q))return null;
+  if(field.isWet(q)){if(!from)from=at(Math.max(0,d-2));continue;}
+  if(from)return Det.hypot(q[0]-from[0],q[1]-from[1])<=COUNTRY_BRIDGE_MAX_M?{from,to:q}:null;
+  if(d>3*step)return null;
+ }
+ return null;
 }
 
 /**
@@ -666,7 +702,17 @@ export function planCity(raw){
  // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
  const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
  if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
- network.push(...countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell));
+ let country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell);
+ // A world road's bridge that lands at the sheet's edge: the sheet takes in its far bank
+ // and a field's width beyond, so the road is seen to go on (as far as the ground does).
+ {
+  const lands=country.filter(l=>l.kind==='bridge').map(l=>l.points.at(-1)),near=200;
+  if(lands.some(p=>p[0]<ex0+near||p[1]<ey0+near||p[0]>ex1-near||p[1]>ey1-near)){
+   for(const p of lands){ex0=Math.max(fx,Math.min(ex0,Math.floor(p[0]-near)));ey0=Math.max(fy,Math.min(ey0,Math.floor(p[1]-near)));ex1=Math.min(fx+fw,Math.max(ex1,Math.ceil(p[0]+near)));ey1=Math.min(fy+fh,Math.max(ey1,Math.ceil(p[1]+near)));}
+   country=countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1],footprint,grid.cell);
+  }
+ }
+ network.push(...country);
  // The trades' quarters, given to the districts they reach.
  const oldTown=parts.districts.find(d=>d.hasCentre);
  const market=oldTown?.plazas[0]?.point||oldTown?.centroid||[0,0];

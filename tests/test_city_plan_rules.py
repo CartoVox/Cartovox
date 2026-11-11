@@ -261,3 +261,25 @@ out({quays,waterLanes,harbour});
     assert quays.get('docks', 0) > 800 and quays.get('warehouse', 0) > 150 and quays.get('old-town', 0) > 150, quays
     assert sum(lanes.get(t, 0) for t in ('docks', 'warehouse', 'old-town')) < 200, lanes
     assert result['harbour']['bollards'] > 120 and result['harbour']['jetties'] > 25, result['harbour']
+
+
+def test_a_city_s_world_roads_each_leave_it_the_way_the_world_s_road_goes():
+    """Every road the world brings to a city leaves the sheet near the world's bearing,
+    over a bridge where water stands in its way: a capital hemmed in on one side by a
+    river kept none of the world roads that came from that side (Delta V16)."""
+    result = run("""
+const rows=[];
+for(const [population,bearings] of [[40000,[120,300,210]],[98000,[193,322,241,354]]]){
+ const recipe=recipeFor(population,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30},
+  settlement:{name:'Testford',population,temple:true,plaza:true,roadBearings:bearings.map(b=>({bearing_deg:b,kind:'trunk'}))}});
+ const made=await city.generateCity({version:1,recipe});
+ const edges=made.header.plan.arterials.edges,c=[0,0];
+ const brg=p=>((Math.atan2(p[0]-c[0],-(p[1]-c[1]))*180/Math.PI)+360)%360;
+ const leave=edges.filter(e=>e.kind==='country').map(e=>brg(e.points.at(-1)));
+ const off=b=>Math.min(...leave.map(a=>Math.abs(((a-b)%360+540)%360-180)));
+ rows.push({population,off:bearings.map(off),bridges:edges.filter(e=>e.kind==='bridge'&&e.class==='trail').length});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        assert max(row['off']) <= 30, row
