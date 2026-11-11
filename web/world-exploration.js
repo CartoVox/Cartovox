@@ -865,6 +865,10 @@
       state.regionLensArmed = Boolean(armed && state.activeWorldId);
       const button = doc.getElementById('btn-region-lens');
       button?.setAttribute('aria-pressed', String(state.regionLensArmed));
+      // The button waits inside the closed Tools menu, so the armed state
+      // shows where the author looks: the Tools trigger and the cursor.
+      doc.getElementById('map-tools-menu')?.classList.toggle('is-armed', state.regionLensArmed);
+      doc.getElementById('map-viewport')?.classList.toggle('is-picking-closeup', state.regionLensArmed);
       if (button) {
         button.textContent = state.regionLensArmed
           ? t('Choose centre') : t('Close-up');
@@ -1123,6 +1127,11 @@
         }
       });
       listen(doc.getElementById('btn-move-region-lens'), 'click', () => setRegionLensArmed(true));
+      // Detail preview takes the next drag on the map, so it disarms the
+      // Close-up rather than leave two tools waiting for one click.
+      listen(doc, 'click', event => {
+        if (state.regionLensArmed && event.target?.closest?.('#btn-map-hd')) setRegionLensArmed(false);
+      }, true);
       listen(doc.getElementById('btn-climate-explain'), 'click', () =>
         setClimateExplainArmed(!state.climateExplainArmed));
       listen(doc.getElementById('btn-close-region'), 'click', () =>

@@ -400,7 +400,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   gap: 6px;
 }
 
-:where(body.world-workspace-ready) #tab-studio .map-dock-menu.is-active > summary {
+/* A tool in the menu waiting for a click on the map (an armed Close-up)
+   marks the menu's trigger the same way. */
+:where(body.world-workspace-ready) #tab-studio .map-dock-menu:is(.is-active, .is-armed) > summary {
   color: var(--dock-accent-hi);
   box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
 }

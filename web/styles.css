@@ -3632,8 +3632,8 @@ input[type=range]::-moz-range-thumb {
    the pan: a layer kept through a zoom would stay at the raster scale it
    started with and blur until the gesture ended. */
 .map-viewport.is-panning > .map-canvas-container { will-change: transform; }
-.map-viewport.is-measuring { cursor: crosshair; }
-.map-viewport.is-measuring.is-panning { cursor: grabbing; }
+.map-viewport:is(.is-measuring, .is-picking-closeup) { cursor: crosshair; }
+.map-viewport:is(.is-measuring, .is-picking-closeup).is-panning { cursor: grabbing; }
 /* Turning the world moves it sideways only, so the cursor says sideways. */
 .map-viewport.is-turning { cursor: ew-resize; }
 .map-viewport.is-turning.is-panning { cursor: grabbing; }
