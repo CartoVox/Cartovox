@@ -1,0 +1,82 @@
+"""Find a setting: one search field across every App settings section."""
+from pathlib import Path
+
+import pytest
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+
+
+@pytest.fixture
+def settings(playwright_browser):
+    page = playwright_browser.new_page(viewport={"width": 1280, "height": 800})
+    body = ("<!doctype html><html><body><button data-app-settings-launcher>Settings</button>"
+            + (WEB / "app-settings.html").read_text(encoding="utf-8") + "</body></html>")
+    # A page of its own origin, so the dialog's reads of /api answer (404)
+    # instead of failing as a blank page's would.
+    page.route("http://cartovox.test/**", lambda route: route.fulfill(
+        status=200, content_type="text/html", body=body)
+        if route.request.url == "http://cartovox.test/" else route.fulfill(status=404, body="{}"))
+    page.goto("http://cartovox.test/")
+    page.add_style_tag(content=(WEB / "app-settings.css").read_text(encoding="utf-8"))
+    page.add_script_tag(content=(WEB / "app-settings.js").read_text(encoding="utf-8"))
+    page.evaluate("""() => {
+      const controller = AtlasAppSettings.install(window);
+      window.surface = AtlasAppSettings.mountSurface(window, controller);
+      window.surface.open();
+    }""")
+    try:
+        yield page
+    finally:
+        page.close()
+
+
+def shown_panels(page):
+    return page.evaluate("""() => [...document.querySelectorAll('[data-settings-panel]')]
+      .filter(panel => !panel.hidden).map(panel => panel.dataset.settingsPanel)""")
+
+
+def test_the_search_field_is_where_focus_lands(settings):
+    assert settings.evaluate("document.activeElement.id") == "app-settings-find"
+
+
+def test_a_word_finds_its_settings_in_every_section(settings):
+    settings.fill("#app-settings-find", "atlas")
+    assert shown_panels(settings) == ["creation"]
+    assert settings.inner_text("#app-settings-find-count") == "5 settings found"
+    settings.fill("#app-settings-find", "motion")
+    assert shown_panels(settings) == ["accessibility"]
+    # The licence and the release notes are documents, never results.
+    settings.fill("#app-settings-find", "licence")
+    assert "legal" not in shown_panels(settings)
+    assert "releases" not in shown_panels(settings)
+
+
+def test_a_sections_name_finds_all_of_it(settings):
+    settings.fill("#app-settings-find", "accessibility")
+    assert shown_panels(settings) == ["accessibility"]
+    visible = settings.evaluate("""() => [...document.querySelectorAll(
+      '#settings-panel-accessibility .settings-field')].filter(f => f.getClientRects().length).length""")
+    assert visible == 2
+
+
+def test_no_match_says_so(settings):
+    settings.fill("#app-settings-find", "zzzz")
+    assert shown_panels(settings) == []
+    assert settings.inner_text("#app-settings-find-count") == "No setting matches."
+
+
+def test_escape_empties_the_search_before_it_closes_the_dialog(settings):
+    settings.fill("#app-settings-find", "motion")
+    settings.keyboard.press("Escape")
+    assert settings.input_value("#app-settings-find") == ""
+    assert shown_panels(settings) == ["appearance"]
+    assert settings.evaluate("surface.isOpen()")
+    settings.keyboard.press("Escape")
+    assert not settings.evaluate("surface.isOpen()")
+
+
+def test_choosing_a_section_leaves_the_search(settings):
+    settings.fill("#app-settings-find", "atlas")
+    settings.click('[data-settings-section="workspace"]')
+    assert settings.input_value("#app-settings-find") == ""
+    assert shown_panels(settings) == ["workspace"]

@@ -14359,3 +14359,8 @@ Search commands	Befehle durchsuchen	Rechercher des commandes	Buscar órdenes	Pes
 ↑↓ move · ↵ run · ⌘K anywhere	↑↓ bewegen · ↵ ausführen · ⌘K überall	↑↓ se déplacer · ↵ lancer · ⌘K partout	↑↓ mover · ↵ ejecutar · ⌘K en cualquier parte	↑↓ mover · ↵ executar · ⌘K em qualquer lado	↑↓ przesuń · ↵ uruchom · ⌘K wszędzie
 Nothing matches.	Nichts passt.	Rien ne correspond.	Nada coincide.	Nada corresponde.	Nic nie pasuje.
 Needs an open world	Braucht eine offene Welt	Nécessite un monde ouvert	Necesita un mundo abierto	Precisa de um mundo aberto	Wymaga otwartego świata
+Find a setting	Einstellung finden	Trouver un réglage	Buscar un ajuste	Encontrar uma definição	Znajdź ustawienie
+Find a setting in every section	Eine Einstellung in allen Bereichen finden	Trouver un réglage dans toutes les sections	Buscar un ajuste en todas las secciones	Encontrar uma definição em todas as secções	Znajdź ustawienie we wszystkich sekcjach
+No setting matches.	Keine Einstellung passt.	Aucun réglage ne correspond.	Ningún ajuste coincide.	Nenhuma definição corresponde.	Żadne ustawienie nie pasuje.
+1 setting found	1 Einstellung gefunden	1 réglage trouvé	1 ajuste encontrado	1 definição encontrada	Znaleziono 1 ustawienie
+{count} settings found	{count} Einstellungen gefunden	{count} réglages trouvés	{count} ajustes encontrados	{count} definições encontradas	Znaleziono ustawień: {count}

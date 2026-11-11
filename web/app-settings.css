@@ -122,6 +122,22 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   color: var(--accent-hi);
 }
 
+/* Find a setting: the field heads the rail, and while it holds words every
+   section with a match stands in one column and the rest step aside. */
+.app-settings-find { display: grid; gap: var(--space-1); margin-bottom: var(--space-2); }
+.app-settings-find input { width: 100%; min-height: var(--control-h-sm); }
+.app-settings-find-count { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+.app-settings-find-count:empty { display: none; }
+.app-settings.is-finding .app-settings-tab:not(.has-find-match) { opacity: 0.55; }
+.app-settings-tab.has-find-match { color: var(--ink); }
+.app-settings.is-finding .app-settings-panel > :not(h3, .settings-field),
+.app-settings.is-finding .settings-field.is-find-miss { display: none; }
+.app-settings.is-finding .app-settings-panel:not([hidden]) ~ .app-settings-panel:not([hidden]) {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
 .app-settings-panels { min-height: 0; overflow-y: auto; padding: var(--space-4); }
 .app-settings-panel h3 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
 
@@ -456,6 +472,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
     border-bottom: 1px solid var(--line);
   }
   .app-settings-tab { flex: none; white-space: nowrap; }
+  .app-settings-find { flex: 1 0 100%; }
   body.app-settings-open .workspace-nav { display: none; }
   .app-settings-launcher span { display: none; }
 

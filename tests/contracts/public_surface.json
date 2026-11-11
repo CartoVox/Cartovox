@@ -278,6 +278,7 @@
     "data:textarea:data-style-key=copyright": "textarea",
     "data:textarea:data-style-key=dedication": "textarea",
     "id:advanced-preview-seed": "input",
+    "id:app-settings-find": "input",
     "id:app-settings-launcher": "button",
     "id:artwork-library-add": "button",
     "id:artwork-library-delete": "button",

@@ -809,6 +809,9 @@
     function say(message) {
       if (status) status.textContent = message;
     }
+    // A message in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => context.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* Generation defaults are not copied here. They live in the Create header
        controls, with `cartovox.generationOptions` as their mirror, and this
@@ -1398,7 +1401,76 @@
       }
     }
 
+    /* Find a setting in every section at once, as a code editor's settings
+       search does: the sections stay where they are, the fields that do not
+       match step aside, and the rail marks the sections that hold a match.
+       The licence and the release notes are documents, not settings, so a
+       search never lists them. */
+    const find = doc.getElementById('app-settings-find');
+    const findCount = doc.getElementById('app-settings-find-count');
+    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'creation', 'data', 'updates'];
+    const folded = value => String(value || '').normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+    let shownSection = 'appearance';
+
+    function clearFind() {
+      dialog.classList.remove('is-finding');
+      dialog.querySelectorAll('.is-find-miss').forEach(node => node.classList.remove('is-find-miss'));
+      dialog.querySelectorAll('.has-find-match').forEach(node => node.classList.remove('has-find-match'));
+      if (findCount) findCount.textContent = '';
+    }
+
+    function runFind() {
+      const terms = folded(find?.value).trim().split(/\s+/).filter(Boolean);
+      clearFind();
+      if (!terms.length) { showSection(shownSection); return; }
+      dialog.classList.add('is-finding');
+      let count = 0;
+      dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {
+        const name = panel.dataset.settingsPanel;
+        const searched = SEARCHED.includes(name);
+        const heading = folded(panel.querySelector('h3')?.textContent);
+        let matches = 0;
+        // Shown first, so a field is judged by what hides it inside its
+        // section and not by the section being the one off screen.
+        panel.hidden = !searched;
+        if (searched) {
+          panel.querySelectorAll('.settings-field').forEach(field => {
+            // A section's own name finds all of it ("accessibility").
+            const words = `${heading} ${folded(field.textContent)}`;
+            const hit = terms.every(term => words.includes(term));
+            field.classList.toggle('is-find-miss', !hit);
+            if (hit && !field.closest('[hidden], .hidden')) matches += 1;
+          });
+        }
+        panel.hidden = !matches;
+        count += matches;
+        dialog.querySelector(`[data-settings-section="${name}"]`)
+          ?.classList.toggle('has-find-match', matches > 0);
+      });
+      dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
+        tab.classList.remove('is-current');
+        tab.removeAttribute('aria-current');
+      });
+      if (findCount) {
+        findCount.textContent = !count ? t('No setting matches.')
+          : count === 1 ? t('1 setting found') : t('{count} settings found', { count });
+      }
+    }
+
+    find?.addEventListener('input', runFind);
+    find?.addEventListener('keydown', event => {
+      // The first Escape empties the search; the next one closes the dialog.
+      if (event.key !== 'Escape' || !find.value) return;
+      event.preventDefault();
+      event.stopPropagation();
+      find.value = '';
+      runFind();
+    });
+
     function showSection(name) {
+      if (find?.value) { find.value = ''; clearFind(); }
+      shownSection = name;
       if (name === 'releases') releaseNotes?.load();
       dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
         const current = tab.dataset.settingsSection === name;
@@ -1433,12 +1505,18 @@
       if (section) showSection(section);
       syncControls();
       say('Saved automatically');
-      const first = focusable()[0];
+      // Focus waits in the search field, ready for a word; on a touch
+      // screen that would raise the keyboard over the dialog, so there it
+      // goes to the first control instead.
+      const touch = context.matchMedia?.('(pointer: coarse)')?.matches;
+      const first = find && !touch && find.getClientRects().length ? find : focusable()[0];
       if (first) first.focus();
     }
 
     function close() {
       if (!isOpen()) return;
+      // The dialog opens again on its sections, not on a search left behind.
+      if (find?.value) showSection(shownSection);
       dialog.hidden = true;
       if (backdrop) backdrop.hidden = true;
       doc.body.classList.remove('app-settings-open');
@@ -1782,6 +1860,12 @@
       }
       if (!isOpen()) return;
       if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'f' || event.key === 'F') && find) {
+        event.preventDefault();
+        find.focus();
+        find.select();
+        return;
+      }
       if (event.key !== 'Tab') return;
       // A modal dialog keeps focus inside itself.
       const nodes = focusable();

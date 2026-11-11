@@ -12,6 +12,12 @@
 
       <div class="app-settings-body">
         <nav class="app-settings-rail" aria-label="Settings sections" data-i18n-attrs="aria-label">
+          <div class="app-settings-find" role="search">
+            <input type="search" id="app-settings-find" placeholder="Find a setting"
+                   aria-label="Find a setting in every section" aria-describedby="app-settings-find-count"
+                   autocomplete="off" spellcheck="false" data-i18n-attrs="placeholder aria-label">
+            <span id="app-settings-find-count" class="app-settings-find-count" aria-live="polite"></span>
+          </div>
           <button type="button" class="app-settings-tab is-current"
                   data-settings-section="appearance"
                   aria-controls="settings-panel-appearance" aria-current="page" data-i18n="Appearance">
