@@ -288,6 +288,13 @@
     return Number.isFinite(rank) ? rank : 6;
   }
 
+  /* The name a reader should see for a vault page. Natural-region pages
+     carry their id in the file name ("Aearil (phys_0208)") so two regions
+     of one name stay two pages; the id is for the vault, not for prose. */
+  function linkTargetName(title) {
+    return String(title || '').replace(/ \((?:phys)_\d+\)$/, '');
+  }
+
   /* Vault pages matching a query: prefix matches first, then anywhere in the
      title, then by the kind an author reaches for most. */
   function filterLinkTargets(targets, query, limit = LINK_MENU_LIMIT) {
@@ -470,6 +477,7 @@
     formatStamp,
     linkQueryBefore,
     filterLinkTargets,
+    linkTargetName,
     resolveLinkTarget,
     encodePath,
     isFigurePath,

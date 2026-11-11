@@ -641,6 +641,8 @@ def test_link_query_ranking_and_target_resolution_are_pure():
           heading: manuscript.resolveLinkTarget(targets, 'Beorrik#Rulers').title,
           missing: manuscript.resolveLinkTarget(targets, 'Nowhere'),
           encoded: manuscript.encodePath('codex/_generated/lands/Mithiath (phys_0035).md'),
+          // Prose and the menu show a region's name, not its page's id.
+          named: targets.map(row => manuscript.linkTargetName(row.title)),
         };
     """)
     assert result["query"] == {"query": "Bar", "length": 5}
@@ -656,6 +658,7 @@ def test_link_query_ranking_and_target_resolution_are_pure():
     assert result["heading"] == "Beorrik"
     assert result["missing"] is None
     assert result["encoded"] == "codex/_generated/lands/Mithiath%20(phys_0035).md"
+    assert result["named"] == ["Mithiath", "Baraziath", "Beorrik", "Ideas", "Abar"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

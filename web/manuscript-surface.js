@@ -17,7 +17,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptSurfaceModule(Text, Design, Prose) {
   'use strict';
 
-  const { chapterOutline, linkQueryBefore, filterLinkTargets, isFigurePath, figureSrc, LEAF, LINK_CLOSE_RE } = Text;
+  const { chapterOutline, linkQueryBefore, filterLinkTargets, linkTargetName, isFigurePath, figureSrc, LEAF,
+          LINK_CLOSE_RE } = Text;
 
   function create(ctx) {
     const { view, linkMenu, editor, ids, hub, deps, el, listen, panes } = ctx;
@@ -836,7 +837,11 @@
         acceptLink(row, from) {
           const editorState = editorView.state;
           const to = editorState.selection.from;
-          let tr = editorState.tr.replaceWith(from, to, kit.wikilinkNode(row.title));
+          // The page keeps its full name as the target; the prose shows the
+          // place's own name ([[Aearil (phys_0208)|Aearil]]).
+          const name = linkTargetName(row.title);
+          let tr = editorState.tr.replaceWith(from, to,
+            kit.wikilinkNode(row.title, name !== row.title ? name : null));
           const end = Math.min(tr.doc.content.size, from + 3);
           const after = tr.doc.textBetween(from + 1, end, undefined, LEAF);
           if (after === ']]') tr = tr.delete(from + 1, from + 3);
@@ -1203,7 +1208,7 @@
         menu.innerHTML = items.map((row, index) =>
           `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
               data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
-            <span class="manuscript-link-title">${escapeHtml(row.title)}</span>
+            <span class="manuscript-link-title">${escapeHtml(linkTargetName(row.title))}</span>
             <span class="manuscript-link-kind">${escapeHtml(row.label || row.kind || '')}</span>
           </button></li>`).join('');
       }
