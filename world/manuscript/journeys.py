@@ -53,6 +53,39 @@ def elapsed_days(before, after, year_days, day_hours):
     return float(after['day']) - float(before['day']) + ((b or 0) - (a or 0)) * year_days + hours
 
 
+#: The most years one journey is read across, one leg a year.
+MAX_YEAR_LEGS = 4
+
+
+def year_turns(departure_day, departure_year, arrival_year, year_days):
+    """When each later year begins for a journey that sets out on day
+    ``departure_day`` (the first day of the year is day 1) of
+    ``departure_year`` and arrives in ``arrival_year``: pairs of travel days
+    from departure and the year that begins then, for
+    world/travel.solve_travel_route's ``year_turns``. None when the journey
+    stays in one year or its departure day or years are not set."""
+    try:
+        from ..historical_state import scene_year
+        a, b = scene_year(departure_year), scene_year(arrival_year)
+        day = float(departure_day)
+    except (TypeError, ValueError):
+        return None
+    if a is None or b is None or b <= a or not math.isfinite(day):
+        return None
+    first = float(year_days) - day + 1.0
+    return [(round(first + k * float(year_days), 3), a + 1 + k)
+            for k in range(min(b - a, MAX_YEAR_LEGS - 1))]
+
+
+def year_legs_note(route):
+    """What a journey across years says of its legs."""
+    legs = (route or {}).get('year_legs') or []
+    if len(legs) < 2:
+        return ''
+    return ('Each year of this journey is travelled on its own roads and borders: '
+            + '; '.join(f"{leg['year']} for {leg['travel_days']} days" for leg in legs) + '.')
+
+
 class RouteReader:
     """Reuse one solved journey within a report; keep every Travel assumption."""
     def __init__(self, world_dir, world=None):
@@ -67,7 +100,8 @@ class RouteReader:
         season = date_for_day(self.world.calendar, float(day) - 1).get('season')
         return {'summer': 'midsummer', 'winter': 'midwinter'}.get(season, season) or 'annual'
 
-    def read(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', year=None, history_branch='canon'):
+    def read(self, a, b, mode, day=None, *, profile='balanced', party_size=4, season='', year=None, history_branch='canon',
+             year_turns=None):
         if not mode:
             return {'status': 'needs_mode', 'reason': 'Choose a travel mode to measure this journey.'}
         if a.get('kind') == 'regionplaces' and b.get('kind') == 'regionplaces':
@@ -86,14 +120,20 @@ class RouteReader:
             return {'status':'unavailable', 'reason':str(error)}
         if historical_year is not None:
             params.update(year=historical_year, history_branch=branch)
+            if year_turns:
+                # A journey into a later year reads each year's roads and
+                # borders on its own leg.
+                params['year_turns'] = [list(turn) for turn in year_turns]
         elif branch != 'canon':
             params['history_branch'] = branch
         key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size', 'year', 'history_branch'))
+        key += (tuple(tuple(turn) for turn in params.get('year_turns') or ()),)
         if key not in self.cache:
             try:
                 result = solve_travel_route(self.world_dir, params['from'], params['to'], mode=mode,
                     season=params['season'], profile=params['profile'], party_size=params['party_size'],
-                    **({'year': historical_year, 'history_branch': branch} if historical_year is not None else
+                    **({'year': historical_year, 'history_branch': branch,
+                        'year_turns': params.get('year_turns')} if historical_year is not None else
                        {'history_branch': branch} if branch != 'canon' else {}))
                 self.cache[key] = {'status': 'available', 'params': params, 'result': result}
             except (OSError, ValueError, KeyError) as error:
@@ -170,11 +210,14 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
             measured = {'status': 'unavailable', 'reason': 'A linked journey place no longer exists in the world.'}
         else:
             departure_day = (before or {}).get('day') if origin == (before or {}).get('location_id') else None
+            departure_year = ((before or {}).get('year') if origin == (before or {}).get('location_id')
+                              and (before or {}).get('year') is not None else scene.get('year'))
             measured = reader.read(a, b, scene.get('travel_mode'),
                                    departure_day if departure_day is not None else scene.get('day'),
-                                   year=(before or {}).get('year') if origin == (before or {}).get('location_id')
-                                        and (before or {}).get('year') is not None else scene.get('year'),
+                                   year=departure_year,
                                    history_branch=scene.get('history_branch', 'canon'),
+                                   year_turns=year_turns(departure_day, departure_year, scene.get('year'),
+                                                         year_days),
                                    **journey_settings(scene))
         result = {**measured, 'scene': scene['id'], 'from_id': origin, 'to_id': target,
                   'elapsed_days': elapsed, 'previous_chapter': (before or {}).get('chapter')}
@@ -182,7 +225,11 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
             route = measured['result']
             result['history'] = route.get('history')
             if before and before.get('year') != scene.get('year'):
-                result['history_note'] = 'Historical roads and borders are fixed at the departure year for this journey.'
+                result['year_legs'] = route.get('year_legs')
+                result['history_note'] = (year_legs_note(route) or (
+                    'The departure day is not set, so the whole journey is read in its departure year.'
+                    if departure_day is None else
+                    'The journey arrives before the year turns, so it is read in its departure year.'))
             needed = route['travel_days']
             # An explicit origin may differ from the previous scene: its departure
             # time is unknown, so the previous scene's timestamp cannot date it.

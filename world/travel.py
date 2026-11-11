@@ -385,8 +385,16 @@ def _flight_wind(path, edge_days, edge_factor, wind_u, wind_v, width, grid):
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
-                       party_size: int = 4, *, year=None, history_branch="canon") -> Dict[str, Any]:
-    """Solve and explain a route between two named saved-world settlements."""
+                       party_size: int = 4, *, year=None, history_branch="canon",
+                       year_turns=None) -> Dict[str, Any]:
+    """Solve and explain a route between two named saved-world settlements.
+
+    ``year`` reads the roads, borders and towns of that year of the world's
+    history. ``year_turns`` (pairs of travel days from departure and the
+    year that begins then) carries a journey on into later years: from
+    where the party stands when each year turns, the rest of the way is
+    travelled on that year's roads and borders, and the result's
+    ``year_legs`` says what each year's leg was."""
     if mode not in MODES:
         raise ValueError("Unknown travel mode")
     if season not in SEASONS:
@@ -504,6 +512,104 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         current_u if mode == "ship" else None, current_v if mode == "ship" else None,
         edge_factor=edge_factor) / speed
     days = float(edge_days.sum())
+    year_names = None
+    # A journey that runs on into later years (``year_turns``) travels
+    # each year's leg on that year's roads and borders: where the party
+    # stands when a year turns, the rest of the way is chosen again on the
+    # new year's (world/historical_state.py), as a traveller would. The
+    # ground, the rivers and the weather's seasons are the planet's, and
+    # the same every year; the sea has no roads or borders, so a sailing
+    # stays on its departure year's.
+    year_legs = None
+    if temporal is not None and year_turns and mode != "ship":
+        legs = [{"year": year, "history": temporal.metadata, "from_day": 0.0, "path": path,
+                 "edges": edge_days, "cost": cell_cost, "score": routing_score,
+                 "edge_factor": edge_factor, "realm": realm, "names": temporal.realm_names,
+                 "roads": roads, "road_code": road_code, "rail_code": rail_code, "rails": rails}]
+        for turn_day, turn_year in sorted((float(day), scene_year(value)) for day, value in year_turns):
+            if turn_year is None or turn_year == legs[-1]["year"]:
+                continue
+            leg = legs[-1]
+            elapsed = leg["from_day"] + np.concatenate([[0.0], np.cumsum(leg["edges"])])
+            at = int(np.searchsorted(elapsed, turn_day, side="left"))
+            if at >= len(leg["path"]) - 1:
+                break               # arrived before the year turned
+            later = HistoricalState(world_dir, turn_year, history_branch)
+            if later.metadata["status"] == "unavailable":
+                raise ValueError(later.metadata["note"])
+            ground_k = load_ground(world_dir, season, temporal=later)
+            if mode == "rail" and not ground_k.rails.any():
+                raise ValueError(f"No railway is established in year {turn_year}, when this journey is still under way")
+            surface_k = mode_surface(ground_k, mode)
+            cell = leg["path"][at]
+            if not surface_k["passable"][cell]:
+                break
+            cost_k = _profile_cost(
+                surface_k["cost"], profile, mode=mode, roads=ground_k.roads, fantasy=fantasy,
+                temperature=temperature, boundary=_realm_boundary_mask(ground_k.realm, land),
+                suitability=suitability, resources=resources, slope=slope)
+            router_k = NativeRouter(surface_k["passable"], radius,
+                                    diagonal_links=ground_k.rails if mode == "rail" else None)
+            rest, score_k = _astar(surface_k["passable"], cost_k, grid, cell, goal, router=router_k,
+                                   edge_factor=surface_k["edge_factor"],
+                                   min_factor=surface_k["min_factor"])
+            leg.update(path=leg["path"][:at + 1], edges=leg["edges"][:at],
+                       score=leg["score"] * (at / max(1, len(leg["path"]) - 1)))
+            legs.append({"year": turn_year, "history": later.metadata, "from_day": float(elapsed[at]),
+                         "path": rest, "score": score_k, "cost": surface_k["cost"],
+                         "edge_factor": surface_k["edge_factor"],
+                         "edges": _physical_edge_costs(grid, rest, surface_k["cost"],
+                                                       edge_factor=surface_k["edge_factor"]) / speed,
+                         "realm": ground_k.realm, "names": later.realm_names, "roads": ground_k.roads,
+                         "road_code": ground_k.road_code, "rail_code": ground_k.rail_code,
+                         "rails": ground_k.rails})
+        if len(legs) > 1:
+            # One path, each cell read in the year it is walked: its realm
+            # by name (a year numbers its realms its own way), its roads.
+            names: list = []
+            lookup: Dict[str, int] = {}
+
+            def named(leg):
+                ids = np.unique(leg["realm"])
+                table = np.full(int(max(ids.max(), 0)) + 2, -1, dtype=np.int64)
+                for value in ids[ids >= 0]:
+                    name = str(leg["names"].get(int(value), "Unknown realm"))
+                    table[int(value)] = lookup.setdefault(name, len(names))
+                    if lookup[name] == len(names):
+                        names.append(name)
+                return np.where(leg["realm"] >= 0, table[np.maximum(leg["realm"], 0)], -1)
+
+            realm = named(legs[0])
+            roads, road_code, rail_code, rails = (np.array(legs[0][key]) for key in
+                                                  ("roads", "road_code", "rail_code", "rails"))
+            for leg in legs[1:]:
+                cells = tuple(np.array(leg["path"]).T)
+                realm[cells] = named(leg)[cells]
+                for array, key in ((roads, "roads"), (road_code, "road_code"),
+                                   (rail_code, "rail_code"), (rails, "rails")):
+                    array[cells] = leg[key][cells]
+            path = [cell for index, leg in enumerate(legs) for cell in (leg["path"] if index == 0
+                                                                        else leg["path"][1:])]
+            edge_days = np.concatenate([leg["edges"] for leg in legs])
+            days = float(edge_days.sum())
+            routing_score = float(sum(leg["score"] for leg in legs))
+            distance_km = _route_distance(grid, path)
+            effective_distance_km = float(sum(
+                _path_effective_distance(grid, leg["path"], leg["cost"], edge_factor=leg["edge_factor"])
+                for leg in legs))
+            year_names = names
+            year_legs = []
+            year_sequences = []
+            for leg in legs:
+                owners = named(leg)
+                crossed = [int(owners[cell]) for cell in leg["path"] if int(owners[cell]) >= 0]
+                year_sequences.append(crossed)
+                year_legs.append({
+                    "year": leg["year"], "from_day": round(leg["from_day"], 1),
+                    "travel_days": round(float(np.sum(leg["edges"])), 1),
+                    "distance_km": round(_route_distance(grid, leg["path"]), 1),
+                    "border_crossings": int(sum(a != b for a, b in zip(crossed, crossed[1:]))),
+                    "history": leg["history"]})
     flying = is_flying(mode)
     # Roads, fords and the ground underfoot are a walker's and a rider's;
     # a flyer passes over them and a boat keeps to the water.
@@ -527,11 +633,27 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     for realm_id in path_realms:
         if not realm_sequence or realm_sequence[-1] != realm_id:
             realm_sequence.append(realm_id)
+    if year_names is not None:
+        # Read leg by leg: ground that changes hands under the party as a
+        # year turns is a new owner where it stands, not a border crossed.
+        realm_sequence = []
+        for sequence in year_sequences:
+            for index, realm_id in enumerate(sequence):
+                if realm_sequence and index == 0:
+                    realm_sequence[-1] = realm_id
+                elif not realm_sequence or realm_sequence[-1] != realm_id:
+                    realm_sequence.append(realm_id)
+        realm_sequence = [value for index, value in enumerate(realm_sequence)
+                          if not index or realm_sequence[index - 1] != value]
     border_crossings = max(0, len(realm_sequence) - 1)
     summary = _load_json(os.path.join(world_dir, "world_summary.json"), {})
     realm_names = (summary.get("names") or {}).get("realms") or {}
     realm_name = lambda value: str(temporal.realm_names.get(int(value), "Unknown realm") if temporal else
                                   realm_names.get(f"C{int(value) + 1}") or f"Realm {int(value) + 1}")
+    if year_names is not None:
+        # Each cell's realm was read in the year it is walked, by name.
+        realm_name = lambda value: (year_names[int(value)] if 0 <= int(value) < len(year_names)
+                                    else "Unknown realm")
     border_legs = [
         {"from": realm_name(a), "to": realm_name(b)}
         for a, b in zip(realm_sequence, realm_sequence[1:])
@@ -717,6 +839,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "profile_description": PROFILES[profile]["description"],
         "party_size": party_size,
         "year": year,
+        # Each year's leg of a journey that ran on into later years.
+        "year_legs": year_legs,
+        "arrival_year": year_legs[-1]["year"] if year_legs else year,
         "history_branch": history_branch,
         "history": temporal.metadata if temporal else {"status": "current", "basis": "current_world", "year": None,
                     "branch_id": history_branch, "note": "No year selected; using the current saved world."},

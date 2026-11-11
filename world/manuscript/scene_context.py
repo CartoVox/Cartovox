@@ -247,6 +247,11 @@ def _travel(world: gz._World, here: dict, there: dict, mode: str = '', day=None,
         "estimates": estimates,
         "status": measured['status'], "reason": measured.get('reason', ''),
         "route": measured.get('params'), "grid_note": solved.get('grid_note'), "history": solved.get('history'),
+        # A journey into a later year: each year's leg, on its own roads
+        # and borders (world/travel.solve_travel_route ``year_legs``).
+        "year_legs": [{key: leg[key] for key in ("year", "from_day", "travel_days", "distance_km",
+                                                 "border_crossings")}
+                      for leg in solved.get('year_legs') or []],
     }
 
 
@@ -474,9 +479,11 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         if there is None:
             there = next((row for row in historical.entries() if row['id'] == from_location), None)
         if there and there["id"] != entry["id"]:
+            from .journeys import year_turns
             travel = _travel(world, entry, there, mode or '', from_day if from_day not in (None, '') else day_number,
                              year=from_year if from_year not in (None, '') else year,
                              history_branch=history_branch or 'canon',
+                             year_turns=year_turns(from_day, from_year, year, year_days),
                              **settings)
             if travel:
                 if day_number is not None and from_day not in (None, ""):

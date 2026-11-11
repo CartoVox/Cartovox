@@ -2756,6 +2756,5 @@ This note grows as the work lands.
   and cannot be turned.
 - Extra moons' tides are counted as if they all came into step at springs;
   how their months beat against each other is not followed.
-- A journey keeps the roads and borders of the year it set out.
 - The full list, with what to do instead, is the Known limits page of the
   reference guide.

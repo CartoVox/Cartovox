@@ -419,7 +419,10 @@
       if (data.journey_note) parts.push(`<p class="ms-world-note">${escapeHtml(data.journey_note)}</p>`);
       if (data.travel) {
         const legs = (data.travel.estimates || []).map(row => `${row.label}: ${row.days} days`).join(' · ');
-        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs || data.travel.reason)}${fact('Route assumptions', data.travel.grid_note)}
+        // A journey into a later year, each year's leg on its own roads and borders.
+        const years = (data.travel.year_legs || []).length > 1
+          ? data.travel.year_legs.map(row => `${row.year}: ${row.travel_days} days`).join(' · ') : '';
+        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs || data.travel.reason)}${fact('By year', years)}${fact('Route assumptions', data.travel.grid_note)}
           ${data.travel.elapsed_days !== undefined ? fact('Days between scenes', data.travel.elapsed_days) : ''}
           ${data.travel.too_far ? '<p class="ms-world-note is-error" data-i18n="Not enough days pass between the scenes for this journey.">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
       }

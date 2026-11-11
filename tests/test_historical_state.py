@@ -455,3 +455,53 @@ def test_saved_route_alignment_and_historical_target_choices_survive_current_edi
     save(world / 'world_features.geojson',features)
     after = solve_travel_route(str(world),'C1','s1',mode='rail',year=10)
     assert after['route'] == before['route'] and after['travel_days'] == before['travel_days']
+
+
+def test_a_journey_into_a_new_year_travels_each_leg_on_its_years_borders(world):
+    """Kingdom of the Vale loses its ground to Saltmere League in year 50. A
+    ride from C1 to s1 setting out in 49 crosses their border; one whose
+    year turns on its first day rides 50's borders from there and crosses
+    none, and one that arrives before the year turns is 49's throughout."""
+    saved_run(world)
+    apply_to_chronicle(str(world))
+    whole = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49)
+    assert whole['border_crossings'] == 1 and whole['year_legs'] is None
+    turned = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49, year_turns=[(1.0, 50)])
+    assert [leg['year'] for leg in turned['year_legs']] == [49, 50]
+    assert turned['arrival_year'] == 50 and turned['border_crossings'] == 0
+    assert turned['year_legs'][1]['from_day'] >= 1.0
+    assert sum(leg['travel_days'] for leg in turned['year_legs']) == pytest.approx(turned['travel_days'], abs=0.2)
+    assert turned['route']['coordinates'][0] == whole['route']['coordinates'][0]
+    assert turned['route']['coordinates'][-1] == whole['route']['coordinates'][-1]
+    late = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49,
+                              year_turns=[(whole['travel_days'] + 5, 50)])
+    assert late['year_legs'] is None and late['border_crossings'] == 1 and late['arrival_year'] == 49
+
+
+def test_the_years_a_journey_runs_into_are_counted_from_its_departure_day():
+    from world.manuscript.journeys import year_turns
+    assert year_turns(300, 49, 50, 360) == [(61.0, 50)]
+    assert year_turns(300, 49, 51, 360) == [(61.0, 50), (421.0, 51)]
+    assert year_turns(300, 49, 49, 360) is None
+    assert year_turns(None, 49, 50, 360) is None and year_turns(300, None, 50, 360) is None
+    assert len(year_turns(1, 0, 100, 360)) == 3
+
+
+def test_a_scene_journey_across_the_new_year_reads_each_years_leg(world):
+    """Mara leaves Aldhaven late in 49 and reaches Seamark in 50: the
+    continuity check and the scene's context split the ride at the new year
+    and read each leg in its own year, the same legs in both."""
+    saved_run(world)
+    apply_to_chronicle(str(world))
+    create_book(str(world), 'Journey')
+    for title, year, day, target in [('Before', 49, 300, 'cities:C1'), ('After', 50, 200, 'cities:s1')]:
+        create_chapter(str(world), 'Journey', title, markdown='The journey continued.\n')
+        update_manuscript(str(world), {'action': 'set_scene', 'book': 'Journey', 'chapter': title, 'scene': 'open',
+            'details': {'year': year, 'day': day, 'pov': 'Mara', 'location_id': target,
+                        'travel_mode': 'horse', 'history_branch': 'canon'}})
+    context = scene_context(str(world), 'cities:s1', book='Journey', chapter='After', scene='open')
+    journey = continuity_report(str(world), 'Journey')['chapters'][1]['journeys'][0]
+    years = [(leg['year'], leg['travel_days']) for leg in journey['year_legs']]
+    assert [year for year, _days in years] == [49, 50]
+    assert years == [(leg['year'], leg['travel_days']) for leg in context['travel']['year_legs']]
+    assert journey['history_note'].startswith('Each year of this journey')
