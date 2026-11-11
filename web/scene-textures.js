@@ -73,12 +73,12 @@
       ground('#5b4129');
       const rows=8,tall=SIZE/rows;
       for(let row=0;row<rows;row++){
-        const top=row*tall,base=shade('#b38d5f',jitter(.12));
+        const top=row*tall,tone=jitter(.12);
         let x=rand()*SIZE;const end=x+SIZE;
         while(x<end-8){
           let wide=96+Math.floor(rand()*4)*32;
           if(end-x-wide<64)wide=end-x;
-          out.push({type:'rect',x:x+1,y:top+1,w:wide-2,h:tall-2,fill:shade(base,jitter(.06)),stroke:'#6b4c2f',width:1});
+          out.push({type:'rect',x:x+1,y:top+1,w:wide-2,h:tall-2,fill:shade('#b38d5f',tone+jitter(.06)),stroke:'#6b4c2f',width:1});
           for(let line=0;line<3;line++){
             const y=top+5+line*(tall-10)/2+jitter(2);
             out.push({type:'curve',points:[[x+4,y],[x+wide*.35,y+jitter(2.5)],[x+wide*.7,y+jitter(2.5)],[x+wide-4,y]],stroke:'rgba(90,60,32,.35)',width:1});
@@ -115,7 +115,7 @@
       const deep=kind==='deep_water',base=deep?'#3f6f86':'#7fb0bf';
       ground(base);
       for(let i=0;i<8;i++)out.push({type:'ellipse',x:rand()*SIZE,y:rand()*SIZE,rx:36+rand()*44,ry:20+rand()*26,angle:jitter(.6),
-        fill:deep?'rgba(20,48,66,.28)':'rgba(60,110,130,.2)'});
+        fill:deep?'rgba(20,48,66,.14)':'rgba(60,110,130,.1)'});
       for(let i=0;i<34;i++){
         const x=rand()*SIZE,y=rand()*SIZE,wide=14+rand()*22;
         out.push({type:'curve',points:[[x,y],[x+wide*.3,y-4],[x+wide*.7,y-4],[x+wide,y]],stroke:deep?'rgba(150,196,214,.35)':'rgba(236,248,250,.55)',width:1.4});
