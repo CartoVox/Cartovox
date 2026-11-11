@@ -16,7 +16,7 @@ throughout: neither rebuild ran tectonics.
 import dataclasses
 import hashlib
 import json
-import time
+from browser_helpers import wait_until
 from pathlib import Path
 
 import numpy as np
@@ -63,12 +63,8 @@ def _peoples_rebuilds(world_dir):
 
 
 def _wait_for_rebuild(world_dir, count, timeout=300):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if _peoples_rebuilds(world_dir) >= count:
-            return
-        time.sleep(0.5)
-    raise AssertionError(f"the rebuild of the peoples did not finish in {timeout} s")
+    wait_until(lambda: _peoples_rebuilds(world_dir) >= count,
+               "The rebuild of the peoples", timeout=timeout, interval=0.5)
 
 
 def _settle(page):

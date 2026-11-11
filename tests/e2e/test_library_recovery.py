@@ -135,10 +135,12 @@ def test_interrupted_world_rebuilds_from_library_with_writing_kept(atlas_page):
         assert "An interrupted output" not in (world / "WORLDBOOK.md").read_text()
     finally:
         # Do not delete a fixture while its worker still owns the folder.
-        import time
-        deadline = time.monotonic() + 120
-        while REGISTRY.jobs.get(world_id, {}).get("status") in {"running", "queued"} and time.monotonic() < deadline:
-            time.sleep(.1)
+        from browser_helpers import wait_until
+        try:
+            wait_until(lambda: REGISTRY.jobs.get(world_id, {}).get("status") not in {"running", "queued"},
+                       "The worker's end", timeout=120)
+        except AssertionError:
+            pass  # a worker still running keeps its registry row, below
         if REGISTRY.jobs.get(world_id, {}).get("status") not in {"running", "queued"}:
             with REGISTRY.lock:
                 REGISTRY.jobs.pop(world_id, None)

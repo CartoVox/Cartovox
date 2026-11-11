@@ -28,6 +28,8 @@ from pathlib import Path
 
 import pytest
 
+from browser_helpers import wait_until
+
 pytestmark = [pytest.mark.e2e,
               pytest.mark.skipif(not hasattr(signal, "SIGKILL"), reason="needs SIGKILL")]
 
@@ -51,15 +53,13 @@ class Server:
         self.process = subprocess.Popen(
             [sys.executable, str(ROOT / "studio.py"), "--port", str(port)],
             cwd=str(ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        deadline = time.monotonic() + 60
-        while True:
-            try:
-                page = urllib.request.urlopen(self.url("/"), timeout=2).read().decode()
-                break
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
-                assert self.process.poll() is None, "the server exited while starting"
-                assert time.monotonic() < deadline, "the server did not start"
-                time.sleep(0.1)
+
+        def page():
+            assert self.process.poll() is None, "the server exited while starting"
+            return urllib.request.urlopen(self.url("/"), timeout=2).read().decode()
+
+        page = wait_until(page, "The server's start", timeout=60,
+                          ignore=(urllib.error.URLError, ConnectionError, TimeoutError))
         self.token = re.search(r'name="atlas-session-token"\s+content="([^"]+)"', page).group(1)
 
     def url(self, path: str) -> str:
@@ -133,12 +133,11 @@ def test_a_killed_save_leaves_the_old_or_the_new_world_and_book(tmp_path):
         saver.start()
         # Wait until this server has finished one whole cycle of saves, then
         # kill it at a random moment inside the next cycle.
-        deadline = time.monotonic() + 120
-        while len(saved) < before + 2 and saver.is_alive():
-            assert time.monotonic() < deadline, "no save finished"
-            time.sleep(0.02)
+        wait_until(lambda: len(saved) >= before + 2 or not saver.is_alive(),
+                   "A whole cycle of saves", timeout=120, interval=0.02)
         assert not refused, refused
         cycle = saved[-1][1] - saved[-2][1]
+        # The random moment is the experiment, not a wait for something.
         time.sleep(rng.uniform(0, cycle))
         server.kill()
         stop.set()

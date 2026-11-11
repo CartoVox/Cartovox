@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import time
+from browser_helpers import wait_until
 
 import pytest
 
@@ -52,13 +52,12 @@ def test_an_earlier_revision_written_before_the_store_restores(recovery_page, mo
     modal.wait_for(state="visible")
     modal.get_by_role("button", name="Restore revision", exact=True).click()
 
-    deadline = time.monotonic() + 60
-    while True:
-        kinds = [row["kind"] for row in (mf.load_manifest(str(world)) or {})["revisions"]]
-        if kinds[-1:] == ["restore"]:
-            break
-        assert time.monotonic() < deadline, f"restore did not finish: {kinds}"
-        time.sleep(0.2)
+    def revision_kinds():
+        return [row["kind"] for row in (mf.load_manifest(str(world)) or {})["revisions"]]
+
+    wait_until(lambda: revision_kinds()[-1:] == ["restore"],
+               lambda: f"The restore (revisions: {revision_kinds()})", timeout=60)
+    kinds = revision_kinds()
     assert kinds[-2] == "pre_restore"
     for name, data in baseline.items():
         assert (world / name).read_bytes() == data, name

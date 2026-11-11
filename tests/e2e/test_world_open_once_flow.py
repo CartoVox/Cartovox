@@ -7,8 +7,6 @@ under way instead of starting a second one with a second, identical notice.
 """
 from __future__ import annotations
 
-import time
-
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -18,13 +16,12 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     world_id = page.evaluate("() => state.activeWorldId")
-    details = []
+    details, held = [], []
 
     def slow_detail(route):
-        # Only the world's own detail read: long enough for the held notice.
+        # Only the world's own detail read, held until the notice is on show.
         details.append(route.request.url)
-        time.sleep(8)
-        route.continue_()
+        held.append(route)
 
     page.route(f"**/api/worlds/{world_id}", slow_detail)
     atlas_page.reload()
@@ -35,6 +32,8 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
     notices = page.locator(".interaction-notice", has_text="Still opening")
     notices.first.wait_for(state="visible", timeout=20_000)
     assert notices.count() == 1
+    for route in held:
+        route.continue_()
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=60_000)
     page.wait_for_function("""() =>
       document.getElementById('active-world-title')?.textContent

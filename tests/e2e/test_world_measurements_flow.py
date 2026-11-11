@@ -3,7 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import time
+from browser_helpers import wait_until
 
 import pytest
 from playwright.sync_api import expect
@@ -14,13 +14,12 @@ pytestmark = pytest.mark.e2e
 
 
 def wait_file(path, predicate):
-    deadline = time.monotonic() + 12
-    while time.monotonic() < deadline:
-        if path.exists():
-            value = json.loads(path.read_text())
-            if predicate(value): return value
-        time.sleep(.025)
-    raise AssertionError(f'Saved measurements did not reach the expected state: {path}')
+    def saved():
+        value = json.loads(path.read_text()) if path.exists() else None
+        return value if value is not None and predicate(value) else None
+
+    return wait_until(saved, f'Saved measurements reaching the expected state ({path})',
+                      timeout=12, interval=0.025)
 
 
 def test_migration_fresh_browser_source_geometry_and_conflict_recovery(atlas_page):

@@ -47,15 +47,16 @@ def save(page):
 def settled_views(atlas_page, ready, patience=10.0, scene='scene_*'):
     """A scene's saved picture settings, once they say what ``ready`` wants
     (they are written a moment after the author stops changing them)."""
-    import time
-    deadline = time.monotonic() + patience
-    while True:
+    from browser_helpers import wait_until
+    seen = {}
+
+    def settled():
         found = sorted((atlas_page.server.data_root / 'scenes').glob(f'{scene}/views.json'))
-        value = json.loads(found[0].read_text()) if found else None
-        if value and ready(value):
-            return value
-        assert time.monotonic() < deadline, value
-        time.sleep(.1)
+        seen['value'] = json.loads(found[0].read_text()) if found else None
+        return seen['value'] if seen['value'] and ready(seen['value']) else None
+
+    return wait_until(settled, lambda: f"Settled views (last read {seen.get('value')})",
+                      timeout=patience)
 
 
 def drawn(page, action=None, fog=None):

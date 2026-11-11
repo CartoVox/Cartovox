@@ -20,10 +20,11 @@ import dataclasses
 import hashlib
 import json
 import shutil
-import time
 from pathlib import Path
 
 import pytest
+
+from browser_helpers import wait_until
 
 pytestmark = pytest.mark.e2e
 
@@ -342,10 +343,7 @@ def test_update_all_runs_one_at_a_time_and_stopping_leaves_the_world_as_it_was(a
         # Whichever world was updating is as it was, the next never started,
         # and no copy is left. (The cancel lands before anything is written;
         # only the manifest's status went to "editing" and back.)
-        deadline = time.time() + 30
-        while _kept_copies() and time.time() < deadline:
-            time.sleep(0.5)
-        assert _kept_copies() == []
+        wait_until(lambda: _kept_copies() == [], "Removing the kept copies", timeout=30)
         for folder, old in zip(worlds, before):
             new = files(folder)
             assert {name for name in old if old[name] != new.get(name)} <= {"world.json"}, folder

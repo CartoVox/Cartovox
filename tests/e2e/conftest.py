@@ -343,24 +343,24 @@ class AtlasBrowserPage:
         finished redraw reloads the world into the open editors, and a
         journey that carries on before that reload lands races it.
         """
+        from browser_helpers import wait_until
         from world.jobs import REGISTRY
         from world.manifest import load_manifest
 
-        deadline = time.monotonic() + timeout
-        while True:
+        seen = {}
+
+        def redrawn():
             world_dir = self.world_dir_now()
-            health = (load_manifest(str(world_dir)) or {}).get("health") or {}
+            seen["health"] = (load_manifest(str(world_dir)) or {}).get("health") or {}
             with REGISTRY.lock:
-                active = [key for key, job in REGISTRY.jobs.items()
-                          if job.get("status") in ("running", "queued")]
-            if not health.get("maps_stale") and not active:
-                break
-            if time.monotonic() > deadline:
-                raise AssertionError(
-                    "The atlas labels were not redrawn after the name save: "
-                    f"maps_stale={health.get('maps_stale')!r}, "
-                    f"active jobs={active}")
-            time.sleep(0.05)
+                seen["active"] = [key for key, job in REGISTRY.jobs.items()
+                                  if job.get("status") in ("running", "queued")]
+            return not seen["health"].get("maps_stale") and not seen["active"]
+
+        wait_until(redrawn, lambda: (
+            "The atlas labels' redraw after the name save "
+            f"(maps_stale={seen['health'].get('maps_stale')!r}, "
+            f"active jobs={seen['active']})"), timeout=timeout)
         self.page.wait_for_function("""() => !state.isGenerating
           && state.activeWorldData?.manifest?.health?.maps_stale !== true""",
                                     timeout=timeout * 1000)
@@ -394,14 +394,17 @@ def _remove_fixture_tree(fixture_path: Path) -> None:
     Retrying is the whole fix. Whatever landed is written in milliseconds and
     the next attempt sweeps it up.
     """
-    for remaining in range(4, -1, -1):
-        try:
-            shutil.rmtree(fixture_path)
-            return
-        except OSError:
-            if not remaining:
-                raise
-            time.sleep(0.1)
+    from browser_helpers import wait_until
+
+    def removed():
+        shutil.rmtree(fixture_path)
+        return True
+
+    try:
+        wait_until(removed, f"Removing {fixture_path}", timeout=0.5,
+                   ignore=(OSError,), interval=0.1)
+    except AssertionError:
+        shutil.rmtree(fixture_path)  # the last try says why it fails
 
 
 def _remove_moved_fixtures(worlds: Path) -> None:
@@ -539,16 +542,14 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
         # IPv6, where this IPv4 server is not listening; an ephemeral client
         # port collision can then connect back to the browser's own socket.
         url = f"http://{server.server_address[0]}:{port}/"
-        deadline = time.monotonic() + 10
-        while True:
-            try:
-                with urllib.request.urlopen(url, timeout=1) as response:
-                    if response.status == 200:
-                        break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise RuntimeError("CartoVox test server did not start")
-                time.sleep(0.05)
+        from browser_helpers import wait_until
+
+        def answers():
+            with urllib.request.urlopen(url, timeout=1) as response:
+                return response.status == 200
+
+        wait_until(answers, "The CartoVox test server's start", timeout=10,
+                   ignore=(OSError,))
         version = ""
         try:
             with urllib.request.urlopen(f"{url}api/app-info", timeout=2) as info:

@@ -15,16 +15,34 @@ def manuscript_command(page, body, *, world_id='world_professionalization'):
     }''', {'url': f'/api/worlds/{world_id}/manuscript', 'body': body})
 
 
-def wait_for_saved(predicate, what, timeout=300):
+def wait_until(condition, what, *, timeout, ignore=(), interval=0.05):
+    """Check ``condition`` until it gives something truthy, and return that.
+
+    The one place a journey waits on state the page cannot announce -- a
+    saved file, the job registry, a server's status. It waits on the state,
+    never for a fixed time (tests/test_source_and_documentation_hygiene.py
+    allows no other sleep in tests/e2e). ``ignore`` names the errors that
+    mean "not yet", such as a file a publisher is still writing; ``what``
+    may be a callable, read only when the wait fails, to say what it saw.
+    """
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    while True:
         try:
-            if predicate():
-                return
-        except (OSError, ValueError, KeyError):
-            pass  # A publisher may not have completed its atomic write yet.
-        time.sleep(0.5)
-    raise AssertionError(f'{what} did not happen in {timeout} s')
+            value = condition()
+        except ignore:
+            value = None
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            said = what() if callable(what) else what
+            raise AssertionError(f'{said} did not happen in {timeout} s')
+        time.sleep(interval)
+
+
+def wait_for_saved(predicate, what, timeout=300):
+    # A publisher may not have completed its atomic write yet.
+    wait_until(predicate, what, timeout=timeout,
+               ignore=(OSError, ValueError, KeyError), interval=0.5)
 
 
 def whole_search(atlas_page, answer, endpoint='/api/search'):
