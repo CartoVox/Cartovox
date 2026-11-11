@@ -11,7 +11,7 @@ import pytest
 from world import map_objects, render_studio as rs
 from test_render_studio import world
 from test_map_objects import item
-from test_compound_ring_anchors import compound
+from test_compound_ring_anchors import compound, legacy_shape
 from test_compound_booleans import validate_js, module_call
 from test_boolean_shapes import rect
 from test_curve_numeric_handles import node
@@ -133,7 +133,8 @@ def test_legacy_defaults_points_curves_svg_and_pixels_match_pinned_baseline(worl
     old=types.ModuleType('world._ring_baseline_objects');old.__package__='world'
     exec(compile((pinned/'map_objects.py').read_text(),str(pinned/'map_objects.py'),'exec'),old.__dict__)
     authored=[item(id='default'),item(id='ordinary',kind='polygon',points=rect(-1,-1,2,2),angle=31,flip=True,shear_x=12),drawing(id='cubic')]
-    assert old.clean_objects(authored)==map_objects.clean_objects(authored)==authored
+    legacy=legacy_shape(old,authored)
+    assert old.clean_objects(legacy)==legacy and map_objects.clean_objects(legacy)==map_objects.clean_objects(authored)==authored
     code=r'''const fs=require('fs'),Module=require('module'),path=require('path');
       const root=process.cwd(),base=process.argv[1],values=JSON.parse(process.argv[2]),catalog=JSON.parse(process.argv[3]);
       function load(file,filename){const m=new Module(filename);m.filename=filename;m.paths=Module._nodeModulePaths(path.dirname(filename));m._compile(fs.readFileSync(file,'utf8'),filename);return m.exports;}
@@ -151,7 +152,7 @@ def test_legacy_defaults_points_curves_svg_and_pixels_match_pinned_baseline(worl
     checked=json.loads(subprocess.run(['node','-e',code,str(pinned),json.dumps(authored),json.dumps({'object_defaults':map_objects.DEFAULT,'object_symbols':map_objects.SYMBOLS})],
         cwd=root,capture_output=True,text=True,check=True).stdout)
     appearance={'objects':authored}
-    old_svg=old.svg_document(appearance,512,256);new_svg=map_objects.svg_document(appearance,512,256)
+    old_svg=old.svg_document({'objects':legacy},512,256);new_svg=map_objects.svg_document(appearance,512,256)
     assert old_svg==new_svg
     plan=rs.plan(world,resolution=512,layers=['objects'],appearance=appearance)
     window=rs._Window(None,plan,rs.tile_grid(512,512)[0],None)

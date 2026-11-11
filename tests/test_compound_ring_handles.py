@@ -15,6 +15,7 @@ from test_map_objects import item
 from test_boolean_shapes import rect
 from test_compound_booleans import validate_js, module_call
 from test_curve_numeric_handles import node
+from test_compound_ring_anchors import legacy_shape
 from test_render_studio import world
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -176,8 +177,9 @@ def test_ordinary_and_straight_compound_svg_pixels_schema_match_pinned_baseline(
     old=types.ModuleType('world._compound_handles_baseline');old.__package__='world'
     exec(compile((pinned/'map_objects.py').read_text(),str(pinned/'map_objects.py'),'exec'),old.__dict__)
     authored=[item(id='default'),drawing(id='curve'),compound_curves(id='straight')]
-    assert old.clean_objects(authored)==map_objects.clean_objects(authored)==authored
-    assert old.svg_document({'objects':authored},512,256)==map_objects.svg_document({'objects':authored},512,256)
+    legacy=legacy_shape(old,authored)
+    assert old.clean_objects(legacy)==legacy and map_objects.clean_objects(legacy)==map_objects.clean_objects(authored)==authored
+    assert old.svg_document({'objects':legacy},512,256)==map_objects.svg_document({'objects':authored},512,256)
     plan=rs.plan(world,resolution=512,layers=['objects'],appearance={'objects':authored})
     window=rs._Window(None,plan,rs.tile_grid(512,512)[0],None)
     np.testing.assert_array_equal(old.render_objects(window,{}),map_objects.render_objects(window,{}))
