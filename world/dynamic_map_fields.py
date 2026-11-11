@@ -9,7 +9,9 @@ import numpy as np
 
 from .upsample import (
     SCALED_VIEW_REGISTRY,
+    classes_on_drawn_side,
     field_resampling_kind,
+    traced_land,
     upsample_categorical,
     upsample_scientific,
     validate_scale,
@@ -20,6 +22,33 @@ from world.dynamic_map_controls import (
     _variant_spec,
 )
 from world.dynamic_map_types import _FieldBundle, _REQUIRED_FIELDS, _VIEW_ARRAY
+
+
+#: The hydrography maps whose coast at 2x and beyond is traced from the
+#: heights, as the relief sheets' is, rather than each cell's square: their
+#: rivers are drawn along their courses on that coast.
+TRACED_COAST_VIEWS = frozenset({"stream_order", "river_regimes", "drainage"})
+
+
+def _on_traced_coast(fields: dict, data, scale: int, world_dir: str | None) -> None:
+    """``fields`` on the coast the relief sheets draw (``upsample.traced_land``):
+    a pixel the coast moved across takes its class or value from the nearest
+    cell on its drawn side (``upsample.classes_on_drawn_side``)."""
+    from .species_ranges import saved_radius_km
+    native_land = np.asarray(data["land"], dtype=bool)
+    elevation = np.asarray(data["elevation"], dtype=float)
+    drawn = traced_land(elevation, native_land, scale, saved_radius_km(world_dir))
+    moved = drawn != upsample_categorical(native_land, scale)
+    fields["land"] = drawn
+    for name in list(fields):
+        if name in {"elevation", "land", "lake", "is_river"} or name not in data.files:
+            continue
+        nearest = classes_on_drawn_side(np.asarray(data[name]), native_land, drawn, scale)
+        if field_resampling_kind(name) == "continuous":
+            fields[name] = np.where(moved, nearest.astype(float),
+                                    np.asarray(fields[name], dtype=float))
+        else:
+            fields[name] = nearest
 
 
 def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
@@ -316,4 +345,6 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         from .geosite_maps import ground_classes
         fields[_VIEW_ARRAY[view_id]] = upsample_categorical(
             ground_classes(world_dir, view_id), scale)
+    if view_id in TRACED_COAST_VIEWS and scale > 1:
+        _on_traced_coast(fields, data, scale, world_dir)
     return _FieldBundle(fields)

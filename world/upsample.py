@@ -62,7 +62,9 @@ SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
 #: drawn as blocks of cells.
 #: 38: the channel class maps (stream order, river regimes) draw their classes
 #: along the rivers' courses, and every class map traces its lakes.
-SCALED_RENDER_VERSION = 38
+#: 39: the hydrography class maps (stream order, river regimes, upstream
+#: catchment) trace their coast from the heights as the relief sheets do.
+SCALED_RENDER_VERSION = 39
 #: Within this many metres of the level water stands at, a shore cell's
 #: height moves the drawn shore off the line half way between its centre
 #: and its neighbour's (:func:`level_sign`): toward a lake's centre where
@@ -2149,6 +2151,20 @@ def upsample_coast(elevation: np.ndarray, land: np.ndarray, scale: int,
     return _keep_cells(heights, land, heights > 0.0, scale)
 
 
+def traced_land(elevation: np.ndarray, land: np.ndarray, scale: int,
+                radius_km: float) -> np.ndarray:
+    """The saved land at ``scale`` with its coast traced from the heights
+    (:func:`upsample_coast`), an inland sea's shore from its level, as the
+    relief sheets draw it."""
+    land = np.asarray(land, dtype=bool)
+    inland_sea = None
+    if validate_scale(scale) > 1 and not land.all():
+        from .sea_basins import sea_basins
+        grid = Grid(land.shape[1], land.shape[0], float(radius_km), drawing=True)
+        inland_sea = sea_basins(grid, ~land)[0] >= 1
+    return upsample_coast(elevation, land, scale, inland_sea=inland_sea)
+
+
 def upsample_water(elevation: np.ndarray, lake: np.ndarray, salt_pan: np.ndarray,
                    depth: np.ndarray | None, drawn_land: np.ndarray, scale: int,
                    lake_id: np.ndarray | None = None):
@@ -2336,13 +2352,8 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
         native_land = (np.asarray(recorded, dtype=bool) if recorded is not None
                        else np.asarray(data["elevation"]) > 0.0)
         native_elevation = np.asarray(data["elevation"], dtype=float)
-        inland_sea = None
-        if scale > 1 and not native_land.all():
-            from .sea_basins import sea_basins
-            native_grid = Grid(native_elevation.shape[1], native_elevation.shape[0],
-                               float(saved.get("radius_km", cfg.radius_km)), drawing=True)
-            inland_sea = sea_basins(native_grid, ~native_land)[0] >= 1
-        land = upsample_coast(native_elevation, native_land, scale, inland_sea=inland_sea)
+        land = traced_land(native_elevation, native_land, scale,
+                           float(saved.get("radius_km", cfg.radius_km)))
         # Lakes and salt pans traced from their water's level, as the coast
         # is; their own classes follow the traced water.
         native_lake = (np.asarray(field("lake"), dtype=bool) if field("lake") is not None

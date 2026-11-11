@@ -1103,3 +1103,39 @@ class ChannelClassCourseTests(unittest.TestCase):
             self.assertTrue(water[24, 60])
             self.assertFalse(water[20, 56] and water[20, 63] and water[27, 56]
                              and water[27, 63])
+
+
+def test_hydrography_class_maps_trace_their_coast_not_the_cells(tmp_path):
+    # At 2x and beyond the stream order, river regime and upstream catchment
+    # maps drew each coast cell's square; they now draw the coast the relief
+    # sheets trace from the heights, and a pixel it moved takes the class of
+    # the nearest cell on its own side.
+    from world.dynamic_map_fields import _resampled_fields
+    from world.upsample import upsample_categorical
+    rows, cols = np.mgrid[0:24, 0:32]
+    land = cols > rows + 4
+    elevation = np.where(land, 40.0 + 10.0 * (cols - rows), -60.0 - 10.0 * (rows - cols))
+    order = np.where(land, 1 + (cols // 8), 0).astype(np.int16)
+    np.savez(tmp_path / "world_data.npz", elevation=elevation.astype(np.float32), land=land,
+             stream_order=order, channel_regime_id=order,
+             drainage_km2=np.where(land, 100.0 * cols, 0.0).astype(np.float32),
+             is_river=np.zeros(land.shape, bool), lake=np.zeros(land.shape, bool))
+    scale = 4
+    with np.load(tmp_path / "world_data.npz", allow_pickle=False) as data:
+        for view, name in (("stream_order", "stream_order"),
+                           ("river_regimes", "channel_regime_id"), ("drainage", "drainage_km2")):
+            fields = _resampled_fields(data, view, scale, str(tmp_path))
+            drawn = np.asarray(fields["land"], dtype=bool)
+            square = upsample_categorical(land, scale)
+            assert not np.array_equal(drawn, square)
+            # Coast pixel edges on the cells' edges: every one, cell by cell.
+            across = drawn[:, 1:] != drawn[:, :-1]
+            on_edge = across[:, (np.arange(across.shape[1]) + 1) % scale == 0].sum()
+            assert on_edge < 0.5 * across.sum()
+            values = np.asarray(fields[name])
+            moved_on = drawn & ~square
+            assert moved_on.any() and (values[moved_on] > 0).all()
+            if name != "drainage_km2":
+                # No class the cells do not hold.
+                assert set(np.unique(values[drawn]).tolist()) <= set(np.unique(
+                    np.asarray(data[name])[land]).tolist())
