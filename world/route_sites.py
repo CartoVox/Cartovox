@@ -280,8 +280,11 @@ def _pass_towers(features: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 
 def _mines(world_dir: str) -> List[Dict[str, Any]]:
     try:
-        from .deposits import deposits
-        rows = deposits(world_dir, status="worked")
+        from .deposits import select, world_deposits
+        # Read, never cached beside the world from here (as world/goods.py
+        # reads them): the lore overlay is drawn by rebuilds, continents and
+        # undo, and a world's files should not depend on who asked first.
+        rows = select(world_deposits(world_dir, write_cache=False), status="worked")
     except (OSError, ValueError, KeyError, TypeError):
         return []
     return [_site("mine", str(row["id"]), row["lat"], row["lon"],
