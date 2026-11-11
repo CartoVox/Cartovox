@@ -3383,6 +3383,10 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             kept_maps.append(product)
             return
         draw()
+        # A map's figure and planes are freed once it is saved, and the next
+        # map's rarely fit them: handed back here, they do not pile up over
+        # the twenty maps (world/allocator.py).
+        release_freed_blocks()
         if key is not None:
             map_reuse.record(product, key, files)
     relief_files = ['01_relief.png', 'projection_sources/01_relief.png', '03_globes.png']

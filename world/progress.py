@@ -421,6 +421,14 @@ def build_reporters(prog, t_start, log_callback=None):
     step_log = []
 
     def step(msg, phase=None):
+        if phase and phase != getattr(prog, "_current", None):
+            # Between phases, hand the system back what the last one freed:
+            # macOS keeps a process's recently freed large blocks resident and
+            # glibc keeps freed heap, and a phase's planes rarely fit the
+            # next one's (world/allocator.py). Under a millisecond a phase.
+            from .allocator import release_freed_blocks, trim_heap
+            release_freed_blocks()
+            trim_heap()
         if phase:
             prog.enter(phase)
         elapsed = time.time() - t_start
