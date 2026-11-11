@@ -915,11 +915,72 @@ def past_landmass_names(world_dir: str) -> Dict[str, Dict[str, Any]]:
     return found
 
 
+#: How far a world's ocean label may lie from the point the history placed
+#: an ocean at and still be that ocean, in degrees of arc: ocean labels
+#: stand 4,200 km apart (worldbook.py), so a nearer one is the same water.
+PAST_OCEAN_REACH_DEG = 50.0
+
+
+def past_ocean_names(world_dir: str) -> Dict[str, Dict[str, Any]]:
+    """The name the Deep Time history gave each of the world's oceans, by
+    ocean key (``O1``...): the kept era's oceans are this world's own, so
+    each names the world's ocean label nearest the point the history placed
+    it at (turned with the world's seam shift, as the continents are),
+    within :data:`PAST_OCEAN_REACH_DEG`. The largest past ocean chooses
+    first, and an ocean is named once."""
+    rows = [row for row in _past_geography(world_dir).get("oceans") or []
+            if isinstance(row, dict) and str(row.get("name") or "").strip()
+            and isinstance(row.get("lat"), (int, float)) and isinstance(row.get("lon"), (int, float))]
+    if not rows:
+        return {}
+    import numpy as np
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    sites = [site for site in (summary.get("names") or {}).get("ocean_sites") or []
+             if isinstance(site, dict) and isinstance(site.get("row"), (int, float))
+             and isinstance(site.get("col"), (int, float))]
+    if not sites:
+        return {}
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz")) as data:
+            if "landmass_id" not in data.files:
+                return {}
+            height, width = data["landmass_id"].shape
+    except (OSError, ValueError):
+        return {}
+    frame = summary.get("frame") or {}
+    shift_deg = (float(frame.get("seam_shift_cells") or 0) * 360.0
+                 / float(frame.get("grid_width") or width))
+
+    def unit(lat, lon):
+        lat, lon = np.radians(lat), np.radians(lon)
+        return np.array([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)])
+
+    labels = [unit(90.0 - (float(site["row"]) + 0.5) / height * 180.0,
+                   (float(site["col"]) + 0.5) / width * 360.0 - 180.0) for site in sites]
+    found: Dict[str, Dict[str, Any]] = {}
+    for row in sorted(rows, key=lambda item: -float(item.get("share_of_planet") or 0.0)):
+        at = unit(float(row["lat"]), float(row["lon"]) + shift_deg)
+        free = [(float(np.degrees(np.arccos(np.clip(at @ label, -1.0, 1.0)))), index)
+                for index, label in enumerate(labels) if f"O{index + 1}" not in found]
+        if not free:
+            break
+        arc, index = min(free)
+        if arc <= PAST_OCEAN_REACH_DEG:
+            found[f"O{index + 1}"] = row
+    return found
+
+
+def _offer(name: str, gloss: str) -> Dict[str, Any]:
+    return {"name": name, "stem": name, "language": None, "gloss": gloss, "source": "deep_time"}
+
+
 def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
     """Offer each continent of a world built from a Deep Time era the name
     its history gave that very landmass (``past_landmass_names``) and the
     names of the supercontinents the history held, first among its
-    alternatives.
+    alternatives; and each ocean the name the history gave that water
+    (``past_ocean_names``) and the names of the world oceans that lay round
+    those supercontinents.
 
     They are offered, never given: each is marked ``source: "deep_time"``,
     so the batch that clears confusing names passes over them, and one the
@@ -927,32 +988,43 @@ def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
     as the name's meaning, as any suggestion's does.
     """
     past = past_supercontinents(world_dir)
-    own = past_landmass_names(world_dir)
-    if not past and not own:
+    own = {"continents": past_landmass_names(world_dir), "oceans": past_ocean_names(world_dir)}
+    if not past and not any(own.values()):
         return
     used = {str(record.get("canonical") or "").casefold() for record in registry.get("records") or []}
-    offered = []
+    offered: Dict[str, List[Dict[str, Any]]] = {"continents": [], "oceans": []}
     for row in past:
-        name = str(row["name"]).strip()
-        if name.casefold() in used:
-            continue
         ago = row.get("assembled_before_present_myr")
-        gloss = (f"the supercontinent of {float(ago):,.0f} million years before"
-                 if isinstance(ago, (int, float)) and ago > 0 else "the supercontinent this world was built from")
-        offered.append({"name": name, "stem": name, "language": None, "gloss": gloss, "source": "deep_time"})
+        before = isinstance(ago, (int, float)) and ago > 0
+        name = str(row["name"]).strip()
+        if name.casefold() not in used:
+            offered["continents"].append(_offer(name, (
+                f"the supercontinent of {float(ago):,.0f} million years before" if before
+                else "the supercontinent this world was built from")))
+        ocean = str(row.get("ocean") or "").strip()
+        if ocean and ocean.casefold() not in used:
+            offered["oceans"].append(_offer(ocean, (
+                f"the world ocean round {name}, {float(ago):,.0f} million years before" if before
+                else f"the world ocean round {name}, the supercontinent this world was built from")))
+    own_gloss = {"continents": "this land's own name in its Deep Time history",
+                 "oceans": "this ocean's own name in its Deep Time history"}
     for record in registry.get("records") or []:
-        if record.get("type") != "continents":
+        kind = record.get("type")
+        if kind not in offered:
             continue
-        # The continent's own name in its history comes first, then the
-        # supercontinents it was once part of.
-        mine = own.get(str(record.get("feature_id")))
-        first = ([{"name": str(mine["name"]).strip(), "stem": str(mine["name"]).strip(),
-                   "language": None, "gloss": "this land's own name in its Deep Time history",
-                   "source": "deep_time"}]
-                 if mine and str(mine["name"]).strip().casefold() not in used else [])
+        # The feature's own name in its history comes first, then the
+        # supercontinents (or the oceans round them) it was once part of.
+        mine = own[kind].get(str(record.get("feature_id")))
+        mine_name = str((mine or {}).get("name") or "").strip()
+        first = ([_offer(mine_name, own_gloss[kind])]
+                 if mine_name and mine_name.casefold() not in used else [])
         held = {str(row.get("name") or "").casefold() for row in record.get("alternatives") or []}
-        record["alternatives"] = [*(row for row in first + offered if row["name"].casefold() not in held),
-                                  *(record.get("alternatives") or [])]
+        fresh, seen = [], set()
+        for row in first + offered[kind]:
+            if row["name"].casefold() not in held | seen:
+                fresh.append(row)
+                seen.add(row["name"].casefold())
+        record["alternatives"] = [*fresh, *(record.get("alternatives") or [])]
 
 
 def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[str, Any]:

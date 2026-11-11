@@ -106,6 +106,38 @@ def test_each_continent_is_offered_the_name_its_history_gave_it(tmp_path):
     assert records["continents:L2"]["alternatives"][0]["name"] == "Kel"
 
 
+def test_each_ocean_is_offered_the_name_its_history_gave_it(tmp_path):
+    from world.naming import past_ocean_names, write_name_registry
+    labels = np.zeros((36, 72), dtype=np.uint16)
+    labels[5:15, 30:50] = 1
+    np.savez_compressed(tmp_path / "world_data.npz", landmass_id=labels)
+    # Two ocean labels, the world turned 90 degrees east (18 of 72 cells).
+    (tmp_path / "world_summary.json").write_text(json.dumps({
+        "frame": {"seam_shift_cells": 18, "grid_width": 72},
+        "landmasses": [{"rank": 1, "label": 1, "area_km2": 9e6}],
+        "names": {"ocean_sites": [{"row": 25, "col": 10}, {"row": 25, "col": 55}]}}))
+    (tmp_path / "geologic_foundation.json").write_text(json.dumps({"past_geography": {
+        "kept_age_myr": 120,
+        "supercontinents": [{"name": "Varuunel", "assembled_before_present_myr": 120.0,
+                             "ocean": "Thalassor"}],
+        "oceans": [
+            # Over the second label once turned; the first is too far from any.
+            {"name": "Meridan Deep", "lat": -36.0, "lon": 5.0, "share_of_planet": 0.4},
+            {"name": "Lost Sea", "lat": 80.0, "lon": -170.0, "share_of_planet": 0.3},
+            {"name": "Western Sea", "lat": -36.0, "lon": -175.0, "share_of_planet": 0.2}]}}))
+    assert {key: row["name"] for key, row in past_ocean_names(str(tmp_path)).items()} == {
+        "O2": "Meridan Deep", "O1": "Western Sea"}
+    named = {"oceans": {"O1": "Grey Sea", "O2": "Long Deep"}, "continents": {"L1": "Sigeofor"},
+             "world": "Meridian"}
+    records = {row["id"]: row for row in write_name_registry(str(tmp_path), named, 5)["records"]}
+    offered = [(row["name"], row["gloss"]) for row in records["oceans:O2"]["alternatives"]
+               if row.get("source") == "deep_time"]
+    assert offered == [("Meridan Deep", "this ocean's own name in its Deep Time history"),
+                       ("Thalassor", "the world ocean round Varuunel, 120 million years before")]
+    # Continents are not offered ocean names.
+    assert "Thalassor" not in {row["name"] for row in records["continents:L1"]["alternatives"]}
+
+
 def test_the_first_supercontinent_remembers_its_seams_from_the_start():
     from world.geologic_history import EVENT_SUTURE
     cycle = GeologicCycle(dataclasses.replace(CycleConfig(), **SMALL))

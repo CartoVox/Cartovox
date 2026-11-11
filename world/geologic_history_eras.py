@@ -399,9 +399,10 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
     supercontinent; it is dated by its first era and by the first era after
     the run, and every date is also given relative to the kept era (the
     world's present). Only eras up to the kept one count: the look-ahead is
-    a future the world has not had. The kept era's own landmasses come too,
-    named and placed, so the world's continents can be offered the names
-    the history gave them.
+    a future the world has not had. The kept era's own landmasses and
+    oceans come too, named and placed, so the world's continents and oceans
+    can be offered the names the history gave them, and each supercontinent
+    names the world ocean round it (the largest ocean of its first era).
     """
     manifest = _manifest(history_dir)
     rows = manifest.get("snapshots") or []
@@ -423,10 +424,12 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
                and float(rows[index].get("age_myr") or 0.0) <= kept + 1e-6):
             index += 1
         era = load_era(history_dir, start)
-        land = era_geography(era, start)["landmasses"]
-        name = next((row["name"] for row in land if row["supercontinent"]), None)
+        geography = era_geography(era, start)
+        name = next((row["name"] for row in geography["landmasses"] if row["supercontinent"]), None)
         if not name:
             continue
+        # The world ocean round it: the largest of its first era's oceans.
+        ocean = max(geography["oceans"], key=lambda row: row["share_of_planet"], default=None)
         assembled = float(rows[start].get("age_myr") or 0.0)
         broke = (float(rows[index].get("age_myr") or 0.0)
                  if index < len(rows) and float(rows[index].get("age_myr") or 0.0) <= kept + 1e-6
@@ -439,15 +442,20 @@ def past_geography(history_dir: str, kept_age_myr: float) -> Dict[str, object]:
             "broke_apart_myr": broke,
             "broke_apart_before_present_myr": (round(kept - broke, 3)
                                                if broke is not None else None),
+            **({"ocean": ocean["name"]} if ocean else {}),
         })
-    landmasses = []
+    landmasses, oceans = [], []
     if rows:
         index = min(range(len(rows)), key=lambda at: abs(float(rows[at].get("age_myr") or 0.0) - kept))
         if abs(float(rows[index].get("age_myr") or 0.0) - kept) <= 1e-6:
+            geography = era_geography(load_era(history_dir, index), index)
             landmasses = [{key: row[key] for key in ("name", "lat", "lon", "share_of_land", "supercontinent")}
-                          for row in era_geography(load_era(history_dir, index), index)["landmasses"]]
+                          for row in geography["landmasses"]]
+            oceans = [{key: row[key] for key in ("name", "lat", "lon", "share_of_planet")}
+                      for row in geography["oceans"]]
     return {"kept_age_myr": kept, "supercontinents": supercontinents,
-            **({"landmasses": landmasses} if landmasses else {})}
+            **({"landmasses": landmasses} if landmasses else {}),
+            **({"oceans": oceans} if oceans else {})}
 
 
 #: The named supercontinents of each saved history, while its manifest is

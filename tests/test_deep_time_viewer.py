@@ -212,6 +212,14 @@ def test_the_kept_foundation_remembers_its_supercontinents_for_the_lore(saved, t
     assert events[0]["year"] == f"{rows[-1]['age_myr']:,.0f} million years ago"
     if first["broke_apart_myr"] is not None:
         assert events[1]["event"] == f"{first['name']} breaks apart; new oceans open between its pieces."
+    # Its date and landmass are measured, as the rest of the event is.
+    from world.lore_status import ensure_lore_field_status
+    lore = ensure_lore_field_status({"timeline": [{"era": "I", "events": events}]}, generated=True)
+    statuses = lore["timeline"][0]["events"][0]["field_status"]
+    assert statuses["year"] == statuses["participants"] == statuses["event"] == "measured"
+    # The kept era names its oceans, and the supercontinent the ocean round it.
+    assert past["oceans"] and all(row["name"] for row in past["oceans"])
+    assert first["ocean"]
     forge.stats = {}
     assert forge._deep_past_events("Meridian") == []
 
