@@ -451,10 +451,16 @@
                 : `<li class="changed"><span>≠</span>${escapeHtml(row.line)}</li>`).join('');
           if (shown?.preview?.approximate) {
             const resolution = shown.preview.resolution || [];
-            checks.innerHTML += `<li class="preview-basis"><span>≈</span>${escapeHtml(resolution.length === 2
-              ? t('Structural preview at {width} × {height}.', { width: Number(resolution[0]), height: Number(resolution[1]) })
-              : t('Structural preview.'))} ${
-              escapeHtml(shown.preview.note || t('Saved-world checks measure the finished simulation.'))}</li>`;
+            // The server's note begins by naming the preview itself; the
+            // line used to say "Structural preview" twice in a row.
+            const note = String(shown.preview.note || '')
+              .replace(/^Structural preview at the selected build grid\.\s*/, '');
+            checks.innerHTML += `<li class="preview-basis"><span>≈</span>${escapeHtml(
+              resolution.length === 2
+                ? t('Structural preview at {width} × {height}.', {
+                  width: Number(resolution[0]), height: Number(resolution[1]) })
+                : t('Structural preview.'))} ${
+              escapeHtml(note || t('Saved-world checks measure the finished simulation.'))}</li>`;
           }
         }
         const stories = node('create-choose-stories');
