@@ -893,8 +893,9 @@ function generateNamingStudio(world, actionTargets = []) {
     ['major-high', 'local-high'].includes(group.id)).flatMap(group => group.records)
     .filter(record => record.status !== 'locked')
     .map(record => {
+      // A Deep Time history's supercontinent names are offered, never given.
       const alternative = (record.alternatives || []).find(item =>
-        item.name && !usedNames.has(String(item.name).toLowerCase()));
+        item.name && item.source !== 'deep_time' && !usedNames.has(String(item.name).toLowerCase()));
       if (!alternative) return null;
       usedNames.add(String(alternative.name).toLowerCase());
       return { entity_id: record.id, selected: alternative.name,
@@ -918,7 +919,7 @@ ${record.review_warnings?.length ? `<div class="name-warning">${record.review_wa
 <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
     trustedActionLink(actionTargets, {
       uiAction: 'lock-name', entityId: record.id, nameSuggestion: a.name,
-    }, `<strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}</span>`)
+    }, `<strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}${a.source === 'deep_time' ? ' · from Deep Time' : ''}</span>`)
   ).join('')}</div>
 ${record.review_warnings?.length ? trustedActionLink(actionTargets, {
     uiAction: 'lock-name', entityId: record.id,

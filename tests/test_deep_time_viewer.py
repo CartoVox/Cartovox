@@ -229,3 +229,31 @@ def test_the_animation_export_can_replay_another_view(saved, tmp_path):
     with pytest.raises(ValueError):
         animations.prepare(str(folder), str(tmp_path / ".animations"), "animation_bad",
                            {"kind": "deep-time", "view": "nonsense"})
+
+
+def test_a_world_built_from_an_era_is_offered_its_supercontinents_names(tmp_path):
+    from world.naming import write_name_registry
+    (tmp_path / "geologic_foundation.json").write_text(json.dumps({"past_geography": {
+        "kept_age_myr": 300, "supercontinents": [
+            {"name": "Varuunel", "assembled_before_present_myr": 300.0},
+            {"name": "Ostra", "assembled_before_present_myr": 0.0}]}}))
+    named = {"continents": {"L1": "Sigeofor", "L2": "Ostra"}, "cities": {"C1": "Bellcast"}, "world": "Meridian"}
+    records = {row["id"]: row for row in write_name_registry(str(tmp_path), named, 5)["records"]}
+    first = records["continents:L1"]["alternatives"][0]
+    assert first == {"name": "Varuunel", "stem": "Varuunel", "language": None,
+                     "gloss": "the supercontinent of 300 million years before", "source": "deep_time"}
+    # A name the world already uses is not offered again; towns are not offered any.
+    assert [row["name"] for row in records["continents:L2"]["alternatives"]
+            if row.get("source") == "deep_time"] == ["Varuunel"]
+    assert not any(row.get("source") for row in records["cities:C1"]["alternatives"])
+    saved = json.loads((tmp_path / "name_registry.json").read_text())
+    assert saved["records"][0]["alternatives"][0]["source"] == "deep_time"
+    # Chosen, it brings its gloss as the name's meaning, as any suggestion does.
+    from world.naming import _offered_meaning
+    assert _offered_meaning(str(tmp_path), "continents:L1", "Varuunel") == first["gloss"]
+    # A world not built from an era is offered none.
+    other = tmp_path / "plain"
+    other.mkdir()
+    plain = write_name_registry(str(other), named, 5)["records"]
+    assert not any(row.get("source") for record in plain for row in record["alternatives"])
+

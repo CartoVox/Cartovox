@@ -691,8 +691,55 @@ def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
                     entities.setdefault(entity_id, {})['selected'] = value
     with installed_tongues(specs_from_world_dir(world_dir)):
         registry = build_name_registry(named, seed, choices)
+    offer_past_names(world_dir, registry)
     atomic_write_json(os.path.join(world_dir, REGISTRY_FILE), registry)
     return registry
+
+
+#: Where a world built from a Deep Time era keeps what its history held
+#: before that era (world/geologic_history_eras.py past_geography).
+FOUNDATION_FILE = "geologic_foundation.json"
+
+
+def past_supercontinents(world_dir: str) -> List[Dict[str, Any]]:
+    """The supercontinents the world's Deep Time history held before the
+    era it was built from, oldest first; none for any other world."""
+    foundation = read_json(os.path.join(world_dir, FOUNDATION_FILE), {}) or {}
+    past = foundation.get("past_geography") if isinstance(foundation, dict) else None
+    rows = (past or {}).get("supercontinents") if isinstance(past, dict) else None
+    return [row for row in rows or [] if isinstance(row, dict) and str(row.get("name") or "").strip()]
+
+
+def offer_past_names(world_dir: str, registry: Dict[str, Any]) -> None:
+    """Offer each continent of a world built from a Deep Time era the names
+    of the supercontinents its history held, first among its alternatives.
+
+    They are offered, never given: each is marked ``source: "deep_time"``,
+    so the batch that clears confusing names passes over them, and one the
+    world already uses is not offered again. Choosing one takes its gloss
+    as the name's meaning, as any suggestion's does.
+    """
+    past = past_supercontinents(world_dir)
+    if not past:
+        return
+    used = {str(record.get("canonical") or "").casefold() for record in registry.get("records") or []}
+    offered = []
+    for row in past:
+        name = str(row["name"]).strip()
+        if name.casefold() in used:
+            continue
+        ago = row.get("assembled_before_present_myr")
+        gloss = (f"the supercontinent of {float(ago):,.0f} million years before"
+                 if isinstance(ago, (int, float)) and ago > 0 else "the supercontinent this world was built from")
+        offered.append({"name": name, "stem": name, "language": None, "gloss": gloss, "source": "deep_time"})
+    if not offered:
+        return
+    for record in registry.get("records") or []:
+        if record.get("type") != "continents":
+            continue
+        held = {str(row.get("name") or "").casefold() for row in record.get("alternatives") or []}
+        record["alternatives"] = [*(row for row in offered if row["name"].casefold() not in held),
+                                  *(record.get("alternatives") or [])]
 
 
 def apply_name_choices(named: Dict[str, Any], choices: Dict[str, Any]) -> Dict[str, Any]:
