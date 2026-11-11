@@ -726,6 +726,35 @@ This note grows as the work lands.
 - The Chronicle can export its borders as an animation: year by year, the
   borders the chosen history branch records (its accepted Living History run
   and your dated conquests), with each year's events written under the year.
+- A world's important names no longer look alike. Realms, capitals, seas,
+  continents, ranges, rivers, lakes and peoples are drawn clear of one
+  another, and towns are drawn clear of them, so a reader does not mix up
+  two names that start and end the same way. On a fresh world the Naming
+  studio's high-priority warnings among major names fall from about 58 to
+  about 5. The tongues sound as they did.
+- The Naming studio no longer warns that a people looks like its own home
+  city (Motuta and the Motuta), or that two peoples look alike because both
+  begin with "The".
+- Every realm, people, town, place of power and land page in the Obsidian
+  vault now opens with properties: what it is, a tag, its realm and people
+  as links, other names it goes by, and a map location the Obsidian Leaflet
+  plugin can pin. Properties you add or change on a page in Obsidian come
+  back with the vault and stay on the page through every rebuild, even when
+  the place is renamed.
+- You can now draw your own arms for a noble house, a town or a province,
+  not only for a realm. Choose Edit on its card under Arms of houses, towns
+  and provinces, change it in the arms editor and keep it; Use the world's
+  arms puts the drawn ones back. A cadet house's arms follow its parent's
+  arms as you drew them.
+- A realm seat's or regional centre's dossier now names its arms, and a
+  character's dossier names the arms of their house. Once the arms have been
+  drawn (open Arms of houses, towns and provinces, or keep your own), the
+  shield stands beside the name and goes into a chapter like a realm's.
+- The town services sheet and the coins and prices list now follow the app's
+  language: what a town has and why, its size, the coins' descriptions, what
+  a traveller pays and the notes under them are shown in German, French,
+  Spanish, Portuguese or Polish when the app is set to one. Downloads stay
+  in English.
 
 ## Campaigns and the tabletop
 
