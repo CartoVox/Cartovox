@@ -583,7 +583,7 @@ CVX_EXPORT int cvx_exchange_offset_threads(const double *const *sources,
  * calls and run on the calling thread. world/river_kernel.py loads them;
  * `cvx_river_version` lets it refuse a library built from other source. */
 
-#define CVX_RIVER_VERSION 1
+#define CVX_RIVER_VERSION 2
 
 CVX_EXPORT int cvx_river_version(void) {
     return CVX_RIVER_VERSION;
@@ -944,6 +944,482 @@ CVX_EXPORT int cvx_river_room(const double *points, const double *normal,
         room[i] = best;
     }
     return 0;
+}
+
+/* The courses' arithmetic loops (river version 2): the centripetal
+ * Catmull-Rom spline, the floodplain beside a reach, a meandering reach's
+ * trials (`_meandered`) and a river's swing let out (`_let_out`), each the
+ * Python's NumPy steps element by element, in the same order (no FMA, see
+ * the build flags). The transcendental steps (the meanders' own curve, the
+ * line's heading, its smoothing) stay in NumPy and are handed in. NumPy's
+ * np.interp may or may not fuse its multiply-add, depending on how NumPy
+ * itself was compiled; world/river_kernel.py asks NumPy which, and `fused`
+ * says so. */
+
+/* np.maximum(x, floor) for a double: x when it is NaN. */
+static double cvx_at_least(double x, double floor_value) {
+    return (x >= floor_value || isnan(x)) ? x : floor_value;
+}
+
+/* np.interp(x, xp, fp) at one point, xp non-decreasing, n >= 1. */
+static double cvx_interp_at(double x, const double *xp, const double *fp, int64_t n, int fused) {
+    int64_t low = 0, high = n, j;
+    double slope, value;
+    if (isnan(x)) return x;
+    if (x > xp[n - 1]) return fp[n - 1];
+    if (x < xp[0]) return fp[0];
+    /* The last xp at or below x, as NumPy's guided search finds it. */
+    while (low < high) {
+        int64_t middle = low + ((high - low) >> 1);
+        if (x >= xp[middle]) low = middle + 1;
+        else high = middle;
+    }
+    j = low - 1;
+    if (j == n - 1 || xp[j] == x) return fp[j];
+    slope = (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j]);
+    value = fused ? fma(slope, x - xp[j], fp[j]) : slope * (x - xp[j]) + fp[j];
+    if (isnan(value)) {
+        value = fused ? fma(slope, x - xp[j + 1], fp[j + 1]) : slope * (x - xp[j + 1]) + fp[j + 1];
+        if (isnan(value) && fp[j] == fp[j + 1]) value = fp[j];
+    }
+    return value;
+}
+
+static int cvx_finite(const double *values, int64_t count) {
+    int64_t i;
+    for (i = 0; i < count; ++i) {
+        if (!isfinite(values[i])) return 0;
+    }
+    return 1;
+}
+
+static void cvx_catmull_core(const double *extended, int64_t n, int64_t samples,
+                             const double *u, double *out) {
+    int64_t s, k, axis;
+    out[0] = extended[2];
+    out[1] = extended[3];
+    for (s = 0; s + 1 < n; ++s) {
+        const double *p0 = extended + 2 * s, *p1 = p0 + 2, *p2 = p0 + 4, *p3 = p0 + 6;
+        double d[3], t0, t1, t2, t3;
+        for (k = 0; k < 3; ++k) {
+            double dx = p0[2 * k + 2] - p0[2 * k], dy = p0[2 * k + 3] - p0[2 * k + 1];
+            d[k] = sqrt(cvx_at_least(sqrt(dx * dx + dy * dy), 1e-9));
+        }
+        t0 = 0.0;
+        t1 = t0 + d[0];
+        t2 = t1 + d[1];
+        t3 = t2 + d[2];
+        for (k = 0; k < samples; ++k) {
+            double t = t1 + (t2 - t1) * u[k];
+            double w01 = (t - t0) / cvx_at_least(t1 - t0, 1e-9);
+            double w12 = (t - t1) / cvx_at_least(t2 - t1, 1e-9);
+            double w23 = (t - t2) / cvx_at_least(t3 - t2, 1e-9);
+            double v02 = (t - t0) / cvx_at_least(t2 - t0, 1e-9);
+            double v13 = (t - t1) / cvx_at_least(t3 - t1, 1e-9);
+            double *row = out + 2 * (1 + s * samples + k);
+            for (axis = 0; axis < 2; ++axis) {
+                double a1 = p0[axis] * (1.0 - w01) + p1[axis] * w01;
+                double a2 = p1[axis] * (1.0 - w12) + p2[axis] * w12;
+                double a3 = p2[axis] * (1.0 - w23) + p3[axis] * w23;
+                double b1 = a1 * (1.0 - v02) + a2 * v02;
+                double b2 = a2 * (1.0 - v13) + a3 * v13;
+                row[axis] = b1 * (1.0 - w12) + b2 * w12;
+            }
+        }
+    }
+}
+
+/* `_catmull_rom` of `n` >= 2 points given their `extended` run (n + 2
+ * points: the end tangents' points added, as the Python adds them) and
+ * u = linspace(0, 1, samples + 1)[1:]: 1 + (n - 1) * samples points into
+ * `out`. Returns 0, or 1 for a non-finite input. */
+CVX_EXPORT int cvx_river_catmull(const double *extended, int64_t n, int64_t samples,
+                                 const double *u, double *out) {
+    if (n < 2 || samples < 1) return 1;
+    if (!cvx_finite(extended, 2 * (n + 2)) || !cvx_finite(u, samples)) return 1;
+    cvx_catmull_core(extended, n, samples, u, out);
+    return 0;
+}
+
+static int cvx_compare_cells(const void *a, const void *b) {
+    int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+    return (x > y) - (x < y);
+}
+
+/* `_floodplain`: the dry neighbours of `cells` (flat, in the grid) no
+ * higher than the cell beside them, sorted and unique, into `out` (room for
+ * 8 n). Returns how many, or -1 for a cell off the grid. */
+CVX_EXPORT int64_t cvx_river_floodplain(const int64_t *cells, int64_t n, const float *z,
+                                        const uint8_t *ground, const uint8_t *wet,
+                                        const uint8_t *blocked, int64_t h, int64_t w,
+                                        int64_t *out) {
+    int64_t i, count = 0, kept = 0;
+    int dy, dx;
+    if (h < 1 || w < 1) return -1;
+    for (i = 0; i < n; ++i) {
+        if (cells[i] < 0 || cells[i] >= h * w) return -1;
+    }
+    for (dy = -1; dy <= 1; ++dy) {
+        for (dx = -1; dx <= 1; ++dx) {
+            if (dy == 0 && dx == 0) continue;
+            for (i = 0; i < n; ++i) {
+                int64_t row = cells[i] / w, col = cells[i] % w, near_row = row + dy, near_col, near;
+                if (near_row < 0 || near_row >= h) continue;
+                near_col = (col + dx) % w;
+                if (near_col < 0) near_col += w;
+                near = near_row * w + near_col;
+                if (ground[near] && !wet[near] && z[near] <= z[cells[i]]
+                        && !(blocked && blocked[near]))
+                    out[count++] = near;
+            }
+        }
+    }
+    if (count > 1) qsort(out, (size_t)count, sizeof(int64_t), cvx_compare_cells);
+    for (i = 0; i < count; ++i) {
+        if (i == 0 || out[i] != out[kept - 1]) out[kept++] = out[i];
+    }
+    return kept;
+}
+
+/* The climbs `cvx_river_climbs` (exact) or `cvx_river_climbing_cells`
+ * (sampled every 0.02 cell) finds on a course, into buffers grown as
+ * needed. Returns how many, or the walk's -1 / -2. */
+static int64_t cvx_course_climbs(const double *points, int64_t n, const float *z,
+                                 const uint8_t *ground, const uint8_t *wet, int64_t h, int64_t w,
+                                 int exact, int64_t **index, int64_t **cell, int64_t *cap) {
+    for (;;) {
+        int64_t found = exact
+            ? cvx_river_climbs(points, n, z, ground, wet, h, w, 0, *index, *cell, *cap)
+            : cvx_river_climbing_cells(points, n, z, ground, wet, h, w, 0.02, *index, *cell, *cap);
+        int64_t *grown_index, *grown_cell;
+        if (found < 0 || found <= *cap) return found;
+        grown_index = (int64_t *)realloc(*index, (size_t)found * sizeof(int64_t));
+        if (!grown_index) return -2;
+        *index = grown_index;
+        grown_cell = (int64_t *)realloc(*cell, (size_t)found * sizeof(int64_t));
+        if (!grown_cell) return -2;
+        *cell = grown_cell;
+        *cap = found;
+    }
+}
+
+static int cvx_cellset_of(cvx_cellset *set, const int64_t *cells, int64_t count) {
+    int64_t i;
+    if (cvx_set_init(set, count + 1)) return 1;
+    for (i = 0; i < count; ++i) {
+        if (cells[i] < 0 || cvx_set_add(set, cells[i]) < 0) return 1;
+    }
+    return 0;
+}
+
+typedef struct {
+    int64_t legs, samples, fine, per_leg;
+    const uint8_t *blocked, *dry;
+    const float *z;
+    const uint8_t *ground, *wet;
+    cvx_cellset already;
+    int64_t h, w;
+    int64_t *index, *cell, cap;
+    uint8_t *bad;
+} cvx_meander;
+
+/* `crossing` of `_meandered`: flags the legs of `trial` whose meanders
+ * cross water the course did not, or climb into a cell it did not. */
+static int cvx_meander_crossing(cvx_meander *m, const double *trial, int64_t n, int exact) {
+    int64_t i, found;
+    memset(m->bad, 0, (size_t)m->legs);
+    if (m->blocked) {
+        for (i = 0; i < n; ++i) {
+            int64_t cell = cvx_row(trial[2 * i + 1], m->h) * m->w + cvx_column(trial[2 * i], m->w);
+            int64_t leg = i / m->samples;
+            if (m->blocked[cell] && m->dry[i]) m->bad[leg < m->legs - 1 ? leg : m->legs - 1] = 1;
+        }
+    }
+    if (m->z) {
+        found = cvx_course_climbs(trial, n, m->z, m->ground, m->wet, m->h, m->w, exact,
+                                  &m->index, &m->cell, &m->cap);
+        if (found < 0) return (int)found;
+        for (i = 0; i < found; ++i) {
+            int64_t leg = m->index[i] / m->samples;
+            if (!cvx_set_has(&m->already, m->cell[i])) m->bad[leg < m->legs - 1 ? leg : m->legs - 1] = 1;
+        }
+    }
+    return 0;
+}
+
+/* Keeps the flagged legs with meanders left at either end; whether any. */
+static int cvx_meander_keep(cvx_meander *m, const double *share) {
+    int64_t i;
+    int any = 0;
+    for (i = 0; i < m->legs; ++i) {
+        m->bad[i] = m->bad[i] && (share[i] > 0.0 || share[i + 1] > 0.0);
+        any |= m->bad[i];
+    }
+    return any;
+}
+
+/* `_meandered`'s trials: from shares of the meanders at each routed cell
+ * (`share`, legs + 1, changed in place), the course laid on the fine line
+ * `base` (legs * samples * fine + 1 points) with its `normal` and `offset`,
+ * each leg spread evenly to `samples` points (`even`, linspace(0, 1,
+ * samples + 1)); `t` is linspace(0, 1, samples * fine + 1). `points` is the
+ * drawn line (legs * samples + 1 points), `dry` where it is not on
+ * `blocked`, `already` the cells it climbs into. A NULL `blocked` or `z`
+ * leaves that test out. Returns 0 with the course taken in `out` (as
+ * `points`), 1 when no trial is taken, -1 for an input it refuses, -2 when
+ * memory runs out. */
+CVX_EXPORT int cvx_river_meander(const double *base, const double *normal, const double *offset,
+                                 int64_t nbase, const double *points, int64_t npoints,
+                                 int64_t legs, int64_t samples, int64_t fine, double *share,
+                                 const double *t, const double *even, const uint8_t *blocked,
+                                 const uint8_t *dry, const float *z, const uint8_t *ground,
+                                 const uint8_t *wet, const int64_t *already, int64_t nalready,
+                                 int64_t h, int64_t w, int fused, double *out) {
+    cvx_meander m;
+    double *profile = NULL, *course = NULL, *along = NULL, *leg_x = NULL, *leg_y = NULL;
+    int64_t round, rounds, i, k, per_leg;
+    int exact = 0, result = 1, status;
+    if (legs < 1 || samples < 1 || fine < 1 || h < 1 || w < 1) return -1;
+    per_leg = samples * fine;
+    if (nbase != legs * per_leg + 1 || npoints != legs * samples + 1) return -1;
+    if (!cvx_finite(base, 2 * nbase) || !cvx_finite(normal, 2 * nbase)
+            || !cvx_finite(offset, nbase) || !cvx_finite(points, 2 * npoints)
+            || !cvx_finite(share, legs + 1) || !cvx_finite(t, per_leg + 1)
+            || !cvx_finite(even, samples + 1))
+        return -1;
+    memset(&m, 0, sizeof(m));
+    m.legs = legs;
+    m.samples = samples;
+    m.fine = fine;
+    m.per_leg = per_leg;
+    m.blocked = blocked;
+    m.dry = dry;
+    m.z = z;
+    m.ground = ground;
+    m.wet = wet;
+    m.h = h;
+    m.w = w;
+    m.cap = npoints + 16;
+    profile = (double *)malloc((size_t)nbase * sizeof(double));
+    course = (double *)malloc((size_t)(2 * nbase) * sizeof(double));
+    along = (double *)malloc((size_t)(3 * (per_leg + 1)) * sizeof(double));
+    m.index = (int64_t *)malloc((size_t)m.cap * sizeof(int64_t));
+    m.cell = (int64_t *)malloc((size_t)m.cap * sizeof(int64_t));
+    m.bad = (uint8_t *)malloc((size_t)legs);
+    if (!profile || !course || !along || !m.index || !m.cell || !m.bad
+            || cvx_cellset_of(&m.already, already, nalready)) {
+        result = -2;
+        goto done;
+    }
+    leg_x = along + per_leg + 1;
+    leg_y = leg_x + per_leg + 1;
+    rounds = 4 * legs + 8;
+    for (round = 0; round < rounds; ++round) {
+        for (i = 0; i < legs; ++i) {
+            double step = share[i + 1] - share[i];
+            for (k = 0; k < per_leg; ++k) profile[i * per_leg + k] = share[i] + step * t[k];
+        }
+        profile[legs * per_leg] = share[legs];
+        /* `laid`: the course, then each leg spread evenly along it. */
+        for (k = 0; k < nbase; ++k) {
+            double shift = offset[k] * profile[k];
+            course[2 * k] = base[2 * k] + normal[2 * k] * shift;
+            course[2 * k + 1] = base[2 * k + 1] + normal[2 * k + 1] * shift;
+        }
+        out[0] = course[0];
+        out[1] = course[1];
+        for (i = 0; i < legs; ++i) {
+            const double *leg = course + 2 * i * per_leg;
+            double *row = out + 2 * (1 + i * samples);
+            if (share[i] == 0.0 && share[i + 1] == 0.0) {
+                memcpy(row, points + 2 * (i * samples + 1), (size_t)(2 * samples) * sizeof(double));
+                continue;
+            }
+            along[0] = 0.0;
+            leg_x[0] = leg[0];
+            leg_y[0] = leg[1];
+            for (k = 1; k <= per_leg; ++k) {
+                double dx = leg[2 * k] - leg[2 * k - 2], dy = leg[2 * k + 1] - leg[2 * k - 1];
+                along[k] = along[k - 1] + sqrt(dx * dx + dy * dy);
+                leg_x[k] = leg[2 * k];
+                leg_y[k] = leg[2 * k + 1];
+            }
+            if (along[per_leg] <= 0.0) {
+                for (k = 1; k <= samples; ++k) {
+                    row[2 * (k - 1)] = leg[2 * k * fine];
+                    row[2 * (k - 1) + 1] = leg[2 * k * fine + 1];
+                }
+                continue;
+            }
+            for (k = 1; k <= samples; ++k) {
+                double want = even[k] * along[per_leg];
+                row[2 * (k - 1)] = cvx_interp_at(want, along, leg_x, per_leg + 1, fused);
+                row[2 * (k - 1) + 1] = cvx_interp_at(want, along, leg_y, per_leg + 1, fused);
+            }
+        }
+        status = cvx_meander_crossing(&m, out, npoints, exact);
+        if (status < 0) {
+            result = status;
+            goto done;
+        }
+        if (!cvx_meander_keep(&m, share)) {
+            if (exact) {
+                result = 0;
+                goto done;
+            }
+            /* What the quick walk settled on, walked exactly. */
+            exact = 1;
+            status = cvx_meander_crossing(&m, out, npoints, 1);
+            if (status < 0) {
+                result = status;
+                goto done;
+            }
+            if (!cvx_meander_keep(&m, share)) {
+                result = 0;
+                goto done;
+            }
+        }
+        for (i = 0; i < legs; ++i) {
+            int64_t end;
+            if (!m.bad[i]) continue;
+            for (end = i; end <= i + 1; ++end)
+                share[end] = share[end] > 0.25 ? share[end] * 0.5 : 0.0;
+        }
+    }
+done:
+    free(m.already.keys);
+    free(m.bad);
+    free(m.cell);
+    free(m.index);
+    free(along);
+    free(course);
+    free(profile);
+    return result;
+}
+
+/* `stretches` of `_let_out` on one drawn line (`dense`, (n - 1) * fine + 1
+ * points): flags the stretches it wets or climbs on. */
+static int cvx_let_out_flags(const double *dense, int64_t count, int64_t n, int64_t fine,
+                             const uint8_t *blocked, const float *z, const uint8_t *ground,
+                             const uint8_t *wet, const cvx_cellset *inside, int64_t h, int64_t w,
+                             int exact, int64_t **index, int64_t **cell, int64_t *cap,
+                             uint8_t *bad) {
+    int64_t i, found;
+    if (blocked) {
+        for (i = 0; i + fine < count; ++i) {
+            int64_t at = cvx_row(dense[2 * i + 1], h) * w + cvx_column(dense[2 * i], w);
+            if (blocked[at]) bad[i / fine] = 1;
+        }
+    }
+    if (z) {
+        found = cvx_course_climbs(dense, count, z, ground, wet, h, w, exact, index, cell, cap);
+        if (found < 0) return (int)found;
+        for (i = 0; i < found; ++i) {
+            int64_t stretch = (*index)[i] / fine;
+            if (!cvx_set_has(inside, (*cell)[i])) bad[stretch < n - 2 ? stretch : n - 2] = 1;
+        }
+    }
+    return 0;
+}
+
+/* `_let_out`'s shares: how much of `beyond` (a swing off each of `n` >= 2
+ * `anchors`) a river may take, each cell's share halved and then dropped
+ * where a stretch of the line through the swung anchors (as a spline, `u`
+ * = linspace(0, 1, fine + 1)[1:], and straight, `t` = linspace(0, 1, fine
+ * + 1)[:-1]) wets or climbs into a cell outside `inside`. A NULL `blocked`
+ * or `z` leaves that test out. Returns 0 with the shares in `share`, 1 when
+ * none is taken, -1 for an input it refuses, -2 when memory runs out. */
+CVX_EXPORT int cvx_river_let_out(const double *anchors, const double *beyond, int64_t n,
+                                 int64_t fine, const double *u, const double *t,
+                                 const uint8_t *blocked, const float *z, const uint8_t *ground,
+                                 const uint8_t *wet, const int64_t *inside, int64_t ninside,
+                                 int64_t h, int64_t w, double *share) {
+    cvx_cellset held;
+    double *trial = NULL, *extended = NULL, *spline = NULL, *straight = NULL;
+    int64_t *index = NULL, *cell = NULL, cap, count, round, rounds, i, k;
+    uint8_t *bad = NULL;
+    int exact = 0, result = 1, status, any, pass;
+    if (n < 2 || fine < 1 || h < 1 || w < 1) return -1;
+    if (!cvx_finite(anchors, 2 * n) || !cvx_finite(beyond, 2 * n) || !cvx_finite(u, fine)
+            || !cvx_finite(t, fine))
+        return -1;
+    memset(&held, 0, sizeof(held));
+    count = (n - 1) * fine + 1;
+    cap = count + 16;
+    trial = (double *)malloc((size_t)(2 * n) * sizeof(double));
+    extended = (double *)malloc((size_t)(2 * (n + 2)) * sizeof(double));
+    spline = (double *)malloc((size_t)(4 * count) * sizeof(double));
+    index = (int64_t *)malloc((size_t)cap * sizeof(int64_t));
+    cell = (int64_t *)malloc((size_t)cap * sizeof(int64_t));
+    bad = (uint8_t *)malloc((size_t)(n - 1));
+    if (!trial || !extended || !spline || !index || !cell || !bad
+            || cvx_cellset_of(&held, inside, ninside)) {
+        result = -2;
+        goto done;
+    }
+    straight = spline + 2 * count;
+    for (i = 0; i < n; ++i) share[i] = 1.0;
+    rounds = 4 * n + 8;
+    for (round = 0; round < rounds; ++round) {
+        for (i = 0; i < 2 * n; ++i) trial[i] = anchors[i] + beyond[i] * share[i / 2];
+        /* `lines`: the spline through the trial anchors, and the straight legs. */
+        for (k = 0; k < 2; ++k) {
+            extended[k] = trial[k] - (trial[2 + k] - trial[k]);
+            extended[2 * (n + 1) + k] = trial[2 * (n - 1) + k]
+                                        + (trial[2 * (n - 1) + k] - trial[2 * (n - 2) + k]);
+        }
+        memcpy(extended + 2, trial, (size_t)(2 * n) * sizeof(double));
+        cvx_catmull_core(extended, n, fine, u, spline);
+        for (i = 0; i + 1 < n; ++i) {
+            for (k = 0; k < fine; ++k) {
+                double *row = straight + 2 * (i * fine + k);
+                row[0] = trial[2 * i] + (trial[2 * i + 2] - trial[2 * i]) * t[k];
+                row[1] = trial[2 * i + 1] + (trial[2 * i + 3] - trial[2 * i + 1]) * t[k];
+            }
+        }
+        straight[2 * (count - 1)] = trial[2 * (n - 1)];
+        straight[2 * (count - 1) + 1] = trial[2 * (n - 1) + 1];
+        for (pass = 0; pass < 2; ++pass) {
+            int walked = pass ? 1 : exact;
+            memset(bad, 0, (size_t)(n - 1));
+            status = cvx_let_out_flags(spline, count, n, fine, blocked, z, ground, wet, &held,
+                                       h, w, walked, &index, &cell, &cap, bad);
+            if (status >= 0)
+                status = cvx_let_out_flags(straight, count, n, fine, blocked, z, ground, wet,
+                                           &held, h, w, walked, &index, &cell, &cap, bad);
+            if (status < 0) {
+                result = status;
+                goto done;
+            }
+            any = 0;
+            for (i = 0; i + 1 < n; ++i) {
+                bad[i] = bad[i] && (share[i] > 0.0 || share[i + 1] > 0.0);
+                any |= bad[i];
+            }
+            /* What the quick walk settled on, walked exactly. */
+            if (any || exact) break;
+            exact = 1;
+        }
+        if (!any) {
+            result = 0;
+            goto done;
+        }
+        for (i = 0; i + 1 < n; ++i) {
+            int64_t end;
+            if (!bad[i]) continue;
+            for (end = i; end <= i + 1; ++end)
+                share[end] = share[end] > 0.25 ? share[end] * 0.5 : 0.0;
+        }
+    }
+done:
+    free(held.keys);
+    free(bad);
+    free(cell);
+    free(index);
+    free(spline);
+    free(extended);
+    free(trial);
+    return result;
 }
 
 /* ------------------------------------------------------------------ */

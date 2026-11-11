@@ -110,3 +110,83 @@ def test_a_reach_course_is_the_python_course():
 
 def test_the_library_check_covers_the_walks():
     assert river_kernel.self_check() is None
+
+
+def _walk(rng, start, steps, h, w):
+    """A routed path: eight-neighbour steps from ``start``, never back on itself."""
+    row, col = start
+    cells = [row * w + col]
+    for _ in range(steps):
+        for _attempt in range(8):
+            dr, dc = rng.integers(-1, 2, 2)
+            r, c = row + int(dr), (col + int(dc)) % w
+            if (dr or dc) and 1 <= r < h - 1 and r * w + c not in cells:
+                row, col = r, c
+                cells.append(r * w + c)
+                break
+    return cells
+
+
+def _network(seed, h=36, w=72):
+    """A trunk and its tributaries, each joining at one of the trunk's cells."""
+    rng = np.random.default_rng(seed)
+    trunk = _walk(rng, (h // 2, 10), 40, h, w)
+    reaches = [{"id": 0, "path": trunk, "upstream_reaches": [], "downstream_reach": -1,
+                "mean_discharge_m3s": 900.0}]
+    for index in range(1, 9):
+        join = trunk[int(rng.integers(5, len(trunk) - 2))]
+        path = _walk(rng, divmod(join, w), int(rng.integers(4, 14)), h, w)[::-1]
+        reaches.append({"id": index, "path": path, "upstream_reaches": [], "downstream_reach": 0,
+                        "mean_discharge_m3s": float(rng.uniform(5.0, 200.0))})
+        reaches[0]["upstream_reaches"].append(index)
+    for reach in reaches:
+        reach.update(sinuosity_target=float(rng.uniform(1.0, 1.9)),
+                     confinement=float(rng.uniform(0.0, 0.9)),
+                     morphology=str(rng.choice(["meandering", "wandering", "braided", "confined"])),
+                     bankfull_width_m=float(rng.uniform(5.0, 400.0)))
+    return reaches
+
+
+@pytest.mark.parametrize("seed", [11, 12, 13, 14])
+def test_a_river_network_is_the_python_network(seed):
+    # The splines, floodplains, meander trials and swings let out, compiled
+    # (river version 2), against the Python, on whole rivers.
+    z, ground, wet = _terrain(seed)
+    lake = wet & (np.random.default_rng(seed).random(wet.shape) > 0.5)
+
+    def drawn():
+        reaches = _network(seed + 50)
+        course.courses_for_reaches(reaches, 72, 36, land=ground, water=wet, lake=lake,
+                                   elevation=z, dlat_km=60.0, seed=seed)
+        return [(np.asarray(r["geometry_xy"]).tobytes(), r["geometry_terrain_fallback_legs"])
+                for r in reaches]
+    compiled = drawn()
+    with river_kernel.python_only():
+        assert drawn() == compiled
+
+
+def test_splines_and_floodplains_are_the_python_ones():
+    rng = np.random.default_rng(21)
+    terrain = _terrain(21)
+    z, ground, wet = terrain
+    blocked = ~ground | wet
+    for _ in range(60):
+        points = np.cumsum(rng.normal(0.0, 1.0, (int(rng.integers(2, 12)), 2)), axis=0)
+        entry = course._unit(rng.normal(size=2)) if rng.random() < 0.5 else None
+        exit_ = course._unit(rng.normal(size=2)) if rng.random() < 0.5 else None
+        samples = int(rng.integers(1, 9))
+        compiled = course._catmull_rom(points, samples, entry=entry, exit_=exit_)
+        with river_kernel.python_only():
+            python = course._catmull_rom(points, samples, entry=entry, exit_=exit_)
+        assert compiled.tobytes() == python.tobytes()
+        cells = rng.integers(0, 36 * 72, int(rng.integers(0, 30)))
+        for mask in (blocked, None):
+            compiled = course._floodplain(cells, terrain, mask, 72, 36)
+            with river_kernel.python_only():
+                python = course._floodplain(cells, terrain, mask, 72, 36)
+            assert compiled.dtype == python.dtype and compiled.tobytes() == python.tobytes()
+
+
+def test_interpolation_rounding_is_asked_of_numpy():
+    # The kernel's np.interp rounds as this NumPy's does, fused or not.
+    assert river_kernel.interp_fused() in (True, False)

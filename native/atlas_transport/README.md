@@ -177,6 +177,20 @@ match. `tests/test_river_kernel.py` compares them on random terrain and courses
 calling thread and keep no state between calls. On Linux the compile links
 `-lm` for `nextafter`.
 
+River version 2 (Delta V16, speed round five) adds the courses' arithmetic
+loops: `cvx_river_catmull` (`_catmull_rom`'s knots and blends, from the
+extended points the Python builds), `cvx_river_floodplain` (`_floodplain`),
+`cvx_river_meander` (`_meandered`'s trials: the course laid, each leg spread
+evenly with `np.interp`, walked, and the shares halved) and `cvx_river_let_out`
+(`_let_out`'s trials, splines and straight legs included). The
+transcendental steps (the meanders' curve, `arctan2` and `unwrap`, the
+convolutions) stay in NumPy and are handed in. `np.interp`'s
+`slope * (x - xp[j]) + fp[j]` is one rounding or two depending on how NumPy
+itself was compiled (fused on this Mac's arm64 wheel); `river_kernel.interp_fused`
+asks NumPy at points where the two differ and the kernel rounds the same way,
+or leaves the trials to NumPy when NumPy answers neither way. The trials take
+a copy of the shares, so a refused call falls back from the start.
+
 ## Floods, noise and smoothing (Delta V16, November 2026)
 
 Two more loaders read the same library, each with its own version number
