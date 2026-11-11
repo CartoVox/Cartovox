@@ -76,18 +76,27 @@
     };
     return material;
   }
+  /* The air seen from inside its shell (back faces): strongest where the
+     eye grazes the ground and fading to nothing at the top of the air, as
+     the Planet card's globe draws it (web/globe.js). The old rim term was
+     brightest at the shell's own silhouette, so the air read as a hard
+     blue ring standing off the planet. */
+  const AIR_SCALE = 1.035;
   function atmosphere(T, radius, sun) {
-    return new T.Mesh(new T.SphereGeometry(radius * 1.035, 96, 48), new T.ShaderMaterial({
-      uniforms: {sunDirection: {value: sun.position.clone().normalize()}},
+    return new T.Mesh(new T.SphereGeometry(radius * AIR_SCALE, 96, 48), new T.ShaderMaterial({
+      uniforms: {sunDirection: {value: sun.position.clone().normalize()},
+        limb: {value: Math.sqrt(1 - 1 / (AIR_SCALE * AIR_SCALE))}},
       vertexShader: `varying vec3 vNormal; varying vec3 vWorld;
         void main() { vNormal = normalize(mat3(modelMatrix) * normal);
           vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }`,
-      fragmentShader: `uniform vec3 sunDirection; varying vec3 vNormal; varying vec3 vWorld;
+      fragmentShader: `uniform vec3 sunDirection; uniform float limb; varying vec3 vNormal; varying vec3 vWorld;
         void main() { vec3 viewDirection = normalize(cameraPosition - vWorld);
-          float rim = pow(1.0 - abs(dot(viewDirection, normalize(vNormal))), 3.5);
-          float daylight = 0.25 + 0.75 * smoothstep(-0.35, 0.5, dot(normalize(vNormal), sunDirection));
-          gl_FragColor = vec4(vec3(0.16, 0.46, 0.78), rim * daylight * 0.58); }`,
+          float depth = clamp(-dot(viewDirection, normalize(vNormal)) / limb, 0.0, 1.0);
+          float sun = dot(normalize(vNormal), sunDirection);
+          float daylight = 0.2 + 0.8 * smoothstep(-0.35, 0.4, sun);
+          vec3 colour = mix(vec3(0.42, 0.66, 1.0), vec3(1.0, 0.56, 0.3), exp(-pow((sun + 0.05) / 0.14, 2.0)) * 0.7);
+          gl_FragColor = vec4(colour, pow(depth, 2.2) * daylight * 0.8); }`,
       transparent: true, blending: T.AdditiveBlending, side: T.BackSide, depthWrite: false,
     }));
   }

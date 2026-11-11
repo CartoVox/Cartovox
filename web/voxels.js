@@ -476,7 +476,9 @@
       const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {maxTextureSize: renderer.capabilities.maxTextureSize, anisotropy: Math.min(8,renderer.capabilities.getMaxAnisotropy()), grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
       terrain.name = 'voxel-terrain'; terrain.castShadow = true; terrain.receiveShadow = true; group.add(terrain);
       water = new T.Mesh(bufferGeometry(result.water, indexCache), new T.MeshStandardMaterial({
-        roughness: .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
+        // Seen whole from space, a sharp highlight on one sphere of water is a
+        // blown white disc; a rougher sea spreads it into a sheen.
+        roughness: result.surface === 'planet' ? .55 : .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
         depthWrite: false, side: result.surface === 'planet' ? T.FrontSide : T.DoubleSide,
         // At grazing angles shallow land and water can still quantize to
         // the same depth. Bias water behind land for these last-pixel ties.
