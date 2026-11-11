@@ -2371,11 +2371,14 @@
         }
       }
 
-      async function importProjectBackup() {
+      /* `opened` is a project file the desktop app was asked to open
+         (desktop-shell.js): the server imports it by its token, with the
+         same busy label, opening and failure as a chosen file. */
+      async function importProjectBackup(opened = null) {
         const input = node('project-backup-file');
         const button = node('btn-import-project');
-        const file = input?.files?.[0];
-        if (!file) return;
+        const file = opened ? null : input?.files?.[0];
+        if (!file && !opened?.token) return;
         const version = ++operationVersion;
         if (button) {
           button.disabled = true;
@@ -2385,11 +2388,17 @@
           // The label above stays while the imported world then opens; the
           // spinner and clock cover the upload and unpacking.
           const { response, result } = await trackWork(async () => {
-            const answer = await request('/api/project-backup/import', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/zip' },
-              body: file,
-            });
+            const answer = opened
+              ? await request('/api/project-backup/import-opened', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: opened.token }),
+              })
+              : await request('/api/project-backup/import', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/zip' },
+                body: file,
+              });
             return { response: answer, result: await answer.json() };
           }, {
             control: button, working: t('Importing project…'),

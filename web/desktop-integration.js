@@ -112,6 +112,11 @@
             return;
           }
           renderDesktopInfo(info);
+          // Menu bar, opened files, drops (desktop-shell.js)
+          if (typeof workspaceAssets !== 'undefined') {
+            workspaceAssets.ensure('desktop').then(() => win.CartoVoxDesktopShell
+              ?.start({ document: doc, window: win, call: callDesktop }), logError);
+          }
           if (storage.getItem(DESKTOP_WELCOME_KEY) !== info.version) {
             storage.setItem(DESKTOP_WELCOME_KEY, info.version);
             offerTour(info.version);

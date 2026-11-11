@@ -16497,3 +16497,50 @@ Its tide has drawn the orbit inward, from {start} km at the start to {today} km 
 Before {age} Myr the orbit would lie inside the Roche limit: the moon is younger than this history, which holds it at the limit until then.	Vor {age} Mio. Jahren läge die Bahn innerhalb der Roche-Grenze: Der Mond ist jünger als diese Geschichte, die ihn bis dahin an der Grenze hält.	Avant {age} Ma, l’orbite se trouverait à l’intérieur de la limite de Roche : la lune est plus jeune que cette histoire, qui la maintient à la limite jusque-là.	Antes de {age} Ma la órbita quedaría dentro del límite de Roche: la luna es más joven que esta historia, que la mantiene en el límite hasta entonces.	Antes de {age} Ma a órbita ficaria dentro do limite de Roche: a lua é mais jovem do que esta história, que a mantém no limite até lá.	Przed {age} mln lat orbita leżałaby wewnątrz granicy Roche’a: księżyc jest młodszy niż ta historia, która do tego czasu trzyma go na granicy.
 before the history began	bevor die Geschichte begann	avant le début de l’histoire	antes de que comenzara la historia	antes do início da história	przed początkiem historii
 Deep Time worlds inherit their history's ore belts, old-sea limestone and continent names; default generation is unchanged.	Welten aus der Tiefen Zeit erben Erzgürtel, Kalkstein alter Meere und Kontinentnamen ihrer Geschichte; die normale Erzeugung bleibt gleich.	Les mondes des temps géologiques héritent des ceintures de minerai, du calcaire des mers anciennes et des noms de continents ; la génération normale est inchangée.	Los mundos del tiempo geológico heredan los cinturones de mena, la caliza de mares antiguos y los nombres de continentes; la generación normal no cambia.	Os mundos do tempo geológico herdam as cinturas de minério, o calcário de mares antigos e os nomes de continentes; a geração normal não muda.	Światy z czasu geologicznego dziedziczą pasy rud, wapienie dawnych mórz i nazwy kontynentów; zwykłe tworzenie się nie zmienia.
+CartoVox	CartoVox	CartoVox	CartoVox	CartoVox	CartoVox
+About CartoVox	Über CartoVox	À propos de CartoVox	Acerca de CartoVox	Acerca do CartoVox	O CartoVox
+Settings…	Einstellungen…	Réglages…	Ajustes…	Definições…	Ustawienia…
+Services	Dienste	Services	Servicios	Serviços	Usługi
+Hide CartoVox	CartoVox ausblenden	Masquer CartoVox	Ocultar CartoVox	Ocultar o CartoVox	Ukryj CartoVox
+Hide Others	Andere ausblenden	Masquer les autres	Ocultar otros	Ocultar outros	Ukryj pozostałe
+Show All	Alle einblenden	Tout afficher	Mostrar todo	Mostrar tudo	Pokaż wszystko
+Quit CartoVox	CartoVox beenden	Quitter CartoVox	Salir de CartoVox	Sair do CartoVox	Zakończ CartoVox
+New World	Neue Welt	Nouveau monde	Nuevo mundo	Novo mundo	Nowy świat
+Open World…	Welt öffnen…	Ouvrir un monde…	Abrir mundo…	Abrir mundo…	Otwórz świat…
+Open Recent	Zuletzt geöffnet	Ouvrir l’élément récent	Abrir reciente	Abrir recente	Otwórz ostatnie
+Import a Map…	Karte importieren…	Importer une carte…	Importar un mapa…	Importar um mapa…	Importuj mapę…
+Draw a World	Welt zeichnen	Dessiner un monde	Dibujar un mundo	Desenhar um mundo	Narysuj świat
+Import Project Backup…	Projektsicherung importieren…	Importer une sauvegarde de projet…	Importar copia de seguridad del proyecto…	Importar cópia de segurança do projeto…	Importuj kopię zapasową projektu…
+Show Worlds Folder	Weltenordner zeigen	Afficher le dossier des mondes	Mostrar la carpeta de mundos	Mostrar a pasta de mundos	Pokaż folder światów
+Close Window	Fenster schließen	Fermer la fenêtre	Cerrar ventana	Fechar janela	Zamknij okno
+Cut	Ausschneiden	Couper	Cortar	Cortar	Wytnij
+Paste	Einsetzen	Coller	Pegar	Colar	Wklej
+Select All	Alles auswählen	Tout sélectionner	Seleccionar todo	Selecionar tudo	Zaznacz wszystko
+Command Palette…	Befehlspalette…	Palette de commandes…	Paleta de comandos…	Paleta de comandos…	Paleta poleceń…
+Zoom In	Vergrößern	Zoom avant	Ampliar	Ampliar	Powiększ
+Zoom Out	Verkleinern	Zoom arrière	Reducir	Reduzir	Pomniejsz
+Actual Size	Originalgröße	Taille réelle	Tamaño real	Tamanho real	Rzeczywisty rozmiar
+Enter Full Screen	Vollbildmodus aktivieren	Passer en plein écran	Entrar en pantalla completa	Entrar em ecrã completo	Włącz pełny ekran
+Minimize	Im Dock ablegen	Placer dans le Dock	Minimizar	Minimizar	Minimalizuj
+Bring All to Front	Alle nach vorne bringen	Tout ramener au premier plan	Traer todo al frente	Trazer tudo para a frente	Przenieś wszystko na wierzch
+CartoVox Manual	CartoVox-Handbuch	Manuel de CartoVox	Manual de CartoVox	Manual do CartoVox	Podręcznik CartoVox
+Take the Tool Tour	Werkzeugrundgang starten	Faire la visite des outils	Hacer el recorrido de herramientas	Fazer a visita das ferramentas	Obejrzyj przewodnik po narzędziach
+Keyboard Shortcuts	Tastaturkurzbefehle	Raccourcis clavier	Atajos de teclado	Atalhos de teclado	Skróty klawiszowe
+Ask on Discord…	Auf Discord fragen…	Demander sur Discord…	Preguntar en Discord…	Perguntar no Discord…	Zapytaj na Discordzie…
+Create Diagnostics Bundle	Diagnosepaket erstellen	Créer un paquet de diagnostic	Crear paquete de diagnóstico	Criar pacote de diagnóstico	Utwórz pakiet diagnostyczny
+Show Logs Folder	Protokollordner zeigen	Afficher le dossier des journaux	Mostrar la carpeta de registros	Mostrar a pasta de registos	Pokaż folder dzienników
+Menu: View	Darstellung	Présentation	Visualización	Visualização	Widok
+Menu: Edit	Bearbeiten	Édition	Edición	Edição	Edycja
+CartoVox closed unexpectedly	CartoVox wurde unerwartet beendet	CartoVox s’est fermé de façon inattendue	CartoVox se cerró inesperadamente	O CartoVox fechou inesperadamente	CartoVox zamknął się nieoczekiwanie
+Close recovery notice	Wiederherstellungshinweis schließen	Fermer l’avis de récupération	Cerrar el aviso de recuperación	Fechar o aviso de recuperação	Zamknij powiadomienie o odzyskiwaniu
+The last time CartoVox was open, it closed without being quit: a crash, a forced quit or the computer turning off.	Beim letzten Mal wurde CartoVox geschlossen, ohne beendet zu werden: ein Absturz, ein erzwungenes Beenden oder ein ausgeschalteter Computer.	La dernière fois, CartoVox s’est fermé sans qu’on le quitte : un plantage, une fermeture forcée ou l’ordinateur qui s’est éteint.	La última vez, CartoVox se cerró sin que se saliera de él: un fallo, un cierre forzado o el ordenador que se apagó.	Da última vez, o CartoVox fechou sem que se saísse dele: uma falha, uma saída forçada ou o computador a desligar-se.	Ostatnim razem CartoVox zamknął się bez wyjścia z programu: awaria, wymuszone zamknięcie albo wyłączenie komputera.
+“{name}” was open.	„{name}“ war geöffnet.	« {name} » était ouvert.	«{name}» estaba abierto.	«{name}» estava aberto.	Otwarty był „{name}”.
+Still running when it closed: {work}	Beim Schließen lief noch: {work}	Encore en cours à la fermeture : {work}	Aún en marcha al cerrarse: {work}	Ainda em curso ao fechar: {work}	W trakcie w chwili zamknięcia: {work}
+Reopen {name}	{name} wieder öffnen	Rouvrir {name}	Volver a abrir {name}	Reabrir {name}	Otwórz ponownie {name}
+Report on Discord	Auf Discord melden	Signaler sur Discord	Informar en Discord	Comunicar no Discord	Zgłoś na Discordzie
+Not now	Nicht jetzt	Pas maintenant	Ahora no	Agora não	Nie teraz
+Drop a map to import it, or a .cartovox project to open it	Eine Karte ablegen, um sie zu importieren, oder ein .cartovox-Projekt, um es zu öffnen	Déposez une carte pour l’importer, ou un projet .cartovox pour l’ouvrir	Suelta un mapa para importarlo o un proyecto .cartovox para abrirlo	Largue um mapa para o importar ou um projeto .cartovox para o abrir	Upuść mapę, aby ją zaimportować, albo projekt .cartovox, aby go otworzyć
+One project at a time	Ein Projekt nach dem anderen	Un projet à la fois	Un proyecto cada vez	Um projeto de cada vez	Jeden projekt naraz
+Opening {name}; drop the others after it.	{name} wird geöffnet; die anderen danach ablegen.	Ouverture de {name} ; déposez les autres ensuite.	Abriendo {name}; suelta los demás después.	A abrir {name}; largue os outros depois.	Otwieranie {name}; pozostałe upuść potem.
+CartoVox cannot open that file	CartoVox kann diese Datei nicht öffnen	CartoVox ne peut pas ouvrir ce fichier	CartoVox no puede abrir ese archivo	O CartoVox não consegue abrir esse ficheiro	CartoVox nie może otworzyć tego pliku
+Drop a map picture, Photoshop .psd, SVG, GeoJSON or shapefile to import it, or a .cartovox project backup to open it.	Ein Kartenbild, eine Photoshop-.psd, SVG, GeoJSON oder ein Shapefile ablegen, um es zu importieren, oder eine .cartovox-Projektsicherung, um sie zu öffnen.	Déposez une image de carte, un .psd Photoshop, un SVG, un GeoJSON ou un shapefile pour l’importer, ou une sauvegarde de projet .cartovox pour l’ouvrir.	Suelta una imagen de mapa, un .psd de Photoshop, un SVG, un GeoJSON o un shapefile para importarlo, o una copia de seguridad .cartovox para abrirla.	Largue uma imagem de mapa, um .psd do Photoshop, um SVG, um GeoJSON ou um shapefile para o importar, ou uma cópia de segurança .cartovox para a abrir.	Upuść obraz mapy, plik .psd z Photoshopa, SVG, GeoJSON lub shapefile, aby go zaimportować, albo kopię zapasową projektu .cartovox, aby ją otworzyć.

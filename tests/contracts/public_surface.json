@@ -2538,13 +2538,17 @@
     "choose_notes_inbox",
     "create_diagnostics_bundle",
     "get_app_info",
+    "menu_labels",
     "open_feedback_page",
     "open_folder",
     "open_players_view",
     "open_tabletop",
     "open_world_folder",
     "quit_app",
-    "set_window_title"
+    "set_window_title",
+    "sync_shell",
+    "take_opened_files",
+    "take_recovery"
   ],
   "storage_keys": [
     "cartovox.advancedGroup.v1",

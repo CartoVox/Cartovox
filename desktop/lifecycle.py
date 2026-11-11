@@ -23,6 +23,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Callable, Optional, Protocol, Type
 
+from desktop.shell import OPENED_DIRNAME, OPENED_FILES_DIR_ENV, RunRecord
 from world.paths import DATA_DIR_ENV, data_root, logs_root, user_data_root
 
 
@@ -112,6 +113,16 @@ class SingleInstanceLock:
         handle.write(owner)
         handle.flush()
         self._handle = handle
+
+    def owner_pid(self) -> Optional[int]:
+        """The process id the holder wrote beside its lock byte, if readable."""
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(1)
+                text = handle.read(31).decode("ascii", errors="ignore").strip()
+            return int(text) if text.isdigit() else None
+        except OSError:
+            return None
 
     def release(self) -> None:
         handle, self._handle = self._handle, None
@@ -481,6 +492,10 @@ class DesktopSession:
         self._process: Optional[subprocess.Popen] = None
         self._port: Optional[int] = None
         self._stopping = threading.Lock()
+        # What was open, for the next launch after a crash (desktop/shell.py).
+        self.run_record = RunRecord(self.app_data_dir)
+        self.previous_run: Optional[dict] = None
+        self._run_open = False
 
     @property
     def running(self) -> bool:
@@ -505,11 +520,27 @@ class DesktopSession:
             return self.url
         return f"{self.url}/?cvx-launch={self.window_key}"
 
+    def claim(self) -> None:
+        """Hold the single-instance lock now, before any window opens.
+
+        Raises AlreadyRunningError when another CartoVox owns this data
+        folder; the launcher then hands its request to that one.
+        """
+        self._lock.acquire()
+
+    def owner_pid(self) -> Optional[int]:
+        return self._lock.owner_pid()
+
     def start(self) -> "DesktopSession":
         if self.running:
             return self
 
         self._lock.acquire()
+        if not self._run_open:
+            from desktop.version import APP_VERSION
+            unclean = self.run_record.begin(APP_VERSION)
+            self.previous_run = unclean or self.previous_run
+            self._run_open = True
         if getattr(sys, "frozen", False):
             # PyInstaller intentionally chooses a fresh Matplotlib cache for
             # one-file bundles. CartoVox is a stable one-folder app, so retaining
@@ -551,6 +582,7 @@ class DesktopSession:
         env[WORKER_PORT_ENV] = str(DESKTOP_PORT)
         env[WORKER_LOG_DIR_ENV] = str(self.app_data_dir / "logs")
         env[WINDOW_KEY_ENV] = self.window_key
+        env[OPENED_FILES_DIR_ENV] = str(self.app_data_dir / OPENED_DIRNAME)
         # The frozen worker is the app binary itself; the source worker is
         # ``python -m desktop.launcher`` run from the project root.
         cwd = None if getattr(sys, "frozen", False) else str(
@@ -663,6 +695,9 @@ class DesktopSession:
                 ):
                     thread.join(timeout=3.0)
             finally:
+                if self._run_open:
+                    self._run_open = False
+                    self.run_record.finish()
                 self._lock.release()
                 if server is not None or process is not None:
                     logging.getLogger(LOGGER_NAME).info("CartoVox stopped cleanly")

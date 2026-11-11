@@ -1,0 +1,300 @@
+/* CartoVox desktop shell, the page's side (desktop/launcher.py DesktopShell).
+
+   Loaded only in the installed app, once the native bridge has answered
+   (desktop-integration.js), so a browser and the Library's first paint
+   never carry it. It does four things, each through controls that exist:
+
+     * tells the shell what the page shows -- the open world, any build in
+       it, the recent worlds and the menu bar's words in the reader's
+       language -- and runs what the menu bar asks for;
+     * imports project files the system opened (double-click, the Dock);
+     * after CartoVox closed without being quit, offers to reopen the world
+       that was open and says what was still running;
+     * takes files dropped anywhere on the window: a map picture, .psd,
+       .svg, GeoJSON or shapefile starts an import, a .cartovox project
+       opens. Without this, WebKit showed a dropped picture in place of
+       the app. A drop zone of a tool's own (a guide card, the canvas)
+       still takes its drop first. */
+(function attachDesktopShell(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.CartoVoxDesktopShell = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function desktopShellModule() {
+  'use strict';
+
+  const PROJECT_FILE = /\.cartovox$/i;
+  // What the Import door's own chooser takes (#terrain-heightfield-file).
+  const MAP_FILE = /\.(png|jpe?g|tiff?|webp|bmp|gif|psd|svg|npy|npz|csv|tsv|txt|asc|geojson|json|warmap|stl|obj|shp|zip)$/i;
+  const SYNC_MS = 1500;
+  const MAX_RECENT = 10;
+  const PENDING = new Set(['generating', 'editing', 'interrupted', 'failed', 'incomplete']);
+  /* The menu bar's own words where a menu says it differently from a
+     button ("Ansicht", not "Ansehen"). */
+  const MENU_KEY = label => `Menu: ${label}`;
+
+  /* 'project', 'map' or null for what was dropped. */
+  function classify(files) {
+    const names = Array.from(files || []).map(file => String(file?.name || ''));
+    if (!names.length) return null;
+    if (names.some(name => PROJECT_FILE.test(name))) return 'project';
+    return names.every(name => MAP_FILE.test(name)) ? 'map' : null;
+  }
+
+  /* Most recently saved worlds that open, as the Library shelf orders them. */
+  function recentWorlds(worlds) {
+    const when = world => Number(world?.updated_at) || Number(world?.created_at) || 0;
+    return (Array.isArray(worlds) ? worlds : [])
+      .filter(world => world?.id && !world.archived && !PENDING.has(world.project_status))
+      .sort((a, b) => when(b) - when(a))
+      .slice(0, MAX_RECENT)
+      .map(world => ({ id: String(world.id), name: String(world.name || world.id) }));
+  }
+
+  function create(context = {}) {
+    const doc = context.document;
+    const win = context.window;
+    const call = context.call;
+    const appState = () => globalThis.AtlasHelpers?.appState?.() || {};
+    const t = key => win.AtlasInterfaceLanguage?.t?.(key) ?? key;
+    const fill = (text, values) => Object.entries(values)
+      .reduce((out, [name, value]) => out.split(`{${name}}`).join(String(value)), text);
+    const notify = notice => win.AtlasInteractionState?.notify?.(doc, notice);
+    const frame = () => new Promise(resolve => win.setTimeout(resolve, 60));
+    let english = [];
+    let lastSent = '';
+    let syncTimer = 0;
+    let veil = null;
+
+    /* --- what the shell is told ------------------------------------------ */
+    function menuWords() {
+      const words = {};
+      for (const label of english) {
+        const keyed = t(MENU_KEY(label));
+        words[label] = keyed === MENU_KEY(label) ? t(label) : keyed;
+      }
+      return words;
+    }
+    function currentWork() {
+      const dock = doc.getElementById('generation-dock');
+      if (!doc.body?.classList.contains('has-generation-dock') || !dock || dock.hidden
+          || dock.classList.contains('is-done')
+          || doc.getElementById('dock-spinner')?.classList.contains('hidden')) return '';
+      const title = doc.getElementById('dock-title')?.textContent?.trim() || '';
+      const step = doc.getElementById('dock-step')?.textContent?.trim() || '';
+      const percent = Number(doc.getElementById('dock-progress-bar')?.parentElement
+        ?.getAttribute('aria-valuenow'));
+      const detail = [Number.isFinite(percent) ? `${Math.round(percent)}%` : '', step]
+        .filter(Boolean).join(' · ');
+      return detail ? `${title} (${detail})` : title;
+    }
+    function sync() {
+      const state = appState();
+      const id = state.activeWorldId || null;
+      const open = id ? (state.savedWorlds || []).find(world => world.id === id) : null;
+      const payload = {
+        world: id ? { id: String(id), name: String(open?.name || id) } : null,
+        work: currentWork(),
+        recent: recentWorlds(state.savedWorlds),
+        labels: menuWords(),
+      };
+      const signature = JSON.stringify(payload);
+      if (signature === lastSent) return;
+      lastSent = signature;
+      call('sync_shell', payload);
+    }
+
+    /* --- what the menu bar asks for --------------------------------------- */
+    function run(action) {
+      const id = String(action || '');
+      if (id === 'menu:settings') return doc.getElementById('app-settings-launcher')?.click();
+      if (id === 'menu:new-world') {
+        return doc.querySelector('.home-start-card[data-create-choice="generate"]')?.click();
+      }
+      if (id === 'menu:palette') return win.AtlasCommand?.instance?.open?.();
+      if (id === 'menu:open-world') {
+        return Promise.resolve(win.switchTab?.('archive')).then(frame)
+          .then(() => doc.getElementById('library-search')?.focus());
+      }
+      if (id.startsWith('menu:workspace:')) {
+        const name = id.slice('menu:workspace:'.length);
+        return doc.querySelector(`.workspace-btn[data-workspace="${CSS.escape(name)}"]`)?.click();
+      }
+      const command = win.AtlasCommand?.instance?.catalogue?.().find(row => row.id === id);
+      return command?.run?.();
+    }
+
+    /* --- project files the system opened ---------------------------------- */
+    async function importOpened() {
+      const answer = await call('take_opened_files');
+      for (const file of answer?.ok ? answer.files || [] : []) {
+        // `mapExportsDomain` is app.js's top-level const, read by name.
+        if (file.kind !== 'project' || typeof mapExportsDomain === 'undefined') continue;
+        await mapExportsDomain.ensure();
+        await mapExportsDomain.importProjectBackup({ token: file.token, name: file.name });
+      }
+    }
+
+    /* --- after an unclean exit -------------------------------------------- */
+    async function waitForLibrary() {
+      for (let tries = 0; tries < 100 && !Array.isArray(appState().savedWorlds); tries += 1) {
+        await new Promise(resolve => win.setTimeout(resolve, 100));
+      }
+    }
+    async function offerRecovery() {
+      const answer = await call('take_recovery');
+      const recovery = answer?.ok ? answer.recovery : null;
+      if (!recovery) return;
+      await waitForLibrary();
+      const known = (appState().savedWorlds || []).find(world => world.id === recovery.world?.id);
+      const dialog = doc.createElement('dialog');
+      dialog.className = 'desktop-recovery';
+      dialog.id = 'desktop-recovery';
+      dialog.setAttribute('aria-labelledby', 'desktop-recovery-title');
+      const head = doc.createElement('header');
+      const title = doc.createElement('h2');
+      title.id = 'desktop-recovery-title';
+      title.textContent = t('CartoVox closed unexpectedly');
+      const close = doc.createElement('button');
+      close.type = 'button';
+      close.className = 'icon-btn';
+      close.dataset.panelClose = '';
+      close.setAttribute('aria-label', t('Close recovery notice'));
+      close.textContent = '×';
+      head.append(title, close);
+      const lines = [t('The last time CartoVox was open, it closed without being quit: a crash, a forced quit or the computer turning off.')];
+      if (recovery.world?.name) lines.push(fill(t('“{name}” was open.'), { name: recovery.world.name }));
+      if (recovery.work) lines.push(fill(t('Still running when it closed: {work}'), { work: recovery.work }));
+      const body = lines.map(line => {
+        const paragraph = doc.createElement('p');
+        paragraph.textContent = line;
+        return paragraph;
+      });
+      const actions = doc.createElement('div');
+      actions.className = 'btn-row';
+      const button = (label, kind, handler) => {
+        const control = doc.createElement('button');
+        control.type = 'button';
+        control.className = `btn ${kind}`;
+        control.textContent = label;
+        control.addEventListener('click', handler);
+        actions.append(control);
+        return control;
+      };
+      const done = () => { dialog.close(); dialog.remove(); };
+      let first = null;
+      if (known) {
+        first = button(fill(t('Reopen {name}'), { name: known.name || known.id }), 'btn-primary', () => {
+          done();
+          win.loadWorldIntoStudio?.(known.id, { fresh: true });
+          win.setTimeout(() => win.switchTab?.('studio'), 60);
+        });
+      }
+      button(t('Report on Discord'), 'btn-ghost', () => call('open_feedback_page'));
+      const later = button(t('Not now'), 'btn-ghost', done);
+      close.addEventListener('click', done);
+      dialog.addEventListener('cancel', () => win.setTimeout(() => dialog.remove(), 0));
+      dialog.append(head, ...body, actions);
+      doc.body.append(dialog);
+      dialog.showModal?.();
+      (first || later).focus();
+    }
+
+    /* --- files dropped on the window -------------------------------------- */
+    const carriesFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+    // A field or a file chooser takes a drop the way the system would.
+    const ownsDrop = target => !!target?.closest?.('input, textarea, [contenteditable=""], [contenteditable="true"]');
+    function showVeil(on) {
+      if (on && !veil) {
+        veil = doc.createElement('div');
+        veil.className = 'desktop-drop-veil';
+        veil.setAttribute('aria-hidden', 'true');
+        const words = doc.createElement('p');
+        words.textContent = t('Drop a map to import it, or a .cartovox project to open it');
+        veil.append(words);
+        doc.body.append(veil);
+      }
+      veil?.classList.toggle('is-shown', on);
+    }
+    function putFiles(input, files) {
+      const transfer = new win.DataTransfer();
+      files.forEach(file => transfer.items.add(file));
+      input.files = transfer.files;
+      input.dispatchEvent(new win.Event('change', { bubbles: true }));
+    }
+    async function importMap(files) {
+      await win.switchTab?.('explorer');
+      doc.dispatchEvent(new win.CustomEvent('atlas:create-choice', { detail: { choice: 'import' } }));
+      // The door shows at once, or after "What is this world for?" on a
+      // first visit; its chooser takes the files either way.
+      for (let tries = 0; tries < 20 && !doc.getElementById('heightfield-drop')?.offsetParent; tries += 1) {
+        await frame();
+      }
+      const input = doc.getElementById('terrain-heightfield-file');
+      if (input) putFiles(input, files);
+    }
+    function onDragOver(event) {
+      if (!carriesFiles(event)) return;
+      // Someone nearer the pointer took it (a guide card, the canvas).
+      if (event.defaultPrevented || ownsDrop(event.target)) { showVeil(false); return; }
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      showVeil(true);
+    }
+    function onDrop(event) {
+      showVeil(false);
+      if (!carriesFiles(event) || event.defaultPrevented || ownsDrop(event.target)) return;
+      event.preventDefault();
+      const files = Array.from(event.dataTransfer.files || []);
+      const kind = classify(files);
+      if (kind === 'project') {
+        const projects = files.filter(file => PROJECT_FILE.test(file.name));
+        const input = doc.getElementById('project-backup-file');
+        if (input) putFiles(input, projects.slice(0, 1));
+        if (projects.length > 1) {
+          notify({ kind: 'unavailable', title: 'One project at a time',
+            detail: fill(t('Opening {name}; drop the others after it.'), { name: projects[0].name }) });
+        }
+      } else if (kind === 'map') {
+        importMap(files);
+      } else if (files.length) {
+        notify({ kind: 'unavailable', title: 'CartoVox cannot open that file',
+          recovery: 'Drop a map picture, Photoshop .psd, SVG, GeoJSON or shapefile to import it, or a .cartovox project backup to open it.' });
+      }
+    }
+
+    async function start() {
+      const answer = await call('menu_labels');
+      english = answer?.ok && answer.menu ? answer.labels || [] : [];
+      win.addEventListener('dragover', onDragOver);
+      win.addEventListener('drop', onDrop);
+      win.addEventListener('dragleave', event => { if (!event.relatedTarget) showVeil(false); });
+      win.addEventListener('cartovox:desktop-open', importOpened);
+      sync();
+      syncTimer = win.setInterval(sync, SYNC_MS);
+      await importOpened();
+      await offerRecovery();
+    }
+    function dispose() {
+      win.clearInterval(syncTimer);
+      win.removeEventListener('dragover', onDragOver);
+      win.removeEventListener('drop', onDrop);
+      win.removeEventListener('cartovox:desktop-open', importOpened);
+      veil?.remove();
+    }
+
+    return Object.freeze({ start, dispose, run, sync });
+  }
+
+  let instance = null;
+  /* desktop-integration.js starts it once the bridge is there. */
+  function start(context) {
+    if (instance) return instance;
+    instance = create(context);
+    instance.start();
+    return instance;
+  }
+  const run = action => instance?.run(action);
+
+  return { create, start, run, classify, recentWorlds, MENU_KEY };
+}));

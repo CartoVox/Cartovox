@@ -43,7 +43,8 @@ from desktop.lifecycle import (
     worker_command,
 )
 from desktop.downloads import install as install_save_dialogs
-from desktop import window_geometry
+from desktop import app_menu, window_geometry
+from desktop.shell import Handoff, project_paths
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
 from desktop.version import (
     APP_VERSION,
@@ -51,6 +52,7 @@ from desktop.version import (
     EULA_VERSION,
     RELEASE_NAME,
 )
+from world import windows_safe
 
 
 APP_TITLE = "CartoVox"
@@ -1138,6 +1140,165 @@ def _close_tabletop_displays() -> None:
             window.destroy()
 
 
+#: How long a second launch waits for the open window to take its request.
+HANDOFF_WAIT_SECONDS = 3.0
+_OPENED_EVENT = "window.dispatchEvent(new Event('cartovox:desktop-open'))"
+
+
+class DesktopShell:
+    """The window's native side: the menu bar, opened project files, and
+    second launches that bring this window forward instead of failing.
+
+    Every method that touches the window runs off the UI thread (menu
+    items arrive on their own thread, see desktop/app_menu.py).
+    """
+
+    def __init__(self, window, session: DesktopSession, api: DesktopApi, *,
+                 menu_bar=None, platform: Optional[str] = None):
+        self.window = window
+        self.session = session
+        self.api = api
+        self.platform = platform or sys.platform
+        self.zoom = 1.0
+        self.minimized = False
+        self.handoff = Handoff(session.app_data_dir)
+        # Tokens an earlier run handed out are never imported now.
+        api._opened_files.clear()
+        if menu_bar is None and app_menu.supported(self.platform):
+            menu_bar = app_menu.MacMenuBar(self.dispatch)
+        self.menu_bar = menu_bar
+        api._shell_update = self.update_menu
+
+    def start(self) -> None:
+        """Once the window exists: build the bar and answer second launches."""
+        events = getattr(self.window, "events", None)
+        if events is not None:
+            events.minimized += self._note_minimized
+            events.restored += self._note_restored
+        if self.menu_bar is not None:
+            self.menu_bar.update({}, [])
+        self.handoff.watch(self.answer)
+
+    def stop(self) -> None:
+        self.handoff.stop()
+
+    def _note_minimized(self, *_args) -> None:
+        self.minimized = True
+
+    def _note_restored(self, *_args) -> None:
+        self.minimized = False
+
+    def update_menu(self, change: dict) -> None:
+        if self.menu_bar is not None:
+            self.menu_bar.update(change.get("labels"), change.get("recent"))
+
+    def open_paths(self, paths, *, notify: bool = True) -> int:
+        """Keep each project file for the page, then tell the page (which
+        also asks for them when it starts)."""
+        added = [entry for entry in (self.api._opened_files.add(path)
+                                     for path in project_paths(paths)) if entry]
+        if added and notify:
+            logging.getLogger(LOGGER_NAME).info("Opening %d project file(s)", len(added))
+            self.page(_OPENED_EVENT)
+        return len(added)
+
+    def answer(self, request: dict) -> None:
+        """A second launch: come forward, and open what it was given."""
+        self.bring_forward()
+        self.open_paths(request.get("paths") or ())
+
+    def bring_forward(self) -> None:
+        try:
+            if self.minimized:
+                self.window.restore()
+            self.window.show()
+            if self.platform == "darwin":
+                from PyObjCTools import AppHelper
+                import AppKit
+                AppHelper.callAfter(lambda: AppKit.NSApplication.sharedApplication()
+                                    .activateIgnoringOtherApps_(True))
+            else:
+                # Windows and Qt raise a window above others while it is topmost.
+                self.window.on_top = True
+                self.window.on_top = False
+        except Exception:
+            logging.getLogger(LOGGER_NAME).exception("Could not bring the window forward")
+
+    def page(self, script: str) -> None:
+        try:
+            run = getattr(self.window, "run_js", None) or self.window.evaluate_js
+            run(script)
+        except Exception:
+            logging.getLogger(LOGGER_NAME).exception("The page did not take a shell call")
+
+    def dispatch(self, action: str) -> None:
+        """One menu choice (desktop/app_menu.py MENU)."""
+        if action.startswith("page:"):
+            self.page(f"globalThis.CartoVoxDesktopShell?.run({json.dumps(action[5:])})")
+        elif action in ("shell:zoom-in", "shell:zoom-out", "shell:zoom-reset"):
+            step = {"shell:zoom-in": 1, "shell:zoom-out": -1}.get(action, 0)
+            zoom = app_menu.next_zoom(self.zoom, step)
+            if app_menu.set_page_zoom(self.window, zoom):
+                self.zoom = zoom
+        elif action == "shell:about":
+            app_menu.show_about_panel(APP_TITLE, RELEASE_NAME, APP_VERSION)
+        elif action == "shell:open-project":
+            self.choose_project()
+        elif action == "shell:worlds-folder":
+            self.api.open_folder("worlds")
+        elif action == "shell:logs-folder":
+            self.api.open_folder("logs")
+        elif action == "shell:discord":
+            self.api.open_feedback_page()
+        elif action == "shell:diagnostics":
+            self.api.create_diagnostics_bundle()
+
+    def choose_project(self) -> None:
+        import webview
+        chosen = self.window.create_file_dialog(
+            webview.OPEN_DIALOG, allow_multiple=True,
+            file_types=("CartoVox project (*.cartovox)",))
+        if chosen:
+            self.open_paths(chosen if isinstance(chosen, (list, tuple)) else [chosen])
+
+
+def _after_window_opens(shell: DesktopShell, api, telemetry, start_service: bool) -> None:
+    """The GUI loop is running: build the menu bar, then (unless the unlock
+    screen is up) start the local service behind the splash."""
+    try:
+        shell.start()
+    except Exception:
+        logging.getLogger(LOGGER_NAME).exception("The desktop shell did not start")
+    if start_service:
+        _start_behind_splash(shell.window, shell.session, api, telemetry)
+
+
+def _hand_over(session: DesktopSession, paths, *, wait: float = HANDOFF_WAIT_SECONDS) -> bool:
+    """A second launch: ask the open window to come forward (and open
+    ``paths``), then quit. False when nothing took the request in time."""
+    if os.name == "nt":
+        # The launch the author just started may give its turn at the front
+        # to the window that is already open; otherwise it only flashes.
+        pid = session.owner_pid()
+        if pid:
+            try:
+                import ctypes
+                ctypes.windll.user32.AllowSetForegroundWindow(int(pid))  # type: ignore[attr-defined]
+            except (AttributeError, OSError, ValueError):
+                pass
+    try:
+        request = Handoff(session.app_data_dir).send(paths)
+    except OSError:
+        return False
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if not request.exists():
+            return True
+        time.sleep(0.05)
+    windows_safe.discard(request)
+    return False
+
+
 def _describe_running_work(jobs: list) -> str:
     """'The world is being built (62% · Drawing the atlas)' or a plainer line."""
     job = jobs[0] if jobs and isinstance(jobs[0], dict) else {}
@@ -1220,6 +1381,17 @@ def main() -> int:
         finally:
             session.stop()
 
+    # One CartoVox per data folder. A second launch -- the app opened again,
+    # or a project file double-clicked on Windows or Linux -- brings the open
+    # window forward with its files and quits, instead of an error window.
+    launch_files = project_paths(sys.argv[1:])
+    try:
+        session.claim()
+    except AlreadyRunningError as exc:
+        if _hand_over(session, launch_files):
+            return 0
+        return _show_error(str(exc))
+
     service = DeltaService(service_url(), user_agent=f"CartoVox/{APP_VERSION}")
     access = DeltaAccessManager(session.app_data_dir, service=service)
     gated = delta_gate_required()
@@ -1298,13 +1470,16 @@ def main() -> int:
             finally:
                 session.stop()
         window.events.closed += app_closed
+        shell = DesktopShell(window, session, desktop_api)
+        window.events.closed += shell.stop
+        # Files Finder or the Dock hands the app; the launch's own on Windows/Linux.
+        if sys.platform == "darwin":
+            app_menu.accept_opened_files(shell.open_paths)
+        shell.open_paths(launch_files, notify=False)
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
-        start_args = {}
-        if not activation_required:
-            start_args = {"func": _start_behind_splash,
-                          "args": (window, session, desktop_api, telemetry)}
         webview.start(
-            **start_args,
+            _after_window_opens,
+            (shell, desktop_api, telemetry, not activation_required),
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),

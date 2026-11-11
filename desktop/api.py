@@ -23,7 +23,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from desktop import app_menu
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
+from desktop.shell import OpenedFiles
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from world.import_limits import import_limit
 from world.paths import (
@@ -99,6 +101,17 @@ class DesktopApi:
         self._close_window: Optional[Callable[[], object]] = None
         # The window's set_title, handed over with it; private for the same reason.
         self._set_title: Optional[Callable[[str], object]] = None
+        # Project files the system asked the app to open, waiting for the page.
+        self._opened: Optional[OpenedFiles] = None
+        # The menu bar's own update (desktop/launcher.py DesktopShell), if any.
+        self._shell_update: Optional[Callable[[dict], object]] = None
+        self._recovery_taken = False
+
+    @property
+    def _opened_files(self) -> OpenedFiles:
+        if self._opened is None:
+            self._opened = OpenedFiles(self._session.app_data_dir)
+        return self._opened
 
     @property
     def _folders(self) -> dict[str, Path]:
@@ -228,6 +241,48 @@ class DesktopApi:
             return {"ok": False, "error": "This window has no title to set."}
         self._set_title(" ".join(str(title or "").split())[:160])
         return {"ok": True}
+
+    def menu_labels(self) -> dict:
+        """The menu bar's English labels, for the page to translate."""
+        return {"ok": True, "menu": app_menu.supported(), "labels": app_menu.labels()}
+
+    def sync_shell(self, state: dict) -> dict:
+        """What the page shows, for the shell: the open world, any work
+        running in it, the recent worlds and the menu's words.
+
+        The world and work go to the run record a launch after a crash
+        reads; the rest rebuilds the menu bar. Only short text crosses.
+        """
+        state = state if isinstance(state, dict) else {}
+        world = state.get("world") if isinstance(state.get("world"), dict) else None
+        record = getattr(self._session, "run_record", None)
+        if record is not None:
+            record.note(world, str(state.get("work") or ""))
+        if self._shell_update is not None:
+            self._shell_update({"labels": app_menu.clean_labels(state.get("labels")),
+                                "recent": app_menu.clean_recent(state.get("recent"))})
+        return {"ok": True}
+
+    def take_opened_files(self) -> dict:
+        """Project files the system asked CartoVox to open, each given once.
+
+        Each is named by a token the import route takes; its path stays here.
+        """
+        return {"ok": True, "files": self._opened_files.take()}
+
+    def take_recovery(self) -> dict:
+        """The last run, once, when it ended without CartoVox closing it:
+        which world was open and what was running in it."""
+        previous = None if self._recovery_taken else getattr(self._session, "previous_run", None)
+        self._recovery_taken = True
+        if not previous:
+            return {"ok": True, "recovery": None}
+        world = previous.get("world") if isinstance(previous.get("world"), dict) else None
+        return {"ok": True, "recovery": {
+            "world": world, "work": str(previous.get("work") or "")[:160],
+            "started": str(previous.get("started") or "")[:40],
+            "noted": str(previous.get("noted") or previous.get("started") or "")[:40],
+        }}
 
     def open_players_view(self, scene_id: str, document: str = "composition") -> dict:
         """Open a scene's players' view (its fog of war) in a second window.

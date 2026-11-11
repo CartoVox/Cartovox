@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import math
@@ -1000,6 +1001,38 @@ def import_project_backup_upload(upload_path: str,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+#: Set by the desktop shell for its worker (desktop/shell.py OPENED_FILES_DIR_ENV).
+OPENED_FILES_DIR_ENV = "CARTOVOX_OPENED_FILES_DIR"
+
+
+def post_project_backup_import_opened(body: Body, _params: Mapping[str, str],
+                                      context: Context) -> JsonResponse:
+    """Import a project file the desktop app was asked to open.
+
+    The page names it by the token the shell gave it, never by a path; the
+    shell kept the path in its own folder, which is all this reads.
+    """
+    folder = os.environ.get(OPENED_FILES_DIR_ENV, "").strip()
+    token = str(body.get("token") or "")
+    if not folder or not re.fullmatch(r"[0-9a-f]{32}", token):
+        return JsonResponse({"error": "That opened file is not waiting to be imported."}, 404)
+    ticket = os.path.join(folder, f"{token}.json")
+    try:
+        with open(ticket, encoding="utf-8") as handle:
+            path = str(json.load(handle).get("path") or "")
+    except (OSError, ValueError, AttributeError):
+        return JsonResponse({"error": "That opened file is not waiting to be imported."}, 404)
+    try:
+        if not path.lower().endswith(".cartovox") or not os.path.isfile(path):
+            return JsonResponse({"error": "The project file is no longer where it was opened from."}, 404)
+        return import_project_backup_upload(path, str(_context(context, "worlds_root")()))
+    finally:
+        try:
+            os.unlink(ticket)
+        except OSError:
+            pass
+
+
 def _exact(path: str, adapter: Callable[..., JsonResponse]) -> ActionRoute:
     return ActionRoute(path, re.compile(f"^{re.escape(path)}$"), adapter)
 
@@ -1026,6 +1059,7 @@ ACTION_ROUTES = (
            post_tectonic_director_preflight),
     _exact("/api/tectonic-intent/check", post_tectonic_intent_check),
     _exact("/api/generate/cancel", post_generate_cancel),
+    _exact("/api/project-backup/import-opened", post_project_backup_import_opened),
     ActionRoute("/api/trash/{entry_id}",
                 re.compile(r"^/api/trash/(?P<entry_id>[^/]*)$"),
                 post_trash_action),

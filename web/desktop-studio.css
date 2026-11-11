@@ -13,6 +13,38 @@
   outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: -2px;
 }
+
+/* Files dragged over the desktop window (desktop-shell.js). The veil never
+   takes the pointer, so a tool's own drop zone underneath still answers. */
+.desktop-drop-veil {
+  position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center;
+  pointer-events: none; opacity: 0; transition: opacity .12s ease;
+  background: var(--overlay-scrim);
+  outline: 2px dashed var(--accent); outline-offset: calc(-1 * var(--space-4));
+}
+.desktop-drop-veil.is-shown { opacity: 1; }
+.desktop-drop-veil p {
+  margin: 0; padding: var(--space-3) var(--space-4); max-width: 32rem; text-align: center;
+  color: var(--ink); background: var(--bg-raised); border: 1px solid var(--accent-line);
+  font-size: var(--text-md); box-shadow: var(--shadow-3);
+}
+
+/* The offer after CartoVox closed without being quit. */
+.desktop-recovery {
+  width: min(520px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: var(--space-5); color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-3);
+}
+.desktop-recovery::backdrop { background: var(--overlay-scrim); }
+.desktop-recovery header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
+}
+.desktop-recovery h2 { margin: 0 0 var(--space-2); }
+.desktop-recovery p { margin: 0 0 var(--space-2); color: var(--ink-2); line-height: 1.45; }
+.desktop-recovery .btn-row {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2);
+  margin-top: var(--space-4);
+}
 }
 
 
