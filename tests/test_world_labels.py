@@ -115,3 +115,40 @@ process.stdout.write(JSON.stringify({ zooms, whole: api.broken(whole), split: ap
     assert out["whole"] is False and out["split"] is True
     # The line runs on past both letters, in the layer's units.
     assert out["line"].startswith("M -40.00 0.00") and out["line"].endswith("L 56.00 0.00")
+
+
+def test_an_ocean_on_the_date_line_is_named_clear_of_the_seam(tmp_path):
+    """An ocean whose middle lies on the 180th meridian used to be set over
+    the map's seam, where the World map cannot draw a name whole, and so was
+    lost; it is slid along its row until clear, and two names either side of
+    the line are kept apart as neighbours."""
+    root = _save_world(tmp_path / "seam")
+    summary = json.loads((root / "world_summary.json").read_text())
+    summary["names"]["ocean_sites"] = [
+        {"row": 70, "col": 1, "name": "The Sea of the Turning Line", "shore_distance_km": 3000.0},
+        {"row": 70, "col": 178, "name": "The Far Water", "shore_distance_km": 3000.0}]
+    summary["names"]["oceans"] = {"O1": "The Sea of the Turning Line", "O2": "The Far Water"}
+    (root / "world_summary.json").write_text(json.dumps(summary))
+    placed = world_labels.placed_names(str(root))
+    shape = tuple(placed["shape"])
+    by_id = {label["id"]: label for label in placed["labels"]}
+    assert "O1" in by_id
+    first, last = placed["zooms"]
+    for zoom in range(first, last + 1):
+        shown = [label for label in placed["labels"]
+                 if label["min_zoom"] <= zoom <= label["max_zoom"]]
+        across = shape[1] * continent_labels.cell_px(shape[0], shape[1], zoom)
+        boxes = []
+        for label in shown:
+            geometry = continent_labels.layout(label, label["variant"], zoom, shape)
+            for box in geometry["boxes"]:
+                assert 0 <= box[0] and box[2] <= across
+                boxes.append((label["id"], box))
+        # Clear of each other across the line as well as within the map.
+        for i, (one, a) in enumerate(boxes):
+            for other, b in boxes[i + 1:]:
+                if one == other:
+                    continue
+                for turn in (-across, 0.0, across):
+                    moved = (b[0] + turn, b[1], b[2] + turn, b[3])
+                    assert not continent_labels.boxes_overlap(a, moved)

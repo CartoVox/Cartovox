@@ -38,7 +38,8 @@ import numpy as np
 from . import continent_labels
 
 #: Bumped whenever the features or their placement change.
-VERSION = 1
+#: 2: placed round the date line (continent_labels.place ``wrap``).
+VERSION = 2
 #: Every saved file the names are read from.
 DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
                 "name_registry.json")
@@ -268,7 +269,9 @@ def placed_names(world_dir: str) -> Dict[str, Any]:
     features, land = world_features(world_dir)
     shape = land.shape
     candidates = continent_labels.candidates(features, [], shape)
-    placed = continent_labels.place(candidates, shape, land)
+    # The world is round: names either side of the date line are placed
+    # as neighbours, and none is set over the map's seam.
+    placed = continent_labels.place(candidates, shape, land, wrap=True)
     placed = {**placed, "revision": stamp, "shape": list(shape)}
     with _LOCK:
         _PLACED[key] = placed

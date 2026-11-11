@@ -131,10 +131,26 @@ def cell_px(frame_h: int, frame_w: int, zoom: int) -> float:
 
 
 class _Index:
-    """The boxes placed at one zoom, bucketed for quick tests."""
+    """The boxes placed at one zoom, bucketed for quick tests. ``wrap_px``:
+    the frame is the whole world, this many pixels round, so a box over
+    one edge also stands at the other (the date line)."""
 
-    def __init__(self):
+    def __init__(self, wrap_px: Optional[float] = None):
         self.buckets: Dict[Tuple[int, int], List[Tuple[float, float, float, float]]] = {}
+        self.wrap_px = wrap_px
+
+    def _wrapped(self, boxes):
+        """The boxes, and where the world wraps, each over an edge again on
+        the far side of the frame."""
+        if not self.wrap_px:
+            return list(boxes)
+        out = []
+        for box in boxes:
+            out.append(box)
+            for turn in (-self.wrap_px, self.wrap_px):
+                if box[0] + turn < self.wrap_px + PAD_PX and box[2] + turn > -PAD_PX:
+                    out.append((box[0] + turn, box[1], box[2] + turn, box[3]))
+        return out
 
     def _keys(self, box):
         x0, y0, x1, y1 = box
@@ -143,7 +159,7 @@ class _Index:
                 yield bx, by
 
     def clear(self, boxes) -> bool:
-        for box in boxes:
+        for box in self._wrapped(boxes):
             x0, y0, x1, y1 = box
             for key in self._keys(box):
                 for ox0, oy0, ox1, oy1 in self.buckets.get(key, ()):
@@ -153,7 +169,7 @@ class _Index:
         return True
 
     def add(self, boxes) -> None:
-        for box in boxes:
+        for box in self._wrapped(boxes):
             for key in self._keys(box):
                 self.buckets.setdefault(key, []).append(box)
 
@@ -311,26 +327,28 @@ def layout(candidate: Mapping[str, Any], variant, zoom: int, shape: Tuple[int, i
     return {"boxes": [box], "text_box": box}
 
 
-def _samples(box, ppc: float, shape) -> List[Tuple[int, int]]:
-    """Nine cells under a box (its corners, edges' middles and centre)."""
+def _samples(box, ppc: float, shape, wrap: bool = False) -> List[Tuple[int, int]]:
+    """Nine cells under a box (its corners, edges' middles and centre);
+    across the date line on a whole world (``wrap``)."""
     x0, y0, x1, y1 = box
     out = []
     for fx in (0.1, 0.5, 0.9):
         for fy in (0.2, 0.5, 0.8):
             col = int(math.floor((x0 + (x1 - x0) * fx) / ppc))
             row = int(math.floor((y0 + (y1 - y0) * fy) / ppc))
-            out.append((min(max(row, 0), shape[0] - 1), min(max(col, 0), shape[1] - 1)))
+            col = col % shape[1] if wrap else min(max(col, 0), shape[1] - 1)
+            out.append((min(max(row, 0), shape[0] - 1), col))
     return out
 
 
-def _fits_ground(candidate, geometry, zoom, shape, land: np.ndarray) -> bool:
+def _fits_ground(candidate, geometry, zoom, shape, land: np.ndarray, wrap: bool = False) -> bool:
     """Water names stand on water (a coast's outside the land); land names
     of areas on land."""
     placement = candidate["placement"]
     if placement not in ("water", "cape", "area"):
         return True
     ppc = cell_px(shape[0], shape[1], zoom)
-    cells = _samples(geometry["text_box"], ppc, shape)
+    cells = _samples(geometry["text_box"], ppc, shape, wrap)
     wet = sum(1 for r, c in cells if not land[r, c])
     if placement == "water":
         return wet >= 7
@@ -387,15 +405,50 @@ def _leaves(candidate, shape, zooms) -> int:
 # Placement
 # ---------------------------------------------------------------------------
 
+def _over_seam(geometry, zoom: int, shape) -> bool:
+    """Whether a label's boxes run over the frame's left or right edge: on a
+    whole world, across the date line, where the map is cut."""
+    across = shape[1] * cell_px(shape[0], shape[1], zoom)
+    return any(box[0] < 0 or box[2] > across for box in geometry["boxes"])
+
+
+def _inside_seam(candidate, variants, start: int, shape) -> List[Any]:
+    """An area's or the water's name near the date line, slid along its row
+    by whole lines until it is clear of the seam at the zoom it first shows
+    at: deeper, its anchor only stands further from the edge. Tried after
+    the name's own variants."""
+    if candidate["placement"] not in ("water", "area"):
+        return []
+    out = []
+    height = float(candidate["size"]) * 1.25
+    for sx, sy in variants:
+        geometry = layout(candidate, (sx, sy), start, shape)
+        if geometry is None:
+            continue
+        across = shape[1] * cell_px(shape[0], shape[1], start)
+        x0, _y0, x1, _y1 = geometry["text_box"]
+        if x0 < 0 and x1 - x0 < across:
+            out.append((sx + math.ceil((PAD_PX - x0) / height), sy))
+        elif x1 > across and x1 - x0 < across:
+            out.append((sx - math.ceil((x1 - across + PAD_PX) / height), sy))
+    return out
+
+
 def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
-          land: np.ndarray, zooms: Optional[Tuple[int, int]] = None) -> Dict[str, Any]:
+          land: np.ndarray, zooms: Optional[Tuple[int, int]] = None,
+          wrap: bool = False) -> Dict[str, Any]:
     """Place every candidate, highest priority first, at the shallowest zoom
     from which it is clear at every zoom it shows at. Returns the placed
     labels (each with ``min_zoom``, ``max_zoom`` and its variant) and the
     ones left out. ``zooms`` bounds the zooms placed for (the frame's own
-    range by default)."""
+    range by default). ``wrap``: the frame is the whole world, round in
+    longitude (the World map's names, world/world_labels.py): names on
+    either side of the date line are kept clear of each other, none is set
+    over the seam, and a name that would be is slid clear of it rather than
+    dropped."""
     zooms = tuple(zooms) if zooms is not None else zoom_range(*shape)
-    indexes = {z: _Index() for z in range(zooms[0], zooms[1] + 1)}
+    indexes = {z: _Index(shape[1] * cell_px(shape[0], shape[1], z) if wrap else None)
+               for z in range(zooms[0], zooms[1] + 1)}
     placed, dropped = [], []
     for candidate in candidates_list:
         last = _leaves(candidate, shape, zooms)
@@ -406,12 +459,16 @@ def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
         sea = _sea_direction(candidate, land) if candidate["placement"] == "cape" else None
         chosen = None
         for start in range(first, last + 1):
-            for variant in _variants(candidate, sea):
+            variants = _variants(candidate, sea)
+            if wrap:
+                variants = variants + _inside_seam(candidate, variants, start, shape)
+            for variant in variants:
                 geometries = {}
                 for zoom in range(start, last + 1):
                     geometry = layout(candidate, variant, zoom, shape)
-                    if (geometry is None or not indexes[zoom].clear(geometry["boxes"])
-                            or not _fits_ground(candidate, geometry, zoom, shape, land)):
+                    if (geometry is None or (wrap and _over_seam(geometry, zoom, shape))
+                            or not indexes[zoom].clear(geometry["boxes"])
+                            or not _fits_ground(candidate, geometry, zoom, shape, land, wrap)):
                         geometries = None
                         break
                     geometries[zoom] = geometry
