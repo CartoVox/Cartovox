@@ -1726,7 +1726,16 @@ class Language:
                 pool = [m for m in other[key_] if not m.get("added")]
                 n = max(1, len(pool) // 6)
                 idx = rng.choice(len(pool), size=min(n, len(pool)), replace=False)
-                bank.extend(pool[i] for i in sorted(idx))
+                borrowed = [pool[i] for i in sorted(idx)]
+                if spec.get("sounds"):
+                    # A tongue with its own sounds says a borrowed word in
+                    # them, as real languages do: the loan keeps its meaning
+                    # and gets a spelling of its own, apart from the native
+                    # word for the same thing.
+                    from .tongue_sounds import respell
+                    borrowed = respell(borrowed, spec["sounds"], f"{key}<{self.loan_from}",
+                                       key_, {})
+                bank.extend(borrowed)
 
         self.generic = spec["generic"]
         self.stress = spec.get("stress", "penultimate")

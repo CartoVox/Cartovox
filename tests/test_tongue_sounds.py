@@ -189,6 +189,28 @@ class ClusterTests(unittest.TestCase):
         self.assertNotIn("as_in", rows["str"])
 
 
+class LoanwordTests(unittest.TestCase):
+    def test_a_borrowed_word_is_said_in_the_borrowers_sounds(self):
+        """A built Sketch world gave a CCVC tongue Wakaze and Uiralu: the
+        loanwords a frontier dialect takes from a neighbour kept the
+        neighbour's letters. They are respelled in the tongue's own sounds,
+        keeping their meanings, apart from its native words."""
+        specs = tg.family_specs_for([STRAKISH])
+        sounds = specs["tongue:strakish"]["sounds"]
+        with names.installed_tongues(specs):
+            plain = names.Language("tongue:strakish", 5)
+            borrowing = names.Language("tongue:strakish", 5, loan_from="motu")
+        native = {m["form"] for bank in (plain.prefixes, plain.stems, plain.suffixes) for m in bank}
+        loans = [m for m in borrowing.stems if m["form"] not in native]
+        self.assertTrue(loans)
+        motu = {m["meaning"] for m in names.FAMILIES["motu"]["stems"]}
+        for morpheme in loans:
+            self.assertIn(morpheme["meaning"], motu)
+            self.assertTrue(set(ts._tokens(morpheme["form"], sounds)) <= {
+                (unit, unit in sounds["vowels"]) for unit in sounds["consonants"] + sounds["vowels"]},
+                morpheme["form"])
+
+
 class SpellingTests(unittest.TestCase):
     def setUp(self):
         self.spec = tg.build_family(tg.normalise_tongue(STRAKISH))
