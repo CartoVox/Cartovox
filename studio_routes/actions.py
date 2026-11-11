@@ -540,8 +540,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                          extent=extent, lights_m=lights, pins=pins,
                                          table=lambda *size: tabletop.foundry_pieces(folder.name, *size))
                 if image:
-                    # The scene's picture goes with it, as its background.
-                    document = foundry_bundle(document, image, name)
+                    # The scene's picture goes with it, as its background,
+                    # in a one-scene module the game master unzips into modules.
+                    document = foundry_bundle(document, image, name, folder.name)
                     kind = "foundry_zip"
             mime = "application/json"
         elif kind == "plan":

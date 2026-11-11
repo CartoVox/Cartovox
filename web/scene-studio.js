@@ -745,7 +745,7 @@ let renderStudioDomain;
           : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in this scene library.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
           : data.format === 'foundry_zip'
-            ? 'Foundry scene downloaded with its picture, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unpack the ZIP into Foundry\'s Data folder, then Import Data on a new scene: its background is already set.'
+            ? 'Foundry module downloaded: the scene with its picture, walls, doors and lights, the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Unzip it into Foundry\'s Data/modules folder, enable it in your world, then import the scene from Module Settings.'
             : 'Foundry scene downloaded, with the tokens and areas on its table (hidden tokens stay hidden) and its hotspots as map notes. Import it as a scene, then set its background to a render of this scene.');
       } catch (e) { vttStatus(e.message); }
       finally { for (const id of buttons) node(id).disabled = false; }

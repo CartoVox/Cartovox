@@ -532,10 +532,6 @@ def scene_plan(appearance: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-#: Where a Foundry scene's picture goes, under Foundry's own Data folder.
-FOUNDRY_PICTURES = "cartovox-scenes"
-
-
 def _slug(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", str(name or "settlement").lower()).strip("-")
     return slug[:60] or "settlement"
@@ -580,36 +576,89 @@ def every_floor(appearance: Dict[str, Any], picture, name: str = "",
     return buffer.getvalue()
 
 
-def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "") -> bytes:
-    """A Foundry scene with its own picture as its background, in one ZIP.
+def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
+                   identity: str = "") -> bytes:
+    """A Foundry module holding one scene and its picture, in one ZIP.
 
-    Foundry reads a scene's background from a path under its Data folder, and
-    a scene file cannot carry the picture itself. The ZIP holds the picture
-    at the path the scene names (``cartovox-scenes/<name>-<hash>.png``), so
-    once it is unpacked into the Data folder the imported scene shows its
-    map with nothing to set by hand. The hash keeps two exports of a scene
-    from overwriting each other's picture.
+    The ZIP's one folder is the module: unzipped into Foundry's
+    ``Data/modules``, it appears in the world's module list, and once it is
+    enabled the game master imports the scene from Module Settings, with its
+    background, walls, doors, lights, tokens, areas and map notes in place and
+    nothing to place by hand. The importer is the world module's
+    (``assets/foundry/importer.js``, world/foundry_module.py), so a scene
+    imports the way a world's maps do: GM only, and a retry keeps Foundry
+    edits. Each hotspot's note opens a journal saying where it leads.
+    ``identity`` (the scene's library id) keeps the module's id stable across
+    exports of one scene, so a re-export updates the same module folder.
     """
     import hashlib
     import io
     import json
     import zipfile
+    from pathlib import Path
+
+    from .foundry_module import _journal, _text
+    from .paths import resource_path
 
     slug = _slug(name or document.get("name") or "")
-    picture = f"{FOUNDRY_PICTURES}/{slug}-{hashlib.sha256(image_png).hexdigest()[:8]}.png"
-    scene = {**document, "background": {"src": picture}}
+    title = str(document.get("name") or "CartoVox scene")
+    module_id = "cartovox-scene-" + hashlib.sha256((identity or slug).encode()).hexdigest()[:16]
+    picture = f"maps/{slug}-{hashlib.sha256(image_png).hexdigest()[:8]}.png"
+    scene = {key: value for key, value in document.items() if key != "notes"}
+    scene.update(_id=hashlib.sha256((module_id + ":scene").encode()).hexdigest()[:16],
+                 background={"src": f"modules/{module_id}/{picture}"},
+                 active=False, navigation=False, ownership={"default": 0})
+    journals = [_journal("scene", title, "<p>Encounter map from CartoVox.</p>")]
+    notes = []
+    for index, note in enumerate(document.get("notes") or []):
+        flags = (note.get("flags") or {}).get("cartovox") or {}
+        key = "hotspot:" + str(flags.get("hotspot") or index)
+        if any(row["key"] == key for row in journals):
+            key += f"-{index}"
+        leads = flags.get("leads_to") or ""
+        journals.append(_journal(key, note["text"] or "Hotspot", "<p>" + _text(
+            f"Leads to {leads} in CartoVox." if leads else "A hotspot on this map.") + "</p>"))
+        notes.append({"key": key, "journal": key, "x": note["x"], "y": note["y"], "text": note["text"],
+                      "texture": note["texture"], "iconSize": note["iconSize"], "fontSize": note["fontSize"]})
+    scene["notes"] = notes
+    for journal in journals:
+        journal["sceneLinks"] = ["scene"]
+    content = dict(schema=1, module=module_id, name=title, journals=journals,
+                   scenes=[dict(key="scene", document=scene, journal="scene")], rollTables=[], warnings=[])
+    importer = Path(resource_path("assets/foundry/importer.js")).read_bytes().replace(
+        b"__CARTOVOX_MODULE_ID__", module_id.encode()).replace(
+        b"__CARTOVOX_COUNTS__", f"1 scene, {len(journals)} journals and {len(notes)} map notes".encode())
+    manifest = dict(id=module_id, title="CartoVox scene: " + title,
+                    description="One encounter map with its walls, doors, lights, tokens and notes. "
+                                "Import from Module Settings as GM.",
+                    version="1.0.0", compatibility={"minimum": "13", "maximum": "14"},
+                    authors=[{"name": "CartoVox"}], esmodules=["importer.js"])
+    # The scene on its own too, for a table that would rather use Import
+    # Data: its background already names the picture inside this module.
+    standalone = {**document, "background": scene["background"]}
     readme = (
-        f"{scene.get('name') or 'CartoVox scene'} for Foundry VTT\n\n"
-        f"1. Unpack this ZIP into your Foundry user data's Data folder, so that the {FOUNDRY_PICTURES} "
-        "folder sits beside modules and worlds. (Or, in Foundry's file picker, make a folder named "
-        f"{FOUNDRY_PICTURES} at the top of User Data and upload {picture.split('/')[-1]} into it.)\n"
-        "2. In Foundry's Scenes directory, create a scene, right-click it, choose Import Data and "
-        f"pick {slug}.json.\n\n"
-        "The scene opens with its picture as its background, and its walls, doors, lights, tokens, "
-        "areas and map notes in place.\n")
+        f"{title} for Foundry VTT\n\n"
+        f"1. Unzip this file into your Foundry user data's Data/modules folder, so that the folder "
+        f"{module_id} sits beside your other modules. (Foundry's own module installer needs a web "
+        "address; this file is installed by unzipping it.)\n"
+        f"2. Start your world, open Manage Modules and enable \"CartoVox scene: {title}\".\n"
+        "3. As the game master, open Configure Settings > Module Settings > Import CartoVox world and "
+        "press Import.\n\n"
+        "The scene arrives in the Scenes directory with its picture as its background, and its walls, "
+        "doors, lights, tokens, areas and map notes in place. Keep the module enabled: it holds the "
+        "picture. Importing again adds only what is missing and keeps your edits in Foundry.\n\n"
+        "Or, without importing: create a scene, right-click it, choose Import Data and pick "
+        f"{module_id}/scene.json (the module must still be installed for its picture).\n")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(f"{slug}.json", json.dumps(scene, ensure_ascii=False, allow_nan=False, indent=1))
-        archive.writestr(picture, image_png)
-        archive.writestr("README.txt", readme)
+        files = {
+            "module.json": json.dumps(manifest, ensure_ascii=False).encode(),
+            "content.json": json.dumps(content, ensure_ascii=False, allow_nan=False).encode(),
+            "importer.js": importer,
+            picture: image_png,
+            "scene.json": json.dumps(standalone, ensure_ascii=False, allow_nan=False, indent=1).encode(),
+            "README.txt": readme.encode(),
+        }
+        for relative, data in files.items():
+            archive.writestr(f"{module_id}/{relative}", data)
     return buffer.getvalue()

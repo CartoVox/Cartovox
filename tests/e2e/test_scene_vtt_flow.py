@@ -37,8 +37,8 @@ def test_scene_exports_walls_objects_and_a_picture_for_a_tabletop(atlas_page, tm
     page.locator('#scene-vtt-status').get_by_text('Universal VTT downloaded', exact=False).wait_for()
     with page.expect_download() as foundry:
         page.locator('#scene-vtt-foundry').click()
-    # The scene comes with its picture, at the path its background names.
+    # A one-scene module: its picture at the path its background names.
     archive = zipfile.ZipFile(foundry.value.path())
-    scene = json.loads(archive.read(next(name for name in archive.namelist() if name.endswith('.json'))))
-    assert archive.read(scene['background']['src'])[:8] == b'\x89PNG\r\n\x1a\n'
+    scene = json.loads(archive.read(next(name for name in archive.namelist() if name.endswith('/scene.json'))))
+    assert archive.read(scene['background']['src'].removeprefix('modules/'))[:8] == b'\x89PNG\r\n\x1a\n'
     assert scene['grid']['units'] == 'ft' and len(scene['walls']) >= 2

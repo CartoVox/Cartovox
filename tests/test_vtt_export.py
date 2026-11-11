@@ -523,13 +523,57 @@ def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monk
     assert result.status == 200
     assert result.body["name"] == "crypt-of-ash.foundry.zip"
     archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1])))
-    scene = jsonlib.loads(archive.read("crypt-of-ash.json"))
+    # One folder, the module itself: unzipped into Data/modules it installs.
+    roots = {name.split("/", 1)[0] for name in archive.namelist()}
+    assert len(roots) == 1
+    module_id = roots.pop()
+    manifest = jsonlib.loads(archive.read(f"{module_id}/module.json"))
+    assert manifest["id"] == module_id and manifest["esmodules"] == ["importer.js"]
+    assert manifest["title"] == "CartoVox scene: Crypt of Ash"
+    importer = archive.read(f"{module_id}/importer.js").decode()
+    assert module_id in importer and "__CARTOVOX_MODULE_ID__" not in importer
+    content = jsonlib.loads(archive.read(f"{module_id}/content.json"))
+    assert content["module"] == module_id and len(content["scenes"]) == 1
+    scene = content["scenes"][0]["document"]
     source = scene["background"]["src"]
-    assert source.startswith("cartovox-scenes/crypt-of-ash-") and source.endswith(".png")
-    # The picture is in the ZIP at exactly the path the scene names.
-    assert archive.read(source) == picture.getvalue()
-    assert "Import Data" in archive.read("README.txt").decode()
+    assert source.startswith(f"modules/{module_id}/maps/crypt-of-ash-") and source.endswith(".png")
+    # The picture is in the module at exactly the path the scene names.
+    assert archive.read(source.removeprefix("modules/")) == picture.getvalue()
+    assert scene["_id"].isalnum() and len(scene["_id"]) == 16
+    assert jsonlib.loads(archive.read(f"{module_id}/scene.json"))["background"]["src"] == source
+    assert "Data/modules" in archive.read(f"{module_id}/README.txt").decode()
+    # The same scene exported again is the same module, so it updates in place.
+    again = post_vtt_export({"format": "foundry", "scene_id": identifier, "name": "Crypt of Ash",
+                             "image_data_url": image_url}, {}, {})
+    archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(again.body["data_url"].split(",", 1)[1])))
+    assert {name.split("/", 1)[0] for name in archive.namelist()} == {module_id}
     # Without a picture the scene is the plain JSON it always was.
     plain = post_vtt_export({"format": "foundry", "scene_id": identifier}, {}, {})
     assert plain.body["name"].endswith(".json")
     assert jsonlib.loads(base64.b64decode(plain.body["data_url"].split(",", 1)[1]))["background"] == {}
+
+
+def test_a_foundry_scene_modules_notes_open_their_own_journals():
+    import io
+    import json as jsonlib
+    import zipfile
+    from world.vtt_export import foundry_bundle, foundry_scene
+    geojson = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[0, 0], [10, 0]]},
+         "properties": {"kind": "wall"}}]}
+    pins = [dict(id="gate", label="Gate", x=10, y=20, text="The Old Road"),
+            dict(id="well", label="Well", x=99.9, y=99.9, text="")]
+    document = foundry_scene(geojson, name="Yard", extent=(0, 0, 10, 10), pins=pins)
+    archive = zipfile.ZipFile(io.BytesIO(foundry_bundle(document, b"picture", "Yard", "scene-1")))
+    module_id = archive.namelist()[0].split("/", 1)[0]
+    content = jsonlib.loads(archive.read(f"{module_id}/content.json"))
+    journals = {row["key"]: row for row in content["journals"]}
+    scene = content["scenes"][0]["document"]
+    # What the importer checks (assets/foundry/importer.js content()).
+    assert [note["key"] for note in scene["notes"]] == ["hotspot:gate", "hotspot:well"]
+    for note in scene["notes"]:
+        assert note["journal"] in journals and "entryId" not in note
+        assert 0 <= note["x"] < scene["width"] and 0 <= note["y"] < scene["height"]
+    assert "The Old Road" in journals["hotspot:gate"]["pages"][0]["text"]["content"]
+    assert all(row["sceneLinks"] == ["scene"] for row in content["journals"])
+    assert scene["walls"] and content["scenes"][0]["journal"] == "scene"
