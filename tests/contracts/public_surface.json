@@ -1530,6 +1530,7 @@
     "id:manuscript-figure-journey": "button",
     "id:manuscript-figure-weather": "button",
     "id:manuscript-figure-width": "select",
+    "id:manuscript-filter-comments": "button",
     "id:manuscript-filter-suggestions": "button",
     "id:manuscript-find-case": "input",
     "id:manuscript-find-next": "button",

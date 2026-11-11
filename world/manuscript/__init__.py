@@ -92,6 +92,7 @@ from .books import (
     search_pattern,
     name_snapshot,
     set_annotation,
+    reply_to_annotation,
     set_goal,
     log_words,
     set_scene_details,

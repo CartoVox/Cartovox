@@ -3,7 +3,8 @@ saved with the chapter; Read shows the text as accepted (or the suggestions
 marked), Read aloud keeps its speed, and Accept all settles the chapter.
 A new paragraph and an input method's word are suggestions too, each says
 who made it on hover, and the chapter list can show only the chapters with
-suggestions to review."""
+suggestions to review. A comment on the selected words takes a reply, shows
+in the Comments filter, and is resolved and reopened."""
 import re
 
 import pytest
@@ -84,6 +85,10 @@ def test_suggest_mode_tracks_edits_and_read_shows_them_accepted(atlas_page):
     page.keyboard.press('End')
     page.keyboard.press('Enter')
     expect(prose.locator('p.ms-suggest-break-ins')).to_have_count(1)
+    # Its ¶ alone carries the tip, not the paragraph around it.
+    pilcrow = prose.locator('p.ms-suggest-break-ins .ms-suggest-mark')
+    expect(pilcrow).to_have_attribute('data-tip', re.compile(r'^New paragraph, suggested by Ilse Brandt, .*\d:\d\d:\d\d'))
+    expect(prose.locator('p.ms-suggest-break-ins')).not_to_have_attribute('data-tip', re.compile('.'))
     cdp = page.context.new_cdp_session(page)
     cdp.send('Input.imeSetComposition', {'text': '\u304b', 'selectionStart': 1, 'selectionEnd': 1})
     cdp.send('Input.insertText', {'text': '\u304b'})
@@ -112,3 +117,40 @@ def test_suggest_mode_tracks_edits_and_read_shows_them_accepted(atlas_page):
                       lambda: f'the rejected text saved (read {saved()!r})', timeout=15)
     toggle.click()
     expect(bar).to_be_hidden()
+
+    # A comment on "walked", a reply in its thread, the Comments filter,
+    # then resolved (unhighlighted, out of the filter) and reopened.
+    manifest = world / 'codex' / 'novels' / book / 'manuscript.json'
+    prose.get_by_text('Ilse walked home.').click()
+    page.keyboard.press('Home')
+    for _ in range(5):
+        page.keyboard.press('ArrowRight')
+    for _ in range(6):
+        page.keyboard.press('Shift+ArrowRight')
+    page.locator('#manuscript-note-add-toolbar').evaluate('button => button.click()')
+    anchor = prose.locator('[data-note-id="n1"]')
+    expect(anchor).to_have_text('walked')
+    comments = page.locator('#manuscript-notes-list')
+    comments.locator('[data-note-text="n1"]').fill('Too plain a verb?')
+    assert wait_until(lambda: 'Too plain a verb?' in manifest.read_text(encoding='utf-8'), 'the comment saved', timeout=15)
+    expect(comments.locator('.ms-note-byline').first).to_contain_text('Ilse Brandt')
+    comments.locator('[data-note-reply-text="n1"]').fill('Strode, then.')
+    comments.locator('[data-note-reply-text="n1"]').press('Enter')
+    expect(comments.locator('.ms-note-reply')).to_contain_text('Strode, then.')
+    filter_comments = page.locator('#manuscript-filter-comments')
+    expect(filter_comments).to_contain_text('(1)')
+    filter_comments.click()
+    expect(chapters).to_have_count(1)
+    expect(chapters.first).to_contain_text('1 comment')
+    comments.locator('[data-note-resolve="n1"]').click()
+    expect(comments.locator('.ms-note.resolved')).to_have_count(1)
+    expect(anchor).to_have_css('background-image', 'none')
+    assert anchor.evaluate("node => getComputedStyle(node).backgroundColor") == 'rgba(0, 0, 0, 0)'
+    expect(chapters.first).not_to_contain_text('comment')
+    comments.locator('.ms-note.resolved summary').click()
+    comments.locator('[data-note-resolve="n1"]').click()
+    expect(comments.locator('.ms-note.resolved')).to_have_count(0)
+    expect(filter_comments).to_contain_text('(1)')
+    assert wait_until(lambda: '"resolved"' not in manifest.read_text(encoding='utf-8'), 'the comment reopened', timeout=15)
+    # The anchor is kept in the chapter; Read and the exports leave it out.
+    assert wait_until(lambda: 'atlas:note id=n1' in saved(), 'the anchor saved in the chapter', timeout=15)

@@ -18,6 +18,10 @@
   const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+  /* A chapter's comments still open: written, and not resolved. */
+  const openComments = rows => (Array.isArray(rows)
+    ? rows.filter(row => !row.resolved && String(row.text || '').trim()).length : 0);
+
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction, requestConfirmation, requestTextInput, openExternal, FileReaderClass } = deps;
@@ -747,19 +751,25 @@
       // the other pane is marked too, and offers no second copy of itself.
       const beside = hub.otherChapterFile ? hub.otherChapterFile() : null;
       const parts = bookParts(rows, say);
-      // Suggestions to review, on screen for an open chapter, else saved.
+      // Suggestions to review and open comments, on screen for an open
+      // chapter, else saved.
       const pending = row => hub.liveSuggestionCount?.(row.file) ?? Number(row.suggestions || 0);
+      const commented = row => hub.liveCommentCount?.(row.file) ?? openComments(row.annotations);
       const reviewing = rows.filter(row => pending(row) > 0).length;
-      renderChapterFilter(reviewing);
-      const filtering = view.chapterFilter === 'suggestions';
+      const discussing = rows.filter(row => commented(row) > 0).length;
+      renderChapterFilter(reviewing, discussing);
+      const filtering = Boolean(view.chapterFilter);
+      const kept = view.chapterFilter === 'comments' ? commented : pending;
       const html = rows.map((row, index) => {
         const active = view.chapter && view.chapter.chapter === row.file;
-        // The filter keeps the chapters with suggestions, and the one open.
-        if (filtering && !active && !(pending(row) > 0)) return '';
+        // A filter keeps the chapters with suggestions (or open comments),
+        // and the one open.
+        if (filtering && !active && !(kept(row) > 0)) return '';
         // A chapter that opens a Part has the Part's divider above it.
         const divider = parts[index] && !filtering
           ? `<li class="manuscript-part-divider" role="presentation">${escapeHtml(partLine(parts[index]))}</li>` : '';
         const suggestions = pending(row);
+        const comments = commented(row);
         const inOther = beside === row.file;
         const live = hub.liveWordCount ? hub.liveWordCount(row.file) : null;
         const words = live ?? row.words;
@@ -774,25 +784,33 @@
           <span class="manuscript-chapter-meta" data-status="${escapeHtml(row.status)}">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}${inOther ? ' · beside' : ''}</span>
           ${(hub.chapterPlaceholders?.(row) || []).length ? `<span class="ms-placeholder-badge" title="Unfinished details in this chapter" data-i18n-attrs="title">${hub.chapterPlaceholders(row).length} to revisit</span>` : ''}
           ${suggestions ? `<span class="ms-suggest-badge">${escapeHtml(say(suggestions === 1 ? '1 suggestion' : '{count} suggestions', { count: suggestions }))}</span>` : ''}
+          ${comments ? `<span class="ms-comment-badge">${escapeHtml(say(comments === 1 ? '1 comment' : '{count} comments', { count: comments }))}</span>` : ''}
           ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
           !active && !inOther && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" aria-label="Open beside" title="Open beside the chapter you are writing" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-split"/></svg><span class="manuscript-chapter-beside-label" data-i18n="Open beside">Open beside</span></button>` : ''}</li>`;
       }).join('');
-      setHtml(list, html || `<li class="manuscript-chapter-empty">${escapeHtml(say('No chapter has suggestions to review.'))}</li>`);
+      const empty = view.chapterFilter === 'comments' ? 'No chapter has open comments.' : 'No chapter has suggestions to review.';
+      setHtml(list, html || `<li class="manuscript-chapter-empty">${escapeHtml(say(empty))}</li>`);
     }
 
-    /* The Suggestions filter shows while any chapter has suggestions to
-       review, or while it is on. */
-    function renderChapterFilter(reviewing) {
-      if (!reviewing && view.chapterFilter === 'suggestions' && !view.chapter) view.chapterFilter = '';
-      const on = view.chapterFilter === 'suggestions';
-      el(ids.chapterFilter)?.classList?.toggle?.('hidden', !reviewing && !on);
-      const button = el(ids.filterSuggestions);
-      button?.setAttribute?.('aria-pressed', on ? 'true' : 'false');
-      button?.classList?.toggle?.('active', on);
-      const count = el(ids.filterSuggestionsCount);
-      if (count) count.textContent = reviewing ? `(${reviewing})` : '';
+    /* The Suggestions and Comments filters each show while any chapter has
+       suggestions to review (or open comments), or while it is on. */
+    function renderChapterFilter(reviewing, discussing = 0) {
+      const counts = { suggestions: reviewing, comments: discussing };
+      if (view.chapterFilter && !counts[view.chapterFilter] && !view.chapter) view.chapterFilter = '';
+      const filters = [['suggestions', ids.filterSuggestions, ids.filterSuggestionsCount],
+        ['comments', ids.filterComments, ids.filterCommentsCount]];
+      for (const [name, buttonId, countId] of filters) {
+        const on = view.chapterFilter === name;
+        const button = el(buttonId);
+        button?.classList?.toggle?.('hidden', !counts[name] && !on);
+        button?.setAttribute?.('aria-pressed', on ? 'true' : 'false');
+        button?.classList?.toggle?.('active', on);
+        const count = el(countId);
+        if (count) count.textContent = counts[name] ? `(${counts[name]})` : '';
+      }
+      el(ids.chapterFilter)?.classList?.toggle?.('hidden', !reviewing && !discussing && !view.chapterFilter);
     }
 
     function renderTrash() {
@@ -848,6 +866,10 @@
       listen(el(ids.newChapter), 'click', () => { newChapter(); });
       listen(el(ids.filterSuggestions), 'click', () => {
         view.chapterFilter = view.chapterFilter === 'suggestions' ? '' : 'suggestions';
+        renderChapters();
+      });
+      listen(el(ids.filterComments), 'click', () => {
+        view.chapterFilter = view.chapterFilter === 'comments' ? '' : 'comments';
         renderChapters();
       });
       listen(el(ids.renameChapter), 'click', () => { renameChapter(); });

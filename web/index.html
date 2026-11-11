@@ -7366,6 +7366,7 @@
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
             <div class="manuscript-chapter-filter hidden" id="manuscript-chapter-filter">
               <button type="button" id="manuscript-filter-suggestions" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show only the chapters with suggestions to review" data-i18n-attrs="title"><span data-i18n="Suggestions">Suggestions</span> <span class="manuscript-filter-count" id="manuscript-filter-suggestions-count"></span></button>
+              <button type="button" id="manuscript-filter-comments" class="btn btn-ghost btn-sm hidden" aria-pressed="false" title="Show only the chapters with open comments" data-i18n-attrs="title"><span data-i18n="Comments">Comments</span> <span class="manuscript-filter-count" id="manuscript-filter-comments-count"></span></button>
             </div>
             <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters" data-i18n-attrs="aria-label"></ol>
             <div class="manuscript-chapter-actions">
@@ -7441,7 +7442,7 @@
                   <button type="button" data-format="style-letter" data-i18n="Style: letter">Style: letter</button>
                   <button type="button" data-format="style-epigraph" data-i18n="Style: epigraph">Style: epigraph</button>
                 </div></details>
-                <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Ctrl/Cmd+Alt+N" data-i18n="Note">Note</button>
+                <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Ctrl/Cmd+Alt+N" data-i18n="Comment">Comment</button>
                 <button type="button" id="manuscript-darling-keep-toolbar" class="btn btn-ghost btn-sm" title="Keep selected prose for later (Ctrl/Cmd+Shift+D)" data-i18n="Keep passage" data-i18n-attrs="title">Keep passage</button>
                 <button type="button" id="manuscript-placeholder-toolbar" class="btn btn-ghost btn-sm" title="Mark a detail to revisit (Ctrl/Cmd+Shift+X)" data-i18n="Placeholder" data-i18n-attrs="title">Placeholder</button>
                 <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Hide the panels around the page (Ctrl/Cmd+Shift+F). Dimming the other paragraphs is under Lenses." data-i18n="Focus" data-i18n-attrs="title">Focus</button>
@@ -7655,7 +7656,7 @@
                       </div>
                     </section>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-notes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-notes-title" data-i18n="Notes">Notes</h3><button type="button" id="manuscript-note-add" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+Alt+N" data-i18n="＋ Note">＋ Note</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-notes-title" data-i18n="Comments">Comments</h3><button type="button" id="manuscript-note-add" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+Alt+N" data-i18n="＋ Comment">＋ Comment</button></div>
                       <ol id="manuscript-notes-list"></ol>
                     </section>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-versions-title">

@@ -273,6 +273,8 @@ def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
 MAX_SNAPSHOTS = 200
 MAX_ANNOTATIONS = 400
 MAX_ANNOTATION_CHARS = 2_000
+MAX_REPLIES = 100
+MAX_COMMENT_NAME_CHARS = 60
 _STAMP_RE = re.compile(r"^[0-9]{8}T[0-9]{6}(?:\.[0-9]+)?(?:-[0-9]+)?$")
 _NOTE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
@@ -293,8 +295,33 @@ def _normalise_snapshots(value: Any) -> dict[str, str]:
     return out
 
 
+def _seconds(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _normalise_replies(value: Any) -> list[dict[str, Any]]:
+    """A comment's thread: each reply's words, who wrote it and when."""
+    rows: list[dict[str, Any]] = []
+    for row in value if isinstance(value, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        text = _clean_detail(row.get("text"), limit=MAX_ANNOTATION_CHARS, multiline=True)
+        if not text.strip():
+            continue
+        rows.append({"text": text, "by": _clean_detail(row.get("by"), limit=MAX_COMMENT_NAME_CHARS),
+                     "at": _seconds(row.get("at"))})
+        if len(rows) >= MAX_REPLIES:
+            break
+    return rows
+
+
 def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
-    """Private notes anchored in the prose by `<!-- atlas:note id=… -->`."""
+    """Comments anchored in the prose by `<!-- atlas:note id=… -->`: the
+    words, who wrote them, replies, and whether the thread is resolved.
+    Who, replies and resolved are kept only when there is something to keep."""
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     for row in value or []:
@@ -304,12 +331,18 @@ def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
         if not _NOTE_ID_RE.match(note_id) or note_id in seen:
             continue
         seen.add(note_id)
-        try:
-            created = int(row.get("created_at") or 0)
-        except (TypeError, ValueError):
-            created = 0
-        rows.append({"id": note_id, "text": _clean_detail(row.get("text"), limit=MAX_ANNOTATION_CHARS, multiline=True),
-                     "created_at": created})
+        clean = {"id": note_id, "text": _clean_detail(row.get("text"), limit=MAX_ANNOTATION_CHARS, multiline=True),
+                 "created_at": _seconds(row.get("created_at"))}
+        by = _clean_detail(row.get("by"), limit=MAX_COMMENT_NAME_CHARS)
+        if by:
+            clean["by"] = by
+        replies = _normalise_replies(row.get("replies"))
+        if replies:
+            clean["replies"] = replies
+        if row.get("resolved") is True:
+            clean["resolved"] = True
+            clean["resolved_at"] = _seconds(row.get("resolved_at"))
+        rows.append(clean)
         if len(rows) >= MAX_ANNOTATIONS:
             break
     return rows

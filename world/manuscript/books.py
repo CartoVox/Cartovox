@@ -776,8 +776,11 @@ def name_snapshot(world_dir: str, book: Any, chapter: Any, stamp: Any, name: Any
 
 
 @locked_write
-def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any) -> dict[str, Any]:
-    """The body of one inline note; an empty body removes it."""
+def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any, *,
+                   by: Any = None, resolved: Any = None) -> dict[str, Any]:
+    """The body of one comment; an empty body removes it, replies and all.
+    `by` names who wrote it the first time it is saved; `resolved` (True or
+    False) resolves or reopens the thread, leaving the words as they are."""
     from .storage import _normalise_annotations
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -787,11 +790,52 @@ def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: 
     current = next((item for item in (row.get("annotations") or []) if item["id"] == note_id), None)
     body = str(text or "")
     if body.strip():
-        rows.append({"id": note_id, "text": body, "created_at": (current or {}).get("created_at") or int(time.time())})
+        kept = {**(current or {}), "id": note_id, "text": body,
+                "created_at": (current or {}).get("created_at") or int(time.time())}
+        if not kept.get("by") and by:
+            kept["by"] = by
+        if isinstance(resolved, bool):
+            kept["resolved"] = resolved
+            kept["resolved_at"] = int(time.time()) if resolved else 0
+        rows.append(kept)
     normalised = _normalise_annotations(rows)
     if body.strip() and not any(item["id"] == note_id for item in normalised):
         raise ManuscriptError("Note id must be letters, digits, - or _")
     row["annotations"] = normalised
+    _save_manifest(book_dir, manifest)
+    return {"chapter": row["file"], "annotations": row["annotations"]}
+
+
+@locked_write
+def reply_to_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any = None, *,
+                        by: Any = None, remove: Any = None) -> dict[str, Any]:
+    """A reply added to a comment's thread, or (`remove`, its index) taken
+    out of it. Replying to a resolved comment reopens it."""
+    from .storage import MAX_REPLIES, _normalise_annotations
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    note_id = str(note_id or "").strip()
+    rows = [dict(item) for item in (row.get("annotations") or [])]
+    current = next((item for item in rows if item["id"] == note_id), None)
+    if current is None:
+        raise ManuscriptError("That comment is not in this chapter")
+    replies = list(current.get("replies") or [])
+    if remove is not None:
+        try:
+            del replies[int(remove)]
+        except (TypeError, ValueError, IndexError) as error:
+            raise ManuscriptError("That reply is not in this comment") from error
+    else:
+        body = str(text or "")
+        if not body.strip():
+            raise ManuscriptError("Write the reply first")
+        if len(replies) >= MAX_REPLIES:
+            raise ManuscriptError(f"A comment holds at most {MAX_REPLIES} replies")
+        replies.append({"text": body, "by": by or "", "at": int(time.time())})
+        current["resolved"] = False
+    current["replies"] = replies
+    row["annotations"] = _normalise_annotations(rows)
     _save_manifest(book_dir, manifest)
     return {"chapter": row["file"], "annotations": row["annotations"]}
 
@@ -1256,7 +1300,11 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action == "name_snapshot":
         result = {"snapshot": name_snapshot(world_dir, book, chapter, command.get("stamp"), command.get("name"))}
     elif action == "set_note":
-        result = {"notes": set_annotation(world_dir, book, chapter, command.get("note"), command.get("text"))}
+        result = {"notes": set_annotation(world_dir, book, chapter, command.get("note"), command.get("text"),
+                                          by=command.get("by"), resolved=command.get("resolved"))}
+    elif action == "reply_note":
+        result = {"notes": reply_to_annotation(world_dir, book, chapter, command.get("note"), command.get("text"),
+                                               by=command.get("by"), remove=command.get("remove"))}
     elif action == "set_goal":
         result = {"book": set_goal(
             world_dir, book, command.get("daily_words"),

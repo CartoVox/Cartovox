@@ -2,8 +2,8 @@
 
    Find and replace with match case, whole words and regular expressions
    (in the chapter, or across the book through the server, which keeps
-   history); private notes anchored in the prose with their bodies in the
-   manifest; named versions and a paragraph-then-word diff against any
+   history); comments anchored in the prose, with replies, resolved and
+   reopened, their words in the manifest; named versions and a paragraph-then-word diff against any
    earlier copy; focus mode; timed sprints; a daily goal with a streak; and
    the shortcuts sheet. Nothing here touches the world. */
 (function attachAtlasManuscriptTools(root, factory) {
@@ -27,7 +27,7 @@
     ['Ctrl/Cmd + G', 'Find next in this chapter'],
     ['Ctrl/Cmd + Shift + F', 'Focus mode'],
     ['Ctrl/Cmd + Shift + Enter', 'Full screen, only the page'],
-    ['Ctrl/Cmd + Alt + N', 'Note on the selected words'],
+    ['Ctrl/Cmd + Alt + N', 'Comment on the selected words'],
     ['Ctrl/Cmd + Shift + D', 'Keep the selected passage for later'],
     ['Ctrl/Cmd + Shift + X', 'Mark a detail to revisit'],
     ['Ctrl/Cmd + Alt + ↓ / ↑', 'Next or previous scene, into the next chapter at the end'],
@@ -349,11 +349,23 @@
     }
 
     // ------------------------------------------------------------------
-    // Notes
+    // Comments: notes on the selected words, with a thread of replies,
+    // resolved and reopened. The anchor is a mark in the chapter
+    // (`<!-- atlas:note id=… -->`), the words live in the manifest, and
+    // exports leave both out.
     // ------------------------------------------------------------------
 
     function noteBodies() {
       return Array.isArray(view.chapter?.annotations) ? view.chapter.annotations : [];
+    }
+
+    const openComments = rows => (Array.isArray(rows)
+      ? rows.filter(row => !row.resolved && String(row.text || '').trim()).length : 0);
+
+    /* Open comments in the chapter on screen, or null for any other (the
+       chapter list then reads the saved ones). */
+    function liveCommentCount(chapterId) {
+      return view.chapter && view.chapter.chapter === chapterId ? openComments(noteBodies()) : null;
     }
 
     function nextNoteId() {
@@ -385,26 +397,68 @@
       noteTimers.set(id, schedule(() => { noteTimers.delete(id); saveNote(id, text); }, NOTE_DEBOUNCE_MS));
     }
 
-    async function saveNote(id, text) {
+    /* A comment change sent to the server; what comes back is the
+       chapter's comments, kept on the chapter and in the book's chapter
+       list, so the Comments filter counts the change at once. */
+    async function noteCommand(command) {
       if (!view.chapter) return null;
       const bookId = view.bookId;
       const chapterId = view.chapter.chapter;
-      const result = await runCommand({ action: 'set_note', book: bookId, chapter: chapterId, note: id, text: String(text || '') });
-      if (result?.notes && view.chapter && view.bookId === bookId && view.chapter.chapter === chapterId) {
-        view.chapter.annotations = result.notes.annotations || [];
-      }
+      const result = await runCommand({ book: bookId, chapter: chapterId, by: hub.suggestName?.() || '', ...command });
+      const annotations = result?.notes?.annotations;
+      if (!Array.isArray(annotations)) return result;
+      if (view.chapter && view.bookId === bookId && view.chapter.chapter === chapterId) view.chapter.annotations = annotations;
+      const row = (view.manuscript?.books || []).find(book => book.id === bookId)?.chapters?.find(item => item.file === chapterId);
+      if (row) row.annotations = annotations;
+      hub.renderChapters?.();
+      return result;
+    }
+
+    async function saveNote(id, text) {
+      const before = noteBodies().find(row => row.id === id);
+      const result = await noteCommand({ action: 'set_note', note: id, text: String(text || '') });
+      // Its first words give a comment a byline, a reply box and Resolve.
+      if (!String(before?.text || '').trim() && String(text || '').trim()) renderNotes();
+      return result;
+    }
+
+    async function resolveNote(id, resolved = true) {
+      const body = noteBodies().find(row => row.id === id);
+      if (!body || !String(body.text || '').trim()) return null;
+      if (noteTimers.has(id)) { cancel(noteTimers.get(id)); noteTimers.delete(id); }
+      const box = el(ids.notesList)?.querySelector?.(`[data-note-text="${id}"]`);
+      const result = await noteCommand({ action: 'set_note', note: id, text: box ? box.value : body.text, resolved: Boolean(resolved) });
+      renderNotes();
+      return result;
+    }
+
+    async function replyToNote(id, text) {
+      const reply = String(text || '').trim();
+      if (!reply) return null;
+      const result = await noteCommand({ action: 'reply_note', note: id, text: reply });
+      // Sent: the reply box starts empty again.
+      const box = el(ids.notesList)?.querySelector?.(`[data-note-reply-text="${id}"]`);
+      if (result?.notes && box) box.value = '';
+      renderNotes();
+      return result;
+    }
+
+    async function removeReply(id, index) {
+      const result = await noteCommand({ action: 'reply_note', note: id, remove: Number(index) });
+      renderNotes();
       return result;
     }
 
     async function deleteNote(id) {
       if (!view.chapter) return null;
-      // A note has no undo: the anchor leaves the chapter and the text goes
-      // with it. Ask, the way every other destructive action here asks.
+      // A comment has no undo: the anchor leaves the chapter and the words
+      // and replies go with it. Ask, the way every other destructive action
+      // here asks.
       const confirmed = await requestConfirmation({
-        eyebrow: 'Notes',
-        title: 'Remove this note?',
-        description: 'The note and its anchor in the chapter are removed. The chapter text is not changed.',
-        confirmLabel: 'Remove note',
+        eyebrow: 'Comments',
+        title: 'Remove this comment?',
+        description: 'The comment, its replies and its anchor in the chapter are removed. The chapter text is not changed.',
+        confirmLabel: 'Remove comment',
       });
       if (!confirmed || !view.chapter) return null;
       editor.surface?.removeNote?.(id);
@@ -413,21 +467,112 @@
       return result;
     }
 
+    /* "Ann · 11 Nov 2026, 14:30:05": who wrote a comment or reply, and when. */
+    function noteByline(by, seconds) {
+      const when = Number(seconds) > 0 ? new Date(Number(seconds) * 1000) : null;
+      const time = when && !Number.isNaN(when.getTime())
+        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+      return [String(by || ''), time].filter(Boolean).join(' · ');
+    }
+
+    /* Resolved comments keep their anchor, unhighlighted: one rule naming
+       their ids, so the page is never walked to restyle them. */
+    function renderResolvedAnchors(rows) {
+      const head = globalThis.document?.head;
+      if (!head || typeof document.createElement !== 'function') return;
+      let sheet = document.getElementById?.('manuscript-resolved-comments');
+      const resolved = rows.filter(row => row.resolved).map(row => String(row.id).replace(/[^A-Za-z0-9_-]/g, ''));
+      const rule = resolved.length
+        ? `${resolved.map(id => `.manuscript-prose [data-note-id="${id}"]`).join(',')}{background:none;border-bottom:0;}` : '';
+      if (!sheet) {
+        if (!rule) return;
+        sheet = document.createElement('style');
+        sheet.id = 'manuscript-resolved-comments';
+        head.appendChild(sheet);
+      }
+      if (sheet.textContent !== rule) sheet.textContent = rule;
+    }
+
+    function noteHtml(row) {
+      const id = escapeHtml(row.id);
+      const quoted = row.orphan ? t('The commented words were removed') : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : ''));
+      const byline = noteByline(row.by, row.created_at);
+      const bylineHtml = byline ? `<span class="ms-note-byline">${escapeHtml(byline)}</span>` : '';
+      const remove = `<button type="button" class="btn btn-ghost btn-sm" data-note-delete="${id}" title="${escapeHtml(t('Remove the comment, its replies and its anchor'))}">${escapeHtml(t('Remove'))}</button>`;
+      const replies = (row.replies || []).map((reply, index) => `<li class="ms-note-reply">
+            <span class="ms-note-byline">${escapeHtml(noteByline(reply.by, reply.at))}</span>
+            <p>${escapeHtml(reply.text)}</p>
+            ${row.resolved ? '' : `<button type="button" class="btn btn-ghost btn-sm ms-note-reply-remove" data-note-reply-remove="${id}" data-reply="${index}" aria-label="${escapeHtml(t('Remove reply'))}" title="${escapeHtml(t('Remove reply'))}">×</button>`}
+          </li>`).join('');
+      const thread = replies ? `<ol class="ms-note-replies">${replies}</ol>` : '';
+      if (row.resolved) {
+        return `<li class="ms-note resolved${row.orphan ? ' orphan' : ''}" data-note="${id}">
+          <details>
+            <summary><span class="ms-note-state">${escapeHtml(t('Resolved'))}</span> ${escapeHtml(quoted)}</summary>
+            ${bylineHtml}
+            <p class="ms-note-body">${escapeHtml(row.body)}</p>
+            ${thread}
+            <div class="ms-note-tools">
+              <button type="button" class="btn btn-ghost btn-sm" data-note-go="${id}">${escapeHtml(t('Go to the words'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-note-resolve="${id}" data-resolved="false">${escapeHtml(t('Reopen'))}</button>
+              ${remove}
+            </div>
+          </details>
+        </li>`;
+      }
+      const saved = Boolean(String(row.body || '').trim());
+      return `<li class="ms-note${row.orphan ? ' orphan' : ''}" data-note="${id}">
+          <button type="button" class="ms-note-anchor" data-note-go="${id}" title="${escapeHtml(t('Go to the commented words'))}">${escapeHtml(quoted)}</button>
+          ${bylineHtml}
+          <textarea data-note-text="${id}" rows="2" maxlength="2000" placeholder="${escapeHtml(t('Why this matters, what to fix…'))}" aria-label="${escapeHtml(t('Comment'))}">${escapeHtml(row.body)}</textarea>
+          ${thread}
+          ${saved ? `<div class="ms-note-reply-box">
+            <textarea data-note-reply-text="${id}" rows="1" maxlength="2000" placeholder="${escapeHtml(t('Reply…'))}" aria-label="${escapeHtml(t('Reply'))}"></textarea>
+            <button type="button" class="btn btn-ghost btn-sm" data-note-reply="${id}">${escapeHtml(t('Reply'))}</button>
+          </div>` : ''}
+          <div class="ms-note-tools">
+            <button type="button" class="btn btn-ghost btn-sm" data-note-resolve="${id}" data-resolved="true"${saved ? '' : ' disabled'} title="${escapeHtml(t('Mark the comment done; it stays in the chapter, unhighlighted'))}">${escapeHtml(t('Resolve'))}</button>
+            ${remove}
+          </div>
+        </li>`;
+    }
+
     function renderNotes() {
       const list = el(ids.notesList);
       if (!list) return;
-      if (!view.chapter) { setHtml(list, ''); return; }
-      const ranges = editor.surface?.noteRanges?.() || [];
+      if (!view.chapter) { setHtml(list, ''); renderResolvedAnchors([]); return; }
+      // A chapter with no comments is not walked for anchors.
       const bodies = new Map(noteBodies().map(row => [row.id, row]));
-      const rows = ranges.map(range => ({ ...range, body: bodies.get(range.id)?.text || '' }));
-      for (const [id, body] of bodies) if (!ranges.some(range => range.id === id)) rows.push({ id, text: '', body: body.text, orphan: true });
+      const ranges = bodies.size || String(view.text || '').includes('atlas:note') ? (editor.surface?.noteRanges?.() || []) : [];
+      const rows = ranges.map(range => ({ ...bodies.get(range.id), ...range, body: bodies.get(range.id)?.text || '' }));
+      for (const [id, body] of bodies) {
+        if (!ranges.some(range => range.id === id)) rows.push({ ...body, id, text: '', body: body.text, orphan: true });
+      }
+      // Open threads first, each group in the order it stands in the chapter.
+      rows.sort((a, b) => Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)));
+      renderResolvedAnchors(rows);
       const add = el(ids.noteAdd);
       if (add) add.disabled = !view.chapter;
-      setHtml(list, rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
-          <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words" data-i18n-attrs="title">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
-          <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…" data-i18n-attrs="placeholder">${escapeHtml(row.body)}</textarea>
-          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor" data-i18n="Remove" data-i18n-attrs="title">Remove</button>
-        </li>`).join('') : '<li class="manuscript-scene-empty">No notes yet.</li>');
+      // What is being typed survives the redraw: a reply not yet sent, and
+      // a comment's words not yet saved, with the caret where it was.
+      const typing = new Map();
+      let caret = null;
+      for (const box of list.querySelectorAll?.('textarea') || []) {
+        const key = box.dataset.noteText ? `text:${box.dataset.noteText}` : `reply:${box.dataset.noteReplyText}`;
+        typing.set(key, box.value);
+        if (document.activeElement === box) caret = { key, start: box.selectionStart, end: box.selectionEnd };
+      }
+      setHtml(list, rows.length ? rows.map(noteHtml).join('')
+        : `<li class="manuscript-scene-empty">${escapeHtml(t('No comments yet. Select words and press Ctrl/Cmd+Alt+N.'))}</li>`);
+      for (const box of list.querySelectorAll?.('textarea') || []) {
+        const id = box.dataset.noteText || box.dataset.noteReplyText;
+        const key = box.dataset.noteText ? `text:${id}` : `reply:${id}`;
+        if (typing.has(key) && (!box.dataset.noteText || noteTimers.has(id))) box.value = typing.get(key);
+        if (caret?.key === key) {
+          box.focus?.();
+          box.setSelectionRange?.(caret.start, caret.end);
+        }
+      }
     }
 
     // ------------------------------------------------------------------
@@ -983,8 +1128,25 @@
       listen(el(ids.notesList), 'click', event => {
         const go = event?.target?.closest?.('[data-note-go]');
         if (go) { editor.surface?.selectNote?.(go.dataset.noteGo); return; }
+        const resolve = event?.target?.closest?.('[data-note-resolve]');
+        if (resolve) { resolveNote(resolve.dataset.noteResolve, resolve.dataset.resolved !== 'false'); return; }
+        const reply = event?.target?.closest?.('[data-note-reply]');
+        if (reply) {
+          const box = el(ids.notesList)?.querySelector?.(`[data-note-reply-text="${reply.dataset.noteReply}"]`);
+          replyToNote(reply.dataset.noteReply, box?.value);
+          return;
+        }
+        const unreply = event?.target?.closest?.('[data-note-reply-remove]');
+        if (unreply) { removeReply(unreply.dataset.noteReplyRemove, unreply.dataset.reply); return; }
         const remove = event?.target?.closest?.('[data-note-delete]');
         if (remove) deleteNote(remove.dataset.noteDelete);
+      });
+      // Enter sends a reply; Shift+Enter starts a new line in it.
+      listen(el(ids.notesList), 'keydown', event => {
+        const box = event?.target;
+        if (!box?.dataset?.noteReplyText || event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault?.();
+        replyToNote(box.dataset.noteReplyText, box.value);
       });
       listen(el(ids.versionsList), 'change', event => {
         const input = event?.target;
@@ -1037,7 +1199,7 @@
 
     const tools = {
       findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
-      addNote, deleteNote, saveNote, renderNotes,
+      addNote, deleteNote, saveNote, resolveNote, replyToNote, removeReply, renderNotes, liveCommentCount,
       renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setFullScreen, setDim, dimActive, startSprint, stopSprint, openSession, renderSession,
       trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,

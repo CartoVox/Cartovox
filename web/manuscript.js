@@ -236,6 +236,8 @@
       chapterFilter: 'manuscript-chapter-filter',
       filterSuggestions: 'manuscript-filter-suggestions',
       filterSuggestionsCount: 'manuscript-filter-suggestions-count',
+      filterComments: 'manuscript-filter-comments',
+      filterCommentsCount: 'manuscript-filter-comments-count',
       newChapter: 'manuscript-new-chapter',
       empty: 'manuscript-empty',
       workspace: 'manuscript-workspace',

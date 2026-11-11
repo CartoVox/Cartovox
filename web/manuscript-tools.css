@@ -16,6 +16,19 @@
 .ms-note.orphan .ms-note-anchor { color: var(--danger); font-style: normal; }
 .ms-note textarea { width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: var(--text-sm); resize: vertical; }
 .ms-note .btn { justify-self: end; }
+/* A comment's thread: who wrote it and when, its replies, a reply box, and
+   Resolve; a resolved comment folds to one line. */
+.ms-note-byline { color: var(--ink-3); font-size: var(--text-xs); }
+.ms-note-replies { display: grid; gap: var(--space-1); margin: 0; padding: 0 0 0 var(--space-3); border-left: 2px solid var(--line); list-style: none; }
+.ms-note-reply { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-1); align-items: start; }
+.ms-note-reply p, .ms-note-body { grid-column: 1; margin: 0; color: var(--ink); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ms-note-reply .ms-note-reply-remove { grid-column: 2; grid-row: 1 / span 2; }
+.ms-note-reply-box { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1); align-items: start; }
+.ms-note-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); }
+.ms-note.resolved summary { color: var(--ink-3); font-size: var(--text-sm); cursor: pointer; overflow-wrap: anywhere; }
+.ms-note.resolved details { display: grid; gap: var(--space-1); }
+.ms-note-state { color: var(--ok); font-weight: 600; }
+.ms-comment-badge { color: var(--accent); font-size: var(--text-xs); }
 
 /* Versions: every saved copy, nameable, comparable. */
 .ms-version { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); padding: 6px 0; border-bottom: 1px solid var(--line); align-items: center; }
