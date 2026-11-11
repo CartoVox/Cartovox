@@ -306,6 +306,36 @@
     controls[next].click();
   }
 
+  /* A rail label is one word on one line (survey-sheet.css). The words of
+     another language can be longer than the rail is wide: such a label is
+     set tighter, then a step smaller, and only one that still cannot fit
+     (a large text size) may wrap. Measured, not guessed by length, so a
+     narrow word in a long language keeps its look. */
+  const RAIL_LABELS = '#app .header-actions :is(button, a) > span, '
+    + '#app .workspace-nav > :is(button, a) > span, #app .rail-search .search-entry-label > span';
+  function fitRailLabels() {
+    const labels = [...document.querySelectorAll(RAIL_LABELS)];
+    labels.forEach(label => label.removeAttribute('data-rail-fit'));
+    const over = label => label.scrollWidth > label.clientWidth + 0.5;
+    let long = labels.filter(label => label.offsetParent && over(label));
+    for (const fit of ['tight', 'small', 'wrap']) {
+      long.forEach(label => label.setAttribute('data-rail-fit', fit));
+      long = long.filter(over);
+    }
+  }
+  function setupRailLabels() {
+    let queued = false;
+    const refit = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; fitRailLabels(); });
+    };
+    window.addEventListener('atlas:interface-language-changed', refit);
+    window.addEventListener('resize', refit);
+    document.fonts?.ready?.then(refit);
+    refit();
+  }
+
   function setupNavigationKeyboard() {
     document.querySelector('.workspace-nav')?.addEventListener(
       'keydown', event => handleNavigationKey(event, '.workspace-btn'));
@@ -1580,6 +1610,7 @@
     window.atlasAppSettingsSurface = window.AtlasAppSettings
       ?.mountSurface(window, window.atlasAppSettings) || null;
     setupNavigation();
+    setupRailLabels();
     setupCollapsiblePanels();
     setupLayoutCustomizer();
     setupFullscreenMaps();

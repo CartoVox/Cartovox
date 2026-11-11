@@ -3435,16 +3435,29 @@ body {
   #app .header-actions .layout-launcher[aria-expanded="true"],
   #app .header-actions .app-settings-launcher[aria-expanded="true"] { background: transparent; color: var(--ink); }
   #app .header-actions .icon { width: 18px; height: 18px; stroke-width: 1.4; }
-  /* A longer word in another language (German "Einstellungen") breaks
-     inside the rail instead of running past it. */
+  /* A rail label stays one word on one line. A longer word in another
+     language (German "Einstellungen", French "Bibliothèque") is set tighter
+     to fit (dashboard-shell.js fitRailLabels marks it); only a word that
+     still cannot fit wraps, and never with a hyphen the browser guessed. */
   #app .header-actions :is(button, a) > span,
   #app .workspace-nav > :is(button, a) > span,
   #app .rail-search .search-entry-label > span {
     max-width: 100%;
+    white-space: nowrap;
+    hyphens: manual;
+    text-align: center;
+  }
+  #app :is(.header-actions :is(button, a), .workspace-nav > :is(button, a), .rail-search .search-entry-label) > span[data-rail-fit] {
+    letter-spacing: .02em;
+    font-stretch: 72%;
+  }
+  #app :is(.header-actions :is(button, a), .workspace-nav > :is(button, a), .rail-search .search-entry-label) > span:is([data-rail-fit="small"], [data-rail-fit="wrap"]) {
+    font-size: var(--text-2xs);
+    letter-spacing: 0;
+  }
+  #app :is(.header-actions :is(button, a), .workspace-nav > :is(button, a), .rail-search .search-entry-label) > span[data-rail-fit="wrap"] {
     white-space: normal;
     overflow-wrap: anywhere;
-    hyphens: auto;
-    text-align: center;
   }
 
   /* ---- the title block: the sheet's marginal header ---------------------- */

@@ -121,6 +121,16 @@ def test_a_manual_paragraph_is_one_message_around_its_own_markup(atlas_page):
       onlyText:[...p.childNodes].every(node=>node.nodeType===3 || window.__paletteKids.includes(node))})""")
     assert said['text'].startswith('Die Befehlspalette (Ctrl/⌘ K) setzt jede Einstellung')
     assert said['kids']==9 and said['same'] and said['onlyText']
+    # The rail's German words ("Einstellungen") sit on one line, set tighter
+    # where they need it, never split by a guessed hyphen.
+    wide=atlas_page.viewport['name']!='compact'
+    if wide:page.locator('#app .header-actions [data-rail-fit]').first.wait_for(state='attached')
+    split=page.evaluate("""() => [...document.querySelectorAll('#app .header-actions :is(button, a) > span, #app .workspace-nav > :is(button, a) > span')]
+      .filter(span => span.offsetParent && span.textContent.trim())
+      .filter(span => {const range=document.createRange();range.selectNodeContents(span);
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size>1;})
+      .map(span => span.textContent.trim())""")
+    assert split==[] or not wide
     selector.select_option('en')
     expect(page.locator('html')).to_have_attribute('lang','en')
     assert paragraph.evaluate('p=>p.innerHTML')==before
