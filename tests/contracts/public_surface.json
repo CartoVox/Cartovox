@@ -1466,6 +1466,7 @@
     "id:manuscript-outline-chapters": "button",
     "id:manuscript-outline-close": "button",
     "id:manuscript-outline-plotlines": "button",
+    "id:manuscript-outline-timeline": "button",
     "id:manuscript-outline-toggle": "button",
     "id:manuscript-placeholder-add": "button",
     "id:manuscript-placeholder-toolbar": "button",

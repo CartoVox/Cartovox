@@ -57,6 +57,44 @@
     return {columns, rows: [...rows.values()].sort((a, b) => a.title.localeCompare(b.title)), total, visible, error};
   }
 
+  /* The book in story time rather than reading order, the way Plottr and
+     Campfire lay out a timeline: scenes with a year, by year, day and hour;
+     then scenes with only a day; then the undated ones in reading order.
+     `early` marks a dated scene the reader meets after one that happens
+     later -- a flashback, whether or not the scene card says so. */
+  function timeline(chapters) {
+    const scenes = [];
+    (chapters || []).forEach((chapter, chapterIndex) => {
+      (chapter.scenes || []).forEach((scene, index) => {
+        scenes.push({ ...scene, index, chapter, chapterIndex, order: scenes.length,
+          yearValue: number(scene.year), dayValue: number(scene.day), hourValue: number(scene.hour) });
+      });
+    });
+    const finite = value => value !== null && Number.isFinite(value);
+    const byTime = (a, b) => (a.yearValue ?? 0) - (b.yearValue ?? 0) || (a.dayValue ?? 0) - (b.dayValue ?? 0)
+      || (a.hourValue ?? 0) - (b.hourValue ?? 0) || a.order - b.order;
+    const withYear = scenes.filter(scene => finite(scene.yearValue)).sort(byTime);
+    const dayOnly = scenes.filter(scene => !finite(scene.yearValue) && finite(scene.dayValue)).sort(byTime);
+    const undated = scenes.filter(scene => !finite(scene.yearValue) && !finite(scene.dayValue));
+    // Told later: a scene the reader meets after one that happens after it.
+    for (const run of [withYear, dayOnly]) {
+      let firstToldAfter = Infinity;
+      for (let index = run.length - 1; index >= 0; index -= 1) {
+        run[index].early = run[index].order > firstToldAfter;
+        firstToldAfter = Math.min(firstToldAfter, run[index].order);
+      }
+    }
+    const groups = [];
+    for (const scene of withYear) {
+      const last = groups[groups.length - 1];
+      if (last && last.year === scene.yearValue) last.scenes.push(scene);
+      else groups.push({ year: scene.yearValue, scenes: [scene] });
+    }
+    if (dayOnly.length) groups.push({ year: null, kind: 'day', scenes: dayOnly });
+    if (undated.length) groups.push({ year: null, kind: 'undated', scenes: undated });
+    return { groups, dated: withYear.length + dayOnly.length, total: scenes.length };
+  }
+
   function povColor(pov) {
     let hash = 0;
     for (const letter of key(pov)) hash = (hash * 31 + letter.codePointAt(0)) >>> 0;
@@ -147,8 +185,45 @@
       });
     }
 
-    Object.assign(hub, {renderPlotlines: render});
-    return Object.freeze({render, bind});
+    /* The Timeline mode of the Outline: one band per year, its scenes in
+       story order, each card naming where the reader meets it. */
+    function renderTimeline() {
+      const body = el(ids.outlineBody), info = el(ids.outlineInfo);
+      const book = hub.currentBook();
+      if (!body) return;
+      if (!book) { body.innerHTML = '<p class="ms-outline-empty" data-i18n="Open a book to outline it.">Open a book to outline it.</p>'; return; }
+      const chapters = book.chapters.map(chapter => view.chapter?.chapter === chapter.file
+        ? {...chapter, scenes: hub.scenes()} : chapter);
+      const line = timeline(chapters);
+      if (info) info.textContent = `${book.title} · ${line.dated} of ${line.total} scenes dated`;
+      if (!line.total) {
+        body.innerHTML = '<p class="ms-outline-empty" data-i18n="Add text and scene breaks, then give scenes a year or day in the Plan tab.">Add text and scene breaks, then give scenes a year or day in the Plan tab.</p>';
+        return;
+      }
+      const heading = group => group.year !== null ? `Year ${group.year}`
+        : group.kind === 'day' ? 'Day only, no year' : 'Not dated yet';
+      const when = scene => [scene.dayValue !== null ? `Day ${scene.dayValue}` : '',
+        scene.hourValue !== null ? `hour ${scene.hourValue}` : ''].filter(Boolean).join(', ') || scene.when || '';
+      const tell = scene => `Ch ${scene.chapterIndex + 1} · ${Text.sceneLabel(scene, scene.index)}`;
+      body.innerHTML = (line.dated ? '' : '<p class="ms-timeline-lead" data-i18n="No scene has a year or day yet. Set them in the Plan tab and the scenes line up here in story time.">No scene has a year or day yet. Set them in the Plan tab and the scenes line up here in story time.</p>')
+        + line.groups.map(group => `<section class="ms-timeline-year${group.year === null ? ' undated' : ''}">
+          <h3>${escape(heading(group))}</h3>
+          <ol class="ms-timeline-scenes">${group.scenes.map(scene => `<li>
+            <article class="ms-plotline-card ms-timeline-card" data-pov-color="${povColor(scene.pov)}">
+              <button type="button" class="ms-plotline-open" data-outline-chapter="${escape(scene.chapter.file)}" data-outline-scene="${scene.index}">
+                ${when(scene) ? `<span class="ms-timeline-when">${escape(when(scene))}</span>` : ''}
+                <strong>${escape(scene.chapter.title || scene.chapter.file)}</strong>
+                <span>${escape(tell(scene))} · ${escape(scene.pov || 'No point of view')}${scene.location ? ` · ${escape(scene.location)}` : ''}</span>
+                ${scene.summary ? `<p>${escape(scene.summary)}</p>` : ''}
+              </button>
+              ${scene.early || scene.chronology === 'flashback' ? '<span class="ms-timeline-flag" data-i18n="Told later">Told later</span>' : ''}
+              ${scene.chronology === 'parallel' ? '<span class="ms-timeline-flag" data-i18n="Parallel">Parallel</span>' : ''}
+            </article></li>`).join('')}</ol>
+        </section>`).join('');
+    }
+
+    Object.assign(hub, {renderPlotlines: render, renderTimeline});
+    return Object.freeze({render, renderTimeline, bind});
   }
-  return Object.freeze({create, model, matches, filterError, povColor});
+  return Object.freeze({create, model, matches, filterError, povColor, timeline});
 }));

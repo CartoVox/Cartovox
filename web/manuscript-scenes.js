@@ -620,8 +620,8 @@
       const toggle = el(ids.outlineToggle);
       if (box) box.classList?.toggle?.('hidden', !view.outlineOpen);
       if (box?.dataset) box.dataset.outlineMode = view.outlineMode;
-      for (const mode of ['chapters', 'plotlines']) {
-        el(ids[`outline${mode === 'chapters' ? 'Chapters' : 'Plotlines'}`])?.setAttribute?.('aria-pressed', String(view.outlineMode === mode));
+      for (const mode of ['chapters', 'plotlines', 'timeline']) {
+        el(ids[`outline${mode[0].toUpperCase()}${mode.slice(1)}`])?.setAttribute?.('aria-pressed', String(view.outlineMode === mode));
       }
       const filters = el(ids.plotlineFilters);
       if (filters) filters.hidden = view.outlineMode !== 'plotlines';
@@ -636,6 +636,7 @@
 
     function renderOutline() {
       if (view.outlineMode === 'plotlines') { hub.renderPlotlines?.(); return; }
+      if (view.outlineMode === 'timeline') { hub.renderTimeline?.(); return; }
       const body = el(ids.outlineBody);
       const info = el(ids.outlineInfo);
       const book = currentBook();
@@ -685,7 +686,7 @@
     }
 
     async function setOutlineMode(mode) {
-      if (!['chapters', 'plotlines'].includes(mode) || !await flush()) return false;
+      if (!['chapters', 'plotlines', 'timeline'].includes(mode) || !await flush()) return false;
       view.outlineMode = mode;
       return setOutlineOpen(true);
     }
@@ -797,6 +798,7 @@
       listen(el(ids.outlineClose), 'click', () => { setOutlineOpen(false); });
       listen(el(ids.outlineChapters), 'click', () => { setOutlineMode('chapters'); });
       listen(el(ids.outlinePlotlines), 'click', () => { setOutlineMode('plotlines'); });
+      listen(el(ids.outlineTimeline), 'click', () => { setOutlineMode('timeline'); });
       listen(el(ids.outlineBody), 'focusin', event => {
         const field = event?.target;
         if (field?.classList?.contains?.('ms-outline-note') && field.dataset.savedValue === undefined) {

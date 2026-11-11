@@ -90,3 +90,25 @@ def test_large_books_page_grid_rows_and_columns_and_escape_author_values():
     assert 'data-plotline-place="cities:&quot;quoted"' in result['first']
     assert result['second'].count('<th scope="col">') == 2
     assert result['third'].count('<th scope="row">') == 1
+
+
+def test_the_timeline_orders_scenes_in_story_time_and_marks_what_is_told_later():
+    # Chapter Two goes back before chapter One: its scenes are told later.
+    chapters = [
+        {'file': 'One', 'scenes': [{'id': 'open', 'year': 412, 'day': 30},
+                                   {'id': 's1', 'year': None, 'day': None}]},
+        {'file': 'Two', 'scenes': [{'id': 'open', 'year': 400, 'day': 2, 'hour': 6},
+                                   {'id': 's1', 'year': 412, 'day': 3},
+                                   {'id': 's2', 'year': None, 'day': 9}]},
+    ]
+    result = run('const line=plot.timeline(' + json.dumps(chapters) + ');'
+                 'process.stdout.write(JSON.stringify({dated: line.dated, total: line.total,'
+                 'groups: line.groups.map(g => ({year: g.year, kind: g.kind || "",'
+                 'scenes: g.scenes.map(s => [s.chapter.file, s.id, s.early])}))}))')
+    assert (result['dated'], result['total']) == (4, 5)
+    assert result['groups'] == [
+        {'year': 400, 'kind': '', 'scenes': [['Two', 'open', True]]},
+        {'year': 412, 'kind': '', 'scenes': [['Two', 's1', True], ['One', 'open', False]]},
+        {'year': None, 'kind': 'day', 'scenes': [['Two', 's2', False]]},
+        {'year': None, 'kind': 'undated', 'scenes': [['One', 's1', None]]},
+    ]
