@@ -14208,3 +14208,17 @@ Area removed.	Bereich entfernt.	Zone retirée.	Área quitada.	Área removida.	Ob
 Area placed; players see it too. Remove it under Turns & dice.	Bereich platziert; die Spieler sehen ihn auch. Unter „Züge und Würfel“ entfernen.	Zone placée ; les joueurs la voient aussi. Retirez-la dans Tours et dés.	Área colocada; los jugadores también la ven. Quítala en Turnos y dados.	Área colocada; os jogadores também a veem. Remova-a em Turnos e dados.	Obszar umieszczony; gracze też go widzą. Usuń go w Tury i kości.
 Every area cleared.	Alle Bereiche entfernt.	Toutes les zones effacées.	Todas las áreas quitadas.	Todas as áreas removidas.	Wszystkie obszary usunięte.
 Drag from the origin to place an area; players see it too.	Vom Ursprung aus ziehen, um einen Bereich zu platzieren; die Spieler sehen ihn auch.	Faites glisser depuis l’origine pour placer une zone ; les joueurs la voient aussi.	Arrastra desde el origen para colocar un área; los jugadores también la ven.	Arraste a partir da origem para colocar uma área; os jogadores também a veem.	Przeciągnij od punktu początkowego, aby umieścić obszar; gracze też go widzą.
+Prep	Vorbereitung	Préparation	Preparación	Preparação	Przygotowanie
+Prep · {found} of {count} secrets found	Vorbereitung · {found} von {count} Geheimnissen gefunden	Préparation · {found} secrets trouvés sur {count}	Preparación · {found} de {count} secretos hallados	Preparação · {found} de {count} segredos encontrados	Przygotowanie · znaleziono {found} z {count} sekretów
+Strong start	Starker Einstieg	Démarrage percutant	Inicio fuerte	Início forte	Mocny początek
+How the session opens: something happens	Wie die Sitzung beginnt: etwas passiert	Comment la séance s’ouvre : il se passe quelque chose	Cómo empieza la sesión: algo ocurre	Como a sessão começa: algo acontece	Jak zaczyna się sesja: coś się dzieje
+Secrets and clues	Geheimnisse und Hinweise	Secrets et indices	Secretos y pistas	Segredos e pistas	Sekrety i wskazówki
+Remove the secret “{text}”	Geheimnis „{text}“ entfernen	Retirer le secret « {text} »	Quitar el secreto «{text}»	Remover o segredo “{text}”	Usuń sekret „{text}”
+A secret or clue the party may find	Ein Geheimnis oder Hinweis, den die Gruppe finden kann	Un secret ou un indice que le groupe peut découvrir	Un secreto o pista que el grupo puede encontrar	Um segredo ou pista que o grupo pode encontrar	Sekret lub wskazówka, którą drużyna może znaleźć
+New secret or clue	Neues Geheimnis oder neuer Hinweis	Nouveau secret ou indice	Nuevo secreto o pista	Novo segredo ou pista	Nowy sekret lub wskazówka
+Write the secret or clue first.	Schreib zuerst das Geheimnis oder den Hinweis.	Écrivez d’abord le secret ou l’indice.	Escribe primero el secreto o la pista.	Escreva primeiro o segredo ou a pista.	Najpierw wpisz sekret lub wskazówkę.
+Secret added; only you see it.	Geheimnis hinzugefügt; nur du siehst es.	Secret ajouté ; vous seul le voyez.	Secreto añadido; solo tú lo ves.	Segredo adicionado; só você o vê.	Dodano sekret; widzisz go tylko ty.
+Strong start saved.	Starker Einstieg gespeichert.	Démarrage percutant enregistré.	Inicio fuerte guardado.	Início forte salvo.	Zapisano mocny początek.
+Secret found.	Geheimnis gefunden.	Secret trouvé.	Secreto hallado.	Segredo encontrado.	Sekret znaleziony.
+Secret kept for later.	Geheimnis für später aufgehoben.	Secret gardé pour plus tard.	Secreto guardado para más tarde.	Segredo guardado para depois.	Sekret zachowany na później.
+Secret removed.	Geheimnis entfernt.	Secret retiré.	Secreto quitado.	Segredo removido.	Sekret usunięty.

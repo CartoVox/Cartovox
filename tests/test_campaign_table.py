@@ -42,6 +42,20 @@ def test_starting_a_session_closes_the_last_and_keeps_its_discoveries(world):
     assert campaign["sessions"][1]["notes"] == "They took the ferry."
 
 
+def test_secrets_the_party_did_not_find_wait_for_the_next_session(world):
+    session = act(world, action="start_session", title="Into the marsh")["sessions"][0]
+    secrets = [{"text": "The ferryman is the abbot's son", "found": True},
+               {"text": "The bell rings under water"}, {"text": "   "}]
+    session = act(world, action="save_session", session={
+        **session, "strong_start": "Bog lights circle the camp", "secrets": secrets})["sessions"][0]
+    assert session["strong_start"] == "Bog lights circle the camp"
+    assert [(row["text"], row["found"]) for row in session["secrets"]] == [
+        ("The ferryman is the abbot's son", True), ("The bell rings under water", False)]
+    second = act(world, action="start_session", title="The drowned abbey")["sessions"][1]
+    assert [row["text"] for row in second["secrets"]] == ["The bell rings under water"]
+    assert second["strong_start"] == ""
+
+
 def test_a_token_leaves_a_trail_one_step_a_day(world):
     campaign = act(world, action="save_token", token={"name": "The Company", "lat": 10, "lon": 20})
     token = campaign["tokens"][0]

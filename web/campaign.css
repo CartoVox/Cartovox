@@ -245,3 +245,17 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
   .campaign-battle-body:has(> .campaign-battle-result:not(.hidden)) { grid-template-columns: minmax(0, 1fr); }
 }
 }
+
+/* A session's preparation (campaign-table.js prepMarkup). */
+@layer workspaces {
+#app .campaign-session-prep { display: grid; gap: var(--space-2); border-left: 2px solid var(--rule); padding-left: var(--space-2); }
+#app .campaign-session-prep > summary { cursor: pointer; color: var(--ink); font-size: var(--text-sm); }
+#app .campaign-session-start { display: grid; gap: var(--space-1); }
+#app .campaign-session-start textarea { width: 100%; }
+#app .campaign-session-label { color: var(--ink-2); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; }
+#app .campaign-secret-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+#app .campaign-secret-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
+#app .campaign-secret-list label { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
+#app .campaign-secret-list input[type=checkbox] { width: auto; height: auto; margin-top: var(--space-1); }
+#app .campaign-secret-list li.is-found span { color: var(--ink-3); text-decoration: line-through; }
+}

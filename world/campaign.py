@@ -39,6 +39,8 @@ MAX_TRACK_POINTS = 600
 MAX_REGIONS = 400
 #: The table (F-1): what a game master tracks between and during sessions.
 MAX_SESSIONS = 300
+#: A session's prepared secrets and clues (the Lazy GM's "ten secrets").
+MAX_SECRETS = 20
 MAX_TOKENS = 120
 MAX_TRAIL = 300
 MAX_QUESTS = 300
@@ -401,7 +403,19 @@ def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
         "played_on": _text(value.get("played_on"), 40),
         "start_day": start,
         "end_day": None if end is None else max(start, end),
+        # Prepared before play, game master only: how the session opens, and
+        # the secrets and clues the party may find, ticked off as they do.
+        "strong_start": _text(value.get("strong_start"), 600),
+        "secrets": anno.normalise_children(value.get("secrets"), _normalise_secret, MAX_SECRETS),
     }
+
+
+def _normalise_secret(value: Mapping[str, Any]) -> Dict[str, Any]:
+    text = _text(value.get("text"), 240)
+    if not text:
+        raise ValueError("A secret needs its sentence")
+    return {"id": _text(value.get("id"), 80) or _identifier("secret"), "text": text,
+            "found": value.get("found") is True}
 
 
 def _normalise_region_table(value: Any) -> Dict[str, Any] | None:
@@ -791,8 +805,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             today = campaign["clock"]["day"]
             sessions = campaign["sessions"]
             number = max((row["number"] for row in sessions), default=0) + 1
+            # Secrets the party has not found yet wait for the next session.
+            unfound = []
             for row in sessions:
                 if row["end_day"] is None:
+                    unfound += [secret for secret in row["secrets"] if not secret["found"]]
                     row["end_day"] = max(row["start_day"], today)
                     snapshot = discovery.capture(campaign, f"End of session {row['number']}"
                                                  + (f": {row['title']}" if row["title"] else ""), "")
@@ -800,7 +817,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                     campaign["snapshots"], _dropped = discovery.prune(campaign["snapshots"])
             sessions.append(_normalise_session({"number": number, "start_day": today,
                                                 "title": command.get("title") or "",
-                                                "played_on": command.get("played_on") or ""}))
+                                                "played_on": command.get("played_on") or "",
+                                                "secrets": unfound}))
             campaign["sessions"] = sessions[-MAX_SESSIONS:]
         elif action == "save_session":
             session = _normalise_session(command.get("session") or {})

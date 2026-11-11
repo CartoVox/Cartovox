@@ -357,6 +357,42 @@
       return `${t('Opened day {opened}', values)}, ${quest.status} day ${values.closed}`;
     }
 
+    /* A session's preparation, the game master's alone: how it opens, and
+       the secrets and clues the party may find, ticked as they are. The ones
+       not found move on to the next session when it starts. Open for the
+       session in play unless the game master folded it. */
+    const prepFolded = new Map();
+    function prepMarkup(session) {
+      const id = escapeHtml(session.id);
+      const secrets = session.secrets || [];
+      const found = secrets.filter(row => row.found).length;
+      const open = prepFolded.has(session.id) ? !prepFolded.get(session.id) : session.end_day === null;
+      return `<details class="campaign-session-prep" data-session-prep="${id}"${open ? ' open' : ''}>
+        <summary>${escapeHtml(secrets.length ? t('Prep · {found} of {count} secrets found', {found, count: secrets.length}) : t('Prep'))}</summary>
+        <label class="campaign-session-start">${escapeHtml(t('Strong start'))}
+          <textarea rows="2" maxlength="600" data-session-start="${id}" placeholder="${escapeHtml(t('How the session opens: something happens'))}">${escapeHtml(session.strong_start || '')}</textarea></label>
+        <span class="campaign-session-label">${escapeHtml(t('Secrets and clues'))}</span>
+        <ul class="campaign-secret-list">${secrets.map(row => `
+          <li class="${row.found ? 'is-found' : ''}"><label><input type="checkbox" data-secret-found="${escapeHtml(row.id)}" data-secret-session="${id}"${row.found ? ' checked' : ''}> <span>${escapeHtml(row.text)}</span></label>
+            <button type="button" class="icon-btn" data-secret-remove="${escapeHtml(row.id)}" data-secret-session="${id}" aria-label="${escapeHtml(t('Remove the secret “{text}”', {text: row.text}))}">×</button></li>`).join('')}</ul>
+        ${secrets.length < 20 ? `<div class="campaign-snapshot-capture">
+          <input maxlength="240" data-secret-new="${id}" placeholder="${escapeHtml(t('A secret or clue the party may find'))}" aria-label="${escapeHtml(t('New secret or clue'))}">
+          <button type="button" class="btn btn-ghost btn-sm" data-secret-add="${id}">${escapeHtml(t('Add'))}</button></div>` : ''}
+      </details>`;
+    }
+    async function saveSecrets(current, sessionId, change, message, focus = false) {
+      const session = current.sessions.find(row => row.id === sessionId);
+      if (!session) return;
+      const done = await command({action: 'save_session', session: {...session, secrets: change(session.secrets || [])}}, message);
+      if (done && focus) doc.querySelector(`[data-secret-new="${CSS.escape(sessionId)}"]`)?.focus();
+    }
+    async function addSecret(current, sessionId) {
+      const input = doc.querySelector(`[data-secret-new="${CSS.escape(sessionId)}"]`);
+      const text = input?.value.trim();
+      if (!text) { status(t('Write the secret or clue first.')); return; }
+      await saveSecrets(current, sessionId, rows => [...rows, {text, found: false}], t('Secret added; only you see it.'), true);
+    }
+
     function renderLists(current) {
       if (!node('campaign-clock-label')) return;
       node('campaign-clock-label').textContent = current ? current.clock_label || t('Day {day}', {day: (current.clock?.day || 0) + 1}) : t('No campaign');
@@ -366,6 +402,7 @@
           <strong>${escapeHtml(session.title ? t('Session {number}: {title}', {number: session.number, title: session.title}) : t('Session {number}', {number: session.number}))}</strong>
           <span class="side-note">${escapeHtml(session.end_day === null ? t('from day {day}, in play', {day: session.start_day + 1}) : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1}))}</span>
           <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="${escapeHtml(t('Notes for session {number}', {number: session.number}))}" placeholder="What happened; only you see these notes" data-i18n-attrs="placeholder">${escapeHtml(session.notes || '')}</textarea>
+          ${prepMarkup(session)}
         </div>`).join('') : '<p class="side-note" data-i18n="No sessions yet.">No sessions yet.</p>';
       node('campaign-tokens').innerHTML = (current?.tokens || []).map(token => `
         <div class="campaign-table-row" data-token="${escapeHtml(token.id)}">
@@ -640,6 +677,19 @@
       panel.addEventListener('change', event => {
         const target = event.target, current = active();
         if (!current) return;
+        const opening = target.closest('[data-session-start]');
+        if (opening) {
+          const session = current.sessions.find(row => row.id === opening.dataset.sessionStart);
+          if (session) command({action: 'save_session', session: {...session, strong_start: opening.value}}, t('Strong start saved.'));
+          return;
+        }
+        const found = target.closest('[data-secret-found]');
+        if (found) {
+          saveSecrets(current, found.dataset.secretSession, rows => rows.map(row => row.id === found.dataset.secretFound ? {...row, found: found.checked} : row),
+            found.checked ? t('Secret found.') : t('Secret kept for later.'));
+          return;
+        }
+        if (target.closest('[data-secret-new]')) return;
         const notes = target.closest('[data-session-notes]');
         if (notes) {
           const session = current.sessions.find(row => row.id === notes.dataset.sessionNotes);
@@ -658,8 +708,25 @@
           return;
         }
       });
+      panel.addEventListener('toggle', event => {
+        const prep = event.target.closest?.('[data-session-prep]');
+        if (prep === event.target) prepFolded.set(prep.dataset.sessionPrep, !prep.open);
+      }, true);
+      panel.addEventListener('keydown', event => {
+        const input = event.target.closest?.('[data-secret-new]');
+        if (!input || event.key !== 'Enter' || !active()) return;
+        event.preventDefault();
+        addSecret(active(), input.dataset.secretNew);
+      });
       panel.addEventListener('click', async event => {
         const current = active();
+        const addition = event.target.closest('[data-secret-add]');
+        if (addition && current && !playerMode()) {await addSecret(current, addition.dataset.secretAdd); return;}
+        const removal = event.target.closest('[data-secret-remove]');
+        if (removal && current && !playerMode()) {
+          await saveSecrets(current, removal.dataset.secretSession, rows => rows.filter(row => row.id !== removal.dataset.secretRemove), t('Secret removed.'));
+          return;
+        }
         const undo = event.target.closest('[data-token-undo]');
         if (undo && current && !playerMode()) {await command({action: 'undo_token_move', token_id: undo.dataset.tokenUndo}, t('Last recorded token move undone.')); return;}
         const ending = event.target.closest('[data-territory-end]');
