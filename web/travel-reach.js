@@ -244,6 +244,14 @@
     return image;
   }
 
+  /* A continent or region map open in the World workspace (continent-maps.js)
+     gets the bands too, laid on its own frame as the Erosion Lab's are, so
+     the panel left open beside it shows the reach there as well. */
+  function ownMap() {
+    const maps = globalThis.AtlasContinentMaps?.instance;
+    return maps?.isOpen?.() ? maps : null;
+  }
+
   function showLayer(url) {
     const image = layer();
     if (!image || !planetShown()) return;
@@ -254,9 +262,21 @@
     image.hidden = false;
   }
 
+  function showOnOwnMap(maps, data) {
+    const origin = data?.origin || {};
+    const url = `${sheetUrl('reach', 'layer')}&projection=equirectangular&caption=0`;
+    maps.setToolLayer?.('travel-reach', {
+      picture: { url, opacity: 0.8 },
+      points: Number.isFinite(origin.lat) && Number.isFinite(origin.lon)
+        ? [{ id: String(origin.id || 'origin'), lat: origin.lat, lon: origin.lon, colour: '#fbf8f0', label: origin.name }]
+        : [],
+    });
+  }
+
   function hideLayer() {
     const image = doc?.getElementById?.('travel-reach-layer');
     if (image) image.hidden = true;
+    ownMap()?.setToolLayer?.('travel-reach', null);
   }
 
   function reachMarkup(data) {
@@ -339,6 +359,8 @@
         // the data sheets' caption (travel.js presentedQuery); so is the layer.
         const projection = String(appState().mapPresentation?.projection || 'equal-earth');
         showLayer(`${sheetUrl('reach', 'layer')}&projection=${encodeURIComponent(projection)}&caption=0`);
+        const maps = ownMap();
+        if (maps) showOnOwnMap(maps, body);
       }
       status('');
     } catch (error) {
