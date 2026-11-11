@@ -33,6 +33,7 @@ import contextlib
 import contextvars
 import re
 import unicodedata
+from typing import Any, Dict, Optional
 
 import numpy as np
 
@@ -1704,6 +1705,9 @@ class Language:
 
     def __init__(self, key, seed, loan_from=None):
         self.key = key
+        #: All a draft reads of its language, beside the installed tongues
+        #: (:class:`DraftMemo`): its dictionary is drawn here and never again.
+        self.identity = (str(key), int(seed), None if loan_from is None else str(loan_from))
         specs = family_specs()
         self.spec = spec = specs[key]
         self.loan_from = loan_from if loan_from in specs and loan_from != key else None
@@ -2191,6 +2195,107 @@ def resolve_unique_demonyms(records):
 from .realm_tongues import SHARED_KINDS as _SHARED_REALM_KINDS  # noqa: E402
 
 
+#: The drafts a build's name forge drew, beside the world's checkpoints
+#: (world/stage_checkpoint.py), for the next build's forge to take back.
+DRAFT_MEMO = "name-drafts.json"
+DRAFT_MEMO_SCHEMA = 1
+
+
+class DraftMemo:
+    """Drafts an earlier forge drew, given back without drafting them.
+
+    A draft (:meth:`Language.draft`) reads only its language -- its family,
+    the seed its dictionary was drawn with and the family it borrows from,
+    all fixed when the language is made (``Language.identity``) -- the kind
+    of name, and the generator it is drawn from, which the forge seeds from
+    the world and the feature (``NameForge._rng_for``). The same three, with
+    the same code and installed tongues (``identity``), give the same draft.
+    The forge drafts some fifteen names for every one it keeps, and a
+    rebuild asks for the drafts the last one asked for at every place it
+    did not move. Which draft a place keeps is decided as always, against
+    the names before it.
+    """
+
+    def __init__(self, identity: str, saved: Optional[Dict[str, Any]] = None):
+        self.identity = identity
+        self.held: Dict[str, Any] = {}
+        if isinstance(saved, dict) and saved.get("identity") == identity:
+            # Saved once a morpheme, each draft naming its parts by number.
+            morphemes = saved.get("morphemes")
+            drafts = saved.get("drafts")
+            if isinstance(morphemes, list) and isinstance(drafts, dict):
+                for key, row in drafts.items():
+                    try:
+                        name, stem, parts, gloss = row
+                        self.held[key] = [name, stem, [morphemes[index] for index in parts], gloss]
+                    except (TypeError, ValueError, IndexError):
+                        continue
+        self.found: Dict[str, Any] = {}
+        self.recalled = 0
+
+    @classmethod
+    def read(cls, path: str, identity: str) -> "DraftMemo":
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except (OSError, ValueError):
+            saved = None
+        return cls(identity, saved)
+
+    def save(self, path: str) -> None:
+        import os
+        from .manifest import atomic_write_json
+        numbers: Dict[str, int] = {}
+        morphemes: list = []
+        drafts = {}
+        for key, (name, stem, parts, gloss) in self.found.items():
+            indices = []
+            for part in parts:
+                text = json.dumps(part, sort_keys=True)
+                if text not in numbers:
+                    numbers[text] = len(morphemes)
+                    morphemes.append(part)
+                indices.append(numbers[text])
+            drafts[key] = [name, stem, indices, gloss]
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        atomic_write_json(path, {"identity": self.identity, "morphemes": morphemes,
+                                 "drafts": drafts}, compact=True)
+
+    def draft(self, lang, seed: int, kind: str):
+        """``lang.draft`` from a generator seeded ``seed``."""
+        key = json.dumps([list(lang.identity), int(seed), str(kind)])
+        held = self.held.get(key)
+        if held is not None:
+            draft = self._read(held)
+            if draft is not None:
+                self.found[key] = held
+                self.recalled += 1
+                return draft
+        draft = lang.draft(np.random.default_rng(seed), kind)
+        name, stem, parts, gloss = draft
+        # A morpheme's tags are a tuple; JSON writes it as a list, and the
+        # draft is kept with which values to read back as tuples.
+        kept = [name, stem, [[{k: list(v) if isinstance(v, tuple) else v for k, v in part.items()},
+                              sorted(k for k, v in part.items() if isinstance(v, tuple))]
+                             for part in parts], gloss]
+        try:
+            # Only what reads back as it was drafted is kept.
+            if self._read(json.loads(json.dumps(kept))) == draft:
+                self.found[key] = kept
+        except (TypeError, ValueError):
+            pass
+        return draft
+
+    @staticmethod
+    def _read(held):
+        try:
+            name, stem, parts, gloss = held
+            return (name, stem, [{k: tuple(v) if k in tuples else v for k, v in part.items()}
+                                 for part, tuples in parts], gloss)
+        except (TypeError, ValueError, AttributeError):
+            return None
+
+
 class NameForge:
     """
     Assigns a language to every hearth, then names features in the language of
@@ -2600,9 +2705,19 @@ class NameForge:
 
     # ------------------------------------------------------------------
 
+    #: Drafts an earlier build's forge drew (:class:`DraftMemo`), or None.
+    draft_memo = None
+
     def _rng_for(self, key):
         h = _stable_hash((self.seed, key)) % (2 ** 31)
         return np.random.default_rng(h)
+
+    def _draft(self, lang, key, kind):
+        """``lang.draft`` from the generator ``_rng_for(key)`` gives."""
+        memo = self.draft_memo
+        if memo is None or getattr(lang, "identity", None) is None:
+            return lang.draft(self._rng_for(key), kind)
+        return memo.draft(lang, _stable_hash((self.seed, key)) % (2 ** 31), kind)
 
     @staticmethod
     def _shape(rec):
@@ -2678,13 +2793,13 @@ class NameForge:
         # A major name has fewer of its own kind to avoid and more to lose
         # by looking like one: it may draw twice as long.
         for salt in range(tries * 2 if major else tries):
-            rng = self._rng_for(key if salt == 0 else (key, salt))
+            salted = key if salt == 0 else (key, salt)
             if drafting:
-                draft = lang.draft(rng, kind)
+                draft = self._draft(lang, salted, kind)
                 rec = {"name": draft[0], "stem": draft[1], "draft": draft,
                        "roots": [{"form": _title(draft[2][0]["form"])}] if draft[2] else []}
             else:
-                rec = lang.compose(rng, kind)
+                rec = lang.compose(self._rng_for(salted), kind)
             spine, opening = self._shape(rec)
             head = self._lead_root(rec)
             seen_heads = self._heads.get(head, 0)

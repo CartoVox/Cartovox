@@ -1447,6 +1447,21 @@ def course_memo(ctx: SimpleNamespace):
     return memo
 
 
+def name_drafts(ctx: SimpleNamespace):
+    """The drafts the world's last build's name forge drew, for this one's
+    to take back (world/names.DraftMemo): drawn with the same code and
+    installed tongues, or none at all. Kept beside the checkpoints once the
+    world is written (_publish_world)."""
+    import hashlib
+    from .names import DRAFT_MEMO, DRAFT_MEMO_SCHEMA, DraftMemo, family_specs
+    from .stage_checkpoint import _code_fingerprint, cache_dir
+    identity = hashlib.sha256(json.dumps(
+        [DRAFT_MEMO_SCHEMA, _code_fingerprint(), family_specs()],
+        sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    ctx.draft_memo = DraftMemo.read(os.path.join(cache_dir(ctx.out_dir), DRAFT_MEMO), identity)
+    return ctx.draft_memo
+
+
 def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     """The ground: tectonics through resources, crops, natural regions and aquifers.
 
@@ -2829,6 +2844,7 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
                       held_languages=(held_peoples.languages()
                                       if held_peoples is not None else None),
                       realm_tongues=realm_tongues)
+    forge.draft_memo = name_drafts(ctx)
     from world.physiography import name_regions, region_anchors
     # A natural region that is still the same ground keeps its number and its
     # name, as a settlement does (world/name_continuity.keep_regions). It is
@@ -3575,6 +3591,15 @@ def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]
             lane_memo.save(os.path.join(stage_checkpoint.cache_dir(out_dir), SEA_LANE_MEMO))
         except OSError as exc:
             step(f"  the sea lanes were not kept for the next rebuild: {exc}")
+    drafts = getattr(ctx, "draft_memo", None)
+    if drafts is not None:
+        # The names' drafts, for the next rebuild to take back those its
+        # edit does not reach (names.DraftMemo).
+        from .names import DRAFT_MEMO
+        try:
+            drafts.save(os.path.join(stage_checkpoint.cache_dir(out_dir), DRAFT_MEMO))
+        except OSError as exc:
+            step(f"  the names' drafts were not kept for the next rebuild: {exc}")
     river_courses = getattr(ctx, "course_memo", None)
     if river_courses is not None and not resumed:
         # The reaches' courses, for the next rebuild to take back those its
