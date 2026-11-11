@@ -115,6 +115,17 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 }
 :is(#app, .scene-page).scene-desk-open #render-object-view-controls select { color-scheme: inherit; }
 .scene-desk-open .scene-canvas-column > .render-row select { flex: 1; min-width: 0; width: auto; }
+/* The tool's own choices share the row: the tool list keeps room for its
+   longest name, the stamp search shrinks first, and the row wraps. */
+.scene-desk-open .scene-canvas-column > .render-row > label:has(#render-object-mode) { flex-basis: 280px; }
+.scene-desk-open .scene-canvas-column #render-object-mode { min-width: 180px; }
+.scene-desk-open .scene-canvas-column > .render-row > label:has(:is(#render-object-kind, #render-room-use, #render-line-kind, #render-area-kind)) {
+  flex: 0 0 auto; min-width: auto; white-space: nowrap;
+}
+.scene-desk-open .scene-canvas-column :is(#render-object-kind, #render-room-use, #render-line-kind, #render-area-kind) { flex: none; min-width: 160px; }
+.scene-desk-open #render-object-kind-tools { display: flex; flex: 1 1 220px; align-items: center; gap: var(--space-1); min-width: 0; }
+.scene-desk-open #render-object-kind-tools[hidden] { display: none; }
+.scene-desk-open #render-object-kind-search { flex: 1 1 120px; min-width: 0; height: var(--control-h-sm); }
 .scene-desk-open .scene-canvas-column #render-object-viewport {
   flex: 1 1 auto; min-height: 260px; max-height: none;
 }

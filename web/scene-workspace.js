@@ -302,10 +302,33 @@ window.AtlasSceneWorkspace = {init() {
       inspector.scrollIntoView({block: 'start'});
     }
   }
-  for (const [value, button] of modeButtons) button.addEventListener('click', () => {
+  function chooseMode(value) {
     node('render-object-mode').value = value;
     node('render-object-mode').dispatchEvent(new Event('change', {bubbles: true}));
     node('render-object-canvas').focus({preventScroll: true});
+  }
+  for (const [value, button] of modeButtons) button.addEventListener('click', () => chooseMode(value));
+  /* One key per tool, as Dungeondraft and Foundry have them: V select,
+     S stamp, R room, W path or wall, A area, B brush, E erase, L light. */
+  const toolKeys = {v: 'select', s: 'place', r: 'room', w: 'path', a: 'polygon', b: 'brush', e: 'eraser', l: 'light'};
+  function keyTitles() {
+    for (const [key, value] of Object.entries(toolKeys)) {
+      const button = modeButtons.get(value);
+      if (!button) continue;
+      const label = primaryModes.find(row => row[0] === value)[1];
+      button.setAttribute('aria-keyshortcuts', key.toUpperCase());
+      button.title = `${globalThis.AtlasInterfaceLanguage?.t?.(label) ?? label} (${key.toUpperCase()})`;
+    }
+  }
+  keyTitles();
+  addEventListener('atlas:interface-language-changed', keyTitles);
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+    const value = toolKeys[event.key.toLowerCase()];
+    if (!value || event.target?.closest?.('input,select,textarea,[contenteditable="true"],dialog')) return;
+    if (!node('render-object-canvas')?.getClientRects().length) return;
+    event.preventDefault();
+    chooseMode(value);
   });
   node('render-object-mode').addEventListener('change', () => syncAuthoringContext({switchPanel: true}));
   new MutationObserver(() => syncAuthoringContext()).observe(node('render-object-count'), {childList: true, characterData: true, subtree: true});
