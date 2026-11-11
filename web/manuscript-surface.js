@@ -37,6 +37,26 @@
        its drag landing in the other pane and removes what was dragged. */
     let dragExchange = null;
 
+    /* "Insertion, suggested by Ann, 11 Nov 2026, 14:30": what a suggestion
+       is, who made it and when, for its hover tip. */
+    const sayHere = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const SUGGESTION_KINDS = {
+      text: { ins: 'Insertion', del: 'Deletion' },
+      break: { ins: 'New paragraph', del: 'Paragraphs joined' },
+      list: { ins: 'New list', del: 'List removed' },
+    };
+    function suggestionTip(kind, type, attrs) {
+      const what = sayHere(SUGGESTION_KINDS[type]?.[kind] || 'Suggestion');
+      const when = attrs?.at ? new Date(attrs.at) : null;
+      const time = when && !Number.isNaN(when.getTime())
+        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      if (attrs?.by && time) return sayHere('{what}, suggested by {name}, {time}', { what, name: attrs.by, time });
+      if (attrs?.by) return sayHere('{what}, suggested by {name}', { what, name: attrs.by });
+      if (time) return sayHere('{what}, suggested {time}', { what, time });
+      return what;
+    }
+
     const handleTextChange = (...args) => hub.handleTextChange(...args);
     const onInput = (...args) => hub.onInput(...args);
     const flush = (...args) => hub.flush(...args);
@@ -522,12 +542,37 @@
         },
       });
 
+      /* A proposed paragraph break or list says who proposed it and when
+         on hover, as a node decoration (the editor's own DOM is never
+         touched). Only blocks are visited, never the text inside them. */
+      let breakTips = { doc: null, set: null };
+      const suggestTipPlugin = new kit.Plugin({
+        props: {
+          decorations(editorState) {
+            if (!Suggest) return null;
+            if (breakTips.doc === editorState.doc) return breakTips.set;
+            const decorations = [];
+            editorState.doc.descendants((node, pos) => {
+              const suggest = node.attrs.suggest;
+              if (suggest && suggest.id) {
+                decorations.push(kit.Decoration.node(pos, pos + node.nodeSize,
+                  { 'data-tip': suggestionTip(suggest.kind, node.isTextblock ? 'break' : 'list', suggest) }));
+              }
+              return !node.isTextblock;
+            });
+            breakTips = { doc: editorState.doc, set: kit.DecorationSet.create(editorState.doc, decorations) };
+            return breakTips.set;
+          },
+        },
+      });
+
       // The link plugin goes first so the menu owns Enter, Tab and the
       // arrows before the keymaps see them.
       const plugins = [
         linkPlugin,
         exchangePlugin,
         lensPlugin,
+        suggestTipPlugin,
         buildInputRules(),
         buildKeymap(),
         kit.keymap(kit.baseKeymap),
@@ -665,6 +710,27 @@
         };
       }
 
+      /* The text an input method wrote, marked as one suggestion once it
+         is done composing (manuscript-suggest.js trackComposition). */
+      let composition = null;
+      function finishComposition() {
+        if (!composition || !editorView || editorView.composing) return;
+        const base = composition.base;
+        composition = null;
+        if (!view.suggesting || !Suggest) return;
+        const fix = Suggest.trackComposition(kit, base, editorView.state, { by: hub.suggestName?.() || '' });
+        if (fix) editorView.dispatch(fix);
+      }
+      function suggestionView(mark) {
+        const kind = mark.type.name === 'suggest_del' ? 'del' : 'ins';
+        const dom = document.createElement(kind);
+        dom.className = `ms-suggest ms-suggest-${kind}`;
+        dom.setAttribute('data-suggestion', mark.attrs.id || '');
+        const tip = suggestionTip(kind, 'text', mark.attrs);
+        if (tip) dom.setAttribute('data-tip', tip);
+        return { dom, ignoreMutation: mutation => mutation.type === 'attributes' };
+      }
+
       editorView = new kit.EditorView(mount, {
         state: stateFor(''),
         editable: () => !readOnly,
@@ -673,12 +739,29 @@
           embed: (node, _editor, getPos) => embedView(node, getPos),
           scene_break: node => sceneView(node),
         },
+        // Proposed and struck text say who suggested them and when on hover.
+        markViews: Suggest ? { suggest_ins: suggestionView, suggest_del: suggestionView } : {},
+        handleDOMEvents: {
+          // The input method's last word can land after compositionend
+          // without another transaction; mark it then.
+          compositionend() {
+            globalThis.setTimeout?.(finishComposition, 40);
+            return false;
+          },
+        },
         dispatchTransaction(tr) {
           const previous = editorView.state;
           // Suggest mode keeps the edit as a tracked insertion or deletion
-          // (manuscript-suggest.js). Not mid-composition: an input method's
-          // half-typed word is left to settle as it is.
-          if (view.suggesting && Suggest && !editorView.composing) tr = Suggest.track(kit, tr, previous);
+          // (manuscript-suggest.js). Mid-composition, an input method's
+          // half-typed word is left to settle as it is, and the whole of
+          // what it wrote is marked once the composition ends.
+          if (view.suggesting && Suggest) {
+            if (editorView.composing) {
+              if (!composition) composition = { base: previous.doc };
+            } else if (!composition) {
+              tr = Suggest.track(kit, tr, previous, { by: hub.suggestName?.() || '' });
+            }
+          }
           const next = previous.apply(tr);
           editorView.updateState(next);
           if (tr.docChanged) {
@@ -691,6 +774,7 @@
             handleTextChange(text, pane);
             keepCaretMidScreen();
             hub.scheduleSuggestBar?.();
+            if (composition && !editorView.composing) Promise.resolve().then(finishComposition);
           }
           // The caret the tools follow and the `[[` menu are the active
           // pane's; a drop into the other pane changes its text before the
@@ -1001,8 +1085,10 @@
           const { from, to } = editorView.state.selection;
           const row = Suggest.near(editorView.state.doc, step < 0 ? from : step > 0 ? to : from, step);
           if (!row) return null;
-          editorView.dispatch(editorView.state.tr.setSelection(
-            kit.TextSelection.create(editorView.state.doc, row.from, row.to)).scrollIntoView());
+          const doc = editorView.state.doc;
+          const selection = row.type === 'text' ? kit.TextSelection.create(doc, row.from, row.to)
+            : kit.Selection.near(doc.resolve(Math.min(row.from, doc.content.size)));
+          editorView.dispatch(editorView.state.tr.setSelection(selection).scrollIntoView());
           editorView.focus();
           return row;
         },
@@ -1011,7 +1097,7 @@
           const state = editorView.state;
           const row = all ? null : Suggest.near(state.doc, state.selection.from, 0);
           if (!all && !row) return false;
-          const tr = Suggest.resolve(state, row ? [row.id] : null, accept);
+          const tr = Suggest.resolve(state, row ? [row.id] : null, accept, kit);
           if (!tr.docChanged) return false;
           editorView.dispatch(tr.scrollIntoView());
           // On to the next one, so a run of suggestions is gone through in order.
@@ -1407,6 +1493,29 @@
        chapter's suggestions (from its Markdown, no pass over the page) and
        goes through them. */
     let suggestTimer = null;
+    /* Who is suggesting: the name typed in the bar, kept for next time, or
+       else the book's author. */
+    const SUGGEST_NAME_KEY = 'cartovox.manuscriptSuggestName.v1';
+    const suggestStorage = () => deps.storage ?? globalThis.localStorage ?? null;
+    function storedSuggestName() {
+      try {
+        const store = suggestStorage();
+        return String(store?.getItem?.(SUGGEST_NAME_KEY) || '');
+      } catch (error) {
+        return '';
+      }
+    }
+    function suggestName() {
+      const typed = Suggest ? Suggest.cleanName(storedSuggestName()) : '';
+      return typed || String(hub.currentStyle?.()?.author || '').trim();
+    }
+    function keepSuggestName(name) {
+      try {
+        const store = suggestStorage();
+        if (name) store?.setItem?.(SUGGEST_NAME_KEY, name);
+        else store?.removeItem?.(SUGGEST_NAME_KEY);
+      } catch (error) { /* ignore */ }
+    }
     function toggleSuggesting(flag = !view.suggesting) {
       view.suggesting = Boolean(flag);
       renderSuggestBar();
@@ -1424,6 +1533,8 @@
         toggle.classList?.toggle?.('active', Boolean(view.suggesting));
       }
       if (!bar) return;
+      const name = el('manuscript-suggest-name');
+      if (name && name !== document.activeElement) name.value = storedSuggestName();
       const surface = editor.surface;
       const count = Suggest && surface?.kind === 'prosemirror' && view.chapter ? Suggest.count(surface.getText()) : 0;
       bar.classList?.toggle?.('hidden', !(surface?.kind === 'prosemirror' && view.chapter && (view.suggesting || count)));
@@ -1485,6 +1596,10 @@
           renderSuggestBar();
         });
       }
+      listen(el('manuscript-suggest-name'), 'change', event => {
+        keepSuggestName(Suggest ? Suggest.cleanName(event?.target?.value) : '');
+        renderSuggestBar();
+      });
       listen(el('manuscript-link-edit'), 'mousedown', event => event.preventDefault());
       listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
       listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
@@ -1516,7 +1631,7 @@
 
     const surfaceApi = {
       mountSurface, pushTextToSurface, replaceText, refreshLenses,
-      toggleSuggesting, scheduleSuggestBar, renderSuggestBar,
+      toggleSuggesting, scheduleSuggestBar, renderSuggestBar, suggestName,
       scrollEditorToTop,
       openLinkMenu, closeLinkMenu, moveLinkMenu, acceptLinkItem, renderLinkMenu,
       renderFigures, insertFigure, openInsertPanel, applyInsertPanel,

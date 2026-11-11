@@ -66,7 +66,8 @@ from .base import (
 from .figures import is_figure_path
 from .planning import PLANNING_KEYS, clean_colour, clean_follows, normalise_planning, series_facts
 from .presets import normalise_presets, preset_rows
-from .metrics import count_words
+from .metrics import count_words, suggested_words
+from .suggestions import count as suggestion_count
 
 
 def normalise_scenes(value):
@@ -571,6 +572,8 @@ def _measured(path: str) -> dict[str, Any]:
         return {"words": 0, "version": _version(""), "scenes": []}
     measured = {
         "words": count_words(text),
+        "suggestions": suggestion_count(text),
+        "suggested_words": suggested_words(text),
         "version": _version(text),
         "scenes": scene_splits(text),
     }
@@ -591,6 +594,8 @@ def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
         "version": measured["version"],
         "scenes": scene_rows_from(measured["scenes"], row.get("scenes")),
         "placeholders": measured.get("placeholders", []),
+        "suggestions": measured.get("suggestions", 0),
+        "suggested_words": measured.get("suggested_words", 0),
     }
 
 

@@ -608,7 +608,7 @@ def test_editor_kit_layout_hint_reaches_a_paragraph_after_a_reference_definition
         const doc = kit.parseMarkdown('<!-- atlas:layout align=right indent=1 -->\\n[ref]: http://example.com\\nAfter.\\n\\nUses [it][ref].');
         return {{ attrs: doc.firstChild.attrs, out: kit.serializeMarkdown(doc) }};
     """)
-    assert result["attrs"] == {"align": "right", "indent": 1, "style": None}
+    assert result["attrs"] == {"align": "right", "indent": 1, "style": None, "suggest": None}
     assert result["out"] == (
         "<!-- atlas:layout align=right indent=1 -->\nAfter.\n\nUses [it](http://example.com).")
 

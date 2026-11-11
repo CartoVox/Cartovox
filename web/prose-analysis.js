@@ -28,6 +28,11 @@
   const WIKILINK_RE = /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
   const MD_LINK_RE = /\[([^\]\n]*)\]\([^)\n]*\)/g;
   const OPTION_RE = /^(?:width=(?:25|50|75|100)|align=(?:left|center|right))$/;
+  /* Pending suggestions (manuscript-suggest.js) count on neither side: the
+     words struck for removal are left out and proposed words are counted
+     apart, as "suggested" (world/manuscript/suggestions.py mirrors). */
+  const SUGGESTION_RE = /<!-- atlas:(ins|del) id=[A-Za-z0-9_-]{1,40}(?: by="[^"<>\n]{0,60}")?(?: at=[0-9TZ:.-]{1,24})? -->([\s\S]*?)<!-- \/atlas:\1 -->/g;
+  const settled = markdown => (markdown.includes('<!-- atlas:') ? markdown.replace(SUGGESTION_RE, '') : markdown);
 
   /* The caption of `![[sheet.png|The sea routes|width=50|align=right]]`:
      the alias minus its trailing layout options (manuscript-design.js). */
@@ -48,7 +53,7 @@
      (they are words the author wrote) but are marked so sentence and
      dialogue statistics can leave them out. */
   function plainBlocks(markdown) {
-    const text = String(markdown || '')
+    const text = settled(String(markdown || ''))
       .replace(/\r\n?/g, '\n')
       .replace(ATLAS_COMMENT_RE, '')
       .replace(EMBED_RE, (_, path, alias) => embedCaption(alias))
@@ -94,6 +99,15 @@
 
   function wordCount(markdown) {
     return (plainText(markdown).match(WORD_RE) || []).length;
+  }
+
+  /* Words in a chapter's pending insertions, by the same rules. */
+  function suggestedWordCount(markdown) {
+    const text = String(markdown || '');
+    if (!text.includes('<!-- atlas:ins')) return 0;
+    const proposed = Array.from(text.matchAll(SUGGESTION_RE)).filter(match => match[1] === 'ins')
+      .map(match => match[2]).join('\n\n');
+    return wordCount(proposed);
   }
 
   function wordChars(word) {
@@ -717,12 +731,13 @@
 
   function emptyResult() {
     return {
-      // 2 adds syllables and the passive counts; 3 adds dialogue by speaker.
+      // 2 adds syllables and the passive counts; 3 adds dialogue by speaker;
+      // 4 leaves pending suggestions out and counts proposed words apart.
       // The insights panel caches chapter results by file and version, so
       // the bump is what makes a cached chapter re-measure instead of
       // reporting a score of zero.
-      schema: 3,
-      chars: 0, charsNoSpace: 0, words: 0, wordChars: 0, paragraphs: 0, headings: 0,
+      schema: 4,
+      chars: 0, charsNoSpace: 0, words: 0, wordChars: 0, paragraphs: 0, headings: 0, suggestedWords: 0,
       syllables: 0, longWords: 0, proseWordChars: 0,
       passiveSentences: 0, passiveHits: 0, passiveAgents: 0, passiveForms: {},
       sentences: 0, sentenceWords: 0, tiers: TIERS.map(() => 0), lengths: {},
@@ -796,6 +811,7 @@
   function analyze(markdown, options = {}) {
     const result = emptyResult();
     const blocks = plainBlocks(markdown);
+    result.suggestedWords = suggestedWordCount(markdown);
     const wanted = options.dialogue === 'single' || options.dialogue === 'double' ? options.dialogue
       : detectDialogueStyle(blocks.map(block => block.text).join('\n'));
     options = { ...options, dialogue: wanted };
@@ -962,7 +978,7 @@
        averaged from the chapters: a book's Flesch score is its own words
        over its own sentences, which is not the mean of per-chapter scores
        once the chapters differ in length. */
-    const numeric = ['chars', 'charsNoSpace', 'words', 'wordChars', 'paragraphs', 'headings',
+    const numeric = ['chars', 'charsNoSpace', 'words', 'wordChars', 'paragraphs', 'headings', 'suggestedWords',
                      'sentences', 'sentenceWords', 'taggedLines', 'beats', 'adverbCount',
                      'syllables', 'longWords', 'proseWordChars',
                      'passiveSentences', 'passiveHits', 'passiveAgents'];
@@ -1126,7 +1142,7 @@
     }));
     return {
       overview: {
-        words, chars: result.chars, charsNoSpace: result.charsNoSpace,
+        words, suggestedWords: result.suggestedWords || 0, chars: result.chars, charsNoSpace: result.charsNoSpace,
         sentences: result.sentences, paragraphs: result.paragraphs, headings: result.headings,
         avgWordChars: Math.round(ratio(result.wordChars, words) * 100) / 100,
         avgSentenceWords: Math.round(ratio(result.sentenceWords, result.sentences) * 10) / 10,
@@ -1256,7 +1272,7 @@
   }
 
   return Object.freeze({
-    plainBlocks, plainText, stripInlineMarkup, wordCount, wordChars,
+    plainBlocks, plainText, stripInlineMarkup, wordCount, suggestedWordCount, wordChars,
     sentenceSpans, dialogueSpans, detectDialogueStyle, analyzeParagraph, analyze, merge, summarize,
     lemmaGroups, stem, isAdverb, inflections,
     reportTables, reportMarkdown, csv, markdownTable,

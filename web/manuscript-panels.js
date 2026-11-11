@@ -751,6 +751,12 @@
         parts.push(`<section class="manuscript-checks-chapter">
           <h4><button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}">${escapeHtml(chapter.title)}</button>
             <span>${state}</span></h4>`);
+        if (chapter.suggested_words) {
+          const say = globalThis.AtlasInterfaceLanguage?.t;
+          const line = '{count} suggested words are checked once they are accepted.';
+          parts.push(`<p class="manuscript-checks-item ms-checks-suggested">${escapeHtml(say ? say(line, { count: Number(chapter.suggested_words).toLocaleString() })
+            : line.replace('{count}', Number(chapter.suggested_words).toLocaleString()))}</p>`);
+        }
         if (chapter.below_target) {
           parts.push(`<p class="manuscript-checks-item">${formatWords(chapter.words)} of a ${Number(chapter.target_words).toLocaleString()}-word target.</p>`);
         }

@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from world.manuscript import create_book, create_chapter, export_book, read_chapter
-from world.manuscript.suggestions import as_accepted, as_written
+from world.manuscript.metrics import count_words, suggested_words
+from world.manuscript.suggestions import as_accepted, as_written, count, settled
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 NODE = shutil.which("node")
@@ -59,9 +60,9 @@ def test_typing_and_deleting_in_suggest_mode_are_tracked_and_resolved():
       const one=kit.serializeMarkdown(state.apply(S.resolve(state,[rows[0].id],true)).doc);
       const all=kit.serializeMarkdown(state.apply(S.resolve(state,null,true)).doc);
       const none=kit.serializeMarkdown(state.apply(S.resolve(state,null,false)).doc);
-      // Undo and structure pass through untracked.
-      const split=state.tr.split(3);
-      const untouched=S.track(kit,split,state)===split;
+      // Undo passes through untracked.
+      const undone=state.tr.insertText('x',1).setMeta('history$',{redo:false});
+      const untouched=S.track(kit,undone,state)===undone;
       process.stdout.write(JSON.stringify({typed,struck,caret,end,rows:rows.map(r=>[r.kind,r.text]),one,all,none,untouched,
         count:S.count(struck),accepted:S.accepted(struck),original:S.original(struck)}));
     """)
@@ -75,3 +76,94 @@ def test_typing_and_deleting_in_suggest_mode_are_tracked_and_resolved():
     assert result["all"] == "She ra hom." and result["none"] == "She walked home."
     assert result["one"].startswith("She <!-- atlas:ins") and "walked" not in result["one"]
     assert result["untouched"]
+
+
+STRUCTURE = r"""
+  const web=process.argv[1],kit=require(web+'/vendor/atlas-editor.min.js'),S=require(web+'/manuscript-suggest.js');
+  const who={by:'Ann Lee',now:Date.UTC(2026,10,11,14,30)};
+  let state;
+  const start=md=>{state=kit.EditorState.create({doc:kit.parseMarkdown(md)});};
+  const run=tr=>{state=state.apply(S.track(kit,tr,state,who));};
+  const sel=(a,b=a)=>{state=state.apply(state.tr.setSelection(kit.TextSelection.create(state.doc,a,b)));};
+  const md=()=>kit.serializeMarkdown(state.doc);
+  const settle=accept=>kit.serializeMarkdown(state.apply(S.resolve(state,null,accept,kit)).doc);
+  const sample=()=>({md:md(),accepted:settle(true),rejected:settle(false),count:S.count(md()),
+    jsAccepted:S.accepted(md()),jsOriginal:S.original(md()),jsSettled:S.settled(md())});
+  const out={};
+  // Enter between two words: the break is proposed, its space struck.
+  start('One two.'); sel(4); run(state.tr.split(4)); out.split=sample();
+  // Backspace at a paragraph's start proposes the join, and goes on into
+  // the paragraph before.
+  start('One two.\n\nThree four.'); const cut=state.doc.child(0).nodeSize; sel(cut+1);
+  run(state.tr.join(cut)); out.caret=[state.selection.head,cut-1]; out.join=sample();
+  // Wrapping paragraphs in a list proposes the list.
+  start('Alpha.\n\nBeta.'); sel(1,state.doc.content.size-1);
+  kit.wrapInList(state.schema.nodes.bullet_list)(state,run); out.list=sample();
+  // Enter inside a list item proposes the new item.
+  start('- ab\n- cd'); sel(4); kit.splitListItem(state.schema.nodes.list_item)(state,run); out.item=sample();
+  // A deletion across a paragraph break strikes the break with the text.
+  start('abXX\n\nYYcd'); sel(3,9); run(state.tr.deleteSelection()); out.across=sample();
+  // An input method's composition, marked once it is done.
+  start('Hello world.'); const base=state.doc;
+  state=state.apply(state.tr.insertText('k',7,12)); state=state.apply(state.tr.insertText('\u304b',7,8));
+  state=state.apply(S.trackComposition(kit,base,state,who)); out.ime=sample();
+  out.rows=S.ranges(state.doc).map(row=>[row.kind,row.type,row.text,row.by,row.at]);
+  process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_breaks_joins_lists_and_compositions_are_tracked():
+    result = _node(STRUCTURE)
+    split = result["split"]
+    assert "<!-- atlas:break ins id=" in split["md"] and 'by="Ann Lee" at=2026-11-11T14:30Z' in split["md"]
+    assert split["rejected"] == "One two." and split["accepted"] == "One\n\ntwo."
+    assert result["join"]["md"].count("atlas:break del") == 1
+    assert result["join"]["accepted"] == "One two.Three four." and result["join"]["rejected"] == "One two.\n\nThree four."
+    assert result["caret"][0] == result["caret"][1]
+    assert result["list"]["md"].startswith("<!-- atlas:list ins id=")
+    assert result["list"]["rejected"] == "Alpha.\n\nBeta." and result["list"]["accepted"] == "* Alpha.\n\n* Beta."
+    assert result["item"]["rejected"] == "* ab\n* cd" and result["item"]["accepted"] == "* a\n* b\n* cd"
+    assert result["across"]["accepted"] == "abcd" and result["across"]["rejected"] == "abXX\n\nYYcd"
+    assert result["across"]["count"] == 1
+    assert result["ime"]["accepted"] == "Hello \u304b." and result["ime"]["rejected"] == "Hello world."
+    assert result["rows"] == [["del", "text", "world", "Ann Lee", "2026-11-11T14:30Z"],
+                              ["ins", "text", "\u304b", "Ann Lee", "2026-11-11T14:30Z"]]
+    for name in ("split", "join", "list", "item", "across", "ime"):
+        sample = result[name]
+        # The Markdown readers (JS and Python) agree with the editor.
+        assert sample["jsAccepted"] == sample["accepted"], name
+        assert sample["jsOriginal"] == sample["rejected"], name
+        assert as_accepted(sample["md"]) == sample["accepted"], name
+        assert as_written(sample["md"]) == sample["rejected"], name
+        assert settled(sample["md"]) == sample["jsSettled"], name
+        assert count(sample["md"]) == sample["count"], name
+
+
+def test_counts_leave_pending_suggestions_out_and_count_proposals_apart():
+    text = ('She <!-- atlas:del id=s1 by="Ann" at=2026-11-11T14:30Z -->walked slowly<!-- /atlas:del -->'
+            '<!-- atlas:ins id=s2 by="Ann" -->ran very fast<!-- /atlas:ins --> home.')
+    assert count_words(text) == 2
+    assert suggested_words(text) == 3
+    result = _node(r"""
+      const web=process.argv[1],P=require(web+'/prose-analysis.js');
+      const text='She <!-- atlas:del id=s1 by="Ann" at=2026-11-11T14:30Z -->walked slowly<!-- /atlas:del -->'
+        +'<!-- atlas:ins id=s2 by="Ann" -->ran very fast<!-- /atlas:ins --> home.';
+      const result=P.analyze(text);
+      process.stdout.write(JSON.stringify({words:P.wordCount(text),suggested:P.suggestedWordCount(text),
+        analyzed:result.words,proposed:P.summarize?P.summarize(result).overview.suggestedWords:result.suggestedWords}));
+    """)
+    assert result["words"] == 2 and result["analyzed"] == 2
+    assert result["suggested"] == 3 and result["proposed"] == 3
+
+
+def test_the_chapter_list_counts_each_chapters_suggestions(tmp_path):
+    from world.manuscript.books import list_manuscript
+    world = tmp_path / "world"
+    world.mkdir()
+    create_book(str(world), "Novel")
+    create_chapter(str(world), "Novel", "One", markdown=SUGGESTED)
+    create_chapter(str(world), "Novel", "Two", markdown="Nothing proposed.\n")
+    rows = {row["title"]: row for row in list_manuscript(str(world))["books"][0]["chapters"]}
+    assert rows["One"]["suggestions"] == 3 and rows["One"]["suggested_words"] == 5
+    assert rows["One"]["words"] == 2
+    assert rows["Two"]["suggestions"] == 0

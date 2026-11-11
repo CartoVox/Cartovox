@@ -50,6 +50,15 @@
       return wordCount(pane.slot.text);
     }
 
+    /* The suggestions on screen for a chapter open in either pane, or null
+       when the binder should show the saved count. */
+    function liveSuggestionCount(chapterId) {
+      const pane = paneHolding(view.bookId, chapterId);
+      const Suggest = globalThis.AtlasManuscriptSuggest;
+      if (!pane || pane.slot.saving || !Suggest) return null;
+      return Suggest.count(pane.slot.text);
+    }
+
     // ------------------------------------------------------------------
     // Which pane is active
     // ------------------------------------------------------------------
@@ -256,7 +265,7 @@
 
     const splitApi = {
       activatePane, openChapterBeside, closeBeside, dropSplit, restoreBeside,
-      isSplit, paneHolding, otherChapterFile, liveWordCount, rememberSplit,
+      isSplit, paneHolding, otherChapterFile, liveWordCount, liveSuggestionCount, rememberSplit,
       renderPaneHeads,
       bindSplit: bind,
     };

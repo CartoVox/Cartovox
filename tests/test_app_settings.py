@@ -119,6 +119,9 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptReadAloud.v1": (
         "manuscript-read.js", CLEAR,
         "the voice and speed Read aloud uses; a preference, so a reset clears it"),
+    "cartovox.manuscriptSuggestName.v1": (
+        "manuscript-surface.js", CLEAR,
+        "the name Suggest mode puts on each suggestion; a preference, so a reset clears it"),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapNames": ("map-names.js", CLEAR, "whether the World map letters its seas, lands, ranges and rivers"),
     "cartovox.mapNames.heights": ("map-names.js", CLEAR, "whether the World map writes each summit's height after its name"),

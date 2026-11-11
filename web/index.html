@@ -7333,6 +7333,9 @@
               </select>
             </div>
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
+            <div class="manuscript-chapter-filter hidden" id="manuscript-chapter-filter">
+              <button type="button" id="manuscript-filter-suggestions" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show only the chapters with suggestions to review" data-i18n-attrs="title"><span data-i18n="Suggestions">Suggestions</span> <span class="manuscript-filter-count" id="manuscript-filter-suggestions-count"></span></button>
+            </div>
             <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters" data-i18n-attrs="aria-label"></ol>
             <div class="manuscript-chapter-actions">
               <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter">＋ Add chapter</button>
@@ -7440,6 +7443,8 @@
               </div>
               <div class="manuscript-suggest-bar hidden" id="manuscript-suggest-bar" role="group" aria-label="Suggestions" data-i18n-attrs="aria-label">
                 <span class="manuscript-suggest-count" id="manuscript-suggest-count" role="status" aria-live="polite"></span>
+                <label class="manuscript-suggest-name" title="Shown with each suggestion you make; the book's author when left empty" data-i18n-attrs="title"><span data-i18n="Suggesting as">Suggesting as</span>
+                  <input type="text" id="manuscript-suggest-name" maxlength="60" autocomplete="name" placeholder="Your name" data-i18n-attrs="placeholder"></label>
                 <button type="button" id="manuscript-suggest-prev" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button>
                 <button type="button" id="manuscript-suggest-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button>
                 <button type="button" id="manuscript-suggest-accept" class="btn btn-ghost btn-sm" title="Keep this suggestion: an insertion stays, a deletion goes" data-i18n="Accept" data-i18n-attrs="title">Accept</button>

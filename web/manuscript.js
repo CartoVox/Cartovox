@@ -233,6 +233,9 @@
       deleteBook: 'manuscript-delete-book',
       bookWords: 'manuscript-book-words',
       chapterList: 'manuscript-chapter-list',
+      chapterFilter: 'manuscript-chapter-filter',
+      filterSuggestions: 'manuscript-filter-suggestions',
+      filterSuggestionsCount: 'manuscript-filter-suggestions-count',
       newChapter: 'manuscript-new-chapter',
       empty: 'manuscript-empty',
       workspace: 'manuscript-workspace',
@@ -533,9 +536,14 @@
       if (!words || !view.chapter) return;
       const count = wordCount(view.text);
       const target = Number(view.chapter.target_words || 0);
+      // Pending suggestions count on neither side; proposed words show apart.
+      const proposed = globalThis.AtlasProseAnalysis?.suggestedWordCount?.(view.text) || 0;
+      const say = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       words.textContent = (target
         ? `${formatWords(count)} of ${target.toLocaleString()}`
         : formatWords(count))
+        + (proposed ? ` · ${say('{count} suggested', { count: proposed.toLocaleString() })}` : '')
         + (selectionShown() ? ` · ${view.selectionWords.toLocaleString()} selected` : '');
       // An empty title, not a removed one: the hint layer already took the
       // attribute away when it made the tooltip, so removing it again would

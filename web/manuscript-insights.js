@@ -586,7 +586,8 @@
     function overviewHtml(data, compact) {
       const o = data.summary.overview;
       const tiles = [
-        tile('words', num(o.words)),
+        tile('words', num(o.words), o.suggestedWords ? (globalThis.AtlasInterfaceLanguage?.t?.('{count} suggested', { count: num(o.suggestedWords) })
+          ?? `${num(o.suggestedWords)} suggested`) : ''),
         tile('sentences', num(o.sentences)),
         tile('paragraphs', num(o.paragraphs)),
         tile('words per sentence', num(o.avgSentenceWords, 1), `median ${num(o.medianSentenceWords)}`),

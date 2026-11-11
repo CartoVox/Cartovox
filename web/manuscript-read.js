@@ -222,8 +222,8 @@
       if (!Suggest || !String(markdown).includes('<!-- atlas:')) return markdown;
       if (!view.readSuggestions) return Suggest.accepted(markdown);
       return String(markdown)
-        .replace(/<!-- atlas:ins id=[A-Za-z0-9_-]+ -->/g, INS_OPEN).replace(/<!-- \/atlas:ins -->/g, INS_CLOSE)
-        .replace(/<!-- atlas:del id=[A-Za-z0-9_-]+ -->/g, DEL_OPEN).replace(/<!-- \/atlas:del -->/g, DEL_CLOSE);
+        .replace(/<!-- atlas:ins id=[A-Za-z0-9_-]+[^>\n]* -->/g, INS_OPEN).replace(/<!-- \/atlas:ins -->/g, INS_CLOSE)
+        .replace(/<!-- atlas:del id=[A-Za-z0-9_-]+[^>\n]* -->/g, DEL_OPEN).replace(/<!-- \/atlas:del -->/g, DEL_CLOSE);
     }
     function wrapSuggestions(container) {
       if (typeof document.createTreeWalker !== 'function' || !/[\uE000-\uE003]/.test(container.textContent || '')) return;

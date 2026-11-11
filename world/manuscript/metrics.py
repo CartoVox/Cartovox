@@ -5,6 +5,10 @@ status bar and the Insights panel use: layout comments vanish, an embed
 counts its caption, a wiki link counts its visible label, and Markdown
 syntax (headings, list markers, block quotes, rules) contributes no words.
 A chapter must count the same in all three places.
+
+Pending suggestions (suggestions.py) count on neither side: the text struck
+for removal is left out, and proposed text is counted apart, as "suggested"
+(``suggested_words``), until the author accepts or rejects it.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import re
 
 from .base import _WORD_RE
 from .figures import figure_options
+from .suggestions import settled, suggested
 
 _ATLAS_COMMENT_RE = re.compile(r"<!--\s*/?atlas:[^>]*-->")
 _EMBED_RE = re.compile(r"!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]")
@@ -43,7 +48,7 @@ def _wikilink_label(target: str, alias: str | None) -> str:
 
 def plain_text(markdown: str) -> str:
     """The author's words in a chapter, one block per paragraph."""
-    text = str(markdown or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = settled(str(markdown or "").replace("\r\n", "\n").replace("\r", "\n"))
     text = _ATLAS_COMMENT_RE.sub("", text)
     text = _EMBED_RE.sub(lambda m: figure_options(m.group(2) or "")["caption"], text)
     text = _WIKILINK_RE.sub(lambda m: _wikilink_label(m.group(1), m.group(2)), text)
@@ -71,3 +76,9 @@ def plain_text(markdown: str) -> str:
 def count_words(text: str) -> int:
     """Unicode word tokens; hyphenated and apostrophe words count once."""
     return len(_WORD_RE.findall(plain_text(text)))
+
+
+def suggested_words(text: str) -> int:
+    """Words in the chapter's pending insertions, counted by the same rules."""
+    proposed = suggested(str(text or ""))
+    return count_words(proposed) if proposed else 0

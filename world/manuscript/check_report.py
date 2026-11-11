@@ -11,7 +11,8 @@ from .base import SCHEMA_VERSION
 from .figures import figure_file
 from .check_coverage import (CheckedWorld, Coverage, aggregate_coverage,
                              error_message, input_fingerprint, read_json_input)
-from .metrics import count_words
+from .metrics import count_words, suggested_words
+from .suggestions import settled as settled_text
 from .storage import _book_dir, _load_manifest, _read_text
 
 
@@ -43,10 +44,14 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         targets_error = "The vault exceeds the link catalogue's limit; some targets were not checked."
     by_title = {str(row["title"]).casefold(): row for row in targets}
     by_path = {str(row["path"]).casefold().removesuffix(".md"): row for row in targets}
-    texts, text_errors = {}, {}
+    # Checks read the settled text: neither side of a pending suggestion.
+    # What is proposed is counted apart and checked once it is accepted.
+    texts, text_errors, proposed = {}, {}, {}
     for row in manifest["chapters"]:
-        texts[row["file"]], text_errors[row["file"]] = _read(
+        written, text_errors[row["file"]] = _read(
             lambda row=row: _read_text(os.path.join(book_dir, row["file"] + ".md")), "")
+        texts[row["file"]] = settled_text(written)
+        proposed[row["file"]] = suggested_words(written)
     parsed = {row['file']: split_scenes(texts[row['file']]) for row in manifest['chapters']}
     scene_lists = {
         row['file']: scene_rows_from([
@@ -345,7 +350,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         totals["settled"] += len(settled)
         totals["accepted"] += len(kept_out)
         chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
-            "words": words if not text_error else None, "target_words": row["target_words"], "below_target": below,
+            "words": words if not text_error else None, "suggested_words": proposed[row["file"]],
+            "target_words": row["target_words"], "below_target": below,
             "unresolved_links": unresolved, "scene_issues": open_issues, "settled": settled, "accepted": kept_out,
             "coverage": coverage.rows, "complete": coverage.complete, "journeys": journey_context,
             "historical_context": historical_context})
