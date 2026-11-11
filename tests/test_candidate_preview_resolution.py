@@ -218,3 +218,25 @@ def test_comparison_keeps_coarse_facts_beside_cached_native_checks_without_new_s
     assert [row['overrides']['variant'] for row in result['sent']] == [101, 102]
     assert {row['tier'] for row in result['sent']} == {'sketch'}
     assert result['count'] == result['after'] == 2 and result['unchanged']
+
+
+def test_discover_is_greyed_with_its_reason_once_a_candidate_is_chosen():
+    """Discover draws a fresh seed, which a chosen candidate does not use: the
+    Build step greys it and says why, instead of unticking it at Build."""
+    from test_generation_inputs_module import WEB
+    import json
+
+    result = _run('const choice=require(' + json.dumps(str(WEB/'candidate-choice.js')) + r''');
+      const state={activePreset:'balanced',candidateSelected:'c1'};
+      const world={id:'c1',seed:42,name:'World A'};
+      let chosen=42;
+      const controller=choice.create({document,state,seedValue:()=>42,chosenSeed:()=>chosen,
+        results:{findCandidate:id=>id==='c1'?world:null}});
+      const box=document.getElementById('collection-discover');box.checked=true;
+      controller.renderChoose();
+      const picked={disabled:box.disabled,checked:box.checked};
+      chosen=null;controller.renderChoose();
+      process.stdout.write(JSON.stringify({picked,own:{disabled:box.disabled}}));
+    ''')
+    assert result['picked'] == {'disabled': True, 'checked': False}
+    assert result['own'] == {'disabled': False}

@@ -2623,6 +2623,11 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
   gap: var(--space-1) var(--space-3);
 }
 
+/* Discover is greyed, with its reason, for a chosen candidate or a map. */
+:where(body.create-workspace-ready) #tab-explorer label.side-note:has(#collection-discover:disabled) {
+  color: var(--ink-3);
+}
+
 :where(body.create-workspace-ready) #tab-explorer .create-chosen-seed > span {
   color: var(--ink-3);
   font-size: var(--text-sm);

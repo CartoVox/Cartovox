@@ -26,6 +26,10 @@
     const NOT_CHOSEN = 'Pick a candidate first';
     const STALE = 'The brief or its settings changed since this search';
     const TOO_FEW = 'Pick two to six with Compare';
+    const DISCOVER_CANDIDATE = 'A chosen candidate builds from its own seed, so Discover, '
+      + 'which draws a fresh one, is off.';
+    const DISCOVER_MAP = 'An imported map builds on its own coastline, so Discover, '
+      + 'which draws a fresh seed, is off.';
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
 
@@ -418,6 +422,16 @@
         if (seedOut) seedOut.textContent = world ? String(world.seed) : '';
         const recipeNote = node('create-chosen-settings-note');
         if (recipeNote) recipeNote.hidden = !world?.variation_overrides;
+        // Discover draws a fresh random seed, which a chosen candidate or an
+        // imported map does not use: it shows greyed with the reason rather
+        // than being unticked when Build is pressed.
+        const discover = node('collection-discover');
+        if (discover) {
+          const reason = kind === 'candidate' ? DISCOVER_CANDIDATE
+            : kind === 'map' ? DISCOVER_MAP : '';
+          if (reason) discover.checked = false;
+          setDisabled(discover, Boolean(reason), reason);
+        }
         // A chosen candidate's sharper map, drawn at the selected build grid,
         // answers for it here: its own figures and checks,
         // with a line for each check that changed since the card.
