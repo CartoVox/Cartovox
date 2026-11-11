@@ -87,8 +87,9 @@ def test_a_locked_district_keeps_its_chunk_through_regenerate_all():
 const locked=await commands.apply(base,{type:'lock-district',district:biggest.id});
 const all=await commands.apply(locked.doc,{type:'regenerate-all'});
 const entry=all.doc.header.plan.districts.find(d=>d.id===biggest.id);
-// Open ground (a park, a cemetery) is the same whatever its seed.
-const built=base.header.plan.districts.filter(d=>d.type!=='network'&&d.id!==biggest.id&&d.counts.buildings>0).map(d=>d.id);
+// Open ground (a park, a cemetery, an open place between the roads with its church) is
+// the same whatever its seed.
+const built=base.header.plan.districts.filter(d=>d.type!=='network'&&!d.place&&d.id!==biggest.id&&d.counts.buildings>0).map(d=>d.id);
 out({lockPatch:locked.patch.districts,locked:entry.locked===true,kept:entry.sha256===biggest.sha256,
  refilled:built.every(id=>all.patch.districts.includes(id)),network:all.patch.districts.includes('arterials')});
 """)
@@ -198,7 +199,9 @@ for(const edit of [{op:'raise',centre:[-600,300],radius:150,amount_m:80},{op:'ra
  {op:'water',kind:'lake',polygon:[[-700,200],[-500,200],[-500,400],[-700,400]],name:'Pond'},{op:'cliff',line:[[-800,200],[-500,400]],drop_m:12}]){
  const {doc:next,patch}=await commands.apply(start,{type:'set-intent',intent:{terrainEdits:[...editsOn(false).terrainEdits,edit]}});
  const before=new Set(start.header.plan.districts.map(d=>d.id)),after=new Set(next.header.plan.districts.map(d=>d.id));
- const changed=patch.districts.filter(id=>id!=='arterials');
+ // The open places left between the roads where the edit cut its ground count with it.
+ const places=new Set([...start.header.plan.districts,...next.header.plan.districts].filter(d=>d.place).map(d=>d.id));
+ const changed=patch.districts.filter(id=>id!=='arterials'&&!places.has(id));
  const kept=[...before].filter(id=>id!=='arterials'&&!changed.includes(id));
  rows.push({op:edit.op,changed:changed.length,gone:changed.filter(id=>!after.has(id)).length,made:changed.filter(id=>!before.has(id)).length,
   identical:kept.every(id=>same(start.chunks.get(id),next.chunks.get(id))),people:[start.header.population.placed,next.header.population.placed],

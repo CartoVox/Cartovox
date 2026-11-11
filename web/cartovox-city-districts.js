@@ -190,6 +190,40 @@ function snapOutline(grid,loop,index,lines){
  return {ring,edges};
 }
 
+/** The least ground an open place left between the roads is kept for (smaller is road). */
+export const SLIVER_MIN_M2=300;
+
+/* Whether a piece of ground is closed in by the roads: most of the cells round it are
+   road (rather than the town's edge or the water). */
+function enclosed(grid,cells,barrier,foot){
+ const {cols,rows}=grid;
+ let road=0,other=0;
+ const own=new Set(cells);
+ for(const i of cells){
+  const c=i%cols,r=(i-c)/cols;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const cc=c+dx,rr=r+dy;
+   if(cc<0||rr<0||cc>=cols||rr>=rows){other++;continue;}
+   const j=rr*cols+cc;
+   if(own.has(j))continue;
+   if(barrier[j]&&foot.inside[j])road++;else other++;
+  }
+ }
+ return road>=.75*(road+other);
+}
+
+/**
+ * The open place a sliver between the roads becomes, as an old city kept them: in the
+ * old town a paved square where the streets meet, or (on the larger ones) a churchyard;
+ * further out a green or garden, now and then a churchyard. Each reads only the
+ * sliver's own era, size and id.
+ */
+export function sliverPlace(d,{lastWalled}){
+ const h=hash32(d.id+':place'),inner=d.era===0||d.era<=lastWalled;
+ if(inner)return d.area_m2<1500||h%3===0?'square':h%3===1?'churchyard':'garden';
+ return d.area_m2>=1500&&h%4===0?'churchyard':'garden';
+}
+
 /* Fraction along a direction of a point from the centre, -1 to 1 across the city. */
 const along=(p,centre,u,reach)=>((p[0]-centre[0])*u[0]+(p[1]-centre[1])*u[1])/(reach||1);
 
@@ -257,7 +291,15 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
  const free=i=>foot.inside[i]===1&&!barrier[i];
  // The smallest district: half a hectare, or a twelfth of a small town's ground.
  const minCells=Math.max(4,Math.ceil(Math.min(5000,cells.length*cellM2/12)/cellM2));
- let queue=components(grid,cells,free,label,()=>next++).filter(r=>r.cells.length>=minCells);
+ // A piece smaller than that, closed in by the roads (a triangle where high roads, ring
+ // roads and the river meet), is not left bare: it is an open place of its own (sliver).
+ const slivers=[];
+ const keep=pieces=>pieces.filter(r=>{
+  if(r.cells.length>=minCells)return true;
+  if(r.cells.length*cellM2>=SLIVER_MIN_M2&&enclosed(grid,r.cells,barrier,foot))slivers.push({...r,sliver:true});
+  return false;
+ });
+ let queue=keep(components(grid,cells,free,label,()=>next++));
  const capacity=r=>r.cells.reduce((s,i)=>s+foot.capacity[i],0);
  const mark=new Int32Array(grid.n);
  let stamp=0;
@@ -297,9 +339,10 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   // Flood again within this face only.
   stamp++;
   for(const i of r.cells){label[i]=-1;mark[i]=stamp;}
-  const parts=components(grid,r.cells,i=>mark[i]===stamp&&!barrier[i],label,()=>next++).filter(p=>p.cells.length>=minCells);
+  const parts=keep(components(grid,r.cells,i=>mark[i]===stamp&&!barrier[i],label,()=>next++));
   for(const p of parts){p.splits=(r.splits||0)+1;queue.push(p);}
  }
+ for(const r of slivers){r.loops=traceLoops(grid,i=>label[i]===r.id,r.cells);regions.push(r);}
 
  // Ids: the author's painted district, or the face's first cell.
  const painted=(intent.districts||[]).filter(d=>isRing(d.polygon));
@@ -360,7 +403,10 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
    upslope:hMax>hMin+5?(h/r.cells.length-hCentre)/(hMax-hMin):0,slope:slope/r.cells.length,
    capacity:capacity(r)};
   const over=byId.get(id)||paint||{};
-  d.type=DISTRICT_TYPES.includes(over.type)?over.type:autoType(d,{eras,lastWalled,population,industryAllowed:true});
+  // A sliver's open place: a paved square, a churchyard or a garden (sliverPlace).
+  const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled}):null;
+  if(place)d.place=place;
+  d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?(place==='churchyard'?'cemetery':'park'):autoType(d,{eras,lastWalled,population,industryAllowed:true});
   d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   d.locked=!!over.locked;

@@ -347,7 +347,9 @@ export function placeLabels(doc,mpp,styleId,{avoid=[],fixed=null,only=null}={}){
 
  // Districts, or the quarters of a one-district town, while the view is wide.
  if(lod!=='full'){
-  const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network');
+  // An open place between the roads (a square, a churchyard, a green) is too small to
+  // carry a district's name across the city.
+  const districts=header.plan.districts.filter(d=>d.type&&d.type!=='town'&&d.type!=='network'&&!d.place);
   if(!art.districtNames)art.districtNames=districtNames(header,names);
   const spots=districts.length?districts.filter(d=>want('district',art.districtNames[d.id],type.district)).map(d=>{
    const ring=d.boundary||d.polygon||header.intent?.districts?.find(x=>x.id===d.id)?.polygon;

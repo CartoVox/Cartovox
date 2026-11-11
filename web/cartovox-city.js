@@ -136,7 +136,7 @@ export function districtEntry(spec,fill,{revision=0,layout=null}={}){
  if(spec.boundary){
   const extra=layout?.districts?.[spec.district]||{};
   Object.assign(entry,{era:extra.era??null,density:spec.density,area_m2:extra.area_m2??null,people_asked:spec.people,boundary:spec.boundary,
-   ...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
+   ...(spec.place?{place:spec.place}:{}),...(spec.name?{name:spec.name}:{}),...(extra.locked?{locked:true}:{})});
  }
  return entry;
 }

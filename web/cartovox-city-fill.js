@@ -1153,6 +1153,16 @@ function districtWards(blocks,spec,centre,water){
  }
 }
 
+/* An open place's ground (planDistricts' slivers between the roads): a square paved
+   over, a churchyard round its church (its largest block; the rest graves), a green. */
+function placeWards(blocks,place){
+ const largest=blocks.reduce((best,b)=>!best||b.area>best.area?b:best,null);
+ for(const b of blocks){
+  b.ward=place==='square'?'market':place==='churchyard'?(b===largest?'temple':'cemetery'):'green';
+  b.principal=false;
+ }
+}
+
 /* Each building's storeys and the people who live in it. The district's people are
    shared over its dwelling floor; where the floor is too little, fewer are placed. */
 function housePeople(buildings,spec){
@@ -1250,7 +1260,7 @@ function fillBounded(spec){
  const wet=(spec.water||[]).filter(ring=>{const b=ringBox(ring);return b.x0<=box.x1&&b.x1>=box.x0&&b.y0<=box.y1&&b.y1>=box.y0;});
  const front=frontIndex(boundary,edges);
  const margin=Math.max(14,Math.min(45,.55*Math.sqrt(blockM2)));
- const open=spec.type==='park'||spec.type==='cemetery';
+ const open=spec.type==='park'||spec.type==='cemetery'||!!spec.place;
  const lines=[];
  // The outline: along a road it is the road's edge (no street of its own); along a port's
  // waterfront a quay (spec.quays, the sides the plan found on water a boat can come to);
@@ -1322,6 +1332,7 @@ function fillBounded(spec){
  const blocks=buildBlocks(graph,faces,{skip}).blocks;
  const shore=wet.flatMap(ring=>ring);
  districtWards(blocks,{...spec,plazas:squares},centre,shore);
+ if(spec.place)placeWards(blocks,spec.place);
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];

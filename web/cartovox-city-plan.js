@@ -691,7 +691,7 @@ export function planCity(raw){
    people:Math.round(d.raw*scale),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
    uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),...(quays.length?{quays}:{}),
    steep:steepRings(field,[x0-20,y0-20,x1+20,y1+20]),
-   plazas:d.plazas,landmarks:d.landmarks,...(d.name?{name:d.name}:{})};
+   plazas:d.plazas,landmarks:d.landmarks,...(d.place?{place:d.place}:{}),...(d.name?{name:d.name}:{})};
  });
  // A road over ground steeper than a street may climb (a wall's ring road down a cliff,
  // say) is stepped there: `steps`, the indices of its stepped segments.
@@ -750,7 +750,8 @@ export function planCity(raw){
  const trades=cityTrades({market:roundPoints([market])[0],gates,field,grid,foot,flow,population,citySeed,goods:recipe.settlement.goods,tradeGround});
  // Each place is one district's, the one it stands in (else the nearest), so a trade's
  // quarter is a few blocks, not a few in every district it reaches.
- const bounded=specs.filter(spec=>spec.boundary);
+ // An open place between the roads houses no trade and raises no castle.
+ const bounded=specs.filter(spec=>spec.boundary&&!spec.place);
  for(const t of trades){
   const owner=bounded.find(spec=>pointInRing(t.point,spec.boundary))
    ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-t.point[0],spec.centre[1]-t.point[1])<Det.hypot(best.centre[0]-t.point[0],best.centre[1]-t.point[1])?spec:best,null);
@@ -769,7 +770,8 @@ export function planCity(raw){
    ||bounded.reduce((best,spec)=>!best||Det.hypot(spec.centre[0]-citadel.at[0],spec.centre[1]-citadel.at[1])<Det.hypot(best.centre[0]-citadel.at[0],best.centre[1]-citadel.at[1])?spec:best,null);
   const fx0=Math.min(...kept.footprint.map(p=>p[0]))-20,fx1=Math.max(...kept.footprint.map(p=>p[0]))+20;
   const fy0=Math.min(...kept.footprint.map(p=>p[1]))-20,fy1=Math.max(...kept.footprint.map(p=>p[1]))+20;
-  for(const spec of bounded){
+  for(const spec of specs){
+   if(!spec.boundary)continue;
    const xs=spec.boundary.map(p=>p[0]),ys=spec.boundary.map(p=>p[1]);
    if(Math.max(...xs)<fx0||Math.min(...xs)>fx1||Math.max(...ys)<fy0||Math.min(...ys)>fy1)continue;
    spec.citadel={...citadel,owner:spec===home};
