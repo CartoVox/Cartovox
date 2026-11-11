@@ -290,6 +290,14 @@
       return MATTER_PAGES.filter(([key, , place]) => place === where && matterPageText(style, key, say));
     }
 
+    /* The Glossary page's text, from the world pages the chapters link
+       (world/manuscript/glossary.py), when the book prints one. */
+    async function bookGlossary(book, worldId, style) {
+      if (!style.glossary) return '';
+      const result = await api(manuscriptUrl(worldId, '/glossary', { book: book.id, lang: bookLanguage(style, globalThis.__atlasInterfaceLanguage?.language?.()) }));
+      return result.ok ? String(result.body?.text || '') : '';
+    }
+
     /* The translator for the book's language; English needs none. */
     async function bookTranslator(style) {
       const live = globalThis.__atlasInterfaceLanguage;
@@ -313,8 +321,9 @@
       const css = styleToCss(style);
       let texts;
       let say;
+      let glossary;
       try {
-        [texts, say] = await Promise.all([chapterTexts(book, worldId), bookTranslator(style)]);
+        [texts, say, glossary] = await Promise.all([chapterTexts(book, worldId), bookTranslator(style), bookGlossary(book, worldId, style)]);
       } catch (error) {
         if (sequence !== readSequence) return false;
         pagesHost.replaceChildren();
@@ -369,6 +378,7 @@
       // The cast as the book ends (manuscript-planning.js), then the back pages.
       const cast = style.dramatis_personae ? hub.dramatisText?.() : '';
       if (cast) pagesHost.appendChild(matterPage('dramatis', 'Dramatis personae', cast, say));
+      if (glossary) pagesHost.appendChild(matterPage('glossary', 'Glossary', glossary, say));
       for (const [key, heading] of matterText(style, 'back', say)) pagesHost.appendChild(matterPage(key, heading, matterPageText(style, key, say), say));
       if (printButton) printButton.disabled = false;
       if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;

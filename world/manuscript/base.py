@@ -102,6 +102,8 @@ STYLE_DEFAULTS: dict[str, Any] = {
     "publication_date": "",
     # A Dramatis personae page after the chapters: the character facts at the end.
     "dramatis_personae": False,
+    # A Glossary page after it: the world pages the chapters link (glossary.py).
+    "glossary": False,
     "language": "auto",
 }
 #: The matter fields, in the order their pages print, with each page's

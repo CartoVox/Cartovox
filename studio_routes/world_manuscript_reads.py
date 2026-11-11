@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 
 from studio_routes.parsers import (
@@ -170,6 +171,24 @@ def get_manuscript_text(_world_id: str, world_dir: str, query: Query,
 
     try:
         return JsonResponse(list_book_text(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_glossary(_world_id: str, world_dir: str, query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """The Glossary page of one book: the world pages its chapters link."""
+    from world.manuscript.glossary import glossary_rows, glossary_text
+    from world.manuscript.book_language import book_language
+    from world.manuscript.storage import _book_dir, _load_manifest, _read_text
+
+    try:
+        book_dir = _book_dir(world_dir, query_value(query, "book", ""))
+        manifest = _load_manifest(book_dir)
+        texts = [_read_text(os.path.join(book_dir, row["file"] + ".md")) for row in manifest["chapters"]]
+        rows = glossary_rows(world_dir, texts)
+        code = book_language(manifest["style"], query_value(query, "lang", ""))
+        return JsonResponse({"entries": rows, "text": glossary_text(rows, code)})
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 

@@ -158,6 +158,9 @@ def _matter(style: dict[str, Any], where: str) -> list[tuple[str, str, str]]:
     # export was given one (export_book reads it from the character facts).
     if where == "back" and style.get("_dramatis"):
         rows.append(("dramatis", words("Dramatis personae", code), style["_dramatis"]))
+    # Then the world the chapters link, when the export was given it.
+    if where == "back" and style.get("_glossary"):
+        rows.append(("glossary", words("Glossary", code), style["_glossary"]))
     for key, heading, place in MATTER_PAGES:
         if place != where:
             continue
@@ -979,7 +982,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
 
         epub_types = {"copyright": "copyright-page", "dedication": "dedication",
                       "acknowledgements": "acknowledgments", "about_author": "appendix",
-                      "dramatis": "appendix"}
+                      "dramatis": "appendix", "glossary": "glossary"}
         # The cover's picture is the book's cover image, the one an e-reader
         # and a store show on the shelf, and the first page of the book.
         cover_path = str(style.get("cover_image") or "") if style.get("cover_enabled", True) else ""
@@ -1099,8 +1102,11 @@ def export_book(world_dir: str, book: Any, fmt: Any, preset: Any = None,
         fmt = fmt or chosen["format"]
         manifest["style"] = normalise_style(chosen["style"], base=manifest["style"])
         stem = f"{stem}-{slug(chosen['name'])}"
-    manifest["style"] = {**manifest["style"], "language": book_language(manifest["style"], lang),
-                         "_dramatis": dramatis(book_dir, manifest)}
+    from .glossary import book_glossary
+    code = book_language(manifest["style"], lang)
+    manifest["style"] = {**manifest["style"], "language": code,
+                         "_dramatis": dramatis(book_dir, manifest),
+                         "_glossary": book_glossary(world_dir, book_dir, manifest, code)}
     form = str(fmt or "").strip().lower()
     if form not in EXPORT_FORMATS:
         raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))

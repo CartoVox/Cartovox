@@ -92,8 +92,13 @@ def export_omnibus(world_dir: str, books: Any, fmt: Any, title: Any = 'Omnibus',
         for folder, manifest, _sha in sources:
             standing = facts_at_end(manifest, book_series_facts(folder, manifest) if standing is None else standing)
         cast = dramatis_text(standing)
+    # Its Glossary is the world every selected book links, once.
+    glossary = ''
+    if sources[0][1]['style'].get('glossary'):
+        from .glossary import glossary_rows, glossary_text
+        glossary = glossary_text(glossary_rows(world_dir, (page['markdown'] for page in pages)), code)
     combined = {'title': title, 'style': {**sources[0][1]['style'], 'chapter_numbers': False, 'language': code,
-                                        '_dramatis': cast,
+                                        '_dramatis': cast, '_glossary': glossary,
                                         'subtitle': '', 'author': '',
                                         'dedication': '', 'acknowledgements': ''}}
     record = json.dumps({'format': 'cartovox-omnibus-v1', 'title': title, 'books': metadata,

@@ -265,6 +265,7 @@
     "data:input:data-style-key=dramatis_personae": "input",
     "data:input:data-style-key=font_size": "input",
     "data:input:data-style-key=footer_text": "input",
+    "data:input:data-style-key=glossary": "input",
     "data:input:data-style-key=header_text": "input",
     "data:input:data-style-key=page_start": "input",
     "data:input:data-style-key=publication_date": "input",

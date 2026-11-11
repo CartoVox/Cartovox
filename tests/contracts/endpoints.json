@@ -517,6 +517,7 @@
     "GET /api/worlds/{world_id}/manuscript/continuity": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/export": {"service": "world.manuscript", "side_effect": "derived-artifact-write"},
     "GET /api/worlds/{world_id}/manuscript/figures": {"service": "world.manuscript", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/manuscript/glossary": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/history": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/links": {"service": "world.manuscript", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/manuscript/scene-context": {"service": "world.manuscript", "side_effect": "read-only"},
