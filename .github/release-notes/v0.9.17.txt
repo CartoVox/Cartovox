@@ -167,6 +167,36 @@ This note grows as the work lands.
   a stray info button under "Click preview to position".
 - The camera view of a saved artwork is called "Tilted view" everywhere, as
   the rest of the app calls it.
+- The compass rose now comes in seven designs, from a plain eight-point rose
+  and a minimal arrow to sixteen-point, four-point star, nautical with rhumb
+  lines and degree ring, engraved, and a fleur-de-lis rose. Choose one under
+  the Compass rose layer's Style.
+- The scale bar now comes in four designs (ruled line, alternating blocks,
+  graduated ticks, and two units side by side, such as kilometres above and
+  miles below), and it is now true for the sheet you draw: it is measured at
+  the sheet's centre latitude and says so ("Scale true at 55°N"). In Delta
+  V15 every scale bar was measured at the equator, which on a regional sheet
+  of the far north could be wrong by half.
+- New Cartouche layer: a framed title block with the map's title (your
+  world's name until you type another), subtitle, author and date, in five
+  frames: atlas box, engraved, scroll, ribbon banner and shield.
+- New Legend layer: a key built from what the sheet actually shows, such as
+  rivers, lakes, roads, sea lanes, realm borders, contours, settlement and
+  landmark symbols, and the land cover present inside the sheet's window, in
+  one or two columns and three frame styles.
+- New Neatline and border layer: a frame with a paper margin in six designs:
+  single rule, double rule, a graduated atlas border with alternating degree
+  bars and latitude and longitude figures for the sheet's own window, rope,
+  Greek key and corner ornaments. Its margin width is adjustable.
+- New Inset locator map layer: a small globe turned to face your sheet, or a
+  whole-world thumbnail, with the ground the sheet shows outlined in red.
+- Every piece of map furniture takes its ink, paper colour, typeface, size
+  and position from its Style, can be placed by clicking the preview, keeps
+  itself inside the frame wherever it is dropped, and is saved with the
+  composition and its recipes. The three world art directions now give each
+  piece a design to suit them, and the Antique parchment, Survey blueprint
+  and Physical atlas recipes use the new roses, scale bars and, for Antique,
+  a double-rule border.
 
 ## Maps and exports
 
@@ -352,6 +382,12 @@ This note grows as the work lands.
 - The Stream order and River regimes maps draw their rivers as bending lines
   at 2x-4x detail, coloured by class, instead of broken staircases of
   squares, and every class map draws its lakes with rounded shores.
+- A Render Studio bundle with map furniture now includes furniture.svg, the
+  compass, scale bar, cartouche, legend, border and inset as editable vector
+  shapes and text that sit exactly on the PNG layers.
+- A Render Studio bundle with map furniture up to 8K wide now also includes
+  sheet.pdf, a print-ready PDF of the whole sheet: the map at 300 dpi with
+  the furniture drawn over it as sharp vectors and selectable text.
 
 ## Writing, lore and history
 
