@@ -218,6 +218,11 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            # A slant in degrees, as SVG's skewX then skewY, applied between the
            # object's stretch and its turn. Zero draws exactly as before.
            "shear_x": 0, "shear_y": 0,
+           # A texture's tile, in percent of the sheet's width: the picture
+           # repeats at that size on the sheet's own grid, so floors drawn
+           # side by side meet without a seam. Zero stretches it once across
+           # the object's own box, as a texture always did.
+           "texture_tile": 0,
            # The saved clipping mask (`appearance.clip_masks`) the object is
            # cut to, by id; empty draws the whole object.
            "clip": "",
@@ -241,7 +246,9 @@ NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .
                   ("angle", -180, 180), ("opacity", 0, 1), ("width", .25, 40), ("shadow", 0, 1),
                   ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20),
                   ("height", 0, 500), ("shear_x", -MAX_SHEAR, MAX_SHEAR),
-                  ("shear_y", -MAX_SHEAR, MAX_SHEAR))
+                  ("shear_y", -MAX_SHEAR, MAX_SHEAR), ("texture_tile", 0, 100))
+#: The smallest tile a tiling texture may repeat at, in percent of the width.
+MIN_TEXTURE_TILE = .5
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 ORIGIN = re.compile(r"[A-Za-z0-9_.-]{1,40}/[a-z]{1,16}/[a-z]{1,16}/[a-f0-9]{16}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
@@ -300,6 +307,8 @@ def clean_object(entry, seen, assets):
         if isinstance(item[key], bool):
             raise ValueError(f"object {key} must be a number")
         item[key] = _number(item[key], lo, hi, f"object {key}")
+    if 0 < item["texture_tile"] < MIN_TEXTURE_TILE:
+        raise ValueError(f"a texture tile is 0 (stretched) or at least {MIN_TEXTURE_TILE}% of the width")
     for key in ("stroke", "fill", "shadow_color"):
         if key == "fill" and item[key] == "none":
             continue
@@ -655,6 +664,29 @@ def art_transform(item, art, size, origin, width, height, repeat=False):
     return art.transform(size, Image.Transform.AFFINE, (*matrix[0], offset[0], *matrix[1], offset[1]), Image.Resampling.BICUBIC)
 
 
+def tiled_art(art, size, origin, tile):
+    """A tiling texture over a sprite at ``origin``: the picture repeats every
+    ``tile`` sheet pixels across (its height in proportion) on the sheet's own
+    grid, read from a copy filtered down to the tile's size."""
+    tile_h = tile * art.height / art.width
+    wide, tall = max(1, round(tile)), max(1, round(tile_h))
+    if wide < art.width:
+        art = art.resize((wide, tall), Image.Resampling.LANCZOS)
+    pixels = np.asarray(art.convert("RGBA"))
+    ys = np.arange(size[1], dtype=np.float64) + origin[1] + .5
+    xs = np.arange(size[0], dtype=np.float64) + origin[0] + .5
+    ay = np.floor(ys / tile_h * pixels.shape[0]).astype(int) % pixels.shape[0]
+    ax = np.floor(xs / tile * pixels.shape[1]).astype(int) % pixels.shape[1]
+    return Image.fromarray(pixels[ay[:, None], ax[None, :]])
+
+
+def png_size(data):
+    """A PNG data URL's width and height, from its header."""
+    import base64
+    head = base64.b64decode(data.split(",", 1)[1][:44] + "==")[:24]
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
 def transform_points(item, points, width, height):
     angle = math.radians(item["angle"])
     rotate = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
@@ -811,23 +843,25 @@ def render_objects(window, cache):
                       if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
-    def drawn(item):
+    def drawn(item, slot="asset"):
         # The art's two units across, in sheet pixels along its longer side:
         # a stamp drawn larger than its working copy is drawn from its original.
+        if slot == "texture" and item.get("texture_tile"):
+            return width * item["texture_tile"] / 100
         return width * item["size"] / 100 * max(abs(item["aspect"]), 1)
 
     if "map_art_reader" not in cache:
         from .map_art import ArtReader
         folder = window.plan.get("world_dir")
-        demands = [(item[slot], drawn(item)) for item, _ in cache[key]
+        demands = [(item[slot], drawn(item, slot)) for item, _ in cache[key]
                    for slot in ("asset", "texture") if item.get(slot)]
         cache["map_art_reader"] = ArtReader(window.plan["appearance"].get("assets", []),
                                             os.path.join(folder, "map_documents") if folder else None,
                                             demands)
     reader = cache["map_art_reader"]
 
-    def art(identifier, item):
-        return reader(identifier, drawn(item))
+    def art(identifier, item, slot="asset"):
+        return reader(identifier, drawn(item, slot))
 
     groups = window.plan["appearance"].get("object_groups") or {}
     clips = map_clips.by_id(window.plan["appearance"])
@@ -887,7 +921,11 @@ def render_objects(window, cache):
             else:
                 _draw_vectors(sprite, item, paths, [left, top], weight)
                 if item["texture"]:
-                    texture = art_transform(item, art(item["texture"], item), sprite.size, (left, top), width, height, repeat=True)
+                    if item.get("texture_tile"):
+                        texture = tiled_art(art(item["texture"], item, "texture"), sprite.size, (left, top),
+                                            width * item["texture_tile"] / 100)
+                    else:
+                        texture = art_transform(item, art(item["texture"], item), sprite.size, (left, top), width, height, repeat=True)
                     texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
                     sprite = texture
             if item["blur"]:
@@ -1004,6 +1042,7 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
     defs = ET.SubElement(root, "defs")
     used = {item[key] for item in appearance['objects'] for key in ('asset', 'texture') if item[key]}
     hrefs = _svg_art(appearance, used, width, folder)
+    assets_by_id = {asset["id"]: asset for asset in appearance.get("assets", [])}
     for identifier in sorted(used):
         ET.SubElement(defs, 'image', {'id': 'asset-' + identifier, 'href': hrefs[identifier],
             'x': '-1', 'y': '-1', 'width': '2', 'height': '2', 'preserveAspectRatio': 'none'})
@@ -1080,7 +1119,16 @@ def svg_document(appearance, width, height, folder=None, layer_ids=()):
             transform = _svg_transform(item, width, height)
             drawing = map_paint.svg_content_parent(group, defs, item, width, height)
             texture = item["texture"] if item["kind"] != "art" else ""
-            if texture:
+            if texture and item.get("texture_tile"):
+                # Tiled on the sheet's own grid, as the picture is rendered.
+                across, down = png_size(assets_by_id[texture]["data"])
+                tile = width * item["texture_tile"] / 100
+                tile_h = tile * down / across
+                pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
+                                                          "x": "0", "y": "0", "width": f"{tile:.4f}", "height": f"{tile_h:.4f}"})
+                ET.SubElement(pattern, 'use', {'href': '#asset-' + texture,
+                                               'transform': f"translate({tile / 2:.4f} {tile_h / 2:.4f}) scale({tile / 2:.4f} {tile_h / 2:.4f})"})
+            elif texture:
                 pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
                                                           "x": "-1", "y": "-1", "width": "2", "height": "2",
                                                           "patternTransform": transform})

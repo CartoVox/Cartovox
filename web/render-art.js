@@ -24,6 +24,19 @@
      reopened map checks a thousand images again without decoding them. */
   const verified=new Map();
   function usedIds(objects){return new Set(objects.flatMap(item=>[item.asset,item.texture]).filter(Boolean));}
+  /* A PNG asset's width and height, from its header. */
+  const sizes=new Map();
+  function dimensions(asset){
+    let size=sizes.get(asset.data);
+    if(!size){
+      const head=atob(asset.data.slice(PREFIX.length,PREFIX.length+44));
+      const uint=at=>((head.charCodeAt(at)*16777216)+(head.charCodeAt(at+1)<<16)+(head.charCodeAt(at+2)<<8)+head.charCodeAt(at+3));
+      size=[uint(16)||1,uint(20)||1];
+      if(sizes.size>=4096)sizes.clear();
+      sizes.set(asset.data,size);
+    }
+    return size;
+  }
   function bytes(assets){return assets.reduce((sum,asset)=>sum+(asset.data.length-PREFIX.length)*3/4-(asset.data.endsWith('==')?2:asset.data.endsWith('=')?1:0),0);}
   function validate(value){
     if(!Array.isArray(value)||value.length>LIMITS.assets)throw Error(`Use at most ${LIMITS.assets} custom art assets.`);
@@ -116,5 +129,5 @@
     const out=assets.map(asset=>{if(!asset.original||kept.has(asset.original.file))return asset;dropped++;const {original,...rest}=asset;return rest;});
     return {assets:out,kept:kept.size,dropped};
   }
-  return {validate,importImage,verifyImages,LIMITS,PORTABLE,fingerprint,usedIds,bytes,readOriginals,keepOriginals};
+  return {validate,importImage,verifyImages,LIMITS,PORTABLE,fingerprint,usedIds,dimensions,bytes,readOriginals,keepOriginals};
 }));

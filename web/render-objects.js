@@ -37,11 +37,13 @@
   const retainedTools = isNode ? require('./render-retained.js') : globalThis.AtlasRenderRetained;
   const linkTools = isNode ? require('./render-structure-links.js') : globalThis.AtlasStructureLinks;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
-    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height', 'shear_x', 'shear_y'];
+    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height', 'shear_x', 'shear_y', 'texture_tile'];
   const NUMERIC_LIMITS = [['x', 0, 100], ['y', 0, 100], ['size', .25, 100], ['aspect', .25, 4],
     ['angle', -180, 180], ['opacity', 0, 1], ['width', .25, 40], ['shadow', 0, 1],
     ['shadow_blur', 0, 20], ['shadow_x', -30, 30], ['shadow_y', -30, 30], ['blur', 0, 20],
-    ['height', 0, 500], ['shear_x', -60, 60], ['shear_y', -60, 60]];
+    ['height', 0, 500], ['shear_x', -60, 60], ['shear_y', -60, 60], ['texture_tile', 0, 100]];
+  /* world/map_objects.py MIN_TEXTURE_TILE. */
+  const MIN_TEXTURE_TILE = .5;
   const DRAWING_KINDS = ['path', 'polygon'];
   const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
   const clamp = Helpers.clamp;
@@ -98,6 +100,9 @@
         const number = item[key];
         if (!isNumeric(number) || Number(number) < lo || Number(number) > hi) throw new Error(`Invalid object ${key}.`);
         item[key] = Number(number);
+      }
+      if (item.texture_tile > 0 && item.texture_tile < MIN_TEXTURE_TILE) {
+        throw Error(`A texture tile is 0 (stretched) or at least ${MIN_TEXTURE_TILE}% of the width.`);
       }
       for (const key of ['stroke', 'fill', 'shadow_color']) {
         if (key === 'fill' && item[key] === 'none') continue;
@@ -635,6 +640,15 @@
       }
     }
 
+    /* The SVG matrix taking sheet units into an object's own frame: the
+       inverse of the transform it is drawn with. */
+    function sheetToLocal(item) {
+      const [[a, c], [b, d]] = transforms.linear(item), det = a * d - c * b;
+      const tx = item.x * 10, ty = item.y * canvasHeight() / 100;
+      const ia = d / det, ic = -c / det, ib = -b / det, id = a / det;
+      return `matrix(${ia} ${ib} ${ic} ${id} ${-(ia * tx + ic * ty)} ${-(ib * tx + id * ty)})`;
+    }
+
     function drawObject(item, group, defs, spec, pixelScale) {
       const scale = 5 * item.size;
       const outer = svg('g', {'data-object-id': item.id}, group);
@@ -650,7 +664,15 @@
       const strokeWidth = item.width * pixelScale;
       let ink = spec.color || item.stroke, fill = spec.color || item.fill;
       const asset = assets().find(a => a.id === item.asset), texture = assets().find(a => a.id === item.texture);
-      if (texture && item.kind !== 'art') {
+      if (texture && item.kind !== 'art' && item.texture_tile > 0) {
+        // Tiled on the sheet's own grid (world/map_objects.py tiled_art): the
+        // pattern's space is the sheet, carried into the object's frame.
+        const [across, down] = artTools.dimensions(texture), tile = item.texture_tile * 10, tileHeight = tile * down / across;
+        const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: 0, y: 0,
+          width: tile, height: tileHeight, patternTransform: sheetToLocal(item)}, defs);
+        svg('use', {href: '#editor-art-' + texture.id, transform: `translate(${tile / 2} ${tileHeight / 2}) scale(${tile / 2} ${tileHeight / 2})`}, pattern);
+        ink = fill = `url(#object-texture-${item.id})`;
+      } else if (texture && item.kind !== 'art') {
         const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: -1, y: -1, width: 2, height: 2}, defs);
         svg('use', {href: '#editor-art-' + texture.id}, pattern);
         ink = fill = `url(#object-texture-${item.id})`;
@@ -2438,22 +2460,40 @@
       cliff: {name: 'Cliff edge', stroke: '#3b3128', cells: .2, dash: 'dotted'},
     };
     const AREA_KINDS = {
-      flagstones: {name: 'Stone floor', fill: '#c4baa6'},
-      planks: {name: 'Wooden floor', fill: '#b38d5f'},
-      grass: {name: 'Grass', fill: '#8fa66a', smooth: true},
+      flagstones: {name: 'Stone floor', fill: '#c4baa6', texture: 'flagstones'},
+      cobbles: {name: 'Cobbled ground', fill: '#9b948a', texture: 'cobbles'},
+      planks: {name: 'Wooden floor', fill: '#b38d5f', texture: 'planks'},
+      grass: {name: 'Grass', fill: '#8fa66a', smooth: true, texture: 'grass'},
       dirt: {name: 'Dirt', fill: '#a38663', smooth: true},
-      sand: {name: 'Sand', fill: '#dcc89a', smooth: true},
+      sand: {name: 'Sand', fill: '#dcc89a', smooth: true, texture: 'sand'},
       mud: {name: 'Mud', fill: '#6f5a43', smooth: true},
-      shallows: {name: 'Shallow water', fill: '#8cb7c2', opacity: .9, smooth: true},
-      deep: {name: 'Deep water', fill: '#4f7f95', smooth: true},
+      shallows: {name: 'Shallow water', fill: '#8cb7c2', opacity: .9, smooth: true, texture: 'water'},
+      deep: {name: 'Deep water', fill: '#4f7f95', smooth: true, texture: 'deep_water'},
       lava: {name: 'Lava', fill: '#c4562e', stroke: '#6b2a17', smooth: true},
       rock: {name: 'Solid rock', fill: '#4a4540', height_ft: 20},
     };
+    /* Give a drawn shape one of the procedural textures (scene-textures.js),
+       tiled on the scene's grid. Answers the artwork to add to the scene, or
+       null when the scene has it already. */
+    function textureWith(item, kind) {
+      const textures = globalThis.AtlasSceneTextures;
+      if (!textures || !textures.KINDS[kind]) return null;
+      const incoming = textures.asset(kind, say(textures.KINDS[kind].name));
+      item.texture = incoming.id;
+      item.texture_tile = textures.tile(kind, sceneSpec().columns);
+      return assets().some(asset => asset.id === incoming.id) ? null : incoming;
+    }
     function drawnKind(item) {
-      if (geographic() || draftBrush) return;
+      if (geographic()) return null;
+      if (draftBrush) {
+        const kind = !draftErase && node('render-brush-texture')?.value;
+        if (!kind || !globalThis.AtlasSceneTextures?.KINDS[kind]) return null;
+        item.name = say(globalThis.AtlasSceneTextures.KINDS[kind].name);
+        return textureWith(item, kind);
+      }
       const table = item.kind === 'polygon' ? AREA_KINDS : LINE_KINDS;
       const kind = table[node(item.kind === 'polygon' ? 'render-area-kind' : 'render-line-kind')?.value];
-      if (!kind) return;
+      if (!kind) return null;
       const spec = sceneSpec(), cell = 1000 / spec.columns, unitFeet = {ft: 1, m: 3.2808, squares: 5, mi: 5280, km: 3280.8}[spec.unit] || 1;
       item.name = say(kind.name);
       if (kind.stroke || item.kind !== 'polygon') item.stroke = kind.stroke || kind.fill;
@@ -2462,6 +2502,7 @@
       for (const key of ['cap', 'join', 'dash', 'opacity']) if (kind[key] !== undefined) item[key] = kind[key];
       if (kind.height_ft) item.height = Math.round(clamp(kind.height_ft / unitFeet, 0, 500) * 1e4) / 1e4;
       if (kind.smooth && item.points.length > 2 && !item.handles?.length) item.handles = curves.smooth(item);
+      return kind.texture ? textureWith(item, kind.texture) : null;
     }
 
     function finishDrawing() {
@@ -2500,9 +2541,11 @@
       }
       try {
         if (draftCurve) item.handles = curves.smooth(item);
-        drawnKind(item);
-        validate([item], studio.catalog, assets());
+        const texture = drawnKind(item);
+        const library = texture ? artTools.validate([...assets(), texture]) : assets();
+        validate([item], studio.catalog, library);
         change(() => {
+          if (texture) studio.appearance.assets = library;
           selectNewObject(item);
           draft = [];
         }, draftBrush ? (draftErase ? 'draw eraser stroke' : 'draw brush stroke') : 'draw artwork');
