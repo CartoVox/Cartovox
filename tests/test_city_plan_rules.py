@@ -214,3 +214,16 @@ for(const [id,bytes] of made.chunks){
 out(wards);
 """)
     assert result.get('townhouse', 0) > 3 * result.get('residential', 0), result
+
+
+def test_a_port_on_blank_ground_has_its_harbour_and_docks():
+    """Blank ground stands above the sea (Delta V16): level with it, every shore of a blank
+    coastal city read as marsh, and a city of 40,000 on the coast had no harbour, no docks
+    and no warehouses."""
+    result = run("""
+const made=await city.generateCity(inputFor(40000,{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:30}}));
+out({harbours:made.header.plan.harbours.length,moles:made.header.plan.harbours.flatMap(h=>h.moles||[]).length,
+ types:made.header.plan.districts.map(d=>d.type)});
+""")
+    assert result['harbours'] >= 1 and result['moles'] >= 1
+    assert 'docks' in result['types']

@@ -406,7 +406,7 @@ function planHarbours(field,grid,foot,population){
   return false;
  };
  const want=Math.min(3,1+Math.floor(population/400000));
- const sites=harbourSites(field,{count:8}).filter(site=>near(site.shore)).slice(0,want);
+ const sites=harbourSites(field,{count:40}).filter(site=>near(site.shore)).slice(0,want);
  return sites.map((site,k)=>({id:`harbour-${k+1}`,point:[round2(site.water[0]),round2(site.water[1])],shore:[round2(site.shore[0]),round2(site.shore[1])],
   heading_rad:Math.round(site.heading_rad*1000)/1000,shelter:site.shelter,body:site.body,moles:harbourMoles(field,site,population)}));
 }
@@ -422,6 +422,9 @@ function harbourCentre(field,recipe,radius){
  const {site,d}=sites[0];
  return {point:site.shore,start:d*.4,kind:'harbour'};
 }
+
+/** The height of blank ground, in metres above the sea. */
+const BLANK_GROUND_M=4;
 
 /* Satellite villages a large city grew round: bearing and distance from its seed. */
 function satellitesFor(population,seed,radius){
@@ -476,7 +479,9 @@ export function planCity(raw){
  const edits=intent.terrainEdits||[];
  const population=input.recipe.settlement.population;
  // Owner decision D4: 10 m cells, 5 m for a city under 50,000 people.
- const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??0;
+ // Blank ground stands a few metres above the sea: level with it, every shore of a blank
+ // coastal city read as marsh, so a port had no quay, no harbour and no docks.
+ const blankCell=population<50000?5:10,blankHeight=input.recipe.settlement.elevation??BLANK_GROUND_M;
  let whole=!usesDistricts(input,intent);
  // The whole town is filled with the city seed, or the seed it was last regenerated with.
  const townSeed=Number.isInteger(intent.districts.find(d=>d.id==='d1')?.seed)?intent.districts.find(d=>d.id==='d1').seed>>>0:input.recipe.seed>>>0;
