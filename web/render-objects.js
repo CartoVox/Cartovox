@@ -2389,6 +2389,46 @@
       draw();
     }
 
+    /* What a line or an area drawn on a scene is: its look sized in grid
+       cells, its height in feet (a wall or a hedge blocks sight on the
+       tabletop, a fence does not), and whether it is drawn smooth. */
+    const LINE_KINDS = {
+      wall: {name: 'Wall', stroke: '#3b3128', cells: .3, height_ft: 10, cap: 'square', join: 'miter'},
+      road: {name: 'Road', stroke: '#b9a27c', cells: 2, cap: 'round', smooth: true, opacity: .92},
+      track: {name: 'Track', stroke: '#a8916a', cells: 1, cap: 'round', smooth: true, opacity: .85},
+      river: {name: 'River', stroke: '#6f9fb0', cells: 2.5, cap: 'round', smooth: true},
+      stream: {name: 'Stream', stroke: '#7fb0bf', cells: .8, cap: 'round', smooth: true},
+      fence: {name: 'Fence', stroke: '#7a5a3c', cells: .15, height_ft: 4, dash: 'dashed'},
+      hedge: {name: 'Hedge', stroke: '#5f7a45', cells: .6, height_ft: 5, cap: 'round', smooth: true},
+      cliff: {name: 'Cliff edge', stroke: '#3b3128', cells: .2, dash: 'dotted'},
+    };
+    const AREA_KINDS = {
+      flagstones: {name: 'Stone floor', fill: '#c4baa6'},
+      planks: {name: 'Wooden floor', fill: '#b38d5f'},
+      grass: {name: 'Grass', fill: '#8fa66a', smooth: true},
+      dirt: {name: 'Dirt', fill: '#a38663', smooth: true},
+      sand: {name: 'Sand', fill: '#dcc89a', smooth: true},
+      mud: {name: 'Mud', fill: '#6f5a43', smooth: true},
+      shallows: {name: 'Shallow water', fill: '#8cb7c2', opacity: .9, smooth: true},
+      deep: {name: 'Deep water', fill: '#4f7f95', smooth: true},
+      lava: {name: 'Lava', fill: '#c4562e', stroke: '#6b2a17', smooth: true},
+      rock: {name: 'Solid rock', fill: '#4a4540', height_ft: 20},
+    };
+    function drawnKind(item) {
+      if (geographic() || draftBrush) return;
+      const table = item.kind === 'polygon' ? AREA_KINDS : LINE_KINDS;
+      const kind = table[node(item.kind === 'polygon' ? 'render-area-kind' : 'render-line-kind')?.value];
+      if (!kind) return;
+      const spec = sceneSpec(), cell = 1000 / spec.columns, unitFeet = {ft: 1, m: 3.2808, squares: 5, mi: 5280, km: 3280.8}[spec.unit] || 1;
+      item.name = say(kind.name);
+      if (kind.stroke || item.kind !== 'polygon') item.stroke = kind.stroke || kind.fill;
+      if (kind.fill) { item.fill = kind.fill; item.stroke = kind.stroke || kind.fill; }
+      if (kind.cells) item.width = Math.round(clamp(kind.cells * cell, .25, 40) * 100) / 100;
+      for (const key of ['cap', 'join', 'dash', 'opacity']) if (kind[key] !== undefined) item[key] = kind[key];
+      if (kind.height_ft) item.height = Math.round(clamp(kind.height_ft / unitFeet, 0, 500) * 1e4) / 1e4;
+      if (kind.smooth && item.points.length > 2 && !item.handles?.length) item.handles = curves.smooth(item);
+    }
+
     function finishDrawing() {
       if (draft.length < (draftBrush ? 1 : draftKind === 'polygon' ? 3 : 2)) {
         message('Add at least two points for a path or three for a polygon.');
@@ -2425,6 +2465,7 @@
       }
       try {
         if (draftCurve) item.handles = curves.smooth(item);
+        drawnKind(item);
         validate([item], studio.catalog, assets());
         change(() => {
           selectNewObject(item);
