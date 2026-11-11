@@ -452,9 +452,12 @@
         const name = title.split(':')[0].trim() || title;
         const rest = title.slice(title.indexOf(':') + 1).trim();
         const labelNow = node.getAttribute('aria-label');
-        if (!node.hasAttribute('aria-labelledby') && !node.labels?.length
+        // `labels` is read last: for a form control it walks the whole
+        // document, and most titled controls have words of their own.
+        if (!node.hasAttribute('aria-labelledby')
             && !node.dataset.disabledReason && !(node.textContent || '').trim()
-            && (labelNow === null || labelNow === node.hintLabelFromTitle)) {
+            && (labelNow === null || labelNow === node.hintLabelFromTitle)
+            && !node.labels?.length) {
           node.setAttribute('aria-label', name);
           node.hintLabelFromTitle = name;
           const describedNow = node.getAttribute('aria-description');

@@ -522,10 +522,10 @@
     }), 'Workspace area');
   }
 
-  function controlLabel(control) {
+  function controlLabel(control, labels = control.labels) {
     const labelled = control.getAttribute('aria-labelledby');
     const labelledText = labelled && readableText(document.getElementById(labelled));
-    const explicit = readableText(control.labels?.[0]);
+    const explicit = readableText(labels?.[0]);
     return cleanLayoutLabel(
       control.getAttribute('aria-label')
       || labelledText
@@ -720,8 +720,25 @@
     });
   }
 
+  /* Every control's own <label>s, read once for a whole pass. A control's
+     `labels` walks the entire document each time it is read, and a pass asks
+     it of every control it has not seen: hundreds of them, twice each, when
+     the settings sheet is redrawn. A label names the control its `control`
+     names, and the lists keep document order, as `labels` does. */
+  function labelIndex() {
+    const index = new Map();
+    document.querySelectorAll('label').forEach(label => {
+      const control = label.control;
+      if (!control) return;
+      if (!index.has(control)) index.set(control, []);
+      index.get(control).push(label);
+    });
+    return index;
+  }
+
   function registerLayoutControls() {
     const targets = new Set();
+    let labels = null;
     document.querySelectorAll(
       '.tab-view button[id], .tab-view input[id], .tab-view select[id], '
       + '.tab-view textarea[id], .tab-view a[id]'
@@ -730,9 +747,11 @@
       const target = layoutControlTarget(control);
       if (targets.has(target) || target.dataset.layoutKey) return;
       targets.add(target);
+      labels = labels || labelIndex();
+      const own = labels.get(control);
       const definition = {
         key: `control:${control.id}`,
-        label: controlLabel(control),
+        label: controlLabel(control, own),
         group: layoutGroupForElement(control),
         kind: 'control',
         note: 'Individual control',
@@ -740,7 +759,7 @@
       registerLayoutZone({ ...definition, element: target });
       // No field group to hide, but the name still sits outside the control.
       // Carrying the label in the same zone keeps them hidden together.
-      const named = control.labels?.[0];
+      const named = own?.[0];
       if (named && !target.contains(named)) {
         registerLayoutZone({ ...definition, element: named });
       }
