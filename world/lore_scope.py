@@ -426,11 +426,19 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         related.append({"id": row["is"]["id"], "name": row["is"].get("name"), "kind": row["is"]["id"].split(":")[0],
                         "relation": "is this in the world"})
     label = "Imported note" if row["source"] == "imported" else "Your note"
+    sections = [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED)]
+    # A faith or a war the author wrote has a timeline, other pages that
+    # name it and chapters it appears in, as any place in the world does.
+    from .gazetteer import _World, _books_section, _chronicle_section, _mentioned_section
+    world = _World(world_dir)
+    entry = {"id": row["id"], "name": row["title"], "kind": GAZETTEER_KIND, "related": related}
+    sections += [_chronicle_section(world, entry), _mentioned_section(world, entry, []),
+                 _books_section(world, entry)]
     return {
         "schema_version": 1, "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
         "group": GAZETTEER_GROUP, "name": row["title"], "subtitle": subtitle, "location": None,
         "pronunciation": None,
-        "sections": [_section("lore-text", "In your words", facts, paragraphs=paragraphs, status=AUTHORED)],
+        "sections": [section for section in sections if section],
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
         "figures": [], "lexicon": [],

@@ -229,6 +229,17 @@ def test_a_dossier_lists_the_authors_pages_that_mention_it(world):
     assert not any(row["id"] == "mentioned" for row in own["sections"])
     assert next(row for row in own["sections"] if row["id"] == "lore")
 
+    # The author's own pages have backlinks too: the church is named in a note.
+    overrides = get_lore_overrides(str(world))
+    overrides["notes"]["schism"] = "# The schism\n\nThe Lantern Church split over the price of oil."
+    save_lore_overrides(str(world), overrides)
+    reapply_to_world(str(world))
+    church_id = next(row["id"] for row in ls.catalog(str(world))["entries"] if row["title"] == "The Lantern Church")
+    page = build_gazetteer_entry(str(world), church_id)
+    mentioned = next(row for row in page["sections"] if row["id"] == "mentioned")
+    assert [item["title"] for item in mentioned["items"]] == ["The schism (note)"]
+    assert page["sections"][0]["id"] == "lore-text"
+
 
 def test_a_dossier_carries_its_own_timeline_from_the_canon_chronicle(world):
     """Events the author wrote in the Chronicle that touch an entry -- as a
