@@ -125,10 +125,12 @@
   }
 
   /* ---- Rooms and corridors, Dungeon Scrawl's way: floors are whole grid
-     cells, and the walls run along the outline of every floor together, so
-     rooms that touch open into each other. The room tool's own objects are
-     known by their ids; anything else on the sheet is left alone, except
-     that a Door standing across a wall opens it. ---- */
+     cells, each belonging to a room. A box drawn over a room joins it (and
+     joins every room it overlaps into one); a box that only touches a room
+     is a room of its own with a wall between them. The walls run along
+     every room's outline. The room tool's own objects are known by their
+     ids ("roomfloor-<room>_<n>"); anything else on the sheet is left alone,
+     except that a Door standing across a wall opens it. ---- */
   const ROOM_FLOOR='roomfloor-',ROOM_WALL='roomwall-';
   const isFloor=item=>typeof item.id==='string'&&item.id.startsWith(ROOM_FLOOR);
   const isWall=item=>typeof item.id==='string'&&item.id.startsWith(ROOM_WALL);
@@ -156,18 +158,30 @@
     const cell=cellOf(spec);
     return {cell,cols:spec.columns,rows:Math.max(1,Math.floor(height/cell+1e-6))};
   }
-  /* The floor cells, "col,row", read from the room tool's floor objects:
-     a cell is floor where its centre lies on one, wherever it was moved. */
+  const roomOf=item=>item.id.slice(ROOM_FLOOR.length).split('_')[0]||'a';
+  /* The floor cells, "col,row" to the room each belongs to, read from the
+     room tool's floor objects: a cell is floor where its centre lies on
+     one, wherever it was moved. */
   function roomCells(items,spec,height){
-    const {cell,cols,rows}=gridSize(spec,height),cells=new Set();
+    const {cell,cols,rows}=gridSize(spec,height),cells=new Map();
     for(const item of items){
       if(!isFloor(item)||item.visible===false)continue;
+      const room=roomOf(item);
       const reach=item.size*5*Math.max(1,item.aspect)*1.5,cx=item.x*10,cy=item.y*height/100;
       const c0=Math.max(0,Math.floor((cx-reach)/cell)),c1=Math.min(cols-1,Math.ceil((cx+reach)/cell));
       const r0=Math.max(0,Math.floor((cy-reach)/cell)),r1=Math.min(rows-1,Math.ceil((cy+reach)/cell));
-      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(inside(item,[(c+.5)*cell,(r+.5)*cell],height))cells.add(c+','+r);
+      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(inside(item,[(c+.5)*cell,(r+.5)*cell],height))cells.set(c+','+r,room);
     }
     return cells;
+  }
+  /* The floor with a box of cells laid: a new room, or, where the box
+     overlaps rooms, those rooms made one with it. */
+  function layRoom(cells,keys,fresh){
+    const out=new Map(cells),joined=new Set(keys.filter(key=>out.has(key)).map(key=>out.get(key)));
+    const room=joined.size?[...joined].sort()[0]:fresh;
+    for(const [key,owner] of out)if(joined.has(owner))out.set(key,room);
+    for(const key of keys)out.set(key,room);
+    return out;
   }
   /* The cells a dragged box covers, its corners in sheet units. */
   function boxCells(spec,height,a,b){
@@ -182,7 +196,7 @@
      than four times longer than it is wide (an object's stretch limit). */
   function floorRects(cells,maxRows=Infinity){
     const rows=new Map();
-    for(const key of cells){
+    for(const key of (cells instanceof Map?cells.keys():cells)){
       const [c,r]=key.split(',').map(Number);
       if(!rows.has(r))rows.set(r,[]);
       rows.get(r).push(c);
@@ -231,15 +245,19 @@
     const near=Math.hypot(ax+vx*t-mx,ay+vy*t-my)<cell*.35;
     return near&&Math.abs((vx*(x2-x1)+vy*(y2-y1))/(len*Math.hypot(x2-x1,y2-y1)))>.7;
   }
-  /* The wall's edges: every cell side with floor on one side only, unless
-     a Door stands across it. Each is [x1,y1,x2,y2] in sheet units. */
+  /* The wall's edges: every cell side with floor on one side only, or
+     another room on the other side, unless a Door stands across it. Each is
+     [x1,y1,x2,y2] in sheet units. */
   function wallEdges(cells,spec,height,doors=[]){
-    const {cell}=gridSize(spec,height),has=(c,r)=>cells.has(c+','+r),edges=[];
+    const rooms=cells instanceof Map?cells:new Map([...cells].map(key=>[key,'a']));
+    const {cell}=gridSize(spec,height),edges=[];
     const leaves=doors.filter(item=>item.kind==='door'&&item.visible!==false);
-    for(const key of cells){
+    // A side between two rooms is walled once, from the room above or left.
+    const walled=(room,c,r,own)=>{const other=rooms.get(c+','+r);return other===undefined||(own&&other!==room);};
+    for(const [key,room] of rooms){
       const [c,r]=key.split(',').map(Number),x=c*cell,y=r*cell;
-      const sides=[[!has(c,r-1),x,y,x+cell,y],[!has(c,r+1),x,y+cell,x+cell,y+cell],
-        [!has(c-1,r),x,y,x,y+cell],[!has(c+1,r),x+cell,y,x+cell,y+cell]];
+      const sides=[[walled(room,c,r-1,false),x,y,x+cell,y],[walled(room,c,r+1,true),x,y+cell,x+cell,y+cell],
+        [walled(room,c-1,r,false),x,y,x,y+cell],[walled(room,c+1,r,true),x+cell,y,x+cell,y+cell]];
       for(const [open,...edge] of sides)if(open&&!leaves.some(door=>opens(door,edge,cell,height)))edges.push(edge);
     }
     return edges;
@@ -334,11 +352,16 @@
   /* The room tool's objects for these floor cells: floors, then walls. */
   function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n)){
     const {cell}=gridSize(spec,height),style=roomStyle(spec),base=JSON.parse(JSON.stringify(defaults));
-    const floors=floorRects(cells,Math.max(1,Math.floor(1000/cell+1e-6))).map((rect,i)=>{
-      const w=(rect.c1-rect.c0+1)*cell,h=(rect.r1-rect.r0+1)*cell;
-      return {...base,id:ROOM_FLOOR+id(i),kind:'rectangle',name:'Room floor',x:round6((rect.c0*cell+w/2)/10),
-        y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:style.floor,stroke:style.floor,width:1};
-    });
+    const rooms=cells instanceof Map?cells:new Map([...cells].map(key=>[key,'a'])),byRoom=new Map();
+    for(const [key,room] of rooms){if(!byRoom.has(room))byRoom.set(room,[]);byRoom.get(room).push(key);}
+    const floors=[];
+    for(const [room,keys] of [...byRoom].sort((a,b)=>a[0]<b[0]?-1:1)){
+      for(const rect of floorRects(keys,Math.max(1,Math.floor(1000/cell+1e-6)))){
+        const w=(rect.c1-rect.c0+1)*cell,h=(rect.r1-rect.r0+1)*cell;
+        floors.push({...base,id:`${ROOM_FLOOR}${room}_${id(floors.length)}`,kind:'rectangle',name:'Room floor',x:round6((rect.c0*cell+w/2)/10),
+          y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:style.floor,stroke:style.floor,width:1});
+      }
+    }
     const walls=wallLines(wallEdges(cells,spec,height,doors)).map((line,i)=>pathObject(line,height,{...base,id:ROOM_WALL+id(i),
       name:'Room wall',fill:'none',stroke:style.wall,width:style.width,height:style.height,cap:'square',join:'miter'}));
     return {floors,walls};
@@ -393,6 +416,6 @@
   }
 
   return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,
-    rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,boxCells,floorRects,wallEdges,wallLines,roomObjects,
+    rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle}};
 }));

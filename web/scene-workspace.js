@@ -286,6 +286,7 @@ window.AtlasSceneWorkspace = {init() {
     const currentMode = node('render-object-mode').value;
     for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === currentMode));
     kindLabel.hidden = currentMode !== 'place';
+    if (node('render-object-kind-tools')) node('render-object-kind-tools').hidden = currentMode !== 'place';
     const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
     const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);
     const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';

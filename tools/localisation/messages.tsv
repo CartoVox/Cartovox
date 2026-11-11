@@ -16119,7 +16119,44 @@ Drag across the grid to lay a room or corridor; Alt-drag clears floor; click a w
 Door taken out; the wall is closed again.	Tür entfernt; die Mauer ist wieder geschlossen.	Porte retirée ; le mur est de nouveau fermé.	Puerta quitada; el muro vuelve a estar cerrado.	Porta retirada; a parede volta a estar fechada.	Drzwi usunięte; mur jest znów zamknięty.
 Door added. Click it again with the room tool to take it out.	Tür hinzugefügt. Mit dem Raumwerkzeug erneut anklicken, um sie zu entfernen.	Porte ajoutée. Cliquez-la à nouveau avec l'outil pièce pour la retirer.	Puerta añadida. Haz clic de nuevo con la herramienta de salas para quitarla.	Porta adicionada. Clique nela de novo com a ferramenta de salas para a retirar.	Dodano drzwi. Kliknij je ponownie narzędziem pomieszczeń, aby je usunąć.
 Floor cleared; the walls follow the rooms that are left.	Boden entfernt; die Mauern folgen den verbliebenen Räumen.	Sol effacé ; les murs suivent les pièces restantes.	Suelo borrado; los muros siguen las salas que quedan.	Chão apagado; as paredes seguem as salas que restam.	Podłoga usunięta; mury biegną wzdłuż pozostałych pomieszczeń.
-Room laid; its walls follow every room it touches.	Raum angelegt; seine Mauern folgen jedem Raum, den er berührt.	Pièce tracée ; ses murs suivent chaque pièce qu'elle touche.	Sala trazada; sus muros siguen a cada sala que toca.	Sala traçada; as suas paredes seguem cada sala em que toca.	Pomieszczenie wytyczone; jego mury biegną wzdłuż każdego pomieszczenia, którego dotyka.
 Rooms are drawn on a scene: use scene paper first (Canvas & grid).	Räume werden auf einer Szene gezeichnet: zuerst Szenenpapier verwenden (Leinwand & Raster).	Les pièces se dessinent sur une scène : utilisez d'abord le papier de scène (Toile et grille).	Las salas se dibujan en una escena: usa primero el papel de escena (Lienzo y cuadrícula).	As salas desenham-se numa cena: use primeiro o papel de cena (Tela e grelha).	Pomieszczenia rysuje się na scenie: najpierw użyj papieru sceny (Płótno i siatka).
 Snapping to the scene grid.	Rastet am Szenenraster ein.	Alignement sur la grille de la scène.	Ajustando a la cuadrícula de la escena.	A ajustar à grelha da cena.	Przyciąganie do siatki sceny.
 Placing freely, off the grid.	Freies Platzieren, ohne Raster.	Placement libre, hors de la grille.	Colocación libre, fuera de la cuadrícula.	Colocação livre, fora da grelha.	Swobodne umieszczanie, poza siatką.
+Furniture	Möbel	Mobilier	Mobiliario	Mobiliário	Meble
+Dungeon	Verlies	Donjon	Mazmorra	Masmorra	Loch
+Outdoors	Im Freien	Extérieur	Exteriores	Exterior	Plener
+Shapes and lines	Formen und Linien	Formes et lignes	Formas y líneas	Formas e linhas	Kształty i linie
+Find a stamp	Stempel suchen	Chercher un tampon	Buscar un sello	Procurar um carimbo	Znajdź stempel
+Find a stamp: table, barrel, tree…	Stempel suchen: Tisch, Fass, Baum…	Chercher un tampon : table, tonneau, arbre…	Buscar un sello: mesa, barril, árbol…	Procurar um carimbo: mesa, barril, árvore…	Znajdź stempel: stół, beczka, drzewo…
+Keep this stamp on the Favourites shelf at the top of the list	Diesen Stempel im Favoritenfach oben in der Liste behalten	Garder ce tampon dans les favoris en haut de la liste	Guardar este sello en Favoritos, arriba de la lista	Manter este carimbo nos Favoritos, no topo da lista	Trzymaj ten stempel na półce Ulubione na górze listy
+No stamp matches those words.	Kein Stempel passt zu diesen Wörtern.	Aucun tampon ne correspond à ces mots.	Ningún sello coincide con esas palabras.	Nenhum carimbo corresponde a essas palavras.	Żaden stempel nie pasuje do tych słów.
+Round table	Runder Tisch	Table ronde	Mesa redonda	Mesa redonda	Okrągły stół
+Long table	Langer Tisch	Longue table	Mesa larga	Mesa comprida	Długi stół
+Chair	Stuhl	Chaise	Silla	Cadeira	Krzesło
+Stool	Hocker	Tabouret	Taburete	Banco	Stołek
+Bed	Bett	Lit	Cama	Cama	Łóżko
+Bookshelf	Bücherregal	Bibliothèque	Estantería	Estante	Regał na książki
+Barrel	Fass	Tonneau	Barril	Barril	Beczka
+Crate	Kiste	Caisse	Caja	Caixote	Skrzynia
+Chest	Truhe	Coffre	Cofre	Arca	Kufer
+Rug	Teppich	Tapis	Alfombra	Tapete	Dywan
+Throne	Thron	Trône	Trono	Trono	Tron
+Fireplace	Kamin	Cheminée	Chimenea	Lareira	Kominek
+Stairs	Treppe	Escalier	Escaleras	Escadas	Schody
+Pillar	Säule	Pilier	Pilar	Pilar	Filar
+Statue	Statue	Statue	Estatua	Estátua	Posąg
+Altar	Altar	Autel	Altar	Altar	Ołtarz
+Sarcophagus	Sarkophag	Sarcophage	Sarcófago	Sarcófago	Sarkofag
+Trapdoor	Falltür	Trappe	Trampilla	Alçapão	Klapa w podłodze
+Brazier	Kohlenbecken	Brasero	Brasero	Braseiro	Kosz żarowy
+Rubble	Geröll	Gravats	Escombros	Entulho	Gruz
+Cobweb	Spinnennetz	Toile d'araignée	Telaraña	Teia de aranha	Pajęczyna
+Window	Fenster	Fenêtre	Ventana	Janela	Okno
+Tree from above	Baum von oben	Arbre vu du dessus	Árbol visto desde arriba	Árvore vista de cima	Drzewo z góry
+Bush	Busch	Buisson	Arbusto	Arbusto	Krzak
+Boulder	Felsblock	Rocher	Roca	Pedregulho	Głaz
+Fallen log	Umgestürzter Stamm	Tronc tombé	Tronco caído	Tronco caído	Zwalony pień
+Tent from above	Zelt von oben	Tente vue du dessus	Tienda vista desde arriba	Tenda vista de cima	Namiot z góry
+Wagon	Wagen	Chariot	Carreta	Carroça	Wóz
+Standing stone	Menhir	Menhir	Menhir	Menir	Menhir
+Room laid. Draw over a room to join it; a room that only touches another gets a wall between them.	Raum angelegt. Über einen Raum zeichnen verbindet ihn; ein Raum, der einen anderen nur berührt, bekommt eine Mauer dazwischen.	Pièce tracée. Dessinez par-dessus une pièce pour l'y joindre ; une pièce qui ne fait qu'en toucher une autre en est séparée par un mur.	Sala trazada. Dibuja sobre una sala para unirla; una sala que solo toca a otra queda separada por un muro.	Sala traçada. Desenhe sobre uma sala para a juntar; uma sala que apenas toca noutra fica separada por uma parede.	Pomieszczenie wytyczone. Rysuj na pomieszczeniu, aby je połączyć; pomieszczenie, które tylko styka się z innym, dostaje mur pomiędzy.

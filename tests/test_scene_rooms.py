@@ -27,18 +27,28 @@ def run(script):
     assert result.returncode == 0, result.stderr
 
 
-def test_two_touching_rooms_open_into_one_outline():
+def test_a_box_over_a_room_joins_it_and_a_box_beside_it_is_walled_off():
     run('''
-      const cells=new Set([...box(2,2,5,5),...box(6,3,9,4)]);
-      const made=rooms.roomObjects(cells,spec,height,defaults);
-      // The floor reads back as the same cells.
-      assert.deepEqual([...rooms.roomCells(made.floors,spec,height)].sort(),[...cells].sort());
-      // One closed outline: eight corners, no wall between the rooms.
-      const edges=rooms.wallEdges(cells,spec,height);
-      assert.ok(!edges.some(e=>e[0]===300&&e[2]===300&&e[1]>=150&&e[3]<=250));
+      let cells=rooms.layRoom(new Map(),box(2,2,5,5),'a');
+      // Overlapping by a column: one room, one outline of eight corners.
+      const joined=rooms.layRoom(cells,box(5,3,9,4),'b');
+      assert.deepEqual(new Set(joined.values()),new Set(['a']));
+      const made=rooms.roomObjects(joined,spec,height,defaults);
+      assert.deepEqual([...rooms.roomCells(made.floors,spec,height)].sort(),[...joined].sort());
       assert.equal(made.walls.length,1);
       assert.equal(made.walls[0].points.length,9);
       assert.ok(made.walls.every(w=>w.height>=10&&w.fill==='none'&&w.id.startsWith('roomwall-')));
+      // Only touching: two rooms, a wall between them, drawn once.
+      const touching=rooms.layRoom(cells,box(6,3,9,4),'b');
+      assert.deepEqual(new Set(touching.values()),new Set(['a','b']));
+      const between=rooms.wallEdges(touching,spec,height).filter(e=>e[0]===300&&e[2]===300&&e[1]>=150&&e[3]<=250);
+      assert.equal(between.length,2);
+      // A box across two rooms makes them one.
+      const merged=rooms.layRoom(touching,box(5,3,6,3),'c');
+      assert.equal(new Set(merged.values()).size,1);
+      // Saved and read back, the rooms keep apart.
+      const saved=rooms.roomObjects(touching,spec,height,defaults);
+      assert.deepEqual([...rooms.roomCells(saved.floors,spec,height)].sort(),[...touching].sort());
     ''')
 
 
@@ -54,7 +64,7 @@ def test_long_corridors_stay_within_an_objects_stretch():
 
 def test_a_door_on_a_wall_opens_it_and_swings_into_the_room():
     run('''
-      const cells=new Set(box(2,2,5,5));
+      const cells=rooms.layRoom(new Map(),box(2,2,5,5),'a');
       const edge=rooms.nearestEdge(cells,spec,height,{x:175,y:102});
       assert.deepEqual(edge,[150,100,200,100]);
       const door=rooms.doorOn(edge,spec,height,cells,defaults);

@@ -2177,16 +2177,7 @@
         world = state.activeWorldId;
         signature = next;
       }
-      const kind = node('render-object-kind'), previous = kind.value;
-      kind.replaceChildren();
-      for (const [id, definition] of Object.entries(studio.catalog.object_symbols)) {
-        if (['art', 'path', 'polygon'].includes(id)) continue;
-        const option = doc.createElement('option');
-        option.value = id;
-        option.textContent = definition.label;
-        kind.append(option);
-      }
-      if (previous) kind.value = previous;
+      renderStampChoices();
       const ids = new Set(objects().map(item => item.id));
       if (!ids.has(selected)) selected = objects().at(-1)?.id || '';
       for (const id of selection) if (!ids.has(id)) selection.delete(id);
@@ -2229,13 +2220,86 @@
       draw();
     }
 
+    /* The stamp library: shelves (Favourites first, then battle-map
+       furniture, dungeon dressing, outdoors, map symbols and plain shapes),
+       narrowed by the search words. Favourites are kept on this device. */
+    const STAMP_SHELVES = [['favourites', 'Favourites'], ['furniture', 'Furniture'], ['dungeon', 'Dungeon'],
+      ['outdoors', 'Outdoors'], ['map', 'Map symbols'], ['shapes', 'Shapes and lines']];
+    const shelfOf = (id, definition) => definition.group
+      || (id === 'door' ? 'dungeon' : ['rectangle', 'ellipse', 'arrow', 'line'].includes(id) ? 'shapes' : 'map');
+    function renderStampChoices() {
+      const kind = node('render-object-kind'), previous = kind.value;
+      const favourites = new Set(sceneEditorChoices().favourites || []);
+      const words = (node('render-object-kind-search')?.value || '').trim().toLowerCase();
+      const shelves = new Map(STAMP_SHELVES.map(([id]) => [id, []]));
+      for (const [id, definition] of Object.entries(studio.catalog.object_symbols)) {
+        if (['art', 'path', 'polygon'].includes(id)) continue;
+        const label = say(definition.label), shelf = shelfOf(id, definition);
+        const text = `${label} ${definition.label} ${id.replaceAll('_', ' ')} ${say(STAMP_SHELVES.find(row => row[0] === shelf)[1])}`.toLowerCase();
+        if (words && !words.split(/\s+/).every(word => text.includes(word))) continue;
+        shelves.get(favourites.has(id) ? 'favourites' : shelf).push([id, label]);
+      }
+      kind.replaceChildren();
+      for (const [shelf, title] of STAMP_SHELVES) {
+        const rows = shelves.get(shelf);
+        if (!rows.length) continue;
+        const group = doc.createElement('optgroup');
+        group.label = say(title);
+        for (const [id, label] of rows) {
+          const option = doc.createElement('option');
+          option.value = id;
+          option.textContent = shelf === 'favourites' ? `★ ${label}` : label;
+          group.append(option);
+        }
+        kind.append(group);
+      }
+      if (!kind.options.length) {
+        const none = doc.createElement('option');
+        none.value = ''; none.disabled = true; none.textContent = say('No stamp matches those words.');
+        kind.append(none);
+      }
+      if (previous && [...kind.options].some(option => option.value === previous)) kind.value = previous;
+      syncFavourite();
+    }
+    function syncFavourite() {
+      const button = node('btn-object-kind-favourite');
+      if (!button) return;
+      const id = node('render-object-kind').value, on = !!id && (sceneEditorChoices().favourites || []).includes(id);
+      button.disabled = !id;
+      button.setAttribute('aria-pressed', String(on));
+      button.querySelector('[aria-hidden]').textContent = on ? '★' : '☆';
+    }
+    function toggleFavourite() {
+      const id = node('render-object-kind').value;
+      if (!id) return;
+      const favourites = new Set(sceneEditorChoices().favourites || []);
+      if (favourites.has(id)) favourites.delete(id); else favourites.add(id);
+      rememberSceneEditor({favourites: [...favourites].filter(kind => Object.hasOwn(studio.catalog.object_symbols, kind))});
+      renderStampChoices();
+    }
+    /* A battle-map stamp's own first look (world/map_objects.py
+       BATTLE_SYMBOLS): sized in grid cells and given its height in the
+       scene's unit, so a table is a low obstacle and a bookshelf blocks
+       sight on the tabletop. */
+    const FEET_PER_UNIT = {ft: 1, m: 3.2808, squares: 5, mi: 5280, km: 3280.8};
+    function stampLook(kind) {
+      const look = studio.catalog.object_symbols[kind]?.look;
+      if (!look || geographic()) return {};
+      const spec = sceneSpec(), cell = 1000 / spec.columns;
+      const out = {fill: look.fill, size: Math.round(clamp(look.cells * cell / 10, .25, 100) * 1e4) / 1e4};
+      if (look.height_ft) out.height = Math.round(clamp(look.height_ft / (FEET_PER_UNIT[spec.unit] || 1), 0, 500) * 1e4) / 1e4;
+      if (look.height_ft >= 3) out.shadow = .35;
+      return out;
+    }
+
     function add(x = 50, y = 50) {
       if (objects().length >= MAX_OBJECTS) {
         message(`A composition can contain up to ${MAX_OBJECTS} objects.`);
         return;
       }
       const kind = node('render-object-kind').value;
-      const item = newObject(kind, {name: studio.catalog.object_symbols[kind].label, x, y});
+      if (!kind) { message(say('No stamp matches those words.')); return; }
+      const item = newObject(kind, {name: say(studio.catalog.object_symbols[kind].label), x, y, ...stampLook(kind)});
       change(() => selectNewObject(item), 'add artwork');
     }
 
@@ -2624,15 +2688,16 @@
         message(say(there ? 'Door taken out; the wall is closed again.' : 'Door added. Click it again with the room tool to take it out.'));
         return;
       }
-      for (const key of roomTools.boxCells(spec, height, value.start, value.end)) {
-        if (value.erase) cells.delete(key); else cells.add(key);
-      }
+      const keys = roomTools.boxCells(spec, height, value.start, value.end);
+      let laid = cells;
+      if (value.erase) for (const key of keys) laid.delete(key);
+      else laid = roomTools.layRoom(cells, keys, crypto.randomUUID().replaceAll('-', '').slice(0, 6));
       if (change(() => {
-        studio.appearance.objects = rebuildRooms(cells, objects());
+        studio.appearance.objects = rebuildRooms(laid, objects());
         selection.clear();
         selected = '';
       }, value.erase ? 'clear room floor' : 'draw room')) {
-        message(say(value.erase ? 'Floor cleared; the walls follow the rooms that are left.' : 'Room laid; its walls follow every room it touches.'));
+        message(say(value.erase ? 'Floor cleared; the walls follow the rooms that are left.' : 'Room laid. Draw over a room to join it; a room that only touches another gets a wall between them.'));
       }
     }
     function boxOf(value) {
@@ -4146,6 +4211,11 @@
       }
       if (zoom) syncZoomButtons();
       listen('render-object-snap', 'change', draw);
+      if (node('render-object-kind-search')) {
+        listen('render-object-kind-search', 'input', renderStampChoices);
+        listen('render-object-kind', 'change', syncFavourite);
+        listen('btn-object-kind-favourite', 'click', toggleFavourite);
+      }
       if (node('render-object-grid-snap')) {
         node('render-object-grid-snap').checked = sceneEditorChoices().gridSnap === true;
         listen('render-object-grid-snap', 'change', () => { rememberSceneEditor({gridSnap: node('render-object-grid-snap').checked}); draw(); });

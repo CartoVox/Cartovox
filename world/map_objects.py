@@ -71,6 +71,124 @@ SYMBOLS = {
                round(.78 - 1.78 * math.sin(i * math.pi / 32), 6)] for i in range(17)])]},
 }
 
+def _box(x0, y0, x1, y1, fill=True):
+    return path([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], True, fill)
+
+
+def _ring(r, steps=20, cx=0.0, cy=0.0):
+    return path(_oval(cx, cy, r, r, steps), True)
+
+
+def _lumpy(r, lumps=7, depth=.12, steps=56):
+    """A round outline with soft lobes: a bush or a tree's crown from above."""
+    def at(i, axis):
+        turn = i * math.tau / steps
+        reach = r * (1 - depth + depth * abs(math.cos(turn * lumps / 2)))
+        return round((math.cos(turn) if axis == 0 else math.sin(turn)) * reach, 6)
+    return [[at(i, 0), at(i, 1)] for i in range(steps)]
+
+
+def _star(outer, inner, points):
+    return [[round(math.cos(i * math.pi / points) * (inner if i % 2 else outer), 6),
+             round(math.sin(i * math.pi / points) * (inner if i % 2 else outer), 6)] for i in range(points * 2)]
+
+
+#: Battle-map pieces seen from straight above, for Scene Studio. Each says
+#: which shelf of the stamp library it sits on, how many grid cells across
+#: it is placed, and its first colour and height in feet (a table is a low
+#: obstacle, a bookshelf blocks sight on the tabletop). Original artwork.
+BATTLE_SYMBOLS = {
+    "table_round": {"label": "Round table", "group": "furniture", "look": {"cells": 1.6, "fill": "#a0784c", "height_ft": 3},
+                    "paths": [path(_oval(0, 0, .92, .92, 32), True, True), _ring(.62, 32)]},
+    "table_long": {"label": "Long table", "group": "furniture", "look": {"cells": 3, "fill": "#a0784c", "height_ft": 3},
+                   "paths": [_box(-1, -.42, 1, .42), path([[-1, -.14], [1, -.14]]), path([[-1, .14], [1, .14]])]},
+    "chair": {"label": "Chair", "group": "furniture", "look": {"cells": .7, "fill": "#8a6440", "height_ft": 3},
+              "paths": [_box(-.62, -.45, .62, .78), _box(-.72, -.9, .72, -.55)]},
+    "stool": {"label": "Stool", "group": "furniture", "look": {"cells": .55, "fill": "#8a6440", "height_ft": 2},
+              "paths": [path(_oval(0, 0, .8, .8, 20), True, True)]},
+    "bed": {"label": "Bed", "group": "furniture", "look": {"cells": 2, "fill": "#d8cdb5", "height_ft": 2},
+            "paths": [_box(-.55, -1, .55, 1), _box(-.42, -.9, .42, -.58), path([[-.55, -.3], [.55, -.3]]),
+                      path([[-.55, -.18], [.55, -.18]])]},
+    "bookshelf": {"label": "Bookshelf", "group": "furniture", "look": {"cells": 2, "fill": "#6f4f33", "height_ft": 7},
+                  "paths": [_box(-1, -.32, 1, .32), *[path([[x, -.32], [x, .32]]) for x in (-.6, -.25, .1, .45, .75)]]},
+    "barrel": {"label": "Barrel", "group": "furniture", "look": {"cells": .9, "fill": "#94693f", "height_ft": 4},
+               "paths": [path(_oval(0, 0, .88, .88, 28), True, True), _ring(.62, 28), _ring(.18, 12)]},
+    "crate": {"label": "Crate", "group": "furniture", "look": {"cells": 1, "fill": "#b48a57", "height_ft": 3},
+              "paths": [_box(-.86, -.86, .86, .86), _box(-.66, -.66, .66, .66, False),
+                        path([[-.66, -.66], [.66, .66]]), path([[-.66, .66], [.66, -.66]])]},
+    "chest": {"label": "Chest", "group": "furniture", "look": {"cells": 1, "fill": "#8a5a32", "height_ft": 2},
+              "paths": [_box(-.9, -.58, .9, .58), path([[-.9, -.12], [.9, -.12]]), _box(-.14, -.2, .14, .12),
+                        path([[-.55, -.58], [-.55, .58]]), path([[.55, -.58], [.55, .58]])]},
+    "rug": {"label": "Rug", "group": "furniture", "look": {"cells": 3, "fill": "#9c4a3a", "height_ft": 0},
+            "paths": [_box(-1, -.66, 1, .66), _box(-.82, -.5, .82, .5, False), path(_oval(0, 0, .32, .22, 16), True)]},
+    "throne": {"label": "Throne", "group": "furniture", "look": {"cells": 1.4, "fill": "#b08a3e", "height_ft": 5},
+               "paths": [_box(-.85, -.95, .85, -.5), _box(-.85, -.5, -.55, .85), _box(.55, -.5, .85, .85),
+                         _box(-.55, -.45, .55, .8), path([[0, -.95], [0, -.5]])]},
+    "fireplace": {"label": "Fireplace", "group": "furniture", "look": {"cells": 2, "fill": "#7d776d", "height_ft": 6},
+                  "paths": [_box(-1, -.6, 1, .1), path([[-.6, .1], [-.6, .6], [.6, .6], [.6, .1]]),
+                            path([[-.3, .1], [0, -.35], [.3, .1]], True)]},
+    "stairs": {"label": "Stairs", "group": "dungeon", "look": {"cells": 2, "fill": "#b9ad97", "height_ft": 0},
+               "paths": [_box(-.6, -1, .6, 1), *[path([[-.6, y], [.6, y]]) for y in (-.6, -.2, .2, .6)],
+                         path([[0, .8], [0, -.8]]), path([[-.2, -.55], [0, -.8], [.2, -.55]])]},
+    "pillar": {"label": "Pillar", "group": "dungeon", "look": {"cells": 1, "fill": "#9a9488", "height_ft": 12},
+               "paths": [path(_oval(0, 0, .82, .82, 28), True, True), _ring(.58, 28)]},
+    "statue": {"label": "Statue", "group": "dungeon", "look": {"cells": 1.2, "fill": "#a8a49a", "height_ft": 8},
+               "paths": [path([[round(math.cos(math.pi / 8 + i * math.pi / 4) * .95, 6),
+                                round(math.sin(math.pi / 8 + i * math.pi / 4) * .95, 6)] for i in range(8)], True, True),
+                         path(_oval(0, -.05, .42, .5, 20), True, True), path([[-.45, .35], [.45, .35]])]},
+    "altar": {"label": "Altar", "group": "dungeon", "look": {"cells": 2, "fill": "#c9c1b0", "height_ft": 3},
+              "paths": [_box(-1, -.5, 1, .5), _box(-.8, -.32, .8, .32, False), path([[0, -.22], [0, .22]]),
+                        path([[-.16, -.06], [.16, -.06]])]},
+    "sarcophagus": {"label": "Sarcophagus", "group": "dungeon", "look": {"cells": 2, "fill": "#b3ab9c", "height_ft": 3},
+                    "paths": [path([[-.42, -1], [.42, -1], [.62, -.55], [.48, 1], [-.48, 1], [-.62, -.55]], True, True),
+                              path([[-.3, -.8], [.3, -.8], [.44, -.48], [.34, .82], [-.34, .82], [-.44, -.48]], True)]},
+    "trapdoor": {"label": "Trapdoor", "group": "dungeon", "look": {"cells": 1, "fill": "#7a5634", "height_ft": 0},
+                 "paths": [_box(-.85, -.85, .85, .85), *[path([[x, -.85], [x, .85]]) for x in (-.42, 0, .42)],
+                           _ring(.12, 10, .62, 0)]},
+    "brazier": {"label": "Brazier", "group": "dungeon", "look": {"cells": 1, "fill": "#5a5048", "height_ft": 3},
+                "paths": [path(_oval(0, 0, .78, .78, 24), True, True), path(_star(.55, .22, 5), True)]},
+    "rubble": {"label": "Rubble", "group": "dungeon", "look": {"cells": 1.5, "fill": "#8f8a80", "height_ft": 1},
+               "paths": [path([[-.9, -.2], [-.55, -.6], [-.2, -.35], [-.35, .1]], True, True),
+                         path([[.1, -.8], [.55, -.7], [.5, -.3], [.15, -.35]], True, True),
+                         path([[-.1, .2], [.4, .05], [.8, .4], [.45, .85], [0, .7]], True, True),
+                         path([[-.8, .45], [-.5, .4], [-.55, .75]], True, True)]},
+    "web": {"label": "Cobweb", "group": "dungeon", "look": {"cells": 1.5, "fill": "#e9e6df", "height_ft": 0},
+            "paths": [*[path([[-1, -1], [round(-1 + 2 * math.cos(a), 6), round(-1 + 2 * math.sin(a), 6)]])
+                        for a in (0, math.pi / 8, math.pi / 4, 3 * math.pi / 8, math.pi / 2)],
+                      *[path([[round(-1 + r * math.cos(i * math.pi / 8), 6), round(-1 + r * math.sin(i * math.pi / 8), 6)]
+                              for i in range(5)]) for r in (.6, 1.2, 1.8)]]},
+    "window": {"label": "Window", "group": "dungeon", "look": {"cells": 1, "fill": "#bcd3dc", "height_ft": 0},
+               "paths": [_box(-1, -.16, 1, .16), path([[0, -.16], [0, .16]])]},
+    "tree_canopy": {"label": "Tree from above", "group": "outdoors", "look": {"cells": 3, "fill": "#6f8a52", "height_ft": 20},
+                    "paths": [path(_lumpy(.95, 9, .14), True, True), path(_lumpy(.6, 7, .16, 40), True),
+                              path([[0, 0], [.35, -.2]]), path([[0, 0], [-.3, .25]])]},
+    "bush": {"label": "Bush", "group": "outdoors", "look": {"cells": 1.2, "fill": "#7f9a5c", "height_ft": 3},
+             "paths": [path(_lumpy(.9, 6, .18, 40), True, True), path(_lumpy(.45, 5, .2, 24), True)]},
+    "boulder": {"label": "Boulder", "group": "outdoors", "look": {"cells": 1.5, "fill": "#8f8a80", "height_ft": 4},
+                "paths": [path([[-.9, -.1], [-.6, -.7], [.1, -.92], [.75, -.55], [.92, .15], [.5, .8], [-.3, .85], [-.85, .45]], True, True),
+                          path([[-.3, -.5], [0, -.1], [.35, .05]]), path([[0, -.1], [-.15, .4]])]},
+    "log": {"label": "Fallen log", "group": "outdoors", "look": {"cells": 3, "fill": "#7a5a3c", "height_ft": 2},
+            "paths": [_box(-.9, -.22, .9, .22), path(_oval(.9, 0, .1, .22, 16), True, True), path(_oval(.9, 0, .05, .12, 12), True),
+                      path([[-.6, -.08], [-.1, -.1]]), path([[.1, .08], [.5, .06]])]},
+    "campfire": {"label": "Campfire", "group": "outdoors", "look": {"cells": 1, "fill": "#e2944d", "height_ft": 0},
+                 "paths": [*[path(_oval(round(math.cos(i * math.tau / 8) * .75, 6), round(math.sin(i * math.tau / 8) * .75, 6), .2, .2, 10), True, True)
+                             for i in range(8)], path(_star(.48, .2, 4), True, True)]},
+    "tent_top": {"label": "Tent from above", "group": "outdoors", "look": {"cells": 2, "fill": "#cdb48a", "height_ft": 7},
+                 "paths": [_box(-.8, -1, .8, 1), path([[0, -1], [0, 1]]), path([[-.8, -1], [0, -.7], [.8, -1]]),
+                           path([[-.8, 1], [0, .7], [.8, 1]])]},
+    "wagon": {"label": "Wagon", "group": "outdoors", "look": {"cells": 2, "fill": "#94693f", "height_ft": 5},
+              "paths": [_box(-.45, -.8, .45, .8), _box(-.62, -.62, -.45, -.28), _box(.45, -.62, .62, -.28),
+                        _box(-.62, .28, -.45, .62), _box(.45, .28, .62, .62), path([[0, -.8], [0, -1]]),
+                        path([[-.45, -.2], [.45, -.2]]), path([[-.45, .3], [.45, .3]])]},
+    "pond": {"label": "Pond", "group": "outdoors", "look": {"cells": 3, "fill": "#7fa6ad", "height_ft": 0},
+             "paths": [path([[-.95, 0], [-.7, -.6], [-.1, -.85], [.55, -.7], [.95, -.1], [.75, .55], [.1, .85], [-.6, .7]], True, True),
+                       path([[-.5, -.2], [-.2, -.35]]), path([[.2, .3], [.5, .2]])]},
+    "standing_stone": {"label": "Standing stone", "group": "outdoors", "look": {"cells": 1, "fill": "#9a968c", "height_ft": 8},
+                       "paths": [path([[-.5, -.85], [.35, -.95], [.6, .2], [.3, .9], [-.4, .85], [-.65, .1]], True, True),
+                                 path([[-.2, -.5], [.1, 0]])]},
+}
+SYMBOLS.update(BATTLE_SYMBOLS)
+
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
