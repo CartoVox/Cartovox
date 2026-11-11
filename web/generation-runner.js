@@ -11,6 +11,9 @@
     'use strict';
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     // The finish says the tier the world was built at, which the job reports.
     const READY_WITHOUT_ATLAS = Object.freeze({
@@ -201,7 +204,7 @@
         if (copy.sheets && job.status === 'completed') {
           if (elements.generationStepText) elements.generationStepText.textContent = copy.completed;
           if (elements.generationClock) {
-            elements.generationClock.textContent = `finished in ${formatDuration(job.elapsed || 0)}`;
+            elements.generationClock.textContent = t('finished in {time}', { time: formatDuration(job.elapsed || 0) });
           }
           if (elements.generationProgressBar) {
             elements.generationProgressBar.style.width = '100%';
@@ -271,7 +274,7 @@
       function setClock(percent, elapsed, eta, estimate = {}) {
         const parts = [
           `${Math.round(percent)}%`,
-          `elapsed ${formatDuration(elapsed)}`,
+          t('elapsed {time}', { time: formatDuration(elapsed) }),
           ...presentation.timeLeft({
             eta, progress: percent, eta_range: estimate.range,
             eta_confidence: estimate.confidence,
@@ -348,8 +351,8 @@
         if (note) {
           note.textContent = available
             ? atlasPhase
-              ? 'Stop saves the plates drawn so far; the rest can follow later.'
-              : 'Cancel stops after the current safe simulation unit.'
+              ? t('Stop saves the plates drawn so far; the rest can follow later.')
+              : t('Cancel stops after the current safe simulation unit.')
             : '';
         }
         if (!button) return;
@@ -359,7 +362,7 @@
           button, !available,
           'Cancellation becomes available after a run starts.');
         button.setAttribute?.('aria-hidden', available ? 'false' : 'true');
-        button.textContent = atlasPhase ? 'Stop after this plate' : 'Cancel run';
+        button.textContent = atlasPhase ? t('Stop after this plate') : t('Cancel run');
       }
 
       function clearTimers(timers = activeTimers) {
@@ -390,7 +393,7 @@
         }
         if (elements.generationStepText) {
           elements.generationStepText.textContent =
-            `Could not start the run: ${error.message}. No world was replaced; your recipe remains available.`;
+            t('Could not start the run: {error}. No world was replaced; your recipe remains available.', { error: error.message });
         }
         context.setGenerationRecipeNote?.(state.rememberedRecipe);
       }
@@ -422,14 +425,11 @@
          the row that names the map and the button that opens its review. */
       async function resolveUncheckedImport() {
         const upload = state.terrainImportUpload;
-        const name = upload?.name || 'The imported map';
+        const name = upload?.name || t('The imported map');
         const remove = await context.requestConfirmation?.({
           eyebrow: 'Foundation map',
           title: 'Remove the map and generate an ordinary world?',
-          description: `${name} is still attached to Create, and its coastline `
-            + 'has not been confirmed, so no world can be built on it yet. '
-            + 'Remove it to generate from your current settings alone, or keep '
-            + 'it and check the coastline first.',
+          description: t('{name} is still attached to Create, and its coastline has not been confirmed, so no world can be built on it yet. Remove it to generate from your current settings alone, or keep it and check the coastline first.', { name }),
           confirmLabel: 'Remove map and generate',
         });
         if (remove) {
@@ -441,7 +441,7 @@
         // the button they pressed; Review map is the next step from there.
         const status = node('terrain-heightfield-status');
         if (status) {
-          status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating — or remove the map.';
+          status.textContent = t('Check the coastline preview and choose “Use this coastline” before generating — or remove the map.');
         }
         // Straight to the confirmation this is waiting for. It used to
         // scroll to the foundation row and focus its "Review map" button,
@@ -546,20 +546,20 @@
           elements.generationProgressBar.classList.remove('failed');
         }
         if (elements.generationStepText) {
-          elements.generationStepText.textContent = 'Starting the simulation…';
+          elements.generationStepText.textContent = t('Starting the simulation…');
         }
         if (elements.generationSubtitle) {
           elements.generationSubtitle.textContent =
-            `Seed ${seed} · ${preset}`
-            + (options.foundationHistoryId ? ' · selected deep-time era' : '')
+            `${t('Seed {seed}', { seed })} · ${preset}`
+            + (options.foundationHistoryId ? ` · ${t('selected deep-time era')}` : '')
             + (overrideCount
-              ? ` · ${overrideCount} custom setting${overrideCount === 1 ? '' : 's'}`
-              : ' · preset defaults')
+              ? ` · ${overrideCount === 1 ? t('1 custom setting') : t('{count} custom settings', { count: overrideCount })}`
+              : ` · ${t('preset defaults')}`)
             + (tier === 'full' ? '' : ` · ${tier}`)
-            + (atlas ? ` · ${atlasOptions.quality} atlas` : '');
+            + (atlas ? ` · ${t('{quality} atlas', { quality: atlasOptions.quality })}` : '');
         }
         if (elements.generationClock) {
-          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+          elements.generationClock.textContent = `0%  ·  ${t('elapsed {time}', { time: '0s' })}`;
         }
         setHealth(null, false);
         if (elements.generationLogTerminal) {
@@ -663,10 +663,10 @@
         }
         if (elements.generationSubtitle) {
           elements.generationSubtitle.textContent = options.subtitle
-            || `Generation job ${worldId}`;
+            || t('Generation job {id}', { id: worldId });
         }
         if (elements.generationClock) {
-          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+          elements.generationClock.textContent = `0%  ·  ${t('elapsed {time}', { time: '0s' })}`;
         }
         setHealth(null, false);
         if (elements.generationLogTerminal) {
@@ -874,18 +874,20 @@
                 ? options.doneText(data) : options.doneText;
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
-                  ? (doneText || 'Full-resolution simulation ready.')
+                  ? t(doneText || 'Full-resolution simulation ready.')
                   : copy.sheets ? copy.completed
                   : atlasRender.available_later
-                    ? (PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
+                    ? t(PLATES_LATER[data.outputs?.tier] || PLATES_LATER.full)
                     : deferred
-                      ? `World generated — ${deferred} atlas plate${deferred === 1 ? '' : 's'} deferred for later.`
-                      : (doneText
+                      ? (deferred === 1
+                        ? t('World generated — 1 atlas plate deferred for later.')
+                        : t('World generated — {count} atlas plates deferred for later.', { count: deferred }))
+                      : t(doneText
                         || 'Simulation completed — requested outputs are ready.');
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
-                  `finished in ${formatDuration(elapsed)}`;
+                  t('finished in {time}', { time: formatDuration(elapsed) });
               }
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
@@ -928,11 +930,12 @@
               }
               if (elements.generationStepText) {
                 elements.generationStepText.textContent =
-                  `${copy.title}: ${data.error || 'Unknown error'}. ${copy.recovery}`;
+                  t('{title}: {error}. {recovery}', { title: copy.title,
+                    error: data.error || t('Unknown error'), recovery: copy.recovery });
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
-                  `stopped after ${formatDuration(elapsed)}`;
+                  t('stopped after {time}', { time: formatDuration(elapsed) });
               }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               notifyBuildEnd(false, worldId, data.error || '');
@@ -950,11 +953,11 @@
               }
               if (elements.generationStepText) {
                 elements.generationStepText.textContent =
-                  data.current_step || 'Run cancelled safely.';
+                  t(data.current_step || 'Run cancelled safely.');
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
-                  `cancelled after ${formatDuration(elapsed)}`;
+                  t('cancelled after {time}', { time: formatDuration(elapsed) });
               }
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               await refreshArchive();
@@ -970,7 +973,7 @@
             }
             if (elements.generationStepText) {
               elements.generationStepText.textContent =
-                'Lost contact with the studio server — the run may still be going. Retrying…';
+                t('Lost contact with the studio server — the run may still be going. Retrying…');
             }
           } finally {
             if (activePollRequest === pending) activePollRequest = null;

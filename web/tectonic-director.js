@@ -241,13 +241,26 @@
           const removed = [...before.keys()].filter(id => !after.has(id)).length;
           const edited = [...after].filter(([id, item]) => before.has(id)
             && JSON.stringify(item) !== JSON.stringify(before.get(id))).length;
-          const label = { plates: 'plate', cratons: 'shield', margins: 'margin',
-            hotspots: 'hotspot' }[kind];
+          // Each count said whole, so every language words its own plural.
+          const words = {
+            plates: { added: [t('1 plate added'), t('{count} plates added', { count: added })],
+              edited: [t('1 plate edited'), t('{count} plates edited', { count: edited })],
+              removed: [t('1 plate removed'), t('{count} plates removed', { count: removed })] },
+            cratons: { added: [t('1 shield added'), t('{count} shields added', { count: added })],
+              edited: [t('1 shield edited'), t('{count} shields edited', { count: edited })],
+              removed: [t('1 shield removed'), t('{count} shields removed', { count: removed })] },
+            margins: { added: [t('1 margin added'), t('{count} margins added', { count: added })],
+              edited: [t('1 margin edited'), t('{count} margins edited', { count: edited })],
+              removed: [t('1 margin removed'), t('{count} margins removed', { count: removed })] },
+            hotspots: { added: [t('1 hotspot added'), t('{count} hotspots added', { count: added })],
+              edited: [t('1 hotspot edited'), t('{count} hotspots edited', { count: edited })],
+              removed: [t('1 hotspot removed'), t('{count} hotspots removed', { count: removed })] },
+          }[kind];
           for (const [count, action] of [[added, 'added'], [edited, 'edited'], [removed, 'removed']]) {
-            if (count) parts.push(`${count} ${label}${count === 1 ? '' : 's'} ${action}`);
+            if (count) parts.push(words[action][count === 1 ? 0 : 1]);
           }
         }
-        if (director.doc.name !== director.applied.name) parts.push('plan renamed');
+        if (director.doc.name !== director.applied.name) parts.push(t('plan renamed'));
         return parts;
       }
 
@@ -268,12 +281,14 @@
         ]) {
           if (values[key] === undefined || values[key] === '') continue;
           if (!finite(values[key]) || Number(values[key]) < min || Number(values[key]) > max) {
-            return { ok: false, message: `${key === 'speed_scale' ? 'Speed' : 'Bearing'} must be between ${min} and ${max}.` };
+            return { ok: false, message: key === 'speed_scale'
+              ? t('Speed must be between {min} and {max}.', { min, max })
+              : t('Bearing must be between {min} and {max}.', { min, max }) };
           }
           patch[key] = Number(values[key]);
         }
         if (!director.selectedPlates.size || !Object.keys(patch).length) {
-          return { ok: false, message: 'Select plates and choose at least one change.' };
+          return { ok: false, message: t('Select plates and choose at least one change.') };
         }
         const before = snapshot();
         director.doc.plates.filter(plate => director.selectedPlates.has(plate.id))
@@ -282,7 +297,7 @@
             else plate[key] = value;
           }));
         const changed = JSON.stringify(before) !== JSON.stringify(director.doc);
-        commit(before, { message: `Updated ${director.selectedPlates.size} selected plates in the unapplied draft. Check, then use this plan.` });
+        commit(before, { message: t('Updated {count} selected plates in the unapplied draft. Check, then use this plan.', { count: director.selectedPlates.size }) });
         return { ok: true, changed };
       }
 
@@ -454,7 +469,7 @@
 
       function setMapStatus(message) {
         const status = doc.getElementById?.('director-map-status');
-        if (status) status.textContent = message;
+        if (status) status.textContent = t(message);
       }
 
       function updateDraftUI(message = '') {
@@ -470,16 +485,16 @@
         if (clear) clear.disabled = !payloadFor(director.doc);
         const status = doc.getElementById?.('director-apply-state');
         if (status) {
-          status.textContent = message || (dirty
+          status.textContent = t(message || (dirty
             ? 'Unapplied draft — generation still uses the last applied tectonic plan.'
-            : 'Draft matches the applied tectonic plan.');
+            : 'Draft matches the applied tectonic plan.'));
         }
         const summary = doc.getElementById?.('director-pending-changes');
         if (summary) {
           const changes = pendingChanges();
           summary.textContent = changes.length
-            ? `Pending: ${changes.join(' · ')}. Check, then use this plan.`
-            : 'No pending tectonic changes.';
+            ? t('Pending: {changes}. Check, then use this plan.', { changes: changes.join(' · ') })
+            : t('No pending tectonic changes.');
         }
       }
 
@@ -628,7 +643,7 @@
           const checkbox = doc.createElement('input');
           checkbox.type = 'checkbox';
           checkbox.checked = director.selectedPlates.has(entry.id);
-          checkbox.setAttribute('aria-label', `Select ${entry.name || entry.id} for batch editing`);
+          checkbox.setAttribute('aria-label', t('Select {name} for batch editing', { name: entry.name || entry.id }));
           checkbox.dataset.directorPlateSelect = entry.id;
           listenRendered(checkbox, 'change', () => {
             const checked = checkbox.checked;
@@ -640,7 +655,7 @@
           });
           label.appendChild(checkbox);
           const text = doc.createElement('span');
-          text.textContent = 'Select';
+          text.textContent = t('Select');
           label.appendChild(text);
           card.appendChild(label);
           const region = isGuidePlate(entry)
@@ -673,7 +688,7 @@
               if (field.max !== undefined) control.max = String(field.max);
               if (field.step !== undefined) control.step = String(field.step);
             }
-            control.placeholder = field.placeholder || field.key;
+            control.placeholder = t(field.placeholder || field.key);
             control.value = entry[field.key] ?? '';
             if (isGuidePlate(entry) && (field.key === 'lat' || field.key === 'lon')) {
               // Where the region's own ground puts its seed.
@@ -683,7 +698,7 @@
               control.placeholder = t('simulated');
             }
           }
-          const fieldLabel = field.label || field.placeholder || field.key;
+          const fieldLabel = t(field.label || field.placeholder || field.key);
           control.title = fieldLabel;
           control.setAttribute(
             'aria-label', `${entry.name || entry.id || kind} — ${fieldLabel}`);
@@ -701,17 +716,19 @@
         remove.type = 'button';
         remove.className = 'icon-btn';
         remove.textContent = '×';
-        remove.title = `Remove ${entry.name || entry.id}`;
+        remove.title = t('Remove {name}', { name: entry.name || entry.id });
         remove.setAttribute('aria-label', remove.title);
         listenRendered(remove, 'click', () => {
           const touching = kind === 'plates'
             ? director.doc.margins.filter(margin => margin.first === entry.id || margin.second === entry.id).length : 0;
           confirmThen({
             eyebrow: 'Tectonic Director',
-            title: `Remove ${entry.name || entry.id}?`,
+            title: t('Remove {name}?', { name: entry.name || entry.id }),
             description: touching
-              ? `The ${touching} margin${touching === 1 ? '' : 's'} touching this plate go with it. Undo brings them back.`
-              : 'Undo brings it back.',
+              ? (touching === 1
+                ? t('The 1 margin touching this plate go with it. Undo brings them back.')
+                : t('The {count} margins touching this plate go with it. Undo brings them back.', { count: touching }))
+              : t('Undo brings it back.'),
             confirmLabel: 'Remove',
           }, () => {
             const before = snapshot();
@@ -816,7 +833,7 @@
         return line
           + `<circle class="director-motion-handle" data-director-handle="${escapeHtml(plate.id)}" `
           + `cx="${target.x.toFixed(2)}" cy="${target.y.toFixed(2)}" r="11">`
-          + `<title>${bearing.toFixed(0)}° · ${speed.toFixed(1)}× speed</title></circle>`;
+          + `<title>${escapeHtml(t('{bearing}° · {speed}× speed', { bearing: bearing.toFixed(0), speed: speed.toFixed(1) }))}</title></circle>`;
       }
 
       function seedMarkup(kind, item, index) {
@@ -932,15 +949,19 @@
         svg.innerHTML = guideMarkup() + graticuleMarkup() + marginMarkup() + motionMarkup()
           + plates + cratons;
         const conflictCount = (director.preflight?.problems || []).length;
-        svg.setAttribute('aria-label',
-          `Tectonic coordinate canvas with ${director.doc.plates.length} plate seeds, `
-          + `${director.doc.cratons.length} craton nuclei and ${director.doc.margins.length} margins`
-          + `${conflictCount ? `; ${conflictCount} checked conflicts` : ''}`);
+        const canvasValues = { plates: director.doc.plates.length,
+          cratons: director.doc.cratons.length, margins: director.doc.margins.length,
+          conflicts: conflictCount };
+        svg.setAttribute('aria-label', conflictCount
+          ? t('Tectonic coordinate canvas with {plates} plate seeds, {cratons} craton nuclei and {margins} margins; {conflicts} checked conflicts', canvasValues)
+          : t('Tectonic coordinate canvas with {plates} plate seeds, {cratons} craton nuclei and {margins} margins', canvasValues));
         Array.from(doc.querySelectorAll?.('[data-director-map-tool]') || [])
           .forEach(button => button.setAttribute('aria-pressed', String(
             button.dataset.directorMapTool === director.mapTool)));
         setMapStatus(conflictCount
-          ? `${conflictCount} checked conflict${conflictCount === 1 ? '' : 's'} highlighted. ${mapInstruction()}`
+          ? (conflictCount === 1
+            ? t('1 checked conflict highlighted. {instruction}', { instruction: t(mapInstruction()) })
+            : t('{count} checked conflicts highlighted. {instruction}', { count: conflictCount, instruction: t(mapInstruction()) }))
           : mapInstruction());
       }
 
@@ -1028,7 +1049,7 @@
         if (collection === 'cratons') item.radius_km = 1400;
         director.doc[collection].push(item);
         director.selected = { kind: collection, id: item.id };
-        commit(before, { message: `Added ${item.name} to the unapplied draft.` });
+        commit(before, { message: t('Added {name} to the unapplied draft.', { name: item.name }) });
       }
 
       function addMapMargin(plateId) {
@@ -1231,7 +1252,7 @@
         if (problems) {
           problems.hidden = director.activeStage !== 'audit';
           if (!director.preflight && !problems.textContent) {
-            problems.textContent = 'Not checked.';
+            problems.textContent = t('Not checked.');
           }
         }
         const badge = doc.getElementById?.('director-conflict-count');
@@ -1251,7 +1272,7 @@
         const group = doc.createElement('fieldset');
         group.className = 'director-batch';
         const legend = doc.createElement('legend');
-        legend.textContent = `Batch edit · ${director.selectedPlates.size} plates selected`;
+        legend.textContent = t('Batch edit · {count} plates selected', { count: director.selectedPlates.size });
         group.appendChild(legend);
         const actions = doc.createElement('div');
         actions.className = 'director-batch-actions';
@@ -1259,7 +1280,7 @@
           const button = doc.createElement('button');
           button.type = 'button';
           button.className = 'btn btn-ghost btn-sm';
-          button.textContent = label;
+          button.textContent = t(label);
           listenRendered(button, 'click', () => {
             director.selectedPlates = new Set(select ? director.doc.plates.map(plate => plate.id) : []);
             render();
@@ -1276,21 +1297,21 @@
         ]) {
           const label = doc.createElement('label');
           const text = doc.createElement('span');
-          text.textContent = title;
+          text.textContent = t(title);
           label.appendChild(text);
           const input = doc.createElement(options ? 'select' : 'input');
           input.dataset.directorBatchField = key;
-          input.setAttribute('aria-label', `Batch ${title}`);
+          input.setAttribute('aria-label', t('Batch {setting}', { setting: t(title) }));
           if (options) {
             for (const [value, text] of options) {
               const option = doc.createElement('option');
               option.value = value;
-              option.textContent = text;
+              option.textContent = t(text);
               input.appendChild(option);
             }
           } else {
             input.type = 'number';
-            input.placeholder = 'Keep existing';
+            input.placeholder = t('Keep existing');
             input.min = key === 'speed_scale' ? '0.1' : '0';
             input.max = key === 'speed_scale' ? '4' : '359';
             input.step = '0.1';
@@ -1304,11 +1325,11 @@
         const status = doc.createElement('p');
         status.className = 'side-note';
         status.setAttribute('role', 'status');
-        status.textContent = 'Blank fields keep each plate’s value. Changes stay in the draft until you check and use this plan.';
+        status.textContent = t('Blank fields keep each plate’s value. Changes stay in the draft until you check and use this plan.');
         const apply = doc.createElement('button');
         apply.type = 'button';
         apply.className = 'btn btn-ghost btn-sm';
-        apply.textContent = 'Change selected plates';
+        apply.textContent = t('Change selected plates');
         apply.dataset.disabledHint = 'Select one or more plates on the map first.';
         apply.disabled = !director.selectedPlates.size;
         listenRendered(apply, 'click', () => {
@@ -1332,7 +1353,7 @@
         const navigation = doc.createElement('div');
         navigation.className = 'director-stage-nav';
         navigation.setAttribute('role', 'group');
-        navigation.setAttribute('aria-label', 'Tectonic settings');
+        navigation.setAttribute('aria-label', t('Tectonic settings'));
         host.appendChild(navigation);
         const pending = doc.createElement('p');
         pending.id = 'director-pending-changes';
@@ -1347,7 +1368,10 @@
           toggle.className = 'director-stage-toggle';
           toggle.id = `director-stage-toggle-${stage.id}`;
           toggle.dataset.directorStage = stage.id;
-          toggle.textContent = labels[stage.id] || stage.label;
+          // 'Plates' and 'Motion' already mean atlas plates and animation in the
+          // catalogue, so those two tabs keep their English names.
+          const tabLabel = labels[stage.id] || stage.label;
+          toggle.textContent = stage.id === 'plates' || stage.id === 'motion' ? tabLabel : t(tabLabel);
           toggle.setAttribute('aria-controls', `director-stage-${stage.id}${
             stage.id === 'audit' ? ' director-problems' : ''}`);
           listenRendered(toggle, 'click', () => openStage(
@@ -1393,7 +1417,7 @@
             if (!director.doc.plates.length) {
               const empty = doc.createElement('p');
               empty.className = 'side-note';
-              empty.textContent = 'Place a plate seed first.';
+              empty.textContent = t('Place a plate seed first.');
               block.appendChild(empty);
             }
           } else if (!(director.guide && (kind === 'plates' || kind === 'cratons'))) {
@@ -1401,7 +1425,9 @@
             const add = doc.createElement('button');
             add.type = 'button';
             add.className = 'btn btn-ghost btn-sm';
-            add.textContent = `Add ${stage.label.toLowerCase().replace(/s$/, '')}`;
+            add.textContent = {
+              plates: t('Add plate'), cratons: t('Add shield'), margins: t('Add margin'), hotspots: t('Add hotspot'),
+            }[kind] || t('Add {item}', { item: stage.label.toLowerCase().replace(/s$/, '') });
             listenRendered(add, 'click', () => {
               const before = snapshot();
               director.doc[kind].push({ id: newId(kind) });
@@ -1424,10 +1450,10 @@
         const label = doc.getElementById?.('director-count');
         if (!label) return;
         const parts = [];
-        const many = (number, one, more) =>
-          `${number} ${number === 1 ? one : more}`;
+        const many = (number, one, more) => (number === 1 ? one : more);
         if (director.doc.cratons.length && !director.guide) {
-          parts.push(many(director.doc.cratons.length, 'shield', 'shields'));
+          const count = director.doc.cratons.length;
+          parts.push(many(count, t('1 shield'), t('{count} shields', { count })));
         }
         if (director.guide) {
           // Moved first: the brief index reads this line's first number.
@@ -1436,15 +1462,18 @@
               .map(margin => ({ first: margin.between[0], second: margin.between[1] }))).size,
             count: director.guide.regions.length }));
         } else if (director.doc.plates.length) {
-          parts.push(many(director.doc.plates.length, 'plate', 'plates'));
+          const count = director.doc.plates.length;
+          parts.push(many(count, t('1 plate'), t('{count} plates', { count })));
         }
         if (director.doc.margins.length) {
-          parts.push(many(director.doc.margins.length, 'margin', 'margins'));
+          const count = director.doc.margins.length;
+          parts.push(many(count, t('1 margin'), t('{count} margins', { count })));
         }
         if (director.doc.hotspots.length) {
-          parts.push(many(director.doc.hotspots.length, 'hotspot', 'hotspots'));
+          const count = director.doc.hotspots.length;
+          parts.push(many(count, t('1 hotspot'), t('{count} hotspots', { count })));
         }
-        label.textContent = parts.length ? parts.join(' · ') : 'nothing pinned';
+        label.textContent = parts.length ? parts.join(' · ') : t('nothing pinned');
       }
 
       /* The button that asked for the check carries the spinner while the
@@ -1458,7 +1487,7 @@
         openStage('audit');
         const checkedDraft = cloneDocument(source);
         const version = ++checkVersion;
-        host.textContent = 'Checking…';
+        host.textContent = t('Checking…');
         try {
           const { response, data } = await trackWork(async () => {
             const answer = await request('/api/tectonic-director/preflight', {
@@ -1486,8 +1515,7 @@
           if (JSON.stringify(checkedDraft) !== JSON.stringify(director.doc)) {
             invalidateCheck();
             render();
-            host.textContent = 'The draft changed while it was being checked. '
-              + 'Check the current draft again.';
+            host.textContent = t('The draft changed while it was being checked. Check the current draft again.');
             return null;
           }
           director.preflight = data;
@@ -1539,7 +1567,9 @@
         render();
         const problemCount = data.problems.length;
         updateDraftUI(problemCount
-          ? `Applied to the generation plan with ${problemCount} checked conflict${problemCount === 1 ? '' : 's'} highlighted.`
+          ? (problemCount === 1
+            ? t('Applied to the generation plan with 1 checked conflict highlighted.')
+            : t('Applied to the generation plan with {count} checked conflicts highlighted.', { count: problemCount }))
           : 'Applied to the generation plan.');
         return data;
       }
@@ -1612,7 +1642,7 @@
         const version = ++auditVersion;
         panel.classList.remove('hidden');
         toggle?.setAttribute('aria-expanded', 'true');
-        summary.textContent = 'Reading the finished world…';
+        summary.textContent = t('Reading the finished world…');
         host.innerHTML = '';
         const overview = doc.getElementById?.('director-world-tectonics');
         if (overview) overview.innerHTML = '';
@@ -1737,13 +1767,13 @@
         host.innerHTML = `
           ${saved.map_available ? `<img class="director-world-map"
             src="/api/worlds/${encodeURIComponent(worldId)}/file/04_tectonics.png"
-            alt="Saved tectonic plate map for this world">` : ''}
+            alt="${escapeHtml(t('Saved tectonic plate map for this world'))}">` : ''}
           ${saved.map_available ? `<button type="button" class="btn btn-ghost btn-sm"
-            data-director-saved-map>Show tectonic plates on map</button>` : ''}
+            data-director-saved-map>${escapeHtml(t('Show tectonic plates on map'))}</button>` : ''}
           ${saved.available && saved.source === 'provenance' ? ''
-            : `<p>${saved.available
-              ? 'Read from saved plate and boundary fields; motion details were not saved.'
-              : 'This world has no saved tectonic records.'}</p>`}
+            : `<p>${escapeHtml(saved.available
+              ? t('Read from saved plate and boundary fields; motion details were not saved.')
+              : t('This world has no saved tectonic records.'))}</p>`}
           ${saved.disc_map ? `<p>${escapeHtml(t(
             'Plate sizes and crust are read inside the rim on the disc’s own map, at {distance} per cell; {count} more plates of the hidden globe lie wholly past the rim.',
             { distance: `${number(saved.disc_map.km_per_cell)} km`,
@@ -1766,10 +1796,10 @@
             <p class="director-boundary-lead">${escapeHtml(t('Each kind of meeting shapes the ground its own way. Earth’s plates move 2 to 10 centimetres a year, about as fast as fingernails grow.'))}</p>
             <ul class="director-boundaries">${boundaries.map(row => boundaryRow(row, number)).join('')}</ul>` : ''}
           ${plates.length ? `<details class="director-plate-motions"><summary>${escapeHtml(t('Plate motions and crust ({count})', { count: plates.length }))}</summary>
-            <ul>${plates.map(plate => `<li><strong>Plate ${escapeHtml(plate.id)}</strong>${
-              finite(plate.area_mkm2) ? ` · ${number(plate.area_mkm2)} million km²` : ''}${
+            <ul>${plates.map(plate => `<li><strong>${escapeHtml(t('Plate {id}', { id: plate.id }))}</strong>${
+              finite(plate.area_mkm2) ? ` · ${escapeHtml(t('{area} million km²', { area: number(plate.area_mkm2) }))}` : ''}${
               finite(plate.continental_crust_share)
-                ? ` · ${number(Math.round(plate.continental_crust_share * 100))}% continental crust` : ''}${
+                ? ` · ${escapeHtml(t('{share}% continental crust', { share: number(Math.round(plate.continental_crust_share * 100)) }))}` : ''}${
               finite(plate.angular_speed_deg_per_myr)
                 ? ` · ${number(plate.angular_speed_deg_per_myr)}°/Myr` : ''}${
               plate.euler_pole ? ` · ${pole(plate.euler_pole)}` : ''}</li>`).join('')}</ul></details>` : ''}`;
@@ -1780,7 +1810,7 @@
           maps.discPicture(`/api/worlds/${encodeURIComponent(worldId)}/dynamic-map?view=tectonics&projection=equirectangular`,
             disc, 320).then((url) => {
             picture.src = url;
-            picture.alt = 'Saved tectonic plate map of this disc';
+            picture.alt = t('Saved tectonic plate map of this disc');
             picture.hidden = false;
           }).catch(() => { picture.hidden = false; });
         }

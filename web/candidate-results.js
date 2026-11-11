@@ -212,14 +212,15 @@
         const raw = parent ? result.parent_seed : result?.search_seed;
         const shown = hasShortlist && Number.isSafeInteger(raw);
         note.hidden = !shown;
-        note.textContent = shown ? `${parent ? 'Parent world seed' : 'Search seed'}: ${raw}` : '';
+        note.textContent = shown ? (parent ? t('Parent world seed: {seed}', { seed: raw })
+          : t('Search seed: {seed}', { seed: raw })) : '';
         if (parent && result.variation_options?.sequence_seed != null) {
           note.textContent=t('Parent world seed: {parent} · variation sequence: {sequence}',{
             parent:raw,sequence:result.variation_options.sequence_seed});
         }
         note.title = parent
-          ? 'Nearby variations keep this world seed and use their own recorded settings.'
-          : 'The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences.';
+          ? t('Nearby variations keep this world seed and use their own recorded settings.')
+          : t('The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences.');
       }
 
       function cardSeed(seed) {
@@ -415,8 +416,8 @@
           ...inputs.overrides, ...parent.variation_overrides };
         if (elements.scanStatusText) {
           elements.scanStatusText.textContent = baseSeed === null
-            ? `Trying ${budget} seeds to find ${count} good, different matches…`
-            : `Exploring ${count} variations of this world…`;
+            ? t('Trying {budget} seeds to find {count} good, different matches…', { budget, count })
+            : t('Exploring {count} variations of this world…', { count });
         }
         searchingView(count);
         const names = new Map();
@@ -485,8 +486,11 @@
           firstProgress = false;
           if (progressing) {
             const summary = doc.getElementById?.('candidate-search-summary');
-            if (summary) summary.textContent = `Search continuing · ${data.completed} of ${
-              data.budget} ${data.variation_kind === 'neighbour' ? 'settings' : 'seeds'} checked · ${data.pass_count} passed`;
+            if (summary) summary.textContent = data.variation_kind === 'neighbour'
+              ? t('Search continuing · {completed} of {budget} settings checked · {passed} passed', {
+                completed: data.completed, budget: data.budget, passed: data.pass_count })
+              : t('Search continuing · {completed} of {budget} seeds checked · {passed} passed', {
+                completed: data.completed, budget: data.budget, passed: data.pass_count });
           }
         }
 
@@ -562,9 +566,9 @@
               ? globalThis.AtlasJobPresentation?.queueText?.(data, globalThis.AtlasFormatting?.duration || String)
               : null;
             if (elements.scanStatusText) elements.scanStatusText.textContent =
-              data.status === 'queued' ? (waiting ? `${waiting.step} · ${waiting.clock}` : 'Waiting for the current build to finish…')
-                : `Checked ${data.completed} of ${data.budget || budget} seeds · ${
-                  data.pass_count || 0} passing. You can inspect the matches now.`;
+              data.status === 'queued' ? (waiting ? `${waiting.step} · ${waiting.clock}` : t('Waiting for the current build to finish…'))
+                : t('Checked {completed} of {budget} seeds · {passed} passing. You can inspect the matches now.', {
+                  completed: data.completed, budget: data.budget || budget, passed: data.pass_count || 0 });
             await pause(500);
             if (!initialized || version !== searchVersion) return null;
             const polled = await request(endpoint, { method: 'POST',
@@ -599,8 +603,8 @@
             announce(
               'completed',
               baseSeed === null ? 'Your shortlist is ready'
-                : `${shown} variation${shown === 1 ? ' is' : 's are'} ready`,
-              `${shown} world${shown === 1 ? ' is' : 's are'} saved in this browser.`,
+                : (shown === 1 ? t('1 variation is ready') : t('{count} variations are ready', { count: shown })),
+              shown === 1 ? t('1 world is saved in this browser.') : t('{count} worlds are saved in this browser.', { count: shown }),
             );
           }
           /* The brief's reading already shows its own messages here, read
@@ -770,8 +774,8 @@
         return `<li class="${tone}"${check.id ? ` data-check="${escapeHtml(check.id)}"` : ''}${
           check.unmeasured || check.method ? ` data-tip="${escapeHtml(check.unmeasured || check.method)}"` : ''}><span>${
           mark}</span>${mode ? `<b class="check-mode">${mode}</b> ` : ''}${escapeHtml(label)}${
-          found ? ` — measured ${escapeHtml(found)}` : ''}${
-          saysTarget ? ` <em>${unread ? '' : 'wanted '}${escapeHtml(check.target)}</em>` : ''}</li>`;
+          found ? ` — ${escapeHtml(t('measured {value}', { value: found }))}` : ''}${
+          saysTarget ? ` <em>${escapeHtml(unread ? check.target : t('wanted {target}', { target: check.target }))}</em>` : ''}</li>`;
       }
 
       /* The land shape's checks a brief with no world ocean leaves out
@@ -782,7 +786,7 @@
         if (!left?.reason) return '';
         const labels = Array.isArray(left.labels) ? left.labels.join(', ') : '';
         return `<li class="left-out" data-checks-left-out="${escapeHtml(left.band || '')}"><span>–</span>${
-          escapeHtml(left.reason)}${labels ? ` Left out: ${escapeHtml(labels)}.` : ''}</li>`;
+          escapeHtml(left.reason)}${labels ? ` ${escapeHtml(t('Left out: {checks}.', { checks: labels }))}` : ''}</li>`;
       }
 
       /* The fit in one line, and the checks it counts for the tooltip:
@@ -903,9 +907,9 @@
         }
         const facts = figureValues(world);
         if (facts.land !== null && facts.land >= 0 && facts.land <= 100) {
-          return `${Math.round(facts.land)}% land coverage`;
+          return t('{share}% land coverage', { share: Math.round(facts.land) });
         }
-        return 'Geography not measured';
+        return t('Geography not measured');
       }
 
       function cardWarning(contract) {
@@ -918,8 +922,9 @@
           return null;
         }
         return {
-          text: missed.length ? `${missed.length} check${missed.length === 1 ? '' : 's'} missed`
-            : 'Requirements missed',
+          text: missed.length ? (missed.length === 1 ? t('1 check missed')
+            : t('{count} checks missed', { count: missed.length }))
+            : t('Requirements missed'),
           tone: contract.passed === false || missed.some(check => check.hard) ? 'failed' : 'review',
           detail: fitSummary(contract).detail,
         };
@@ -960,13 +965,13 @@
                 globalThis.AtlasCreateMountainSketch?.cardOverlay?.(
                   state.activeBrief?.mountain_guide, world.mountain_guide) || ''}</span>
               <span class="candidate-name">${name}</span>
-              <span class="candidate-signature">${escapeHtml(geographicSignature(world))}</span>
+              <span class="candidate-signature">${escapeHtml(t(geographicSignature(world)))}</span>
               <span class="candidate-numbers">
                 <span><b>${escapeHtml(continents)}</b> <i data-short="cont.">${
-                  continents === 1 ? 'continent' : 'continents'}</i></span>
+                  escapeHtml(continents === 1 ? t('continent') : t('continents'))}</i></span>
                 <span${islandsTip() ? ` data-tip="${escapeHtml(islandsTip())}"` : ''}><b>${
-                  escapeHtml(facts.islands)}</b> <i data-short="isl.">islands</i></span>
-                <span data-tip="Share of the land in the largest landmass">largest <b>${
+                  escapeHtml(facts.islands)}</b> <i data-short="isl.">${escapeHtml(t('islands'))}</i></span>
+                <span data-tip="${escapeHtml(t('Share of the land in the largest landmass'))}">${escapeHtml(t('largest'))} <b>${
                   escapeHtml(facts.largest)}</b></span>
               </span>
               ${warning ? `<span class="candidate-fit contract-badge ${warning.tone}"${warning.detail
@@ -974,27 +979,28 @@
             </button>
             <button class="card-fav ${decision.favorite ? 'starred' : ''}"
                     type="button"
-                    aria-label="${decision.favorite
-                      ? 'Remove favourite' : 'Favourite'} ${name}"
+                    aria-label="${escapeHtml(decision.favorite
+                      ? t('Remove favourite {name}', { name: candidateName(world) })
+                      : t('Favourite {name}', { name: candidateName(world) }))}"
                     aria-pressed="${decision.favorite ? 'true' : 'false'}"
                     data-ui-action="candidate-curate" data-seed="${seed}"
                     data-curation-action="favorite"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></button>
             <div class="candidate-card-tools">
               <button class="compare-choice" type="button"
                       aria-pressed="${checked ? 'true' : 'false'}"
-                      aria-label="Compare ${name}"
+                      aria-label="${escapeHtml(t('Compare {name}', { name: candidateName(world) }))}"
                       data-ui-action="candidate-compare" data-seed="${seed}" data-i18n="Compare">Compare</button>
               <details class="candidate-more">
-                <summary aria-label="More for ${name}"><svg
+                <summary aria-label="${escapeHtml(t('More for {name}', { name: candidateName(world) }))}"><svg
                   class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>
                 <button class="btn btn-ghost" type="button" data-ui-action="candidate-curate"
                         data-seed="${seed}" data-curation-action="note">${
-                  decision.note ? 'Edit note' : 'Add note'}</button>
+                  escapeHtml(decision.note ? t('Edit note') : t('Add note'))}</button>
                 <button class="btn btn-ghost ${
                   decision.rejected ? 'danger-soft' : ''}" type="button"
                         data-ui-action="candidate-curate" data-seed="${seed}"
                         data-curation-action="reject">${
-                  decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
+                  escapeHtml(decision.rejected ? t('Restore candidate') : t('Reject candidate'))}</button>
               </div></details>
             </div>
             ${decision.rejected
@@ -1177,7 +1183,7 @@
           }
         } else if (action === 'note') {
           const note = await requestTextInput({
-            title: `Note for ${candidate ? candidateName(candidate) : 'this world'}`,
+            title: candidate ? t('Note for {name}', { name: candidateName(candidate) }) : t('Note for this world'),
             description: 'What do you want to remember about this world?',
             initial: decision.note || '',
             confirmLabel: 'Save note',
@@ -1193,7 +1199,7 @@
             decision.reason = '';
           } else {
             const reason = await requestTextInput({
-              title: `Reject ${candidate ? candidateName(candidate) : 'this world'}`,
+              title: candidate ? t('Reject {name}', { name: candidateName(candidate) }) : t('Reject this world'),
               description: 'Why is this world not right? This helps future '
                 + 'searches avoid circling back to it.',
               initial: decision.reason || '',
@@ -1267,8 +1273,8 @@
           const values = selected.map((_, index) => String(read(index)));
           const same = values.every(text => text === values[0]);
           return `<tr${same && selected.length > 1 ? ' class="is-same"' : ''}><th scope="row">${
-            escapeHtml(label)}</th>${values.map((text, index) =>
-            cell(text, tip?.(index))).join('')}</tr>`;
+            escapeHtml(t(label))}</th>${values.map((text, index) =>
+            cell(text, (tipText => (tipText ? t(tipText) : tipText))(tip?.(index)))).join('')}</tr>`;
         });
         // Reuse only the selected-tier pass already measured on Choose.
         // These are additional facts: the original shortlist rows and its
@@ -1294,20 +1300,20 @@
               data-seed="${escapeHtml(candidateKey(item))}">${escapeHtml(
                 t('Inspect at {tier} detail', { tier: tierName }))}</button></td>`).join('')}</tr>`);
         }
-        body.push(`<tr class="compare-stories"><th scope="row">Worth writing</th>${
+        body.push(`<tr class="compare-stories"><th scope="row" data-i18n="Worth writing">Worth writing</th>${
           selected.map(item => `<td><ul class="story-affordances">${
             (item.story_affordances || []).map(story =>
               `<li>${escapeHtml(story)}</li>`).join('')}</ul></td>`).join('')}</tr>`);
         const notes = selected.map(item =>
           state.candidateCuration[String(candidateKey(item))]?.note || '');
         if (notes.some(Boolean)) {
-          body.push(`<tr class="compare-notes"><th scope="row">Your note</th>${
+          body.push(`<tr class="compare-notes"><th scope="row" data-i18n="Your note">Your note</th>${
             notes.map(note => `<td>${escapeHtml(note)}</td>`).join('')}</tr>`);
         }
         body.push(`<tr class="compare-actions"><th scope="row"></th>${
           selected.map(item => `<td><button type="button" class="text-btn compare-remove"
             data-ui-action="candidate-compare" data-seed="${escapeHtml(candidateKey(item))}"
-            aria-label="Remove ${escapeHtml(candidateName(item))} from the comparison" data-i18n="Remove">Remove</button></td>`).join('')}</tr>`);
+            aria-label="${escapeHtml(t('Remove {name} from the comparison', { name: candidateName(item) }))}" data-i18n="Remove">Remove</button></td>`).join('')}</tr>`);
         const focused = doc.activeElement;
         const focusedKind = container.contains?.(focused)
           ? ['compare-pick', 'compare-check', 'compare-remove']

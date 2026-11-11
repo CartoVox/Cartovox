@@ -18,6 +18,9 @@
     /* The Atlas Edition: a paper to bind the plates into once they are
        drawn (world/atlas_edition.py), or none. */
     const EDITION_VALUES = Object.freeze(['none', 'a4', 'a3', 'letter']);
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -139,7 +142,7 @@
         const status = node('create-foundation-state');
         if (status) {
           status.textContent = model.confirmed
-            ? 'coastline confirmed' : 'coastline not confirmed';
+            ? t('coastline confirmed') : t('coastline not confirmed');
         }
         host.classList?.toggle('needs-review', !model.confirmed);
         return model;
@@ -234,7 +237,7 @@
         const hint = node('create-seed-hint');
         if (hint) {
           hint.textContent = seed === null
-            ? 'Enter a whole-number seed from 0 to 2,147,483,647' : '';
+            ? t('Enter a whole-number seed from 0 to 2,147,483,647') : '';
         }
         elements.headerSeedInput?.setAttribute?.(
           'aria-invalid', String(seed === null));
@@ -571,7 +574,7 @@
         const choices = state.createMakeChoices;
         (doc.querySelectorAll?.('[data-make-cost]') || []).forEach(cost => {
           const row = choices?.[cost.dataset?.makeCost];
-          cost.textContent = row?.time ? shortRange(row.time) : 'Checking…';
+          cost.textContent = row?.time ? shortRange(row.time) : t('Checking…');
           if (cost.dataset) cost.dataset.tip = row?.time_note || '';
         });
         (doc.querySelectorAll?.('[data-make-memory]') || []).forEach(memory => {
@@ -579,7 +582,7 @@
           if (!row) return;
           // "about 1.2 GiB" in any interface language: the figure alone.
           const peak = String(row.memory || '').replace(/^\D+(?=\d)/, '');
-          memory.textContent = peak ? `${peak} memory` : '';
+          memory.textContent = peak ? t('{amount} memory', { amount: peak }) : '';
           memory.classList?.toggle('is-warning', row.fits === false);
         });
       }
@@ -611,9 +614,9 @@
           const free = storage?.free;
           cost.textContent = storage?.range_text
             ? [storage.range_text,
-              free?.available && free.free_text ? `${free.free_text} free` : '']
+              free?.available && free.free_text ? t('{amount} free', { amount: free.free_text }) : '']
               .filter(Boolean).join(' · ')
-            : 'Working out the space…';
+            : t('Working out the space…');
         }
         const location = node('create-build-location');
         if (location) {
@@ -628,11 +631,11 @@
           .replace(/^\D+(?=\d)/, '');
         const takes = node('create-build-time');
         if (takes) {
-          takes.textContent = [state.createPreflight?.shape?.morphology, time].filter(Boolean).join(' · ') || 'Working out the time…';
+          takes.textContent = [state.createPreflight?.shape?.morphology, time].filter(Boolean).join(' · ') || t('Working out the time…');
           if (takes.dataset) takes.dataset.tip = state.createPreflight?.time?.note || '';
         }
         const peak = node('create-build-memory');
-        if (peak) peak.textContent = memory ? `${memory} at peak` : '';
+        if (peak) peak.textContent = memory ? t('{amount} at peak', { amount: memory }) : '';
         if (!runActive) {
           writeStatus(seed === null ? 'Enter a whole-number seed to build'
             : [MAKE_NAMES[makeValue()], time, memory].filter(Boolean).join(' · '));
@@ -736,7 +739,7 @@
         const seedNote = node('create-seed-path-seed');
         if (seedNote) {
           const seed = seedValue();
-          seedNote.textContent = seed === null ? 'no seed yet' : `seed ${seed}`;
+          seedNote.textContent = seed === null ? t('no seed yet') : t('seed {seed}', { seed });
         }
         renderSteps(model);
         renderBuildDetails(model);
@@ -1046,7 +1049,7 @@
           state.cancelWhenStarted = true;
           if (elements.generationStepText) {
             elements.generationStepText.textContent =
-              'Cancelling as soon as the run has started…';
+              t('Cancelling as soon as the run has started…');
           }
           return true;
         }
@@ -1057,8 +1060,8 @@
         const atlasOnly = state.generationAtlasPhase;
         if (elements.generationStepText) {
           elements.generationStepText.textContent = atlasOnly
-            ? 'Finishing the current plate; remaining sheets will be deferred…'
-            : 'Cancellation requested; finishing the current safe unit…';
+            ? t('Finishing the current plate; remaining sheets will be deferred…')
+            : t('Cancellation requested; finishing the current safe unit…');
         }
         try {
           const response = await request('/api/generate/cancel', {
@@ -1079,7 +1082,7 @@
           if (!initialized || version !== cancelVersion) return false;
           if (elements.generationStepText) {
             elements.generationStepText.textContent =
-              `Could not cancel: ${error.message}`;
+              t('Could not cancel: {error}', { error: error.message });
           }
           return false;
         } finally {

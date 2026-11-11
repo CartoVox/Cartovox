@@ -267,7 +267,7 @@
           [say('Largest landmass'), formatHistoryMetric(
             metrics.largest_land_component_share
             ?? metrics.largest_continental_component_share, 'percent')],
-          ['Continental fragments',
+          [say('Continental fragments'),
             formatHistoryMetric(metrics.continental_components)],
           [say('Dry land'), formatHistoryMetric(
             metrics.dry_land_fraction, 'percent')],
@@ -405,7 +405,7 @@
       async function openSavedHistory(historyId, isCurrent = () => initialized) {
         if (!historyId) return null;
         if (elements.historyRunStatus) {
-          elements.historyRunStatus.textContent = 'Reopening that history…';
+          elements.historyRunStatus.textContent = t('Reopening that history…');
         }
         // The frames on show belong to the previous history until the new
         // one arrives; dim them rather than leave them looking current.
@@ -427,7 +427,8 @@
         if (elements.historyRunStatus) {
           const config = history.config || {};
           elements.historyRunStatus.textContent =
-            `Reopened the ${Math.round(Number(config.duration_myr || 0))} million-year history of seed ${config.seed ?? '?'}.`;
+            t('Reopened the {duration} million-year history of seed {seed}.', {
+              duration: Math.round(Number(config.duration_myr || 0)), seed: config.seed ?? '?' });
         }
         await refreshSavedHistories(history.id, isCurrent);
         return history;
@@ -514,7 +515,7 @@
         updateContinuationAvailability(history);
         const continuationNote = doc.getElementById('history-continuation-note');
         if (continuationNote) continuationNote.textContent = continuationBlockedReason(history)
-          || 'Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.';
+          || t('Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.');
         const stageStatus = doc.getElementById('history-stage-result');
         if (stageStatus) stageStatus.textContent = '';
         setHistoryStageMode(false);
@@ -525,8 +526,8 @@
           const ranFixed = history.climate_forcing.illumination_mode === 'fixed';
           const worldFixed = state.settingsValues?.illumination_mode === 'fixed';
           forcingNote.textContent = ranFixed
-            ? 'This history ran under a star that never moves: warmth spreads from the point beneath it, and ice gathers on the night side.'
-            : 'This history ran under a rotating sun. Run it again to follow Permanent day/night.';
+            ? t('This history ran under a star that never moves: warmth spreads from the point beneath it, and ice gathers on the night side.')
+            : t('This history ran under a rotating sun. Run it again to follow Permanent day/night.');
           forcingNote.hidden = !ranFixed && !worldFixed;
           // A moon of a giant planet: what its host gave the history, or
           // that it ran before the world had one.
@@ -700,7 +701,7 @@
             if (node.tagName === 'SELECT' && !Array.from(node.options || []).some(option => option.value === text)
                 && doc.createElement) {
               const option = doc.createElement('option'); option.value = text;
-              option.textContent = `${text} (running job)`; node.appendChild(option);
+              option.textContent = t('{value} (running job)', { value: text }); node.appendChild(option);
               jobOptions.push([node, option]);
             }
             node.value = text;
@@ -734,10 +735,10 @@
           if (cancelButton) {
             cancelButton.hidden = !['running', 'queued'].includes(job.status);
             cancelButton.disabled = !job.cancellable || Boolean(job.cancel_requested);
-            cancelButton.textContent = job.cancel_requested ? 'Stopping…' : 'Cancel cycle';
+            cancelButton.textContent = job.cancel_requested ? t('Stopping…') : t('Cancel cycle');
           }
           const left = timeLeft(job);
-          elements.historyRunStatus.textContent = `${job.current_step || 'Geological cycle'}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}${left ? ` · ${left}` : ''}`;
+          elements.historyRunStatus.textContent = `${t(job.current_step || 'Geological cycle')}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}${left ? ` · ${left}` : ''}`;
         };
         /* A long cycle said how far it had got and never how long it had
            to go. The rate is measured from the first reading this page saw,
@@ -789,12 +790,14 @@
               const cfg = history?.config || job.config || {};
               const kept = Number(history?.selected_foundation?.selected_age_myr);
               const keptNote = Number.isFinite(kept)
-                ? ` Holding ${Math.round(kept)} Myr as the foundation — scrub to any other era and keep that one instead.` : '';
+                ? ` ${t('Holding {age} Myr as the foundation — scrub to any other era and keep that one instead.', { age: Math.round(kept) })}` : '';
               const paintedNote = cfg.plate_mask
-                ? ` The ${cfg.n_plates} plates you painted carried their outlines through the run.` : '';
+                ? ` ${t('The {count} plates you painted carried their outlines through the run.', { count: cfg.n_plates })}` : '';
               const aheadNote = Number(cfg.lookahead_myr) > 0
-                ? ` The last ${Math.round(cfg.lookahead_myr)} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.` : '';
-              elements.historyRunStatus.textContent = `Recorded ${history?.snapshots?.length || 0} eras across ${Math.round(cfg.duration_myr)} million years at ${cfg.width}×${cfg.height} tectonic detail.${paintedNote}${keptNote}${aheadNote}`;
+                ? ` ${t('The last {years} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.', { years: Math.round(cfg.lookahead_myr) })}` : '';
+              elements.historyRunStatus.textContent = `${t('Recorded {count} eras across {years} million years at {width}×{height} tectonic detail.', {
+                count: history?.snapshots?.length || 0, years: Math.round(cfg.duration_myr),
+                width: cfg.width, height: cfg.height })}${paintedNote}${keptNote}${aheadNote}`;
               }
             }
             if (job.status === 'cancelled' || job.status === 'failed') {
@@ -828,7 +831,7 @@
           } catch (error) {
             if (version !== pollVersion || !initialized) return;
             // A disconnected request never means that the worker stopped.
-            elements.historyRunStatus.textContent = `Connection interrupted; reconnecting to the cycle… ${error.message}`;
+            elements.historyRunStatus.textContent = t('Connection interrupted; reconnecting to the cycle… {error}', { error: error.message });
             if (setTimeoutFn) pollTimer = setTimeoutFn(() => pollJob(id, version), 1800);
           }
         };
@@ -857,7 +860,7 @@
               { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'The cycle could not be cancelled');
-            elements.historyRunStatus.textContent = 'Cancellation requested; finishing the current safe unit…';
+            elements.historyRunStatus.textContent = t('Cancellation requested; finishing the current safe unit…');
           } catch (error) {
             elements.historyRunStatus.textContent = error.message;
             cancelButton.disabled = false;
@@ -887,12 +890,12 @@
         paintOcean();
 
         const setMaskStatus = (label, source = maskSource) => {
-          elements.historyMaskState.textContent = label;
+          elements.historyMaskState.textContent = label == null ? label : t(String(label));
           if (startSummary) {
-            startSummary.textContent = source === 'generated'
+            startSummary.textContent = t(source === 'generated'
               ? 'Generated outline' : source === 'loading'
                 ? 'Preparing outline' : source === 'empty'
-                  ? 'No drawing yet' : 'Custom drawing';
+                  ? 'No drawing yet' : 'Custom drawing');
           }
         };
 
@@ -1045,7 +1048,7 @@
           const button = elements.btnRunHistory;
           button.classList.toggle('is-busy', busy);
           button.setAttribute('aria-busy', String(busy));
-          button.textContent = busy ? 'Simulating…' : runLabel;
+          button.textContent = busy ? t('Simulating…') : runLabel;
           for (const id of runFields) {
             const field = doc.getElementById(id);
             if (field) field.disabled = busy;
@@ -1062,7 +1065,7 @@
           updateContinuationAvailability();
           canvas.setAttribute('aria-disabled', String(busy));
           if (!busy) { updateUndoButtons(); renderPlateSpeed(); }
-          if (busy) elements.historyRunStatus.textContent = 'Submitting the geological cycle…';
+          if (busy) elements.historyRunStatus.textContent = t('Submitting the geological cycle…');
         };
 
         /* --- painted plates --------------------------------------------- */
@@ -1074,7 +1077,7 @@
         const renderPlateSpeed = () => {
           plateSpeedInvalid = false;
           if (plateSpeedLabel) plateSpeedLabel.textContent = currentPlate
-            ? `Plate ${currentPlate} · starting speed (°/Myr)` : 'Select a painted plate';
+            ? t('Plate {plate} · starting speed (°/Myr)', { plate: currentPlate }) : t('Select a painted plate');
           if (!plateSpeed) return;
           plateSpeed.setCustomValidity?.('');
           plateSpeed.value = plateSpeeds[currentPlate] === undefined
@@ -1149,16 +1152,17 @@
           renderPlateSpeed();
           if (platesPainted) {
             platesPainted.textContent = plateAudit.plates.length
-              ? String(plateAudit.plates.length) : 'none';
+              ? String(plateAudit.plates.length) : t('none');
           }
         };
         const plateProblem = () => {
           if (plateAudit.split.length) {
             const plate = plateAudit.split[0];
-            return `Plate ${plate} is painted in ${plateAudit.pieces[plate]} separate pieces. Join them with the brush, or erase all but one.`;
+            return t('Plate {plate} is painted in {count} separate pieces. Join them with the brush, or erase all but one.', {
+              plate, count: plateAudit.pieces[plate] });
           }
           if (plateAudit.plates.length === 1) {
-            return 'Paint at least two plates, or clear the plates so the run seeds its own.';
+            return t('Paint at least two plates, or clear the plates so the run seeds its own.');
           }
           return '';
         };
@@ -1166,8 +1170,8 @@
           const count = paintedPlateCount();
           if (!count) return '';
           const headings = plateHints.some(hint => hint.heading >= 0)
-            ? ' A placed plate lends its heading to the painted plate under it.' : '';
-          return ` ${count} plates painted: unpainted ground joins the nearest painted plate, and the run has these ${count} plates whatever Major plates says.${headings}`;
+            ? ` ${t('A placed plate lends its heading to the painted plate under it.')}` : '';
+          return ` ${t('{count} plates painted: unpainted ground joins the nearest painted plate, and the run has these {count} plates whatever Major plates says.', { count })}${headings}`;
         };
         const plateDataUrl = () => {
           const offscreen = doc.createElement('canvas');
@@ -1231,16 +1235,16 @@
           const closedCopy = doc.getElementById('history-start-copy');
           const closedAction = doc.getElementById('btn-open-history-editor-stage');
           if (closedTitle) closedTitle.textContent = fraction > 0
-            ? 'Your starting continents' : 'Every history begins with a shape';
+            ? t('Your starting continents') : t('Every history begins with a shape');
           if (closedCopy) closedCopy.textContent = fraction > 0
-            ? 'Continue your drawing or simulate its journey through Deep Time.'
-            : 'Draw your starting continents, then watch them drift, divide and collide.';
+            ? t('Continue your drawing or simulate its journey through Deep Time.')
+            : t('Draw your starting continents, then watch them drift, divide and collide.');
           if (closedAction) closedAction.textContent = fraction > 0
-            ? 'Continue drawing' : 'Draw starting continents';
+            ? t('Continue drawing') : t('Draw starting continents');
           // Clear, erasing every coast or a failed outline all leave bare
           // ocean; the summary must not call that a custom drawing.
           if (startSummary && fraction === 0 && maskSource !== 'loading') {
-            startSummary.textContent = 'No drawing yet';
+            startSummary.textContent = t('No drawing yet');
           }
           const target = Number(
             doc.getElementById('history-land-fraction').value || 0.36);
@@ -1248,33 +1252,34 @@
           maskValid = fraction >= 0.03 && fraction <= 0.85;
           landShare.textContent = `${Math.round(fraction * 100)}%`;
           landmasses.textContent = audit.componentCount === 1
-            ? '1 connected' : `${audit.componentCount} separate`;
+            ? t('1 connected') : t('{count} separate', { count: audit.componentCount });
           const problem = plateProblem();
           maskGuidance.classList.toggle(
             'is-warning', !maskValid || audit.componentCount !== 1
               || Boolean(problem));
           if (message) {
-            maskGuidance.textContent = message;
+            maskGuidance.textContent = t(message);
           } else if (problem) {
             maskGuidance.textContent = problem;
           } else if (fraction < 0.03) {
             maskGuidance.textContent =
-              'Add more continental crust before simulating; the history model needs at least 3% land.';
+              t('Add more continental crust before simulating; the history model needs at least 3% land.');
           } else if (fraction > 0.85) {
             maskGuidance.textContent =
-              'Erase some crust before simulating; the plate cycle needs a connected world ocean.';
+              t('Erase some crust before simulating; the plate cycle needs a connected world ocean.');
           } else if (custom && audit.componentCount > 1) {
             maskGuidance.textContent =
-              `This custom ${Math.round(fraction * 100)}% crust drawing overrides the ${Math.round(target * 100)}% generated target. ${audit.componentCount} separate landmasses will evolve independently.`;
+              t('This custom {share}% crust drawing overrides the {target}% generated target. {count} separate landmasses will evolve independently.', {
+                share: Math.round(fraction * 100), target: Math.round(target * 100), count: audit.componentCount });
           } else if (custom) {
             maskGuidance.textContent =
-              `One connected custom landmass at ${Math.round(fraction * 100)}% crust; it overrides the ${Math.round(target * 100)}% generated target.`;
+              t('One connected custom landmass at {share}% crust; it overrides the {target}% generated target.', {
+                share: Math.round(fraction * 100), target: Math.round(target * 100) });
           } else {
-            const arrangement = audit.componentCount === 1
-              ? 'one connected supercontinent'
-              : `${audit.componentCount} generated landmasses`;
-            maskGuidance.textContent =
-              `Generated outline: ${arrangement} at ${Math.round(fraction * 100)}% crust.`;
+            maskGuidance.textContent = audit.componentCount === 1
+              ? t('Generated outline: one connected supercontinent at {share}% crust.', { share: Math.round(fraction * 100) })
+              : t('Generated outline: {count} generated landmasses at {share}% crust.', {
+                count: audit.componentCount, share: Math.round(fraction * 100) });
           }
           if (!message && !problem) maskGuidance.textContent += plateNote();
           updateRunAvailability();
@@ -1329,7 +1334,7 @@
         const renderPlates = () => {
           if (plateCount) {
             plateCount.textContent = plateHints.length
-              ? `${plateHints.length} of ${plateLimit()}` : 'none';
+              ? t('{count} of {total}', { count: plateHints.length, total: plateLimit() }) : t('none');
           }
           if (!plateLayer) return;
           plateLayer.innerHTML = plateHints.map((hint, index) => {
@@ -1429,7 +1434,7 @@
           if (mode === 'plates') {
             const existing = plateAt(point);
             if (existing < 0 && plateHints.length >= plateLimit()) {
-              analyseDrawing(`Every one of the run's ${plateLimit()} plates is placed. Click a placed plate to remove it, or raise Major plates.`);
+              analyseDrawing(t("Every one of the run's {count} plates is placed. Click a placed plate to remove it, or raise Major plates.", { count: plateLimit() }));
               return;
             }
             const index = existing >= 0 ? existing
@@ -1509,8 +1514,12 @@
             renderPlates();
             analyseDrawing(plateHints.length
               ? (paintedPlateCount()
-                ? `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. Under painted plates a placed plate only lends its heading to the plate it stands on.`
-                : `${plateHints.length} plate${plateHints.length === 1 ? '' : 's'} placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.`)
+                ? (plateHints.length === 1
+                  ? t('1 plate placed. Under painted plates a placed plate only lends its heading to the plate it stands on.')
+                  : t('{count} plates placed. Under painted plates a placed plate only lends its heading to the plate it stands on.', { count: plateHints.length }))
+                : (plateHints.length === 1
+                  ? t('1 plate placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.')
+                  : t('{count} plates placed. The rest are seeded as usual, and boundaries fall between neighbouring plates.', { count: plateHints.length })))
               : '');
             return;
           }
@@ -1654,10 +1663,10 @@
             showPlatesButton.classList.add('active');
             if (adoptPlatesButton) adoptPlatesButton.disabled = historyRunning;
             analyseDrawing(paintedPlateCount()
-              ? `Your ${paintedPlateCount()} painted plates, with the unpainted ground joined to the nearest of them, as the run would start.`
-              : `The ${result.plate_count} generated plates the run would start from are shown under the drawing. Paint over them, or paint your own.`);
+              ? t('Your {count} painted plates, with the unpainted ground joined to the nearest of them, as the run would start.', { count: paintedPlateCount() })
+              : t('The {count} generated plates the run would start from are shown under the drawing. Paint over them, or paint your own.', { count: result.plate_count }));
           } catch (error) {
-            analyseDrawing(`Could not show the generated plates: ${error.message}`);
+            analyseDrawing(t('Could not show the generated plates: {error}', { error: error.message }));
           }
         });
         listen(adoptPlatesButton, 'click', () => {
@@ -1762,10 +1771,10 @@
           elements.historyResult.classList.add('hidden');
           elements.historyAuthoring.classList.remove('hidden');
           closeEditorButton.textContent = state.activeGeologicHistory
-            ? 'Back to timeline' : 'Close editor';
+            ? t('Back to timeline') : t('Close editor');
           updateBrushReadout();
           elements.historyRunStatus.textContent = state.activeGeologicHistory
-            ? 'The existing timeline is unchanged until you simulate again.'
+            ? t('The existing timeline is unchanged until you simulate again.')
             : '';
           elements.historyAuthoring.scrollIntoView({
             behavior: 'smooth', block: 'start',
@@ -1778,7 +1787,7 @@
             setHistoryStageMode(false);
             elements.historyResult.classList.remove('hidden');
             elements.historyRunStatus.textContent =
-              'Unsimulated drawing changes stay in the editor.';
+              t('Unsimulated drawing changes stay in the editor.');
             elements.historyResult.scrollIntoView({
               behavior: 'smooth', block: 'start',
             });
@@ -1786,7 +1795,7 @@
             setHistoryStageMode(true);
             elements.historyEditorClosed.classList.remove('hidden');
             elements.historyRunStatus.textContent = maskValid
-              ? 'Your starting crust is ready to simulate.' : '';
+              ? t('Your starting crust is ready to simulate.') : '';
             elements.historyEditorClosed.scrollIntoView({
               behavior: 'smooth', block: 'start',
             });
@@ -1866,7 +1875,7 @@
             if (!job.history_id || !job.job_url) throw new Error('The server did not return a continuation job');
             followJob(job.history_id);
           } catch (error) {
-            elements.historyRunStatus.textContent = `Could not continue: ${error.message}`;
+            elements.historyRunStatus.textContent = t('Could not continue: {error}', { error: error.message });
           } finally {
             if (!runningJob) {
               historyRunning = false;
@@ -1934,7 +1943,7 @@
             return;
           } catch (error) {
             elements.historyRunStatus.textContent =
-              `Could not run the cycle: ${error.message}`;
+              t('Could not run the cycle: {error}', { error: error.message });
           } finally {
             if (!runningJob) {
               historyRunning = false;
@@ -1966,10 +1975,10 @@
             }
             showGeologicHistory(result.history);
             elements.historyRunStatus.textContent =
-              `${Math.round(result.foundation.selected_age_myr)} Myr is now the foundation for the finished world.`;
+              t('{age} Myr is now the foundation for the finished world.', { age: Math.round(result.foundation.selected_age_myr) });
           } catch (error) {
             elements.historyRunStatus.textContent =
-              `Could not select that era: ${error.message}`;
+              t('Could not select that era: {error}', { error: error.message });
           } finally {
             elements.btnSelectEra.disabled = false;
           }

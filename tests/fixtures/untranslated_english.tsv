@@ -1,32 +1,6 @@
 # Visible English in web/*.js that is not yet in the interface catalogue
 # (tools/untranslated_english.py). Translate a line and delete it here
 # (--prune-baseline); never add one: new words go through t() or data-i18n.
-web/advanced-preview.js	html-attr	aria-label=Return to its starting value
-web/advanced-preview.js	html-text	Nothing changed from the starting values
-web/advanced-settings.js	html-text	Could not load settings:
-web/advanced-settings.js	html-text	Could not work that out:
-web/advanced-settings.js	html-text	Setting ID:
-web/advanced-settings.js	html-text	Starts at
-web/advanced-settings.js	html-text	You changed this to
-web/advanced-settings.js	html-text	You changed this to
-web/advanced-settings.js	html-text	bottom
-web/advanced-settings.js	html-text	change only how the world is drawn or written
-web/advanced-settings.js	html-text	changed by you
-web/advanced-settings.js	html-text	move people and places only
-web/advanced-settings.js	html-text	of yours nothing at all:
-web/advanced-settings.js	html-text	of yours reach the physical simulation — a full rebuild
-web/advanced-settings.js	html-text	of yours switched off by another setting:
-web/advanced-settings.js	html-text	set by the land shape, planet type or brief
-web/advanced-settings.js	html-text	top
-web/advanced-settings.js	textContent	Drawn
-web/advanced-settings.js	textContent	Imported
-web/advanced-settings.js	textContent	No overrides — using starting values.
-web/advanced-settings.js	textContent	Redid
-web/advanced-settings.js	textContent	Undid
-web/advanced-settings.js	textContent	override will apply to the next generate.
-web/advanced-settings.js	textContent	plus setting override
-web/advanced-settings.js	textContent	setting match
-web/advanced-settings.js	textContent	terrain will apply to the next generate.
 web/animation-exports.js	status	Choose settings, then export the saved frames.
 web/animation-exports.js	status	Exporting…
 web/animation-exports.js	status	Preparing saved frames…
@@ -101,27 +75,6 @@ web/atlas-browser.js	textContent	refreshing current canon labels
 web/atlas-browser.js	textContent	· draft quality
 web/atlas-browser.js	textContent	· saved-world atlas only ·
 web/atlas-browser.js	title	Show sheets needing review in the displayed lettering
-web/brief-genres.js	confirm	Its description goes into the box and its suggestions are applied. What you have written here will be replaced.
-web/brief-genres.js	confirm	Replace what you wrote with this genre?
-web/brief-genres.js	confirm	Start from a genre
-web/brief-genres.js	confirm	Use this genre
-web/brief-limits.js	html-attr	aria-label=Preference importance for
-web/brief-limits.js	html-attr	aria-label=Remove :
-web/brief-limits.js	html-attr	aria-label=Requirement type for
-web/brief-limits.js	html-text	No additional checks yet. The selected land shape and planet still supply their own checks.
-web/brief-limits.js	placeholder	count
-web/brief-limits.js	status	Check removed.
-web/brief-limits.js	status	Check updated, but could not be saved. Export a recipe before closing.
-web/brief-limits.js	status	Check updated, but could not be saved. Export a recipe before closing.
-web/brief-limits.js	status	Check updated.
-web/brief-limits.js	status	Check updated. Required checks still decide whether a candidate passes.
-web/brief-limits.js	status	Checks added. Review the list and any conflicting requests below.
-web/brief-limits.js	status	Checks updated, but the brief could not be saved. Keep the app open and export a recipe before closing.
-web/brief-limits.js	status	Keep 40 checks or fewer. Remove a check before adding another.
-web/brief-limits.js	status	Supported features and measured ranges are ready.
-web/brief-limits.js	status	Your existing text rules still work. Use Retry choices.
-web/brief-limits.js	textContent	Avoid is unavailable:
-web/brief-limits.js	textContent	checks .
 web/build-workbench.js	aria-label	Remove
 web/build-workbench.js	option title	Opening the saved world
 web/build-workbench.js	textContent	: km along the surface.
@@ -143,86 +96,6 @@ web/campaign.js	html-text	at sea
 web/campaign.js	html-text	leaves · days ·
 web/campaign.js	html-text	· m range
 web/campaign.js	html-text	· · wind m/s toward · °C
-web/candidate-choice.js	html-text	Structural preview .
-web/candidate-choice.js	html-text	at ×
-web/candidate-choice.js	setStepStatus	Choose a world to continue
-web/candidate-choice.js	textContent	Candidates
-web/candidate-choice.js	textContent	Coastline preview unavailable
-web/candidate-choice.js	textContent	Compare
-web/candidate-choice.js	textContent	Preview image expired
-web/candidate-choice.js	textContent	Preview the seed to see its map
-web/candidate-choice.js	textContent	Your map
-web/candidate-choice.js	textContent	Your seed
-web/candidate-choice.js	textContent	match
-web/candidate-choice.js	textContent	matches
-web/candidate-choice.js	textContent	variation
-web/candidate-choice.js	textContent	variations
-web/candidate-choice.js	textContent	← Back to the
-web/candidate-choice.js	textContent	← Back to the grid
-web/candidate-preview.js	announce	Candidate preview could not be built
-web/candidate-preview.js	announce	The candidate remains in your shortlist. Return there to retry or inspect another candidate.
-web/candidate-preview.js	textContent	Approximate Preview
-web/candidate-preview.js	textContent	Approximate preview ready. Generate this world to unlock editing, diagnostics and saved-world tools.
-web/candidate-preview.js	textContent	Building an approximate map. World editing and saved-world tools remain unavailable.
-web/candidate-preview.js	textContent	Candidate # · not saved
-web/candidate-preview.js	textContent	Preview failed:
-web/candidate-preview.js	textContent	Preview failed:
-web/candidate-preview.js	textContent	Preview only · cell inspection requires a generated world
-web/candidate-preview.js	textContent	World #
-web/candidate-results.js	announce	Candidate search did not finish
-web/candidate-results.js	announce	Edit Must have or Avoid, then search again.
-web/candidate-results.js	announce	The matches already found are kept in Recent searches. Search again starts a new search.
-web/candidate-results.js	announce	Two of your checks disagree
-web/candidate-results.js	announce	Your shortlist is ready
-web/candidate-results.js	announce	is
-web/candidate-results.js	announce	is
-web/candidate-results.js	announce	s are
-web/candidate-results.js	announce	s are
-web/candidate-results.js	announce	variation ready
-web/candidate-results.js	announce	world saved in this browser.
-web/candidate-results.js	html-attr	Favourite
-web/candidate-results.js	html-attr	Remove favourite
-web/candidate-results.js	html-attr	aria-label=Compare
-web/candidate-results.js	html-attr	aria-label=More for
-web/candidate-results.js	html-attr	aria-label=Remove from the comparison
-web/candidate-results.js	html-text	Add note
-web/candidate-results.js	html-text	Edit note
-web/candidate-results.js	html-text	Left out: .
-web/candidate-results.js	html-text	Reject candidate
-web/candidate-results.js	html-text	Restore candidate
-web/candidate-results.js	html-text	Worth writing
-web/candidate-results.js	html-text	Your note
-web/candidate-results.js	html-text	islands
-web/candidate-results.js	html-text	largest
-web/candidate-results.js	html-text	— measured
-web/candidate-results.js	option title	Candidate search did not finish
-web/candidate-results.js	option title	No candidates match this filter
-web/candidate-results.js	option title	No world met every must-have
-web/candidate-results.js	option title	Note for
-web/candidate-results.js	option title	Nothing to compare yet
-web/candidate-results.js	option title	Reject
-web/candidate-results.js	option title	Two of your checks disagree
-web/candidate-results.js	textContent	Checked of seeds · passing. You can inspect the matches now.
-web/candidate-results.js	textContent	Exploring variations of this world…
-web/candidate-results.js	textContent	Parent world seed
-web/candidate-results.js	textContent	Search continuing · of checked · passed
-web/candidate-results.js	textContent	Search seed
-web/candidate-results.js	textContent	Trying seeds to find good, different matches…
-web/candidate-results.js	textContent	Waiting for the current build to finish…
-web/candidate-results.js	textContent	seeds
-web/candidate-results.js	textContent	settings
-web/candidate-results.js	title	Nearby variations keep this world seed and use their own recorded settings.
-web/candidate-results.js	title	The seed used to find this shortlist. Repeating it also needs the same world settings, search depth and taste preferences.
-web/candidate-view.js	html-text	This area has no land in this candidate. Move it in Describe to affect generation.
-web/candidate-view.js	html-text	continents · islands · in the largest landmass · land
-web/candidate-view.js	html-text	land cells in the approximate preview; compatible with its description.
-web/candidate-view.js	option title	The
-web/candidate-view.js	option title	match
-web/candidate-view.js	option title	matches
-web/candidate-view.js	option title	nearby variations
-web/candidate-view.js	textContent	Try again
-web/candidate-workspace.js	option title	Clear this shortlist?
-web/candidate-workspace.js	textContent	Steering by favourite · rejected
 web/cave-scenes.js	html-attr	placeholder=Optional name
 web/cave-scenes.js	html-text	Inspect a land cell with carbonate rock or basalt. Authored rock regions also work.
 web/cave-scenes.js	html-text	· . Seeded fictional plans use limestone and other carbonate rocks for karst, or basalt for lava tubes. They do not establish a real cave or its stability.
@@ -235,24 +108,6 @@ web/cave-scenes.js	textContent	Saving the scene…
 web/cave-scenes.js	textContent	Scene saved. Edit its floor, walls, masonry and grid in Scene Studio.
 web/cave-scenes.js	textContent	This reviewed scene was already saved. Open it to keep editing.
 web/cave-scenes.js	textContent	· chamber centres · m width ·
-web/celestial-settings.js	aria-label	Day and night map;
-web/celestial-settings.js	html-text	-type · K
-web/celestial-settings.js	html-text	AU to AU; solar longitude °.
-web/celestial-settings.js	html-text	Could not calculate consequences:
-web/celestial-settings.js	html-text	Precession turns the seasons once every years: in years the closest approach falls at .
-web/celestial-settings.js	html-text	The orbit's node turns once every years, so the tilt wobbles between ° and °: ° in the year of the precession cycle built.
-web/celestial-settings.js	html-text	Tidal model disabled
-web/celestial-settings.js	html-text	Use Suns
-web/celestial-settings.js	html-text	Use local days
-web/celestial-settings.js	html-text	W/m² · × Earth's · °C
-web/celestial-settings.js	html-text	h day · eclipses , up to h · near side % sunlight
-web/celestial-settings.js	html-text	km/s · Earth days physically
-web/celestial-settings.js	html-text	m equilibrium range
-web/celestial-settings.js	html-text	m/s at the equator
-web/celestial-settings.js	html-text	· W/m² near, W/m² far
-web/celestial-settings.js	textContent	Calculating consequences…
-web/celestial-settings.js	textContent	Consequences unavailable
-web/celestial-settings.js	textContent	Star-facing point: ° latitude, ° longitude. Opposite hemisphere stays dark.
 web/chronicle-connections.js	html-text	Event connections use recorded names, map targets or the exact mapped point.
 web/chronicle-connections.js	html-text	Linked manuscript scenes
 web/chronicle-connections.js	html-text	No named place is linked to this event. Choose a world place for your scene.
@@ -516,58 +371,6 @@ web/compendium-workspace.js	textContent	Section
 web/compendium-workspace.js	textContent	section found
 web/compendium-workspace.js	title	Print this page, or save it as a PDF from the print dialog
 web/compendium-workspace.js	title	Show the context for this question
-web/create-generation-controls.js	textContent	Cancellation requested; finishing the current safe unit…
-web/create-generation-controls.js	textContent	Cancelling as soon as the run has started…
-web/create-generation-controls.js	textContent	Checking…
-web/create-generation-controls.js	textContent	Could not cancel:
-web/create-generation-controls.js	textContent	Enter a whole-number seed from 0 to 2,147,483,647
-web/create-generation-controls.js	textContent	Finishing the current plate; remaining sheets will be deferred…
-web/create-generation-controls.js	textContent	Working out the space…
-web/create-generation-controls.js	textContent	Working out the time…
-web/create-generation-controls.js	textContent	at peak
-web/create-generation-controls.js	textContent	coastline confirmed
-web/create-generation-controls.js	textContent	coastline not confirmed
-web/create-generation-controls.js	textContent	memory
-web/create-generation-controls.js	textContent	no seed yet
-web/create-generation-controls.js	textContent	seed
-web/create-presets.js	title	land on a planet
-web/create-presets.js	title	— change it under Land
-web/create-remembered.js	setRecipeStatus	Your earlier brief is back.
-web/create-routing.js	html-attr	aria-label=Go to
-web/create-routing.js	textContent	Hide explanation
-web/create-routing.js	textContent	Nothing has been set for you: check the gear and Advanced settings.
-web/create-routing.js	textContent	That answer could not be applied. Try again, or skip.
-web/create-routing.js	textContent	Why this route
-web/create-workspace.js	setStepStatus	Your map and its answers are kept
-web/creation-checklist.js	html-text	Bound atlas
-web/creation-checklist.js	html-text	Choose how to begin
-web/creation-checklist.js	html-text	Free disk
-web/creation-checklist.js	html-text	Loading the setup steps…
-web/creation-checklist.js	html-text	Memory
-web/creation-checklist.js	html-text	Nothing: the preset as it ships.
-web/creation-checklist.js	html-text	Output
-web/creation-checklist.js	html-text	Run
-web/creation-checklist.js	html-text	Run details could not be refreshed.
-web/creation-checklist.js	html-text	Server memory
-web/creation-checklist.js	html-text	Set the purpose and brief
-web/creation-checklist.js	html-text	The setup guide could not be loaded.
-web/creation-checklist.js	html-text	Time
-web/creation-checklist.js	html-text	of which the physical simulation.
-web/creation-checklist.js	html-text	optional
-web/creation-checklist.js	html-text	required
-web/creation-checklist.js	html-text	setting ,
-web/creation-checklist.js	html-text	setting do not apply to how you began
-web/creation-checklist.js	textContent	Climate seasons run side by side when this machine has spare memory; the world comes out the same.
-web/creation-checklist.js	textContent	Guide unavailable
-web/creation-checklist.js	textContent	Hide guide
-web/creation-checklist.js	textContent	Loading guide…
-web/creation-checklist.js	textContent	Loading run details…
-web/creation-checklist.js	textContent	Setup guide · loading
-web/creation-checklist.js	textContent	Setup guide · retry
-web/creation-checklist.js	textContent	Setup · / complete
-web/creation-checklist.js	textContent	Setup · / · next
-web/creation-checklist.js	textContent	Show guide
-web/creation-checklist.js	textContent	Use Low memory profile
 web/deposits-layer.js	html-attr	aria-label=Close deposit card
 web/deposits-layer.js	html-text	, said
 web/deposits-layer.js	html-text	Author placed
@@ -691,68 +494,6 @@ web/gazetteer.js	html-text	Open a working map of
 web/gazetteer.js	html-text	Reading the world…
 web/gazetteer.js	html-text	Write world lore
 web/gazetteer.js	option title	Still making a page for
-web/generation-recipes.js	option title	Discard changed setting ?
-web/generation-recipes.js	option title	Import " "?
-web/generation-recipes.js	option title	Name this recipe
-web/generation-recipes.js	setDraftStatus	Draft saved locally · change
-web/generation-recipes.js	setDraftStatus	No unsaved Advanced changes.
-web/generation-recipes.js	setDraftStatus	No unsaved Advanced changes.
-web/generation-recipes.js	setDraftStatus	No unsaved Advanced changes.
-web/generation-recipes.js	setDraftStatus	Recovered Advanced change from
-web/generation-recipes.js	setDraftStatus	the temporary local draft.
-web/generation-recipes.js	setRecipeStatus	Anyone with CartoVox can import it in Create — no worlds, no paths,
-web/generation-recipes.js	setRecipeStatus	Choose one of your recipes in the World shape list first.
-web/generation-recipes.js	setRecipeStatus	Could not start the download.
-web/generation-recipes.js	setRecipeStatus	Delete one from the World shape list before saving another.
-web/generation-recipes.js	setRecipeStatus	Exported " ": on the preset.
-web/generation-recipes.js	setRecipeStatus	Loaded " " — .
-web/generation-recipes.js	setRecipeStatus	Loaded " " — of settings
-web/generation-recipes.js	setRecipeStatus	Loaded " " — setting changed from its preset.
-web/generation-recipes.js	setRecipeStatus	Loaded " ". Your recipe list is full, so it
-web/generation-recipes.js	setRecipeStatus	Nothing to save yet — this is the preset unchanged. Adjust a setting first.
-web/generation-recipes.js	setRecipeStatus	Saved " ". It is listed below and in the
-web/generation-recipes.js	setRecipeStatus	That file is larger than the MB a recipe may be.
-web/generation-recipes.js	setRecipeStatus	That file is not valid JSON.
-web/generation-recipes.js	setRecipeStatus	The foundation map was not kept in the list.
-web/generation-recipes.js	setRecipeStatus	World recipes cannot be loaded here.
-web/generation-recipes.js	setRecipeStatus	World shape list; Export recipe writes it as a file.
-web/generation-recipes.js	setRecipeStatus	You already have recipes.
-web/generation-recipes.js	setRecipeStatus	applied. The rest are no longer part of CartoVox.
-web/generation-recipes.js	setRecipeStatus	nothing else.
-web/generation-recipes.js	setRecipeStatus	was not saved as a recipe.
-web/generation-recipes.js	textContent	" ", in the World shape list.
-web/generation-recipes.js	textContent	No saved recipes yet.
-web/generation-recipes.js	textContent	Not what you wanted? The setting behind this run are saved as
-web/generation-recipes.js	textContent	setting on
-web/generation-recipes.js	title	Load this recipe onto the Create sheet
-web/generation-recipes.js	title	This recipe is loaded on the sheet
-web/generation-runner.js	option title	Name your world
-web/generation-runner.js	option title	Remove the map and generate an ordinary world?
-web/generation-runner.js	textContent	0% · elapsed 0s
-web/generation-runner.js	textContent	0% · elapsed 0s
-web/generation-runner.js	textContent	Cancel run
-web/generation-runner.js	textContent	Cancel stops after the current safe simulation unit.
-web/generation-runner.js	textContent	Check the coastline preview and choose “Use this coastline” before generating — or remove the map.
-web/generation-runner.js	textContent	Could not start the run: . No world was replaced; your recipe remains available.
-web/generation-runner.js	textContent	Full-resolution simulation ready.
-web/generation-runner.js	textContent	Generation job
-web/generation-runner.js	textContent	Lost contact with the studio server — the run may still be going. Retrying…
-web/generation-runner.js	textContent	Run cancelled safely.
-web/generation-runner.js	textContent	Seed ·
-web/generation-runner.js	textContent	Simulation completed — requested outputs are ready.
-web/generation-runner.js	textContent	Starting the simulation…
-web/generation-runner.js	textContent	Stop after this plate
-web/generation-runner.js	textContent	Stop saves the plates drawn so far; the rest can follow later.
-web/generation-runner.js	textContent	Unknown error
-web/generation-runner.js	textContent	World generated — atlas plate deferred for later.
-web/generation-runner.js	textContent	cancelled after
-web/generation-runner.js	textContent	finished in
-web/generation-runner.js	textContent	finished in
-web/generation-runner.js	textContent	stopped after
-web/generation-runner.js	textContent	· atlas
-web/generation-runner.js	textContent	· custom setting
-web/generation-runner.js	textContent	· preset defaults
-web/generation-runner.js	textContent	· selected deep-time era
 web/geography-checks.js	option title	A long, straight range
 web/geography-checks.js	option title	A range in open sea
 web/geography-checks.js	option title	A river ends inland
@@ -761,62 +502,6 @@ web/geography-checks.js	option title	A river runs uphill
 web/geography-checks.js	option title	A river splits in two
 web/geography-checks.js	option title	A smooth, rounded coast
 web/geography-checks.js	option title	Two rivers cross
-web/geologic-history.js	option title	Clear the painted plates?
-web/geologic-history.js	option title	Empty the custom drawing?
-web/geologic-history.js	option title	Still keeping this era
-web/geologic-history.js	option title	Still laying the plates
-web/geologic-history.js	option title	Still reopening the history
-web/geologic-history.js	setMaskStatus	Blank canvas
-web/geologic-history.js	setMaskStatus	Could not load generated outline
-web/geologic-history.js	setMaskStatus	Generated outline
-web/geologic-history.js	setMaskStatus	Loading generated outline…
-web/geologic-history.js	setMaskStatus	Loading generated outline…
-web/geologic-history.js	textContent	(running job)
-web/geologic-history.js	textContent	1 connected
-web/geologic-history.js	textContent	Add more continental crust before simulating; the history model needs at least 3% land.
-web/geologic-history.js	textContent	Back to timeline
-web/geologic-history.js	textContent	Cancel cycle
-web/geologic-history.js	textContent	Cancellation requested; finishing the current safe unit…
-web/geologic-history.js	textContent	Close editor
-web/geologic-history.js	textContent	Connection interrupted; reconnecting to the cycle…
-web/geologic-history.js	textContent	Continue drawing
-web/geologic-history.js	textContent	Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.
-web/geologic-history.js	textContent	Continue your drawing or simulate its journey through Deep Time.
-web/geologic-history.js	textContent	Could not continue:
-web/geologic-history.js	textContent	Could not run the cycle:
-web/geologic-history.js	textContent	Could not select that era:
-web/geologic-history.js	textContent	Custom drawing
-web/geologic-history.js	textContent	Draw starting continents
-web/geologic-history.js	textContent	Draw your starting continents, then watch them drift, divide and collide.
-web/geologic-history.js	textContent	Erase some crust before simulating; the plate cycle needs a connected world ocean.
-web/geologic-history.js	textContent	Every history begins with a shape
-web/geologic-history.js	textContent	Generated outline
-web/geologic-history.js	textContent	Generated outline: at % crust.
-web/geologic-history.js	textContent	Geological cycle
-web/geologic-history.js	textContent	Myr is now the foundation for the finished world.
-web/geologic-history.js	textContent	No drawing yet
-web/geologic-history.js	textContent	No drawing yet
-web/geologic-history.js	textContent	One connected custom landmass at % crust; it overrides the % generated target.
-web/geologic-history.js	textContent	Plate · starting speed (°/Myr)
-web/geologic-history.js	textContent	Preparing outline
-web/geologic-history.js	textContent	Recorded eras across million years at × tectonic detail.
-web/geologic-history.js	textContent	Reopened the million-year history of seed .
-web/geologic-history.js	textContent	Reopening that history…
-web/geologic-history.js	textContent	Select a painted plate
-web/geologic-history.js	textContent	Simulating…
-web/geologic-history.js	textContent	Stopping…
-web/geologic-history.js	textContent	Submitting the geological cycle…
-web/geologic-history.js	textContent	The existing timeline is unchanged until you simulate again.
-web/geologic-history.js	textContent	This custom % crust drawing overrides the % generated target. separate landmasses will evolve independently.
-web/geologic-history.js	textContent	This history ran under a rotating sun. Run it again to follow Permanent day/night.
-web/geologic-history.js	textContent	This history ran under a star that never moves: warmth spreads from the point beneath it, and ice gathers on the night side.
-web/geologic-history.js	textContent	Unsimulated drawing changes stay in the editor.
-web/geologic-history.js	textContent	Your starting continents
-web/geologic-history.js	textContent	Your starting crust is ready to simulate.
-web/geologic-history.js	textContent	none
-web/geologic-history.js	textContent	none
-web/geologic-history.js	textContent	of
-web/geologic-history.js	textContent	separate
 web/import-interview.js	html-attr	aria-label=Units for
 web/import-interview.js	html-text	Your map's own measurements
 web/import-interview.js	html-text	given
@@ -1192,21 +877,6 @@ web/lore-writing-tools.js	textContent	Links added to the draft. Save when ready,
 web/lore-writing-tools.js	textContent	Reading templates…
 web/lore-writing-tools.js	textContent	link proposed. ambiguous mention left alone. Your draft has not changed.
 web/lore-writing-tools.js	textContent	prompts added to the draft. Save the entry when ready.
-web/make-guides.js	option title	Bring it to the table
-web/make-guides.js	option title	Find the map’s character
-web/make-guides.js	option title	Find your patch of ground
-web/make-guides.js	option title	For sharing
-web/make-guides.js	option title	For the book
-web/make-guides.js	option title	For the table
-web/make-guides.js	option title	Give the adventure a shape
-web/make-guides.js	option title	Make it yours
-web/make-guides.js	option title	Open the chapter
-web/make-guides.js	option title	Preview, then export
-web/make-guides.js	option title	Put a map on the page
-web/make-guides.js	option title	Read it as a book
-web/make-guides.js	textContent	Opening the workspace…
-web/make-guides.js	textContent	Start with a saved world
-web/make-guides.js	textContent	The active world changed. Choose a step for this world.
 web/manuscript-binder.js	html-attr	Drag to reorder, or Alt+Up / Alt+Down
 web/manuscript-binder.js	html-attr	Open beside the chapter you are writing; click to write in it
 web/manuscript-binder.js	html-attr	aria-label=% of target
@@ -1722,10 +1392,6 @@ web/place-finder.js	textContent	places with saved evidence
 web/place-finder.js	textContent	selected · up to 200 places per list
 web/place-finder.js	textContent	· more lack evidence for these criteria
 web/place-finder.js	title	No saved evidence for this criterion in this world.
-web/planet-advisor.js	html-attr	aria-label=Check score: out of 100
-web/planet-advisor.js	option title	Crops
-web/planet-classification.js	html-text	What this model does not do
-web/planet-classification.js	html-text	is off
 web/project-review.js	html-text	No items from the reports read so far. Check source coverage below.
 web/project-review.js	html-text	No matching items. Try a different name or phrase.
 web/project-review.js	html-text	No open items in these reports. There is always more to invent.
@@ -2681,54 +2347,6 @@ web/scene-workspace.js	textContent	Selection
 web/scene-workspace.js	textContent	matches
 web/scene-workspace.js	textContent	· Active:
 web/scene-workspace.js	title	Also curves, masks and point editing
-web/tectonic-director.js	aria-label	; checked conflicts
-web/tectonic-director.js	aria-label	Batch
-web/tectonic-director.js	aria-label	Select for batch editing
-web/tectonic-director.js	aria-label	Tectonic coordinate canvas with plate seeds,
-web/tectonic-director.js	aria-label	Tectonic settings
-web/tectonic-director.js	aria-label	craton nuclei and margins
-web/tectonic-director.js	html-attr	alt=Saved tectonic plate map for this world
-web/tectonic-director.js	html-text	Plate
-web/tectonic-director.js	html-text	Read from saved plate and boundary fields; motion details were not saved.
-web/tectonic-director.js	html-text	Show tectonic plates on map
-web/tectonic-director.js	html-text	This world has no saved tectonic records.
-web/tectonic-director.js	html-text	° · × speed
-web/tectonic-director.js	html-text	· % continental crust
-web/tectonic-director.js	html-text	· million km²
-web/tectonic-director.js	option placeholder	bearing°
-web/tectonic-director.js	option placeholder	links
-web/tectonic-director.js	option placeholder	margin name
-web/tectonic-director.js	option placeholder	plate name
-web/tectonic-director.js	option placeholder	plate name
-web/tectonic-director.js	option placeholder	plume name
-web/tectonic-director.js	option placeholder	radius km
-web/tectonic-director.js	option placeholder	shield name
-web/tectonic-director.js	option placeholder	speed ×
-web/tectonic-director.js	option title	Clear the tectonic draft?
-web/tectonic-director.js	option title	Remove ?
-web/tectonic-director.js	option title	Reset the draft to the last applied plan?
-web/tectonic-director.js	option title	Still checking the tectonic draft
-web/tectonic-director.js	placeholder	Keep existing
-web/tectonic-director.js	setMapStatus	Choose a different second plate for the margin.
-web/tectonic-director.js	setMapStatus	Margins connect two plate seeds; choose a plate marker.
-web/tectonic-director.js	setMapStatus	That pair already has this margin kind.
-web/tectonic-director.js	setMapStatus	checked conflict highlighted.
-web/tectonic-director.js	textContent	Add
-web/tectonic-director.js	textContent	Batch edit · plates selected
-web/tectonic-director.js	textContent	Blank fields keep each plate’s value. Changes stay in the draft until you check and use this plan.
-web/tectonic-director.js	textContent	Change selected plates
-web/tectonic-director.js	textContent	Checking…
-web/tectonic-director.js	textContent	Draft matches the applied tectonic plan.
-web/tectonic-director.js	textContent	No pending tectonic changes.
-web/tectonic-director.js	textContent	Not checked.
-web/tectonic-director.js	textContent	Pending: . Check, then use this plan.
-web/tectonic-director.js	textContent	Place a plate seed first.
-web/tectonic-director.js	textContent	Reading the finished world…
-web/tectonic-director.js	textContent	Select
-web/tectonic-director.js	textContent	The draft changed while it was being checked. Check the current draft again.
-web/tectonic-director.js	textContent	Unapplied draft — generation still uses the last applied tectonic plan.
-web/tectonic-director.js	textContent	nothing pinned
-web/tectonic-director.js	title	Remove
 web/tongues.js	html-attr	Invented meaning:
 web/tongues.js	html-attr	Invented meaning:
 web/tongues.js	html-attr	aria-label=of this tongue
@@ -2819,22 +2437,6 @@ web/voxels.js	textContent	° latitude · ° longitude
 web/voxels.js	textContent	°C · mm/year
 web/voxels.js	textContent	· Territory
 web/voxels.js	textContent	× samples · . Source: × cells.
-web/world-brief.js	aria-label	What this phrase does
-web/world-brief.js	html-attr	aria-label=Remove
-web/world-brief.js	html-text	Could not refresh the search checks.
-web/world-brief.js	html-text	It changes setting :
-web/world-brief.js	html-text	Left out: .
-web/world-brief.js	html-text	and more settings
-web/world-brief.js	html-text	before relying on this reading.
-web/world-brief.js	html-text	phrase families. Click a descriptive phrase to preview its effect. Review numeric and geographic instructions before applying them.
-web/world-brief.js	html-text	· % land
-web/world-brief.js	html-text	“ ” reads as
-web/world-brief.js	option title	Replace what you wrote with the example?
-web/world-brief.js	option title	Your brief
-web/world-brief.js	textContent	From land shape & planet
-web/world-brief.js	textContent	Land coverage follows the land shape and planet.
-web/world-brief.js	textContent	Use land shape & planet
-web/world-brief.js	textContent	Your brief targets % land, overriding land shape and planet. Use the automatic choice to follow them.
 web/world-canvas-controls.js	textContent	% land · stroke · ×
 web/world-canvas-controls.js	textContent	Fold back
 web/world-canvas-controls.js	textContent	Leave some ocean first

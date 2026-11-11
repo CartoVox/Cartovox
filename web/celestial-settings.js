@@ -101,6 +101,9 @@
       const state = context.state || {};
       const fetchApi = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value));
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
       const ids = {...ELEMENT_IDS, ...(context.ids || {})};
@@ -244,7 +247,8 @@
           if (doc.activeElement !== control) control.value = numberText(value);
         });
         const status = doc.getElementById('permanent-light-status');
-        status.textContent = `Star-facing point: ${numberText(latitude)}° latitude, ${numberText(longitude)}° longitude. Opposite hemisphere stays dark.`;
+        status.textContent = t('Star-facing point: {latitude}° latitude, {longitude}° longitude. Opposite hemisphere stays dark.', {
+          latitude: numberText(latitude), longitude: numberText(longitude) });
         const canvas = doc.getElementById('permanent-light-map');
         const ctx = canvas?.getContext?.('2d');
         if (!ctx || !fixed) return;
@@ -273,7 +277,7 @@
         const y = (90 - latitude) / 180 * canvas.height;
         ctx.fillStyle = '#fff';ctx.strokeStyle = '#3d3328';ctx.lineWidth = 3;
         ctx.beginPath();ctx.arc(x, y, 9, 0, Math.PI * 2);ctx.fill();ctx.stroke();
-        canvas.setAttribute('aria-label', `Day and night map; ${status.textContent}`);
+        canvas.setAttribute('aria-label', t('Day and night map; {status}', { status: status.textContent }));
       }
 
       function applyLighting(values) {
@@ -317,13 +321,15 @@
 
       function summaryChip(summary) {
         const tide = summary.satellite.enabled
-          ? `${numberText(summary.satellite.lunar_tide_ratio_to_earth)}× lunar tide`
-          : 'tides off';
-        const spin = summary.rotation.direction === 'retrograde' ? ' retrograde' : '';
-        const moon = summary.exomoon ? `Moon of a ${summary.exomoon.host.kind} · ` : '';
-        return `${moon}${state.settingsValues?.illumination_mode === 'fixed' && !summary.exomoon ? 'Permanent day/night' : `${numberText(summary.rotation.day_length_hours)} h${spin} day`} · ${
-          numberText(summary.orbit.authored_year_local_days)} d year · ${
-          numberText(summary.star.flux_ratio_to_atlas_reference)}× flux · ${tide}`;
+          ? t('{ratio}× lunar tide', { ratio: numberText(summary.satellite.lunar_tide_ratio_to_earth) })
+          : t('tides off');
+        const hours = numberText(summary.rotation.day_length_hours);
+        const day = summary.rotation.direction === 'retrograde'
+          ? t('{hours} h retrograde day', { hours }) : t('{hours} h day', { hours });
+        const moon = summary.exomoon ? `${t('Moon of a {host}', { host: summary.exomoon.host.kind })} · ` : '';
+        return `${moon}${state.settingsValues?.illumination_mode === 'fixed' && !summary.exomoon ? t('Permanent day/night') : day} · ${
+          t('{days} d year', { days: numberText(summary.orbit.authored_year_local_days) })} · ${
+          t('{ratio}× flux', { ratio: numberText(summary.star.flux_ratio_to_atlas_reference) })} · ${tide}`;
       }
 
       /* The giant host's own reading: the day it makes, its eclipses, the
@@ -335,21 +341,22 @@
         const node = moon.orbit.node_precession;
         const change = Math.round(moon.insolation.near_side_change * 1000) / 10;
         const eclipses = moon.eclipses.every_orbit
-          ? 'every orbit'
-          : `${numberText(moon.eclipses.season_length_local_days)}-day seasons at the equinoxes`;
+          ? t('every orbit')
+          : t('{days}-day seasons at the equinoxes', { days: numberText(moon.eclipses.season_length_local_days) });
         return `
           <article class="celestial-consequence${warn}" data-celestial-host>
             <span data-i18n="Giant host">Giant host</span>
-            <strong>${numberText(moon.derived.day_length_hours)} h day · eclipses ${
-              eclipses}, up to ${numberText(moon.eclipses.longest_hours)} h · near side ${
-              change > 0 ? '+' : ''}${numberText(change)}% sunlight</strong>
+            <strong>${escapeHtml(t('{hours} h day · eclipses {eclipses}, up to {longest} h · near side {change}% sunlight', {
+              hours: numberText(moon.derived.day_length_hours), eclipses,
+              longest: numberText(moon.eclipses.longest_hours),
+              change: `${change > 0 ? '+' : ''}${numberText(change)}` }))}</strong>
             <p${warn ? '' : ' class="side-note"'}>${escapeHtml(moon.plausibility.note)}</p>
             <p class="side-note">${escapeHtml(moon.tidal_heating.note)} ${
               escapeHtml(moon.volcanism?.note || '')}</p>
-            ${node ? `<p class="side-note" data-celestial-host-node>The orbit's node turns once every ${
-              numberText(node.period_earth_years)} years, so the tilt wobbles between ${
-              numberText(node.tilt_range_deg[0])}° and ${numberText(node.tilt_range_deg[1])}°: ${
-              numberText(node.tilt_now_deg)}° in the year of the precession cycle built. ${
+            ${node ? `<p class="side-note" data-celestial-host-node>${escapeHtml(t(
+              "The orbit's node turns once every {years} years, so the tilt wobbles between {low}° and {high}°: {now}° in the year of the precession cycle built.", {
+                years: numberText(node.period_earth_years), low: numberText(node.tilt_range_deg[0]),
+                high: numberText(node.tilt_range_deg[1]), now: numberText(node.tilt_now_deg) }))} ${
               escapeHtml(node.note)}</p>` : ''}
           </article>`;
       }
@@ -373,11 +380,11 @@
         return `
           <article class="celestial-consequence" data-celestial-star>
             <span data-i18n="Star">Star</span>
-            <strong>${escapeHtml(star.spectral_class)}-type ${escapeHtml(star.kind)} · ${
-              numberText(star.temperature_k)} K</strong>
+            <strong>${escapeHtml(t('{class}-type {kind} · {temperature} K', {
+              class: star.spectral_class, kind: star.kind, temperature: numberText(star.temperature_k) }))}</strong>
             <p class="side-note">${escapeHtml(star.luminosity_note)}</p>
             ${off ? `<button type="button" class="text-btn" data-use-main-sequence>
-                Use ${numberText(mainSequence)} Suns</button>` : ''}
+                ${escapeHtml(t('Use {count} Suns', { count: numberText(mainSequence) }))}</button>` : ''}
           </article>`;
       }
 
@@ -391,16 +398,17 @@
         return `
           <article class="celestial-consequence" data-celestial-periapsis>
             <span data-i18n="Closest approach">Closest approach</span>
-            <strong>${escapeHtml(NORTHERN_SEASON[approach.northern_season] || '')} · ${
-              numberText(star.periapsis_flux_w_m2)} W/m² near, ${
-              numberText(star.apoapsis_flux_w_m2)} W/m² far</strong>
-            <p class="side-note">${numberText(orbit.periapsis_distance_au)} AU to ${
-              numberText(orbit.apoapsis_distance_au)} AU; solar longitude ${
-              numberText(approach.solar_longitude_deg)}°.</p>
-            ${cycle ? `<p class="side-note" data-celestial-precession>Precession turns the seasons once every ${
-              numberText(cycle.period_years)} years: in ${
-              numberText(next.years_from_simulated_year)} years the closest approach falls at ${
-              escapeHtml(next.label)}.</p>` : ''}
+            <strong>${escapeHtml(NORTHERN_SEASON[approach.northern_season]
+              ? t(NORTHERN_SEASON[approach.northern_season]) : '')} · ${
+              escapeHtml(t('{near} W/m² near, {far} W/m² far', {
+                near: numberText(star.periapsis_flux_w_m2), far: numberText(star.apoapsis_flux_w_m2) }))}</strong>
+            <p class="side-note">${escapeHtml(t('{near} AU to {far} AU; solar longitude {longitude}°.', {
+              near: numberText(orbit.periapsis_distance_au), far: numberText(orbit.apoapsis_distance_au),
+              longitude: numberText(approach.solar_longitude_deg) }))}</p>
+            ${cycle ? `<p class="side-note" data-celestial-precession>${escapeHtml(t(
+              'Precession turns the seasons once every {period} years: in {years} years the closest approach falls at {when}.', {
+                period: numberText(cycle.period_years), years: numberText(next.years_from_simulated_year),
+                when: next.label }))}</p>` : ''}
           </article>`;
       }
 
@@ -424,24 +432,26 @@
           warningsConsequence(summary.warnings)}
           <article class="celestial-consequence">
             <span data-i18n="Rotation">Rotation</span>
-            <strong>${numberText(summary.rotation.equatorial_speed_m_s)} m/s at the equator</strong>
+            <strong>${escapeHtml(t('{speed} m/s at the equator', { speed: numberText(summary.rotation.equatorial_speed_m_s) }))}</strong>
             <p class="side-note">${escapeHtml(summary.rotation.effect)}</p>
           </article>
           <article class="celestial-consequence${orbitClass}">
             <span data-i18n="Revolution">Revolution</span>
-            <strong>${numberText(summary.orbit.mean_orbital_speed_km_s)} km/s · ${
-              numberText(summary.orbit.kepler_year_earth_days)} Earth days physically</strong>
+            <strong>${escapeHtml(t('{speed} km/s · {days} Earth days physically', {
+              speed: numberText(summary.orbit.mean_orbital_speed_km_s),
+              days: numberText(summary.orbit.kepler_year_earth_days) }))}</strong>
             <p${orbitClass ? '' : ' class="side-note"'}>${escapeHtml(summary.orbit.consistency_note)}</p>
             ${summary.orbit.consistency !== 'aligned' ? `
               <button type="button" class="text-btn" data-use-physical-year>
-                Use ${numberText(summary.orbit.physical_year_local_days)} local days
+                ${escapeHtml(t('Use {days} local days', { days: numberText(summary.orbit.physical_year_local_days) }))}
               </button>` : ''}
           </article>
           <article class="celestial-consequence" data-celestial-heating>
             <span data-i18n="Stellar heating">Stellar heating</span>
-            <strong>${numberText(summary.star.annual_mean_flux_w_m2)} W/m² · ${
-              Number(summary.star.flux_ratio_to_earth).toFixed(2)}× Earth's · ${
-              signed(summary.star.temperature_offset_c)} °C</strong>
+            <strong>${escapeHtml(t("{flux} W/m² · {ratio}× Earth's · {offset} °C", {
+              flux: numberText(summary.star.annual_mean_flux_w_m2),
+              ratio: Number(summary.star.flux_ratio_to_earth).toFixed(2),
+              offset: signed(summary.star.temperature_offset_c) }))}</strong>
             <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>
           ${starConsequence(summary.star)}
@@ -449,8 +459,8 @@
           <article class="celestial-consequence">
             <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled
-              ? `${numberText(summary.satellite.combined_equilibrium_range_m)} m equilibrium range`
-              : 'Tidal model disabled'}</strong>
+              ? escapeHtml(t('{range} m equilibrium range', { range: numberText(summary.satellite.combined_equilibrium_range_m) }))
+              : escapeHtml(t('Tidal model disabled'))}</strong>
             <p class="side-note">${escapeHtml(summary.satellite.effect)}</p>
           </article>
           <details class="celestial-limits">
@@ -463,7 +473,7 @@
       async function refresh() {
         if (!fetchApi || !state.settingsValues) return null;
         const version = ++requestVersion;
-        if (chip) chip.textContent = 'Calculating consequences…';
+        if (chip) chip.textContent = t('Calculating consequences…');
         try {
           const response = await fetchApi('/api/celestial-summary', {
             method: 'POST',
@@ -477,10 +487,10 @@
           return data;
         } catch (error) {
           if (initialized && version === requestVersion) {
-            if (chip) chip.textContent = 'Consequences unavailable';
+            if (chip) chip.textContent = t('Consequences unavailable');
             if (consequences) consequences.innerHTML = `
-              <p class="interaction-inline-error">Could not calculate consequences: ${
-                escapeHtml(String(error))}</p>`;
+              <p class="interaction-inline-error">${
+                escapeHtml(t('Could not calculate consequences: {error}', { error: String(error) }))}</p>`;
           }
           return null;
         }

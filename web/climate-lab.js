@@ -199,9 +199,9 @@
           ${legend(maps.scale)}
           <div class="climate-comparison-pair">${[
             [t('Current'), maps.before_png, 'current'], [t('Scenario'), maps.after_png, 'scenario'],
-          ].map(([name, url, which]) => `<figure><figcaption>${escapeHtml(name)}</figcaption><img src="${escapeHtml(url)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: ${which}, full globe`)}"></figure>`).join('')}</div>
+          ].map(([name, url, which]) => `<figure><figcaption>${escapeHtml(name)}</figcaption><img src="${escapeHtml(url)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(which === 'current' ? t('{label}: current, full globe', { label }) : t('{label}: scenario, full globe', { label }))}"></figure>`).join('')}</div>
           <figure class="climate-comparison-difference"><figcaption>${escapeHtml(t('Difference · scenario − current'))}</figcaption>
-            <img src="${escapeHtml(maps.difference_png)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(`${label}: scenario minus current, full globe`)}">
+            <img src="${escapeHtml(maps.difference_png)}" width="${maps.width}" height="${maps.height}" alt="${escapeHtml(t('{label}: scenario minus current, full globe', { label }))}">
             ${legend(maps.difference_scale, true)}</figure>
           <p class="side-note">${escapeHtml(maps.note || '')}${worldDisc() ? '' : ` ${escapeHtml(t('Comparison grid: {width} × {height}; current is recalculated at this resolution.', { width: maps.width, height: maps.height }))}`}</p>
         </details>`;

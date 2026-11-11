@@ -44,6 +44,9 @@
         removeItem: () => {},
       };
       const compareCount = context.compareCount || null;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const escapeHtml = context.escapeHtml || (value => String(value ?? '')
         .replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;',
           '"': '&quot;', "'": '&#039;' }[char])));
@@ -258,9 +261,10 @@
           target.textContent = '';
           return;
         }
-        target.textContent = `Steering by ${profile.liked.length} favourite${
-          profile.liked.length === 1 ? '' : 's'} · ${
-          profile.rejected.length} rejected`;
+        target.textContent = profile.liked.length === 1
+          ? t('Steering by 1 favourite · {rejected} rejected', { rejected: profile.rejected.length })
+          : t('Steering by {count} favourites · {rejected} rejected', {
+            count: profile.liked.length, rejected: profile.rejected.length });
       }
 
       function save() {

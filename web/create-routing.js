@@ -12,7 +12,8 @@
 
     // The catalog's ways in and purposes (world/workflows.py) are catalog
     // messages, said in the reader's language as the choices are drawn.
-    const t = key => globalThis.AtlasInterfaceLanguage?.t(key) ?? key;
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     const ROUTE_KEY = 'cartovox.createRoute';
     const ROUTE_TIMEOUT_MS = 4000;
@@ -255,7 +256,7 @@
             return null;
           }
           if (elements.note) {
-            elements.note.textContent = 'That answer could not be applied. Try again, or skip.';
+            elements.note.textContent = t('That answer could not be applied. Try again, or skip.');
           }
           return null;
         }
@@ -296,7 +297,7 @@
           <button type="button" class="route-step"
                   data-route-step="${escapeHtml(step.tab)}"
                   data-route-element="${escapeHtml(step.element || '')}"
-                  aria-label="Go to ${escapeHtml(step.label)}"
+                  aria-label="${escapeHtml(t('Go to {place}', { place: step.label }))}"
                   ><span aria-hidden="true">→</span>${
                     escapeHtml(step.label)}</button>`).join('');
         elements.route?.setAttribute(
@@ -320,7 +321,7 @@
         elements.route?.classList.remove('hidden');
         if (elements.title) elements.title.textContent = t('Set up by hand');
         if (elements.detail) {
-          elements.detail.textContent = 'Nothing has been set for you: check the gear and Advanced settings.';
+          elements.detail.textContent = t('Nothing has been set for you: check the gear and Advanced settings.');
         }
         if (elements.steps) elements.steps.innerHTML = '';
         setCreateRouteSurface('manual');
@@ -394,7 +395,7 @@
           const showing = detail.hidden;
           detail.hidden = !showing;
           why.setAttribute('aria-expanded', String(showing));
-          why.textContent = showing ? 'Hide explanation' : 'Why this route';
+          why.textContent = showing ? t('Hide explanation') : t('Why this route');
         });
         return true;
       }

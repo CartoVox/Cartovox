@@ -435,7 +435,7 @@
             await services.worldBriefDomain.load();
             actions.restoreCandidateWorkspace();
             actions.renderSeedGrid(context.state?.candidateWorlds || []);
-            actions.setRecipeStatus('Your earlier brief is back.');
+            actions.setRecipeStatus(t('Your earlier brief is back.'));
             actions.renderCreateContractInputs();
             actions.loadCreationChecklist();
           }, {

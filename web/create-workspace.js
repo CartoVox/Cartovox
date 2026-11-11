@@ -734,7 +734,7 @@
         const line = doc.querySelector?.(
           `.create-actionbar-status[data-create-status="${step}"]`);
         if (!line) return false;
-        const value = String(text || '');
+        const value = t(String(text || ''));
         if (line.textContent !== value) line.textContent = value;
         return true;
       }

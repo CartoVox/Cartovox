@@ -32,6 +32,10 @@
       'atlas_options', 'terrain_import',
     ]);
     const AUTO_RECIPE_ID = 'recipe-auto';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    const settingCount = count => (count === 1 ? t('1 setting') : t('{count} settings', { count }));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -64,7 +68,7 @@
       function setDraftStatus(message, stateName = '') {
         const host = doc.getElementById?.('settings-draft-status');
         if (!host) return;
-        host.textContent = message || '';
+        host.textContent = t(message || '');
         if (host.dataset) host.dataset.state = stateName;
       }
 
@@ -164,7 +168,7 @@
         if (!recipes.length) {
           const empty = doc.createElement('p');
           empty.className = 'recipe-list-empty side-note';
-          empty.textContent = 'No saved recipes yet.';
+          empty.textContent = t('No saved recipes yet.');
           empty.dataset.keepNote = '';
           host.replaceChildren(empty);
           return recipes;
@@ -184,10 +188,11 @@
           const count = Object.keys(recipe.overrides || {}).length;
           meta.textContent = recipe.world
             ? describeWorld(recipe.world, count)
-            : `${count} setting${count === 1 ? '' : 's'} on ${presetName(recipe.preset)}`;
+            : (count === 1 ? t('1 setting on {preset}', { preset: presetName(recipe.preset) })
+              : t('{count} settings on {preset}', { count, preset: presetName(recipe.preset) }));
           load.title = recipe.id === selected
-            ? 'This recipe is loaded on the sheet'
-            : 'Load this recipe onto the Create sheet';
+            ? t('This recipe is loaded on the sheet')
+            : t('Load this recipe onto the Create sheet');
           load.append?.(name, meta);
           row.appendChild(load);
           return row;
@@ -315,23 +320,24 @@
       /* One line for a save prompt or a status: what the sheet holds. */
       function describeWorld(world, count) {
         const parts = [];
-        if (Number.isInteger(world?.seed)) parts.push(`seed ${world.seed}`);
-        parts.push(`${count} setting${count === 1 ? '' : 's'}`);
+        if (Number.isInteger(world?.seed)) parts.push(t('seed {seed}', { seed: world.seed }));
+        parts.push(settingCount(count));
         if (world?.brief) {
           parts.push(String(world.brief.thesis || '').trim()
-            ? 'the brief and thesis' : 'the brief');
+            ? t('the brief and thesis') : t('the brief'));
         }
         const realms = world?.nation_brief?.realms?.length || 0;
-        if (realms) parts.push(`a realm roster of ${realms} realm${realms === 1 ? '' : 's'}`);
-        if (world?.tectonic_intent) parts.push('a tectonic intent');
+        if (realms) parts.push(realms === 1 ? t('a realm roster of 1 realm')
+          : t('a realm roster of {count} realms', { count: realms }));
+        if (world?.tectonic_intent) parts.push(t('a tectonic intent'));
         if (world?.terrain_import?.data_url) {
-          parts.push(world.terrain_import.drawn ? 'the drawn map' : 'the imported map');
+          parts.push(world.terrain_import.drawn ? t('the drawn map') : t('the imported map'));
         } else if (world?.terrain_import) {
-          parts.push('the map interpretation (map not kept)');
+          parts.push(t('the map interpretation (map not kept)'));
         }
         if (world) {
-          parts.push(world.tier === 'sketch' ? 'Sketch output'
-            : world.tier === 'quick' ? 'Quick output' : 'full output');
+          parts.push(world.tier === 'sketch' ? t('Sketch output')
+            : world.tier === 'quick' ? t('Quick output') : t('full output'));
         }
         return parts.join(', ');
       }
@@ -411,7 +417,7 @@
 
       function setRecipeStatus(message) {
         const host = doc.getElementById?.('settings-recipe-status');
-        if (host) host.textContent = message || '';
+        if (host) host.textContent = t(message || '');
       }
 
       function exportCurrentRecipe() {
@@ -434,10 +440,8 @@
           link.click?.();
           urlApi.revokeObjectURL?.(url);
           const count = Object.keys(recipe.overrides || {}).length;
-          setRecipeStatus(`Exported "${recipe.name}": ${
-            describeWorld(recipe.world, count)} on the ${recipe.preset} preset. `
-            + 'Anyone with CartoVox can import it in Create — no worlds, no paths, '
-            + 'nothing else.');
+          setRecipeStatus(t('Exported "{name}": {details} on the {preset} preset. Anyone with CartoVox can import it in Create — no worlds, no paths, nothing else.', {
+            name: recipe.name, details: describeWorld(recipe.world, count), preset: recipe.preset }));
         } catch (_error) {
           setRecipeStatus('Could not start the download.');
         }
@@ -448,14 +452,12 @@
         const count = Object.keys(overrides).length;
         const world = collectWorldRecipe ? collectWorldRecipe() : null;
         if (!count && !world) {
-          setRecipeStatus('Nothing to save yet — this is the preset unchanged. '
-            + 'Adjust a setting first.');
+          setRecipeStatus(t('Nothing to save yet — this is the preset unchanged. Adjust a setting first.'));
           return;
         }
         const recipes = readRecipes();
         if (authoredRecipes().length >= MAX_RECIPES) {
-          setRecipeStatus(`You already have ${MAX_RECIPES} recipes. `
-            + 'Delete one from the World shape list before saving another.');
+          setRecipeStatus(t('You already have {count} recipes. Delete one from the World shape list before saving another.', { count: MAX_RECIPES }));
           return;
         }
         const preset = state.activePreset || 'balanced';
@@ -469,17 +471,12 @@
         const name = cleanRecipeName(await requestTextInput({
           title: 'Name this recipe',
           description: world
-            ? `Saves the whole Create sheet: ${describeWorld(stored, count)} on `
-              + `${presetName}. The settings are stored as changes, not the `
-              + 'whole configuration, so the recipe keeps working if the '
-              + 'preset itself is updated. Loading it later restores all of it; '
-              + 'nothing generates until you ask.'
-              + (mapDropped ? ' The foundation map is too large to keep in the '
-                + 'list; export the world itself to share it.' : '')
-            : `${count} setting${count === 1 ? '' : 's'} changed `
-              + `from ${presetName}. The recipe stores those changes, not the `
-              + 'whole configuration, so it keeps working if the preset itself '
-              + 'is updated.',
+            ? t('Saves the whole Create sheet: {details} on {preset}. The settings are stored as changes, not the whole configuration, so the recipe keeps working if the preset itself is updated. Loading it later restores all of it; nothing generates until you ask.', {
+              details: describeWorld(stored, count), preset: presetName })
+              + (mapDropped ? ` ${t('The foundation map is too large to keep in the list; export the world itself to share it.')}` : '')
+            : (count === 1
+              ? t('1 setting changed from {preset}. The recipe stores those changes, not the whole configuration, so it keeps working if the preset itself is updated.', { preset: presetName })
+              : t('{count} settings changed from {preset}. The recipe stores those changes, not the whole configuration, so it keeps working if the preset itself is updated.', { count, preset: presetName })),
           initial: suggested,
           confirmLabel: 'Save recipe',
         }));
@@ -502,9 +499,8 @@
           elements.headerPresetSelect.value = record.id;
         }
         syncRecipeControls();
-        setRecipeStatus(`Saved "${name}". It is listed below and in the `
-          + 'World shape list; Export recipe writes it as a file.'
-          + (mapDropped ? ' The foundation map was not kept in the list.' : ''));
+        setRecipeStatus(t('Saved "{name}". It is listed below and in the World shape list; Export recipe writes it as a file.', { name })
+          + (mapDropped ? ` ${t('The foundation map was not kept in the list.')}` : ''));
       }
 
       /* ---- one Import for both kinds of file ---------------------------- */
@@ -513,17 +509,17 @@
         const recipes = readRecipes();
         const check = validateRecipe(raw, authoredRecipes());
         if (!check.recipe) {
-          setRecipeStatus(['That recipe was not imported:', ...check.problems]
+          setRecipeStatus([t('That recipe was not imported:'), ...check.problems]
             .join(' '));
           return null;
         }
         const fields = Object.keys(check.recipe.overrides).length;
         if (!await requestConfirmation({
           eyebrow: 'Import recipe',
-          title: `Import "${check.recipe.name}"?`,
-          description: `${fields} setting${fields === 1 ? '' : 's'} on top of `
-            + `the ${check.recipe.preset} preset. It is saved to your list and `
-            + 'loaded onto the sheet; nothing generates until you ask.'
+          title: t('Import "{name}"?', { name: check.recipe.name }),
+          description: (fields === 1
+            ? t('1 setting on top of the {preset} preset. It is saved to your list and loaded onto the sheet; nothing generates until you ask.', { preset: check.recipe.preset })
+            : t('{count} settings on top of the {preset} preset. It is saved to your list and loaded onto the sheet; nothing generates until you ask.', { count: fields, preset: check.recipe.preset }))
             + (check.notes.length ? ` ${check.notes.join(' ')}` : ''),
           // Distinct from the toolbar button that opened the picker, so
           // the two are never the same word in two places at once.
@@ -561,8 +557,7 @@
           }
           syncRecipeControls();
         } else {
-          setRecipeStatus(`Loaded "${label}". Your recipe list is full, so it `
-            + 'was not saved as a recipe.');
+          setRecipeStatus(t('Loaded "{name}". Your recipe list is full, so it was not saved as a recipe.', { name: label }));
         }
         return result;
       }
@@ -573,8 +568,8 @@
          sheet on its own; both paths confirm first. */
       async function importRecipeText(text, fileName = '') {
         if (typeof text === 'string' && text.length > MAX_RECIPE_BYTES) {
-          setRecipeStatus(`That file is larger than the ${Math.round(
-            MAX_RECIPE_BYTES / 1024 / 1024)} MB a recipe may be.`);
+          setRecipeStatus(t('That file is larger than the {size} MB a recipe may be.', {
+            size: Math.round(MAX_RECIPE_BYTES / 1024 / 1024) }));
           return null;
         }
         let raw;
@@ -631,9 +626,9 @@
             overrides,
             savedAt: new Date().toISOString(),
           }));
-          setDraftStatus(
-            `Draft saved locally · ${Object.keys(overrides).length} change${
-              Object.keys(overrides).length === 1 ? '' : 's'}`, 'saved');
+          setDraftStatus(Object.keys(overrides).length === 1
+            ? t('Draft saved locally · 1 change')
+            : t('Draft saved locally · {count} changes', { count: Object.keys(overrides).length }), 'saved');
         } catch (_error) { /* The sheet works even without persistent storage. */ }
       }
 
@@ -704,9 +699,9 @@
           syncRecipeControls();
         }
         const count = Object.keys(draft.overrides).length;
-        setDraftStatus(
-          `Recovered ${count} Advanced change${count === 1 ? '' : 's'} from `
-          + 'the temporary local draft.', 'recovered');
+        setDraftStatus(count === 1
+          ? t('Recovered 1 Advanced change from the temporary local draft.')
+          : t('Recovered {count} Advanced changes from the temporary local draft.', { count }), 'recovered');
         return draft;
       }
 
@@ -732,9 +727,9 @@
           return;
         }
         const count = Object.keys(record.overrides).length;
-        text.textContent = `Not what you wanted? The ${count} setting${
-          count === 1 ? '' : 's'} behind this run are saved as `
-          + `"${record.name}", in the World shape list.`;
+        text.textContent = count === 1
+          ? t('Not what you wanted? The 1 setting behind this run are saved as "{name}", in the World shape list.', { name: record.name })
+          : t('Not what you wanted? The {count} settings behind this run are saved as "{name}", in the World shape list.', { count, name: record.name });
         host.classList.remove('hidden');
       }
 
@@ -751,8 +746,7 @@
           selectRecipeInPicker(recipe);
           syncRecipeControls();
           const count = Object.keys(collectSettingsOverrides()).length;
-          setRecipeStatus(`Loaded "${recipe.name}" — ${
-            describeWorld(recipe.world, count)}.`);
+          setRecipeStatus(t('Loaded "{name}" — {details}.', { name: recipe.name, details: describeWorld(recipe.world, count) }));
           return true;
         }
         syncPresetUI(recipe.preset);
@@ -766,10 +760,11 @@
         const applied = Object.keys(collectSettingsOverrides()).length;
         const asked = Object.keys(recipe.overrides).length;
         setRecipeStatus(applied === asked
-          ? `Loaded "${recipe.name}" — ${applied} setting${
-            applied === 1 ? '' : 's'} changed from its preset.`
-          : `Loaded "${recipe.name}" — ${applied} of ${asked} settings `
-            + 'applied. The rest are no longer part of CartoVox.');
+          ? (applied === 1
+            ? t('Loaded "{name}" — 1 setting changed from its preset.', { name: recipe.name })
+            : t('Loaded "{name}" — {count} settings changed from its preset.', { name: recipe.name, count: applied }))
+          : t('Loaded "{name}" — {applied} of {asked} settings applied. The rest are no longer part of CartoVox.', {
+            name: recipe.name, applied, asked }));
         return true;
       }
 
@@ -798,10 +793,10 @@
           state.activePreset || 'balanced', overrides)) return true;
         return requestConfirmation({
           eyebrow: 'Change world shape',
-          title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
-          description: `${label} comes with its own value for every setting, `
-            + `so the ${count} you changed cannot come with it. To keep them, `
-            + 'cancel and use "Save as recipe" in Advanced Settings first.',
+          title: count === 1 ? t('Discard 1 changed setting?')
+            : t('Discard {count} changed settings?', { count }),
+          description: t('{name} comes with its own value for every setting, so the {count} you changed cannot come with it. To keep them, cancel and use "Save as recipe" in Advanced Settings first.', {
+            name: label, count }),
           confirmLabel: 'Discard and switch',
         });
       }

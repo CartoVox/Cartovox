@@ -332,9 +332,10 @@
         if (stories) {
           stories.innerHTML = (world.story_affordances || []).map(story =>
             `<li>${escapeHtml(story)}</li>`).join('')
-            + (world.placed_regions || []).map(region => `<li data-placed-region-report><strong>${escapeHtml(region.name || 'Authored area')}:</strong> ${
-              Number(region.land_cells) === 0 ? 'This area has no land in this candidate. Move it in Describe to affect generation.'
-                : `${Number(region.land_cells)} land cells in the approximate preview; ${Number(region.climate_compatible_cells)} compatible with its description.`
+            + (world.placed_regions || []).map(region => `<li data-placed-region-report><strong>${escapeHtml(region.name || t('Authored area'))}:</strong> ${
+              escapeHtml(Number(region.land_cells) === 0 ? t('This area has no land in this candidate. Move it in Describe to affect generation.')
+                : t('{land} land cells in the approximate preview; {compatible} compatible with its description.', {
+                  land: Number(region.land_cells), compatible: Number(region.climate_compatible_cells) }))
               }</li>`).join('');
         }
         if (note) {
@@ -377,8 +378,8 @@
           ? `<img src="${escapeHtml(world.thumbnail)}" alt="">` : ''}<span class="candidate-peek-head"><strong>${
           escapeHtml(nameOf(world))}</strong><span class="candidate-fit ${escapeHtml(summary?.tone || '')}">${
           escapeHtml(summary?.text || '')}</span></span><span class="candidate-peek-numbers">${
-          escapeHtml(facts.continents ?? '—')} continents · ${escapeHtml(facts.islands)} islands · ${
-          escapeHtml(facts.largest)} in the largest landmass · ${escapeHtml(facts.land)} land</span>`;
+          escapeHtml(t('{continents} continents · {islands} islands · {largest} in the largest landmass · {land} land', {
+            continents: facts.continents ?? '—', islands: facts.islands, largest: facts.largest, land: facts.land }))}</span>`;
         // Prefer beside the card, then above or below when the middle
         // column leaves neither side enough room for a larger preview.
         const paneBox = pane.getBoundingClientRect();
@@ -587,7 +588,7 @@
           if (retry) {
             retry.type = 'button';
             retry.className = 'text-btn create-choose-retry';
-            retry.textContent = 'Try again';
+            retry.textContent = t('Try again');
             line.appendChild(retry);
           }
         }
@@ -755,14 +756,14 @@
         const more = Array.isArray(state.candidateVariations) ? state.candidateVariations : [];
         if (more.some(item => candidateKey(item) === seed)) {
           const worlds = results.visibleWorlds?.(more) || more;
-          return { worlds, title: `${worlds.length} nearby variations` };
+          return { worlds, title: t('{count} nearby variations', { count: worlds.length }) };
         }
         const matches = Array.isArray(state.candidateWorlds) ? state.candidateWorlds : [];
         const shown = results.visibleWorlds?.(matches) || matches;
         // A chosen world the shortlist filter hides is still its own set's.
         const worlds = shown.some(item => candidateKey(item) === seed)
           ? shown : matches;
-        return { worlds, title: `The ${worlds.length} ${worlds.length === 1 ? 'match' : 'matches'}` };
+        return { worlds, title: worlds.length === 1 ? t('The 1 match') : t('The {count} matches', { count: worlds.length }) };
       }
 
       function renderNeighbours(world) {

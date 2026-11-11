@@ -5,6 +5,9 @@
   if (root) root.AtlasBriefLimits = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   const MODES = {must_have: 'Must have', prefer: 'Prefer', avoid: 'Avoid'};
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const words = rule => typeof rule === 'string' ? rule : rule?.rule || rule?.label || rule?.metric || '';
@@ -70,7 +73,7 @@
     const listeners = [];
     function status(text, error = false) {
       const host = node('brief-limits-status');
-      if (host) { host.textContent = text; host.classList?.toggle('is-error', error); }
+      if (host) { host.textContent = t(text); host.classList?.toggle('is-error', error); }
     }
     function listen(id, event, action) {
       const element = node(id); if (!element) return;
@@ -96,7 +99,7 @@
       for (const id of ['brief-limit-min', 'brief-limit-max']) {
         const input = node(id); if (!input) continue;
         input.min = metric.min; input.max = metric.max; input.step = metric.integer ? 1 : 'any';
-        input.value = ''; input.placeholder = metric.unit || 'count';
+        input.value = ''; input.placeholder = metric.unit || t('count');
       }
       const hint = node('brief-limit-metric-note'); if (hint) hint.textContent = metric.note;
     }
@@ -107,7 +110,8 @@
       if (!feature.modes.includes(mode.value)) mode.value = 'prefer';
       const hint = node('brief-limit-feature-note');
       const metric = catalog.metrics.find(row => row.id === feature.metric);
-      if (hint) hint.textContent = `${MODES[mode.value]} checks ${feature.targets[mode.value]}.${metric ? ' ' + metric.note : ''}${feature.note ? ' Avoid is unavailable: ' + feature.note : ''}`;
+      if (hint) hint.textContent = `${t('{mode} checks {target}.', { mode: t(MODES[mode.value]), target: feature.targets[mode.value] })}${
+        metric ? ' ' + metric.note : ''}${feature.note ? ' ' + t('Avoid is unavailable: {reason}', { reason: feature.note }) : ''}`;
       importanceHint();
     }
     function importanceHint() {
@@ -135,17 +139,18 @@
       const rows = Object.keys(MODES).flatMap(mode => (brief[mode] || []).map((rule, index) => {
         const spec = checks.find(row => row.mode === {must_have:'must', prefer:'prefer', avoid:'avoid'}[mode]
           && (row.label === words(rule) || row.label === 'Avoid: ' + words(rule)));
-        const note = spec ? `<small class="side-note" data-keep-note>${escape(spec.scored ? 'Target: ' + spec.target : 'Author review: ' + (spec.unmeasured || 'This request is not measured by candidate search.'))}</small>` : '';
+        const note = spec ? `<small class="side-note" data-keep-note>${escape(spec.scored ? t('Target: {target}', { target: spec.target })
+          : t('Author review: {note}', { note: spec.unmeasured || t('This request is not measured by candidate search.') }))}</small>` : '';
         const weight = typeof rule === 'object' ? rule.weight || 1 : 1;
-        return `<li class="brief-limit-row"><span><strong>${escape(MODES[mode])}</strong> ${escape(words(rule))}${note}</span>
+        return `<li class="brief-limit-row"><span><strong>${escape(t(MODES[mode]))}</strong> ${escape(words(rule))}${note}</span>
           <div class="brief-limit-adjust">
-          <label class="brief-field"><span data-i18n="Requirement">Requirement</span><select data-limit-mode="${mode}" data-limit-index="${index}" aria-label="Requirement type for ${escape(words(rule))}">
+          <label class="brief-field"><span data-i18n="Requirement">Requirement</span><select data-limit-mode="${mode}" data-limit-index="${index}" aria-label="${escape(t('Requirement type for {check}', { check: words(rule) }))}">
             ${Object.entries(MODES).map(([value,label])=>`<option value="${value}" data-i18n="${escape(label)}" ${value===mode?'selected':''}>${escape(label)}</option>`).join('')}</select></label>
-          <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select data-limit-weight="${mode}" data-limit-index="${index}" ${mode==='prefer'?'':'disabled'} aria-label="Preference importance for ${escape(words(rule))}">${weightOptions(weight)}</select></label>
+          <label class="brief-field"><span data-i18n="Preference importance">Preference importance</span><select data-limit-weight="${mode}" data-limit-index="${index}" ${mode==='prefer'?'':'disabled'} aria-label="${escape(t('Preference importance for {check}', { check: words(rule) }))}">${weightOptions(weight)}</select></label>
           <button type="button" class="btn btn-ghost btn-sm" data-limit-remove="${mode}" data-limit-index="${index}"
-            aria-label="Remove ${escape(MODES[mode])}: ${escape(words(rule))}" data-i18n="Remove">Remove</button></div>${editFields(rule,mode,index)}</li>`;
+            aria-label="${escape(t('Remove {mode}: {check}', { mode: t(MODES[mode]), check: words(rule) }))}" data-i18n="Remove">Remove</button></div>${editFields(rule,mode,index)}</li>`;
       }));
-      host.innerHTML = rows.length ? rows.join('') : '<li class="side-note">No additional checks yet. The selected land shape and planet still supply their own checks.</li>';
+      host.innerHTML = rows.length ? rows.join('') : '<li class="side-note" data-i18n="No additional checks yet. The selected land shape and planet still supply their own checks.">No additional checks yet. The selected land shape and planet still supply their own checks.</li>';
     }
     function reading(plan, error = '') {
       checks = plan?.checks || [];
@@ -180,7 +185,7 @@
           metricHint(); featureHint(); status('Supported features and measured ranges are ready.'); render(); return catalog;
         } catch (error) {
           if (node('brief-limit-retry')) node('brief-limit-retry').hidden = false;
-          status(`${error.message} Your existing text rules still work. Use Retry choices.`, true); return null;
+          status(`${error.message} ${t('Your existing text rules still work. Use Retry choices.')}`, true); return null;
         }
         finally { loading = null; }
       })();

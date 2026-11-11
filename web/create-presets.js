@@ -7,6 +7,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function createPresetsModule() {
     'use strict';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -58,8 +61,8 @@
         const left = shapeName();
         button.textContent = planet ? `${left} · ${planet}` : left;
         button.title = planet
-          ? `${left} land on a ${planet.toLowerCase()} planet`
-          : `${left} — change it under Land`;
+          ? t('{shape} land on a {planet} planet', { shape: left, planet: planet.toLowerCase() })
+          : t('{shape} — change it under Land', { shape: left });
       }
 
       function restoreSelection(select, selected) {

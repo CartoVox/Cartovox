@@ -79,6 +79,9 @@
         json: async () => ({}),
       }));
       const escapeHtml = context.escapeHtml || (value => String(value));
+      // A translated sentence with markup standing where its placeholders are.
+      const marked = (message, markup) => Object.entries(markup).reduce(
+        (text, [name, html]) => text.replace(`{${name}}`, html), escapeHtml(t(message)));
       const cssApi = context.CSS || { escape: value => String(value) };
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
@@ -207,7 +210,8 @@
         }
         renderHistory();
         const status = doc.getElementById?.('settings-draft-status');
-        if (status) status.textContent = `${direction === 'undo' ? 'Undid' : 'Redid'} ${step.label}.`;
+        if (status) status.textContent = direction === 'undo'
+          ? t('Undid {change}.', { change: step.label }) : t('Redid {change}.', { change: step.label });
         return step;
       }
 
@@ -322,7 +326,7 @@
         } catch (error) {
           if (body) {
             body.innerHTML = '<div class="empty-state"><p>'
-              + `Could not load settings: ${escapeHtml(String(error))}`
+              + escapeHtml(t('Could not load settings: {error}', { error: String(error) }))
               + '</p></div>';
           }
         }
@@ -940,7 +944,7 @@
         showGroup(currentGroup(), { remember: false, keepScroll: true });
         if (count) {
           count.textContent = words.length
-            ? `${shown} setting${shown === 1 ? '' : 's'} match` : '';
+            ? (shown === 1 ? t('1 setting match') : t('{count} settings match', { count: shown })) : '';
         }
       }
 
@@ -1126,7 +1130,7 @@
               <div class="setting-warnings" data-warnings="${field.name}">${
                 renderSettingWarnings(help)}</div>
               ${renderSettingProvenance(help)}
-              <p class="help-prov help-id">Setting ID: <code>${escapeHtml(field.name)}</code></p>
+              <p class="help-prov help-id">${marked('Setting ID: {id}', { id: `<code>${escapeHtml(field.name)}</code>` })}</p>
               ${renderSettingDemoSlot(field)}
             </div>
           </details>`;
@@ -1160,8 +1164,8 @@
             ? renderSettingChart(data)
             : `<p class="help-prov">${escapeHtml(data.why_not || '')}</p>`;
         } catch (error) {
-          slot.innerHTML = `<p class="help-prov">Could not work that out: ${
-            escapeHtml(String(error))}</p>`;
+          slot.innerHTML = `<p class="help-prov">${
+            escapeHtml(t('Could not work that out: {error}', { error: String(error) }))}</p>`;
         }
       }
 
@@ -1194,9 +1198,9 @@
             <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img"
                  aria-label="${escapeHtml(data.title)}">${lines}</svg>
             <div class="demo-scale">
-              <span>top ${escapeHtml(high.toFixed(1))} ${escapeHtml(data.y_label)}</span>
+              <span>${escapeHtml(t('top {value} {unit}', { value: high.toFixed(1), unit: data.y_label }))}</span>
               <span>${escapeHtml(axis)}</span>
-              <span>bottom ${escapeHtml(low.toFixed(1))}</span>
+              <span>${escapeHtml(t('bottom {value}', { value: low.toFixed(1) }))}</span>
             </div>
             <div class="demo-legend">${legend}</div>
             <p class="demo-source">${escapeHtml(data.source || '')}</p>
@@ -1228,30 +1232,26 @@
            brief choice set it (POST /api/config). */
         const source = state.settingsSources?.[help.field]?.text;
         if (source) {
-          const start = `<strong>${escapeHtml(String(provenance.preset))}</strong>, ${
-            escapeHtml(source)}`;
+          const start = `<strong>${escapeHtml(String(provenance.preset))}</strong>`;
           return changed
-            ? `You changed this to <strong>${escapeHtml(String(live))}</strong>. `
-              + `It starts at ${start}.`
-            : `Starts at ${start}; the built-in default is ${
-              escapeHtml(String(provenance.default))}.`;
+            ? marked('You changed this to {value}. It starts at {start}, {source}.', {
+              value: `<strong>${escapeHtml(String(live))}</strong>`, start, source: escapeHtml(source) })
+            : marked('Starts at {start}, {source}; the built-in default is {default}.', {
+              start, source: escapeHtml(source), default: escapeHtml(String(provenance.default)) });
         }
         if (changed) {
-          return `You changed this to <strong>${
-            escapeHtml(String(live))}</strong>. `
-            + (provenance.from_preset
-              ? `The starting value was ${
-                escapeHtml(String(provenance.preset))}.`
-              : `The default is ${
-                escapeHtml(String(provenance.default))}.`);
+          return provenance.from_preset
+            ? marked('You changed this to {value}. The starting value was {start}.', {
+              value: `<strong>${escapeHtml(String(live))}</strong>`, start: escapeHtml(String(provenance.preset)) })
+            : marked('You changed this to {value}. The default is {default}.', {
+              value: `<strong>${escapeHtml(String(live))}</strong>`, default: escapeHtml(String(provenance.default)) });
         }
         if (provenance.from_preset) {
-          return `Starts at <strong>${
-            escapeHtml(String(provenance.preset))}</strong>; `
-            + `the built-in default is ${
-              escapeHtml(String(provenance.default))}.`;
+          return marked('Starts at {start}; the built-in default is {default}.', {
+            start: `<strong>${escapeHtml(String(provenance.preset))}</strong>`,
+            default: escapeHtml(String(provenance.default)) });
         }
-        return 'This is the built-in default.';
+        return escapeHtml(t('This is the built-in default.'));
       }
 
       function refreshSettingHelpBlocks() {
@@ -1434,18 +1434,25 @@
         const count = Object.keys(collectSettingsOverrides()).length;
         const status = doc.getElementById?.('settings-override-count');
         if (status) {
+          const drawn = state.terrainImportUpload?.drawn;
           status.textContent = state.terrainImportUpload
-            ? `${state.terrainImportUpload.drawn ? 'Drawn' : 'Imported'} terrain${
-              count ? ` plus ${count} setting override${
-              count === 1 ? '' : 's'}` : ''} will apply to the next generate.`
+            ? (!count
+              ? (drawn ? t('Drawn terrain will apply to the next generate.')
+                : t('Imported terrain will apply to the next generate.'))
+              : count === 1
+                ? (drawn ? t('Drawn terrain plus 1 setting override will apply to the next generate.')
+                  : t('Imported terrain plus 1 setting override will apply to the next generate.'))
+                : (drawn ? t('Drawn terrain plus {count} setting overrides will apply to the next generate.', { count })
+                  : t('Imported terrain plus {count} setting overrides will apply to the next generate.', { count })))
             : count
-              ? `${count} override${count === 1 ? '' : 's'} will apply to the next generate.`
-              : 'No overrides — using starting values.';
+              ? (count === 1 ? t('1 override will apply to the next generate.')
+                : t('{count} overrides will apply to the next generate.', { count }))
+              : t('No overrides — using starting values.');
         }
         // The index entry's word: the preset's, or how many differ from it.
         const badge = doc.getElementById?.('advanced-settings-count');
         if (badge) {
-          const text = count ? `${count} changed` : 'starting';
+          const text = count ? t('{count} changed', { count }) : t('starting');
           if (badge.textContent !== text) badge.textContent = text;
         }
         (state.settingsSchema || []).forEach(group => {
@@ -1453,7 +1460,7 @@
           const id = cssApi.escape(group.id);
           const slot = doc.querySelector?.(`#settings-group-nav [data-group-count="${id}"]`);
           if (slot) {
-            const text = changed ? `${changed} changed` : String(group.fields.length);
+            const text = changed ? t('{count} changed', { count: changed }) : String(group.fields.length);
             if (slot.textContent !== text) slot.textContent = text;
             slot.classList?.toggle('is-changed', Boolean(changed));
           }
@@ -1492,30 +1499,33 @@
           (help[name] || {}).warnings
           && help[name].warnings.some(warning => warning.kind === 'ignored'));
         const rows = [];
-        rows.push(`<li><strong>${fromPreset.length}</strong> set by the land shape,
-                   planet type or brief</li>`);
-        rows.push(`<li><strong>${names.length}</strong> changed by you</li>`);
+        // Each count stands in bold where its sentence puts it.
+        const counted = (message, count, values = {}) => Object.entries(values).reduce(
+          (text, [name, value]) => text.replace(`{${name}}`, escapeHtml(value)),
+          escapeHtml(t(message))).replace('{count}', `<strong>${count}</strong>`);
+        rows.push(`<li>${counted('{count} set by the land shape, planet type or brief', fromPreset.length)}</li>`);
+        rows.push(`<li>${counted('{count} changed by you', names.length)}</li>`);
         if (costs.deep) {
-          rows.push(`<li class="resolved-deep"><strong>${costs.deep}</strong> of yours
-                     reach the physical simulation — a full rebuild</li>`);
+          rows.push(`<li class="resolved-deep">${counted('{count} of yours reach the physical simulation — a full rebuild', costs.deep)}</li>`);
         }
         if (costs.late) {
-          rows.push(`<li><strong>${costs.late}</strong> move people and places only</li>`);
+          rows.push(`<li>${counted('{count} move people and places only', costs.late)}</li>`);
         }
         if (costs.presentation || costs.narrative) {
-          rows.push(`<li><strong>${
-            (costs.presentation || 0) + (costs.narrative || 0)}</strong>
-                     change only how the world is drawn or written</li>`);
+          rows.push(`<li>${counted('{count} change only how the world is drawn or written',
+            (costs.presentation || 0) + (costs.narrative || 0))}</li>`);
         }
         if (ignored.length) {
-          rows.push(`<li class="resolved-warn"><strong>${ignored.length}</strong> of yours
-                     ${ignored.length === 1 ? 'is' : 'are'} switched off by another
-                     setting: ${ignored.map(escapeHtml).join(', ')}</li>`);
+          rows.push(`<li class="resolved-warn">${counted(ignored.length === 1
+            ? '{count} of yours is switched off by another setting: {settings}'
+            : '{count} of yours are switched off by another setting: {settings}',
+          ignored.length, { settings: ignored.join(', ') })}</li>`);
         }
         if (inert.length) {
-          rows.push(`<li class="resolved-warn"><strong>${inert.length}</strong> of yours
-                     ${inert.length === 1 ? 'does' : 'do'} nothing at all:
-                     ${inert.map(escapeHtml).join(', ')}</li>`);
+          rows.push(`<li class="resolved-warn">${counted(inert.length === 1
+            ? '{count} of yours does nothing at all: {settings}'
+            : '{count} of yours do nothing at all: {settings}',
+          inert.length, { settings: inert.join(', ') })}</li>`);
         }
         host.innerHTML = `<h4 data-i18n="Resolved settings">Resolved settings</h4><ul>${
           rows.join('')}</ul>`;

@@ -35,6 +35,8 @@
       const cssId = context.cssId || (value => String(value));
       // The plan's sentences in the reader's language (web/interface-language.js).
       const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const renderSettingChoiceOptions = context.renderSettingChoiceOptions
         || (() => '');
       const collectSettingsOverrides = context.collectSettingsOverrides
@@ -221,7 +223,7 @@
         const guideButton = node('btn-checklist-mode');
         if (guideButton) {
           const expanded = !checklist.compact && !checklist.expert;
-          guideButton.textContent = expanded ? 'Hide guide' : 'Show guide';
+          guideButton.textContent = expanded ? t('Hide guide') : t('Show guide');
           guideButton.setAttribute('aria-expanded', String(expanded));
           guideButton.classList.toggle('active', expanded);
         }
@@ -234,18 +236,18 @@
           const chip = node('checklist-progress-chip');
           if (progress) {
             progress.textContent = failed
-              ? 'Guide unavailable' : 'Loading guide…';
+              ? t('Guide unavailable') : t('Loading guide…');
           }
           if (chip) {
             chip.textContent = failed
-              ? 'Setup guide · retry' : 'Setup guide · loading';
+              ? t('Setup guide · retry') : t('Setup guide · loading');
           }
           list.innerHTML = `
             <li class="checklist-status ${failed ? 'is-error' : 'is-loading'}"
                 role="${failed ? 'alert' : 'status'}">
-              <strong>${failed
-                ? 'The setup guide could not be loaded.'
-                : 'Loading the setup steps…'}</strong>
+              <strong>${escapeHtml(failed
+                ? t('The setup guide could not be loaded.')
+                : t('Loading the setup steps…'))}</strong>
               <span>${failed
                 ? escapeHtml(checklist.error)
                 : ''}</span>
@@ -263,17 +265,18 @@
         const nextRequired = blocking[0] || '';
         const matchingStep = steps.find(step => step.id === nextRequired);
         const nextLabel = CHECKLIST_SHORT_LABELS[nextRequired]
-          || matchingStep?.name || 'Required step';
+          ? t(CHECKLIST_SHORT_LABELS[nextRequired])
+          : matchingStep?.name || t('Required step');
         const summary = plan.ready
-          ? `${done} of ${steps.length} · Ready to build`
-          : `${done} of ${steps.length} · ${nextLabel} next`;
+          ? t('{done} of {total} · Ready to build', { done, total: steps.length })
+          : t('{done} of {total} · {step} next', { done, total: steps.length, step: nextLabel });
         const progress = node('checklist-progress');
         if (progress) progress.textContent = summary;
         const chip = node('checklist-progress-chip');
         if (chip) {
           chip.textContent = plan.ready
-            ? `Setup · ${done}/${steps.length} complete`
-            : `Setup · ${done}/${steps.length} · ${nextLabel} next`;
+            ? t('Setup · {done}/{total} complete', { done, total: steps.length })
+            : t('Setup · {done}/{total} · {step} next', { done, total: steps.length, step: nextLabel });
         }
         list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
         wireChecklistStep(list);
@@ -357,7 +360,7 @@
         const host = node('create-generation-preflight');
         if (!host || !preflight) return;
         const performanceNote = node('header-memory-profile-note');
-        if (performanceNote) performanceNote.textContent = preflight.performance?.text || 'Climate seasons run side by side when this machine has spare memory; the world comes out the same.';
+        if (performanceNote) performanceNote.textContent = preflight.performance?.text || t('Climate seasons run side by side when this machine has spare memory; the world comes out the same.');
         const shape = preflight.shape || {};
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};
@@ -409,7 +412,7 @@
             const action = doc.createElement('button');
             action.type = 'button'; action.className = 'btn btn-ghost btn-sm';
             action.dataset.preflightLowMemory = '';
-            action.textContent = 'Use Low memory profile';
+            action.textContent = t('Use Low memory profile');
             action.addEventListener('click', () => {
               const select = node('header-memory-profile');
               if (select) { select.value = 'low_memory'; dispatchChange(select); }
@@ -421,18 +424,18 @@
            something a build decision turns on, so it is not restated here. */
         host.innerHTML = `
           <div class="preflight-facts">
-            <span><em>Time</em><strong>${escapeHtml(
-              timing.range_text || 'Unknown')}</strong></span>
-            <span><em>Output</em><strong>${escapeHtml(
-              storageInfo.range_text || 'Unknown')}</strong></span>
-            <span><em>Free disk</em><strong>${escapeHtml(
-              free.available ? free.free_text : 'Unavailable')}</strong></span>
+            <span><em data-i18n="Time">Time</em><strong>${escapeHtml(
+              timing.range_text || t('Unknown'))}</strong></span>
+            <span><em data-i18n="Output">Output</em><strong>${escapeHtml(
+              storageInfo.range_text || t('Unknown'))}</strong></span>
+            <span><em data-i18n="Free disk">Free disk</em><strong>${escapeHtml(
+              free.available ? free.free_text : t('Unavailable'))}</strong></span>
             ${memory.estimate_text ? `<span data-tip="${escapeHtml(
-            memory.available_text || '')}"><em>${preflight.low_memory_profile?.active ? 'Server memory' : 'Memory'}</em><strong>${
+            memory.available_text || '')}"><em>${escapeHtml(preflight.low_memory_profile?.active ? t('Server memory') : t('Memory'))}</em><strong>${
               escapeHtml(memory.estimate_text)}</strong></span>` : ''}
-            ${editionText ? `<span><em>Bound atlas</em><strong>${
+            ${editionText ? `<span><em data-i18n="Bound atlas">Bound atlas</em><strong>${
               escapeHtml(editionText)}</strong></span>` : ''}
-            <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
+            <span class="preflight-shape"><em data-i18n="Run">Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>
           </div>${timing.note ? `<p data-keep-note class="side-note" data-timing-note>${escapeHtml(timing.note)}</p>` : ''}${preflight.low_memory_profile?.active ? `<p data-keep-note class="side-note">${escapeHtml(preflight.low_memory_profile.text)} ${escapeHtml(preflight.low_memory_profile.reference?.text || preflight.low_memory_profile.measurement?.text || '')} ${escapeHtml(preflight.low_memory_profile.reference?.scope || '')} ${escapeHtml(preflight.low_memory_profile.scope)}</p>` : ''}`;
@@ -457,8 +460,8 @@
                 step.state === 'done' ? '✓' : escapeHtml(step.number)}</span>
               <span class="checklist-titles">
                 <strong>${escapeHtml(step.name)} ${step.required
-                  ? '<em class="checklist-need">required</em>'
-                  : '<em class="checklist-opt">optional</em>'}</strong>
+                  ? '<em class="checklist-need" data-i18n="required">required</em>'
+                  : '<em class="checklist-opt" data-i18n="optional">optional</em>'}</strong>
                 <span>${escapeHtml(step.summary || '')}</span>
               </span>
             </button>
@@ -483,8 +486,8 @@
                     data-step-element="${escapeHtml(step.element)}"
                     ${step.id === 'begin'
                       ? 'data-step-action="change-route"' : ''}>
-              ${step.id === 'begin'
-                ? 'Choose how to begin' : 'Set the purpose and brief'}
+              ${escapeHtml(step.id === 'begin'
+                ? t('Choose how to begin') : t('Set the purpose and brief'))}
             </button></div>`);
         }
         if (step.settings) parts.push(renderChecklistSettings(step));
@@ -502,9 +505,9 @@
         }
         const notApplicable = settings.not_applicable.length ? `
           <div class="checklist-na">
-            <strong>${settings.not_applicable.length} setting${
-              settings.not_applicable.length === 1 ? '' : 's'}
-              do not apply to how you began</strong>
+            <strong>${escapeHtml(settings.not_applicable.length === 1
+              ? t('1 setting do not apply to how you began')
+              : t('{count} settings do not apply to how you began', { count: settings.not_applicable.length }))}</strong>
             <ul>${settings.not_applicable.map(field => `
               <li><code>${escapeHtml(field.name)}</code> — ${
                 escapeHtml(field.why_not)}</li>`).join('')}</ul>
@@ -568,11 +571,15 @@
           <div class="checklist-review">
             <div class="review-block">
               <h4 data-i18n="What you changed">What you changed</h4>
-              <p>${names.length
-                ? `${names.length} setting${names.length === 1 ? '' : 's'}, `
-                  + `${deep.length} of which ${deep.length === 1
-                    ? 'reaches' : 'reach'} the physical simulation.`
-                : 'Nothing: the preset as it ships.'}</p>
+              <p>${escapeHtml(names.length
+                ? (names.length === 1
+                  ? (deep.length === 1
+                    ? t('1 setting, 1 of which reaches the physical simulation.')
+                    : t('1 setting, {deep} of which reach the physical simulation.', { deep: deep.length }))
+                  : (deep.length === 1
+                    ? t('{count} settings, 1 of which reaches the physical simulation.', { count: names.length })
+                    : t('{count} settings, {deep} of which reach the physical simulation.', { count: names.length, deep: deep.length })))
+                : t('Nothing: the preset as it ships.'))}</p>
               ${names.length ? `<p class="review-list">${
                 names.map(escapeHtml).join(', ')}</p>` : ''}
             </div>
@@ -614,7 +621,7 @@
         const host = node('create-build-review');
         if (!host) return;
         if (checklist.error) {
-          host.innerHTML = `<p role="alert">Run details could not be refreshed.
+          host.innerHTML = `<p role="alert">${escapeHtml(t('Run details could not be refreshed.'))}
             ${escapeHtml(checklist.error)}</p><button type="button"
             id="btn-retry-build-review" class="text-btn" data-i18n="Try again">Try again</button>`;
           host.querySelector?.('#btn-retry-build-review')?.addEventListener(
@@ -622,7 +629,7 @@
           return;
         }
         if (!checklist.plan) {
-          host.textContent = 'Loading run details…';
+          host.textContent = t('Loading run details…');
           return;
         }
         // Which settings changed, and what each one beats, is the Build

@@ -40,6 +40,9 @@
       const ImageConstructor = context.Image || null;
       const settings = context.settings || {};
       const escapeHtml = context.escapeHtml || (value => String(value));
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const collectSettingsOverrides = context.collectSettingsOverrides || (() => ({}));
       // The build's structural inputs (AtlasCreateWorkflow.generationInputs)
       // with this side's settings in place of the Advanced changes: both maps
@@ -301,10 +304,10 @@
               class="advanced-change-yours">${escapeHtml(valueText(change, change.value))}</span></span>
             <button type="button" class="icon-btn advanced-change-revert"
                     data-revert-setting="${escapeHtml(change.name)}"
-                    aria-label="Return ${escapeHtml(change.label)} to its starting value"
-                    data-tip="Back to the starting value">↺</button>
+                    aria-label="${escapeHtml(t('Return {setting} to its starting value', { setting: change.label }))}"
+                    data-tip="${escapeHtml(t('Back to the starting value'))}">↺</button>
           </li>`).join('')
-          : '<li class="advanced-changes-none">Nothing changed from the starting values</li>';
+          : '<li class="advanced-changes-none" data-i18n="Nothing changed from the starting values">Nothing changed from the starting values</li>';
         return changed;
       }
 

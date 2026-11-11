@@ -8,6 +8,10 @@
   function candidatePreviewModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
     function create(context = {}) {
       const doc = context.document || {};
       const win = context.window || {};
@@ -137,7 +141,7 @@
         setBusy(true);
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
-            'Preview only · cell inspection requires a generated world';
+            t('Preview only · cell inspection requires a generated world');
         }
 
         try {
@@ -166,11 +170,11 @@
           previewNode('erosion-lab-panel')?.classList?.add('hidden');
           previewNode('coast-lab-panel')?.classList?.add('hidden');
           if (elements.activeWorldTitle) {
-            elements.activeWorldTitle.textContent = `World #${seed}`;
+            elements.activeWorldTitle.textContent = t('World #{seed}', { seed });
           }
           if (elements.activeWorldBadge) {
             elements.activeWorldBadge.hidden = false;
-            elements.activeWorldBadge.textContent = 'Approximate Preview';
+            elements.activeWorldBadge.textContent = t('Approximate Preview');
             elements.activeWorldBadge.style.color = 'var(--accent)';
           }
           renderWorldDashboard({
@@ -183,11 +187,10 @@
           const previewStatus = previewNode('candidate-preview-status');
           const previewGenerate = previewNode('candidate-preview-generate');
           if (previewTitle) {
-            previewTitle.textContent = `Candidate #${seed} · not saved`;
+            previewTitle.textContent = t('Candidate #{seed} · not saved', { seed });
           }
           if (previewStatus) {
-            previewStatus.textContent = 'Building an approximate map. World '
-              + 'editing and saved-world tools remain unavailable.';
+            previewStatus.textContent = t('Building an approximate map. World editing and saved-world tools remain unavailable.');
           }
           if (previewGenerate) {
             previewGenerate.dataset.seed = String(seed);
@@ -233,10 +236,9 @@
           if (elements.activeMapImg) elements.activeMapImg.src = data.thumbnail;
           win.planetGlobe?.updateTexture?.(data.thumbnail);
           if (previewStatus) {
-            previewStatus.textContent = 'Approximate preview ready. Generate '
-              + 'this world to unlock editing, diagnostics and saved-world tools.'
+            previewStatus.textContent = t('Approximate preview ready. Generate this world to unlock editing, diagnostics and saved-world tools.')
               + (data.placed_regions || []).map(region => Number(region.land_cells) === 0
-                ? ` ${region.name || 'An authored area'} has no land here; move it in Describe.`
+                ? ` ${t('{name} has no land here; move it in Describe.', { name: region.name || t('An authored area') })}`
                 : '').join('');
           }
           renderStatsStrip(data.stats || {});
@@ -251,11 +253,11 @@
           logError('Failed to preview seed:', error);
           const previewStatus = previewNode('candidate-preview-status');
           if (previewStatus) {
-            previewStatus.textContent = `Preview failed: ${error.message}`;
+            previewStatus.textContent = t('Preview failed: {error}', { error: error.message });
           }
           if (elements.mapMouseCoords) {
             elements.mapMouseCoords.textContent =
-              `Preview failed: ${error.message}`;
+              t('Preview failed: {error}', { error: error.message });
           }
           announce(
             'failed',

@@ -454,7 +454,7 @@
         const control = doc.getElementById?.('brief-land');
         if (!control) return;
         const automatic = Array.from(control.options || []).find(option => option.value === LAND_AUTO);
-        if (automatic) automatic.textContent = 'From land shape & planet';
+        if (automatic) automatic.textContent = t('From land shape & planet');
         const holder = doc.getElementById?.('brief-land-field');
         const ensure = (id, tag) => {
           let element = doc.getElementById?.(id);
@@ -472,8 +472,8 @@
         if (note) {
           const target = explicit ? Number(((range[0] + range[1]) * 50).toFixed(2)) : null;
           note.textContent = explicit
-            ? `Your brief targets ${target}% land, overriding land shape and planet. Use the automatic choice to follow them.`
-            : 'Land coverage follows the land shape and planet.';
+            ? t('Your brief targets {target}% land, overriding land shape and planet. Use the automatic choice to follow them.', { target })
+            : t('Land coverage follows the land shape and planet.');
           note.setAttribute?.('role', 'status');
           const described = new Set((control.getAttribute?.('aria-describedby') || '').split(/\s+/).filter(Boolean));
           described.add(note.id);
@@ -482,7 +482,7 @@
         if (release) {
           release.type = 'button';
           release.className = 'text-btn';
-          release.textContent = 'Use land shape & planet';
+          release.textContent = t('Use land shape & planet');
           release.hidden = !explicit;
           if (initialized && !listeners.some(row => row.target === release && row.type === 'click')) {
             listen(release, 'click', releaseLandCoverage);
@@ -594,7 +594,7 @@
             zones.map((zone, index) => `<li><span>${escapeHtml(
               zoneText(zone).replace(/^./, first => first.toUpperCase()))}</span>
               <button type="button" class="text-btn" data-remove-zone="${index}"
-                aria-label="Remove ${escapeHtml(zoneText(zone))}" data-i18n="Remove">Remove</button></li>`)
+                aria-label="${escapeHtml(t('Remove {name}', { name: zoneText(zone) }))}" data-i18n="Remove">Remove</button></li>`)
               .join('')}</ul>`
           : '';
       }
@@ -1413,7 +1413,7 @@
         const left = plan.left_out;
         const leftOut = left?.reason ? `<p data-checks-left-out="${escapeHtml(left.band || '')}">${
           escapeHtml(left.reason)}${(left.labels || []).length
-            ? ` Left out: ${escapeHtml(left.labels.join(', '))}.` : ''}</p>` : '';
+            ? ` ${escapeHtml(t('Left out: {checks}.', { checks: left.labels.join(', ') }))}` : ''}</p>` : '';
         // The list stands open; how the checks are measured is one (i)
         // away: ui-hints folds the note behind a mark beside its caption.
         const active = measured.length === 1 ? t('1 active check')
@@ -1723,8 +1723,7 @@
             <label class="brief-field"><span data-i18n="Vocabulary category">Vocabulary category</span><select id="brief-vocabulary-kind"><option value="all" data-i18n="All">All</option>${VOCABULARY_SECTIONS.map(([key,title])=>`<option value="${key}" data-i18n="${escapeHtml(title)}">${escapeHtml(title)}</option>`).join('')}</select></label>
           </div>
           <p class="side-note" id="brief-vocabulary-matches" role="status"></p>
-          <p class="thesis-vocabulary-intro">${total} phrase families. Click a descriptive phrase to preview its effect.
-            Review numeric and geographic instructions before applying them.</p>
+          <p class="thesis-vocabulary-intro">${escapeHtml(t('{count} phrase families. Click a descriptive phrase to preview its effect. Review numeric and geographic instructions before applying them.', { count: total }))}</p>
           ${VOCABULARY_SECTIONS.map(section).join('')}
           <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
             `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;
@@ -1789,15 +1788,16 @@
           `<li><code>${escapeHtml(field)}</code> ${escapeHtml(String(move.from))} → ${
             escapeHtml(String(move.to))}</li>`).join('');
         const more = changed.length > 8
-          ? `<li>and ${changed.length - 8} more settings</li>` : '';
+          ? `<li>${escapeHtml(t('and {count} more settings', { count: changed.length - 8 }))}</li>` : '';
         const figure = (picture, caption) => `
           <figure>
-            <img src="${escapeHtml(picture.image)}" alt="${escapeHtml(caption)}" width="360" height="180">
-            <figcaption>${escapeHtml(caption)} · ${picture.land_percent}% land</figcaption>
+            <img src="${escapeHtml(picture.image)}" alt="${escapeHtml(t(caption))}" width="360" height="180">
+            <figcaption>${escapeHtml(t(caption))} · ${escapeHtml(t('{share}% land', { share: picture.land_percent }))}</figcaption>
           </figure>`;
         return `
           <div class="thesis-keyword-head">
-            <strong>“${escapeHtml(evidence || data.phrases?.[0] || '')}” reads as ${escapeHtml(data.reads_as || '')}</strong>
+            <strong>${t('{phrase} reads as {reading}', { phrase: `“${escapeHtml(evidence || data.phrases?.[0] || '')}”`,
+              reading: escapeHtml(data.reads_as || '') })}</strong>
             <button type="button" class="text-btn" data-keyword-close data-i18n="Close">Close</button>
           </div>
           ${data.changes_shape ? `<div class="thesis-keyword-pair">
@@ -1805,8 +1805,8 @@
             ${figure(data.after, 'With this phrase')}
           </div>` : ''}
           <p class="thesis-keyword-note">${escapeHtml(data.note || '')}</p>
-          ${changed.length ? `<p class="thesis-keyword-sets">It changes ${changed.length}
-            setting${changed.length === 1 ? '' : 's'}:</p>
+          ${changed.length ? `<p class="thesis-keyword-sets">${escapeHtml(changed.length === 1
+            ? t('It changes 1 setting:') : t('It changes {count} settings:', { count: changed.length }))}</p>
             <ul class="thesis-keyword-fields">${shown}${more}</ul>` : ''}`;
       }
 
@@ -1817,7 +1817,7 @@
         const card = doc.createElement('div');
         card.className = 'thesis-keyword-card';
         card.setAttribute('role', 'region');
-        card.setAttribute('aria-label', 'What this phrase does');
+        card.setAttribute('aria-label', t('What this phrase does'));
         card.setAttribute('aria-busy', 'true');
         card.innerHTML = '<p class="thesis-keyword-note" data-i18n="Building the world with and without this phrase…">Building the world with and without this phrase…</p>';
         anchor.insertAdjacentElement('afterend', card);
@@ -1938,7 +1938,10 @@
             state.briefReading = null;
             renderAccount();
             limits.reading(null, 'Could not refresh the latest checks. Retry checks before relying on this reading.');
-            paint(host, '<p class="brief-message error" role="status">Could not refresh the search checks. <button type="button" class="text-btn" data-reading-retry data-i18n="Retry search checks">Retry search checks</button> before relying on this reading.</p>');
+            // One sentence round its button: the button stands where {retry} does.
+            paint(host, `<p class="brief-message error" role="status">${escapeHtml(t(
+              'Could not refresh the search checks. {retry} before relying on this reading.')).replace('{retry}',
+              '<button type="button" class="text-btn" data-reading-retry data-i18n="Retry search checks">Retry search checks</button>')}</p>`);
           }
           return null;
         } finally {

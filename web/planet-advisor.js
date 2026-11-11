@@ -226,8 +226,8 @@
       const chain = CHAIN.map((rung, index) => {
         const view = viewFor(rung.views);
         return `<button type="button" class="advisor-rung ${view ? '' : 'is-missing'}" data-advisor="view" data-view="${escapeHtml(view?.id || '')}" ${view ? '' : 'disabled'}
-            data-tip="${escapeHtml(view ? `${rung.why} Opens ${view.title || view.id}.` : `${rung.why} This world has no measured map for it.`)}">
-            <i>${index + 1}</i><span>${escapeHtml(rung.title)}</span></button>`;
+            data-tip="${escapeHtml(view ? `${t(rung.why)} ${t('Opens {view}.', { view: view.title || view.id })}` : `${t(rung.why)} ${t('This world has no measured map for it.')}`)}">
+            <i>${index + 1}</i><span>${escapeHtml(t(rung.title))}</span></button>`;
       }).join('<span class="advisor-rung-link" aria-hidden="true"></span>');
 
       const hearthRows = hearths.map((cradle, index) => `<li class="advisor-hearth">
@@ -239,7 +239,7 @@
       const score = report && Number.isFinite(Number(report.score)) ? Number(report.score) : null;
       host.innerHTML = `
         <div class="advisor-verdict is-${escapeHtml(verdict.tone)}">
-          ${score != null ? `<div class="advisor-score" aria-label="Check score: ${score} out of 100" data-tip="A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration."><strong>${score}</strong><small data-i18n="/100 · check score">/100 · check score</small></div>` : ''}
+          ${score != null ? `<div class="advisor-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', { score }))}" data-tip="${escapeHtml(t('A summary of the available checks: 100 less 18 per integrity issue and 5 per pattern to review. Physical accuracy requires independent calibration.'))}"><strong>${score}</strong><small data-i18n="/100 · check score">/100 · check score</small></div>` : ''}
           <p>${escapeHtml(verdict.text)}</p>
         </div>
         <section class="advisor-section">

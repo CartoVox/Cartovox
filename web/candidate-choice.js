@@ -260,17 +260,17 @@
         const title = node('create-candidates-title');
         const count = state.compareSeeds?.size || 0;
         if (title) {
-          title.textContent = compareOpen ? `Compare ${count}`
+          title.textContent = compareOpen ? t('Compare {count}', { count })
             : variationsOpen ? t('Variation controls')
             : view === 'variations'
-              ? `${more} ${more === 1 ? 'variation' : 'variations'}`
-              : matches ? `${matches} ${matches === 1 ? 'match' : 'matches'}` : 'Candidates';
+              ? (more === 1 ? t('1 variation') : t('{count} variations', { count: more }))
+              : matches ? (matches === 1 ? t('1 match') : t('{count} matches', { count: matches })) : t('Candidates');
         }
         const backButton = node('btn-candidates-back');
         if (backButton) {
           backButton.hidden = !(compareOpen || variationsOpen || view === 'variations');
-          backButton.textContent = compareOpen || variationsOpen ? '← Back to the grid'
-            : `← Back to the ${matches}`;
+          backButton.textContent = compareOpen || variationsOpen ? t('← Back to the grid')
+            : t('← Back to the {count}', { count: matches });
         }
         const grid = elements.seedGrid;
         if (grid) grid.hidden = compareOpen || variationsOpen;
@@ -348,7 +348,7 @@
         // The bar says what the way on is waiting for, and nothing once it
         // is not waiting.
         setStepStatus('candidates', !(state.candidateWorlds?.length) ? ''
-          : !world ? 'Choose a world to continue' : blocked);
+          : !world ? t('Choose a world to continue') : blocked);
       }
 
       /* Step 3 ------------------------------------------------------------ */
@@ -387,8 +387,8 @@
           subject = view?.sharpFor?.(seed) || (matching ? last.data : null);
         }
         const title = node('create-choose-title');
-        if (title) title.textContent = foundation ? foundation.name || 'Your map'
-          : world ? nameOf(world) : 'Your seed';
+        if (title) title.textContent = foundation ? foundation.name || t('Your map')
+          : world ? nameOf(world) : t('Your seed');
         const image = node('create-choose-image');
         const empty = node('create-choose-empty');
         // Build names the card chosen on the map's Candidates step ("Your
@@ -401,14 +401,14 @@
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
           image.alt = !picture ? ''
-            : card?.picture ? `Map of ${card.name}`
-              : foundation ? 'Coastline positioned on the world'
-                : `Map of ${world ? nameOf(world) : 'this seed'}`;
+            : card?.picture ? t('Map of {name}', { name: card.name })
+              : foundation ? t('Coastline positioned on the world')
+                : world ? t('Map of {name}', { name: nameOf(world) }) : t('Map of this seed');
         }
         if (empty) {
           empty.hidden = Boolean(picture);
-          empty.textContent = foundation ? 'Coastline preview unavailable'
-            : world ? 'Preview image expired' : 'Preview the seed to see its map';
+          empty.textContent = foundation ? t('Coastline preview unavailable')
+            : world ? t('Preview image expired') : t('Preview the seed to see its map');
         }
         const field = elements.headerSeedInput?.closest?.('.create-seed-field');
         if (field) field.hidden = kind !== 'seed';
@@ -451,9 +451,10 @@
                 : `<li class="changed"><span>≠</span>${escapeHtml(row.line)}</li>`).join('');
           if (shown?.preview?.approximate) {
             const resolution = shown.preview.resolution || [];
-            checks.innerHTML += `<li class="preview-basis"><span>≈</span>Structural preview${
-              resolution.length === 2 ? ` at ${Number(resolution[0])} × ${Number(resolution[1])}` : ''}. ${
-              escapeHtml(shown.preview.note || 'Saved-world checks measure the finished simulation.')}</li>`;
+            checks.innerHTML += `<li class="preview-basis"><span>≈</span>${escapeHtml(resolution.length === 2
+              ? t('Structural preview at {width} × {height}.', { width: Number(resolution[0]), height: Number(resolution[1]) })
+              : t('Structural preview.'))} ${
+              escapeHtml(shown.preview.note || t('Saved-world checks measure the finished simulation.'))}</li>`;
           }
         }
         const stories = node('create-choose-stories');

@@ -73,7 +73,7 @@
     function render() {
       const guide = GUIDES.find(row => row.id === selected);
       const chosen = guide.routes?.find(row => row.id === route) || guide.routes?.[0] || null;
-      node('world').textContent = state.activeWorldData?.name || 'Start with a saved world';
+      node('world').textContent = state.activeWorldData?.name || t('Start with a saved world');
       node('prerequisite').hidden = Boolean(world);
       node('intro').textContent = t(chosen ? chosen.note : guide.note);
       for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
@@ -103,12 +103,12 @@
       const requiresWorld = !['library','create'].includes(action);
       if (requiresWorld && (!world || world !== state.activeWorldId)) {
         tabShown('make');
-        node('notice').textContent = 'The active world changed. Choose a step for this world.'; return;
+        node('notice').textContent = t('The active world changed. Choose a step for this world.'); return;
       }
       const token = ++generation, worldId = world;
       const navigation = state.primaryNavigationRevision || 0;
       let handingOff = false;
-      busy = true; render(); node('notice').textContent = 'Opening the workspace…';
+      busy = true; render(); node('notice').textContent = t('Opening the workspace…');
       try {
         if (!await flush()) throw Error('Save or resolve the open draft before following this guide.');
         if (token !== generation || !visible()
@@ -132,7 +132,7 @@
       if (initialized) return controller;
       initialized = true;
       node('choices').innerHTML = GUIDES.map(guide => `<button type="button" class="make-choice" data-make-guide="${guide.id}" aria-pressed="false">
-        ${illustration(guide.id)}<span>${esc(guide.title)}</span><small>${esc(guide.subtitle)}</small></button>`).join('');
+        ${illustration(guide.id)}<span>${esc(t(guide.title))}</span><small>${esc(t(guide.subtitle))}</small></button>`).join('');
       listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');
         if (choice && !busy) { selected = choice.dataset.makeGuide; node('notice').textContent = ''; render(); }

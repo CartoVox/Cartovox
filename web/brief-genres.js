@@ -54,12 +54,10 @@
     if (!genre || !bridge().useBriefExample) return false;
     if (written && !writtenByApp(written)) {
       const confirmed = await page.confirm({
-        eyebrow: 'Start from a genre',
-        title: 'Replace what you wrote with this genre?',
-        description: 'Its description goes into the box and its '
-          + 'suggestions are applied. What you have written here will be '
-          + 'replaced.',
-        confirmLabel: 'Use this genre',
+        eyebrow: t('Start from a genre'),
+        title: t('Replace what you wrote with this genre?'),
+        description: t('Its description goes into the box and its suggestions are applied. What you have written here will be replaced.'),
+        confirmLabel: t('Use this genre'),
       });
       if (!confirmed) return false;
     }

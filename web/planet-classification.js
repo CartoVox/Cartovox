@@ -24,6 +24,9 @@
         try { storage?.setItem(PROFILE_STORE, taxonomy.profile); } catch (_error) {}
       }
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const taxonomy = {
         catalog: null,
         profile: 'earthlike',
@@ -167,7 +170,7 @@
             .forEach(stage => {
               const item = doc.createElement('li');
               item.innerHTML =
-                `<strong>${escapeHtml(stage.label)} is off</strong> — `
+                `<strong>${escapeHtml(t('{stage} is off', { stage: stage.label }))}</strong> — `
                 + escapeHtml(stage.reason);
               list.appendChild(item);
             });
@@ -187,7 +190,7 @@
 
         const limits = doc.createElement('details');
         limits.className = 'planet-limits';
-        limits.innerHTML = '<summary>What this model does not do</summary>';
+        limits.innerHTML = '<summary data-i18n="What this model does not do">What this model does not do</summary>';
         const list = doc.createElement('ul');
         data.limits.forEach(limit => {
           const item = doc.createElement('li');
