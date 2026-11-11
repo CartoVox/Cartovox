@@ -150,3 +150,43 @@ def get_coinage(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"realms": [coinage(world_dir, rid, summary=summary, lore=lore) for rid in ids]})
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
+
+
+def get_relations_graph_file(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> RouteResponse:
+    """The web of relations as an Obsidian canvas, GraphML or SVG."""
+    from world.relations_graph import export
+    try:
+        body, content_type = export(world_dir, (query_value(query, "format", "canvas") or "canvas").lower())
+        return BinaryResponse(body, content_type, cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_family_gedcom(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """Every family the character pages name, as a GEDCOM 5.5.1 file."""
+    from world.gedcom import export
+    from world.manifest import read_json
+    import os
+    try:
+        name = (read_json(os.path.join(world_dir, "world.json"), {}) or {}).get("name") or ""
+        return BinaryResponse(export(world_dir, name).encode("utf-8"), "text/plain; charset=utf-8",
+                              cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def patch_family_gedcom(_world_id: str, world_dir: str, body: Mapping,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Read a GEDCOM file's families: what it would do, or (``apply``) do it."""
+    from world import gedcom
+    from world.manuscript.base import ManuscriptError
+    try:
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Choose a GEDCOM file to read")
+        result = gedcom.apply(world_dir, text) if body.get("apply") is True else gedcom.plan(world_dir, text)
+        return JsonResponse(result)
+    except (OSError, LookupError, ValueError, KeyError, ManuscriptError) as exc:
+        return _error(exc)

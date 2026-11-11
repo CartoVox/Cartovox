@@ -1,0 +1,79 @@
+"""Family trees out to GEDCOM and back, and the web of relations as files."""
+import json
+import xml.etree.ElementTree as ET
+
+from world import gedcom, relations_graph
+from world.manuscript.characters import create_character, list_characters
+
+
+def family(tmp_path):
+    folder = str(tmp_path)
+    create_character(folder, "Aldric Vane", {"house": "Vane", "pronouns": "he/him", "born": "312 of the Crown",
+                                             "spouses": "Mira Vane"})
+    create_character(folder, "Mira Vane", {"house": "Vane", "pronouns": "she/her", "born": "315"})
+    create_character(folder, "Tamsin Vane", {"parents": "Aldric Vane, Mira Vane", "died": "360"})
+    create_character(folder, "Odo", {"parents": "Tamsin Vane, Garrow the Smith"})
+    return folder
+
+
+def test_a_family_exports_as_gedcom_with_houses_dates_and_families(tmp_path):
+    text = gedcom.export(family(tmp_path), "Gardroy")
+    assert text.startswith("0 HEAD") and text.rstrip().endswith("0 TRLR")
+    assert "2 VERS 5.5.1" in text and "1 CHAR UTF-8" in text
+    assert "1 NAME Aldric /Vane/" in text and "1 SEX M" in text and "1 SEX F" in text
+    assert "2 DATE (312 of the Crown)" in text and "2 DATE 315" in text
+    # Garrow has no page, but is in the tree as a name.
+    assert "1 NAME Garrow the Smith //" in text and "no page of their own" in text
+    assert text.count(" FAM\n") == 2
+    people, fams = gedcom.parse(text)
+    assert len(people) == 5 and len(fams) == 2
+    parents_of_tamsin = next(f for f in fams.values() if len(f["children"]) == 1
+                             and people[f["children"][0]]["given"] == "Tamsin")
+    assert {people[p]["given"] for p in parents_of_tamsin["partners"]} == {"Aldric", "Mira"}
+
+
+def test_import_makes_missing_pages_and_fills_only_empty_fields(tmp_path):
+    source = gedcom.export(family(tmp_path))
+    other = tmp_path / "other"
+    other.mkdir()
+    create_character(str(other), "Mira Vane", {"born": "the year of the comet"})
+    steps = gedcom.plan(str(other), source)
+    assert {row["name"] for row in steps["create"]} == {"Aldric Vane", "Tamsin Vane", "Odo Vane", "Garrow the Smith"}
+    mira = next(row for row in steps["update"] if row["name"] == "Mira Vane")
+    assert "born" not in mira["fill"] and mira["fill"]["house"] == "Vane"
+    assert mira["fill"]["spouses"] == "Aldric Vane"
+    done = gedcom.apply(str(other), source)
+    assert len(done["made"]) == 4 and done["filled"] == ["Mira Vane"]
+    pages = {row["name"]: row["fields"] for row in list_characters(str(other))}
+    assert pages["Mira Vane"]["born"] == "the year of the comet"
+    assert pages["Mira Vane"]["pronouns"] == "she/her"
+    assert pages["Tamsin Vane"]["parents"] == "Aldric Vane, Mira Vane"
+    assert pages["Aldric Vane"]["born"] == "312 of the Crown"
+    # A second import has nothing left to do.
+    again = gedcom.plan(str(other), source)
+    assert not again["create"] and not again["update"]
+
+
+def test_a_file_that_is_not_gedcom_is_refused(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        gedcom.plan(str(tmp_path), "hello, world")
+
+
+def test_the_web_exports_as_canvas_graphml_and_svg():
+    g = {"nodes": [{"id": "realms:a", "name": "Westmark", "group": "realm", "kind_label": "Realm", "entry": True},
+                   {"id": "named:Odo", "name": "Odo & Co", "group": "character", "kind_label": "Named, no page",
+                    "entry": False}],
+         "edges": [{"from": "realms:a", "to": "named:Odo", "kind": "family", "label": "parent of",
+                    "colour": "", "directed": True}]}
+    canvas = relations_graph.json_canvas(g)
+    assert [card["text"].split("\n")[0] for card in canvas["nodes"]] == ["[[Westmark]]", "**Odo & Co**"]
+    assert canvas["edges"][0]["toEnd"] == "arrow"
+    assert {canvas["edges"][0]["fromNode"], canvas["edges"][0]["toNode"]} == {card["id"] for card in canvas["nodes"]}
+    json.dumps(canvas)
+    root = ET.fromstring(relations_graph.graphml(g))
+    ns = {"g": "http://graphml.graphdrawing.org/xmlns"}
+    assert len(root.findall(".//g:node", ns)) == 2 and len(root.findall(".//g:edge", ns)) == 1
+    drawing = ET.fromstring(relations_graph.svg(g))
+    assert drawing.tag.endswith("svg")
+    assert relations_graph.layout(g) == relations_graph.layout(g)

@@ -12,6 +12,7 @@ from studio_routes.parsers import JsonResponse, error_text
 from studio_routes.world_read_common import unreadable_project_file
 from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.observatory import patch_observatory
+from studio_routes.society import patch_family_gedcom
 from world.manifest import UnreadableProjectFile
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json, record_revision
@@ -728,6 +729,7 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
 WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
+    _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),
     _world_route("/api/worlds/{world_id}/history/pins", "history/pins", patch_history_pins),

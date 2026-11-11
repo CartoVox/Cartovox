@@ -10,8 +10,18 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function relationsGraphModule() {
   'use strict';
 
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const GROUP_COLOURS = {realm: '#e4b85f', culture: '#77caba', character: '#c678d8', imported: '#e57b6f'};
   const EDGE_COLOURS = {people: '#77caba', family: '#c678d8', vassal: '#f0b35a', imported: '#e57b6f'};
+  // The web's files: an Obsidian canvas (JSON Canvas), GraphML for Gephi,
+  // a drawing, and the families alone as GEDCOM (world/gedcom.py).
+  const EXPORTS = Object.freeze([
+    ['canvas', 'Obsidian canvas', 'The web as an Obsidian canvas: a card per name linked to its vault page'],
+    ['graphml', 'GraphML', 'The web as GraphML, for Gephi, yEd or Cytoscape'],
+    ['svg', 'SVG drawing', 'The whole web drawn as an SVG picture'],
+    ['gedcom', 'GEDCOM family tree', 'Every family the character pages name, as a GEDCOM 5.5.1 file for genealogy programs'],
+  ]);
 
   /* Places for every node: a circle to start, then springs along the edges
      and a push between every pair. Deterministic: no random numbers. */
@@ -228,7 +238,18 @@
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
             : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || 'Nothing is tied to anything yet.')}</p>`}
           <p class="side-note">${nodes.length} names · ${edges.length} ties</p>
+          <div class="relations-filters relations-exports" role="group" aria-label="Export the web" data-i18n-attrs="aria-label">
+            <span data-i18n="Export">Export</span>
+            ${EXPORTS.map(([format, label, title]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-export="${format}"
+              title="${escapeHtml(title)}" data-i18n="${escapeHtml(label)}" data-i18n-attrs="title">${escapeHtml(label)}</button>`).join('')}
+            <label class="btn btn-ghost btn-sm" title="Make character pages from a GEDCOM family file, and fill the empty family fields of pages you have" data-i18n-attrs="title">
+              <span data-i18n="Import GEDCOM…">Import GEDCOM…</span><input type="file" id="relations-gedcom-file" accept=".ged,.gedcom,text/plain" hidden></label></div>
+          <div id="relations-gedcom-plan"></div>
+          <p class="side-note" id="relations-export-status" role="status" aria-live="polite"></p>
         </section>`;
+      target.querySelectorAll('[data-relations-export]').forEach(button => button.addEventListener('click',
+        () => exportWeb(target, button.dataset.relationsExport)));
+      target.querySelector('#relations-gedcom-file')?.addEventListener('change', event => readGedcom(target, event.target));
       target.querySelectorAll('[data-relations-kind]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) shown.add(box.dataset.relationsKind); else shown.delete(box.dataset.relationsKind);
         render();
@@ -268,6 +289,68 @@
         item.addEventListener('click', open);
         item.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
       });
+    }
+
+    function say(target, text) {
+      const line = target.querySelector('#relations-export-status');
+      if (line) line.textContent = text;
+    }
+
+    /* A file of the whole web, or the families as GEDCOM, downloaded. */
+    async function exportWeb(target, format) {
+      const world = state.activeWorldId;
+      if (!world) return;
+      const url = format === 'gedcom'
+        ? `/api/worlds/${encodeURIComponent(world)}/family-tree/gedcom`
+        : `/api/worlds/${encodeURIComponent(world)}/relations-graph/file?format=${encodeURIComponent(format)}`;
+      say(target, t('Preparing the download…'));
+      try {
+        const response = await request(url);
+        if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || t('The download could not be made'));
+        const Helpers = globalThis.AtlasHelpers;
+        const name = state.activeWorldData?.name || 'world';
+        const ending = {canvas: 'canvas', graphml: 'graphml', svg: 'svg', gedcom: 'ged'}[format];
+        const stem = format === 'gedcom' ? `${name} families` : `${name} relations`;
+        Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${ending}`, {document: doc});
+        say(target, t('Downloaded.'));
+      } catch (error) { say(target, error.message); }
+    }
+
+    /* A GEDCOM file read, then its plan shown before anything is written. */
+    async function readGedcom(target, input) {
+      const file = input.files?.[0];
+      input.value = '';
+      const world = state.activeWorldId;
+      if (!file || !world) return;
+      const text = await file.text();
+      const ask = async apply => {
+        const response = await request(`/api/worlds/${encodeURIComponent(world)}/family-tree/gedcom`, {
+          method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text, apply})});
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || t('The GEDCOM file could not be read'));
+        return body;
+      };
+      const host = target.querySelector('#relations-gedcom-plan');
+      try {
+        say(target, t('Reading the family file…'));
+        const plan = await ask(false);
+        const fills = plan.update.reduce((sum, row) => sum + Object.keys(row.fill).length, 0);
+        host.innerHTML = `<p>${escapeHtml(t('{file}: {people} people in {families} families.', {file: file.name, people: plan.people, families: plan.families}))}
+          ${escapeHtml(t('New character pages: {pages}. Empty fields filled on pages you have: {fills}. Nothing you have written is changed.', {pages: plan.create.length, fills}))}</p>
+          ${plan.create.length ? `<p class="side-note">${escapeHtml(plan.create.slice(0, 30).map(row => row.name).join(', '))}${plan.create.length > 30 ? '…' : ''}</p>` : ''}
+          ${plan.create.length || plan.update.length ? `<button type="button" class="btn btn-primary btn-sm" id="relations-gedcom-apply" data-i18n="Bring these families in">${escapeHtml(t('Bring these families in'))}</button>` : ''}`;
+        say(target, plan.create.length || plan.update.length ? '' : t('Everyone in that file is already written here.'));
+        host.querySelector('#relations-gedcom-apply')?.addEventListener('click', async event => {
+          event.target.disabled = true;
+          try {
+            const done = await ask(true);
+            host.innerHTML = '';
+            say(target, t('Made {made} character pages and filled {filled}.', {made: done.made.length, filled: done.filled.length}));
+            reset();
+            render();
+          } catch (error) { event.target.disabled = false; say(target, error.message); }
+        });
+      } catch (error) { host.innerHTML = ''; say(target, error.message); }
     }
 
     function reset() { data = null; loadedFor = null; }
