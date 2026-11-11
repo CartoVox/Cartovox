@@ -350,8 +350,15 @@ function siteWater(recipe,half,radius){
  const relief=Number(recipe.worldContext?.evidence?.regional_relief_m);
  const site=planSite(recipe,{...waterPlan,surface,bearingDeg:bearing},{seed:recipe.seed,relief:Number.isFinite(relief)?relief:null,sheetHalf:half});
  const at=site?.at(radius,'organic');
- return (at?.bodies||[]).filter(body=>body.ring?.length>=3).map((body,i)=>({id:`site-${i+1}`,kind:body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river',
-  polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...(body.name?{name:String(body.name).slice(0,80)}:{})}));
+ // A braided river keeps its bars and islands (its channel is split round them).
+ const bars=(at?.bars||[]).filter(bar=>!bar.lake&&bar.points?.length>=3);
+ const rings=list=>list.map(bar=>bar.points.map(p=>[p[0],p[1]]));
+ return (at?.bodies||[]).filter(body=>body.ring?.length>=3).map((body,i)=>{
+  const kind=body.kind==='coast'?'sea':body.kind==='lake'?'lake':'river';
+  const braided=kind==='river'&&bars.length?{bars:rings(bars.filter(bar=>!bar.island)),islands:rings(bars.filter(bar=>bar.island))}:{};
+  for(const key of Object.keys(braided))if(!braided[key].length)delete braided[key];
+  return {id:`site-${i+1}`,kind,polygon:body.ring.map(p=>[p[0],p[1]]),source:'site',...braided,...(body.name?{name:String(body.name).slice(0,80)}:{})};
+ });
 }
 
 /* Water narrower than this on average, and no smaller than a short reach of river, is a

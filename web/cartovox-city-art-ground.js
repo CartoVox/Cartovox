@@ -368,6 +368,17 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
   for(const [width,alpha] of [[150,.3],[70,.35],[28,.45],[9,.55]])ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterLight,width,alpha,clip:true,source});
   if(!overview&&style.textures.water!=='none')ops.push({layer:LAYERS.waterDetail,kind:'polygons',texture:style.textures.water==='lines'?'waterlines':'ripples',alpha:close?1:.6,source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source});
+  // A braided river's threads part round its bars, bare gravel, and its islands, grown over.
+  const bars=field.water.flatMap(body=>body.polygon&&body.bars&&meets(boxOf(body.polygon),box)?body.bars:[]);
+  const islands=field.water.flatMap(body=>body.polygon&&body.islands&&meets(boxOf(body.polygon),box)?body.islands:[]);
+  if(bars.length){
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.bank,style.land,.35),source:{rings:bars}});
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.6,alpha:.7,source:{rings:bars}});
+  }
+  if(islands.length){
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',fill:mix(style.land,style.tree,.25),source:{rings:islands}});
+   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.waterEdge,width:1,minPx:.75,source:{rings:islands}});
+  }
  }
  for(const body of lines){
   const source={rings:[body.centreline]};

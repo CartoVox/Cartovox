@@ -31,6 +31,8 @@ export const MAX_DISTRICT_PEOPLE=28000;
 export const VERGE_M=1;
 /** The most ground a district is laid out as a cemetery on, in square metres. */
 export const CEMETERY_MAX_M2=120000;
+/** The most ground a farm district takes (on the city's rim; larger is suburb). */
+export const FARM_MAX_M2=400000;
 /** Below this many people a town's districts are its centre, its waterside and houses. */
 export const SMALL_TOWN=8000;
 
@@ -259,7 +261,9 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  // hectares of graves (a city of 60,000 had one) is houses, as its neighbours are.
  if(d.edge>.2&&h%17===4&&d.area_m2<=CEMETERY_MAX_M2)return 'cemetery';
  if(population>=300000&&d.era===eras.length-1&&h%23===5)return 'barracks';
- if(d.era===eras.length-1&&eras.length>=3)return h%11===0?'farm':'suburb';
+ // A farm district is a few fields and farmsteads on the city's rim: one of 140 hectares
+ // stood among a river city's newest quarters, houses all round it.
+ if(d.era===eras.length-1&&eras.length>=3)return h%11===0&&d.edge>=.3&&d.area_m2<=FARM_MAX_M2?'farm':'suburb';
  return 'residential';
 }
 export function autoPattern(type,d,eras){

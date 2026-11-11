@@ -226,6 +226,30 @@ out(rows);
     assert island['built'] >= .6 * island['n'], island
 
 
+def test_a_braided_river_city_keeps_its_bars_and_no_farm_district_among_its_houses():
+    """Round fourteen: a river city of 60,000 on a braided river drew it as one smooth
+    channel, and a farm district of 140 hectares stood among its newest quarters."""
+    result = run("""
+const districts=await import('./web/cartovox-city-districts.js'),ground=await import('./web/cartovox-city-art-ground.js');
+const recipe=recipeFor(60000,{seed:206,waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:160,riverWidthM:90,riverForm:'braided'}});
+Object.assign(recipe.settlement,{port:true,roadBearings:[0,120,240]});
+const g=await city.generateCity({version:1,recipe});
+const river=g.terrain.water.find(b=>b.kind==='river');
+const again=terrain.fieldFromDocument(g.header.terrain,g.terrainFiles.height,g.terrainFiles.water).water.find(b=>b.kind==='river');
+const plain=await city.generateCity({version:1,recipe:{...recipe,waterSystem:{...recipe.waterSystem,riverForm:'meandering'}}});
+// A big district in the newest ring is never a farm.
+let id=null;for(let n=0;n<5000&&!id;n++){const t=`d${n.toString(36)}`;if(districts.autoType({id:t,era:2,edge:.5,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2:200000},{eras:[{},{},{}],lastWalled:-1,population:60000,industryAllowed:true})==='farm')id=t;}
+const ctx={id,era:2,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0};
+const type=(edge,area)=>districts.autoType({...ctx,edge,area_m2:area},{eras:[{},{},{}],lastWalled:-1,population:60000,industryAllowed:true});
+out({bars:(river.bars||[]).length+(river.islands||[]).length,kept:(again.bars||[]).length+(again.islands||[]).length,
+ plain:plain.terrain.water.filter(b=>b.bars||b.islands).length,farms:g.header.plan.districts.filter(d=>d.type==='farm').map(d=>d.area_m2),
+ rim:type(.5,200000),inner:type(.05,200000),large:type(.5,1400000)});
+""", timeout=300)
+    assert result['bars'] >= 4 and result['kept'] == result['bars'] and result['plain'] == 0, result
+    assert all(a <= 400000 for a in result['farms']), result
+    assert result['rim'] == 'farm' and result['inner'] == 'suburb' and result['large'] == 'suburb', result
+
+
 def test_a_crossroads_towns_lanes_all_pass_its_houses():
     """Round fourteen: a crossroads town of 4,000 kept a stretch of its outer ring street
     running through the fields on one side, a lane passing no block and no house."""

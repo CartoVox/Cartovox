@@ -59,6 +59,9 @@ export function cleanWaterBody(body){
  // depth and discharge, a lake's or canal's water level, a world lake's id, and whether
  // boats can use it. A centreline from a site runs downstream.
  for(const key of ['depth_m','discharge_m3s','level_m','lake_id'])if(Number.isFinite(body[key]))out[key]=body[key];
+ // A braided river's bars and its grown-over islands (a site's, cartovox-settlement-banks.js):
+ // drawn over its channel, but still its water to the planner, so nothing is built on them.
+ if(body.kind==='river')for(const key of ['bars','islands'])if(Array.isArray(body[key])&&body[key].length)out[key]=body[key].slice(0,400).map(ring=>points(ring,3));
  if(typeof body.navigable==='boolean')out.navigable=body.navigable;
  return out;
 }
