@@ -209,6 +209,10 @@ def term_word(term: str) -> str:
 def plural(word: str) -> str:
     if word.endswith("y") and len(word) > 1 and word[-2].lower() not in "aeiou":
         return word[:-1] + "ies"
+    # A word that is already plural ("Lands of {}", "{} Kin-lands") stays as it
+    # is: the Landmarks overlay listed "Kin-landses and the like".
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word
     if word.endswith(("s", "sh", "ch", "x")):
         return word + "es"
     return word + "s"

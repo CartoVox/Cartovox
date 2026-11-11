@@ -144,6 +144,8 @@ def test_each_realm_names_its_levels_one_rank_down_its_own_ladder():
     assert divisions.level_terms("Vill of {}", "old_english", {})[4] == "Hide of {}"
     assert divisions.term_word("County of {}") == "County" and divisions.term_word("{} Shire") == "Shire"
     assert divisions.plural("Barony") == "Baronies" and divisions.plural("Domain") == "Domains"
+    assert divisions.plural("Kin-lands") == "Kin-lands" and divisions.plural("Lands") == "Lands"
+    assert divisions.plural("Pagus") == "Paguses" and divisions.plural("March") == "Marches"
     _geometry, _raster, deeper, _rasters = divided()
     westmark = [row for row in deeper["levels"][0]["divisions"] if row["realm_id"] == "realm_a"]
     assert {row["term"] for row in westmark} <= set(divisions.level_terms(
