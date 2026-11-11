@@ -408,6 +408,8 @@
         }
         listen(node('btn-hexcrawl-export'), 'click', startHexDownload);
         listen(node('btn-hexcrawl-key-save'), 'click', saveHexKey);
+        listen(node('btn-hexcrawl-key-pdf'), 'click', event => printHexKey(event, false));
+        listen(node('btn-hexcrawl-key-players-pdf'), 'click', event => printHexKey(event, true));
         listen(node('hexcrawl-key-hex'), 'change', loadHexKey);
         listen(node('hexcrawl-key'), 'toggle', loadHexKey);
         listen(node('btn-hexcrawl-close'), 'click', closeHexSetup);
@@ -1695,6 +1697,25 @@
           hexKeys = value;
           node('hexcrawl-key-status').textContent = keyText('Saved. The next sheet you download carries it.');
         } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+      }
+
+      /* The keyed booklet alone as a PDF, the GM's or the players', laid on
+         the sheet the setup describes (world/hex_key.py booklet_pdf). */
+      function printHexKey(event, players) {
+        event?.preventDefault?.();
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        const region = hexRegion();
+        const { plan } = renderHexPlan();
+        if (!worldId || plan.error || !plan.within_limit) return false;
+        const choice = node('hexcrawl-region')?.value || '';
+        const query = `size_km=${encodeURIComponent(node('hexcrawl-size').value)}`
+          + (region ? `&north=${region.north}&south=${region.south}&west=${region.west}&east=${region.east}` : '')
+          + `&grid=${encodeURIComponent(node('hexcrawl-grid')?.value || 'pointy')}`
+          + `&numbering=${encodeURIComponent(node('hexcrawl-numbering')?.value || 'ccrr')}`
+          + (choice.startsWith('child:') ? `&project=${encodeURIComponent(choice.slice(6))}` : '')
+          + `&format=key&players=${players ? '1' : '0'}`;
+        exportWork('the hex key booklet', () => openExternal(`/api/worlds/${worldId}/export/hexcrawl?${query}`, '_blank'));
+        return true;
       }
 
       function startHexDownload(event) {

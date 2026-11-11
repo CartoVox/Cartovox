@@ -255,3 +255,11 @@ def booklet(world_dir: str, sheet: Mapping[str, Any], players: bool = False,
             lines.extend(["", key["notes"] + (" *(GM only)*" if key["gm_only"] else "")])
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def booklet_pdf(world_dir: str, sheet: Mapping[str, Any], players: bool = False,
+                here: Optional[Mapping[str, List[str]]] = None, paper: str = "a4") -> bytes:
+    """The keyed booklet printed as pages (world/print_text.py)."""
+    from .print_text import markdown_pdf
+    title = f"Hex key: {sheet.get('world') or 'this world'}" + (" (players)" if players else "")
+    return markdown_pdf(booklet(world_dir, sheet, players=players, here=here), title=title, paper=paper)

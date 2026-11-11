@@ -63,7 +63,8 @@ def test_each_hex_is_read_from_the_world(world):
 def test_the_archive_holds_the_table_the_map_and_how_it_was_read(world):
     data, sheet = hexcrawl.archive(str(world), 600, {"north": 40, "south": -20, "west": -20, "east": 80})
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
-        assert sorted(bundle.namelist()) == ["README.txt", "hexes.csv", "hexes.json", "hexmap.svg", "key-players.md", "key.md"]
+        assert sorted(bundle.namelist()) == ["README.txt", "hexes.csv", "hexes.json", "hexmap.svg", "key-players.md", "key-players.pdf",
+                                             "key.md", "key.pdf"]
         rows = list(csv.DictReader(io.StringIO(bundle.read("hexes.csv").decode())))
         svg = bundle.read("hexmap.svg").decode()
         note = bundle.read("README.txt").decode()
@@ -84,6 +85,15 @@ def test_the_route_serves_the_archive(world):
         query={"size_km": ["500"], "north": ["40"], "south": ["-20"], "west": ["-20"], "east": ["80"]},
         worlds_root=str(world))
     assert isinstance(response, FileResponse) and response.download_name == "world_hex_hexcrawl_500km.zip"
+    # The keyed booklet alone, printed, for the GM or the players.
+    booklet = dispatch_world_export_route(
+        "/api/worlds/world_hex/export/hexcrawl",
+        query={"size_km": ["500"], "north": ["40"], "south": ["-20"], "west": ["-20"], "east": ["80"],
+               "format": ["key"], "players": ["1"], "grid": ["flat"]},
+        worlds_root=str(world))
+    assert isinstance(booklet, FileResponse) and booklet.download_name == "world_hex_hex_key_players_500km.pdf"
+    with open(booklet.path, "rb") as stream:
+        assert stream.read(5) == b"%PDF-"
     refused = dispatch_world_export_route("/api/worlds/world_hex/export/hexcrawl", query={"size_km": ["2"]},
                                           worlds_root=str(world))
     assert isinstance(refused, JsonResponse) and refused.status == 400
@@ -164,6 +174,12 @@ def test_the_hex_key_booklet_keeps_the_authors_notes_and_a_players_copy(world):
     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
         assert "The Old Mill" in bundle.read("key.md").decode()
         assert "Wreck" not in bundle.read("key-players.md").decode()
+        # The same booklets printed: the text is the Markdown's, on pages.
+        from pypdf import PdfReader
+        gm_pdf = "".join(page.extract_text() for page in PdfReader(io.BytesIO(bundle.read("key.pdf"))).pages)
+        players_pdf = "".join(page.extract_text() for page in PdfReader(io.BytesIO(bundle.read("key-players.pdf"))).pages)
+        assert "The Old Mill" in gm_pdf and "drowned bell" in gm_pdf
+        assert "The Old Mill" in players_pdf and "Wreck" not in players_pdf
     # An empty key removes it.
     current = hex_key.read(str(world))
     hex_key.update(str(world), {"revision": current["revision"], "key": hex_key.key_of("pointy", 600, sea["column"], sea["row"]),

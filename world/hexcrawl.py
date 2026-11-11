@@ -513,10 +513,11 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
                  "graph paths, no rivers are drawn or flagged. Nothing was simulated.\n")
     # The keyed booklet: the author's notes on each hex and what the world
     # puts there (world/hex_key.py), and a copy safe to hand to players.
-    from .hex_key import booklet, whats_here
+    from .hex_key import booklet, booklet_pdf, whats_here
     here = whats_here(world_dir, sheet)
     note += ("key.md is the keyed booklet: each hex's notes and what the world puts in it; key-players.md "
-             "leaves out the keys marked GM only and keeps towns, ground and crossing times.\n")
+             "leaves out the keys marked GM only and keeps towns, ground and crossing times. key.pdf and "
+             "key-players.pdf are the same booklets printed on A4 pages.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())
@@ -524,6 +525,8 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
         bundle.writestr("hexmap.svg", svg(sheet))
         bundle.writestr("key.md", booklet(world_dir, sheet, here=here))
         bundle.writestr("key-players.md", booklet(world_dir, sheet, players=True, here=here))
+        bundle.writestr("key.pdf", booklet_pdf(world_dir, sheet, here=here))
+        bundle.writestr("key-players.pdf", booklet_pdf(world_dir, sheet, players=True, here=here))
         if fine is not None:
             rows = io.StringIO()
             writer = csv.writer(rows, lineterminator="\r\n")

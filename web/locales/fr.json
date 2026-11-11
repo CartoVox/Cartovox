@@ -8036,6 +8036,8 @@
     "Print (CMYK) needs the coated-paper colour profile, which is not installed with this copy of CartoVox. Export in screen colour (sRGB) instead.": "L’impression (CMJN) nécessite le profil couleur pour papier couché, qui n’est pas installé avec cette copie de CartoVox. Exportez plutôt en couleurs écran (sRVB).",
     "Print / PDF": "Imprimer / PDF",
     "Print as a poster": "Imprimer en affiche",
+    "Print the key booklet (PDF)": "Imprimer le livret des hex (PDF)",
+    "Print the players' booklet (PDF)": "Imprimer le livret des joueurs (PDF)",
     "Print the world": "Imprimer le monde",
     "Printable terrain or globe": "Terrain ou globe imprimable",
     "Printable tokens: party, met characters, realm banners, towns": "Pions imprimables : groupe, personnages rencontrés, bannières de royaumes, villes",

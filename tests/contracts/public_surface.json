@@ -640,6 +640,8 @@
     "id:btn-hexcrawl-cancel": "button",
     "id:btn-hexcrawl-close": "button",
     "id:btn-hexcrawl-export": "button",
+    "id:btn-hexcrawl-key-pdf": "button",
+    "id:btn-hexcrawl-key-players-pdf": "button",
     "id:btn-hexcrawl-key-save": "button",
     "id:btn-history-run-draw": "button",
     "id:btn-history-run-generated": "button",

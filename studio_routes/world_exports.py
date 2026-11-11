@@ -773,6 +773,29 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
                   if all(_query_value(query, key) for key in keys) else None)
         if _query_value(query, "format", "sheet") in ("png", "poster"):
             return _hex_map(world_id, world_dir, query, size, bounds)
+        if _query_value(query, "format", "sheet") == "key":
+            # The keyed booklet alone, printed: the GM's or the players'.
+            from world.hex_key import booklet_pdf
+            from world.hexcrawl import child_sheet
+            sheet = child_sheet(world_dir, size, bounds, _query_value(query, "project", ""),
+                                grid=_query_value(query, "grid", "pointy"),
+                                numbering=_query_value(query, "numbering", "ccrr"))
+            players = query_flag(query, "players", False)
+            data = booklet_pdf(world_dir, sheet, players=players, paper=_query_value(query, "paper", "a4"))
+            suffix = "-players" if players else ""
+            directory = os.path.join(world_dir, "exports")
+            os.makedirs(directory, exist_ok=True)
+            target = os.path.join(directory, f"hex-key{suffix}-{size:g}km.pdf")
+            fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(data)
+                replace_file(temporary, target)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            return FileResponse(target, download_name=f"{_stem(world_dir)}_hex_key{suffix.replace('-', '_')}_{size:g}km.pdf",
+                                content_type="application/pdf")
         # A child map's sheet is read as its hex map is: from its refinement.
         data, _sheet = archive(world_dir, size, bounds, project_id=_query_value(query, "project", ""),
                                grid=_query_value(query, "grid", "pointy"),
