@@ -424,8 +424,15 @@ SUBSIDENCE_REFERENCE_SHARE = 0.25
 #: water near 50 mm under 7 mm a day of rain in the ITCZ, 15-20 mm under 3 in
 #: the storm tracks; Trenberth, Fasullo & Smith 2005, Clim. Dyn.
 #: 24:741-758, and GPCP): the belt peaked at 40-45° and its air reached 55°
-#: dry. At 0.08 they take 2.6 days against the ITCZ's 3.2.
-STORM_TRACK_LIFT = 0.08
+#: dry. At 0.08 they took 2.6 days against the ITCZ's 3.2, the planet's air
+#: turned over in 7.6 days against Earth's 8.9, and the storm tracks still
+#: rained hardest at 40-45° (1,397 mm, Earth 1,185) while 55-70° got two
+#: thirds of Earth's. At 0.07 the air turns over in 7.7 days, 40-45° gets
+#: 1,364 and more of the storms' vapour reaches 55-70°. At 0.06 the winter
+#: fronts rained too little on 30-35° (669 mm, Earth 940) and the equatorial
+#: sea out-evaporated the trades' (packet
+#: docs/scientific-evidence/v16-climate-2026-11-10).
+STORM_TRACK_LIFT = 0.07
 STORM_TRACK_WESTERLY_MS = 12.0
 STORM_TRACK_SMOOTHING_KM = 900.0
 STORM_TRACK_SATURATION = 0.5
@@ -437,8 +444,12 @@ STORM_TRACK_SATURATION = 0.5
 #: equatorward of it, fading over this distance as the storms decay. With
 #: the lift ending at the trough, 65-75° got a third of Earth's rain and its
 #: air, never rained out, fed moisture back into the storm track (packet
-#: docs/scientific-evidence/earth-rain-3-2026-10-16).
-STORM_DRIFT_KM = 2000.0
+#: docs/scientific-evidence/earth-rain-3-2026-10-16). Over 2,000 km the
+#: decayed storms reached 75-90° at a quarter of Earth's rain; over 3,000 km,
+#: as the westerlies' storms that enter the Arctic carry it (Serreze 1995,
+#: Atmos.-Ocean 33:1-23), 80-90° gets a quarter more (packet
+#: docs/scientific-evidence/v16-climate-2026-11-10).
+STORM_DRIFT_KM = 3000.0
 #: A cyclone's cold front trails equatorward of its centre, often 1,000-2,000
 #: km, so frontal rain reaches the winter subtropics the storms themselves
 #: never cross: fronts bring most of the rain at 30-40° and a large share at
