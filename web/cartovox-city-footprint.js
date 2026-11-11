@@ -534,6 +534,10 @@ export function rasterLine(grid,points,width,mark){
   for(let guard=0;guard<4*(cols+rows);guard++){
    if(c>=0&&r>=0&&c<cols&&r<rows)mark(r*cols+c);
    if(c===c1&&r===r1)break;
+   // Past the segment's end, stop: a walk that missed the end's cell by a rounding (an end
+   // on a cell's edge) ran on in a straight line across the whole grid, and a city of a
+   // million had long empty strips cut through its districts where no road ran.
+   if(Math.min(tx,ty)>1)break;
    if(tx<ty){tx+=tdx;c+=sx;}else{ty+=tdy;r+=sy;}
   }
   if(half>cell*.5){

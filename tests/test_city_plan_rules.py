@@ -371,3 +371,25 @@ out({bridges:bridges.length,gap:Math.min(...bridges.flatMap((b,i)=>bridges.filte
     # brought back to it; now one more for about every 25,000 people, far apart.
     assert result['bridges'] >= 2 and result['gap'] >= 500, result
     assert result['people'] >= 45000, result
+
+
+def test_a_road_rasterised_onto_the_city_grid_stops_at_its_ends():
+    result = run("""
+const fp=await import('./web/cartovox-city-footprint.js');
+const grid={cell:36,cols:200,rows:200,origin:[-3600,-3600]};
+let far=0;
+for(let s=0;s<20000;s++){
+ const r=k=>Math.round(Math.sin(s*12.9898+k*78.233)*43758.5453%1*1000);
+ const a=[r(1)*2,r(2)*2],b=[a[0]+r(3)/5,a[1]+r(4)/5];
+ // Half the ends on a cell's edge, where a walk could miss the end's cell.
+ if(s%2)b[0]=grid.origin[0]+Math.round((b[0]-grid.origin[0])/grid.cell)*grid.cell;
+ let out=false;
+ fp.rasterLine(grid,[a,b],4,i=>{const c=i%grid.cols,row=(i-c)/grid.cols,x=grid.origin[0]+(c+.5)*grid.cell,y=grid.origin[1]+(row+.5)*grid.cell,m=grid.cell*1.5;
+  if(x<Math.min(a[0],b[0])-m||x>Math.max(a[0],b[0])+m||y<Math.min(a[1],b[1])-m||y>Math.max(a[1],b[1])+m)out=true;});
+ if(out)far++;
+}
+out({far});
+""")
+    # A walk that missed its end's cell ran on across the whole grid (30 of these 20,000
+    # segments), cutting a city of a million with empty strips where no road ran.
+    assert result['far'] == 0, result
