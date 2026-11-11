@@ -149,3 +149,26 @@ def test_the_first_supercontinent_remembers_its_seams_from_the_start():
     neighbours = cycle.grid.neighbors8(state.terrane_id)
     assert np.all(((neighbours != state.terrane_id[None]) & (neighbours >= 0)).any(axis=0)[seams])
     assert np.all(state.event_from_myr[seams, 0] == 0.0)
+
+
+def test_continent_and_region_maps_read_the_inherited_ore_belts():
+    """Child maps take the world's resource provinces (world/resources.py,
+    relict belts included) and the step above's, not a model of their own,
+    and pin the world's own deposits: the ore belts reach them unasked."""
+    from world import continent_surface, region_peoples, region_surface
+    raised = ("resource_copper", "resource_precious", "resource_strategic")
+    assert set(raised) <= set(continent_surface.FIELDS)
+    assert set(raised) <= set(region_surface.ABOVE_SURFACE)
+    assert {"resource_copper", "resource_precious"} <= set(region_peoples.WORLD_SMOOTH)
+    # A continent tile reads the world's copper between its cells as it is.
+    land = np.ones((4, 4), dtype=bool)
+    copper = np.linspace(0.0, 0.9, 16).reshape(4, 4)
+
+    class Settings:
+        resource_model_enabled = True
+        resource_min_prospectivity = 0.2
+
+    out = continent_surface._resources(
+        Settings(), land, lambda name: copper if name == "resource_copper" else np.zeros((4, 4)),
+        np.zeros((4, 4)))
+    assert np.allclose(out["resource_copper"], copper)
