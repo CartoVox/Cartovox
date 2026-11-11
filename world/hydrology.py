@@ -1342,6 +1342,13 @@ class Hydrology:
 
         inflow = np.asarray(inflow, dtype=np.int32).reshape(-1)
         river = np.asarray(is_river, dtype=bool).reshape(-1)
+        if not self.draw_courses:
+            # A routing read only for its mouths and channels hands on no
+            # reach: the deltas, the drowned coasts and the coastal deposits
+            # read the traced rivers and the channel tree, not the graph.
+            self.river_reaches, self.lake_reach_links, self.river_nodes = [], {}, []
+            self._characterize_reaches()
+            return
         reaches, links = self._segment_channels(is_river, downstream, inflow)
         self._mark_distributaries(reaches)
         self.river_reaches = reaches
