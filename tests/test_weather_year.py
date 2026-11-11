@@ -343,8 +343,11 @@ class Frames(Fixture):
     def test_ice_edge_preserves_weather_colours_inside_both_polar_caps(self):
         year = wy.load_year(self.world)
         temperature = wy.blended_field(year, "temperature", 0.0)
-        frozen = wy.ice_mask(year, temperature)
-        edge = wy.ice_edge_mask(year, temperature)
+        # The frames draw the edge of the grown ice (world/sea_ice_year.py),
+        # which the open sea's mixed layer keeps inside the freezing air.
+        from world.sea_ice_year import extent_mask
+        frozen = extent_mask(year, 0.0)
+        edge = wy.ice_edge_mask(year, temperature, frozen)
         self.assertTrue(edge.any())
         interior = frozen & ~edge
         self.assertTrue(interior[0].any())

@@ -75,6 +75,18 @@ def test_ice_grows_by_lebedevs_law_and_melts_by_degree_days():
     assert year[0, 0, 0] > 0.5 and year[1, 0, 0] == 0.0, "summer melts the winter's ice"
 
 
+def test_open_water_gives_up_its_heat_before_it_freezes():
+    # A short cold spell over a sea that is warm the rest of the year cools
+    # its mixed layer but does not freeze it; read from the air alone it grew
+    # 40 cm of ice. A long polar winter freezes it as before.
+    sea = np.ones((1, 2), dtype=bool)
+    seasons = np.array([[[-4.0, -25.0]], [[10.0, 2.0]]])
+    year = si.grow(seasons, np.array([90.0, 275.0]), 0.0, sea)
+    assert year[0, 0, 0] == 0.0
+    assert year[0, 0, 1] > 1.0
+    assert si.MIXED_LAYER_DAYS == pytest.approx(178.0, abs=1.0)
+
+
 def test_sea_ice_lags_the_cold_and_never_covers_warm_sea(world):
     year = wy.load_year(str(world))
     north = [si.extent_km2(year, p / 24)["north_km2"] for p in range(24)]

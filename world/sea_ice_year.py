@@ -14,7 +14,10 @@ docs/scientific-evidence/ice-blooms-craters-2026-11-06/README.md.
   degree-days the ice already holds. Melt is a degree-day rate above the
   freezing onset (an approximation that folds surface and bottom melt into
   one number). Ice that outlives the summer is perennial and keeps growing,
-  ever more slowly, to a ceiling.
+  ever more slowly, to a ceiling. Open water freezes only once its mixed
+  layer has given the air the heat it stored (``MIXED_LAYER_DAYS``), so the
+  winter ice stops where the open ocean's warmth holds it off, near 60° on
+  an Earth-like world, and not where the air first falls below freezing.
 * **Cover.** Concentration rises with thickness (an approximation: real
   concentration is set by the ice's motion as much as by its growth). The
   ice-extent line is the 15% concentration contour, the convention of the
@@ -50,6 +53,13 @@ LEBEDEV_POWER = 0.58
 #: Degree-day melt above the freezing onset, metres per degree-day: surface
 #: and bottom melt in one approximate rate.
 MELT_M_PER_DEGREE_DAY = 0.012
+#: Open water freezes only once its mixed layer has given the air its heat:
+#: the e-folding time, days, of a 75 m layer exchanging 20 W m-2 K-1 with
+#: the air, the climate's own (world/climate.py ``SST_MIXED_LAYER_M``).
+#: Read from the air alone, the winter ice reached 50° in both hemispheres
+#: on the Balanced worlds, where Earth's open oceans stay open to 55-60°
+#: (packet docs/scientific-evidence/v16-climate-2026-11-10, round three).
+MIXED_LAYER_DAYS = 75.0 * 1027.0 * 3990.0 / 20.0 / 86400.0
 #: Perennial ice stops thickening here (multi-year Arctic ice is a few
 #: metres thick).
 MAX_THICKNESS_M = 4.0
@@ -96,24 +106,46 @@ def grow(temperatures: np.ndarray, step_days: np.ndarray, freezing_c: float,
          sea: np.ndarray) -> np.ndarray:
     """Ice thickness (m) at the end of each step of a repeating year.
 
-    ``temperatures`` holds one map per step. Each step's degrees below the
-    freezing onset are added to the degree-days the ice already holds
-    (Lebedev's law read backwards), and each step's degrees above it melt
-    the ice at the degree-day rate.
+    ``temperatures`` holds one map per step. Open water first gives the air
+    its mixed layer's heat (``MIXED_LAYER_DAYS``) and freezes only once it
+    is down to the freezing onset; from then on each step's degrees below the
+    onset are added to the degree-days the ice already holds (Lebedev's law
+    read backwards). Each step's degrees above it melt the ice at the
+    degree-day rate, and once the ice is gone they warm the open water again.
     """
     steps = temperatures.shape[0]
     thickness = np.zeros(temperatures.shape[1:], dtype=np.float64)
+    # The open water's temperature starts at the year's mean air over it.
+    water = np.maximum(temperatures.astype(np.float64).mean(axis=0), freezing_c)
     out = np.zeros(temperatures.shape, dtype=np.float32)
     for year_index in range(SPINUP_YEARS):
         for k in range(steps):
-            difference = freezing_c - temperatures[k].astype(np.float64)
-            frost = np.maximum(difference, 0.0) * step_days[k]
-            thaw = np.maximum(-difference, 0.0) * step_days[k]
+            air = temperatures[k].astype(np.float64)
+            days = float(step_days[k])
+            difference = freezing_c - air
+            # Days the open water takes to cool to the onset under this air.
+            above = np.maximum(water - air, 1e-9)
+            to_onset = np.where(
+                water <= freezing_c, 0.0,
+                MIXED_LAYER_DAYS * np.log(above / np.maximum(freezing_c - air, 1e-9)))
+            open_water = thickness <= 0.0
+            frost_days = np.where(open_water, np.clip(days - to_onset, 0.0, days), days)
+            frost = np.where(difference > 0.0, difference * frost_days, 0.0)
+            thaw = np.maximum(-difference, 0.0) * days
             held = np.power(np.maximum(thickness, 0.0) * 100.0 / LEBEDEV_CM, 1.0 / LEBEDEV_POWER)
             grown = LEBEDEV_CM * np.power(held + frost, LEBEDEV_POWER) / 100.0
             thickness = np.where(frost > 0.0, grown, thickness)
-            thickness = np.clip(thickness - MELT_M_PER_DEGREE_DAY * thaw, 0.0, MAX_THICKNESS_M)
+            # The days of thaw the ice outlasted warm no water; the rest do.
+            melt = MELT_M_PER_DEGREE_DAY * thaw
+            melted_days = np.where(melt > 0.0,
+                                   np.minimum(thickness / np.maximum(melt, 1e-12), 1.0) * days,
+                                   0.0)
+            warm_days = np.where(thickness > 0.0, days - melted_days, days)
+            thickness = np.clip(thickness - melt, 0.0, MAX_THICKNESS_M)
             thickness = np.where(sea, thickness, 0.0)
+            relaxed = air + (water - air) * np.exp(-warm_days / MIXED_LAYER_DAYS)
+            water = np.where(thickness > 0.0, freezing_c,
+                             np.where(difference > 0.0, np.maximum(relaxed, freezing_c), relaxed))
             if year_index == SPINUP_YEARS - 1:
                 out[k] = thickness
     return out
