@@ -2993,6 +2993,18 @@ This note grows as the work lands.
   command palette.
 - The welcome's last page, which asks whether to show Essentials or
   Everything, now says you can change this later in App settings.
+- In the guided tutorials, Show me always brings the step's control on
+  screen: it opens the menu, panel or tab the control sits in, and with
+  Tools shown set to Essentials it shows a held-back control for that step
+  without changing your setting. When the step is over it folds back what it
+  opened, unless you went on to use it.
+- The game masters' "Run a scene with a combat" step now moves on when a
+  fight actually starts on the tabletop, when you roll initiative or begin a
+  turn, rather than as soon as Scene maps opens. While it waits on the
+  tabletop the card sits at the bottom left, clear of the table's controls.
+- The tutorial steps use the controls' current names, such as Map layers,
+  Sculpt terrain, Create Sketch world, Book tools, Render Studio's Layers
+  tab and Bound atlas PDF, in every interface language.
 
 ## Known limits
 
