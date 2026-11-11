@@ -122,7 +122,7 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   1: 'paint-land', 2: 'paint-sea', 3: 'raise', 4: 'lower', 5: 'smooth',
   6: 'flatten', 7: 'river', h: 'mountains', r: 'roughen', t: 'terrace',
   c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
-  k: 'cliff',
+  k: 'cliff', e: 'weather',
   f: 'forest', x: 'clearing',
   // R is Roughen here, so a road is W, for way.
   w: 'road',
