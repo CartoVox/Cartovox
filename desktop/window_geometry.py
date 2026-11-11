@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
+
+from world import windows_safe
 
 FILENAME = "window.json"
 # How much of the window must lie on a screen for its saved place to count.
@@ -134,9 +135,7 @@ class GeometryTracker:
         path = self.folder / FILENAME
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
-            partial = path.with_suffix(".json.partial")
-            partial.write_text(json.dumps(self.geometry, sort_keys=True), encoding="utf-8")
-            os.replace(partial, path)
+            windows_safe.atomic_write_text(path, json.dumps(self.geometry, sort_keys=True))
         except OSError:
             # The window still closes; it simply opens at its default next time.
             logging.getLogger("cartovox.desktop").warning("Could not save the window's size")
