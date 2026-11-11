@@ -142,7 +142,7 @@ class RouteFamily:
     def owns(self, path: str) -> bool:
         return path.startswith(self.prefixes)
 
-    def dispatch(self, *args, **kwargs):
+    def dispatch(self, *args: Any, **kwargs: Any) -> Any:
         if not self.owns(str(args[self.path_at])):
             return None
         return _resolve(f"{self.module}:{self.dispatcher}")(*args, **kwargs)
