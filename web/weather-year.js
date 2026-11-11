@@ -568,7 +568,7 @@
          projected map tears it apart. */
       function seam(canvas, previous, point, from, to) {
         if (!previous || Math.abs(point.lon - previous.lon) > 180) return true;
-        return Boolean(canvas.project) && Math.abs(to[0] - from[0]) > canvas.width / 3;
+        return Boolean(canvas.project) && Math.abs(to[0] - from[0]) > (canvas.fullWidth || canvas.width) / 3;
       }
 
       /* The storms of the step shown: each one's path so far, where it is
@@ -719,23 +719,53 @@
         return worldPath(`/frame?${params}`);
       }
 
-      /* A map canvas: as many pixels as the sheet's box on the screen (at
-         most twice, for a sharp line on a dense display), drawing points in
-         degrees through the map's lens. */
-      function fitMapCanvas(canvas, plate) {
+      /* A map canvas drawn at the screen's own resolution (at most twice,
+         for a sharp line on a dense display), drawing points in degrees
+         through the map's lens. The layer sits inside the zoomed stage, so a
+         canvas the size of the sheet's layout box was stretched by the zoom
+         and blurred at depth; one the size of the whole sheet on screen
+         would not fit in memory at 16x. So the canvas covers only the part
+         of the sheet in the viewport, with a quarter-screen margin for a
+         pan, and is refitted at each pan end and zoom (cartovox:map-moved).
+         `fullWidth`/`fullHeight` are the whole sheet in canvas pixels, for
+         what is measured against the world rather than the canvas. */
+      const PAN_MARGIN = 0.25;
+      function fitMapCanvas(canvas, plate, holder) {
         const ratio = Math.min(2, Number(win?.devicePixelRatio) || 1);
-        const width = Math.max(1, Math.round(plate.width * ratio));
-        const height = Math.max(1, Math.round(plate.height * ratio));
+        const shown = holder?.getBoundingClientRect?.();
+        const zoom = shown && shown.width > 0 && plate.width > 0 ? shown.width / plate.width : 1;
+        const viewport = node('map-viewport')?.getBoundingClientRect?.() || null;
+        let [left, top, right, bottom] = [0, 0, plate.width, plate.height];
+        if (shown && viewport && viewport.width > 0 && viewport.height > 0) {
+          const clamp = (value, most) => Math.max(0, Math.min(most, value));
+          const mx = viewport.width * PAN_MARGIN;
+          const my = viewport.height * PAN_MARGIN;
+          left = clamp((viewport.left - mx - shown.left) / zoom, plate.width);
+          right = clamp((viewport.right + mx - shown.left) / zoom, plate.width);
+          top = clamp((viewport.top - my - shown.top) / zoom, plate.height);
+          bottom = clamp((viewport.bottom + my - shown.top) / zoom, plate.height);
+        }
+        const scale = zoom * ratio;
+        const width = Math.max(1, Math.round((right - left) * scale));
+        const height = Math.max(1, Math.round((bottom - top) * scale));
+        Object.assign(canvas.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto',
+          width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px` });
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
         }
+        canvas.fullWidth = plate.width * scale;
+        canvas.fullHeight = plate.height * scale;
+        const originX = left * scale;
+        const originY = top * scale;
         const lens = win?.AtlasMapProjection;
         canvas.project = (lat, lon) => {
           const at = lens?.activeToFraction?.(lon, lat) || { x: (lon + 180) / 360, y: (90 - lat) / 180 };
-          return [at.x * canvas.width, at.y * canvas.height];
+          return [at.x * canvas.fullWidth - originX, at.y * canvas.fullHeight - originY];
         };
       }
+      const fullWidth = canvas => canvas.fullWidth || canvas.width;
+      const fullHeight = canvas => canvas.fullHeight || canvas.height;
 
       function syncMapLayer() {
         const holder = mapHolder();
@@ -745,7 +775,7 @@
         if (!plate) return;
         Object.assign(holder.style, { left: `${plate.left}px`, top: `${plate.top}px`,
           width: `${plate.width}px`, height: `${plate.height}px` });
-        holder.querySelectorAll('canvas').forEach(canvas => fitMapCanvas(canvas, plate));
+        holder.querySelectorAll('canvas').forEach(canvas => fitMapCanvas(canvas, plate, holder));
         const image = holder.querySelector('img');
         const url = mapOverlayUrl();
         if (image && image.getAttribute('src') !== url) image.setAttribute('src', url);
@@ -822,8 +852,8 @@
         // Heatwaves and cold snaps under the storms: dashed footprints.
         spells.forEach(spell => {
           const [x, y] = toCanvas(canvas, spell.lat, spell.lon);
-          const ry = Math.max(3, (spell.radius_deg / 180) * canvas.height);
-          const rx = Math.min(canvas.width / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
+          const ry = Math.max(3, (spell.radius_deg / 180) * fullHeight(canvas));
+          const rx = Math.min(fullWidth(canvas) / 4, ry / Math.max(0.2, Math.cos(spell.lat * Math.PI / 180)));
           ctx.strokeStyle = spell.colour;
           ctx.lineWidth = 1.4;
           ctx.globalAlpha = 0.85;
@@ -1469,7 +1499,7 @@
           if (mapCtx) {
             const from = map.project(90 - particle.py * 180 / field.rows, particle.px * 360 / field.cols - 180);
             const to = map.project(90 - particle.y * 180 / field.rows, particle.x * 360 / field.cols - 180);
-            if (Math.abs(to[0] - from[0]) < map.width / 8) {
+            if (Math.abs(to[0] - from[0]) < fullWidth(map) / 8) {
               mapCtx.moveTo(from[0], from[1]);
               mapCtx.lineTo(to[0], to[1]);
             }
@@ -1918,6 +1948,11 @@
           ownedObservers.push(resized);
         }
         listen(win, 'resize', syncMapLayer);
+        // Each pan end and zoom: the canvases are redrawn at the new scale
+        // over the part of the sheet now in view.
+        listen(doc, 'cartovox:map-moved', () => {
+          if (node('map-weather-layer') && onMapWanted()) syncMapLayer();
+        });
         listen(node('map-viewport'), 'mousemove', mapReading);
         listen(node('map-viewport'), 'mouseleave', () => { const chip = node('map-weather-reading'); if (chip) chip.hidden = true; });
         listen(node('weather-year-log'), 'click', event => {
