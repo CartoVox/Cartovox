@@ -14,7 +14,7 @@
   'use strict';
 
   const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
-          chapterHeading, runningText, PAGE_SIZES } = Text;
+          chapterHeading, withoutTitleHeading, runningText, PAGE_SIZES } = Text;
 
   function create(ctx) {
     const { view, editor, ids, hub, deps, el, listen } = ctx;
@@ -226,7 +226,8 @@
           article.appendChild(line);
         }
         article.appendChild(heading);
-        const body = renderChapterBody(texts[index]);
+        const body = renderChapterBody(
+          withoutTitleHeading(texts[index], [row.title, heading.textContent]));
         article.appendChild(body);
         article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);

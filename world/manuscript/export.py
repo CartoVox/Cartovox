@@ -63,6 +63,29 @@ def _portable(text: str) -> str:
     return "".join(parts)
 
 
+_FIRST_HEADING_RE = re.compile(r"^\s*#{1,6}[ \t]+([^\n]*?)[ \t#]*(?:\n|$)")
+
+
+def _heading_key(text: str) -> str:
+    text = re.sub(r"\s+", " ", re.sub(r"[*_`]", "", str(text or "")))
+    return re.sub(r"[\s.:;,!?\u2014\u2013-]+$", "", text).strip().casefold()
+
+
+def without_title_heading(markdown: str, titles: Iterable[str]) -> str:
+    """The chapter's text without a first heading that repeats its title.
+
+    Every export prints the chapter's title above its text; a chapter that
+    also opens with that title as a heading (typed with H1, or kept from an
+    import) used to show it twice. The chapter file keeps it. The Read view
+    applies the same rule (web/manuscript-text.js `withoutTitleHeading`).
+    """
+    keys = {_heading_key(title) for title in titles} - {""}
+    match = _FIRST_HEADING_RE.match(markdown)
+    if not match or _heading_key(match[1]) not in keys:
+        return markdown
+    return re.sub(r"^\s*\n", "", markdown[match.end():], count=1)
+
+
 def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     pages = []
     for index, row in enumerate(manifest["chapters"], 1):
@@ -71,6 +94,7 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
         title = row["title"]
         if manifest["style"].get("chapter_numbers"):
             title = f"Chapter {index}: {title}" if not re.match(r"^(chapter|prologue|epilogue)\b", title, re.I) else title
+        text = without_title_heading(text.strip(), (row["title"], title))
         pages.append({"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"})
     return pages
 

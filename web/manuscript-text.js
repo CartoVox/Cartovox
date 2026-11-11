@@ -407,6 +407,25 @@
     return `Chapter ${index + 1}: ${title}`;
   }
 
+  /* The Read view and every export print the chapter's title above its
+     text. Many writers also open the chapter with that title as a heading
+     (the H1 button, or a chapter imported with its heading), and the book
+     then showed it twice. A first heading that only repeats one of `titles`
+     is left out of the printed page; it stays in the chapter itself.
+     world/manuscript/export.py `without_title_heading` is the same rule. */
+  function headingKey(text) {
+    return String(text || '').replace(/[*_`]/g, '').replace(/\s+/g, ' ')
+      .replace(/[\s.:;,!?—–-]+$/u, '').trim().toLocaleLowerCase();
+  }
+
+  function withoutTitleHeading(markdown, titles) {
+    const text = String(markdown || '');
+    const keys = new Set((titles || []).map(headingKey).filter(Boolean));
+    const match = /^\s*#{1,6}[ \t]+([^\n]*?)[ \t#]*(?:\n|$)/.exec(text);
+    if (!match || !keys.has(headingKey(match[1]))) return text;
+    return text.slice(match[0].length).replace(/^\s*\n/, '');
+  }
+
   /* A scene's Day and Hour fields read on the world's own calendar
      (world/manuscript/scenes.world_calendar): a world of 402 local days of
      26 hours asks for 1–402 and 0–25, not Earth's 1–365 and 0–23. */
@@ -490,6 +509,7 @@
     printStyles,
     runningText,
     chapterHeading,
+    withoutTitleHeading,
     AUTOSAVE_DELAY_MS,
     DRAFT_PREFIX,
     SELECTION_PREFIX,
