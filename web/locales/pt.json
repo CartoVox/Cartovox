@@ -5111,6 +5111,7 @@
     "Latitude runs from -90 to 90.": "A latitude vai de -90 a 90.",
     "Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it": "Trace um rio ao longo de uma linha que desenhar: cada regeneração mantém-no rio onde a água a puder seguir",
     "Lay a river along a line: a new course, a tributary, or a river you want kept where it is. Every rebuild routes the water along it wherever the ground lets it run downhill, and says where it could not. Applying it re-runs the water and everything after it; the terrain stays as it is.": "Trace um rio ao longo de uma linha: um curso novo, um afluente ou um rio que quer manter onde está. Cada regeneração conduz a água por ela onde o terreno a deixa descer e indica onde não conseguiu. Ao aplicá-lo, a água e tudo o que vem depois são recalculados; o terreno fica como está.",
+    "Lay the layer, its particles and its storms over the World map itself": "Colocar a camada, as suas partículas e as suas tempestades sobre o próprio mapa do mundo",
     "Layer": "Camada",
     "Layer appearance and mask": "Aspeto e máscara da camada",
     "Layer tints": "Cores hipsométricas",

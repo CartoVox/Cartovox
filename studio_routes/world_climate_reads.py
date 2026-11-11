@@ -133,8 +133,19 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
                            _params: Mapping[str, str]) -> RouteResponse:
     """One painted frame of the year at the saved seasonal resolution."""
     try:
-        from world.weather_year import DEFAULT_STEPS, frame_png
+        from world.weather_year import DEFAULT_STEPS, frame_png, overlay_webp
         ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
+        if (query_value(query, "overlay", "") or "") in ("1", "yes", "on"):
+            # The colours alone, laid over the World map in its own lens.
+            from studio_routes.world_map_reads import _viewing
+            projection, _caption, centre_lon = _viewing(query, world_dir)
+            body = overlay_webp(
+                world_dir, query_value(query, "layer", "rain") or "rain",
+                query_value(query, "step", "0"),
+                query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice,
+                projection=projection, centre_lon=centre_lon,
+                **_weather_revision(query))
+            return BinaryResponse(body, "image/webp", body_etag=True)
         body = frame_png(
             world_dir, query_value(query, "layer", "rain") or "rain",
             query_value(query, "step", "0"),

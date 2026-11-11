@@ -2108,6 +2108,7 @@
     "id:weather-year-ice": "input",
     "id:weather-year-intensity": "select",
     "id:weather-year-layer": "select",
+    "id:weather-year-on-map": "input",
     "id:weather-year-season-tracks": "input",
     "id:weather-year-seed": "input",
     "id:weather-year-speed": "select",

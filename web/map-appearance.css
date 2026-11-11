@@ -206,6 +206,10 @@
 .map-satellite-status { margin:0; font-size:var(--text-xs); line-height:1.35; color:var(--ink-3); overflow-wrap:anywhere; }
 .map-cloud-layer { position:absolute; z-index:1; pointer-events:none; transition:opacity .2s ease; }
 .map-cloud-layer.hidden { display:none; }
+/* The Weather year laid over the World map: its colours, then its
+   particles and storms on canvases the size of the sheet's box. */
+.map-weather-layer > :is(img, canvas) { position:absolute; inset:0; width:100%; height:100%; }
+.map-weather-layer > img { object-fit:fill; }
 .map-cloud-frame { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; opacity:0; transition:opacity 1.2s ease; }
 .map-cloud-frame.is-shown { opacity:1; }
 /* Labels as an orbital picture carries them: plain light lettering on a

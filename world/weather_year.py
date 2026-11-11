@@ -922,6 +922,87 @@ def frame_png(world_dir: str, layer: str, step: Any = 0,
     return result
 
 
+#: How strongly a layer laid over the World map covers it: the relief and
+#: names have to read through the weather, as they do on Windy's map.
+OVERLAY_ALPHA = 0.62
+
+
+def paint_overlay(year: YearData, layer: str, step: int, steps: int,
+                  ice: bool = True, factor: int = 1) -> np.ndarray:
+    """RGBA bytes of one frame's colours alone, for laying over the map.
+
+    No sea or land base and no coast: the map under it has its own. Where a
+    layer covers only the sea or the shelf, the rest is clear.
+    """
+    spec = LAYERS[layer]
+    values = scalar_field(year, layer, step, steps)
+    lo, hi = year.bounds[layer]
+    unit = np.clip((values - lo) / max(hi - lo, 1e-9), 0.0, 1.0)
+    if layer == "rain":
+        unit = np.power(unit, RAIN_GAMMA)
+    colour = np.nan_to_num(ramp_rgb(layer, unit))
+    covers = spec["covers"]
+    if covers == "all":
+        mask = np.ones(year.shape, dtype=bool)
+    elif covers == "sea":
+        mask = ~year.land
+    elif covers == "land":
+        mask = year.land.copy()
+    else:
+        mask = (~year.land) & (values > 0)
+    mask &= np.isfinite(values)
+    alpha = np.where(mask, OVERLAY_ALPHA, 0.0).astype(np.float32)
+    if ice and layer != "tide":
+        from .sea_ice_year import extent_mask
+        phase = step_phase(step, steps)
+        edge = ice_edge_mask(year, blended_field(year, "temperature", phase),
+                             extent_mask(year, phase))
+        colour[edge] = ICE_RGB
+        alpha[edge] = ICE_ALPHA
+    rgba = np.concatenate([colour, alpha[..., None] * 255.0], axis=2)
+    if factor > 1:
+        height, width = year.shape
+        rgba = _bilinear(rgba.astype(np.float32), (height * factor, width * factor))
+    return np.clip(rgba + 0.5, 0, 255).astype(np.uint8)
+
+
+@functools.lru_cache(maxsize=96)
+def _overlay_cached(path: str, source_stamp: tuple, layer: str, step: int,
+                    steps: int, ice: bool, projection: str, centre: float) -> bytes:
+    year = _year_data(path, source_stamp)
+    from PIL import Image
+    from .presentation import project_image, turn_source
+    rgba = paint_overlay(year, layer, step, steps, ice=ice,
+                         factor=display_factor(year.shape))
+    image = Image.fromarray(rgba, mode="RGBA")
+    if projection != "equirectangular" or centre:
+        image = project_image(turn_source(image, centre), projection)
+    buffer = io.BytesIO()
+    image.save(buffer, format="WEBP", quality=82, method=4)
+    assert_year_current(year)
+    return buffer.getvalue()
+
+
+def overlay_webp(world_dir: str, layer: str, step: Any = 0,
+                 steps: Any = DEFAULT_STEPS, ice: bool = True, *,
+                 projection: str = "equirectangular", centre_lon: float = 0.0,
+                 revision: str | None = None) -> bytes:
+    """One frame's colours as a WebP with alpha, turned and projected as
+    the World map's own sheet is, to lay over it."""
+    if layer not in LAYERS:
+        raise ValueError(f"Unknown weather layer {layer!r}")
+    from .presentation import normalise_projection
+    count = normalise_steps(steps)
+    index = normalise_step(step, count)
+    centre = ((float(centre_lon) + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    year = load_year(world_dir, revision=revision)
+    result = _overlay_cached(os.path.join(year.source_world, "world_data.npz"),
+                             year.source_stamp, layer, index, count, bool(ice),
+                             normalise_projection(projection), round(centre, 3))
+    assert_year_current(year)
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Vectors for particles
 # ---------------------------------------------------------------------------

@@ -257,6 +257,7 @@
         recording: null,
       };
       const ownedListeners = [];
+      const ownedObservers = [];
       let initialized = false;
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
@@ -300,6 +301,7 @@
 
       function clearYear() {
         finishRecording(true);
+        hideMapLayer();
         observatory?.invalidate();
         pause();
         stopAnimation();
@@ -555,7 +557,16 @@
       }
 
       function toCanvas(canvas, lat, lon) {
+        // The World map's layer draws through the map's own lens.
+        if (canvas.project) return canvas.project(lat, lon);
         return [((lon + 180) / 360) * canvas.width, ((90 - lat) / 180) * canvas.height];
+      }
+
+      /* Where a path must lift its pen: across the date line, or where a
+         projected map tears it apart. */
+      function seam(canvas, previous, point, from, to) {
+        if (!previous || Math.abs(point.lon - previous.lon) > 180) return true;
+        return Boolean(canvas.project) && Math.abs(to[0] - from[0]) > canvas.width / 3;
       }
 
       /* The storms of the step shown: each one's path so far, where it is
@@ -643,6 +654,118 @@
         if (!ctx) return;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         paintStorms(ctx, canvas, marks, spellMarks());
+        drawMapStorms(marks);
+      }
+
+      // ---- the weather on the World map ---------------------------------
+
+      /* With On the map ticked, the layer shown, its particles and its
+         storms are laid over the World map itself, as Windy and Ventusky
+         put the weather on the map rather than beside it. The colours come
+         from the server turned and projected as the map's sheet is (frame
+         ?overlay=1); the particles and storms are drawn through the map's
+         own lens (map-projection.js), on the sheet's box, so they move with
+         every pan and zoom. Only the World map: a continent or region map
+         plays the year on its own frame (continent-weather.js). */
+      function onMapWanted() {
+        return Boolean(node('weather-year-on-map')?.checked) && isOpen() && Boolean(year.index);
+      }
+
+      function mapHolder() {
+        let holder = node('map-weather-layer');
+        if (holder || !onMapWanted()) return holder;
+        const container = node('map-container');
+        if (!container || typeof doc.createElement !== 'function') return null;
+        holder = doc.createElement('div');
+        holder.id = 'map-weather-layer';
+        holder.className = 'map-cloud-layer map-weather-layer hidden';
+        holder.setAttribute('aria-hidden', 'true');
+        const image = doc.createElement('img');
+        image.className = 'map-weather-frame';
+        image.alt = '';
+        image.decoding = 'async';
+        holder.appendChild(image);
+        for (const name of ['particles', 'storms']) {
+          const canvas = doc.createElement('canvas');
+          canvas.className = `map-weather-${name}`;
+          holder.appendChild(canvas);
+        }
+        container.appendChild(holder);
+        return holder;
+      }
+
+      /* The sheet's box on the stage, or null when no whole World map shows. */
+      function mapPlate() {
+        const image = node('active-map-img');
+        const view = state.mapCatalog?.find?.(row => row.id === 'relief');
+        const plate = win?.AtlasMapGeometry?.geoRectInLayout?.(image, view?.geo_frame || null);
+        return plate && plate.width > 0 && plate.height > 0 ? plate : null;
+      }
+
+      function mapOverlayUrl() {
+        const params = new URLSearchParams({
+          layer: year.layer, step: String(displayStep()), steps: String(year.steps),
+          ice: iceEnabled() ? '1' : '0', overlay: '1' });
+        if (year.index?.source_revision) params.set('revision', year.index.source_revision);
+        try {
+          const sheet = new URL(node('active-map-img')?.getAttribute('src') || '', 'http://atlas.local');
+          for (const key of ['projection', 'centre_lon']) {
+            const value = sheet.searchParams.get(key);
+            if (value) params.set(key, value);
+          }
+        } catch (_error) { /* a plain sheet is the plain projection */ }
+        return worldPath(`/frame?${params}`);
+      }
+
+      /* A map canvas: as many pixels as the sheet's box on the screen (at
+         most twice, for a sharp line on a dense display), drawing points in
+         degrees through the map's lens. */
+      function fitMapCanvas(canvas, plate) {
+        const ratio = Math.min(2, Number(win?.devicePixelRatio) || 1);
+        const width = Math.max(1, Math.round(plate.width * ratio));
+        const height = Math.max(1, Math.round(plate.height * ratio));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        const lens = win?.AtlasMapProjection;
+        canvas.project = (lat, lon) => {
+          const at = lens?.activeToFraction?.(lon, lat) || { x: (lon + 180) / 360, y: (90 - lat) / 180 };
+          return [at.x * canvas.width, at.y * canvas.height];
+        };
+      }
+
+      function syncMapLayer() {
+        const holder = mapHolder();
+        if (!holder) return;
+        const plate = onMapWanted() ? mapPlate() : null;
+        holder.classList.toggle('hidden', !plate);
+        if (!plate) return;
+        Object.assign(holder.style, { left: `${plate.left}px`, top: `${plate.top}px`,
+          width: `${plate.width}px`, height: `${plate.height}px` });
+        holder.querySelectorAll('canvas').forEach(canvas => fitMapCanvas(canvas, plate));
+        const image = holder.querySelector('img');
+        const url = mapOverlayUrl();
+        if (image && image.getAttribute('src') !== url) image.setAttribute('src', url);
+        drawMapStorms();
+      }
+
+      function mapCanvas(name) {
+        const holder = node('map-weather-layer');
+        if (!holder || holder.classList.contains('hidden')) return null;
+        return holder.querySelector(`.map-weather-${name}`);
+      }
+
+      function drawMapStorms(marks = stormMarks()) {
+        const canvas = mapCanvas('storms');
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        paintStorms(ctx, canvas, marks, spellMarks());
+      }
+
+      function hideMapLayer() {
+        node('map-weather-layer')?.classList.add('hidden');
       }
 
       /* A whole-year track: each stretch in the colour of its wind, the
@@ -654,11 +777,13 @@
         for (let index = 1; index < mark.path.length; index += 1) {
           const from = mark.path[index - 1];
           const to = mark.path[index];
-          if (Math.abs(to.lon - from.lon) > 180) continue;
+          const start = toCanvas(canvas, from.lat, from.lon);
+          const end = toCanvas(canvas, to.lat, to.lon);
+          if (seam(canvas, from, to, start, end)) continue;
           ctx.strokeStyle = cyclone ? STORM_COLOURS[categoryForWind(from.wind)] : mark.colour;
           ctx.beginPath();
-          ctx.moveTo(...toCanvas(canvas, from.lat, from.lon));
-          ctx.lineTo(...toCanvas(canvas, to.lat, to.lon));
+          ctx.moveTo(start[0], start[1]);
+          ctx.lineTo(end[0], end[1]);
           ctx.stroke();
         }
         if (!cyclone) return;
@@ -718,11 +843,13 @@
           ctx.globalAlpha = cyclone ? 0.9 : 0.6;
           ctx.beginPath();
           let previous = null;
+          let last = null;
           for (const point of mark.path) {
-            const [x, y] = toCanvas(canvas, point.lat, point.lon);
-            if (!previous || Math.abs(point.lon - previous.lon) > 180) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+            const at = toCanvas(canvas, point.lat, point.lon);
+            if (seam(canvas, previous, point, last || at, at)) ctx.moveTo(at[0], at[1]);
+            else ctx.lineTo(at[0], at[1]);
             previous = point;
+            last = at;
           }
           ctx.stroke();
           // Where it is now, sized by its wind.
@@ -763,11 +890,13 @@
         ctx.globalAlpha = 0.55;
         ctx.beginPath();
         let previous = null;
+        let last = null;
         for (const point of mark.path) {
-          const [x, y] = toCanvas(canvas, point.lat, point.lon);
-          if (!previous || Math.abs(point.lon - previous.lon) > 180) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const at = toCanvas(canvas, point.lat, point.lon);
+          if (seam(canvas, previous, point, last || at, at)) ctx.moveTo(at[0], at[1]);
+          else ctx.lineTo(at[0], at[1]);
           previous = point;
+          last = at;
         }
         ctx.stroke();
         if (!mark.head) return;
@@ -1094,7 +1223,8 @@
           'weather-year-ice', 'weather-year-cloud', 'weather-year-drift', 'weather-year-seed', 'btn-weather-year-randomize',
           'weather-year-frequency', 'weather-year-intensity',
           'weather-year-variability', 'weather-year-storms-toggle', 'weather-year-season-tracks',
-          'btn-weather-year-season-map', 'btn-weather-year-record', 'btn-weather-year-save'].forEach(id => {
+          'btn-weather-year-season-map', 'btn-weather-year-record', 'btn-weather-year-save',
+          'weather-year-on-map'].forEach(id => {
           const control = node(id);
           if (control) control.disabled = !enabled;
         });
@@ -1187,6 +1317,7 @@
 
       function showFrame() {
         if (!year.index) return;
+        syncMapLayer();
         const entry = frameImage(year.layer, displayStep());
         if (entry?.ready) drawFrame(entry);
         else clearFrame();
@@ -1306,7 +1437,7 @@
         return true;
       }
 
-      function drawParticles(ctx, kind, field, canvas) {
+      function drawParticles(ctx, kind, field, canvas, map = null) {
         const recipe = PARTICLES[kind];
         const list = particlesFor(kind, field);
         const sx = canvas.width / field.cols;
@@ -1314,6 +1445,13 @@
         ctx.strokeStyle = recipe.colour;
         ctx.lineWidth = recipe.width * Math.max(1, canvas.width / 720);
         ctx.beginPath();
+        // The same particles on the World map, through its lens.
+        const mapCtx = kind === 'cloud' ? null : map?.getContext?.('2d');
+        if (mapCtx) {
+          mapCtx.strokeStyle = recipe.colour;
+          mapCtx.lineWidth = recipe.width * Math.max(1, map.width / 1440);
+          mapCtx.beginPath();
+        }
         list.forEach(particle => {
           if (!advanceParticle(particle, kind, field)) return;
           if (Math.abs(particle.x - particle.px) > field.cols / 2) return; // wrapped
@@ -1324,8 +1462,17 @@
           }
           ctx.moveTo(particle.px * sx, particle.py * sy);
           ctx.lineTo(particle.x * sx, particle.y * sy);
+          if (mapCtx) {
+            const from = map.project(90 - particle.py * 180 / field.rows, particle.px * 360 / field.cols - 180);
+            const to = map.project(90 - particle.y * 180 / field.rows, particle.x * 360 / field.cols - 180);
+            if (Math.abs(to[0] - from[0]) < map.width / 8) {
+              mapCtx.moveTo(from[0], from[1]);
+              mapCtx.lineTo(to[0], to[1]);
+            }
+          }
         });
         if (kind !== 'cloud') ctx.stroke();
+        if (mapCtx) mapCtx.stroke();
       }
 
       function activeOverlays() {
@@ -1347,14 +1494,18 @@
           if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
           return;
         }
-        ctx.globalCompositeOperation = 'destination-out';
         const fade = Math.max(...kinds.map(kind => PARTICLES[kind].fade));
-        ctx.fillStyle = `rgba(0, 0, 0, ${fade})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.globalCompositeOperation = 'source-over';
+        const map = mapCanvas('particles');
+        for (const [target, surface] of [[ctx, canvas], [map?.getContext?.('2d'), map]]) {
+          if (!target) continue;
+          target.globalCompositeOperation = 'destination-out';
+          target.fillStyle = `rgba(0, 0, 0, ${fade})`;
+          target.fillRect(0, 0, surface.width, surface.height);
+          target.globalCompositeOperation = 'source-over';
+        }
         kinds.forEach(kind => {
           const field = loadedVectors(kind, year.step);
-          if (field) drawParticles(ctx, kind, field, canvas);
+          if (field) drawParticles(ctx, kind, field, canvas, map);
         });
         startAnimation();
       }
@@ -1373,6 +1524,8 @@
         year.animation = null;
         const canvas = node('weather-year-particles');
         canvas?.getContext?.('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+        const map = mapCanvas('particles');
+        map?.getContext?.('2d')?.clearRect(0, 0, map.width, map.height);
       }
 
       // ---- readouts --------------------------------------------------------
@@ -1580,6 +1733,7 @@
 
       function close() {
         finishRecording(true);
+        hideMapLayer();
         observatory?.close();
         const panel = node('weather-year-panel');
         const toggle = node('btn-weather-year');
@@ -1656,6 +1810,21 @@
         });
         listen(node('btn-weather-year-season-map'), 'click', downloadSeasonMap);
         listen(node('btn-weather-year-record'), 'click', recordLoop);
+        listen(node('weather-year-on-map'), 'change', () => {
+          if (!node('weather-year-on-map')?.checked) hideMapLayer();
+          syncMapLayer();
+          startAnimation();
+        });
+        // A new look, projection, turn or view arrives as a new sheet
+        // address; a resized stage moves the sheet's box.
+        const sheet = node('active-map-img');
+        listen(sheet, 'load', syncMapLayer);
+        if (sheet && win?.ResizeObserver) {
+          const resized = new win.ResizeObserver(() => syncMapLayer());
+          resized.observe(sheet);
+          ownedObservers.push(resized);
+        }
+        listen(win, 'resize', syncMapLayer);
         listen(node('weather-year-log'), 'click', event => {
           const button = event.target?.closest?.('button[data-event-id]');
           if (button) jumpToEvent(button.getAttribute('data-event-id'));
@@ -1669,8 +1838,11 @@
 
       function dispose() {
         if (!initialized) return;
+        finishRecording(true);
         pause();
         stopAnimation();
+        while (ownedObservers.length) ownedObservers.pop().disconnect();
+        node('map-weather-layer')?.remove?.();
         initialized = false;
         animation.dispose();
         observatory?.dispose();

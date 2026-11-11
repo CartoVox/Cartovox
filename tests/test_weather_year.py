@@ -254,6 +254,21 @@ class Frames(Fixture):
         self.assertEqual(image.size, (240, 120))
         self.assertEqual(image.mode, "RGB")
 
+    def test_an_overlay_is_the_colours_alone_in_the_maps_lens(self):
+        from PIL import Image
+        year = wy.load_year(self.world)
+        rgba = wy.paint_overlay(year, "storm", 3, 12)
+        # A sea-only layer leaves the land clear for the map under it.
+        self.assertTrue((rgba[year.land, 3] == 0).all())
+        self.assertTrue((rgba[~year.land, 3] > 0).any())
+        flat = Image.open(io.BytesIO(wy.overlay_webp(self.world, "rain", 3, 12)))
+        self.assertEqual(flat.mode, "RGBA")
+        self.assertEqual(flat.size, (240, 120))
+        # Projected, the corners outside the world are sky.
+        round_ = Image.open(io.BytesIO(wy.overlay_webp(
+            self.world, "rain", 3, 12, projection="mollweide")))
+        self.assertEqual(round_.getpixel((0, 0))[3], 0)
+
     def test_a_display_frame_blends_cells_and_keeps_the_readings(self):
         year = wy.load_year(self.world)
         coarse = wy.paint_frame(year, "temperature", 2, 12)

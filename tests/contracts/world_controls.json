@@ -750,6 +750,7 @@
     "weather-year-ice": "NESTED:btn-weather-year",
     "weather-year-intensity": "NESTED:btn-weather-year",
     "weather-year-layer": "NESTED:btn-weather-year",
+    "weather-year-on-map": "NESTED:btn-weather-year",
     "weather-year-season-tracks": "NESTED:btn-weather-year",
     "weather-year-seed": "NESTED:btn-weather-year",
     "weather-year-speed": "NESTED:btn-weather-year",
