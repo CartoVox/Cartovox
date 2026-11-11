@@ -145,7 +145,7 @@ window.AtlasSceneWorkspace = {init() {
     polygon: 'Finish drawing closes the area.',
     curve: 'Finish drawing ends the curve.',
     'curve-polygon': 'Finish drawing closes the area.',
-    brush: 'Drag to paint.',
+    brush: 'Drag to paint; Paint with chooses a colour or a texture.',
     eraser: 'The eraser is an object: undo, move or delete it.',
     'mask-erase': 'Hides parts of the selected object only.',
     'mask-restore': 'Reveals the masked object again.',
@@ -153,8 +153,13 @@ window.AtlasSceneWorkspace = {init() {
     'layer-mask-restore': 'Reveals the masked layer again.',
     vertices: 'Drag the points of the selected shape.'
   };
-  function toolHelp() { modeHelp.textContent = modes[node('render-object-mode').value] || ''; }
+  /* The help line under the toolbar, in the interface's language. */
+  function toolHelp() {
+    const text = modes[node('render-object-mode').value];
+    modeHelp.textContent = text ? said(text) : '';
+  }
   node('render-object-mode').addEventListener('change', toolHelp); toolHelp();
+  addEventListener('atlas:interface-language-changed', toolHelp);
 
   // Keep the map in view while the author changes tools or edits a selection.
   // These are the existing controls moved into one contextual workspace; their
