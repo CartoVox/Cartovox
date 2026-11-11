@@ -841,7 +841,7 @@
       return { saved: t('Saved'), imported: t('Imported'), discovered: t('Discovered') }[origin] || origin;
     }
     function stateName(cardState) {
-      return { active: t('Available'), archived: t('Archived'), unavailable: t('Unavailable') }[cardState] || cardState;
+      return { active: t('Available'), archived: t('Backed up'), unavailable: t('Unavailable') }[cardState] || cardState;
     }
     // An icon-only action: the artwork keeps the browsing space, and the
     // shared tooltip (ui-hints.js) names the action on hover and focus.
@@ -880,7 +880,7 @@
         <button class="collection-picture" type="button" data-collection-action="view" aria-label="${escapeHtml(t('View card for {name}', { name: card.name }))}"><img loading="lazy" src="/api/collection/${id}/image?v=${escapeHtml(card.updated_at)}" alt="${escapeHtml(t('{edition} card for {name}', { edition, name: card.name }))}"></button>
         <div class="collection-card-actions">
           ${command ? collectionIcon(command, command === 'restore' ? t('Restore world') : t('Open world')) : ''}
-          ${card.state === 'active' ? collectionIcon('archive', t('Archive to save space')) : ''}
+          ${card.state === 'active' ? collectionIcon('archive', t('Back up and remove')) : ''}
           ${collectionIcon('favorite', card.is_favorite ? t('Unfavourite') : t('Favourite'), `aria-pressed="${Boolean(card.is_favorite)}"`)}
           ${collectionIcon('share', t('Share card'))}
           ${collectionIcon('info', t('More info'), `aria-expanded="${expanded}" aria-controls="collection-info-${id}"`)}
@@ -994,8 +994,8 @@
     // Archiving saves a verified project backup on the card and moves the
     // world to the Trash; the preview says what that backup holds first.
     async function confirmArchive(card) {
-      if (await context.flushDocuments?.() === false) throw Error(t('Save the open map before archiving.'));
-      if (await context.flushManuscript?.() === false) throw Error(t('Save the open manuscript before archiving.'));
+      if (await context.flushDocuments?.() === false) throw Error(t('Save the open map before backing up this world.'));
+      if (await context.flushManuscript?.() === false) throw Error(t('Save the open manuscript before backing up this world.'));
       const response = await request(`/api/collection/${encodeURIComponent(card.id)}/archive`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preview: true }),
       });
@@ -1003,16 +1003,16 @@
       if (!response.ok) throw Error(preview.error || t('Could not verify the backup'));
       const info = preview.card.archive;
       const confirmed = await context.requestConfirmation({
-        eyebrow: t('Verified world archive'),
-        title: t('Archive “{name}”?', { name: card.name }),
+        eyebrow: t('Verified world backup'),
+        title: t('Back up and remove “{name}”?', { name: card.name }),
         description: [
           t('Verified backup: {size}.', { size: formatBytes(info.bytes) }),
           info.saved_bytes >= 0
-            ? t('Archiving moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.', { size: formatBytes(info.saved_bytes) })
-            : t('Archiving moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.'),
+            ? t('Removing it moves the world to the Trash; {size} comes back when the Trash is emptied or after 30 days.', { size: formatBytes(info.saved_bytes) })
+            : t('Removing it moves the world to the Trash. The backup includes linked-scene snapshots, so it is larger than the world folder.'),
           t('Original maps, edited data and unknown project files are kept; caches the app can rebuild are left out. The backup stays on this device with the world’s card, and linked scenes stay in Scene Studio.'),
         ].join(' '),
-        confirmLabel: t('Archive world'),
+        confirmLabel: t('Back up and remove'),
       });
       if (confirmed) return true;
       const discard = await request(`/api/collection/${encodeURIComponent(card.id)}/discard`, {
@@ -1020,7 +1020,7 @@
       });
       if (!discard.ok) throw Error(t('World kept; the unused preview backup could not be removed.'));
       await loadCollection();
-      collectionStatus(t('World kept. The unused archive preview was removed.'));
+      collectionStatus(t('World kept. The unused backup preview was removed.'));
       return false;
     }
     async function collectionAction(event) {
@@ -1067,7 +1067,7 @@
           } else if (action === 'archive') {
             collectionStatus(t('World moved to the Trash, with a verified backup kept on its card. The space comes back when the Trash is emptied, or after 30 days.'));
           } else if (action === 'discard') {
-            collectionStatus(t('World kept. The unused archive preview was removed.'));
+            collectionStatus(t('World kept. The unused backup preview was removed.'));
           } else {
             collectionStatus(t('Favourite saved.'));
           }

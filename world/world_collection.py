@@ -327,7 +327,7 @@ def _verify(package, expected):
                 while block:=stream.read(1024*1024): digest.update(block)
             found[name]=dict(size=item.file_size,sha256=digest.hexdigest())
     if found!=expected:
-        raise ValueError('The archive does not match the saved world; no files were removed')
+        raise ValueError('The backup does not match the saved world; no files were removed')
 
 
 def archive_path(card):
@@ -417,15 +417,15 @@ def archive(identifier, *, prepare_only=False):
     from .trash import RECEIPT_NAME, move_to_trash
     with transaction():
         card=recover(read(identifier)); directory=world_path(card)
-        if card['state']!='active' or not bound_world(card,directory): raise ValueError('Only the original available world can be archived; this card no longer matches that folder')
+        if card['state']!='active' or not bound_world(card,directory): raise ValueError('Only the original available world can be backed up and removed; this card no longer matches that folder')
         with document_lock(directory):
             claim(directory)
             portable_marker(directory,card)
             manifest=load_manifest(str(directory)) or {}
             if manifest.get('id')!=directory.name:
-                raise ValueError('The saved world identity does not match its folder; all files were kept. Restore the original folder name before archiving.')
+                raise ValueError('The saved world identity does not match its folder; all files were kept. Restore the original folder name before backing it up.')
             if manifest.get('project_status') not in (None,'completed') or not manifest.get('active_revision'):
-                raise ValueError('Finish the world before archiving it')
+                raise ValueError('Finish the world before backing it up')
             for field,source in _inputs(directory).items():
                 if not source.is_file():
                     raise ValueError(f'Referenced generation input {field} is missing. Resolve it before archiving; the world was kept.')

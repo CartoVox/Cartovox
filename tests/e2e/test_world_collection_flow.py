@@ -52,7 +52,7 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     expect(page.locator('#collection-grid .collection-card')).to_have_count(1)
     # First cancel after the package has been prepared and verified.
     card.locator('[data-collection-action="archive"]').click()
-    confirm=page.get_by_role('dialog').filter(has=page.get_by_role('button',name='Archive world',exact=True))
+    confirm=page.get_by_role('dialog').filter(has=page.get_by_role('button',name='Back up and remove',exact=True))
     expect(confirm).to_be_visible(timeout=60_000)
     expect(confirm).to_contain_text('comes back when the Trash is emptied')
     confirm.locator('button[data-cancel-text-input]').filter(has_text='Cancel').click()
@@ -60,7 +60,7 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     assert root.exists()
     card.locator('[data-collection-action="archive"]').click()
     expect(confirm).to_be_visible(timeout=60_000)
-    confirm.get_by_role('button',name='Archive world',exact=True).click()
+    confirm.get_by_role('button',name='Back up and remove',exact=True).click()
     expect(page.locator('#collection-status')).to_contain_text('World moved to the Trash',timeout=60_000)
     assert not root.exists()
     expect(card.locator('[data-collection-action="restore"]')).to_be_visible()
