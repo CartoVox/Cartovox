@@ -1567,8 +1567,10 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
     for catalogue_id, (view, _season) in native_catalog.items():
         group_of.setdefault(view, titles.get(catalogue_id, ("", "terrain"))[1])
     from .continent_views import CLASS_FILTERS
+    # ``own``: drawn by the viewer's own rules from the step or level that
+    # suits each zoom (the rest are worked out on the map's whole frame).
     rows = [{"id": key, "title": spec["title"], "seasonal": bool(spec.get("seasonal")),
-             "group": group_of.get(key, "terrain"), "detail": FINE}
+             "group": group_of.get(key, "terrain"), "detail": FINE, "own": True}
             for key, spec in native.items()]
     for row in rows:
         if row["id"] in CLASS_FILTERS:

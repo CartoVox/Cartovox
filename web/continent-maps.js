@@ -668,6 +668,7 @@
             <select id="continent-season-select"></select></label>
           <label class="continent-field"><span>${escapeHtml(t('Projection'))}</span>
             <select id="continent-projection-select"></select></label>
+          <span class="continent-detail continent-cells" id="continent-cells" hidden></span>
           <span class="continent-detail" id="continent-detail" hidden
                 title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
           <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
@@ -1045,6 +1046,7 @@
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
+      syncCells();
       el('continent-season-select').innerHTML = [`<option value="">${escapeHtml(t('The year'))}</option>`,
         ...open.info.seasons.map(season => `<option value="${season}"${season === open.season ? ' selected' : ''}>${escapeHtml(t(SEASON_LABELS[season] || season))}</option>`)].join('');
     }
@@ -1918,6 +1920,7 @@
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
+      syncCells();
       scheduleDetail();
       schedulePlanet();
     }
@@ -1944,6 +1947,60 @@
         chip.style.top = `${Math.max(8, Math.round((bar ? bar.bottom : box.top) - box.top + 8))}px`;
         chip.hidden = false;
       }, DRAWING_AFTER_MS);
+    }
+
+    /* The cells the open view is worked out on at this zoom, in km: a
+       region's step that draws it (its own views from the step that suits
+       the zoom, the rest from its first step and, zoomed in, its finer
+       simulated step: world/region_views.py step_for, finer_step), a
+       continent's Standard or the finer level built under the middle of
+       the view (continent_detail.level_for); null for a view drawn at
+       world detail. */
+    function workedCellKm() {
+      const row = open?.info.views.find(item => item.id === open.view);
+      if (!row || row.detail === 'world' || !open.camera) return null;
+      const scale = open.camera.scale;
+      if (open.region) {
+        const steps = open.info.steps || [];
+        if (!steps.length) return open.info.frame.cell_km;
+        const finest = steps[steps.length - 1].cell_km;
+        const units = step => step.cell_km / finest;
+        if (row.own) {
+          const pixel = 1 / Math.max(scale, 1e-9);
+          return (steps.find(step => units(step) <= Math.max(pixel, 1)) || steps[steps.length - 1]).cell_km;
+        }
+        let chosen = steps[0];
+        if (scale * units(steps[0]) > 1) {
+          for (const step of steps.slice(1)) {
+            if (step.kind !== 'simulated') continue;
+            chosen = step;
+            if (scale * units(step) <= 1) break;
+          }
+        }
+        return chosen.cell_km;
+      }
+      const detail = open.info.detail;
+      const levels = Object.entries(detail?.levels || {});
+      if (!levels.length || scale <= 1) return open.info.frame.cell_km;
+      const built = levels.filter(([name]) => (detail.coverage?.[name] || []).some(([r0, r1, c0, c1]) =>
+        open.camera.cy >= r0 && open.camera.cy < r1 && open.camera.cx >= c0 && open.camera.cx < c1));
+      if (!built.length) return open.info.frame.cell_km;
+      const [, level] = built.find(([, item]) => item.per_standard >= scale) || built[built.length - 1];
+      return level.cell_km || open.info.frame.cell_km / level.per_standard;
+    }
+
+    function syncCells() {
+      const badge = el('continent-cells');
+      if (!badge) return;
+      const km = open?.projection === 'laea' ? workedCellKm() : null;
+      badge.hidden = !km;
+      if (!km) return;
+      const cell = km >= 1 ? `${grouped(km, km >= 10 ? 0 : 1)} km` : `${grouped(km * 1000)} m`;
+      const text = t('{cell} cells', { cell });
+      if (badge.textContent !== text) {
+        badge.textContent = text;
+        badge.title = t('At this zoom the view is worked out on cells of {cell}; zoom in for finer ones where the map has them', { cell });
+      }
     }
 
     // -- the Planet follows the open map (globe.js showPlace) -------------
