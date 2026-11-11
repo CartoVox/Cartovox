@@ -289,6 +289,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="dictionary" title="Every root in alphabetical order with how it is said, its part of speech and its meaning, then an index by meaning" data-i18n-attrs="title" data-i18n="Export dictionary">Export dictionary</button>
             </span>
           </div>
           <div class="lexicon-tongue-head">
@@ -448,7 +449,8 @@
       if (open) { context.openGazetteer?.(open.dataset.lexiconOpen); return; }
       const exported = event.target.closest('[data-lexicon-export]');
       if (exported) {
-        const format = exported.dataset.lexiconExport === 'md' ? 'md' : 'csv';
+        const format = ['md', 'dictionary'].includes(exported.dataset.lexiconExport)
+          ? exported.dataset.lexiconExport : 'csv';
         openExternal(`/api/worlds/${encodeURIComponent(worldId())}/export/lexicon?format=${format}`, '_blank');
         return;
       }

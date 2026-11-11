@@ -605,14 +605,18 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
 
 def get_lexicon_export(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
-    """The world's lexicon as CSV (a spreadsheet) or Markdown (a page)."""
+    """The world's lexicon as CSV (a spreadsheet), Markdown (a page) or a
+    Markdown dictionary (``format=dictionary``)."""
     import tempfile
     from world.lexicon import export
     try:
-        text, extension = export(world_dir, _query_value(query, "format", "csv"))
+        fmt = _query_value(query, "format", "csv")
+        text, extension = export(world_dir, fmt)
+        # The dictionary is its own page beside the Markdown table.
+        what = "dictionary" if str(fmt).lower() == "dictionary" else "lexicon"
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
-        target = os.path.join(directory, f"lexicon.{extension}")
+        target = os.path.join(directory, f"{what}.{extension}")
         fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
@@ -623,7 +627,7 @@ def get_lexicon_export(world_id: str, world_dir: str, query: Query,
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not export the lexicon: {error}", error=str(exc))), 400)
-    return FileResponse(target, download_name=f"{_stem(world_dir)}_lexicon.{extension}",
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_{what}.{extension}",
                         content_type="text/csv" if extension == "csv" else "text/markdown")
 
 

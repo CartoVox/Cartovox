@@ -281,3 +281,32 @@ def test_the_lexicon_exports_as_csv_and_markdown(world):
     from studio_routes.world_exports import get_lexicon_export
     response = get_lexicon_export("export", path, {"format": ["md"]}, {})
     assert getattr(response, "download_name", "").endswith("_lexicon.md")
+    # Every root is said and given a part of speech, in the sheet and the table.
+    assert row["said"] and row["ipa"].startswith("/") and row["part_of_speech"] in ("noun", "adjective", "ending")
+    assert "| Root | Said | Part |" in markdown
+
+
+def test_the_dictionary_lists_every_root_alphabetically_with_an_index(world):
+    path = str(_copy(world, "dictionary"))
+    view = lexicon.lexicon_view(path)
+    text, extension = lexicon.export(path, "dictionary")
+    assert extension == "md" and text.startswith("# Dictionary")
+    family = view["families"][0]
+    entries = [line for line in text.split(f"## {family['label']}\n", 1)[1].split("\n## ")[0].splitlines()
+               if line.startswith("- **")]
+    forms = [line.split("**")[1] for line in entries]
+    head = forms[:len(family["roots"])]
+    assert head == sorted(head, key=str.lower) and len(head) == len(family["roots"])
+    assert f"### {family['label']} by meaning" in text
+    from studio_routes.world_exports import get_lexicon_export
+    response = get_lexicon_export("dictionary", path, {"format": ["dictionary"]}, {})
+    assert getattr(response, "download_name", "").endswith("_dictionary.md")
+
+
+def test_a_roots_part_of_speech_is_read_off_its_gloss_and_place():
+    assert lexicon.part_of_speech("high", ["prefix"]) == "adjective"
+    assert lexicon.part_of_speech("northern", ["prefix"]) == "adjective"
+    assert lexicon.part_of_speech("the old one", ["stem"]) == "adjective"
+    assert lexicon.part_of_speech("water", ["prefix"]) == "noun"
+    assert lexicon.part_of_speech("river crossing", ["stem"]) == "noun"
+    assert lexicon.part_of_speech("place", ["suffix"]) == "ending"

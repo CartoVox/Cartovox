@@ -207,7 +207,7 @@ ROUTE_NAMES = {
         "f\"{_stem(world_dir)}_tokens_{page}{('_every_character' if every else '')}.pdf\""],
     ("world_exports.py", "get_mesh"): ["f'{_stem(world_dir)}_{name}.{kind}'"],
     ("world_exports.py", "get_kml"): ["f'{_stem(world_dir)}_places.kml'"],
-    ("world_exports.py", "get_lexicon_export"): ["f'{_stem(world_dir)}_lexicon.{extension}'"],
+    ("world_exports.py", "get_lexicon_export"): ["f'{_stem(world_dir)}_{what}.{extension}'"],
     ("world_exports.py", "get_interactive"): ["f'{_stem(world_dir)}_interactive_map.html'"],
     ("world_exports.py", "get_player_handout"): ["f'{_stem(world_dir)}_player_handout.html'"],
     ("world_exports.py", "get_campaign_board"): ["f'{_stem(world_dir)}_campaign_board.md'"],

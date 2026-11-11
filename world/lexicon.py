@@ -52,6 +52,20 @@ ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell")
 REGION_BUCKET = "physiography"
 _VOWELS = "aeiouy"
 _JOINERS = "'- "
+#: Meanings that describe rather than name: the adjectives of a dictionary.
+#: A root's meaning is a short English gloss ("high", "the old one", "golden"),
+#: so a word list and a few endings sort nearly every root the families hold.
+_DESCRIBING = frozenset("""
+old new great high low little small big long short broad narrow wide deep shallow
+fair bright dark black white red green blue grey gray golden silver holy sacred wild
+cold hot warm dry wet still quiet loud first last royal noble true good bad hidden
+lost far near upper lower beautiful strong proud free blessed cursed dead living
+eastern western northern southern east west north south green-gold pale swift slow
+""".split())
+_DESCRIBING_ENDINGS = ("ern", "ful", "ous", "less")
+#: Parts of speech as a dictionary abbreviates them.
+PARTS = {"noun": "n.", "adjective": "adj.", "ending": "suffix"}
+
 _FORM = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICODE)
 
 
@@ -324,6 +338,34 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
     return roots
 
 
+def part_of_speech(meaning: str, roles: Iterable[str]) -> str:
+    """A root's part of speech, read off its gloss and where it goes in a
+    name: an ending, an adjective ("high", "golden", "northern") or a noun."""
+    roles = list(roles)
+    if roles == ["suffix"]:
+        return "ending"
+    sense = re.split(r"[,;(]", str(meaning or "").lower())[0].strip()
+    sense = re.sub(r"^(the|a|an)\s+", "", sense)
+    first = sense.split(" ")[0] if sense else ""
+    if sense in _DESCRIBING or (" " not in sense and first.endswith(_DESCRIBING_ENDINGS)) \
+            or (sense.endswith("-") and sense[:-1] in _DESCRIBING) \
+            or (sense.endswith(" one") and first in _DESCRIBING):
+        return "adjective"
+    return "noun"
+
+
+def _say(form: str, spec: Mapping[str, Any]) -> Tuple[str, str]:
+    """How a root is said, by its tongue's stress and, for a tongue with its
+    own sounds, its own syllables."""
+    from .names import pronounce
+    stress = spec.get("stress", "penultimate")
+    sounds = spec.get("sounds")
+    if sounds:
+        from .tongue_sounds import split_syllables
+        return pronounce(form, stress, syllables=split_syllables(form, sounds))
+    return pronounce(form, stress)
+
+
 def naming_rules(world_dir: str) -> Dict[str, Any]:
     """Which families this saved world may name in, as its settings hold them."""
     from .names import family_catalog, installed_tongues
@@ -370,6 +412,9 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
                                                    "kind": record["kind"], "bucket": record["bucket"]})
             meta = tongues_meta.get(family) if isinstance(tongues_meta, Mapping) else None
             meta = meta if isinstance(meta, Mapping) else {}
+            for row in roots.values():
+                row["say"], row["ipa"] = _say(row["form"], spec)
+                row["part"] = part_of_speech(row["meaning"], row["roles"])
             rows = sorted(roots.values(), key=lambda row: (-len(row["uses"]), row["form"]))
             out.append({"id": family, "label": family_label(family),
                         "blurb": str(meta.get("blurb") or spec.get("blurb") or ""),
@@ -624,18 +669,58 @@ def respell(world_dir: str, family: str, key: str, form: Any,
 # Export
 # ---------------------------------------------------------------------------
 
+def _dictionary_page(view: Mapping[str, Any]) -> str:
+    """Each tongue as a dictionary: its words in alphabetical order, each
+    with how it is said, its part of speech and its meaning, then an English
+    index from meaning back to word."""
+    lines = ["# Dictionary", ""]
+    for family in view["families"]:
+        rows = sorted(family["roots"], key=lambda row: row["form"].lower())
+        if not rows:
+            continue
+        lines += [f"## {family['label']}", ""]
+        if family["blurb"]:
+            lines += [f"*{family['blurb']}*", ""]
+        letter = ""
+        for row in rows:
+            initial = row["form"][:1].upper()
+            if initial != letter:
+                letter = initial
+                lines += ([""] if lines[-1] else []) + [f"### {letter}", ""]
+            used = ""
+            if row["uses"]:
+                used = " — in " + ", ".join(use["name"] for use in row["uses"][:6])
+                if len(row["uses"]) > 6:
+                    used += f" and {len(row['uses']) - 6} more"
+            lines.append(f"- **{row['form']}** {row['ipa']} *{PARTS[row['part']]}* "
+                         f"{row['meaning'] or '—'}{used}")
+        lines += ["", f"### {family['label']} by meaning", ""]
+        index: Dict[str, List[str]] = {}
+        for row in rows:
+            sense = re.sub(r"^(the|a|an)\s+", "", str(row["meaning"] or "").lower()).strip()
+            if sense:
+                index.setdefault(sense, []).append(row["form"])
+        for sense in sorted(index):
+            lines.append(f"- {sense}: " + ", ".join(f"**{form}**" for form in index[sense]))
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def export(world_dir: str, fmt: str = "csv") -> Tuple[str, str]:
-    """The lexicon as CSV or Markdown: (text, file extension)."""
+    """The lexicon as CSV, a Markdown table or a Markdown dictionary:
+    (text, file extension)."""
     view = lexicon_view(world_dir)
     fmt = str(fmt or "csv").lower()
+    if fmt == "dictionary":
+        return _dictionary_page(view), "md"
     if fmt in ("md", "markdown"):
         lines = ["# Lexicon", ""]
         for family in view["families"]:
             lines += [f"## {family['label']}", ""]
             if family["blurb"]:
                 lines += [family["blurb"], ""]
-            lines += ["| Root | Meaning | Role | Names built on it | Notes |",
-                      "| --- | --- | --- | --- | --- |"]
+            lines += ["| Root | Said | Part | Meaning | Role | Names built on it | Notes |",
+                      "| --- | --- | --- | --- | --- | --- | --- |"]
             for row in family["roots"]:
                 if not row["uses"] and not (row["added"] or row["respelled"] or row["reglossed"] or row["locked"]):
                     continue
@@ -645,17 +730,19 @@ def export(world_dir: str, fmt: str = "csv") -> Tuple[str, str]:
                 used = ", ".join(use["name"] for use in row["uses"][:12])
                 if len(row["uses"]) > 12:
                     used += f" and {len(row['uses']) - 12} more"
-                cells = [row["form"].title(), row["meaning"], " / ".join(row["roles"]), used, notes]
+                cells = [row["form"].title(), row["say"], PARTS[row["part"]], row["meaning"],
+                         " / ".join(row["roles"]), used, notes]
                 lines.append("| " + " | ".join(str(cell).replace("|", "/") for cell in cells) + " |")
             lines.append("")
         return "\n".join(lines).rstrip() + "\n", "md"
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["tongue", "root", "meaning", "role", "tags", "names", "used_by",
-                     "added", "respelled_from", "meaning_changed", "locked"])
+    writer.writerow(["tongue", "root", "said", "ipa", "part_of_speech", "meaning", "role", "tags",
+                     "names", "used_by", "added", "respelled_from", "meaning_changed", "locked"])
     for family in view["families"]:
         for row in family["roots"]:
-            writer.writerow([family["label"], row["form"], row["meaning"], "/".join(row["roles"]),
+            writer.writerow([family["label"], row["form"], row["say"], row["ipa"], row["part"],
+                             row["meaning"], "/".join(row["roles"]),
                              ",".join(row["tags"]), len(row["uses"]),
                              "; ".join(use["name"] for use in row["uses"]),
                              "yes" if row["added"] else "",
