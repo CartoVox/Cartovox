@@ -568,7 +568,28 @@ class Civilization:
             rec["landmass_seat"] = idx in seeded_set
         self.towns = [self._describe(i, False) for i in town_idx]
         self._mark_ports()
+        self._size_places()
         return self.cradles, self.secondary
+
+    def _size_places(self, keep_saved=False):
+        """Each place's people, from the ground that feeds it
+        (world/settlement_population.py). ``keep_saved``: a local rebuild,
+        where a place it kept keeps the people it was saved with."""
+        from .settlement_population import assign
+        tiers = (self.cradles, self.secondary, self.towns)
+        if not keep_saved:
+            assign(self.g, self.suitability, self.land, self._lake(), tiers)
+            return
+        saved = [{key: rec[key] for key in ("population", "hinterland_people") if key in rec}
+                 for rows in tiers for rec in rows]
+        assign(self.g, self.suitability, self.land, self._lake(), tiers)
+        for rec, before in zip((rec for rows in tiers for rec in rows), saved):
+            if "population" in before:
+                rec.update(before)
+
+    def _lake(self):
+        lake = getattr(self.hydro, "lake", None)
+        return np.zeros_like(self.land, dtype=bool) if lake is None else lake
 
     def _anchor_sites(self):
         """The author's anchors: founding hearths, second-tier centres, and
@@ -903,6 +924,7 @@ class Civilization:
         for rec in pinned:
             rec["landmass_seat"] = False
         self._mark_held_ports()
+        self._size_places(keep_saved=True)
         return self.cradles, self.secondary
 
     def _mark_held_ports(self):
