@@ -604,6 +604,8 @@ def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]
         return f"accepting {_quoted(event.get('title'))}"
     if action == "add_era":
         return f"adding the era {_quoted((command.get('era') or {}).get('title'))}"
+    if action == "write_play":
+        return f"writing the campaign {_quoted(command.get('name'))} into the Chronicle"
     if action == "update_era":
         return f"the era {_quoted(era.get('title'))}"
     if action == "delete_era":
@@ -695,6 +697,19 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
         era = _normalise_era(command.get("era") or {}, len(data["eras"]))
         data["eras"].append(era)
         data["active_era_id"] = era["id"]
+    elif action == "write_play":
+        # A campaign's play (world/play_chronicle.py): its era made or
+        # renamed, its new events added beside the ones already there.
+        incoming = _normalise_era({**(command.get("era") or {}), "events": command.get("events") or []},
+                                  len(data["eras"]))
+        era = next((row for row in data["eras"] if row["id"] == incoming["id"]), None)
+        if era is None:
+            data["eras"].append(incoming)
+        else:
+            era.update({key: incoming[key] for key in ("title", "year_label", "start_year", "end_year", "summary")})
+            era["events"] = (era["events"] + incoming["events"])[-MAX_EVENTS:]
+            era["updated_at"] = int(time.time())
+        data["active_era_id"] = incoming["id"]
     elif action == "activate_era":
         era = _find_era(data, _text(command.get("era_id"), 100))
         data["active_era_id"] = era["id"]

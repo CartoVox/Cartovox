@@ -88,7 +88,8 @@
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
     const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml});
     // The world moving with the clock (web/living-world.js): news, markets, rumours.
-    const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command});
+    const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command,
+      status: text => status(text)});
 
     function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
     const active = () => campaign.active();

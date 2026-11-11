@@ -82,7 +82,7 @@
     return parts.join('');
   }
 
-  function create({document: doc, state, fetch: request, escapeHtml: escape, command}) {
+  function create({document: doc, state, fetch: request, escapeHtml: escape, command, status}) {
     const shown = {key: '', data: null, raw: null, pending: null};
     // The session whose digest opens itself: the one just started.
     let fresh = '';
@@ -131,6 +131,8 @@
         parts.push(`<details class="campaign-today-outlook living-world-digest"${open}><summary>${escape(t('Since the last session'))}</summary>${digestMarkup(data.digest, escape)}</details>`);
       }
       parts.push(`<p class="side-note" data-keep-note>${escape(t('Read from the world’s wars, weather, harvests and bestiary on the campaign’s day: the game master’s alone until told.'))}</p>`);
+      parts.push(`<button type="button" class="btn btn-ghost btn-sm" data-living-chronicle
+        title="${escape(t('Adds the battles you applied, the borders you redrew and the news you told to the Chronicle, dated in the world’s calendar'))}">${escape(t('Write the campaign into the Chronicle'))}</button>`);
       return parts.join('');
     }
 
@@ -178,12 +180,23 @@
           Helpers?.saveBlob(await response.blob(), `${Helpers.safeFilename(shown.raw?.market?.name || 'Market')}-prices.md`, {document: doc});
           return;
         }
+        const write = event.target.closest('[data-living-chronicle]');
+        if (write && !state.campaignPlayerMode) {
+          // The campaign's play as an era of the Chronicle (world/play_chronicle.py).
+          const result = await command({action: 'write_chronicle'}, null, {control: write, working: t('Saving…')});
+          const done = result?.chronicle;
+          if (done) {
+            status?.(done.added ? t('{count} events written into the Chronicle under “{era}”.', {count: done.added, era: done.title})
+              : t('The Chronicle already holds everything this campaign has made happen.'));
+          }
+          return;
+        }
         const button = event.target.closest('[data-living-tell]');
         if (!button || state.campaignPlayerMode || !shown.raw) return;
         const row = [...shown.raw.heard, ...shown.raw.on_the_road].find(item => item.id === button.dataset.livingTell);
         if (!row) return;
         const telling = button.getAttribute('aria-pressed') !== 'true';
-        await command({action: 'reveal_news', news: {id: row.id, text: row.text, message: row.i18n?.text, day: row.heard_day ?? row.day}, revealed: telling},
+        await command({action: 'reveal_news', news: {id: row.id, text: row.text, message: row.i18n?.text, day: row.heard_day ?? row.day, lat: row.lat, lon: row.lon}, revealed: telling},
           telling ? t('The players are told: {news}', {news: row.text}) : t('The news is kept from the players again.'),
           {control: button, working: t('Saving…')});
       });

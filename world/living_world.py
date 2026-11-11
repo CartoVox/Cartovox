@@ -1277,6 +1277,11 @@ def clean_living(value: Any) -> Dict[str, Any]:
         except (TypeError, ValueError):
             day = 0
         row_out = {"id": ident, "text": text, "day": day}
+        # Where it was told from, for the Chronicle the campaign writes (world/play_chronicle.py).
+        try:
+            row_out.update({"lat": anno.latitude(row["lat"]), "lon": anno.longitude(row["lon"])})
+        except (KeyError, TypeError, ValueError):
+            pass
         said = _message(row.get("message"))
         if isinstance(said, Mapping) and len(json.dumps(said, ensure_ascii=False)) <= MESSAGE_CHARS:
             row_out["message"] = said
@@ -1296,7 +1301,8 @@ def reveal(campaign: Dict[str, Any], news: Any, shown: Any) -> None:
     if shown is not False:
         text = news.get("text")
         message = news.get("message") or (text.message() if isinstance(text, Text) else None)
-        rows.append({"id": news["id"], "text": text, "day": news.get("day"), "message": message})
+        rows.append({"id": news["id"], "text": text, "day": news.get("day"), "message": message,
+                     "lat": news.get("lat"), "lon": news.get("lon")})
     campaign["living"] = clean_living({"revealed": rows})
 
 

@@ -917,6 +917,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         elif action == "reveal_news":
             from .living_world import reveal
             reveal(campaign, command.get("news"), command.get("revealed", True))
+        elif action == "write_chronicle":
+            # The campaign's battles, conquests and told news as an era of
+            # the Chronicle (world/play_chronicle.py); the campaign is unchanged.
+            from .play_chronicle import write_chronicle
+            report = {"chronicle": write_chronicle(world_dir, campaign)}
         elif action == "save_session":
             session = _normalise_session(command.get("session") or {})
             campaign["sessions"] = [session if row["id"] == session["id"] else row
@@ -1095,6 +1100,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             result["since_last_session"] = _since_last_session(world_dir, result, report["since"])
     elif report is not None and "forage" in report:
         result["forage"] = report["forage"]
+    elif report is not None and "chronicle" in report:
+        result["chronicle"] = report["chronicle"]
     elif report is not None:
         result["snapshot_report"] = report
     return result

@@ -271,3 +271,38 @@ def test_a_blockade_needs_the_enemy_fleet_off_the_port(world):
     assert held.blockaders(town1, 11) == [] and held.blockaders(town1, 12) == ['realm_2']
     assert living_world._price_moves(world, sailed, 'market_C1', 20)['factor']('pepper', False)[0] == \
         living_world.BLOCKADE_IMPORTS
+
+
+def test_play_is_written_into_the_chronicle_dated_in_the_worlds_calendar(world):
+    from world import campaign_battles
+    from world.historical_maps import load_historical_map
+    places = living_world.facts(world).by_id
+    act(world, action='save_token', token={'name': 'The party', 'kind': 'party', 'lat': -33.75, 'lon': -33.75})
+    act(world, action='save_territory', territory={'title': 'The fall of the south', 'realm': 'C1',
+                                                    'points': _around(places['C2'])})
+    act(world, action='advance_clock', days=30)
+    # A battle fought on day 30 and applied, and a piece of news told.
+    data = campaigns.load_campaigns(world)
+    current = data['campaigns'][0]
+    current['battles'] = campaign_battles.clean([{
+        'id': 'battle_ford', 'title': 'The ford', 'day': 30, 'applied': True, 'result': {},
+        'place': {'lat': places['C3']['lat'], 'lon': places['C3']['lon']},
+        'player_summary': 'The Gray Company held the ford.'}])
+    campaigns.save_campaigns(world, data)
+    news = next(row for row in living_world.heard(world, campaign(world))['heard'] if row['kind'] == 'heatwave')
+    act(world, action='reveal_news', news={'id': news['id'], 'text': str(news['text']), 'day': news['heard_day'],
+                                           'lat': news['lat'], 'lon': news['lon']})
+    result, _current = act(world, action='write_chronicle')
+    assert result['chronicle']['added'] == 3 and result['chronicle']['kept'] == 0
+    era = next(row for row in load_historical_map(world)['eras'] if row['id'] == result['chronicle']['era_id'])
+    events = {row['type']: row for row in era['events']}
+    assert set(events) == {'war', 'border', 'disaster'}
+    assert events['border']['title'] == 'The fall of the south'
+    assert events['border']['participants'] == ['Realm 1', 'Realm 2']
+    assert events['border']['geometry']['type'] == 'area' and events['border']['year'] == 1
+    assert events['war']['day_of_year'] == 31 and events['war']['description'] == 'The Gray Company held the ford.'
+    # The heatwave is dated the day it struck, at the town it struck.
+    assert events['disaster']['day_of_year'] == 21 and events['disaster']['geometry']['coordinates']
+    # Writing again adds nothing new and keeps the events as they stand.
+    again, _current = act(world, action='write_chronicle')
+    assert again['chronicle'] == {**result['chronicle'], 'added': 0, 'kept': 3}
