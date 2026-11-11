@@ -106,6 +106,18 @@ def test_a_picture_that_is_not_one_is_skipped_not_stored(base):
     assert result["added"] == 1 and len(result["skipped"]) == 2
 
 
+def test_why_a_picture_was_left_out_reads_in_the_reader_language(base):
+    from world.ui_text import say, sidecars
+    result = packs.import_pack({"files": _files([("hills/a.png", _png()), ("hills/b.png", b"not a png"),
+                                                 ("hills/empty.png", _png(colour=(0, 0, 0, 0)))])}, base)
+    # The English is as it was; each reason carries its message.
+    assert result["skipped"] == ["hills/b.png: This file could not be read as a picture",
+                                 "hills/empty.png: the picture is empty"]
+    said = sidecars(result)["i18n"]["skipped"]
+    assert [message["key"] for message in said] == ["{path}: {reason}", "{path}: the picture is empty"]
+    assert say(result["skipped"][1], "de") == "hills/empty.png: Das Bild ist leer"
+
+
 def test_names_and_ids_never_become_paths(base):
     pack = packs.import_pack({"files": _files([("hills/a.png", _png())])}, base)["pack"]["id"]
     for bad in ("../x", "pack_zz", "", None):

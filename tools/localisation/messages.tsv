@@ -25600,3 +25600,12 @@ The scene as the players see it	Die Szene, wie die Spieler sie sehen	La scène t
 Players · CartoVox	Spieler · CartoVox	Joueurs · CartoVox	Jugadores · CartoVox	Jogadores · CartoVox	Gracze · CartoVox
 City builder · CartoVox	Stadtplaner · CartoVox	Créateur de villes · CartoVox	Creador de ciudades · CartoVox	Criador de cidades · CartoVox	Kreator miast · CartoVox
 Tabletop · CartoVox	Tabletop · CartoVox	Table virtuelle · CartoVox	Mesa virtual · CartoVox	Mesa de jogo · CartoVox	Stół gry · CartoVox
+{path}: not a picture	{path}: kein Bild	{path} : pas une image	{path}: no es una imagen	{path}: não é uma imagem	{path}: to nie jest obraz
+{path}: too large	{path}: zu groß	{path} : trop volumineux	{path}: demasiado grande	{path}: demasiado grande	{path}: za duży
+{path}: too many drawings	{path}: zu viele Zeichnungen	{path} : trop de dessins	{path}: demasiados dibujos	{path}: demasiados desenhos	{path}: za dużo rysunków
+{path}: the pack is full ({count} pictures)	{path}: Das Paket ist voll ({count} Bilder)	{path} : le pack est plein ({count} images)	{path}: el paquete está lleno ({count} imágenes)	{path}: o pacote está cheio ({count} imagens)	{path}: pakiet jest pełny ({count} obrazów)
+{path}: your symbol packs are full ({count} pictures)	{path}: Deine Symbolpakete sind voll ({count} Bilder)	{path} : vos packs de symboles sont pleins ({count} images)	{path}: tus paquetes de símbolos están llenos ({count} imágenes)	{path}: os seus pacotes de símbolos estão cheios ({count} imagens)	{path}: twoje pakiety symboli są pełne ({count} obrazów)
+{path}: {reason}	{path}: {reason}	{path} : {reason}	{path}: {reason}	{path}: {reason}	{path}: {reason}
+{path}: the picture is empty	{path}: Das Bild ist leer	{path} : l’image est vide	{path}: la imagen está vacía	{path}: a imagem está vazia	{path}: obraz jest pusty
+{path}: your symbol packs are full ({size} MiB)	{path}: Deine Symbolpakete sind voll ({size} MiB)	{path} : vos packs de symboles sont pleins ({size} Mio)	{path}: tus paquetes de símbolos están llenos ({size} MiB)	{path}: os seus pacotes de símbolos estão cheios ({size} MiB)	{path}: twoje pakiety symboli są pełne ({size} MiB)
+{path}: the pack is full	{path}: Das Paket ist voll	{path} : le pack est plein	{path}: el paquete está lleno	{path}: o pacote está cheio	{path}: pakiet jest pełny

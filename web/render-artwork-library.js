@@ -220,7 +220,8 @@
       const value=await response.json();
       // The page's fetch says a server's error in the reader's language (interface-language.js).
       if(!response.ok)throw Error(value.error||t('Symbol pack request failed.'));
-      return value;
+      // Why a picture was left out comes with its message (world/symbol_packs.py).
+      return globalThis.AtlasInterfaceLanguage?.sayAll?.(value)??value;
     }
     function sync(){
       if(!node('symbol-packs-panel'))return;

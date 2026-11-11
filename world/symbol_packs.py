@@ -339,22 +339,22 @@ def _zip_members(raw: bytes) -> Tuple[List[Tuple[List[str], bytes]], List[Dict[s
                 continue
             suffix = "." + parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
             if suffix not in PICTURE_SUFFIXES + (".svg",):
-                skipped.append(f"{'/'.join(parts)}: not a picture")
+                skipped.append(Text("{path}: not a picture", path="/".join(parts)))
                 continue
             limit = MAX_SVG_BYTES if suffix == ".svg" else MAX_FILE_BYTES
             if info.file_size > limit:
-                skipped.append(f"{'/'.join(parts)}: too large")
+                skipped.append(Text("{path}: too large", path="/".join(parts)))
                 continue
             # The header's size is the archive's claim; the read is bounded
             # by the limit whatever it says.
             with archive.open(info) as handle:
                 data = handle.read(limit + 1)
             if len(data) > limit:
-                skipped.append(f"{'/'.join(parts)}: too large")
+                skipped.append(Text("{path}: too large", path="/".join(parts)))
                 continue
             if suffix == ".svg":
                 if len(svgs) >= MAX_SVGS:
-                    skipped.append(f"{'/'.join(parts)}: too many drawings")
+                    skipped.append(Text("{path}: too many drawings", path="/".join(parts)))
                     continue
                 svgs.append({"path": "/".join(parts), "svg": data.decode("utf-8", "replace")})
             else:
@@ -415,28 +415,33 @@ def _add(folder: Path, manifest: Dict[str, Any], items: Iterable[Tuple[List[str]
     for parts, raw in items:
         label = "/".join(parts)
         if len(manifest["symbols"]) >= MAX_PACK_SYMBOLS:
-            skipped.append(f"{label}: the pack is full ({MAX_PACK_SYMBOLS:,} pictures)")
+            skipped.append(Text("{path}: the pack is full ({count} pictures)", path=label,
+                                count=f"{MAX_PACK_SYMBOLS:,}"))
             continue
         if room_symbols <= 0:
-            skipped.append(f"{label}: your symbol packs are full ({MAX_SYMBOLS:,} pictures)")
+            skipped.append(Text("{path}: your symbol packs are full ({count} pictures)", path=label,
+                                count=f"{MAX_SYMBOLS:,}"))
             continue
         try:
             image = _read_picture(raw)
         except ValueError as error:
-            skipped.append(f"{label}: {error}")
+            # The picture's own reason is a message too (_read_picture).
+            reason = error.args[0] if error.args and isinstance(error.args[0], Text) else str(error)
+            skipped.append(Text("{path}: {reason}", path=label, reason=reason))
             continue
         if image is None:
-            skipped.append(f"{label}: the picture is empty")
+            skipped.append(Text("{path}: the picture is empty", path=label))
             continue
         out = io.BytesIO()
         image.save(out, format="PNG", optimize=False, compress_level=6)
         data = out.getvalue()
         if len(data) > room_bytes:
-            skipped.append(f"{label}: your symbol packs are full ({MAX_STORE_BYTES // (1024 * 1024)} MiB)")
+            skipped.append(Text("{path}: your symbol packs are full ({size} MiB)", path=label,
+                                size=MAX_STORE_BYTES // (1024 * 1024)))
             continue
         number += 1
         if number > 9999:
-            skipped.append(f"{label}: the pack is full")
+            skipped.append(Text("{path}: the pack is full", path=label))
             continue
         identifier = f"s{number:04d}"
         (folder / f"{identifier}.png").write_bytes(data)

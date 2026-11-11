@@ -15,7 +15,7 @@ from typing import Any
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse
 from world import symbol_packs
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 
 
 def _first(query: QueryParams, key: str) -> str:
@@ -51,9 +51,10 @@ def get_symbol_pack_artwork(query: QueryParams) -> RouteResponse:
 def post_symbol_packs(body: Mapping[str, Any]) -> RouteResponse:
     action = body.get("action")
     if action == "import":
-        return _answer(lambda: JsonResponse(symbol_packs.import_pack(dict(body)), 201))
+        # What was left out, and why, rides with its messages (sayAll).
+        return _answer(lambda: JsonResponse(sidecars(symbol_packs.import_pack(dict(body))), 201))
     if action == "add":
-        return _answer(lambda: JsonResponse(symbol_packs.add_files(body.get("id"), body.get("files"))))
+        return _answer(lambda: JsonResponse(sidecars(symbol_packs.add_files(body.get("id"), body.get("files")))))
     if action == "rename":
         return _answer(lambda: JsonResponse(symbol_packs.rename(body.get("id"), body.get("name"))))
     if action == "delete":
