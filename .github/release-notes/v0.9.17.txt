@@ -3112,6 +3112,14 @@ This note grows as the work lands.
 - The tutorial steps use the controls' current names, such as Map layers,
   Sculpt terrain, Create Sketch world, Book tools, Render Studio's Layers
   tab and Bound atlas PDF, in every interface language.
+- The app now reads in German, French, Spanish, Portuguese and Polish almost
+  everywhere. The Library, world dashboard and settings, every Create step,
+  the map tools and exports, importing and the drawing canvas, Render
+  Studio, Scene Studio, the codex, lore, nations, history, campaigns and the
+  Write tab's menus used to show some English. Their buttons, tooltips,
+  screen-reader names, status lines and notices are now translated, and so
+  are the server's own error messages. Counts read properly for one and for
+  many.
 
 ## Known limits
 
