@@ -4092,7 +4092,7 @@
                       <p id="render-layer-tree-status" role="status" aria-live="polite"></p>
                     </details>
                   </details>
-                  <details id="render-lighting-controls" class="render-lighting-controls"><summary data-i18n="Lighting and atmosphere">Lighting and atmosphere</summary>
+                  <details id="render-lighting-controls" class="render-lighting-controls" data-disabled-hint="Add or select a light first."><summary data-i18n="Lighting and atmosphere">Lighting and atmosphere</summary>
                     <p class="side-note" data-i18n="Lighting is an export layer; it does not change climate or visibility.">Lighting is an export layer; it does not change climate or visibility.</p>
                     <div class="render-row">
                       <label>Starting mood <select id="render-lighting-preset"><option value="warm" data-i18n="Warm interior">Warm interior</option><option value="moon" data-i18n="Moonlit exterior">Moonlit exterior</option><option value="dusk" data-i18n="Dusk">Dusk</option><option value="off" data-i18n="Daylight — lighting off">Daylight — lighting off</option></select></label>
@@ -4125,7 +4125,7 @@
                     </details>
                     <p id="render-lighting-status" class="side-note" role="status"></p>
                   </details>
-                  <details id="render-reference-controls"><summary data-i18n="Reference map image">Reference map image</summary>
+                  <details id="render-reference-controls" data-disabled-hint="Import a reference map image first."><summary data-i18n="Reference map image">Reference map image</summary>
                     <p class="side-note" data-i18n="A full-detail image to trace, saved with the map.">A full-detail image to trace, saved with the map.</p>
                     <label>Import reference map <input id="render-reference-import" type="file" accept="image/png,image/jpeg"></label>
                     <label>Add another reference map <input id="render-reference-add" type="file" accept="image/png,image/jpeg" disabled></label>
@@ -4339,7 +4339,7 @@
                     </details>
                     <p class="side-note" data-i18n="Loaded pieces last this session until placed, exported or saved.">Loaded pieces last this session until placed, exported or saved.</p>
                   </details>
-                  <details id="render-object-style-controls"><summary data-i18n="Copy artwork style">Copy artwork style</summary>
+                  <details id="render-object-style-controls" data-disabled-hint="Select an object on the canvas first."><summary data-i18n="Copy artwork style">Copy artwork style</summary>
                     <p class="side-note" data-i18n="Copy the active object’s style, then select what to restyle.">Copy the active object’s style, then select what to restyle.</p>
                     <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
@@ -4441,7 +4441,7 @@
                     </div>
                     <p id="render-clip-status" role="status" aria-live="polite"></p>
                   </details>
-                  <details id="render-pivot-controls"><summary data-i18n="Transform pivot">Transform pivot</summary>
+                  <details id="render-pivot-controls" data-disabled-hint="Select unlocked objects with the Select tool first."><summary data-i18n="Transform pivot">Transform pivot</summary>
                     <p class="side-note" data-i18n="The fixed point for scaling and rotation; it may sit off the canvas.">The fixed point for scaling and rotation; it may sit off the canvas.</p>
                     <div class="render-row">
                       <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm" data-i18n="Pick pivot on canvas">Pick pivot on canvas</button>
@@ -4464,7 +4464,7 @@
                     <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm" data-i18n="Transform selection">Transform selection</button>
                   </div>
                   <label><input id="render-object-lock" type="checkbox"> Lock selected object</label>
-                  <fieldset id="render-object-fields" disabled>
+                  <fieldset id="render-object-fields" disabled data-disabled-hint="Select an object on the canvas first.">
                     <div class="render-row">
                       <label data-i18n="Object name">Object name <input id="render-object-name" maxlength="80" required></label>
                       <label>Horizontal (%) <input id="render-object-x" type="number" min="0" max="100" step="any" required></label>

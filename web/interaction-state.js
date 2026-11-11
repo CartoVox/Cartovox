@@ -250,9 +250,12 @@
 
   function reasonFor(control, reasons = {}) {
     if (!control) return '';
+    // A section can say once what all of its controls wait for
+    // (data-disabled-hint), which beats the stock sentence for each.
     return String(control.dataset?.disabledReason
       || reasons[control.id] || DEFAULT_DISABLED_REASONS[control.id]
-      || controlTip(control) || fallbackDisabledReason(control)).trim();
+      || controlTip(control) || control.closest?.('[data-disabled-hint]')?.dataset?.disabledHint
+      || fallbackDisabledReason(control)).trim();
   }
 
   let activeDisabledTooltip = null;

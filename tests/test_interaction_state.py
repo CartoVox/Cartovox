@@ -196,6 +196,22 @@ states.track(doc, async () => {{
         self.assertEqual(result["after"], ["svg"])
         self.assertEqual(result["word"], "Save")
 
+    def test_a_section_hint_explains_its_controls(self):
+        result = run_node("""
+          const attrs = new Map();
+          const section = { dataset: { disabledHint: 'Import a reference map image first.' } };
+          const control = {
+            id: 'render-reference-x', disabled: false, dataset: {}, textContent: '',
+            closest: selector => selector === '[data-disabled-hint]' ? section : null,
+            setAttribute(name, value) { attrs.set(name, String(value)); },
+            getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
+            removeAttribute(name) { attrs.delete(name); }
+          };
+          states.setDisabled(control, true);
+          return control.dataset.disabledReason;
+        """)
+        self.assertEqual(result, "Import a reference map image first.")
+
     def test_lore_editor_and_atlas_lettering_say_what_they_wait_for(self):
         result = run_node("""
           const stock = 'This action becomes available when its required inputs are ready.';
