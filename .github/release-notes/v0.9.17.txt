@@ -2672,6 +2672,17 @@ This note grows as the work lands.
 - The ocean currents map is drawn about three times faster, and a world's
   markets and town plans are worked out a little sooner, with the same maps,
   goods and plans.
+- A Full world now needs about 1 GB less memory at its busiest, during the
+  final climate (about 6.3 GB instead of 7.3 GB on the reference Mac), and a
+  Quick world about 200 MB less; the worlds they build are exactly the same,
+  and they build no slower.
+- On a computer short of memory, the work CartoVox does beside a build
+  (drawing city plans, checking the saved world, compressing the saved
+  files) now waits its turn instead of piling on top of the build, so a
+  build on an 8 GB laptop is less likely to slow to a crawl or run out of
+  memory.
+- The memory Create quotes before a Full build is no longer lower than what
+  the build actually needs.
 
 ## Saving, updating and the Library
 
