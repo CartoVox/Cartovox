@@ -388,6 +388,49 @@ This note grows as the work lands.
 - A city's cemetery is a few hectares at its edge; an outer district too
   large for one (fifty hectares of graves on a city of 60,000) is houses
   instead.
+- A city's squares, greens and churchyards between its roads are named and
+  listed as what they are: the city key, the district list, the inspector
+  and the GeoJSON and illustrated exports call them a town square, a town
+  green or a churchyard (no longer a park), name them as such in the town's
+  tongue, and count them apart from its districts; a churchyard or cemetery
+  is drawn on the illustrated sheet rather than left blank.
+- A town (not a village) on a shore you drew now runs along it the width of
+  the town, with quays and a strand along its whole waterfront, rather than
+  touching the water at its nearest stretch; and a town with people enough
+  to line the shore of a small island you drew stands in the island's middle
+  and rings it, its waterfront built all round, its market and church at the
+  heart, gardens between. Before, a port of 2,500 on a slanting shore lined
+  under 200 m of it, and a town of 3,000 on a small island kept to one side
+  of it.
+- A hill town with a castle keeps its hilltop for it: the castle stands on
+  the town's highest ground inside its streets and its town wall, with a
+  ring street round its green, and the market just below its gate. Before, a
+  fortress town's castle stood outside the town on lower ground, the town
+  wall bent out to reach it.
+- A town's lanes all lead somewhere: a stretch of ring lane the plan built
+  nothing beside is no longer drawn running round the fields. Before, a
+  crossroads market town of 4,000 had its outer ring lane running on through
+  the fields on two sides.
+- A city on a braided river draws it as a braided river: its threads part
+  round gravel bars and grown-over islands in its channel (nothing is built
+  on them), as a town on one already did; other rivers are drawn as before.
+  Before, a city of 60,000 on a braided river had one smooth channel.
+- A city's farm district is a few fields and farmsteads on its rim; a large
+  outer district among its houses is suburbs instead. Before, a river city
+  of 60,000 had a farm district of 140 hectares among its newest quarters.
+- A town's workshop quarter, its craft rows with the guild halls, smithies,
+  shambles and tanyards among them, is named and labelled as one quarter in
+  the town's tongue. Before, counted trade by trade, a town of 9,000 had its
+  workshops in pieces too small to be named, and only one quarter of the
+  town carried a name.
+- A printed city map reads more cleanly: the map key's and the places key's
+  words line up down their columns, ground colours the eye cannot tell apart
+  share one row of the key with all their names (\"Market, Temple ground\")
+  instead of a column of matching pale swatches, the key's two columns are
+  each only as wide as their own words, and a street's name is no longer
+  written across a town wall. Before, a key's words started a few points
+  apart row by row, and a river city of 60,000 had eight street names
+  lettered over its walls.
 
 ## Create
 
