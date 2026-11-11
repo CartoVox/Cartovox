@@ -150,7 +150,8 @@
 #app .continent-living:empty, #app .continent-living[hidden] { display: none; }
 
 /* Find, in the bar: the matches drop under it (continent-maps.js places
-   them below the search box). */
+   them below the search box), over a card left open at the map's left
+   edge, which used to cover them and take their clicks. */
 #app .continent-find { display: flex; align-items: center; min-width: 0; }
 #app .continent-find input {
   width: 10rem; max-width: 100%; min-width: 0;
@@ -159,7 +160,7 @@
   font: 400 var(--text-xs)/1.3 var(--sans);
 }
 #app .continent-find-results {
-  position: absolute; z-index: 2;
+  position: absolute; z-index: 3;
   width: min(20rem, calc(100% - var(--space-4)));
   max-height: min(60%, 26rem); overflow-y: auto;
   padding: var(--space-1);
