@@ -82,6 +82,17 @@ This note grows as the work lands.
 - Sharpen as I zoom draws the world's great rivers as great rivers: a river
   flowing into the sharpened view from beyond it brings its water with it,
   so it no longer starts as a brook at the edge of the view or disappears.
+- Rivers no longer read as a fine, even squiggle on large maps and when
+  zoomed in. Their bends now grow with the river: small streams wind in
+  tight, uneven bends and great rivers sweep in broad loops, and no bend is
+  drawn finer than the map can show.
+- Where a river passes through a small lake the map leaves out and then into
+  a lake the map does show, it is now drawn all the way to that lake instead
+  of stopping short on open ground. Rivers through long, narrow hidden lakes
+  are now drawn across them too.
+- Sharpen as I zoom and the HD region now carry a great river that crosses a
+  lake on its way into the view, so it is drawn as the trunk river the World
+  map shows rather than as a brook.
 
 ## Writing, lore and history
 
@@ -113,6 +124,8 @@ This note grows as the work lands.
   rainforest's rain now runs off, as on Earth, against two fifths before,
   and rainforest rivers run fuller. The deep interiors' rain is about 5%
   lower.
+- A region map's great rivers now run where the World map draws them, while
+  its smaller streams are still the region's own.
 
 ## Speed and memory
 
