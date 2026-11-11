@@ -262,6 +262,35 @@ function stripSubdivide(block,params,rng){
  return lots.length?lots:null;
 }
 
+/* How far back from its high street a burgage plot runs, and the depth of block past
+   which the rest is built as a block of its own. A ring town's wedges between its
+   market's back lane and its second ring ran 60 to 100 m back from one spoke to the
+   lane on their other side, and stood half empty: a quarter to a third of their ground
+   was more than 15 m from any house. */
+const BURGAGE_REACH_M=34,BURGAGE_SPLIT_M=54;
+/* A deep burgage block's back: {line, back}, the line BURGAGE_REACH_M behind its high
+   street and the block behind it (with the streets it fronts), or null for a block
+   shallow enough to be strips throughout, or whose back fronts no street. */
+function burgageBack(block){
+ const ring=block.ring,n=ring.length,k=block.burgage.front,a=ring[k],u=unit(sub(ring[(k+1)%n],a));
+ let v=[-u[1],u[0]];
+ if(dot(sub(centroid(ring),a),v)<0)v=[-v[0],-v[1]];
+ let depth=0;
+ for(const p of ring)depth=Math.max(depth,dot(sub(p,a),v));
+ if(depth<BURGAGE_SPLIT_M)return null;
+ const line={p:add(a,[v[0]*BURGAGE_REACH_M,v[1]*BURGAGE_REACH_M]),n:v};
+ const [back,front]=clipByLine(ring,line);
+ if(!back||!front||back.length<3||area(back)<500)return null;
+ // Each side of the back that lies along one of the block's own sides fronts its street.
+ const streets=back.map((p,i)=>{
+  const q=back[(i+1)%back.length],m=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+  for(let j=0;j<n;j++)if(pointToSegment(m,ring[j],ring[(j+1)%n])<.5)return block.streets[j];
+  return null;
+ });
+ if(!streets.some(street=>street&&street.cls>0))return null;
+ return {line,back:{...block,ring:back,streets,area:area(back),box:orientedBox(back),burgage:null}};
+}
+
 /* A village churchyard: the block cut along its best street about 45 m back, {front,
    back}; null for a block too small to cut. */
 function churchyardOf(block){
@@ -366,6 +395,23 @@ export function subdivideBlock(block,streams,options={}){
  // is roofed over most of its ground; the edge keeps its yards and gardens. Before, a
  // capital's core was roofed over a third of its block ground, the same as its edge.
  block.core=Math.max(0,Math.min(1,(.72-(block.dCore??1))/.5))*(options.dense??0);
+ // A burgage block deeper than its plots run is two: the strips along its high street,
+ // and behind them a block of town houses round its other streets (burgageBack).
+ const split=burgage?burgageBack(block):null;
+ if(split){
+  const lots=[];
+  const strips=(stripSubdivide(block,params,rng)||[]).map(strip=>clipByLine(strip,split.line)[1]);
+  for(const ring of strips)if(ring&&ring.length>=3&&area(ring)>=params.minArea)lots.push({ring,burgage:true});
+  const town=table.townhouse||WARDS.townhouse;
+  const rows={lot:town.lot,sigma:town.sigma,minArea:Math.max(18,town.lot*.3),minWidth:Math.max(3.5,Math.sqrt(town.lot)*.42),maxWidth:Math.sqrt(town.lot)*2.2,depth:town.depth};
+  const back=perimeterSubdivide(split.back,'townhouse',rows,streams.streamFor('lot.perimeter',block.id))||combSubdivide(split.back,rows,rng)||[];
+  for(const ring of back)if(ring&&ring.length>=3&&area(ring)>=rows.minArea)lots.push({ring,burgage:false});
+  return lots.map((lot,k)=>{
+   const c=centroid(lot.ring);
+   return {ring:lot.ring,block:block.id,ward:block.ward,id:lotId(block.id,c[0],c[1]),area:area(lot.ring),index:k,...(lot.burgage?{burgage:true}:{}),
+    frontage:designateFrontage(lot.ring,block,lot.burgage?block.burgage.front:null),core:block.core};
+  });
+ }
  let rings=null;
  // Town quarters are built round every street of the block; a toft keeps its long
  // crofts cut across the block from one lane.

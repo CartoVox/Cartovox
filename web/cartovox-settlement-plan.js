@@ -197,9 +197,10 @@ export function planSeed(archetype,radius,rng,context={}){
   // inside the 5 m its street and verge take, the houses on that ring fronting it and
   // only its main spokes ending at it. Before, the spokes ran on to the middle and cut it
   // in wedges, and the market was one of them, a sliver of 800 m2 with streets on every
-  // side.
+  // side. (Its radius is at most seven tenths of a ring's spacing: a compact town of
+  // 3,000 on four rings had a market of 1,300 m2 at six tenths.)
   const people=(context.lots??60)*8;
-  const market=archetype==='radial'?Math.min(radius/rings*.62,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):0;
+  const market=archetype==='radial'?Math.min(radius/rings*.72,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):0;
   // A lane a plot's depth behind the market's ring makes a row of blocks round the market
   // place, each built along it. Without it the spokes' blocks met the market only at
   // their tips, and lanes cut through them toward it made more tips. The first ring is

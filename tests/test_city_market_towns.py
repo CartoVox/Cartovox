@@ -58,7 +58,8 @@ out(rows);
         # meet the ring close together the place may take in the corner between them.)
         assert row['ring'] >= .6 and row['middle'] < 15, row
         assert row['market'] >= 1400, row
-        assert row['fronting'] >= 6, row
+        # (At 1,800 people the row round it holds its churchyard too.)
+        assert row['fronting'] >= 5, row
 
 
 def test_every_road_into_a_river_town_runs_on_to_the_sheets_edge():
