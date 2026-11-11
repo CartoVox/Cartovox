@@ -193,6 +193,9 @@
         const includeSeed = options.includeSeed !== false;
         const applied = [];
         if (!options.stay) hooks.switchTab?.('explorer');
+        // A recipe answers "How do you want to begin?": on a first visit the
+        // chooser is put away rather than left over the loaded sheet.
+        hooks.settleCreateRoute?.();
         hooks.syncPresetUI?.(recipe.preset);
         await hooks.applyPlanetProfile?.(recipe.planet_profile || 'earthlike');
         // The confirmation says the brief is replaced, so a recipe without

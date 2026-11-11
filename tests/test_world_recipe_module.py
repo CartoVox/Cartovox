@@ -223,6 +223,20 @@ def test_a_recipe_without_a_brief_replaces_the_sheets_brief_with_an_empty_one():
     assert "empty World Brief" in result["statuses"][-1]
 
 
+def test_a_loaded_recipe_answers_the_route_question_before_filling_the_sheet():
+    """On a first visit "How do you want to begin?" stood over the sheet a
+    recipe had just filled; the recipe settles it first."""
+    result = _run(f"""
+      const calls=[];
+      const hooks={{settleCreateRoute:()=>calls.push('settle'),syncPresetUI:()=>calls.push('preset'),
+        fillBrief:()=>calls.push('brief')}};
+      const controller=recipeModule.create({{document,state,Blob,URL,hooks,fetch:async()=>({{}})}});
+      await controller.apply({{...{json.dumps(RECIPE)},terrain_import:null}});
+      process.stdout.write(JSON.stringify(calls));
+    """)
+    assert result[:3] == ["settle", "preset", "brief"]
+
+
 def test_variation_choices_are_applied_only_when_a_recipe_carries_them():
     choices = {"axes": ["mountains"], "strength": 2, "ranking": "fit",
                "keep_disabled": True, "count": 6}

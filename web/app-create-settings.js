@@ -96,6 +96,12 @@
           hooks: {
             collectWorldRecipe: () => actions.collectWorldRecipe(),
             switchTab: actions.switchTab,
+            // Only a question still being asked is answered; a chosen or
+            // skipped route is the author's own.
+            settleCreateRoute: () => {
+              const routing = services.createRoutingDomain;
+              if (['asking', 'loading'].includes(routing?.route?.surfaceMode)) routing.skipCreateRoute();
+            },
             syncPresetUI: actions.syncPresetUI,
             loadSettingsSchema,
             setSeed: (seed) => {
