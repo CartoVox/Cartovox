@@ -562,3 +562,135 @@ def test_a_continent_count_still_reads_beside_a_realm_count():
                for cue in reading["cues"])
     assert any("exact number of realms" in note
                for note in reading["unsupported"])
+
+
+# --- the everyday words (2026-11-11) -----------------------------------------
+#
+# Fifteen ordinary descriptions ("a frozen archipelago ruled by sea-kings",
+# "a misty, rainy land of moors", "a waterworld with volcanic islands") were
+# read back with half their words passed over: rainy, icy, mountainous,
+# hilly, pirates, vikings, waterworld and a broken coastline all read as
+# nothing. Each one now lands on a control, and the value it proposes
+# compiles to a different world from the default brief's.
+
+EVERYDAY_WORDS = [
+    ("a rainy world", "climate.wetness", "lush"),
+    ("a wet and windy land", "climate.wetness", "lush"),
+    ("a dry world", "climate.wetness", "arid"),
+    ("a dusty interior", "climate.wetness", "arid"),
+    ("an icy world", "climate.temperature", "cold"),
+    ("a snowy land", "climate.temperature", "cold"),
+    ("glacial valleys", "climate.temperature", "cold"),
+    ("a scorching world", "climate.temperature", "warm"),
+    ("a Mediterranean climate", "climate.temperature", "warm"),
+    ("a mountainous world", "geology.mountains", "towering"),
+    ("jagged peaks", "geology.mountains", "towering"),
+    ("snow-capped mountains", "geology.mountains", "towering"),
+    ("a hilly land", "geology.mountains", "subtle"),
+    ("the great plains", "geology.mountains", "subtle"),
+    ("a broken coastline", "geology.coasts", "broken"),
+    ("a rugged coastline", "geology.coasts", "broken"),
+    ("rising seas drowned the shore", "geology.coasts", "drowned"),
+    ("a waterworld", "topology.land_fraction", "low"),
+    ("an endless sea", "topology.land_fraction", "low"),
+    ("huge continents", "topology.land_fraction", "high"),
+    ("the oceans boiled away", "topology.land_fraction", "dry"),
+    ("island nations", "topology.archetype", "archipelago"),
+    ("the Mediterranean", "topology.archetype", "inland_sea"),
+    ("one huge continent", "topology.archetype", "pangaea"),
+    ("a rifted continent", "topology.archetype", "rifted"),
+    ("drowned continents", "topology.archetype", "drowned"),
+    ("reaching peninsulas", "topology.archetype", "fjordland"),
+    ("a ring of land around the equator", "topology.archetype", "equatorial_belt"),
+    ("elven forests", "climate.forests", "abundant"),
+    ("ancient forests", "climate.forests", "abundant"),
+    ("woodlands", "climate.forests", "abundant"),
+    ("no forests", "climate.forests", "open"),
+    ("a world of rivers", "hydrology.great_rivers", "many"),
+    ("eternal spring", "climate.seasonality", "gentle"),
+    ("hard winters", "climate.seasonality", "extreme"),
+    ("ruled by sea-kings", "civilisation.maritime", "dominant"),
+    ("pirates and corsairs", "civilisation.maritime", "dominant"),
+    ("vikings", "civilisation.maritime", "dominant"),
+    ("longships", "civilisation.maritime", "dominant"),
+    ("horse clans", "civilisation.maritime", "inland"),
+]
+
+
+def _compiled(field=None, value=None):
+    probe = B.normalize_brief(B.DEFAULT_BRIEF)
+    if field:
+        section, key = field.split(".")
+        probe[section][key] = (B.LAND_BANDS[value]
+                               if field == "topology.land_fraction" else value)
+    archetype, overrides = B.brief_overrides(probe)
+    return archetype, tuple(sorted((name, str(setting))
+                                   for name, setting in overrides.items()))
+
+
+@pytest.mark.parametrize("thesis,field,value", EVERYDAY_WORDS)
+def test_an_everyday_word_reaches_a_control_that_changes_the_world(thesis, field, value):
+    cues = {cue["field"]: cue["value"] for cue in B.read_thesis(thesis)["cues"]}
+    assert cues.get(field) == value, f"{thesis!r} read as {cues}"
+    assert _compiled(field, value) != _compiled(), (
+        f"{thesis!r} proposes {field}={value}, which builds the default world")
+
+
+EVERYDAY_SETTINGS = [
+    ("a misty land", "evaporation_rate"),
+    ("foggy moors", "evaporation_rate"),
+    ("windswept heights", "max_wind_ms"),
+    ("mesas and buttes", "dissection_m"),
+    ("geysers and hot springs", "n_hotspots"),
+    ("a shallow continental shelf", "shelf_sea_depth_m"),
+    ("an eyeball planet", "illumination_mode"),
+]
+
+
+@pytest.mark.parametrize("thesis,name", EVERYDAY_SETTINGS)
+def test_an_everyday_word_reaches_an_advanced_setting_off_its_default(thesis, name):
+    cue = next((cue for cue in B.read_thesis(thesis)["cues"]
+                if cue["kind"] == "setting" and name in cue["value"]), None)
+    assert cue, f"{thesis!r} did not reach {name}"
+    assert cue["value"][name] != getattr(CONFIG, name)
+
+
+@pytest.mark.parametrize("thesis,profile", [
+    ("snowball earth", "glaciated"),
+    ("a world covered in ice", "glaciated"),
+    ("a jungle planet", "tropical"),
+    ("an Earth-like world", "earthlike"),
+])
+def test_an_everyday_planet_word_names_its_profile(thesis, profile):
+    planets = [cue["value"] for cue in B.read_thesis(thesis)["cues"]
+               if cue["kind"] == "planet"]
+    assert planets == [profile]
+    # With another planet chosen, every one of them proposes a change.
+    chosen = B.read_thesis(thesis, planet_profile="dim_star")
+    assert not next(cue for cue in chosen["cues"] if cue["kind"] == "planet")["agrees"]
+
+
+def test_hot_springs_are_volcanic_ground_not_a_hot_climate():
+    reading = B.read_thesis("hot springs steam in the cold north")
+    temperatures = [cue["value"] for cue in reading["cues"]
+                    if cue["field"] == "climate.temperature"]
+    assert temperatures == ["cold"]
+    assert any(cue["kind"] == "setting" and "n_hotspots" in cue["value"]
+               for cue in reading["cues"])
+
+
+def test_genre_and_earth_names_are_answered_rather_than_passed_over():
+    genre = " ".join(B.read_thesis("a high fantasy world")["unsupported"])
+    assert "genre" in genre.lower()
+    earth = " ".join(B.read_thesis("Earth-like but with no Atlantic")["unsupported"])
+    assert "Earth's own oceans" in earth
+
+
+def test_each_land_shape_example_suggests_its_own_shape():
+    """The four land shapes added after the first five had no words, so the
+    app's own example for "rifted" suggested no land shape at all."""
+    for preset in ("rifted", "drowned", "fjordland", "equatorial_belt"):
+        reading = B.read_thesis(B.EXAMPLE_THESES[preset])
+        shapes = [cue["value"] for cue in reading["cues"]
+                  if cue["field"] == "topology.archetype"]
+        assert preset in shapes, f"{preset}: read {shapes}"

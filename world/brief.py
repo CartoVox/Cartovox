@@ -501,21 +501,41 @@ ANCIENT_BUILT = rf"\bancient\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b"
 THESIS_CUES = (
     # --- the silhouette ---------------------------------------------------
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
-     r"shattered isles|island realms?|sea of islands)\b",
+     r"shattered isles|island realms?|sea of islands|island kingdoms|"
+     r"island nations|countless islands|islands everywhere|island-?strewn)\b",
      "topology.archetype", "archipelago", Text("a shattered archipelago")),
     # A plain "sea" is an inner one only where the words put it inside the
     # land: "a central sea", "a sea at its heart", "a sea in the middle";
     # "the sea in the middle of the world" is the ocean, and stays unread.
     # Plural too ("large inland seas"), except where the plural is the
     # land coverage that has no world ocean ("inland seas only").
+    # "Mediterranean" on its own is the sea; a Mediterranean climate is
+    # read as warmth, below.
     (r"\b(inner seas?|(?<!only )inland seas?(?!\s+only)|enclosed seas?|"
-     r"great gulf|middle sea|"
+     r"great gulf|middle sea|mediterranean(?!\s+climate)|"
      r"ringed sea|land-?locked sea|central sea|a sea (?:at|in) (?:its|the) "
      r"(?:heart|centre|center|core|middle|midst))\b",
      "topology.archetype", "inland_sea", Text("an inner sea")),
     (r"\b(supercontinent|one great continent|single continent|pangaea|"
-     r"one landmass|a single landmass|world-?continent|one vast continent)\b",
+     r"one landmass|a single landmass|world-?continent|one vast continent|"
+     r"one (?:huge|giant|enormous|massive) continent)\b",
      "topology.archetype", "pangaea", Text("one great continent")),
+    # The other four land shapes had no words at all, so the app's own
+    # example descriptions for them suggested some other shape.
+    (r"\b(rifted (?:world|continents?|lands?)|a world of rifts|"
+     r"(?:continent|land|world) (?:is )?tearing in half|torn continents?)\b",
+     "topology.archetype", "rifted", Text("a rifted world")),
+    (r"\b(drowned continents?|flooded continents?|sunken continents?|"
+     r"half-?drowned (?:lands?|continents?)|"
+     r"hearts? (?:are|is) shallow seas?)\b",
+     "topology.archetype", "drowned", Text("drowned continents")),
+    (r"\b(fjord ?lands?|reaching peninsulas|a world of (?:fjords|peninsulas)|"
+     r"peninsulas everywhere)\b",
+     "topology.archetype", "fjordland", Text("a fjordland of peninsulas")),
+    (r"\b(ring of land|belt of land|girdle (?:of land|around)|"
+     r"equatorial (?:belt|ring|continent)|ring continent|"
+     r"land (?:circles|girdles|rings) the (?:world|equator|planet))\b",
+     "topology.archetype", "equatorial_belt", Text("an equatorial belt of land")),
     (r"\b(twin continents?|two continents|two great continents|two worlds|"
      r"paired continents|facing continents|two hemispheres)\b",
      "topology.archetype", "twin_hemispheres", Text("twin continents")),
@@ -529,16 +549,20 @@ THESIS_CUES = (
      "topology.ocean_divide", "wide", Text("two worlds across a wide ocean")),
     # --- how much of the world is land -----------------------------------
     (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
-     r"little land|scattered land|endless ocean|sea-?covered)\b",
+     r"little land|scattered land|endless ocean|sea-?covered|waterworld|"
+     r"ocean planet|water planet|endless (?:seas?|waters)|vast oceans)\b",
      "topology.land_fraction", "low", Text("an oceanic world, little land")),
     (r"\b(land-?rich|vast continents|continent-?heavy|endless land|"
-     r"land without end|mostly land|great landmasses)\b",
+     r"land without end|mostly land|great landmasses|"
+     r"(?:big|huge|giant|massive|enormous|sprawling) continents|"
+     r"dried (?:sea ?beds?|seas|oceans)|the seas? (?:shrank|have shrunk))\b",
      "topology.land_fraction", "high", Text("a land-rich world")),
     # No ocean: a Delta V1 tester's previews always had one, whatever the
     # brief said. Inland seas keep rain; with no water at all, the only
     # water is ice and its meltwater.
     (r"\b(no (?:open )?oceans?|without (?:any )?oceans?|no world ocean|"
-     r"an? (?:ocean-?less|waterless) (?:world|planet)|no water at all)\b",
+     r"an? (?:ocean-?less|waterless) (?:world|planet)|no water at all|"
+     r"oceans? (?:boiled|dried) away)\b",
      "topology.land_fraction", "dry", Text("no oceans: a dry world")),
     (r"\b(inland seas? only|only inland seas?|landlocked seas?|"
      r"lakes instead of (?:an )?oceans?|seas? but no oceans?)\b",
@@ -547,9 +571,14 @@ THESIS_CUES = (
     (r"\b(heavily (?:forested|wooded)|densely (?:forested|wooded)|"
      r"(?:a )?forest(?:ed)? (?:world|planet|continent)|world of forests?|"
      r"endless (?:forests?|woods)|great forests?|vast forests?|"
-     r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?)\b",
+     r"deep (?:forests?|woods)|boreal forests?|taiga|old-growth forests?|"
+     r"(?:elven|enchanted|dark|haunted|primeval|primordial|tangled|thick|ancient|"
+     r"dense|wild|misty|endless) (?:forests?|woods|woodlands?)|"
+     r"forests? everywhere|wooded|woodlands?|forest-?clad|"
+     r"forest (?:kingdoms?|realms?))\b",
      "climate.forests", "abundant", Text("a heavily forested world")),
     (r"\b(few forests|little forest|hardly any (?:forests?|trees)|"
+     r"no forests?|no trees|few woods|few trees|"
      r"open (?:grass)?lands? everywhere|a (?:grassland|steppe) (?:world|planet)|"
      r"(?:a )?treeless (?:world|planet|land))\b",
      "climate.forests", "open", Text("open country with few forests")),
@@ -557,10 +586,15 @@ THESIS_CUES = (
     (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|boreal|"
      r"glacial waste(?:land)?s?|frostbitten waste(?:land)?s?|"
      r"sub-?arctic|frost-?bound|iron winters?|snowbound|polar world|"
-     r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?)\b",
+     r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?|"
+     r"icy|snowy|chilly|freezing|frigid|wintry|glacial|snow-?covered|"
+     r"ice-?bound)\b",
      "climate.temperature", "cold", Text("a cold world")),
-    (r"\b(warm|hot|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
-     r"baking|torrid)\b",
+    # Hot springs and geysers are volcanic ground, not a hot climate: they
+    # read as hotspots in the Advanced sheet.
+    (r"\b(warm|hot(?!\s+springs?)|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
+     r"baking|torrid|scorching|searing|blistering|sun-?drenched|steamy|"
+     r"mediterranean climate|olive groves?)\b",
      "climate.temperature", "warm", Text("a warm world")),
     # The default value had no phrase, so the most ordinary way to describe a
     # climate — "one temperate world" — read as nothing at all. A cue that
@@ -572,32 +606,43 @@ THESIS_CUES = (
      r"earth-?like climate|seasons like our own)\b",
      "climate.temperature", AUTO, Text("the planet's own temperatures")),
     (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush|verdant|"
-     r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
+     r"swamps?|mangroves?|rain-?soaked|drenched|green and wet|"
+     r"rainy|rain-?lashed|rain-?swept|soggy|damp|drizzl\w*|"
+     r"wet(?!\s+seasons?))\b",
      "climate.wetness", "lush", Text("lush, wet lands")),
     (r"\b(deserts?|arid|droughts?|dry ?lands?|drylands?|parched|dust ?bowls?|"
      r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
-     r"scrub|sun-?baked)\b",
+     r"scrub|sun-?baked|dusty|sand ?seas?|thirsty lands?|"
+     r"dry (?:world|planet|continents?|climate|country|interior))\b",
      "climate.wetness", "arid", Text("arid lands")),
     (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|"
      r"killing frosts?|violent seasons?|seasons? that kill|"
-     r"summers? that never sets?|savage seasons?)\b",
+     r"summers? that never sets?|savage seasons?|hard winters?|"
+     r"cruel winters?|endless winters?|scorching summers?)\b",
      "climate.seasonality", "extreme", Text("extreme seasons")),
     (r"\b(gentle seasons?|even seasons?|seasonless|little seasonal|"
-     r"mild seasons?|one long season|endless spring)\b",
+     r"mild seasons?|one long season|endless spring|eternal (?:spring|summer)|"
+     r"no seasons|endless summer|mild winters?)\b",
      "climate.seasonality", "gentle", Text("gentle seasons")),
     # --- geology ----------------------------------------------------------
     (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
      r"calderas?|eruptions?|fresh crust|raw ranges?|still rising)\b",
      "geology.age", "young", Text("young, violent geology")),
-    (rf"\b(ancient(?!\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b)|worn down|eroded|"
+    # "Ancient forests" are old trees, not old ground.
+    (rf"\b(ancient(?!\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b)"
+     r"(?!\s+(?:forests?|woods|woodlands?)\b)|worn down|eroded|"
      r"old mountains|weathered|"
      r"ground down|time-?worn|stumps? of mountains|old bones of)\b",
      "geology.age", "old", Text("old, eroded geology")),
     (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
-     r"soaring peaks?|roof of the world|immense mountains?)\b",
+     r"soaring peaks?|roof of the world|immense mountains?|mountainous|"
+     r"jagged peaks?|snow-?capped (?:peaks?|mountains?|ranges?)|alpine|"
+     r"high mountains?|craggy|mountain ranges everywhere)\b",
      "geology.mountains", "towering", Text("towering mountains")),
     (r"\b(low hills?|rolling hills?|gentle uplands?|no mountains|"
-     r"hills? rather than mountains|worn hills?|subtle relief)\b",
+     r"hills? rather than mountains|worn hills?|subtle relief|hilly|"
+     r"great plains|endless plains|vast plains|flat plains|flatlands?|"
+     r"low-?lying)\b",
      "geology.mountains", "subtle", Text("old, subtle relief")),
     (r"\b(completely flat|totally flat|entirely flat|perfectly flat|flat everywhere|"
      r"flat (?:world|planet|terrain|continents?)|no relief|without (?:any )?relief|"
@@ -606,13 +651,18 @@ THESIS_CUES = (
     (r"\b(fjords?|fjorded|sea ?lochs?|glacial inlets?)\b",
      "geology.coasts", "fjorded", Text("fjorded coasts")),
     (r"\b(drowned coasts?|sunken coasts?|flooded coasts?|drowned valleys?|"
-     r"rias?|drowned river mouths?|drowned shores?)\b",
+     r"rias?|drowned river mouths?|drowned shores?|drowned coastlines?|"
+     r"flooded coastlines?|rising seas?|risen seas?|the seas? rose|"
+     r"sunken (?:lands?|valleys?|kingdoms?))\b",
      "geology.coasts", "drowned", Text("drowned coasts")),
     (r"\b(broken coasts?|ragged coasts?|shattered coasts?|torn coasts?|"
-     r"a coast of a thousand|bitten coasts?|jagged shores?)\b",
+     r"a coast of a thousand|bitten coasts?|jagged shores?|"
+     r"(?:broken|ragged|shattered|jagged|rugged|craggy) coastlines?|"
+     r"jagged coasts?|rugged coasts?)\b",
      "geology.coasts", "broken", Text("broken coasts")),
     (r"\b(smooth coasts?|long beaches|unbroken shores?|straight coasts?|"
-     r"sweeping shores?|shelving sands?)\b",
+     r"sweeping shores?|shelving sands?|smooth coastlines?|"
+     r"straight coastlines?|sandy beaches)\b",
      "geology.coasts", "smooth", Text("broad, smooth coasts")),
     # --- water ------------------------------------------------------------
     (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|"
@@ -620,15 +670,20 @@ THESIS_CUES = (
      "hydrology.great_rivers", "few", Text("a few dominant rivers")),
     (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|"
      r"veined with rivers|a thousand streams|river networks?|"
-     r"streams? everywhere|well-?watered)\b",
+     r"streams? everywhere|well-?watered|a world of rivers|"
+     r"rivers everywhere|riverlands?|river country)\b",
      "hydrology.great_rivers", "many", Text("many river systems")),
     # --- people -----------------------------------------------------------
     (r"\b(seafar\w*|maritime|naval|sailors?|fleets?|trade winds|"
      r"harbou?r cities|ports?|shipping|sea ?lanes?|sea ?roads?|"
-     r"island traders?|whalers?|sea ?powers?)\b",
+     r"island traders?|whalers?|sea ?powers?|sea-?kings?|sea ?lords?|"
+     r"longships?|vikings?|sea ?raiders?|raiders from the sea|pirates?|"
+     r"corsairs?|buccaneers?|privateers?|navies|merchant (?:fleets?|princes?|"
+     r"republics?))\b",
      "civilisation.maritime", "dominant", Text("a sea-dominant civilisation")),
     (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords|"
-     r"interior peoples?|no ships|inland empires?|river traffic only)\b",
+     r"interior peoples?|no ships|inland empires?|river traffic only|"
+     r"horse ?(?:peoples?|clans?|tribes?)|khanates?)\b",
      "civilisation.maritime", "inland", Text("an inland civilisation")),
     # What that ocean means to the peoples on either side of it.
     (r"\b(out of contact|no contact|never (?:met|been in contact)|uncontacted|"
@@ -741,18 +796,26 @@ THESIS_PLANET_CUES = (
      r"cold desert world|air too thin)\b",
      "thin_cold", Text("a thin-aired cold desert world")),
     (r"\b(ice ages?|glacial age|the long ice|world in an ice age|"
-     r"ice sheets?|under the ice)\b",
+     r"ice sheets?|under the ice|snowball (?:earth|world|planet)|"
+     r"ice (?:world|planet)|(?:a )?world (?:covered|locked) in ice|"
+     r"ice-?covered (?:world|planet))\b",
      "glaciated", Text("a world in an ice age")),
     (r"\b(young,? violent planet|still forming|world still assembling|"
      r"volcanoes everywhere|fire and ash everywhere|restless young world)\b",
      "young_violent", Text("a young, violent planet")),
     (r"\b(verdant tropics|lush and warm world|greenhouse tropics|"
-     r"a world of jungle|tropical world)\b",
+     r"a world of jungle|tropical world|jungle (?:world|planet))\b",
      "tropical", Text("a lush, warm world")),
     (r"\b(dim stars?|red dwarf|orange dwarf|small red (sun|star)|"
      r"red sun|ember-?coloured (sun|star)|cool star|faint sun|"
      r"a year of (four|three|two) months)\b",
      "dim_star", Text("a dim star and a short year")),
+    # The ordinary planet had no words, so "an Earth-like world" read as
+    # nothing. On the default planet it reads back as already set; with
+    # another planet chosen it proposes going back to this one.
+    (r"\b(earth-?like(?!\s+climate)|like (?:our )?earth|a second earth|"
+     r"earth analogue|terran (?:world|planet))\b",
+     "earthlike", Text("an Earth-like planet")),
 )
 
 #: The rest of the world. These land in the Advanced sheet, which is where
@@ -775,7 +838,7 @@ THESIS_SETTING_CUES = (
      {"n_plates": 8, "plate_speed_max": 2.0},
      Text("a quiet crust of few slow plates")),
     (r"\b(island arcs?|volcanic islands?|chains? of volcanoes|hot ?spots?|"
-     r"volcanic chains?|smoking islands?)\b",
+     r"volcanic chains?|smoking islands?|geysers?|hot springs?|fumaroles?)\b",
      {"n_hotspots": 15, "hotspot_chain_length": 9},
      Text("hotspot chains and volcanic island arcs")),
     (r"\b(flood basalts?|basalt plateaus?|trap country|lava plateaus?|"
@@ -794,7 +857,7 @@ THESIS_SETTING_CUES = (
      {"trench_depth_m": -10500.0, "abyssal_floor_m": -6200.0},
      Text("deeper trenches and a deeper abyss")),
     (r"\b(canyons?|gorges?|ravines?|badlands?|dissected|cut to pieces|"
-     r"deep-?cut valleys?)\b",
+     r"deep-?cut valleys?|mesas?|buttes?)\b",
      {"dissection_m": 2600.0, "dissection_scale": 128.0},
      Text("deeply dissected, canyon-cut uplands")),
     (r"\b(interior basins?|great basins?|inland basins?|sag basins?|"
@@ -803,7 +866,8 @@ THESIS_SETTING_CUES = (
       "interior_basin_lobes": 4},
      Text("broader, deeper interior basins")),
     (r"\b(shelf seas?|shallow seas?|broad shelves|banks and shallows|"
-     r"wading seas?|sunlit shallows)\b",
+     r"wading seas?|sunlit shallows|(?:shallow|flooded|wide|continental) "
+     r"shel(?:f|ves))\b",
      {"shelf_sea_depth_m": 265.0, "shelf_depth_outer_m": -105.0,
       "nearshore_depth_m_per_km": 4.5},
      Text("shallow water reaching further offshore")),
@@ -868,7 +932,8 @@ THESIS_SETTING_CUES = (
       "thermal_pressure_gain": 0.6},
      Text("a strong monsoon swing")),
     (r"\b(storms?|stormy|storm ?belts?|gales?|tempests?|storm-?wracked|"
-     r"hurricanes?|typhoons?|squalls?)\b",
+     r"hurricanes?|typhoons?|squalls?|windswept|wind-?swept|"
+     r"howling winds?|wind-?lashed)\b",
      {"storm_wander_ms": 5.0, "max_wind_ms": 38.0},
      Text("a stormier world")),
     (r"\b(calm seas?|still air|windless|doldrums|airs? that never move)\b",
@@ -878,7 +943,8 @@ THESIS_SETTING_CUES = (
      r"the mountains? take the rain)\b",
      {"orographic_gain": 3.8},
      Text("sharper orographic rain and rain shadows")),
-    (r"\b(fog|sea ?mists?|haar|the coast is never clear)\b",
+    (r"\b(fog|foggy|fog-?bound|sea ?mists?|mists?|misty|mist-?shrouded|"
+     r"haar|the coast is never clear)\b",
      {"evaporation_rate": 0.062},
      Text("a wetter marine air mass")),
     # --- rivers, lakes and ice -------------------------------------------
@@ -1017,7 +1083,7 @@ THESIS_SETTING_CUES = (
      {"irrigation_gain": 1.32},
      Text("irrigated farming along desert rivers")),
     # --- the spin ---------------------------------------------------------
-    (r"\b(tidally locked|eternal day and night|eyeball world|"
+    (r"\b(tidally locked|eternal day and night|eyeball (?:world|planet)|"
      r"the sun never moves|permanent (?:day(?:light)?|night|light|dark)(?: side)?|"
      r"one (?:face|side) (?:always )?faces the (?:sun|star))\b",
      {"illumination_mode": "fixed"},
@@ -1172,6 +1238,22 @@ THESIS_UNSUPPORTED = (
     (r"\b(seas? of (methane|ammonia|acid)|not water|liquid methane)\b",
      Text("Seas and rivers are always water here. Methane or acid seas can be "
           "part of your story, but not something you can set.")),
+    # Earth's own names: a tester wrote "Earth-like but with no Atlantic"
+    # and heard nothing back about the Atlantic.
+    (r"\b(atlantic|pacific|indian ocean|europe|africa|asia|eurasia|"
+     r"the americas|north america|south america|australia|antarctica)\b",
+     Text("CartoVox builds new geography, so Earth's own oceans and continents "
+          "can't be named, added or left out. Describe the shape instead (an "
+          "inner sea, twin continents, an ocean too wide to cross), or import "
+          "a map of your own.")),
+    # A genre is a mood, not a landform; the reading says so rather than
+    # passing over the first words of a description in silence.
+    (r"\b(high fantasy|low fantasy|grimdark|sword[- ]and[- ](?:sandal|sorcery)|"
+     r"steampunk|science fantasy|sci-?fi|space opera|post-?apocalyptic|"
+     r"dark fantasy|epic fantasy)\b",
+     Text("A genre doesn't shape the ground by itself. Say what the land, "
+          "climate and peoples are like, or begin from one under Start from "
+          "a genre.")),
     (r"\b(binary (star|sun)s?|two suns|twin suns|double star)\b",
      Text("CartoVox models one star. A second sun can be part of your story, but "
           "it won't change the sunlight or the seasons.")),
