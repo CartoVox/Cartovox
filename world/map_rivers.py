@@ -451,12 +451,60 @@ def _border_pairs(labels: np.ndarray, wrap_x: bool) -> Tuple[np.ndarray, np.ndar
     return unique // span, unique % span
 
 
+def river_width_cells(shape: Sequence[int]) -> int:
+    """The widest a drawn river may be on a sheet of this shape, in cells."""
+    short_side = max(1, min(int(shape[0]), int(shape[1])))
+    return int(np.clip(int(round(short_side * MAX_RIVER_WIDTH_SHARE)),
+                       MIN_RIVER_WIDTH_CELLS, MAX_RIVER_WIDTH_CELLS))
+
+
+def _skeleton_shape(skeleton: np.ndarray, labels: np.ndarray, count: int
+                    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per component: free ends of its centreline, how straight it is
+    (the short axis of its spread over the long one, 0 for a ruled line),
+    and its extent along the long axis in cells (a caret or a letter is a
+    few cells across, a river a good share of the sheet)."""
+    import cv2
+    work = skeleton.astype(np.uint8)
+    around = cv2.filter2D(work, -1, np.ones((3, 3), np.float32),
+                          borderType=cv2.BORDER_CONSTANT) - work
+    ends = np.bincount(labels[skeleton & (around == 1)], minlength=count + 1)
+    ys, xs = np.nonzero(skeleton)
+    owner = labels[ys, xs]
+    n = np.maximum(np.bincount(owner, minlength=count + 1), 1).astype(float)
+    mx = np.bincount(owner, weights=xs, minlength=count + 1) / n
+    my = np.bincount(owner, weights=ys, minlength=count + 1) / n
+    sxx = np.bincount(owner, weights=xs.astype(float) ** 2, minlength=count + 1) / n - mx ** 2
+    syy = np.bincount(owner, weights=ys.astype(float) ** 2, minlength=count + 1) / n - my ** 2
+    sxy = np.bincount(owner, weights=xs.astype(float) * ys, minlength=count + 1) / n - mx * my
+    middle = (sxx + syy) / 2.0
+    spread = np.sqrt(np.maximum(((sxx - syy) / 2.0) ** 2 + sxy ** 2, 0.0))
+    major = np.maximum(middle + spread, 1e-9)
+    minor = np.maximum(middle - spread, 0.0)
+    return ends, np.sqrt(minor / major), np.sqrt(12.0 * major)
+
+
+#: An inked stroke this straight (short axis over long) is a ruled line --
+#: a grid line, a border, a scale bar -- not a river.
+INK_RULED = 0.03
+#: A line of lettering doubles back on itself in every letter: its
+#: centreline is many times its extent. A river with its tributaries runs
+#: under this many times its own length end to end.
+INK_WIGGLE = 3.0
+
+
 def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
                 max_width_cells: Optional[int] = None,
                 min_length_cells: Optional[int] = None,
                 preserve_separate_banks: bool = False,
-                rgb: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                rgb: Optional[np.ndarray] = None,
+                ink: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Split an import's water into open water and the rivers drawn on it.
+
+    ``ink`` is the pen work inside the land of a plain-land ink map
+    (`map_ink.inked_river_cells`): measured as water, so a river inked in the
+    paper's own land is read like a blue one, and a long, unbranched, curving
+    stroke made of it is evidence of a river in its own right.
 
     ``water`` is everything the map reads as water at working size -- see
     `wet_mask`. Returns the river mask, the water that remains once the rivers
@@ -476,8 +524,15 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
     water = np.asarray(water, dtype=bool)
     height, width = water.shape
     short_side = max(1, min(height, width))
+    drawn_water = water
+    if ink is not None:
+        ink = np.asarray(ink, dtype=bool)
+        if ink.shape != water.shape or not ink.any():
+            ink = None
+        else:
+            water = water | ink
     if max_width_cells is None:
-        max_width_cells = int(round(short_side * MAX_RIVER_WIDTH_SHARE))
+        max_width_cells = river_width_cells(water.shape)
     max_width_cells = int(np.clip(max_width_cells, MIN_RIVER_WIDTH_CELLS,
                                   MAX_RIVER_WIDTH_CELLS))
     if min_length_cells is None:
@@ -566,6 +621,12 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         coast_share = np.where(length > 0, coast / np.maximum(length, 1), 1.0)
     stroke = (enclosed & (length >= 2) & (elongation >= STROKE_ELONGATION)
               & (spread <= STROKE_WIDTH_SPREAD) & (coast_share <= STROKE_COAST_SHARE))
+    if ink is not None:
+        # A thread that is pen work on dry paper, not drawn water, is judged
+        # only as ink (below): an even ruled line is not a river.
+        pen_only = np.bincount(labels[candidates], weights=(ink & ~drawn_water)[candidates],
+                               minlength=count + 1) / np.maximum(sizes, 1)
+        stroke &= pen_only < 0.5
     clear = (stroke & (elongation >= CLEAR_STROKE_ELONGATION)
              & (spread <= CLEAR_STROKE_WIDTH_SPREAD)
              & (coast_share <= CLEAR_STROKE_COAST_SHARE)
@@ -586,15 +647,37 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
             share = np.bincount(labels[inside], weights=apart, minlength=count + 1) \
                 / np.maximum(sizes, 1)
             own_colour = stroke & (share >= 0.5)
+    # Inked in the land's own paper: mostly pen, inland, unbranched (a word
+    # of lettering is all ends), and curving (a ruled line is not a river).
+    inked = np.zeros(count + 1, dtype=bool)
+    if ink is not None:
+        ink_share = np.bincount(labels[candidates], weights=ink[candidates],
+                                minlength=count + 1) / np.maximum(sizes, 1)
+        ends, straightness, extent = _skeleton_shape(skeleton, labels, count)
+        # A pen line one or two pixels wide has no even width to measure
+        # (every diagonal step reads wider), so it is judged by being thin
+        # and long rather than by the spread of its width.
+        inked = (enclosed & (ink_share >= 0.5) & (length >= 2)
+                 & (elongation >= STROKE_ELONGATION)
+                 & (mean_hw <= max(1.5, max_width_cells / 4.0))
+                 & (coast_share <= CLEAR_STROKE_COAST_SHARE)
+                 & (extent >= 2 * min_length_cells)
+                 & (length <= INK_WIGGLE * extent)
+                 & (ends <= 2 + length / max(1, min_length_cells))
+                 & ~((straightness < INK_RULED) & (length >= 3 * min_length_cells)))
 
     candidate_count = int(enclosed.sum())
     stroke_count = int(stroke.sum())
     clear_length = float(length[clear].sum())
     own_length = float(length[own_colour].sum())
+    inked_length = float(length[inked].sum())
     evidence: List[str] = []
     if own_length >= 2 * min_length_cells:
         confidence = "high"
         evidence.append("The lines are drawn in a colour of their own, apart from the sea's.")
+    elif inked_length >= 2 * min_length_cells:
+        confidence = "high"
+        evidence.append("Thin pen lines wind through the land the way rivers are inked.")
     elif clear_length >= SAME_COLOUR_STROKE_SHARE * short_side:
         confidence = "medium"
         evidence.append("Long lines of one even width run inland, as a pen draws a river.")
@@ -612,17 +695,18 @@ def read_rivers(water: np.ndarray, *, wrap_x: bool = False,
         "channels_left": candidate_count - stroke_count,
         "clear_strokes": int(clear.sum()),
         "own_colour_strokes": int((stroke & own_colour).sum()),
+        **({"inked_strokes": int(inked.sum())} if ink is not None else {}),
         "confidence": confidence,
         "recommended_mode": "author" if confidence != "low" else "water",
         "evidence": evidence,
     }
     empty.update(measured)
-    if not stroke.any():
+    if not (stroke | inked).any():
         return empty
 
     # Rivers drawn in a colour of their own are those strokes; a thread in
     # the sea's colour beside them is the coast's, not one of them.
-    kept = (own_colour if confidence == "high" else stroke)[labels]
+    kept = ((own_colour | inked) if confidence == "high" else stroke)[labels]
     tolerance = max(0.75, short_side * 0.0015)
     if wrap_x:
         traced = _trace_polylines(skeleton & kept, wrap_x)
@@ -690,9 +774,23 @@ def read_from_map(land: np.ndarray, rgb: Optional[np.ndarray] = None, *,
     """The rivers drawn on an imported map, from its coastline and colours.
 
     The one call the import workshop makes. ``land`` is the confirmed
-    coastline; ``rgb`` is the cleaned sheet, when there is one.
+    coastline; ``rgb`` is the cleaned sheet, when there is one. On a sheet
+    whose land is one paper tone, the pen lines inside the land are measured
+    too (`map_ink`), so rivers inked in the land's own colour are found.
     """
-    return read_rivers(wet_mask(land, rgb), wrap_x=wrap_x, rgb=rgb, **options)
+    from .map_ink import inked_river_cells
+    water = wet_mask(land, rgb)
+    # A flat two-colour mask has no pen work apart from its water, and its
+    # narrow water's ambiguity is judged as drawn (preserve_separate_banks).
+    inked = None if options.get("preserve_separate_banks") else inked_river_cells(
+        land, rgb, options.get("max_width_cells") or river_width_cells(np.shape(land)))
+    if inked is None:
+        return read_rivers(water, wrap_x=wrap_x, rgb=rgb, **options)
+    # An ink map's rivers are measured on their inland course: narrow water
+    # in the shore band is read as ground here, so a river running out
+    # through a fjord is not one piece with the coast.
+    ink, band = inked
+    return read_rivers(water & ~band, wrap_x=wrap_x, rgb=rgb, ink=ink, **options)
 
 
 def repaired_land(land: np.ndarray, reading: Mapping[str, Any]) -> np.ndarray:
