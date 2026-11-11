@@ -385,6 +385,9 @@
          unavailable -- a run starts, a selection empties. The tip that is
          already on screen has to leave for the reason arriving behind it. */
       else if (yieldsToReason(tipOwner)) hideTip();
+      /* And when the work ends its reason is withdrawn under the pointer:
+         with no words left, an empty box is not a tip. */
+      else if (!tipTextFor(tipOwner) && !tipNameFor(tipOwner)) hideTip();
     }
 
     function onKey(event) {
