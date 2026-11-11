@@ -128,3 +128,47 @@ export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation
  }
  return selected;
 }
+
+/* How far p stands from the nearest edge of any of `rings`. */
+function ringGap(p,rings){
+ let best=Infinity;
+ for(const ring of rings)for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[j],b=ring[i],dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;
+  const t=l2?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l2)):0;
+  const ex=a[0]+dx*t-p[0],ey=a[1]+dy*t-p[1],d=ex*ex+ey*ey;
+  if(d<best)best=d;
+ }
+ return Math.sqrt(best);
+}
+
+/* The polyline cut back from its last point to the last place, walking in from that end,
+   that stands within `reach` of `rings`; null when none does. */
+function cutBack(points,rings,reach,step){
+ for(let k=points.length-1;k>0;k--){
+  const a=points[k-1],b=points[k],l=Det.hypot(b[0]-a[0],b[1]-a[1]);
+  const n=Math.max(1,Math.ceil(l/step));
+  for(let s=n;s>=0;s--){
+   const q=point(a,b,s/n);
+   if(ringGap(q,rings)<=reach)return s===n&&k===points.length-1?points:[...points.slice(0,k),q];
+  }
+ }
+ return null;
+}
+
+/**
+ * A lane that runs on past the town into open country, cut back to within `reach`
+ * metres of the built ground. The planner rules its lanes on past the last back street
+ * and prunes the overshoot as a dead end; drawn whole, those ends ran a hundred metres and
+ * more into the fields, side by side, and stopped there. `loose` says which ends dangle
+ * ([start, end]); `rings` are the blocks and buildings round the lane. Returns the points
+ * kept (shorter than 3 m is none), or null.
+ */
+export function trimLooseLane(points,loose,rings,reach=15){
+ let kept=points;
+ if(loose[1])kept=cutBack(kept,rings,reach,2);
+ if(kept&&loose[0]){
+  const back=cutBack(kept.slice().reverse(),rings,reach,2);
+  kept=back&&back.reverse();
+ }
+ return kept&&pathLength(kept)>=3?kept:null;
+}

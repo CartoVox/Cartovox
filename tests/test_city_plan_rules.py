@@ -72,3 +72,28 @@ out(rows);
         # Cottages in a village, two or three floors in a market town.
         assert row['top'] <= (2 if row['population'] < 3000 else 3 if row['population'] < 12000 else 4 if row['population'] < 30000 else 6), row
     assert [r['path'] for r in result if r['districts'] > 1] == ['districts'] * 5
+
+
+def test_a_town_planned_whole_draws_no_lane_running_on_into_the_fields():
+    """The planner rules its lanes past the last back street; a lane end that meets no
+    other street is cut back to within 15 m of the town's blocks and houses (Delta V16).
+    A coastal town of 4,000 drew lanes up to 386 m long into the fields before."""
+    result = run("""
+const loose=[];
+for(const [population,surface,seed] of [[4000,'coast',11],[2000,'lake',9],[800,null,5]]){
+ const recipe=recipeFor(population,{seed,...(surface?{waterSystem:{version:1,basis:'authored',surface,bearingDeg:30}}:{})});
+ const made=await city.generateCity({version:1,recipe});
+ for(const bytes of made.chunks.values()){
+  const c=doc.decodeChunk(bytes),s=c.streets,key=p=>`${Math.round(p[0])},${Math.round(p[1])}`,ends=new Map(),lines=[];
+  for(let i=0;i<s.count;i++){const r=doc.ringOf(c,'streets',i);lines.push(r);for(const p of [r[0],r.at(-1)])ends.set(key(p),(ends.get(key(p))||0)+1);}
+  const rings=[...Array(c.blocks.count).keys()].map(i=>doc.ringOf(c,'blocks',i)).concat([...Array(c.buildings.count).keys()].map(i=>doc.ringOf(c,'buildings',i)));
+  const gap=p=>Math.min(...rings.map(r=>Math.min(...r.map((a,j)=>{const b=r[(j+1)%r.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(a[0]+dx*t-p[0],a[1]+dy*t-p[1]);}))));
+  lines.forEach((r,i)=>{
+   if(c.enums['streets.role'][s.role[i]]!=='lane')return;
+   for(const p of [r[0],r.at(-1)])if(ends.get(key(p))===1&&gap(p)>16)loose.push([population,Math.round(gap(p))]);
+  });
+ }
+}
+out({loose});
+""")
+    assert result['loose'] == []

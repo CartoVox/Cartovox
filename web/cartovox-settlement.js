@@ -15,7 +15,7 @@ import {WARDS} from './cartovox-settlement-blocks.js';
 import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
 import {builtOutline,surveyedWall,wallCircuit,floodplainRings} from './cartovox-settlement-outline.js';
 import {planSite,firstRadius,harbourWorks} from './cartovox-settlement-site.js';
-import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './cartovox-settlement-paths.js';
+import {partitionPathByPolygons,pathLength,selectBridgeCrossings,trimLooseLane} from './cartovox-settlement-paths.js';
 import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
 import {layWaterNetwork,waterNetworkReport} from './cartovox-settlement-conduits.js';
 import {layOverflow} from './cartovox-settlement-overflow.js';
@@ -471,6 +471,12 @@ export function generate(input,options={}){
   // runs outside every block and stops at the block's edge.
   // The few houses whose footprint reaches past their block's edge are ground the block
   // owns too.
+  // How many streets end at each point, so a lane's end that meets nothing is known.
+  const endKey=p=>`${Math.round(p[0]*1000)},${Math.round(p[1]*1000)}`,spurEnds=new Map();
+  const countEnd=p=>spurEnds.set(endKey(p),(spurEnds.get(endKey(p))||0)+1);
+  for(let e=0;e<g.edgeCount;e++){countEnd(g.point(g.ea[e]));countEnd(g.point(g.eb[e]));}
+  for(const spur of town.spurs){countEnd(spur.a);countEnd(spur.b);}
+  const looseEnd=p=>spurEnds.get(endKey(p))===1;
   const blockBoxes=[...town.blocks.map(x=>x.ring),...town.buildings.map(x=>x.ring)].map(ring=>{const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);return {ring,x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};});
   for(const spur of town.spurs){
    if(spur.props?.locked_id)continue;
@@ -489,6 +495,15 @@ export function generate(input,options={}){
    // The quay runs along the town's own waterfront; past the last house it is not drawn
    // on as a lane into the fields.
    if(role==='quay'&&Det.hypot((spur.a[0]+spur.b[0])/2,(spur.a[1]+spur.b[1])/2)>radius*1.05&&Math.min(Det.hypot(...spur.a),Det.hypot(...spur.b))>radius)continue;
+   if(!approachSpur&&role!=='quay'){
+    // A back lane stops a few metres past the last house rather than running on into
+    // the fields: an end that meets no other street is cut back to the built ground,
+    // and a lane dropped whole leaves the lane it ran on from loose in turn.
+    const reach=15,rings=blockBoxes.filter(x=>x.x0<=hi[0]+reach&&x.x1>=lo[0]-reach&&x.y0<=hi[1]+reach&&x.y1>=lo[1]-reach).map(x=>x.ring);
+    const kept=pieces.map(piece=>trimLooseLane(piece,[looseEnd(piece[0]),looseEnd(piece.at(-1))],rings,reach)).filter(Boolean);
+    pieces.splice(0,pieces.length,...kept);
+    if(!kept.length)for(const p of [spur.a,spur.b])spurEnds.set(endKey(p),(spurEnds.get(endKey(p))||1)-1);
+   }
    for(const piece of pieces)street(piece.map(q=>[round(q[0]),round(q[1])]),{width:approachSpur?Math.min(spur.props.width||6,village?4:5):3.5,class:role==='quay'?'town':approachSpur?'main':'local',role:role==='quay'?'quay':'lane',...(approachSpur?{approach_spur:true}:{})});
   }
   // Bridges the plan built (cartovox-settlement-site.js): square to the flow at a narrow

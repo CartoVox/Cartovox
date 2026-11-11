@@ -12,7 +12,7 @@
 import {planTown} from './cartovox-settlement-town.js';
 import {planSite,firstRadius} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
-import {partitionPathByPolygons,pathLength} from './cartovox-settlement-paths.js';
+import {partitionPathByPolygons,pathLength,trimLooseLane} from './cartovox-settlement-paths.js';
 import {convexHull,area,centroid,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
 import {streams,hash32 as rngHash} from './cartovox-settlement-rng.js';
 import {simplifyLine,simplifyRing,traceLoops,loopArea} from './cartovox-city-footprint.js';
@@ -82,11 +82,20 @@ function boxGrid(rings,cell){
  }};
 }
 
+/* How far past the last house or block a back lane runs before it stops. */
+const LANE_REACH_M=15;
+
 /* The street pieces generate() draws from a planned town: every graph edge but bridges
    and locked streets, every pruned spur cut where it runs into a block or a house, then
    the bridges. */
 function streetPieces(town,village){
  const out=[],g=town.graph;
+ // How many streets end at each point, so a lane's end that meets nothing is known.
+ const endKey=p=>`${Math.round(p[0]*1000)},${Math.round(p[1]*1000)}`,ends=new Map();
+ const count=p=>ends.set(endKey(p),(ends.get(endKey(p))||0)+1);
+ for(let e=0;e<g.edgeCount;e++){count(g.point(g.ea[e]));count(g.point(g.eb[e]));}
+ for(const spur of town.spurs){count(spur.a);count(spur.b);}
+ const looseEnd=p=>ends.get(endKey(p))===1;
  for(let e=0;e<g.edgeCount;e++){
   const meta=g.emeta[e]||{};
   if(meta.role==='bridge'||meta.locked_id)continue;
@@ -110,6 +119,20 @@ function streetPieces(town,village){
   const pieces=parts&&parts.wet.length?parts.dry.filter(piece=>pathLength(piece)>=3).map(piece=>[cutEnd(piece[0],piece.at(-1)),...piece.slice(1,-1),cutEnd(piece.at(-1),piece[0])]):[[spur.a,spur.b]];
   const approach=role==='approach';
   if(role==='quay'&&Det.hypot((spur.a[0]+spur.b[0])/2,(spur.a[1]+spur.b[1])/2)>town.builtRadius*1.05&&Math.min(Det.hypot(...spur.a),Det.hypot(...spur.b))>town.builtRadius)continue;
+  if(!approach&&role!=='quay'){
+   // A back lane stops a few metres past the last house rather than running on into
+   // the fields: an end that meets no other street is cut back to the built ground.
+   const rings=grid.near([lo[0]-LANE_REACH_M,lo[1]-LANE_REACH_M],[hi[0]+LANE_REACH_M,hi[1]+LANE_REACH_M]);
+   const kept=[];
+   for(const piece of pieces){
+    const lane=trimLooseLane(piece,[looseEnd(piece[0]),looseEnd(piece.at(-1))],rings,LANE_REACH_M);
+    if(lane)kept.push(lane);
+   }
+   pieces.splice(0,pieces.length,...kept);
+   // A lane dropped whole leaves the lane it ran on from loose in turn (the planner
+   // lists a dead end's outer edge before the edge it hangs from).
+   if(!kept.length)for(const p of [spur.a,spur.b])ends.set(endKey(p),(ends.get(endKey(p))||1)-1);
+  }
   for(const piece of pieces)out.push({points:piece,cls:role==='quay'?'town':approach?'main':'local',role:role==='quay'?'quay':approach?'approach':'lane',
    width:approach?Math.min(spur.props.width||6,village?4:5):3.5,flags:approach?STREET_FLAGS.approachSpur:0});
  }
