@@ -162,17 +162,48 @@
     if (!data || !image.naturalWidth) return;
     const canvas = node('tabletop-templates'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
     const c = canvas.getContext('2d');
-    c.lineWidth = Math.max(2, canvas.width / 400); c.strokeStyle = '#f08a5d'; c.fillStyle = '#f08a5d40';
-    for (const row of data.state.templates || []) {areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();}
+    c.lineWidth = Math.max(2, canvas.width / 400);
+    for (const row of data.state.templates || []) {
+      c.strokeStyle = row.color; c.fillStyle = row.color + '40'; areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
+    }
+  }
+  /* The placed area under a point, the topmost first, for dragging it. */
+  function areaAt(at) {
+    const c = node('tabletop-templates').getContext('2d'), width = image.naturalWidth, height = image.naturalHeight;
+    return [...data.state.templates].reverse().find(row => {areaPath(c, row, width, height); return c.isPointInPath(at.x / 100 * width, at.y / 100 * height);});
+  }
+  /* The same area turned about its origin, measured on the sheet so a
+     non-square map does not shear it. */
+  function turnArea(row, degrees) {
+    const width = image.naturalWidth, height = image.naturalHeight, angle = degrees * Math.PI / 180;
+    const dx = (row.to_x - row.x) / 100 * width, dy = (row.to_y - row.y) / 100 * height;
+    const clamp = n => Math.max(0, Math.min(100, Number(n.toFixed(4))));
+    return {...row, to_x: clamp(row.x + (dx * Math.cos(angle) - dy * Math.sin(angle)) / width * 100),
+      to_y: clamp(row.y + (dx * Math.sin(angle) + dy * Math.cos(angle)) / height * 100)};
+  }
+  function shiftArea(row, from, to) {
+    const dx = Math.max(-Math.min(row.x, row.to_x), Math.min(100 - Math.max(row.x, row.to_x), to.x - from.x));
+    const dy = Math.max(-Math.min(row.y, row.to_y), Math.min(100 - Math.max(row.y, row.to_y), to.y - from.y));
+    return {...row, x: row.x + dx, y: row.y + dy, to_x: row.to_x + dx, to_y: row.to_y + dy};
   }
   function drawTemplateList() {
     const list = node('tabletop-template-list'); list.replaceChildren();
     for (const row of data.state.templates) {
       const div = document.createElement('div'); div.className = 'tabletop-template-row';
       const label = document.createElement('span'); label.textContent = areaLabel(row);
+      const colour = document.createElement('input'); colour.type = 'color'; colour.value = row.color;
+      colour.setAttribute('aria-label', t('Colour of {area}', {area: label.textContent}));
+      colour.addEventListener('change', () => change({action: 'template-update', template: {...row, color: colour.value}}, 'Area colour saved.'));
+      const turns = [[-15, '↺'], [15, '↻']].map(([degrees, mark]) => {
+        const el = button(mark, () => change({action: 'template-update', template: turnArea(row, degrees)}, 'Area turned.'));
+        el.className = 'btn btn-ghost btn-sm';
+        el.setAttribute('aria-label', t(degrees < 0 ? 'Turn {area} left' : 'Turn {area} right', {area: label.textContent}));
+        el.disabled = row.shape === 'circle';
+        return el;
+      });
       const remove = button(t('Remove'), () => change({action: 'template-remove', id: row.id}, 'Area removed.'));
       remove.className = 'btn btn-ghost btn-sm'; remove.setAttribute('aria-label', t('Remove {area}', {area: label.textContent}));
-      div.append(label, remove); list.append(div);
+      div.append(label, colour, ...turns, remove); list.append(div);
     }
   }
   function button(text, onClick) {
@@ -190,7 +221,7 @@
       el.classList.toggle('is-hidden', !player && !row.visible); el.classList.toggle('is-selected', !player && row.id === selected); el.classList.toggle('is-active', row.id === data.state.active);
       const name = player ? row.label : row.name;
       el.textContent = name.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
-      el.title = name + (row.conditions ? ' · ' + row.conditions : ''); el.setAttribute('aria-label', name);
+      el.title = name + (row.conditions.length ? ' · ' + conditionText(row.conditions) : ''); el.setAttribute('aria-label', name);
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
       el.classList.toggle('is-defeated', Boolean(row.defeated));
       el.append(label);
@@ -205,16 +236,36 @@
       if (!player) el.addEventListener('click', () => selectToken(row.id));
     }
   }
+  /* Conditions as the players read them ("Poisoned (2)") and as the form
+     types them ("Poisoned 2"); world/tabletop.py conditions() reads both. */
+  function conditionText(rows, typed = false) {
+    return rows.map(row => row.rounds ? (typed ? `${row.name} ${row.rounds}` : t('{name} ({rounds})', row)) : row.name).join(', ');
+  }
+  function conditionChips(row) {
+    const list = document.createElement('span'); list.className = 'tabletop-condition-chips';
+    row.conditions.forEach((item, index) => {
+      const chip = document.createElement('span'); chip.className = 'tabletop-condition-chip';
+      chip.textContent = item.rounds ? t('{name} ({rounds})', item) : item.name;
+      if (item.rounds) chip.title = t('{rounds} rounds left; one goes at the start of each of its turns', item);
+      const remove = button('×', () => change({action: 'conditions', id: row.id, conditions: row.conditions.filter((_, i) => i !== index)}, 'Condition removed.'));
+      remove.setAttribute('aria-label', t('Remove {condition}', {condition: item.name}));
+      chip.append(remove); list.append(chip);
+    });
+    return list;
+  }
   /* Healthy above half, bloodied at half or less, down at zero, as the
      tabletops' trackers colour them; null without hit points to read. */
   function health(row) {
     if (row.hp === null || row.hp === undefined || !(row.max_hp > 0)) return null;
     return row.hp <= 0 ? 'down' : row.hp * 2 <= row.max_hp ? 'bloodied' : 'healthy';
   }
-  /* "-8" hurts, "+5" heals, a bare number sets the hit points. */
+  /* "-8" hurts, "+5" heals, "t5" gives temporary hit points, a bare number
+     sets the hit points. */
   function hpCommand(text) {
     const value = String(text).trim().replace('−', '-');
-    let match = /^([+-])\s*(\d+(?:\.\d+)?)$/.exec(value);
+    let match = /^t\s*(\d+(?:\.\d+)?)$/i.exec(value);
+    if (match) return {temp_hp: Number(match[1])};
+    match = /^([+-])\s*(\d+(?:\.\d+)?)$/.exec(value);
     if (match) return {delta: Number(match[2]) * (match[1] === '-' ? -1 : 1)};
     match = /^\d+(?:\.\d+)?$/.exec(value);
     return match ? {hp: Number(value)} : null;
@@ -222,33 +273,37 @@
   function turnRow(row) {
     const li = document.createElement('li');
     li.className = 'tabletop-turn-row';
-    li.classList.toggle('is-active', row.id === data.state.active);
+    li.classList.toggle('is-active', activeSlot(row));
     li.classList.toggle('is-defeated', row.defeated);
-    const name = button(`${row.initiative} · ${row.name}`, () => selectToken(row.id));
+    li.classList.toggle('is-grouped', Boolean(row.group));
+    const name = button(`${row.initiative} · ${row.group ? row.group + ' · ' : ''}${row.name}`, () => selectToken(row.id));
     name.className = 'tabletop-turn-name';
-    name.title = row.conditions ? t('Conditions: {conditions}', {conditions: row.conditions}) : '';
-    if (row.conditions) {
-      const conditions = document.createElement('small'); conditions.textContent = row.conditions; name.append(conditions);
-    }
     const hp = document.createElement('input');
     hp.className = 'tabletop-turn-hp'; hp.inputMode = 'text'; hp.maxLength = 12;
-    hp.placeholder = row.hp === null ? t('HP') : row.max_hp ? `${row.hp}/${row.max_hp}` : String(row.hp);
-    hp.setAttribute('aria-label', t('Hit points of {name}: type -8 to hurt, +5 to heal', {name: row.name}));
+    hp.placeholder = (row.hp === null ? t('HP') : row.max_hp ? `${row.hp}/${row.max_hp}` : String(row.hp)) + (row.temp_hp ? ` +${row.temp_hp}` : '');
+    hp.setAttribute('aria-label', t('Hit points of {name}: type -8 to hurt, +5 to heal, t5 for temporary hit points', {name: row.name}));
     const state = health(row);
     if (state) hp.dataset.health = state;
     hp.addEventListener('keydown', event => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       const command = hpCommand(hp.value);
-      if (!command) {status('Type -8 to hurt, +5 to heal, or a number to set the hit points.'); return;}
-      change({action: 'hp', id: row.id, ...command}, command.hp !== undefined ? 'Hit points set.' : command.delta < 0 ? 'Harm applied.' : 'Healing applied.');
+      if (!command) {status('Type -8 to hurt, +5 to heal, t5 for temporary hit points, or a number to set the hit points.'); return;}
+      change({action: 'hp', id: row.id, ...command}, command.temp_hp !== undefined ? 'Temporary hit points set.' : command.hp !== undefined ? 'Hit points set.' : command.delta < 0 ? 'Harm applied.' : 'Healing applied.');
     });
     const defeated = document.createElement('label'); defeated.className = 'tabletop-check tabletop-turn-defeated';
     const box = document.createElement('input'); box.type = 'checkbox'; box.checked = row.defeated;
     box.addEventListener('change', () => change({action: 'defeated', id: row.id, defeated: box.checked}, box.checked ? 'Marked defeated; its turns are passed over.' : 'Back in the fight.'));
     defeated.append(box, document.createTextNode(' ' + t('Defeated')));
     li.append(name, hp, defeated);
+    if (row.conditions.length) li.append(conditionChips(row));
     return li;
+  }
+  /* A group shares its turn (world/tabletop.py _slots): every member of the
+     active token's group at its initiative reads as acting. */
+  function activeSlot(row) {
+    const active = data.state.tokens.find(item => item.id === data.state.active);
+    return Boolean(active) && (row.id === active.id || (Boolean(active.group) && row.group === active.group && row.initiative === active.initiative));
   }
   function drawDoors() {
     node('tabletop-door-markers').replaceChildren();
@@ -270,7 +325,7 @@
     }
     if (!data.state.tokens.length) node('tabletop-token-list').textContent = t('No tokens yet.');
     node('tabletop-turn-list').replaceChildren();
-    [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.id.localeCompare(b.id))
+    [...data.state.tokens].filter(row => row.initiative !== null).sort((a, b) => b.initiative - a.initiative || a.group.localeCompare(b.group) || a.id.localeCompare(b.id))
       .forEach(row => node('tabletop-turn-list').append(turnRow(row)));
     node('tabletop-round').textContent = data.state.round ? t('· round {round}', {round: data.state.round}) : '';
     node('tabletop-rolls').replaceChildren();
@@ -361,8 +416,9 @@
   function fillToken(row) {
     draft = {...row}; selected = row.id || null;
     node('tabletop-token-heading').textContent = t(selected ? 'Edit token' : 'New token');
-    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'initiative', 'initiative_bonus', 'conditions', 'notes'];
+    const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'temp_hp', 'initiative', 'initiative_bonus', 'group', 'notes'];
     keys.forEach(key => {node('tabletop-token-' + key.replaceAll('_', '-')).value = row[key] ?? '';});
+    node('tabletop-token-conditions').value = conditionText(row.conditions || [], true);
     node('tabletop-token-visible').checked = row.visible || false;
     node('tabletop-token-source').textContent = row.source ? t('Source: {source}', {source: row.source}) : '';
     const character = sameWorld(row.source_world, worldIdentity()) ? context?.characters.find(item => item.id === row.source) : null;
@@ -380,7 +436,7 @@
   function newToken(values = {}) {
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
-    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: '', notes: '', visible: false, source: '', ...values});
+    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: [], notes: '', visible: false, source: '', temp_hp: null, group: '', ...values});
     tokenDirty = true; controls(); node('tabletop-token-name').focus();
   }
   function relatedContext() {
@@ -464,7 +520,11 @@
     if (!drag?.from || !drag.to || drag.kind === 'pan' || drag.kind === 'token') return;
     const c = canvas.getContext('2d'), a = drag.from, b = drag.to;
     c.strokeStyle = '#ffdc8a'; c.fillStyle = '#ffdc8a33'; c.lineWidth = 3 / Math.max(.3, zoom); c.setLineDash([6 / zoom, 4 / zoom]);
-    if (tool === 'area') {
+    if (drag.kind === 'area-move') {
+      const row = shiftArea(drag.row, a, b);
+      areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
+      node('tabletop-measure').textContent = areaLabel(row);
+    } else if (tool === 'area') {
       const row = {shape: node('tabletop-area-shape').value, x: a.x, y: a.y, to_x: b.x, to_y: b.y};
       areaPath(c, row, canvas.width, canvas.height); c.fill(); c.stroke();
       node('tabletop-measure').textContent = areaLabel(row);
@@ -492,6 +552,7 @@
         start: {x: event.clientX, y: event.clientY}, width: box.width, height: box.height};
       token.classList.add('is-selected');
     } else if (player || tool === 'select') drag = {kind: 'pan', start: {x: event.clientX, y: event.clientY}, offset: {...offset}};
+    else if (tool === 'area' && areaAt(from)) drag = {kind: 'area-move', from, to: from, row: areaAt(from)};
     else drag = {kind: 'tool', from, to: from};
     board.setPointerCapture(event.pointerId); event.preventDefault();
   });
@@ -511,6 +572,11 @@
     if (finished.kind === 'token') {
       if (finished.position) await change({action: 'move', id: finished.row.id, ...finished.position}, 'Token moved.');
       if (data) selectToken(finished.row.id);
+    }
+    else if (finished.kind === 'area-move') {
+      const row = shiftArea(finished.row, finished.from, finished.to);
+      if (row.x !== finished.row.x || row.y !== finished.row.y) await change({action: 'template-update', template: row}, 'Area moved.');
+      guide();
     }
     else if (finished.kind === 'tool' && finished.to && tool === 'area' && !player) {
       const row = {shape: node('tabletop-area-shape').value, x: finished.from.x, y: finished.from.y, to_x: finished.to.x, to_y: finished.to.y};
@@ -585,7 +651,7 @@
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
     document.querySelectorAll('[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === tool)));
-    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
+    status(tool === 'select' ? 'Drag tokens to move or drag the background to pan.' : tool === 'sight' ? 'Click a point to reveal its sight into manual fog.' : ({ruler: 'Drag on the map to measure a distance.', area: 'Drag from the origin to place an area, or drag a placed area to move it; players see it too.', reveal: 'Drag on the map to reveal an area.', cover: 'Drag on the map to cover an area.'})[tool]);
   }));
   node('tabletop-new-token').addEventListener('click', () => newToken());
   /* A quick NPC (world/quick_npc.py): a new, unsaved token named in the
@@ -608,9 +674,11 @@
     if (!draft || busy || loading || !node('tabletop-token-form').reportValidity()) return false;
     const row = {...draft, id: draft.id || makeId()};
     draft.id = row.id;
-    ['name', 'label', 'kind', 'color', 'conditions', 'notes'].forEach(key => {row[key] = node('tabletop-token-' + key).value;});
+    ['name', 'label', 'kind', 'color', 'conditions', 'notes', 'group'].forEach(key => {row[key] = node('tabletop-token-' + key).value;});
+    row.group = row.group.trim();
     ['x', 'y', 'size', 'vision'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
-    ['hp', 'max_hp', 'initiative'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    ['hp', 'max_hp', 'temp_hp', 'initiative'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
+    if (row.temp_hp === 0) row.temp_hp = null;
     row.initiative_bonus = Number(node('tabletop-token-initiative-bonus').value) || 0;
     row.visible = node('tabletop-token-visible').checked;
     if (await change({action: 'token', token: row}, 'Token saved.')) {tokenDirty = false; selectToken(row.id); controls(); return true;}
@@ -687,7 +755,7 @@
     const steps = view.state.visibility === 'party' ? view.vision.filter(p => p.length >= 3).map(points => ({op: 'reveal', points})) : view.state.fog;
     paint.paint(fog.getContext('2d'), width, height, steps);
     for (const row of view.state.templates || []) {
-      areaPath(c, row, width, height); c.fillStyle = '#f08a5d40'; c.strokeStyle = '#f08a5d'; c.lineWidth = Math.max(2, width / 400); c.fill(); c.stroke();
+      areaPath(c, row, width, height); c.fillStyle = row.color + '40'; c.strokeStyle = row.color; c.lineWidth = Math.max(2, width / 400); c.fill(); c.stroke();
     }
     c.drawImage(fog, 0, 0);
     const cell = width / data.grid.columns;

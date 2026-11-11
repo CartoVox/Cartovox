@@ -26,6 +26,9 @@ MAX_VISION = 12
 #: Spell and blast areas placed on one map (circle, cone, line, square).
 MAX_TEMPLATES = 30
 TEMPLATE_SHAPES = ('circle', 'cone', 'line', 'square')
+TEMPLATE_COLOUR = '#f08a5d'
+#: Conditions on one token; each may count down a number of rounds.
+MAX_CONDITIONS = 12
 ID = re.compile(r'[A-Za-z0-9_-]{1,80}')
 MAP_KEY = re.compile(r'[A-Za-z0-9_-]{1,80}@-?\d{1,2}')
 #: NdS, optionally keeping the highest or lowest K (2d20kh1 is advantage),
@@ -69,16 +72,17 @@ def _world_identity(value):
 def token(value):
     defaults = dict(id=uuid4().hex, name='Token', label='Token', kind='npc', color='#ae7857',
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
-                    initiative=None, initiative_bonus=0, defeated=False, conditions='', notes='', source='',
-                    source_world=None)
+                    initiative=None, initiative_bonus=0, defeated=False, conditions=[], notes='', source='',
+                    source_world=None, temp_hp=None, group='')
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
     _world_identity(result['source_world'])
     if not isinstance(result['id'], str) or not ID.fullmatch(result['id']):
         raise ValueError('Invalid token identity')
-    for key, limit in [('name', 80), ('label', 80), ('conditions', 120), ('notes', 2000), ('source', 240)]:
+    for key, limit in [('name', 80), ('label', 80), ('notes', 2000), ('source', 240), ('group', 40)]:
         _text(result[key], limit, empty=key not in ('name', 'label'))
+    result['conditions'] = conditions(result['conditions'])
     if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
             or type(result['defeated']) is not bool \
             or not isinstance(result['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', result['color']):
@@ -86,9 +90,37 @@ def token(value):
     for key, low, high in [('x', 0, 100), ('y', 0, 100), ('size', .25, 10), ('vision', 0, 1000),
                            ('initiative_bonus', -50, 50)]:
         _number(result[key], low, high)
-    for key, low, high in [('hp', -100000, 100000), ('max_hp', 0, 100000), ('initiative', -1000, 1000)]:
+    for key, low, high in [('hp', -100000, 100000), ('max_hp', 0, 100000), ('initiative', -1000, 1000),
+                           ('temp_hp', 0, 100000)]:
         if result[key] is not None:
             _number(result[key], low, high)
+    return result
+
+
+def conditions(value):
+    """A token's conditions as chips: a name, and the rounds left or None.
+
+    A counted condition loses a round at the start of its token's turn and
+    ends when none are left (``_tick``); an uncounted one stays until the
+    game master removes it. Typed text such as "Prone, Poisoned 3" reads as
+    one chip per comma, a trailing number counting its rounds.
+    """
+    if isinstance(value, str):
+        _text(value, 600)
+        value = [dict(name=match[1], rounds=int(match[2]) if match[2] else None)
+                 for part in value.split(',') if part.strip()
+                 for match in [re.fullmatch(r'\s*(.*?)\s*(?:\b(\d{1,4}))?\s*', part)]]
+        value = [row if row['name'] else dict(name=str(row['rounds']), rounds=None) for row in value]
+    if not isinstance(value, list) or len(value) > MAX_CONDITIONS:
+        raise ValueError(f'A token carries up to {MAX_CONDITIONS} conditions')
+    result = []
+    for row in value:
+        if not isinstance(row, dict) or set(row) != {'name', 'rounds'}:
+            raise ValueError('Invalid token condition')
+        _text(row['name'], 40, empty=False)
+        if row['rounds'] is not None and (type(row['rounds']) is not int or not 1 <= row['rounds'] <= 1000):
+            raise ValueError('A condition lasts 1 to 1,000 rounds, or until removed')
+        result.append(dict(name=row['name'].strip(), rounds=row['rounds']))
     return result
 
 
@@ -100,9 +132,11 @@ def template(value):
     its end as it is long, a line one cell wide); a square has the origin at
     one corner and its side as the larger of the two offsets.
     """
-    if not isinstance(value, dict) or set(value) != {'id', 'shape', 'x', 'y', 'to_x', 'to_y'} \
+    if isinstance(value, dict): value = {'color': TEMPLATE_COLOUR, **value}
+    if not isinstance(value, dict) or set(value) != {'id', 'shape', 'x', 'y', 'to_x', 'to_y', 'color'} \
             or not isinstance(value['id'], str) or not ID.fullmatch(value['id']) \
-            or value['shape'] not in TEMPLATE_SHAPES:
+            or value['shape'] not in TEMPLATE_SHAPES \
+            or not isinstance(value['color'], str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value['color']):
         raise ValueError('Invalid tabletop area')
     for key in ('x', 'y', 'to_x', 'to_y'):
         _number(value[key], 0, 100)
@@ -344,7 +378,7 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         "disposition": {"party": 1, "npc": -1}.get(row["kind"], 0),
         "texture": {"src": "icons/svg/mystery-man.svg", "tint": row["color"]},
         "sight": {"enabled": row["vision"] > 0, "range": row["vision"]},
-        "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"]}},
+        "flags": {"cartovox": {"label": row["label"], "conditions": row["conditions"], "group": row["group"]}},
     } for row in state['tokens']]
     templates = []
     for row in state['templates']:
@@ -352,7 +386,7 @@ def foundry_pieces(identifier, width, height, grid_px, distance, document='compo
         dx, dy = row['to_x'] / 100 * width - x, row['to_y'] / 100 * height - y
         length = math.hypot(dx, dy) / grid_px * distance
         item = {"x": round(x, 2), "y": round(y, 2), "direction": round(math.degrees(math.atan2(dy, dx)) % 360, 2),
-                "distance": round(length, 2), "fillColor": "#f08a5d"}
+                "distance": round(length, 2), "fillColor": row['color']}
         if row['shape'] == 'circle':
             item.update(t='circle', direction=0)
         elif row['shape'] == 'cone':
@@ -423,33 +457,61 @@ def _token_row(state, identifier):
     return row
 
 
+def _slots(state):
+    """The turn order as slots: one per token, or one per initiative group.
+
+    Tokens sharing a group name and an initiative act together in one slot
+    (group initiative), so the order has a single turn for the whole pack.
+    """
+    ordered = sorted((row for row in state['tokens'] if row['initiative'] is not None),
+                     key=lambda row: (-row['initiative'], row['group'], row['id']))
+    slots = []
+    for row in ordered:
+        last = slots[-1] if slots else None
+        if row['group'] and last and last[0]['group'] == row['group'] and last[0]['initiative'] == row['initiative']:
+            last.append(row)
+        else:
+            slots.append([row])
+    return slots
+
+
+def _tick(slot):
+    """A new turn for these tokens: their counted conditions lose a round."""
+    for row in slot:
+        row['conditions'] = [dict(item, rounds=item['rounds'] - 1) if item['rounds'] else item
+                             for item in row['conditions'] if item['rounds'] != 1]
+
+
 def _turn(state, step):
     """Move the turn one place on (``step`` 1) or back (-1).
 
     Defeated tokens keep their place in the order but are passed over, as a
     virtual tabletop's "skip defeated" does. The round counts up when the
     order wraps forward and back down (never below one) when it wraps back.
+    A turn reached going forward counts down its tokens' conditions; going
+    back does not give the rounds back.
     """
     if step not in (1, -1): raise ValueError('A turn moves one place on or back')
-    ordered = sorted((row for row in state['tokens'] if row['initiative'] is not None),
-                     key=lambda row: (-row['initiative'], row['id']))
-    if not ordered: raise ValueError('Set initiative on a token or roll initiative first')
-    ids = [row['id'] for row in ordered]
-    acting = {row['id'] for row in ordered if not row['defeated']}
-    if not acting: raise ValueError('Every token in the turn order is defeated')
-    index = ids.index(state['active']) if state['active'] in ids else (-1 if step == 1 else 0)
-    if step == -1 and state['round'] <= 1 and state['active'] in ids \
-            and not any(i in acting for i in ids[:index]):
+    slots = _slots(state)
+    if not slots: raise ValueError('Set initiative on a token or roll initiative first')
+    acting = [any(not row['defeated'] for row in slot) for slot in slots]
+    if not any(acting): raise ValueError('Every token in the turn order is defeated')
+    index = next((i for i, slot in enumerate(slots) if state['active'] in {row['id'] for row in slot}),
+                 -1 if step == 1 else 0)
+    active_known = any(state['active'] in {row['id'] for row in slot} for slot in slots)
+    if step == -1 and state['round'] <= 1 and active_known and not any(acting[:index]):
         raise ValueError('This is the first turn of the fight')
     while True:
         index += step
-        if index >= len(ids):
+        if index >= len(slots):
             index = 0; state['round'] += 1
         elif index < 0:
-            index = len(ids) - 1; state['round'] = max(1, state['round'] - 1)
-        if ids[index] in acting: break
+            index = len(slots) - 1; state['round'] = max(1, state['round'] - 1)
+        if acting[index]: break
     if state['round'] == 0: state['round'] = 1
-    state['active'] = ids[index]
+    slot = slots[index]
+    state['active'] = next(row['id'] for row in slot if not row['defeated'])
+    if step == 1: _tick(slot)
 
 
 def _hurt(row, command):
@@ -458,13 +520,23 @@ def _hurt(row, command):
     Healing stops at the token's maximum when it has one. An NPC brought to
     zero is marked defeated, and healed above zero stands again; a party
     member at zero is down, not out, so the order still reaches them.
+    Temporary hit points take harm first and are never healed; ``temp_hp``
+    sets them (zero clears them).
     """
+    if 'temp_hp' in command:
+        temp = _number(command['temp_hp'], 0, 100000)
+        row['temp_hp'] = temp or None
+        return
     if 'hp' in command:
         row['hp'] = _number(command['hp'], -100000, 100000)
     else:
         delta = _number(command.get('delta'), -100000, 100000)
         start = row['hp'] if row['hp'] is not None else row['max_hp']
         if start is None: raise ValueError('Give the token hit points first')
+        if delta < 0 and row['temp_hp']:
+            absorbed = min(row['temp_hp'], -delta)
+            row['temp_hp'] = row['temp_hp'] - absorbed or None
+            delta += absorbed
         value = start + delta
         if delta > 0 and row['max_hp'] is not None: value = min(value, max(start, row['max_hp']))
         row['hp'] = max(-100000, min(100000, value))
@@ -518,16 +590,25 @@ def save(identifier, command):
     elif action == 'initiative':
         # "rest" rolls only for tokens nobody has given a value, as a virtual
         # tabletop's "Roll NPCs" does, so the players' own typed rolls stay.
+        # A group rolls once, with its first member's bonus, so the pack
+        # shares one place in the order (group initiative).
         scope = command.get('scope', 'all')
         if scope not in ('all', 'rest'): raise ValueError('Choose whom to roll initiative for')
+        groups = {}
         for row in state['tokens']:
             if row['kind'] != 'marker' and (scope == 'all' or row['initiative'] is None):
+                if row['group'] and row['group'] in groups:
+                    row['initiative'] = groups[row['group']]
+                    continue
                 row['initiative'] = _roll('d20', False)['total'] + row['initiative_bonus']
+                if row['group']: groups[row['group']] = row['initiative']
         if scope == 'all': state.update(round=0, active=None)
     elif action == 'turn':
         _turn(state, command.get('step', 1))
     elif action == 'hp':
         _hurt(_token_row(state, command.get('id')), command)
+    elif action == 'conditions':
+        _token_row(state, command.get('id'))['conditions'] = conditions(command.get('conditions'))
     elif action == 'defeated':
         row = _token_row(state, command.get('id'))
         if type(command.get('defeated')) is not bool: raise ValueError('Say whether the token is defeated')
@@ -538,6 +619,12 @@ def save(identifier, command):
         if len(state['templates']) >= MAX_TEMPLATES:
             raise ValueError(f'Up to {MAX_TEMPLATES} areas can stand on one map; remove one first')
         state['templates'].append(row)
+    elif action == 'template-update':
+        # Moved, turned or recoloured: the same area under its own identity.
+        row = template(command.get('template'))
+        index = next((i for i, item in enumerate(state['templates']) if item['id'] == row['id']), None)
+        if index is None: raise ValueError('That area is no longer on the table')
+        state['templates'][index] = row
     elif action == 'template-remove':
         state['templates'] = [row for row in state['templates'] if row['id'] != command.get('id')]
     elif action == 'template-clear': state['templates'] = []

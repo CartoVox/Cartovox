@@ -70,7 +70,7 @@
       el.style.left = row.x + '%'; el.style.top = row.y + '%'; el.style.width = row.size / table.grid.columns * 100 + '%';
       el.style.setProperty('--token-color', row.color);
       el.textContent = row.label.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
-      el.title = row.label + (row.conditions ? ' · ' + row.conditions : ''); el.setAttribute('aria-label', mine ? t('{name} · your token', {name: row.label}) : row.label);
+      el.title = row.label + (row.conditions.length ? ' · ' + row.conditions.map(item => item.rounds ? t('{name} ({rounds})', item) : item.name).join(', ') : ''); el.setAttribute('aria-label', mine ? t('{name} · your token', {name: row.label}) : row.label);
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = row.label;
       el.append(label); layer.append(el);
     }

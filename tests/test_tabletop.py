@@ -269,3 +269,44 @@ def test_advantage_keeps_the_higher_die_and_disadvantage_the_lower(library, monk
     state = table.read(identifier)['state']
     state['log'][-1]['total'] = 21  # the sum of both dice is not a kept total
     with pytest.raises(ValueError): act(identifier, 'restore', state=state)
+
+
+def test_conditions_count_down_temp_hp_soaks_harm_and_groups_share_a_turn(library, monkeypatch):
+    identifier = scenes.create('Arena')['id']
+    monkeypatch.setattr(table.secrets, 'randbelow', lambda sides: 9)  # every d20 shows 10
+    act(identifier, 'token', token=dict(name='Hero', label='Hero', kind='party', initiative_bonus=5,
+                                        hp=10, max_hp=10, conditions='Blessed 2, Prone'))
+    for name, bonus in [('Goblin A', 2), ('Goblin B', 0)]:
+        act(identifier, 'token', token=dict(name=name, label='Goblin', group='Goblins', initiative_bonus=bonus))
+    state = act(identifier, 'initiative')['state']
+    by_name = {row['name']: row for row in state['tokens']}
+    assert by_name['Hero']['conditions'] == [dict(name='Blessed', rounds=2), dict(name='Prone', rounds=None)]
+    # The pack rolls once and shares one turn.
+    assert by_name['Goblin A']['initiative'] == by_name['Goblin B']['initiative'] == 12
+    names = []
+    for _ in range(4):
+        state = act(identifier, 'turn')['state']
+        names.append(next(t['label'] for t in state['tokens'] if t['id'] == state['active']))
+    assert names == ['Hero', 'Goblin', 'Hero', 'Goblin'] and state['round'] == 2
+    hero = next(t for t in state['tokens'] if t['name'] == 'Hero')
+    # Two of the hero's turns have begun: Blessed has run out, Prone stays.
+    assert hero['conditions'] == [dict(name='Prone', rounds=None)]
+    act(identifier, 'hp', id=hero['id'], temp_hp=5)
+    row = next(t for t in act(identifier, 'hp', id=hero['id'], delta=-7)['state']['tokens'] if t['id'] == hero['id'])
+    assert (row['hp'], row['temp_hp']) == (8, None)
+    state = act(identifier, 'conditions', id=hero['id'], conditions=[])['state']
+    assert next(t for t in state['tokens'] if t['id'] == hero['id'])['conditions'] == []
+    with pytest.raises(ValueError):
+        act(identifier, 'conditions', id=hero['id'], conditions=[dict(name='Stunned', rounds=0)])
+
+
+def test_an_area_moves_turns_and_takes_a_colour(library):
+    identifier = scenes.create('Arena')['id']
+    area = act(identifier, 'template', template=dict(shape='cone', x=20, y=20, to_x=40, to_y=30))['state']['templates'][0]
+    assert area['color'] == table.TEMPLATE_COLOUR
+    moved = {**area, 'x': 30, 'y': 30, 'to_x': 30, 'to_y': 50, 'color': '#3366cc'}
+    assert act(identifier, 'template-update', template=moved)['state']['templates'] == [moved]
+    with pytest.raises(ValueError, match='no longer'):
+        act(identifier, 'template-update', template={**moved, 'id': 'gone'})
+    with pytest.raises(ValueError):
+        act(identifier, 'template-update', template={**moved, 'color': 'red'})
