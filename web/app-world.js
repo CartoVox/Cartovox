@@ -8,6 +8,9 @@
     'use strict';
     function create(environment) {
       const { SIMULATION_HEALTH_SCHEMA_VERSION, actions, elements, services, state } = environment;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
       function composeVoxelViewer() {
         return window.AtlasVoxels.create({
@@ -193,7 +196,7 @@
         if (!hasSavedWorld) actions.discardWorldMapFocus();
 
         if (next !== 'empty') return;
-        elements.activeWorldTitle.textContent = 'World map';
+        elements.activeWorldTitle.textContent = t('World map');
         elements.activeWorldBadge.textContent = '';
         elements.activeWorldBadge.hidden = true;
         actions.cancelCandidatePreview({ hide: true });
@@ -201,7 +204,7 @@
           elements.worldDashboard.innerHTML = `
       <span class="eyebrow" data-i18n="World workspace">World workspace</span>
       <h2 data-i18n="No world open">No world open</h2>
-      <p>Choose a saved project from Home, or begin in Create.</p>`;
+      <p data-i18n="Choose a saved project from Home, or begin in Create.">Choose a saved project from Home, or begin in Create.</p>`;
         }
         elements.activeMapImg?.removeAttribute('src');
         elements.cellInspector?.classList.add('hidden');

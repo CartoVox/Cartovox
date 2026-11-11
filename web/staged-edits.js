@@ -31,6 +31,9 @@
   'use strict';
 
   const STORAGE_KEY = 'cartovox.stagedEdits.v1';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SCHEMA_VERSION = 2;
   /* The two kinds of edit whose meaning does not depend on anything the
      build has yet to decide. */
@@ -130,34 +133,34 @@
     const relief = saved || have.has('relief');
     const biomes = saved || have.has('biomes');
     const stopped = status === 'failed' || status === 'cancelled';
-    const later = saved ? 'The world is saved: use the Sculptor and the editors.'
-      : stopped ? 'This build stopped before it got there.' : null;
+    const later = saved ? t('The world is saved: use the Sculptor and the editors.')
+      : stopped ? t('This build stopped before it got there.') : null;
     return [
-      { key: 'terrain', title: 'Shape terrain', ready: relief && !saved,
+      { key: 'terrain', title: t('Shape terrain'), ready: relief && !saved,
         text: saved ? later : relief
-          ? 'Raise, lower, plateaus, ridges and islands are staged over the relief the rebuild starts from, and applied once the world is saved.'
-          : stopped ? later : 'Waiting for the plates to settle.' },
-      { key: 'pins', title: 'Place story pins', ready: relief && !saved,
+          ? t('Raise, lower, plateaus, ridges and islands are staged over the relief the rebuild starts from, and applied once the world is saved.')
+          : stopped ? later : t('Waiting for the plates to settle.') },
+      { key: 'pins', title: t('Place story pins'), ready: relief && !saved,
         text: saved ? later : relief
-          ? 'Staged with the terrain; pins alone apply without running the simulation again.'
-          : stopped ? later : 'Waiting for the land to exist.' },
-      { key: 'inspect', title: 'Inspect heights and measure distances', ready: relief,
-        text: relief ? 'Heights are as the plates left them: before erosion, ice and any edits.'
-          : stopped ? later : 'Waiting for the land to exist.' },
-      { key: 'climate', title: 'Read climate and biomes', ready: biomes,
-        text: biomes ? 'Mean temperature, yearly rain and the biome of any cell.'
-          : stopped ? later : 'After rainfall and temperature are solved.' },
-      { key: 'towns', title: 'Found or move towns, draw realms and roads', ready: saved,
+          ? t('Staged with the terrain; pins alone apply without running the simulation again.')
+          : stopped ? later : t('Waiting for the land to exist.') },
+      { key: 'inspect', title: t('Inspect heights and measure distances'), ready: relief,
+        text: relief ? t('Heights are as the plates left them: before erosion, ice and any edits.')
+          : stopped ? later : t('Waiting for the land to exist.') },
+      { key: 'climate', title: t('Read climate and biomes'), ready: biomes,
+        text: biomes ? t('Mean temperature, yearly rain and the biome of any cell.')
+          : stopped ? later : t('After rainfall and temperature are solved.') },
+      { key: 'towns', title: t('Found or move towns, draw realms and roads'), ready: saved,
         text: saved
-          ? 'In the Sculptor: Settlement places a town, Realm traces a border, Road draws a road, and Select moves or removes a town, a road or a realm. Realms & settlements on the world dashboard chooses which ones the world invents, roads and sea lanes too, and Clear generated realms (there or at the top of the Realm tool) keeps the towns and leaves the realms to you. Each rebuilds from the peoples onward; the terrain stays as it is.'
-          : later || 'Towns, roads and realms are placed near the end of the build. Their editors open when the world is saved.' },
-      { key: 'features', title: 'Keep or remove rivers, lakes and other features', ready: false,
-        text: later || 'Features are named and numbered only when the world is saved; there is nothing to point at yet.' },
-      { key: 'lore', title: 'Edit names, lore and the dossier', ready: false,
-        text: later || 'Written last. Editing them before they exist is not possible.' },
-      { key: 'advisor', title: 'The Planet Advisor’s verdict', ready: saved,
-        text: saved ? 'Open it from the map tools.'
-          : 'It checks every system against the others, so it needs the finished world. A partial reading of the stages so far is shown here.' },
+          ? t('In the Sculptor: Settlement places a town, Realm traces a border, Road draws a road, and Select moves or removes a town, a road or a realm. Realms & settlements on the world dashboard chooses which ones the world invents, roads and sea lanes too, and Clear generated realms (there or at the top of the Realm tool) keeps the towns and leaves the realms to you. Each rebuilds from the peoples onward; the terrain stays as it is.')
+          : later || t('Towns, roads and realms are placed near the end of the build. Their editors open when the world is saved.') },
+      { key: 'features', title: t('Keep or remove rivers, lakes and other features'), ready: false,
+        text: later || t('Features are named and numbered only when the world is saved; there is nothing to point at yet.') },
+      { key: 'lore', title: t('Edit names, lore and the dossier'), ready: false,
+        text: later || t('Written last. Editing them before they exist is not possible.') },
+      { key: 'advisor', title: t('The Planet Advisor’s verdict'), ready: saved,
+        text: saved ? t('Open it from the map tools.')
+          : t('It checks every system against the others, so it needs the finished world. A partial reading of the stages so far is shown here.') },
     ];
   }
 

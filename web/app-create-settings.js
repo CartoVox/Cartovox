@@ -8,6 +8,9 @@
     'use strict';
     function create(environment) {
       const { actions, elements, services, state } = environment;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
       function composeAdvancedSettingsDomain() {
         return window.AtlasAdvancedSettings.create({
@@ -305,16 +308,15 @@
           eyebrow: 'Create',
           title: 'Start a new brief?',
           description: [
-            'This clears every Create input, including what it remembers from earlier',
-            'sessions: shape, seed, outputs, World Brief, Advanced changes, terrain,',
-            'realm roster, tectonic plan and shortlist. Saved worlds and named recipes are not deleted.',
-            'Saved drawing drafts remain in Drawings & drafts.',
-            'You can undo this while the page is open.',
+            t('This clears every Create input, including what it remembers from earlier sessions: shape, seed, outputs, World Brief, Advanced changes, terrain, realm roster, tectonic plan and shortlist. Saved worlds and named recipes are not deleted. Saved drawing drafts remain in Drawings & drafts. You can undo this while the page is open.'),
             (count || hasImport || nationCount || hasTectonicIntent)
-              ? ` Pending work found: ${count} Advanced change${count === 1 ? '' : 's'}`
-                + `${hasImport ? ', imported terrain' : ''}`
-                + `${nationCount ? `, ${nationCount} realm${nationCount === 1 ? '' : 's'} on the roster` : ''}`
-                + `${hasTectonicIntent ? ', tectonic intent' : ''}.`
+              ? ` ${t('Pending work found: {items}.', { items: [
+                count === 1 ? t('1 Advanced change') : t('{count} Advanced changes', { count }),
+                hasImport ? t('imported terrain') : '',
+                nationCount ? (nationCount === 1 ? t('1 realm on the roster')
+                  : t('{count} realms on the roster', { count: nationCount })) : '',
+                hasTectonicIntent ? t('tectonic intent') : '',
+              ].filter(Boolean).join(', ') })}`
               : '',
           ].filter(Boolean).join(' '),
           confirmLabel: 'Start a new brief',
@@ -322,7 +324,7 @@
         if (!confirmed) return false;
 
         if (!await services.worldCanvasDomain.flushDraft()) {
-          setRecipeStatus('Create inputs were not reset: the open drawing could not be saved. Open Drawings & drafts to save a copy or download a draft backup, then reset again.');
+          setRecipeStatus(t('Create inputs were not reset: the open drawing could not be saved. Open Drawings & drafts to save a copy or download a draft backup, then reset again.'));
           return false;
         }
 
@@ -349,7 +351,7 @@
             forgetCreateStorage();
             actions.restoreCandidateWorkspace();
             actions.renderSeedGrid(state.candidateWorlds || []);
-            setRecipeStatus('All pending Create inputs returned to built-in defaults.');
+            setRecipeStatus(t('All pending Create inputs returned to built-in defaults.'));
             actions.renderCreateContractInputs();
             actions.loadCreationChecklist();
           }, {

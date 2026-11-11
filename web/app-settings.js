@@ -901,8 +901,8 @@
       const atlas = doc.getElementById('header-atlas');
       if (cost) {
         cost.textContent = atlas && atlas.checked
-          ? 'The atlas is the slowest stage: often 20+ minutes.'
-          : 'Plates can be added later without re-simulating.';
+          ? t('The atlas is the slowest stage: often 20+ minutes.')
+          : t('Plates can be added later without re-simulating.');
       }
     }
 
@@ -970,15 +970,15 @@
       function setMeta(data) {
         if (!meta) return;
         const parts = [data.title];
-        if (data.version) parts.push(`version ${data.version}`);
-        if (data.effective_date) parts.push(`effective ${data.effective_date}`);
+        if (data.version) parts.push(t('version {version}', { version: data.version }));
+        if (data.effective_date) parts.push(t('effective {date}', { date: data.effective_date }));
         meta.textContent = parts.join(' · ');
       }
 
       async function show(name) {
         if (!body) return;
         current = name || 'eula';
-        body.textContent = 'Loading…';
+        body.textContent = t('Loading…');
         if (meta) meta.textContent = '';
         try {
           const response = await context.fetch(
@@ -988,7 +988,7 @@
           body.textContent = data.text;
           setMeta(data);
         } catch (error) {
-          body.textContent = 'The licence terms could not be read from this build.'
+          body.textContent = t('The licence terms could not be read from this build.')
             + (error && error.message ? ` (${error.message})` : '');
           if (meta) meta.textContent = '';
         }
@@ -1000,12 +1000,10 @@
           const response = await context.fetch('/api/legal');
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || 'Unavailable');
-          summary.textContent = `${data.title}, version ${data.version}, `
-            + `effective ${data.effective_date}. Recorded when you unlocked `
-            + 'this build.';
+          summary.textContent = t('{title}, version {version}, effective {date}. Recorded when you unlocked this build.', {
+            title: data.title, version: data.version, date: data.effective_date });
         } catch (_error) {
-          summary.textContent = 'The licence terms could not be read from this '
-            + 'build. Reinstall the application if this persists.';
+          summary.textContent = t('The licence terms could not be read from this build. Reinstall the application if this persists.');
         }
       }
 
@@ -1076,11 +1074,11 @@
       // `writeText` rejects rather than throws — an unfocused window and a
       // denied clipboard permission both arrive that way — so a bare
       // try/catch would report success and leak an unhandled rejection.
-      const failed = () => say('Could not copy — select the values above instead');
+      const failed = () => say(t('Could not copy — select the values above instead'));
       try {
         const wrote = context.navigator?.clipboard?.writeText(text);
         if (wrote && typeof wrote.then === 'function') {
-          wrote.then(() => say('App info copied'), failed);
+          wrote.then(() => say(t('App info copied')), failed);
         } else {
           failed();
         }
@@ -1197,7 +1195,7 @@
       if (!customThemes.length) {
         const empty = doc.createElement('p');
         empty.className = 'settings-hint';
-        empty.textContent = 'No custom themes yet.';
+        empty.textContent = t('No custom themes yet.');
         host.appendChild(empty);
         return;
       }
@@ -1251,8 +1249,8 @@
         swatch.className = 'custom-theme-swatch';
         swatch.dataset.themePick = key;
         swatch.style.background = colour;
-        swatch.setAttribute('aria-label', `Choose the ${key.replace(/^--/, '')} colour`);
-        swatch.setAttribute('data-tip', `Click to choose the ${key.replace(/^--/, '')} colour`);
+        swatch.setAttribute('aria-label', t('Choose the {token} colour', { token: key.replace(/^--/, '') }));
+        swatch.setAttribute('data-tip', t('Click to choose the {token} colour', { token: key.replace(/^--/, '') }));
         const input = doc.createElement('input');
         input.type = 'color';
         input.dataset.themeToken = key;
@@ -1271,7 +1269,7 @@
         hex.maxLength = 7;
         hex.spellcheck = false;
         hex.placeholder = '#rrggbb';
-        hex.setAttribute('aria-label', `${key.replace(/^--/, '')} hex value`);
+        hex.setAttribute('aria-label', t('{token} hex value', { token: key.replace(/^--/, '') }));
         label.append(swatch, input, caption, hex);
         fields.appendChild(label);
       });
@@ -1299,7 +1297,7 @@
           chip.className = 'custom-theme-picker-chip';
           chip.dataset.themePreset = colour;
           chip.style.background = colour;
-          chip.setAttribute('aria-label', `Use ${colour}`);
+          chip.setAttribute('aria-label', t('Use {colour}', { colour }));
           presets.appendChild(chip);
         });
       }
@@ -1421,8 +1419,8 @@
       const hidden = context.atlasLayout?.hiddenCount?.();
       if (layoutNote && typeof hidden === 'number') {
         layoutNote.textContent = hidden
-          ? `${hidden} ${hidden === 1 ? 'item' : 'items'} hidden.`
-          : 'Nothing hidden.';
+          ? (hidden === 1 ? t('1 item hidden.') : t('{count} items hidden.', { count: hidden }))
+          : t('Nothing hidden.');
       }
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
@@ -1537,7 +1535,7 @@
       launchers().forEach(l => l.setAttribute('aria-expanded', 'true'));
       if (section) showSection(section);
       syncControls();
-      say('Saved automatically');
+      say(t('Saved automatically'));
       // Focus waits in the search field, ready for a word; on a touch
       // screen that would raise the keyboard over the dialog, so there it
       // goes to the first control instead.
@@ -1589,12 +1587,12 @@
         syncControls();
         // Not confirmed: it resets the few choices on this page, and says which.
         const RESTORED = {
-          appearance: 'Appearance defaults restored: theme, density and units.',
-          accessibility: 'Accessibility defaults restored: text size and motion.',
-          workspace: 'Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.',
+          appearance: t('Appearance defaults restored: theme, density and units.'),
+          accessibility: t('Accessibility defaults restored: text size and motion.'),
+          workspace: t('Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.'),
         };
         say(RESTORED[sectionReset.dataset.settingsResetSection]
-          || `${sectionReset.dataset.settingsResetSection} defaults restored`);
+          || t('{section} defaults restored', { section: sectionReset.dataset.settingsResetSection }));
         return;
       }
       const layoutAction = event.target.closest('[data-settings-layout]');
@@ -1606,8 +1604,8 @@
         if (action === 'expand-panels') { layout?.resetCollapsedPanels?.(); }
         syncControls();
         say(action === 'show-everything'
-          ? 'Every panel is visible again'
-          : 'Default panels expanded');
+          ? t('Every panel is visible again')
+          : t('Default panels expanded'));
         return;
       }
       const themeAction = event.target.closest('[data-theme-action]');
@@ -1646,22 +1644,16 @@
           ? await atlasConfirm({
               eyebrow: 'Reset app preferences',
               title: 'Reset every app setting on this computer?',
-              description: 'This restores the theme, display units, text size, '
-                + 'density, motion, layout, collapsed panels, remembered tabs, '
-                + 'generation defaults, and the optional diagnostics choice. '
-                + 'What Create remembers for the next world is cleared. '
-                + 'Any recorded local diagnostics are deleted. Your '
-                + 'worlds, maps, lore, saved history, named recipes and project backups will not be deleted.',
+              description: t('This restores the theme, display units, text size, density, motion, layout, collapsed panels, remembered tabs, generation defaults, and the optional diagnostics choice. What Create remembers for the next world is cleared. Any recorded local diagnostics are deleted. Your worlds, maps, lore, saved history, named recipes and project backups will not be deleted.'),
               confirmLabel: 'Reset app settings',
             })
           : typeof context.confirm !== 'function' || context.confirm(
-              'Reset every app setting on this computer?\n\n'
-              + 'Any recorded local diagnostics are deleted. Your '
-              + 'worlds, maps, lore, saved history and project backups will not be deleted.');
+              `${t('Reset every app setting on this computer?')}\n\n`
+              + t('Any recorded local diagnostics are deleted. Your worlds, maps, lore, saved history and project backups will not be deleted.'));
         if (!ok) return;
         controller.resetAll();
         syncControls();
-        say('All app settings reset. No world was changed.');
+        say(t('All app settings reset. No world was changed.'));
       }
     });
 
@@ -1849,7 +1841,7 @@
           source.dispatchEvent(new context.Event('change', { bubbles: true }));
         }
         syncGenerationControls();
-        say('Saved for new generation runs');
+        say(t('Saved for new generation runs'));
         return;
       }
 
@@ -1877,9 +1869,9 @@
       }
       syncControls();
       say(input.name === 'startup'
-        ? `CartoVox will open on ${applied.workspace.startup === 'resume'
-          ? 'the destination you were last using' : input.value}`
-        : 'Saved automatically');
+        ? t('CartoVox will open on {destination}', { destination: applied.workspace.startup === 'resume'
+          ? t('the destination you were last using') : input.value })
+        : t('Saved automatically'));
     });
 
     // Changing a generation control in Create must move this view too, so the

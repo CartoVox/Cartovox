@@ -35,6 +35,9 @@
   'use strict';
 
   const THRESHOLD = 40;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // Past this many matches the list asks for a narrower search rather than
   // building thousands of rows the author would never scroll through.
   const RENDER_LIMIT = 400;
@@ -181,7 +184,7 @@
       input.id = 'select-picker-input';
       input.autocomplete = 'off';
       input.spellcheck = false;
-      input.placeholder = 'Type to filter…';
+      input.placeholder = t('Type to filter…');
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-autocomplete', 'list');
       input.setAttribute('aria-expanded', 'true');
@@ -326,12 +329,12 @@
       if (!found) {
         const empty = doc.createElement('p');
         empty.className = 'select-picker-empty';
-        empty.textContent = `Nothing here matches “${input.value.trim()}”.`;
+        empty.textContent = t('Nothing here matches “{query}”.', { query: input.value.trim() });
         list.appendChild(empty);
       }
       status.textContent = found > limit
-        ? `Showing the first ${limit} of ${found} matches. Keep typing to narrow them.`
-        : (input.value.trim() ? `${found} of ${total} match.` : `${total} to choose from.`);
+        ? t('Showing the first {limit} of {found} matches. Keep typing to narrow them.', { limit, found })
+        : (input.value.trim() ? t('{found} of {total} match.', { found, total }) : t('{total} to choose from.', { total }));
     }
 
     function activate(position, scroll) {

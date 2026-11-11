@@ -262,7 +262,7 @@
     host.id = 'interaction-notices';
     host.className = 'interaction-notices';
     host.setAttribute('role', 'region');
-    host.setAttribute('aria-label', 'CartoVox status messages');
+    host.setAttribute('aria-label', t('CartoVox status messages'));
     doc.body.appendChild(host);
     return host;
   }

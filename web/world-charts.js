@@ -6,6 +6,9 @@
   if (root) root.AtlasWorldCharts = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const numeric = value => (typeof value === 'number' || typeof value === 'string' && value.trim())
     && Number.isFinite(Number(value)) && Number(value)>=0 ? Number(value) : null;
@@ -18,7 +21,7 @@
   // Keep the visual readable while preserving the full total and table.
   function compact(rows, limit = 12) {
     const sorted = rows.slice().sort((a,b)=>b.value-a.value || a.label.localeCompare(b.label));
-    return sorted.length>limit ? sorted.slice(0,limit-1).concat([{label:`Other ${sorted.length-limit+1} entries`,value:sorted.slice(limit-1).reduce((sum,row)=>sum+row.value,0)}]) : sorted;
+    return sorted.length>limit ? sorted.slice(0,limit-1).concat([{label:t('Other {count} entries',{count:sorted.length-limit+1}),value:sorted.slice(limit-1).reduce((sum,row)=>sum+row.value,0)}]) : sorted;
   }
   function chart(rows, type, title) {
     const visible=compact(rows),total=rows.reduce((sum,row)=>sum+row.value,0);
@@ -41,7 +44,7 @@
   }
   function table(rows, title) {
     const total=rows.reduce((sum,row)=>sum+row.value,0);
-    return `<details class="chart-values"><summary>All ${rows.length} saved values</summary><div class="data-table-scroll"><table><caption>${esc(title)}</caption><thead><tr><th scope="col">Entry</th><th scope="col">Value</th><th scope="col">Share of saved total</th></tr></thead><tbody>${rows.slice().sort((a,b)=>b.value-a.value).map(row=>`<tr><th scope="row">${esc(row.label)}</th><td>${fmt(row.value)}</td><td>${fmt(total ? row.value/total*100 : 0)}%</td></tr>`).join('')}</tbody></table></div></details>`;
+    return `<details class="chart-values"><summary>${esc(t('All {count} saved values',{count:rows.length}))}</summary><div class="data-table-scroll"><table><caption>${esc(title)}</caption><thead><tr><th scope="col" data-i18n="Entry">Entry</th><th scope="col" data-i18n="Value">Value</th><th scope="col" data-i18n="Share of saved total">Share of saved total</th></tr></thead><tbody>${rows.slice().sort((a,b)=>b.value-a.value).map(row=>`<tr><th scope="row">${esc(row.label)}</th><td>${fmt(row.value)}</td><td>${fmt(total ? row.value/total*100 : 0)}%</td></tr>`).join('')}</tbody></table></div></details>`;
   }
   const metrics = [
     {id:'population',label:'Settlement population',field:'population',source:'settlements',note:'Saved settlement populations only. The total covers entries with a known population, not everyone in the world.'},
@@ -58,7 +61,7 @@
       if(!id){host.innerHTML='<p data-i18n="Open a world to see its data.">Open a world to see its data.</p>';return;}
       const world=state.activeWorldData || {};
       const records={settlements:[],realms:world.lore?.realms || [],religions:world.lore?.religions || [],landmasses:world.summary?.landmasses || world.summary?.stats?.landmasses || []};
-      host.innerHTML='<section class="world-data-views world-chart-page"><h1 data-i18n="World charts">World charts</h1><div class="data-view-controls"><label>Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${row.label}</option>`).join('')+'</select></label><label>Chart <select id="world-chart-type"><option value="bar" data-i18n="Bars">Bars</option><option value="pie" data-i18n="Pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart" data-i18n-attrs="aria-label"></div><p id="world-chart-status" role="status" data-i18n="Reading saved settlements…">Reading saved settlements…</p></section>';
+      host.innerHTML='<section class="world-data-views world-chart-page"><h1 data-i18n="World charts">World charts</h1><div class="data-view-controls"><label data-i18n="Data">Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${esc(t(row.label))}</option>`).join('')+'</select></label><label data-i18n="Chart">Chart <select id="world-chart-type"><option value="bar" data-i18n="Bars">Bars</option><option value="pie" data-i18n="Pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart" data-i18n-attrs="aria-label"></div><p id="world-chart-status" role="status" data-i18n="Reading saved settlements…">Reading saved settlements…</p></section>';
       const shell=host.firstElementChild,output=shell.querySelector('#world-chart-output'),status=shell.querySelector('#world-chart-status');
       const valid=()=>token===generation && state.activeWorldId===id && host.firstElementChild===shell;
       let reading=true,failed=false;
@@ -71,7 +74,8 @@
           values={rows:[...tiers].map(([label,value])=>({label,value})),missing:0};
         } else values=series(records[metric.source],metric.field);
         if(reading && ['settlements','tiers'].includes(metric.source)){output.innerHTML='<p class="side-note" data-i18n="Reading saved values…">Reading saved values…</p>';return;}
-        output.innerHTML=`<h2>${metric.label}</h2><p class="side-note">${metric.note}</p><p>${values.rows.length} known · ${values.missing} missing · saved total ${fmt(values.rows.reduce((sum,row)=>sum+row.value,0))}</p>${chart(values.rows,type,metric.label)}${table(values.rows,metric.label)}`;
+        const label=t(metric.label);
+        output.innerHTML=`<h2>${esc(label)}</h2><p class="side-note">${esc(t(metric.note))}</p><p>${esc(t('{known} known · {missing} missing · saved total {total}',{known:values.rows.length,missing:values.missing,total:fmt(values.rows.reduce((sum,row)=>sum+row.value,0))}))}</p>${chart(values.rows,type,label)}${table(values.rows,label)}`;
       }
       shell.querySelectorAll('select').forEach(select=>select.addEventListener('change',paint));
       paint();
@@ -79,16 +83,16 @@
         let offset=0,total=Infinity;
         while(offset<total) {
           const response=await request(`/api/worlds/${encodeURIComponent(id)}/settlement-catalog?offset=${offset}&limit=100`);
-          if(!response.ok)throw new Error('Could not read saved settlement data.');
+          if(!response.ok)throw new Error(t('Could not read saved settlement data.'));
           const data=await response.json();if(!valid())return;
           const batch=data.settlements || [];records.settlements.push(...batch);total=Number(data.total)||0;offset+=batch.length;
-          if(!batch.length && offset<total)throw new Error('Settlement data was incomplete.');
+          if(!batch.length && offset<total)throw new Error(t('Settlement data was incomplete.'));
         }
       } catch(error) {if(!valid())return;failed=true;status.textContent=error.message;records.settlements=[];}
       if(!valid())return;
       reading=false;paint();
-      if(failed){const retry=doc.createElement('button');retry.type='button';retry.textContent='Retry';retry.addEventListener('click',render);status.append(' ',retry);}
-      else status.textContent='Charts read the saved world. The values table lists every included entry; large charts group smaller entries as Other.';
+      if(failed){const retry=doc.createElement('button');retry.type='button';retry.textContent=t('Retry');retry.addEventListener('click',render);status.append(' ',retry);}
+      else status.textContent=t('Charts read the saved world. The values table lists every included entry; large charts group smaller entries as Other.');
     }
     return {render};
   }

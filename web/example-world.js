@@ -22,6 +22,9 @@
     /* Slow enough not to matter, fast enough that the button stops lying
        within a couple of seconds of the build finishing. */
     const POLL_MS = 3000;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* Dispatched on `document` by any view that has just drawn a mount point
        into fresh markup. */
@@ -164,7 +167,7 @@
         startedAt = Date.now();
         buttons().forEach(action => {
           action.disabled = true;
-          action.textContent = 'Starting…';
+          action.textContent = t('Starting…');
         });
         try {
           const response = await request('/api/example-world', {
@@ -178,7 +181,7 @@
             await refresh();
             notes().forEach(message => {
               message.textContent = body.error
-                || 'The example world could not be started just now.';
+                || t('The example world could not be started just now.');
             });
             return;
           }
@@ -187,7 +190,7 @@
             await refresh();
             notes().forEach(message => {
               message.textContent =
-                'The server accepted the request without identifying its job.';
+                t('The server accepted the request without identifying its job.');
             });
             return;
           }
@@ -195,9 +198,9 @@
           try {
             startJob?.(body.world_id, {
               kind: 'generation',
-              startText: 'Starting the example world…',
+              startText: t('Starting the example world…'),
               subtitle: exampleSubtitle(state?.recipe),
-              doneText: 'Example world ready — maps, illustrated plates, dossier, and lore vault are saved.',
+              doneText: t('Example world ready — maps, illustrated plates, dossier, and lore vault are saved.'),
               onComplete: () => refresh(),
               onFailure: () => refresh(),
               onCancel: () => refresh(),
@@ -212,7 +215,7 @@
           await refresh();
           notes().forEach(message => {
             message.textContent =
-              'The example world could not be started just now.';
+              t('The example world could not be started just now.');
           });
           return;
         }

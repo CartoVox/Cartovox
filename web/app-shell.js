@@ -8,6 +8,9 @@
     'use strict';
     function create(environment) {
       const { Formatting, InteractionState, actions, elements, services, state } = environment;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
       function composeWorkspaceAssets() {
         return window.AtlasWorkspaceAssets.create({
@@ -212,13 +215,13 @@
           if (!response.ok) {
             let reason = '';
             try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
-            throw new Error(reason || `The server answered ${response.status}.`);
+            throw new Error(reason || t('The server answered {status}.', { status: response.status }));
           }
           if (/\/export\/project_backup(?:\?|$)/.test(address)
               && response.headers?.get?.('Content-Type')?.includes('application/json')) {
             let reason = '';
             try { reason = (await response.json())?.error || ''; } catch (_) { /* damaged error body */ }
-            throw new Error(reason || 'The server returned a message instead of a project backup.');
+            throw new Error(reason || t('The server returned a message instead of a project backup.'));
           }
           const disposition = response.headers?.get?.('Content-Disposition') || '';
           const extended = /(?:^|;)\s*filename\*=UTF-8''([^;]+)/i.exec(disposition);
@@ -244,12 +247,12 @@
           // Revoked later: the save may still be reading it after click returns.
           setTimeout(() => URL.revokeObjectURL(href), 60000);
           working?.remove?.();
-          announceInteraction('completed', `Saved ${filename}`,
+          announceInteraction('completed', t('Saved {name}', { name: filename }),
             'It is in your Downloads folder, or wherever your system saves downloads.');
           return true;
         } catch (error) {
           working?.remove?.();
-          announceInteraction('failed', `Could not export ${filename}`,
+          announceInteraction('failed', t('Could not export {name}', { name: filename }),
             error?.message || String(error), 'Try again; if it keeps failing, report it from Help.');
           return false;
         }

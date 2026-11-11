@@ -25,6 +25,9 @@
      (world/ui_text.py sidecars); English as it came. */
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
   const languageNow = () => globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   // formatting.js loads after this module, so it is looked up when used.
   function escapeHtml(value) {
@@ -274,20 +277,20 @@
         const place = finite(row.lat) && finite(row.lon)
           ? `<button type="button" class="world-facts-locate" data-facts="focus" data-latitude="${row.lat}" data-longitude="${row.lon}"
                data-label="${escapeHtml(row.focus || row[columns[0]?.key] || '')}" data-row="${index}"
-               aria-label="${escapeHtml(`Show ${row.focus || row[columns[0]?.key] || 'this place'} on the map`)}" data-i18n="Show on map">Show on map</button>`
+               aria-label="${escapeHtml(t('Show {place} on the map', { place: row.focus || row[columns[0]?.key] || t('this place') }))}" data-i18n="Show on map">Show on map</button>`
           : '';
         return `<tr>${cells}${located ? `<td class="world-facts-place">${place}</td>` : ''}</tr>`;
       }).join('');
       const more = total > PAGE_ROWS
         ? `<button type="button" class="world-facts-more" data-facts="more" data-table="${escapeHtml(table.key)}">${
-          expanded.has(table.key) ? `Show the first ${PAGE_ROWS}` : `Show all ${grouped(total)} rows`}</button>`
+          escapeHtml(expanded.has(table.key) ? t('Show the first {count}', { count: PAGE_ROWS }) : t('Show all {count} rows', { count: grouped(total) }))}</button>`
         : '';
       const empty = !total ? `<p class="world-facts-empty">${escapeHtml(prose(table.empty || 'Nothing to list.', unitSystem()))}</p>` : '';
       /* The headings sort a table; laid out as cards it has none, so the
          same choice is offered as a picker (shown only then). */
       const choices = columns.filter(column => column.kind !== 'measure').flatMap(column => {
         const text = column.kind === 'text';
-        return [[false, text ? 'A to Z' : 'least first'], [true, text ? 'Z to A' : 'most first']]
+        return [[false, text ? t('A to Z') : t('least first')], [true, text ? t('Z to A') : t('most first')]]
           .map(([descending, words]) => {
             const value = `${column.key}:${descending ? 'down' : 'up'}`;
             const chosen = sortColumn?.key === column.key && Boolean(sort.descending) === descending;
@@ -325,7 +328,7 @@
         <div class="world-facts-bar">
           <div class="world-facts-tabs" role="tablist" aria-label="World facts sections" data-i18n-attrs="aria-label">${tabs}</div>
           <button type="button" class="world-facts-download" data-facts="json"
-            aria-label="Download every World facts table as JSON" data-i18n-attrs="aria-label">All as JSON</button>
+            aria-label="Download every World facts table as JSON" data-i18n-attrs="aria-label" data-i18n="All as JSON">All as JSON</button>
         </div>
         <div id="world-facts-section" class="world-facts-section" role="tabpanel"
              aria-labelledby="world-facts-tab-${escapeHtml(section)}">
@@ -356,7 +359,7 @@
         facts = null;
         factsWorld = null;
         render();
-        setStatus('Open a saved world to read its facts.');
+        setStatus(t('Open a saved world to read its facts.'));
         return;
       }
       /* Asked again on every open: the server keeps its reading until a
@@ -369,13 +372,13 @@
         expanded.clear();
         render();
       }
-      setStatus(facts ? '' : 'Measuring this world. A large world takes a second or two.');
+      setStatus(facts ? '' : t('Measuring this world. A large world takes a second or two.'));
       try {
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/facts`);
         const body = await response.json();
         if (mine !== version || appState().activeWorldId !== id) return;
         if (!response.ok) {
-          setStatus(body?.error ? `The facts could not be read: ${body.error}` : 'The facts could not be read.');
+          setStatus(body?.error ? t('The facts could not be read: {reason}', { reason: body.error }) : t('The facts could not be read.'));
           return;
         }
         facts = body;
@@ -383,7 +386,7 @@
         render();
         setStatus('');
       } catch (_error) {
-        if (mine === version) setStatus('The facts could not be read. Try again in a moment.');
+        if (mine === version) setStatus(t('The facts could not be read. Try again in a moment.'));
       }
     }
 

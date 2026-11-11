@@ -36,36 +36,6 @@ web/animation-exports.js	status	Saved animation recovered.
 web/animation-exports.js	status	Source changed. Open Export animation to review this source.
 web/animation-exports.js	status	Stop requested; checking the next safe boundary.
 web/animation-exports.js	status	· MPEG-4 video; use GIF for wider player support
-web/app-compendium-content.js	option title	Rename
-web/app-compendium-content.js	option title	feature
-web/app-create-settings.js	setRecipeStatus	All pending Create inputs returned to built-in defaults.
-web/app-create-settings.js	setRecipeStatus	Create inputs were not reset: the open drawing could not be saved. Open Drawings & drafts to save a copy or download a draft backup, then reset again.
-web/app-settings.js	aria-label	Choose the colour
-web/app-settings.js	aria-label	Use
-web/app-settings.js	aria-label	hex value
-web/app-settings.js	confirm	Reset every app setting on this computer? Any recorded local diagnostics are deleted. Your worlds, maps, lore, saved history and project backups will not be del
-web/app-settings.js	option title	Reset every app setting on this computer?
-web/app-settings.js	textContent	, version ,
-web/app-settings.js	textContent	Loading…
-web/app-settings.js	textContent	No custom themes yet.
-web/app-settings.js	textContent	Nothing hidden.
-web/app-settings.js	textContent	Plates can be added later without re-simulating.
-web/app-settings.js	textContent	The atlas is the slowest stage: often 20+ minutes.
-web/app-settings.js	textContent	The licence terms could not be read from this build.
-web/app-settings.js	textContent	The licence terms could not be read from this build. Reinstall the application if this persists.
-web/app-settings.js	textContent	effective . Recorded when you unlocked
-web/app-settings.js	textContent	item
-web/app-settings.js	textContent	items
-web/app-settings.js	textContent	this build.
-web/app-shell.js	option title	Preparing your export…
-web/app-startup.js	option title	Delete " "?
-web/app-startup.js	option title	Discard changed setting ?
-web/app-startup.js	setRecipeStatus	Back to the starting values.
-web/app-startup.js	setRecipeStatus	Deleted " ". Its settings are still here.
-web/app-startup.js	setRecipeStatus	That file could not be read.
-web/app-startup.js	setRecipeStatus	That file is larger than the MB a recipe may be.
-web/app-world.js	html-text	Choose a saved project from Home, or begin in Create.
-web/app-world.js	textContent	World map
 web/app.js	option title	Renamed; the folder keeps its old name for now
 web/app.js	option title	Saved, but not everything was redrawn
 web/arms-editor.js	html-text	(metal)
@@ -131,13 +101,6 @@ web/atlas-browser.js	textContent	refreshing current canon labels
 web/atlas-browser.js	textContent	· draft quality
 web/atlas-browser.js	textContent	· saved-world atlas only ·
 web/atlas-browser.js	title	Show sheets needing review in the displayed lettering
-web/atlas-command.js	aria-label	Open the command palette
-web/atlas-command.js	textContent	Create a world
-web/atlas-command.js	textContent	No saved worlds yet
-web/atlas-command.js	textContent	Open Library
-web/atlas-command.js	textContent	Saved worlds
-web/atlas-command.js	textContent	Search
-web/atlas-command.js	title	Opens after its first save
 web/brief-genres.js	confirm	Its description goes into the box and its suggestions are applied. What you have written here will be replaced.
 web/brief-genres.js	confirm	Replace what you wrote with this genre?
 web/brief-genres.js	confirm	Start from a genre
@@ -290,10 +253,6 @@ web/celestial-settings.js	html-text	· W/m² near, W/m² far
 web/celestial-settings.js	textContent	Calculating consequences…
 web/celestial-settings.js	textContent	Consequences unavailable
 web/celestial-settings.js	textContent	Star-facing point: ° latitude, ° longitude. Opposite hemisphere stays dark.
-web/cell-inspector.js	html-text	Soil & substrate
-web/cell-inspector.js	html-text	Underlying geology
-web/cell-inspector.js	html-text	ordinary desert ground here:
-web/cell-inspector.js	html-text	ordinary desert ground here:
 web/chronicle-connections.js	html-text	Event connections use recorded names, map targets or the exact mapped point.
 web/chronicle-connections.js	html-text	Linked manuscript scenes
 web/chronicle-connections.js	html-text	No named place is linked to this event. Choose a world place for your scene.
@@ -609,42 +568,6 @@ web/creation-checklist.js	textContent	Setup · / complete
 web/creation-checklist.js	textContent	Setup · / · next
 web/creation-checklist.js	textContent	Show guide
 web/creation-checklist.js	textContent	Use Low memory profile
-web/dashboard-shell.js	aria-label	Close layout
-web/dashboard-shell.js	aria-label	Exit fullscreen
-web/dashboard-shell.js	aria-label	Hide
-web/dashboard-shell.js	aria-label	Layout: , every panel visible
-web/dashboard-shell.js	aria-label	Layout: , hidden
-web/dashboard-shell.js	aria-label	Show
-web/dashboard-shell.js	aria-label	View fullscreen
-web/dashboard-shell.js	aria-label	item
-web/dashboard-shell.js	aria-label	items
-web/dashboard-shell.js	aria-label	map
-web/dashboard-shell.js	textContent	Apply
-web/dashboard-shell.js	textContent	Current: Custom · based on
-web/dashboard-shell.js	textContent	Exit fullscreen
-web/dashboard-shell.js	textContent	Expert customization
-web/dashboard-shell.js	textContent	Fullscreen
-web/dashboard-shell.js	textContent	Hide
-web/dashboard-shell.js	textContent	Hide
-web/dashboard-shell.js	textContent	No layout items match that search.
-web/dashboard-shell.js	textContent	Plus more changes
-web/dashboard-shell.js	textContent	Preview baseline
-web/dashboard-shell.js	textContent	Show
-web/dashboard-shell.js	textContent	Show
-web/dashboard-shell.js	textContent	all visible
-web/dashboard-shell.js	textContent	already matches every currently available layout item.
-web/dashboard-shell.js	textContent	hidden
-web/dashboard-shell.js	textContent	item
-web/dashboard-shell.js	textContent	items
-web/dashboard-shell.js	textContent	will show and hide currently available .
-web/dashboard-shell.js	textContent	· every panel is visible
-web/dashboard-shell.js	textContent	· hidden
-web/dashboard-shell.js	title	Exit fullscreen
-web/dashboard-shell.js	title	Hide
-web/dashboard-shell.js	title	Show
-web/dashboard-shell.js	title	View map fullscreen
-web/dashboard-shell.js	title	layout · every panel visible
-web/dashboard-shell.js	title	layout · hidden
 web/deposits-layer.js	html-attr	aria-label=Close deposit card
 web/deposits-layer.js	html-text	, said
 web/deposits-layer.js	html-text	Author placed
@@ -665,23 +588,6 @@ web/deposits-layer.js	setStatusText	Placing deposits from this world’s rock, p
 web/deposits-layer.js	setStatusText	Showing of deposits · worked
 web/deposits-layer.js	setStatusText	This world’s rock holds no deposit rich enough to pin.
 web/deposits-layer.js	textContent	requested deposits could not be placed on land: . Move the described region or raise its ground, then rebuild.
-web/desktop-integration.js	setDesktopSupportStatus	Could not create diagnostics.
-web/desktop-integration.js	setDesktopSupportStatus	Could not open folder.
-web/desktop-integration.js	setDesktopSupportStatus	Creating a privacy-conscious diagnostics archive…
-web/desktop-integration.js	setDesktopSupportStatus	Folder opened.
-web/desktop-integration.js	setDesktopSupportStatus	Opening folder…
-web/desktop-integration.js	textContent	Choose a folder. Existing worlds will be copied safely…
-web/desktop-integration.js	textContent	Could not change the save folder.
-web/desktop-integration.js	textContent	Local CartoVox data
-web/desktop-integration.js	textContent	Save folder unchanged.
-web/desktop-integration.js	textContent	desktop
-web/desktop-integration.js	textContent	world
-web/desktop-integration.js	textContent	worlds
-web/desktop-integration.js	title	Your Delta tester slot. Include it in bug reports.
-web/diagnostics.js	textContent	-day limit
-web/diagnostics.js	textContent	Off · retained events
-web/diagnostics.js	textContent	On · of retained events ·
-web/dialogs.js	textContent	Suggest names
 web/diplomacy-editor.js	html-attr	aria-label=Stance toward
 web/diplomacy-editor.js	html-text	(suggested)
 web/diplomacy-editor.js	html-text	(yours)
@@ -753,11 +659,6 @@ web/editor.js	title	this edit on the next rebuild
 web/editor.js	title	unavailable
 web/embedded-pages.js	option title	The open scene is still saving
 web/embedded-pages.js	option title	The tabletop has unsaved edits
-web/example-world.js	option title	Still opening the example world
-web/example-world.js	textContent	Starting…
-web/example-world.js	textContent	The example world could not be started just now.
-web/example-world.js	textContent	The example world could not be started just now.
-web/example-world.js	textContent	The server accepted the request without identifying its job.
 web/flag-editor.js	html-attr	alt=Flag preview
 web/flag-editor.js	html-text	Aspect ratio
 web/flag-editor.js	html-text	Choose a realm.
@@ -790,13 +691,6 @@ web/gazetteer.js	html-text	Open a working map of
 web/gazetteer.js	html-text	Reading the world…
 web/gazetteer.js	html-text	Write world lore
 web/gazetteer.js	option title	Still making a page for
-web/generation-jobs.js	aria-label	Fold the progress to one line
-web/generation-jobs.js	aria-label	Show the progress details
-web/generation-jobs.js	textContent	Keeps running while you work elsewhere.
-web/generation-jobs.js	textContent	Saved. Open it now, or later from the Library.
-web/generation-jobs.js	textContent	Stopped at a safe point. Details shows any partial project kept.
-web/generation-jobs.js	textContent	Unknown error
-web/generation-jobs.js	textContent	Working…
 web/generation-recipes.js	option title	Discard changed setting ?
 web/generation-recipes.js	option title	Import " "?
 web/generation-recipes.js	option title	Name this recipe
@@ -1169,8 +1063,6 @@ web/import-workshop.js	textContent	· combined from files
 web/import-workshop.js	textContent	· from · reading the coastline…
 web/import-workshop.js	textContent	· reading the coastline…
 web/import-workshop.js	textContent	· reading your traced coastline…
-web/interaction-state.js	aria-label	CartoVox status messages
-web/interaction-state.js	option title	Still working
 web/lands-browser.js	aria-label	New region name
 web/lands-browser.js	aria-label	Rename
 web/lands-browser.js	aria-label	Rename this natural region
@@ -1209,10 +1101,6 @@ web/lexicon.js	html-text	· changed by you
 web/lexicon.js	setStatus	; left as they are.
 web/lexicon.js	setStatus	Starting the rebuild of the names…
 web/lexicon.js	setStatus	name would be renamed
-web/library.js	html-text	Your worlds could not be listed just now . Nothing has been deleted; they are still in the library folder.
-web/library.js	option title	This world is saved in
-web/library.js	option title	is saved in
-web/library.js	textContent	Restored to the library.
 web/lineage-editor.js	html-attr	Language
 web/lineage-editor.js	html-attr	Religion
 web/lineage-editor.js	html-attr	aria-label=Edit
@@ -1685,14 +1573,6 @@ web/market-editor.js	status	Kept as the markets of . Town specialties kept.
 web/market-editor.js	status	Not kept yet.
 web/market-editor.js	status	Not kept yet.
 web/market-editor.js	status	has the world's markets again.
-web/memory-allowance.js	Option	Automatic — one plate at a time
-web/memory-allowance.js	textContent	: experimental float32 smoothing and map shading. Each shape is checked against CPU precision and speed; slower or failed kernels use CPU. Low memory builds use
-web/memory-allowance.js	textContent	Acceleration was set for this session.
-web/memory-allowance.js	textContent	GPU acceleration is unavailable on this computer. CPU remains available.
-web/memory-allowance.js	textContent	Saved; it applies from the next atlas drawn.
-web/memory-allowance.js	textContent	Saved; new generation and rendering use this choice.
-web/memory-allowance.js	textContent	Saving acceleration…
-web/memory-allowance.js	textContent	Saving the memory allowance…
 web/name-by-meaning.js	html-text	Already the name of another place in this world.
 web/name-by-meaning.js	html-text	Put in name field
 web/name-by-meaning.js	html-text	Sounds like , already in this world.
@@ -1804,19 +1684,6 @@ web/nations.js	setStatus	is drawn in its new colour on every realm map.
 web/nations.js	setStatus	is no longer waiting to be founded.
 web/nations.js	setStatus	is now everywhere.
 web/nations.js	setStatus	waits for the rebuild of the peoples, which founds it where you clicked.
-web/notes-inbox.js	message	Create the default inbox or choose a dedicated synced folder in the installed app.
-web/notes-inbox.js	message	Inbox changed.
-web/notes-inbox.js	message	Inbox folder choice cancelled.
-web/notes-inbox.js	message	Open the inbox panel to check captures for this world.
-web/notes-inbox.js	message	Watching every 20 seconds.
-web/notes-inbox.js	message	Watching is off.
-web/notes-inbox.js	message	note available to review.
-web/persistent-undo.js	option title	Clear undo history?
-web/persistent-undo.js	textContent	Cleared undo histor . Undo starts again from your next edit.
-web/persistent-undo.js	textContent	No undo history kept.
-web/persistent-undo.js	textContent	ies
-web/persistent-undo.js	textContent	ies
-web/persistent-undo.js	textContent	undo histor kept, about .
 web/place-actions.js	option title	Choose a manuscript destination and keep this place on the scene card; creates no prose
 web/place-actions.js	option title	Open Travel with this place as the destination
 web/place-actions.js	option title	Open Travel with this place as the start of the journey
@@ -2205,14 +2072,6 @@ web/relations-graph.js	html-text	Realms' stances and vassals, peoples, families 
 web/relations-graph.js	html-text	Ties away
 web/relations-graph.js	html-text	Whole web
 web/relations-graph.js	html-text	names · ties
-web/release-notes.js	textContent	Could not load release notes.
-web/release-notes.js	textContent	Loading release notes…
-web/release-notes.js	textContent	Release
-web/release-notes.js	textContent	Reopen this panel to try again.
-web/release-notes.js	textContent	This build bundles no release notes.
-web/release-notes.js	textContent	Upcoming
-web/release-notes.js	textContent	Your open notes are still available.
-web/release-notes.js	textContent	bundled with this build, readable offline.
 web/render-art-directions.js	aria-label	Illustrated art directions
 web/render-art-directions.js	message	applied. Undo restores the previous composition.
 web/render-art-directions.js	textContent	Best for: .
@@ -2822,33 +2681,6 @@ web/scene-workspace.js	textContent	Selection
 web/scene-workspace.js	textContent	matches
 web/scene-workspace.js	textContent	· Active:
 web/scene-workspace.js	title	Also curves, masks and point editing
-web/search-suggestions.js	textContent	Apply these suggestions first?
-web/search-suggestions.js	textContent	Apply this suggestion first?
-web/select-picker.js	placeholder	Type to filter…
-web/select-picker.js	textContent	Nothing here matches “ ”.
-web/select-picker.js	textContent	Showing the first of matches. Keep typing to narrow them.
-web/select-picker.js	textContent	of match.
-web/select-picker.js	textContent	to choose from.
-web/staged-edits.js	option title	Edit names, lore and the dossier
-web/staged-edits.js	option title	Found or move towns, draw realms and roads
-web/staged-edits.js	option title	Inspect heights and measure distances
-web/staged-edits.js	option title	Keep or remove rivers, lakes and other features
-web/staged-edits.js	option title	Place story pins
-web/staged-edits.js	option title	Read climate and biomes
-web/staged-edits.js	option title	Shape terrain
-web/staged-edits.js	option title	The Planet Advisor’s verdict
-web/storage-manager.js	option title	Remove cached display file ?
-web/storage-manager.js	textContent	No rebuildable display cache to remove.
-web/storage-manager.js	textContent	across
-web/storage-manager.js	textContent	file ,
-web/storage-manager.js	textContent	of rebuildable display cache
-web/storage-manager.js	textContent	world .
-web/storage-manager.js	textContent	· file
-web/storage-manager.js	textContent	· free of
-web/storage-manager.js	textContent	— over your retention limit
-web/storage-manager.js	textContent	— within your retention limit
-web/storage-manager.js	textContent	… and more
-web/surface-depth.js	title	Essentials holds these back. Show them here for now; Tools shown stays Essentials.
 web/tectonic-director.js	aria-label	; checked conflicts
 web/tectonic-director.js	aria-label	Batch
 web/tectonic-director.js	aria-label	Select for batch editing
@@ -2897,27 +2729,6 @@ web/tectonic-director.js	textContent	The draft changed while it was being checke
 web/tectonic-director.js	textContent	Unapplied draft — generation still uses the last applied tectonic plan.
 web/tectonic-director.js	textContent	nothing pinned
 web/tectonic-director.js	title	Remove
-web/tester-reports.js	html-text	">Download it as a .zip
-web/tester-reports.js	html-text	/tester-report/download?name=
-web/tester-reports.js	html-text	Written to
-web/tester-reports.js	html-text	beside
-web/tester-reports.js	html-text	this world ( ). It stays on this
-web/tester-reports.js	html-text	when you want to attach it to an issue.
-web/tester-reports.js	option title	Clear the marks on this capture?
-web/tester-reports.js	option title	Still collecting the report
-web/tester-reports.js	option title	Still saving the report
-web/tester-reports.js	placeholder	a note, if you have one
-web/tester-reports.js	textContent	Captured. Drag on it to circle what is wrong.
-web/tester-reports.js	textContent	Collecting…
-web/tester-reports.js	textContent	Leaving out: .
-web/tester-reports.js	textContent	Look at:
-web/tester-reports.js	textContent	No map is open to capture.
-web/tester-reports.js	textContent	No particular place — reporting the world as a whole.
-web/tester-reports.js	textContent	None — just this report
-web/tester-reports.js	textContent	Reporting ,
-web/tester-reports.js	textContent	This is everything it collected. Nothing has been written or sent yet.
-web/tester-reports.js	textContent	Writing…
-web/tester-reports.js	textContent	on the layer.
 web/tongues.js	html-attr	Invented meaning:
 web/tongues.js	html-attr	Invented meaning:
 web/tongues.js	html-attr	aria-label=of this tongue
@@ -2951,7 +2762,6 @@ web/tracing-drafts.js	textContent	Opening …
 web/tracing-drafts.js	textContent	nothing traced or corrected yet
 web/tracing-drafts.js	textContent	the draft file
 web/tracing-drafts.js	textContent	unreadable draft file(s) were preserved. You can load a saved copy below.
-web/ui-hints.js	aria-label	Explain
 web/vault-sync.js	html-text	Pages you deleted in your vault, left out of it:
 web/vault-sync.js	html-text	Show it again
 web/vault-sync.js	html-text	Show the change
@@ -3009,8 +2819,6 @@ web/voxels.js	textContent	° latitude · ° longitude
 web/voxels.js	textContent	°C · mm/year
 web/voxels.js	textContent	· Territory
 web/voxels.js	textContent	× samples · . Source: × cells.
-web/workspace-navigation.js	aria-label	: world details and globe
-web/workspace-navigation.js	title	: world details and globe
 web/world-brief.js	aria-label	What this phrase does
 web/world-brief.js	html-attr	aria-label=Remove
 web/world-brief.js	html-text	Could not refresh the search checks.
@@ -3113,72 +2921,6 @@ web/world-canvas-lifecycle.js	option title	Discard outline ?
 web/world-canvas-lifecycle.js	option title	Remove the reference picture?
 web/world-canvas-lifecycle.js	option title	Return the whole canvas to open ocean?
 web/world-canvas-pointer.js	notice	Fold the finer patch back first: borders, cities, roads and cover regions are drawn on the whole world.
-web/world-charts.js	html-text	All saved values
-web/world-charts.js	html-text	Chart
-web/world-charts.js	html-text	Data
-web/world-charts.js	html-text	Entry
-web/world-charts.js	html-text	Share of saved total
-web/world-charts.js	html-text	Value
-web/world-charts.js	html-text	known · missing · saved total
-web/world-charts.js	textContent	Charts read the saved world. The values table lists every included entry; large charts group smaller entries as Other.
-web/world-charts.js	textContent	Retry
-web/world-dashboard.js	html-text	(seed ) with .
-web/world-dashboard.js	html-text	, its story seed
-web/world-dashboard.js	html-text	, with the foundation map exactly as you confirmed it
-web/world-dashboard.js	html-text	; wanted .
-web/world-dashboard.js	html-text	Best-quality drawings
-web/world-dashboard.js	html-text	Best-quality mode is on. Eligible maps draw at 4× when opened.
-web/world-dashboard.js	html-text	Builds a new world beside this one from the same inputs . The current world seed is .
-web/world-dashboard.js	html-text	Built from the era million years into its Deep Time history.
-web/world-dashboard.js	html-text	Built in
-web/world-dashboard.js	html-text	Current version
-web/world-dashboard.js	html-text	Earlier version
-web/world-dashboard.js	html-text	Full simulation rebuild
-web/world-dashboard.js	html-text	Grid
-web/world-dashboard.js	html-text	Higher-detail maps are generated and cached when you open them.
-web/world-dashboard.js	html-text	Illustrated atlas: plate already drawn.
-web/world-dashboard.js	html-text	Keep current ground and coastline
-web/world-dashboard.js	html-text	Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements an
-web/world-dashboard.js	html-text	No illustrated plates yet. They can still be drawn from the saved fields — see
-web/world-dashboard.js	html-text	Nothing was changed from the preset apart from the seed. All other settings are as that preset left them.
-web/world-dashboard.js	html-text	On the card: .
-web/world-dashboard.js	html-text	Preset
-web/world-dashboard.js	html-text	Preview only
-web/world-dashboard.js	html-text	Rebuild the saved recipe
-web/world-dashboard.js	html-text	Reseeded from
-web/world-dashboard.js	html-text	Saved project
-web/world-dashboard.js	html-text	Saved-world check
-web/world-dashboard.js	html-text	Saved-world mismatch
-web/world-dashboard.js	html-text	Seed
-web/world-dashboard.js	html-text	Seed
-web/world-dashboard.js	html-text	Terrain for the finer project
-web/world-dashboard.js	html-text	The measured value moved; this bound .
-web/world-dashboard.js	html-text	Use automatic map detail
-web/world-dashboard.js	html-text	Use best-quality drawings
-web/world-dashboard.js	html-text	above, or the Atlas tab.
-web/world-dashboard.js	html-text	and more.
-web/world-dashboard.js	html-text	more
-web/world-dashboard.js	html-text	on this machine.
-web/world-dashboard.js	html-text	redraw eligible maps at 4× from this exact saved world. The simulation remains × ; no geography or lore is changed.
-web/world-dashboard.js	html-text	remains missed
-web/world-dashboard.js	html-text	setting differ from the preset, out of .
-web/world-dashboard.js	html-text	still passes
-web/world-dashboard.js	html-text	total ·
-web/world-dashboard.js	html-text	uses the same seed and saved recipe in a separate × project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastline
-web/world-dashboard.js	html-text	was
-web/world-dashboard.js	option title	Build again with ?
-web/world-dashboard.js	option title	Derived maps are stale
-web/world-dashboard.js	option title	Locked culture names conflict
-web/world-dashboard.js	option title	Name review
-web/world-dashboard.js	option title	Name review
-web/world-dashboard.js	option title	Realm roster
-web/world-dashboard.js	option title	Rebuild at ?
-web/world-dashboard.js	option title	Restore this saved version?
-web/world-dashboard.js	option title	Still creating the checkpoint
-web/world-dashboard.js	option title	Use 's settings in Create?
-web/world-dashboard.js	option title	Use this version of again?
-web/world-dashboard.js	option title	story seed
-web/world-dashboard.js	textContent	0% · elapsed 0s
 web/world-exploration.js	html-text	Linked scenes
 web/world-exploration.js	html-text	Only world cells across; a working map refines them.
 web/world-exploration.js	html-text	Open a working map of
@@ -3193,14 +2935,6 @@ web/world-exploration.js	textContent	Landmarks
 web/world-exploration.js	textContent	Landmarks on
 web/world-exploration.js	textContent	Mapped lore
 web/world-exploration.js	textContent	Reading saved region…
-web/world-facts.js	html-text	All as JSON
-web/world-facts.js	html-text	Show all rows
-web/world-facts.js	html-text	Show the first
-web/world-facts.js	setStatus	Measuring this world. A large world takes a second or two.
-web/world-facts.js	setStatus	Open a saved world to read its facts.
-web/world-facts.js	setStatus	The facts could not be read.
-web/world-facts.js	setStatus	The facts could not be read. Try again in a moment.
-web/world-facts.js	setStatus	The facts could not be read:
 web/world-hotspots.js	Option	Nothing of this kind yet
 web/world-hotspots.js	option title	Still removing the hotspot
 web/world-hotspots.js	option title	Still saving the hotspot
@@ -3220,22 +2954,6 @@ web/world-hotspots.js	textContent	Edit hotspot
 web/world-hotspots.js	textContent	Hotspot
 web/world-hotspots.js	textContent	Hotspot
 web/world-hotspots.js	textContent	New hotspot
-web/world-panel-manager.js	textContent	Exit fullscreen
-web/world-panel-manager.js	textContent	Fullscreen
-web/world-panel-manager.js	title	Fill the screen with the map: panels, the map key and the planet step aside without losing their state
-web/world-panel-manager.js	title	Fold the planet card
-web/world-panel-manager.js	title	Hide the rotating planet
-web/world-panel-manager.js	title	Return to the workspace: the panels, map key and planet come back as they were (Esc)
-web/world-panel-manager.js	title	Show the globe and its measurements
-web/world-panel-manager.js	title	Show the planet
-web/world-workspace.js	aria-label	Map appearance
-web/world-workspace.js	aria-label	Render Studio
-web/world-workspace.js	aria-label	Working maps
-web/world-workspace.js	aria-label	World workspace modes
-web/world-workspace.js	option title	Simulation
-web/world-workspace.js	title	Edit artwork, colours and oblique terrain views in Render Studio
-web/world-workspace.js	title	Reshape the ground and place towns; changes the saved world.
-web/world-workspace.js	title	Your own map of one area for notes, pins and routes, to refine and sculpt; the world is unchanged
 web/write-workspace.js	aria-label	Book
 web/write-workspace.js	aria-label	Manage books
 web/write-workspace.js	aria-label	Writing panels

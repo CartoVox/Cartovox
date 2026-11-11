@@ -1058,7 +1058,7 @@
       const current = activeWorld();
       const heading = doc.createElement('div');
       heading.className = 'world-chip-heading';
-      heading.textContent = worlds().length ? 'Saved worlds' : 'No saved worlds yet';
+      heading.textContent = worlds().length ? uiText('Saved worlds') : uiText('No saved worlds yet');
       chipMenu.appendChild(heading);
       // Every world, not the first dozen: the menu scrolls, and a world the
       // switcher leaves out cannot be switched to from here at all.
@@ -1075,7 +1075,7 @@
         if (pending) {
           row.disabled = true;
           row.classList.add('is-pending');
-          row.title = 'Opens after its first save';
+          row.title = uiText('Opens after its first save');
           const thumb = doc.createElement('span');
           thumb.className = 'world-chip-thumb-pending';
           thumb.setAttribute('aria-hidden', 'true');
@@ -1121,12 +1121,12 @@
       library.type = 'button';
       library.className = 'btn btn-ghost btn-sm';
       library.dataset.chipAction = 'library';
-      library.textContent = 'Open Library';
+      library.textContent = uiText('Open Library');
       const create = doc.createElement('button');
       create.type = 'button';
       create.className = 'btn btn-ghost btn-sm';
       create.dataset.chipAction = 'create';
-      create.textContent = 'Create a world';
+      create.textContent = uiText('Create a world');
       foot.append(library, create);
       chipMenu.appendChild(foot);
     }
@@ -1490,12 +1490,12 @@
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'rail-search';
-      button.setAttribute('data-tip', 'Go anywhere · ⌘K');
-      button.setAttribute('aria-label', 'Open the command palette');
+      button.setAttribute('data-tip', uiText('Go anywhere · ⌘K'));
+      button.setAttribute('aria-label', uiText('Open the command palette'));
       const icon = doc.createElement('span');
       icon.className = 'rail-search-icon';
       const text = doc.createElement('span');
-      text.textContent = 'Search';
+      text.textContent = uiText('Search');
       button.append(icon, text);
       button.addEventListener('click', () => openPalette());
       const nav = header.querySelector('.workspace-nav');

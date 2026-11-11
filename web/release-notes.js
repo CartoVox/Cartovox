@@ -7,6 +7,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const LABELS = { current: 'Current version', previous: 'Previous version',
     newer: 'Newer version', upcoming: 'Upcoming · not released' };
   const TAGS = new Set(['P', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
@@ -58,8 +61,8 @@
       if (!note) return;
       title.textContent = note.title;
       const date = new Date(note.published_at);
-      meta.textContent = [LABELS[note.status] || 'Release',
-        note.prerelease ? 'Prerelease' : '',
+      meta.textContent = [t(LABELS[note.status] || 'Release'),
+        note.prerelease ? t('Prerelease') : '',
         Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(),
       ].filter(Boolean).join(' · ');
       renderMarkdown(context, body, note.body);
@@ -69,7 +72,7 @@
       if (pending || loaded) return;
       pending = true;
       panel.setAttribute('aria-busy', 'true');
-      status.textContent = 'Loading release notes…';
+      status.textContent = t('Loading release notes…');
       try {
         const response = await context.fetch('/api/release-notes', {});
         if (!response.ok) throw new Error('Release notes request failed');
@@ -80,8 +83,8 @@
         select.replaceChildren(...releases.map(note => {
           const option = doc.createElement('option');
           option.value = note.version;
-          option.textContent = `${note.label || (note.version === 'unreleased' ? 'Upcoming'
-            : 'v' + note.version)} — ${LABELS[note.status] || 'Release'}`;
+          option.textContent = `${note.label || (note.version === 'unreleased' ? t('Upcoming')
+            : 'v' + note.version)} — ${t(LABELS[note.status] || 'Release')}`;
           return option;
         }));
         select.disabled = !releases.length;
@@ -91,15 +94,17 @@
         loaded = true;
         showVersion();
         const count = releases.filter(note => note.status !== 'upcoming').length;
-        const summary = `${count} ${count === 1 ? 'release' : 'releases'}`
-          + (releases.some(note => note.status === 'upcoming') ? ' + upcoming notes' : '');
-        status.textContent = releases.length
-          ? `${summary} bundled with this build, readable offline.`
-          : 'This build bundles no release notes.';
+        const upcoming = releases.some(note => note.status === 'upcoming');
+        status.textContent = !releases.length ? t('This build bundles no release notes.')
+          : count === 1
+            ? (upcoming ? t('1 release + upcoming notes bundled with this build, readable offline.')
+              : t('1 release bundled with this build, readable offline.'))
+            : (upcoming ? t('{count} releases + upcoming notes bundled with this build, readable offline.', { count })
+              : t('{count} releases bundled with this build, readable offline.', { count }));
       } catch (_error) {
-        status.textContent = 'Could not load release notes. '
-          + (releases.length ? 'Your open notes are still available. ' : '')
-          + 'Reopen this panel to try again.';
+        status.textContent = releases.length
+          ? t('Could not load release notes. Your open notes are still available. Reopen this panel to try again.')
+          : t('Could not load release notes. Reopen this panel to try again.');
       } finally {
         pending = false;
         panel.setAttribute('aria-busy', 'false');

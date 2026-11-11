@@ -17,6 +17,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, presentation) {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const CONFLICTING_CONTROLS = Object.freeze([
     'btn-generate-full', 'btn-quick-preview',
   ]);
@@ -54,7 +57,7 @@
       el.root?.classList.toggle('is-collapsed', value);
       el.collapse?.setAttribute('aria-expanded', String(!value));
       el.collapse?.setAttribute('aria-label', value
-        ? 'Show the progress details' : 'Fold the progress to one line');
+        ? t('Show the progress details') : t('Fold the progress to one line'));
       syncHeight();
     }
 
@@ -141,9 +144,9 @@
       // A queued job says what it waits behind and how long, not "0%".
       const waiting = presentation.queueText?.(job, formatting.duration) || null;
       el.step.textContent = waiting ? waiting.step : running
-        ? (job.current_step || 'Working…')
+        ? (job.current_step || t('Working…'))
         : (job.status === 'failed'
-            ? (job.error || 'Unknown error')
+            ? (job.error || t('Unknown error'))
             : (job.current_step || ''));
 
       const pct = Number(job.progress || 0);
@@ -175,12 +178,12 @@
       el.reassurance.textContent = warning
         ? warning
         : running
-        ? 'Keeps running while you work elsewhere.'
+        ? t('Keeps running while you work elsewhere.')
         : job.status === 'completed'
-          ? copy.sheets || copy.closer ? copy.completed : 'Saved. Open it now, or later from the Library.'
+          ? copy.sheets || copy.closer ? copy.completed : t('Saved. Open it now, or later from the Library.')
           : job.status === 'failed'
             ? copy.recovery
-            : 'Stopped at a safe point. Details shows any partial project kept.';
+            : t('Stopped at a safe point. Details shows any partial project kept.');
       updateConflicts(running);
       syncHeight();
       // What the dock says, for a surface that shows the same job in place

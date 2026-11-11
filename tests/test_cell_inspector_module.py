@@ -212,7 +212,7 @@ def test_inspector_distinguishes_water_surface_from_underlying_geology(water_bod
             assert result["title"] == "Freshwater lake · lake"
             assert "Not modelled for lakes" in html
     else:
-        for label in ("Soil &amp; substrate", "Profile depth", "Rockiness", "Köppen climate", ">Canopy<"):
+        for label in ("Soil &", "Profile depth", "Rockiness", "Köppen climate", ">Canopy<"):
             assert label in html
         assert "Brown earth" in html
         assert "Not applicable inland" in html

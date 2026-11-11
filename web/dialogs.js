@@ -52,7 +52,7 @@ function showAssist(assist) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'btn btn-ghost btn-sm';
-  button.textContent = 'Suggest names';
+  button.textContent = t('Suggest names');
   button.setAttribute('data-text-input-assist', 'true');
   button.addEventListener('click', () => {
     const resolver = textInputResolver;

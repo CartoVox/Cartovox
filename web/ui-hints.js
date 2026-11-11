@@ -32,6 +32,10 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   const HINT_SELECTOR = [
     '.side-note',
     '.settings-hint',
@@ -504,7 +508,7 @@
         mark.type = 'button';
         mark.className = 'hint-mark';
         mark.textContent = 'i';
-        mark.setAttribute('aria-label', 'Explain');
+        mark.setAttribute('aria-label', t('Explain'));
         mark.hintSources = [];
         mark.addEventListener('click', event => {
           event.preventDefault();

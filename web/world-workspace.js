@@ -561,8 +561,8 @@
             renderJump.id = 'btn-view-render-studio';
             renderJump.textContent = t(TOOL_LABELS['render-studio']);
             renderJump.dataset.i18n = TOOL_LABELS['render-studio'];
-            renderJump.title = 'Edit artwork, colours and oblique terrain views in Render Studio';
-            renderJump.setAttribute('aria-label', 'Render Studio');
+            renderJump.title = t('Edit artwork, colours and oblique terrain views in Render Studio');
+            renderJump.setAttribute('aria-label', t('Render Studio'));
             row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
             sentence?.remove();
           }
@@ -632,9 +632,9 @@
         const viewSummary = node('map-view-menu')?.querySelector('summary');
         if (viewSummary) {
           viewSummary.replaceChildren(...dockLabel('Map appearance', 'Appearance'));
-          viewSummary.setAttribute('aria-label', 'Map appearance');
+          viewSummary.setAttribute('aria-label', t('Map appearance'));
           viewSummary.dataset.i18nAttrs = 'aria-label';
-          viewSummary.nextElementSibling?.setAttribute?.('aria-label', 'Map appearance options');
+          viewSummary.nextElementSibling?.setAttribute?.('aria-label', t('Map appearance options'));
         }
         for (const [panelId, label] of Object.entries(TOOL_LABELS)) {
           const control = workbenchButton(panelId);
@@ -793,7 +793,7 @@
         sculptor.setAttribute('aria-label', TOOL_LABELS['editor-toolbar']);
         sculptor.dataset.i18nAttrs = 'aria-label title';
         sculptor.dataset.worldEditMap = '';
-        sculptor.title = 'Reshape the ground and place towns; changes the saved world.';
+        sculptor.title = t('Reshape the ground and place towns; changes the saved world.');
         tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools
           ? node('map-tools-menu') : null);
       }
@@ -915,7 +915,7 @@
 
         rail = element('nav', 'world-task-rail');
         rail.id = 'world-task-rail';
-        rail.setAttribute('aria-label', 'World workspace modes');
+        rail.setAttribute('aria-label', t('World workspace modes'));
         for (const task of TASKS) rail.appendChild(taskButton(task));
         const savedViews = node('btn-map-views');
         const finder = node('btn-place-finder');
@@ -926,8 +926,8 @@
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';
         children.type = 'button';
-        children.setAttribute('aria-label', 'Working maps');
-        children.title = 'Your own map of one area for notes, pins and routes, to refine and sculpt; the world is unchanged';
+        children.setAttribute('aria-label', t('Working maps'));
+        children.title = t('Your own map of one area for notes, pins and routes, to refine and sculpt; the world is unchanged');
         children.dataset.i18nAttrs = 'aria-label title';
         const childrenLabel = element('span', '', 'Working maps');
         childrenLabel.dataset.i18n = 'Working maps';

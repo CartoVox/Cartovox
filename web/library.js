@@ -985,8 +985,9 @@
       settle('failed');
       elements.archiveGrid.innerHTML = `
         <div class="empty-state" role="alert">
-          <p>Your worlds could not be listed just now${error?.message ? `: ${escapeHtml(error.message)}` : ''}.
-             Nothing has been deleted; they are still in the library folder.</p>
+          <p>${escapeHtml(error?.message
+            ? t('Your worlds could not be listed just now: {reason}. Nothing has been deleted; they are still in the library folder.', { reason: error.message })
+            : t('Your worlds could not be listed just now. Nothing has been deleted; they are still in the library folder.'))}</p>
           <button type="button" class="btn btn-ghost btn-sm" data-library-retry data-i18n="Try again">Try again</button>
         </div>
       `;
@@ -1404,7 +1405,7 @@
           if (el.status) {
             el.status.textContent = result.renamed
               ? t('Restored under a new id ({id}) because the original was taken.', { id: result.world_id })
-              : 'Restored to the library.';
+              : t('Restored to the library.');
           }
         }
         return;
@@ -1528,7 +1529,7 @@
       const path = root ? `${root.path}${root.separator}${worldId}` : worldId;
       const copy = await context.requestConfirmation({
         eyebrow: t('World folder'),
-        title: world?.name ? `${world.name} is saved in` : 'This world is saved in',
+        title: world?.name ? t('{name} is saved in', { name: world.name }) : t('This world is saved in'),
         description: path,
         confirmLabel: t('Copy path'),
       });

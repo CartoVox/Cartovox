@@ -15,6 +15,9 @@
   'use strict';
 
   const SCHEMA_VERSION = 1;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const ENABLED_KEY = 'cartovox.localDiagnosticsEnabled.v1';
   const JOURNAL_KEY = 'cartovox.localDiagnostics.v1';
   const MAX_EVENTS = 500;
@@ -303,9 +306,9 @@
       const output = doc.getElementById('settings-diagnostics-summary');
       if (output) {
         output.textContent = message || (summary.enabled
-          ? `On · ${summary.count} of ${summary.max_events} retained events · `
-            + `${summary.retention_days}-day limit`
-          : `Off · ${summary.count} retained events`);
+          ? t('On · {count} of {max} retained events · {days}-day limit', {
+            count: summary.count, max: summary.max_events, days: summary.retention_days })
+          : t('Off · {count} retained events', { count: summary.count }));
       }
       const exportButton = doc.querySelector('[data-diagnostics-action="export"]');
       const deleteButton = doc.querySelector('[data-diagnostics-action="delete"]');

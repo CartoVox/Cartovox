@@ -9,6 +9,9 @@
     'use strict';
 
     const DESKTOP_WELCOME_KEY = 'cartovox.desktopWelcomeVersion';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -69,19 +72,19 @@
             'atlas:desktop-info', { detail: info }));
         }
         elements.desktopSupport?.classList.remove('hidden');
-        const mode = info.packaged ? 'installed build' : 'source launcher';
+        const mode = info.packaged ? t('installed build') : t('source launcher');
         if (elements.desktopBuildSummary) {
           elements.desktopBuildSummary.textContent =
-            `${info.name || 'CartoVox'} ${info.release || info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
+            `${info.name || 'CartoVox'} ${info.release || info.version || ''} · ${info.platform || t('desktop')} ${info.architecture || ''} · ${mode}`;
         }
         if (elements.desktopWorldCount) {
           const count = Number(info.world_count || 0);
           elements.desktopWorldCount.textContent =
-            `${count} ${count === 1 ? 'world' : 'worlds'}`;
+            count === 1 ? t('1 world') : t('{count} worlds', { count });
         }
         if (elements.desktopWorldsPath) {
           elements.desktopWorldsPath.textContent =
-            info.worlds_path || 'Local CartoVox data';
+            info.worlds_path || t('Local CartoVox data');
           elements.desktopWorldsPath.title = info.worlds_path || '';
         }
         elements.desktopDataLocationActions?.classList.toggle(
@@ -90,7 +93,7 @@
         if (elements.desktopBetaRow && elements.desktopBetaId && slot) {
           elements.desktopBetaId.textContent = slot;
           elements.desktopBetaId.title =
-            'Your Delta tester slot. Include it in bug reports.';
+            t('Your Delta tester slot. Include it in bug reports.');
           elements.desktopBetaRow.classList.remove('hidden');
         }
       }
@@ -158,12 +161,12 @@
       function bindSettingsControls() {
         doc.querySelectorAll?.('[data-desktop-open]').forEach(control => {
           listen(control, 'click', async () => {
-            setDesktopSupportStatus('Opening folder…');
+            setDesktopSupportStatus(t('Opening folder…'));
             const result = await callDesktop(
               'open_folder', control.dataset.desktopOpen);
             setDesktopSupportStatus(
-              result?.ok ? 'Folder opened.'
-                : (result?.error || 'Could not open folder.'),
+              result?.ok ? t('Folder opened.')
+                : (result?.error || t('Could not open folder.')),
               !result?.ok,
             );
           });
@@ -173,11 +176,11 @@
           const button = elements.btnDesktopDiagnostics;
           button.disabled = true;
           setDesktopSupportStatus(
-            'Creating a privacy-conscious diagnostics archive…');
+            t('Creating a privacy-conscious diagnostics archive…'));
           const result = await callDesktop('create_diagnostics_bundle');
           setDesktopSupportStatus(
             result?.ok ? result.message
-              : (result?.error || 'Could not create diagnostics.'),
+              : (result?.error || t('Could not create diagnostics.')),
             !result?.ok,
           );
           button.disabled = false;
@@ -188,14 +191,14 @@
           button.disabled = true;
           if (elements.desktopDataLocationStatus) {
             elements.desktopDataLocationStatus.textContent =
-              'Choose a folder. Existing worlds will be copied safely…';
+              t('Choose a folder. Existing worlds will be copied safely…');
           }
           const result = await callDesktop('change_data_folder');
           if (result?.ok && result.app_info) renderDesktopInfo(result.app_info);
           if (elements.desktopDataLocationStatus) {
             elements.desktopDataLocationStatus.textContent = result?.cancelled
-              ? 'Save folder unchanged.'
-              : (result?.message || result?.error || 'Could not change the save folder.');
+              ? t('Save folder unchanged.')
+              : (result?.message || result?.error || t('Could not change the save folder.'));
             elements.desktopDataLocationStatus.classList.toggle(
               'is-error', !result?.ok && !result?.cancelled);
           }
@@ -204,8 +207,8 @@
 
         const openDiscord = say => async () => {
           const result = await callDesktop('open_feedback_page');
-          say(result?.ok ? 'The CartoVox Discord opened in your browser.'
-            : (result?.error || 'Could not open the Discord invite.'), !result?.ok);
+          say(result?.ok ? t('The CartoVox Discord opened in your browser.')
+            : (result?.error || t('Could not open the Discord invite.')), !result?.ok);
         };
         listen(elements.btnDesktopFeedback, 'click', openDiscord(setDesktopSupportStatus));
         // Updates are announced on Discord rather than polled for, so the

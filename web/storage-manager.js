@@ -20,6 +20,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function formatBytes(value, formatting) {
     if (formatting && typeof formatting.bytes === 'function') {
@@ -103,25 +106,26 @@
         line.className = 'settings-path-row storage-row';
         line.dataset.storageCategory = row.key;
         const name = doc.createElement('span');
-        name.textContent = row.label;
+        name.textContent = t(row.label);
         const size = doc.createElement('code');
-        size.textContent = `${formatBytes(row.bytes, formatting)} · ${row.files} file${row.files === 1 ? '' : 's'}`;
+        size.textContent = `${formatBytes(row.bytes, formatting)} · ${row.files === 1 ? t('1 file') : t('{count} files', { count: row.files })}`;
         line.append(name, size);
         host.appendChild(line);
       });
       const disk = report.disk || {};
       const total = element('storage-library-total');
       if (total) {
-        total.textContent = `Library: ${formatBytes(report.library_bytes, formatting)}`
-          + (disk.available ? ` · ${disk.free_text} free of ${disk.total_text}` : '');
+        total.textContent = t('Library: {size}', { size: formatBytes(report.library_bytes, formatting) })
+          + (disk.available ? ` · ${t('{free} free of {total}', { free: disk.free_text, total: disk.total_text })}` : '');
       }
       const cache = report.cache || {};
       const cacheNote = element('storage-cache-note');
       if (cacheNote) {
-        cacheNote.textContent = `${formatBytes(cache.bytes, formatting)} of rebuildable display cache`
-          + (cache.over_budget_bytes > 0
-            ? ` — ${formatBytes(cache.over_budget_bytes, formatting)} over your retention limit`
-            : ' — within your retention limit');
+        cacheNote.textContent = cache.over_budget_bytes > 0
+          ? t('{size} of rebuildable display cache — {over} over your retention limit', {
+            size: formatBytes(cache.bytes, formatting), over: formatBytes(cache.over_budget_bytes, formatting) })
+          : t('{size} of rebuildable display cache — within your retention limit', {
+            size: formatBytes(cache.bytes, formatting) });
       }
       const policy = report.policy || {};
       const size = element('storage-cache-max-mb');
@@ -138,7 +142,7 @@
 
     async function load() {
       if (disposed) return null;
-      say('Measuring local storage…');
+      say(t('Measuring local storage…'));
       try {
         const response = await request('/api/storage');
         const report = await response.json();
@@ -148,7 +152,7 @@
         return report;
       } catch (error) {
         logError('Storage report failed:', error);
-        say(`Could not measure storage: ${error.message}`, true);
+        say(t('Could not measure storage: {reason}', { reason: error.message }), true);
         return null;
       }
     }
@@ -175,10 +179,10 @@
           if (!response.ok) throw new Error(answer.error || 'Could not save');
           return answer;
         }, { control: element('btn-storage-save-policy'), working: 'Saving…', notice: false });
-        say('Retention preference saved. Cache beyond the limit is trimmed automatically.');
+        say(t('Retention preference saved. Cache beyond the limit is trimmed automatically.'));
         return result.policy;
       } catch (error) {
-        say(`Could not save the retention preference: ${error.message}`, true);
+        say(t('Could not save the retention preference: {reason}', { reason: error.message }), true);
         return null;
       }
     }
@@ -192,17 +196,19 @@
       if (!candidate || !candidate.entry_count) {
         const empty = doc.createElement('p');
         empty.className = 'settings-hint';
-        empty.textContent = 'No rebuildable display cache to remove.';
+        empty.textContent = t('No rebuildable display cache to remove.');
         host.appendChild(empty);
         if (confirm) confirm.disabled = true;
         return;
       }
       const summary = doc.createElement('p');
       summary.className = 'settings-hint';
-      summary.textContent = `${candidate.entry_count} file${candidate.entry_count === 1 ? '' : 's'}, `
-        + `${formatBytes(candidate.total_bytes, formatting)} across `
-        + `${candidate.world_ids.length} world${candidate.world_ids.length === 1 ? '' : 's'}. `
-        + Object.values(candidate.recoverability || {}).map(text => `Recovery: ${text}.`).join(' ');
+      const worlds = candidate.world_ids.length;
+      const values = { count: candidate.entry_count, size: formatBytes(candidate.total_bytes, formatting), worlds };
+      summary.textContent = `${candidate.entry_count === 1
+        ? (worlds === 1 ? t('1 file, {size} across 1 world.', values) : t('1 file, {size} across {worlds} worlds.', values))
+        : (worlds === 1 ? t('{count} files, {size} across 1 world.', values) : t('{count} files, {size} across {worlds} worlds.', values))} `
+        + Object.values(candidate.recoverability || {}).map(text => t('Recovery: {text}.', { text })).join(' ');
       host.appendChild(summary);
       const list = doc.createElement('ul');
       list.className = 'storage-preview-list';
@@ -213,7 +219,7 @@
       });
       if (candidate.entries.length > 60 || candidate.truncated) {
         const more = doc.createElement('li');
-        more.textContent = `… and ${candidate.entry_count - Math.min(60, candidate.entries.length)} more`;
+        more.textContent = t('… and {count} more', { count: candidate.entry_count - Math.min(60, candidate.entries.length) });
         list.appendChild(more);
       }
       host.appendChild(list);
@@ -221,7 +227,7 @@
     }
 
     async function preview() {
-      say('Listing rebuildable cache files…');
+      say(t('Listing rebuildable cache files…'));
       try {
         const response = await request('/api/storage/cleanup/preview', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -231,32 +237,32 @@
         if (!response.ok) throw new Error(candidate.error || 'Could not preview');
         renderPreview(candidate);
         say(candidate.entry_count
-          ? 'Review the list, then choose Remove display cache.'
-          : 'Nothing to remove.');
+          ? t('Review the list, then choose Remove display cache.')
+          : t('Nothing to remove.'));
         return candidate;
       } catch (error) {
-        say(`Could not preview the cleanup: ${error.message}`, true);
+        say(t('Could not preview the cleanup: {reason}', { reason: error.message }), true);
         return null;
       }
     }
 
     async function cleanup() {
       if (!plan || !plan.plan_token) {
-        say('Preview the cleanup first.', true);
+        say(t('Preview the cleanup first.'), true);
         return null;
       }
       const count = Number(plan.entry_count) || 0;
       const confirmed = await requestConfirmation({
         eyebrow: 'Storage',
-        title: `Remove ${count} cached display file${count === 1 ? '' : 's'}?`,
-        description: `${formatBytes(plan.total_bytes, formatting)} of rebuildable display cache is deleted. Simulation data, maps, lore and manuscripts are untouched; views rebuild their cache the next time they open.`,
+        title: count === 1 ? t('Remove 1 cached display file?') : t('Remove {count} cached display files?', { count }),
+        description: t('{size} of rebuildable display cache is deleted. Simulation data, maps, lore and manuscripts are untouched; views rebuild their cache the next time they open.', { size: formatBytes(plan.total_bytes, formatting) }),
         confirmLabel: 'Remove display cache',
       });
       if (!confirmed) {
-        say('Nothing removed.');
+        say(t('Nothing removed.'));
         return null;
       }
-      say('Removing the previewed display cache…');
+      say(t('Removing the previewed display cache…'));
       try {
         const response = await request('/api/storage/cleanup', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -269,9 +275,9 @@
         if (!response.ok) throw new Error(result.error || 'Could not remove');
         renderPreview(null);
         await load();
-        say(`Removed ${result.removed_files} file${result.removed_files === 1 ? '' : 's'} `
-          + `(${formatBytes(result.removed_bytes, formatting)}). `
-          + 'Views rebuild their cache the next time they open.');
+        say(result.removed_files === 1
+          ? t('Removed 1 file ({size}). Views rebuild their cache the next time they open.', { size: formatBytes(result.removed_bytes, formatting) })
+          : t('Removed {count} files ({size}). Views rebuild their cache the next time they open.', { count: result.removed_files, size: formatBytes(result.removed_bytes, formatting) }));
         return result;
       } catch (error) {
         say(`${error.message}`, true);

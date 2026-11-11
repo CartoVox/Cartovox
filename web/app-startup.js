@@ -8,8 +8,10 @@
   'use strict';
   function create(environment) {
     const { InteractionState, actions, elements, services, state } = environment;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     function installLibraryProjectImport() {
-      const t = key => window.AtlasInterfaceLanguage?.t(key) ?? key;
       const button = document.getElementById('btn-import-project');
       const input = document.getElementById('project-backup-file');
       // The chooser must open in the click's user gesture. Loading the World
@@ -220,9 +222,8 @@
             const count = Object.keys(actions.collectSettingsOverrides()).length;
             if (count && !await actions.requestConfirmation({
               eyebrow: 'Advanced settings',
-              title: `Discard ${count} changed setting${count === 1 ? '' : 's'}?`,
-              description: 'Everything returns to the starting values from your land shape, planet and description choices. '
-                + 'Save these as a recipe first if you want them back later.',
+              title: count === 1 ? t('Discard 1 changed setting?') : t('Discard {count} changed settings?', { count }),
+              description: t('Everything returns to the starting values from your land shape, planet and description choices. Save these as a recipe first if you want them back later.'),
               confirmLabel: 'Discard changes',
             })) return;
             // Undo can bring the values back; an imported map it cannot, so a
@@ -231,7 +232,7 @@
             state.settingsValues = Object.assign({}, state.settingsBaseline);
             actions.clearTerrainImport();
             actions.renderSettings();
-            actions.setRecipeStatus(count ? 'Back to the starting values.' : '');
+            actions.setRecipeStatus(count ? t('Back to the starting values.') : '');
           });
         }
         if (btnSaveRecipe) {
@@ -248,13 +249,12 @@
             event.target.value = '';
             if (!file) return;
             if (file.size > services.generationRecipesDomain.maxRecipeBytes) {
-              actions.setRecipeStatus(`That file is larger than the ${
-                Math.round(services.generationRecipesDomain.maxRecipeBytes / 1024 / 1024)
-              } MB a recipe may be.`);
+              actions.setRecipeStatus(t('That file is larger than the {size} MB a recipe may be.', {
+                size: Math.round(services.generationRecipesDomain.maxRecipeBytes / 1024 / 1024) }));
               return;
             }
             const reader = new FileReader();
-            reader.onerror = () => actions.setRecipeStatus('That file could not be read.');
+            reader.onerror = () => actions.setRecipeStatus(t('That file could not be read.'));
             reader.onload = async () => {
               // Parsed as data, then confirmed, inside the recipe domain: a world
               // recipe and an older settings-only file take different roads to
@@ -272,9 +272,8 @@
             if (!recipe) return;
             if (!await actions.requestConfirmation({
               eyebrow: 'Saved recipe',
-              title: `Delete "${recipe.name}"?`,
-              description: 'The settings stay on the sheet; only the saved recipe '
-                + 'goes. No world is affected.',
+              title: t('Delete "{name}"?', { name: recipe.name }),
+              description: t('The settings stay on the sheet; only the saved recipe goes. No world is affected.'),
               confirmLabel: 'Delete recipe',
             })) return;
             actions.writeRecipes(actions.readRecipes().filter(entry => entry.id !== recipe.id));
@@ -283,7 +282,7 @@
             // one owner of that state rather than past it.
             actions.syncPresetUI(recipe.preset);
             actions.syncRecipeControls();
-            actions.setRecipeStatus(`Deleted "${recipe.name}". Its settings are still here.`);
+            actions.setRecipeStatus(t('Deleted "{name}". Its settings are still here.', { name: recipe.name }));
           });
         }
       });

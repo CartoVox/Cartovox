@@ -15,6 +15,9 @@
       const state = context.state || {};
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
       const report = {
         catalog: null,
         place: null,
@@ -113,7 +116,7 @@
           .filter(section => !report.share[section.id])
           .map(section => section.label);
         host.textContent = report.catalog.privacy
-          + (off.length ? ` Leaving out: ${off.join(', ')}.` : '');
+          + (off.length ? ` ${t('Leaving out: {sections}.', { sections: off.join(', ') })}` : '');
       }
 
       function renderChecklist() {
@@ -125,7 +128,7 @@
         if (!select.options.length) {
           const none = doc.createElement('option');
           none.value = '';
-          none.textContent = 'None — just this report';
+          none.textContent = t('None — just this report');
           select.appendChild(none);
           catalog.checklists.forEach((entry) => {
             const option = doc.createElement('option');
@@ -148,7 +151,7 @@
           prompt.appendChild(doc.createTextNode(item.prompt));
           prompt.appendChild(doc.createElement('br'));
           const look = doc.createElement('small');
-          look.textContent = `Look at: ${item.look_at}`;
+          look.textContent = t('Look at: {target}', { target: item.look_at });
           prompt.appendChild(look);
           const group = doc.createElement('div');
           group.className = 'report-check-answers';
@@ -164,7 +167,7 @@
             });
           const comment = doc.createElement('input');
           comment.type = 'text';
-          comment.placeholder = 'a note, if you have one';
+          comment.placeholder = t('a note, if you have one');
           comment.value = report.answers[`${item.id}_comment`] || '';
           comment.dataset.reportComment = item.id;
           row.append(prompt, group, comment);
@@ -230,7 +233,7 @@
         const image = doc.getElementById?.('active-map-img');
         const status = doc.getElementById?.('report-status');
         if (!canvas || !image || !image.naturalWidth) {
-          if (status) status.textContent = 'No map is open to capture.';
+          if (status) status.textContent = t('No map is open to capture.');
           return;
         }
         const width = Math.min(image.naturalWidth, 1600);
@@ -242,7 +245,7 @@
         report.hasShot = true;
         if (status) {
           status.textContent =
-            'Captured. Drag on it to circle what is wrong.';
+            t('Captured. Drag on it to circle what is wrong.');
         }
       }
 
@@ -304,9 +307,9 @@
           const where = doc.getElementById?.('report-place');
           if (where) {
             where.textContent = place
-              ? `Reporting ${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`
-                + ` on the ${place.layer} layer.`
-              : 'No particular place — reporting the world as a whole.';
+              ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
+                latitude: place.latitude.toFixed(3), longitude: place.longitude.toFixed(3), layer: place.layer })
+              : t('No particular place — reporting the world as a whole.');
           }
           doc.getElementById?.('report-shot')?.classList.toggle(
             'hidden', !report.share.screenshot);
@@ -333,7 +336,7 @@
         const worldId = state.activeWorldId;
         if (!worldId || !status || !previewHost) return;
         const version = ++previewVersion;
-        status.textContent = 'Collecting…';
+        status.textContent = t('Collecting…');
         try {
           const data = await trackWork(async () => {
             const response = await request(
@@ -352,8 +355,7 @@
           if (!currentWorld(version, previewVersion, worldId)) return;
           previewHost.textContent = data.markdown;
           previewHost.classList.remove('hidden');
-          status.textContent = 'This is everything it collected. Nothing has been '
-            + 'written or sent yet.';
+          status.textContent = t('This is everything it collected. Nothing has been written or sent yet.');
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId)) {
             status.textContent = error.message;
@@ -367,7 +369,7 @@
         const worldId = state.activeWorldId;
         if (!worldId || !status || !previewHost) return;
         const version = ++writeVersion;
-        status.textContent = 'Writing…';
+        status.textContent = t('Writing…');
         try {
           const data = await trackWork(async () => {
             const response = await request(
@@ -386,12 +388,14 @@
           if (!currentWorld(version, writeVersion, worldId)) return;
           previewHost.textContent = data.markdown;
           previewHost.classList.remove('hidden');
-          status.innerHTML = `Written to <code>${escapeHtml(data.folder)}</code> beside `
-            + `this world (${data.files.map(escapeHtml).join(', ')}). It stays on this `
-            + 'machine. <a download href="/api/worlds/'
+          const folder = `<code>${escapeHtml(data.folder)}</code>`;
+          const download = '<a download href="/api/worlds/'
             + encodeURIComponent(worldId)
             + '/tester-report/download?name=' + encodeURIComponent(data.name)
-            + '">Download it as a .zip</a> when you want to attach it to an issue.';
+            + `">${escapeHtml(t('Download it as a .zip'))}</a>`;
+          status.innerHTML = escapeHtml(t('Written to {folder} beside this world ({files}). It stays on this machine. {download} when you want to attach it to an issue.', {
+            files: data.files.join(', ') }))
+            .replace('{folder}', () => folder).replace('{download}', () => download);
         } catch (error) {
           if (currentWorld(version, writeVersion, worldId)) {
             status.textContent = error.message;

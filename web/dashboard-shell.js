@@ -414,13 +414,14 @@
   }
 
   function setPanelCollapsed(panel, button, collapsed, options = {}) {
-    const label = panel.dataset.collapseLabel || 'panel';
+    const label = panel.dataset.collapseLabel ? t(panel.dataset.collapseLabel) : t('panel');
     panel.classList.toggle('is-panel-collapsed', collapsed);
     button.setAttribute('aria-expanded', String(!collapsed));
-    button.setAttribute('aria-label', `${collapsed ? 'Show' : 'Hide'} ${label}`);
-    button.title = `${collapsed ? 'Show' : 'Hide'} ${label}`;
+    const said = collapsed ? t('Show {panel}', { panel: label }) : t('Hide {panel}', { panel: label });
+    button.setAttribute('aria-label', said);
+    button.title = said;
     const text = button.querySelector('.panel-collapse-label');
-    if (text) text.textContent = `${collapsed ? 'Show' : 'Hide'} ${label}`;
+    if (text) text.textContent = said;
     const use = button.querySelector('use');
     if (use) use.setAttribute('href', '#i-chevron');
     if (panel.classList.contains('collapsible-side')) {
@@ -878,15 +879,16 @@
     const baseline = layoutPreferences.baseline
       ? LayoutPresets.preset(layoutPreferences.baseline) : null;
     const layoutName = activePreset.id === LayoutPresets.CUSTOM_ID && baseline
-      ? `Custom, based on ${baseline.label}` : activePreset.label;
+      ? t('Custom, based on {preset}', { preset: t(baseline.label) }) : t(activePreset.label);
     const summary = document.getElementById('layout-summary');
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.setAttribute('aria-label', count
-        ? `Layout: ${layoutName}, ${count} ${count === 1 ? 'item' : 'items'} hidden`
-        : `Layout: ${layoutName}, every panel visible`);
+        ? (count === 1 ? t('Layout: {name}, 1 item hidden', { name: layoutName })
+          : t('Layout: {name}, {count} items hidden', { name: layoutName, count }))
+        : t('Layout: {name}, every panel visible', { name: layoutName }));
       launcher.title = count
-        ? `${layoutName} layout · ${count} hidden`
-        : `${layoutName} layout · every panel visible`;
+        ? t('{name} layout · {count} hidden', { name: layoutName, count })
+        : t('{name} layout · every panel visible', { name: layoutName });
     });
     document.querySelectorAll('[data-layout-hidden-count]').forEach(badge => {
       badge.textContent = String(count);
@@ -894,8 +896,8 @@
     });
     if (summary) {
       summary.textContent = count
-        ? `${layoutName} · ${count} hidden`
-        : `${layoutName} · every panel is visible`;
+        ? `${layoutName} · ${t('{count} hidden', { count })}`
+        : `${layoutName} · ${t('every panel is visible')}`;
     }
     renderLayoutPresetPicker();
   }
@@ -905,7 +907,7 @@
       const group = count.dataset.layoutGroupCount;
       const zones = visibleLayoutZones().filter(zone => zone.group === group);
       const hidden = zones.filter(zone => layoutHidden.has(zone.key)).length;
-      count.textContent = hidden ? `${hidden} hidden` : 'all visible';
+      count.textContent = hidden ? t('{count} hidden', { count: hidden }) : t('all visible');
     });
     updateLayoutLauncher();
   }
@@ -987,7 +989,7 @@
         || group === 'app' || group === active;
       const summary = document.createElement('summary');
       const title = document.createElement('strong');
-      title.textContent = LAYOUT_GROUP_LABELS[group] || group;
+      title.textContent = t(LAYOUT_GROUP_LABELS[group] || group);
       const count = document.createElement('span');
       count.dataset.layoutGroupCount = group;
       summary.append(title, count);
@@ -999,7 +1001,7 @@
             && !['expert', 'control'].includes(previousKind)) {
           const divider = document.createElement('span');
           divider.className = 'layout-option-divider';
-          divider.textContent = 'Expert customization';
+          divider.textContent = t('Expert customization');
           list.appendChild(divider);
         }
         list.appendChild(makeLayoutRow(zone));
@@ -1011,7 +1013,7 @@
     if (!host.children.length) {
       const empty = document.createElement('p');
       empty.className = 'layout-no-results';
-      empty.textContent = 'No layout items match that search.';
+      empty.textContent = t('No layout items match that search.');
       host.appendChild(empty);
     }
     updateLayoutGroupCounts();
@@ -1054,11 +1056,11 @@
     const currentLabel = document.getElementById('layout-preset-current');
     if (currentLabel) {
       currentLabel.textContent = current.id === LayoutPresets.CUSTOM_ID && baseline
-        ? `Current: Custom · based on ${baseline.label}`
-        : `Current: ${current.label}`;
+        ? t('Current: Custom · based on {preset}', { preset: t(baseline.label) })
+        : t('Current: {preset}', { preset: t(current.label) });
     }
     const description = document.getElementById('layout-preset-description');
-    if (description) description.textContent = selected.description;
+    if (description) description.textContent = t(selected.description);
 
     const baselineButton = host.querySelector('[data-layout-baseline-preview]');
     if (baselineButton) {
@@ -1066,7 +1068,7 @@
       baselineButton.hidden = !available;
       if (available) {
         baselineButton.dataset.layoutBaselinePreview = baseline.id;
-        baselineButton.textContent = `Preview ${baseline.label} baseline`;
+        baselineButton.textContent = t('Preview {preset} baseline', { preset: t(baseline.label) });
       }
     }
 
@@ -1080,27 +1082,30 @@
     if (summary) {
       const changed = result.showCount + result.hideCount;
       summary.textContent = changed
-        ? `${selected.label} will show ${result.showCount} and hide ${result.hideCount} currently available ${changed === 1 ? 'item' : 'items'}.`
-        : `${selected.label} already matches every currently available layout item.`;
+        ? (changed === 1
+          ? t('{preset} will show {show} and hide {hide} currently available item.', { preset: t(selected.label), show: result.showCount, hide: result.hideCount })
+          : t('{preset} will show {show} and hide {hide} currently available items.', { preset: t(selected.label), show: result.showCount, hide: result.hideCount }))
+        : t('{preset} already matches every currently available layout item.', { preset: t(selected.label) });
     }
     const list = preview.querySelector('[data-layout-preview-list]');
     if (list) {
       list.replaceChildren();
       result.changes.slice(0, 5).forEach(change => {
         const item = document.createElement('li');
-        item.textContent = `${change.action === 'hide' ? 'Hide' : 'Show'} ${change.label}`;
+        item.textContent = change.action === 'hide'
+          ? t('Hide {panel}', { panel: t(change.label) }) : t('Show {panel}', { panel: t(change.label) });
         list.appendChild(item);
       });
       if (result.changes.length > 5) {
         const more = document.createElement('li');
-        more.textContent = `Plus ${result.changes.length - 5} more changes`;
+        more.textContent = t('Plus {count} more changes', { count: result.changes.length - 5 });
         list.appendChild(more);
       }
     }
     const apply = preview.querySelector('[data-layout-preset-apply]');
     if (apply) {
       apply.dataset.layoutPresetApply = selected.id;
-      apply.textContent = `Apply ${selected.label}`;
+      apply.textContent = t('Apply {preset}', { preset: t(selected.label) });
     }
   }
 
@@ -1172,7 +1177,7 @@
     const backdrop = document.createElement('button');
     backdrop.type = 'button';
     backdrop.className = 'layout-drawer-backdrop';
-    backdrop.setAttribute('aria-label', 'Close layout');
+    backdrop.setAttribute('aria-label', t('Close layout'));
     backdrop.tabIndex = -1;
 
     const drawer = document.createElement('aside');
@@ -1421,10 +1426,12 @@
       if (!button) return;
       const expanded = isFullscreenSurface(surface);
       button.setAttribute('aria-pressed', String(expanded));
-      button.setAttribute('aria-label', `${expanded ? 'Exit fullscreen' : 'View fullscreen'}: ${surface.dataset.mapLabel || 'map'}`);
-      button.title = expanded ? 'Exit fullscreen' : 'View map fullscreen';
+      const mapLabel = surface.dataset.mapLabel ? t(surface.dataset.mapLabel) : t('map');
+      button.setAttribute('aria-label', expanded ? t('Exit fullscreen: {map}', { map: mapLabel })
+        : t('View fullscreen: {map}', { map: mapLabel }));
+      button.title = expanded ? t('Exit fullscreen') : t('View map fullscreen');
       const text = button.querySelector('span');
-      if (text) text.textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+      if (text) text.textContent = expanded ? t('Exit fullscreen') : t('Fullscreen');
       button.querySelector('use')?.setAttribute('href', expanded ? '#i-collapse' : '#i-expand');
     });
   }

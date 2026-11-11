@@ -42,6 +42,9 @@
   function surfaceDepthModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const SURFACES = Object.freeze(['everything', 'essentials']);
     const DEFAULT_SURFACE = 'everything';
 
@@ -201,8 +204,7 @@
           button.type = 'button';
           button.className = 'surface-more';
           button.setAttribute('data-depth-more', scope);
-          button.title = 'Essentials holds these back. Show them here for now; '
-            + 'Tools shown stays Essentials.';
+          button.title = t('Essentials holds these back. Show them here for now; Tools shown stays Essentials.');
           wrapper = button;
           if (host.tagName === 'UL' || host.tagName === 'OL') {
             wrapper = doc.createElement('li');

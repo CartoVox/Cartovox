@@ -8,6 +8,9 @@
   function workspaceNavigationModule() {
     'use strict';
 
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const WORLD_PANEL_COLLAPSE_KEY = 'cartovox.worldPanelCollapsed';
     const DESKTOP_WELCOME_KEY = 'cartovox.desktopWelcomeVersion';
 
@@ -59,13 +62,13 @@
         elements.studioLayout?.classList.toggle(
           'world-panel-collapsed', isCollapsed);
         if (elements.btnToggleWorldPanel) {
-          const label = isCollapsed ? 'Show panel' : 'Hide panel';
+          const label = isCollapsed ? t('Show panel') : t('Hide panel');
+          const said = isCollapsed ? t('Show panel: world details and globe') : t('Hide panel: world details and globe');
           elements.btnToggleWorldPanel.setAttribute(
             'aria-expanded', String(!isCollapsed));
           elements.btnToggleWorldPanel.setAttribute(
-            'aria-label', `${label}: world details and globe`);
-          elements.btnToggleWorldPanel.title =
-            `${label}: world details and globe`;
+            'aria-label', said);
+          elements.btnToggleWorldPanel.title = said;
           const visibleLabel = elements.btnToggleWorldPanel.querySelector(
             '.world-panel-toggle-label');
           if (visibleLabel) visibleLabel.textContent = label;

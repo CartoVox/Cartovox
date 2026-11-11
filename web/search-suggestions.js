@@ -22,6 +22,9 @@
   /* The two buttons that start a search: Describe's way on, and the
      Candidates step's own. */
   const TRIGGERS = '#btn-create-to-candidates, #btn-roll-batch';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const DESCRIBE = 'btn-create-to-candidates';
   const SEARCH = 'btn-roll-batch';
 
@@ -42,7 +45,7 @@
   }
 
   function applyLabel(count) {
-    return `Apply ${count} suggestion${count === 1 ? '' : 's'} and search`;
+    return count === 1 ? t('Apply 1 suggestion and search') : t('Apply {count} suggestions and search', { count });
   }
 
   function create(context = {}) {
@@ -88,7 +91,7 @@
       const title = node('search-suggestions-title');
       if (title) {
         title.textContent = cues.length === 1
-          ? 'Apply this suggestion first?' : 'Apply these suggestions first?';
+          ? t('Apply this suggestion first?') : t('Apply these suggestions first?');
       }
     }
 

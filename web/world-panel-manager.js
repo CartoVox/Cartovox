@@ -9,6 +9,9 @@
     'use strict';
 
     const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     /* At laptop widths the planet card starts folded to its header: a
        268px globe plus the Tools menu took a third of a 1280px map. The
        author's own choice there is remembered; above it the card opens as
@@ -118,7 +121,7 @@
         if (button) {
           button.setAttribute?.('aria-pressed', String(visible));
           button.title = visible
-            ? 'Hide the rotating planet' : 'Show the planet';
+            ? t('Hide the rotating planet') : t('Show the planet');
         }
         // The renderer sized itself while display:none, so reveal requires a
         // resize signal before its next frame.
@@ -183,10 +186,10 @@
         if (button) {
           button.setAttribute?.('aria-expanded', String(!folded));
           button.setAttribute?.('aria-label',
-            folded ? 'Show the planet' : 'Fold the planet to its header');
+            folded ? t('Show the planet') : t('Fold the planet to its header'));
           button.title = folded
-            ? 'Show the globe and its measurements'
-            : 'Fold the planet card';
+            ? t('Show the globe and its measurements')
+            : t('Fold the planet card');
         }
         node('btn-unfold-planet')?.setAttribute?.('aria-expanded', String(!folded));
         measurePlanetPill();
@@ -410,12 +413,13 @@
         const button = node('btn-focus-map');
         if (!button) return;
         const focused = Boolean(focusedWorldWorkspace);
-        button.textContent = focused ? 'Exit fullscreen' : 'Fullscreen';
+        button.textContent = focused ? t('Exit fullscreen') : t('Fullscreen');
         button.setAttribute?.('aria-pressed', String(focused));
-        button.setAttribute?.('aria-label', focused ? 'Exit fullscreen: World map' : 'View fullscreen: World map');
+        button.setAttribute?.('aria-label', focused ? t('Exit fullscreen: {map}', { map: t('World map') })
+          : t('View fullscreen: {map}', { map: t('World map') }));
         button.title = focused
-          ? 'Return to the workspace: the panels, map key and planet come back as they were (Esc)'
-          : 'Fill the screen with the map: panels, the map key and the planet step aside without losing their state';
+          ? t('Return to the workspace: the panels, map key and planet come back as they were (Esc)')
+          : t('Fill the screen with the map: panels, the map key and the planet step aside without losing their state');
         doc.body?.classList?.toggle('world-map-focused', focused);
       }
 

@@ -19,6 +19,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const DB_NAME = 'cartovox-undo';
   const DB_VERSION = 1;
   // Steps and their document live apart from the small description of each
@@ -490,21 +493,23 @@
     const describe = async () => {
       const { records, bytes } = await store().usage();
       usageLine.textContent = records
-        ? `${records} undo histor${records === 1 ? 'y' : 'ies'} kept, about ${formatBytes(bytes)}.`
-        : 'No undo history kept.';
+        ? (records === 1 ? t('1 undo history kept, about {size}.', { size: formatBytes(bytes) })
+          : t('{count} undo histories kept, about {size}.', { count: records, size: formatBytes(bytes) }))
+        : t('No undo history kept.');
       button.disabled = !records;
     };
     const clear = async () => {
       const ask = globalThis.requestConfirmation;
       if (typeof ask === 'function' && !await ask({
         title: 'Clear undo history?',
-        description: 'Undo steps kept from earlier sessions are forgotten, and the ones in the editors open now go with them. Your maps, drawings and chapters stay exactly as they are.',
+        description: t('Undo steps kept from earlier sessions are forgotten, and the ones in the editors open now go with them. Your maps, drawings and chapters stay exactly as they are.'),
         confirmLabel: 'Clear undo history',
       })) return;
       const count = await store().clear();
       await describe();
       usageLine.textContent = count
-        ? `Cleared ${count} undo histor${count === 1 ? 'y' : 'ies'}. Undo starts again from your next edit.`
+        ? (count === 1 ? t('Cleared 1 undo history. Undo starts again from your next edit.')
+          : t('Cleared {count} undo histories. Undo starts again from your next edit.', { count }))
         : usageLine.textContent;
     };
     button.addEventListener('click', clear);

@@ -8,6 +8,9 @@
     'use strict';
     function create(environment) {
       const { actions, elements, services, state } = environment;
+      // Interface text in the reader's language (web/interface-language.js).
+      const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+        ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
       function composeRelationsGraphDomain() {
         return window.AtlasRelationsGraph.create({
@@ -315,7 +318,7 @@
       async function renameCanonicalNameFromMap(entityId, currentName) {
         const selected = await services.codexContentDomain.lockName(
           entityId, undefined, {
-            title: `Rename ${currentName || 'feature'}`,
+            title: currentName ? t('Rename {name}', { name: currentName }) : t('Rename feature'),
             description: 'This becomes the canonical name in maps, lore, search, handbooks and exports. Labelled raster maps are marked for refresh.',
             initial: currentName || '',
             confirmLabel: 'Rename everywhere',

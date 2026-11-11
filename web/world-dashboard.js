@@ -22,6 +22,12 @@
     const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say(sidecar, english) ?? english;
     // A whole answer whose records carry sidecars (the findings card), said.
     const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+    /* A said sentence whose {lead} words stand in bold: the sentence and its
+       lead are each one message, escaped, then the lead is set in <b>. */
+    const leadIn = (sentence, lead) => {
+      const escape = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
+      return escape(sentence).replace('{lead}', () => `<b>${escape(lead)}</b>`);
+    };
     const checkText = (check, field) => say(check?.i18n?.[field], check?.[field]);
     /* A server reason ends its own sentence; the failure line ends it again
        ("...that request.. The active revision..."). */
@@ -367,10 +373,10 @@
             plate => String(plate.variant || 'named') !== 'unlabelled'
               && String(plate.label_mode || 'full') !== 'none');
           warnings.push({
-            title: 'Derived maps are stale',
-            detail: projectHealth.reason || 'Some derived maps are stale.',
+            title: t('Derived maps are stale'),
+            detail: projectHealth.reason || t('Some derived maps are stale.'),
             action: canRefreshAtlas
-              ? { id: 'refresh-atlas-labels', label: 'Refresh atlas labels' }
+              ? { id: 'refresh-atlas-labels', label: t('Refresh atlas labels') }
               : null,
           });
         }
@@ -414,7 +420,7 @@
           ];
           for (const finding of impossible.slice(0, 4)) {
             warnings.push({
-              title: `Realm roster${finding.realm ? ` — ${finding.realm}` : ''}`,
+              title: finding.realm ? t('Realm roster — {realm}', { realm: finding.realm }) : t('Realm roster'),
               detail: `${finding.detail}${finding.remedy ? ` ${finding.remedy}` : ''}`,
             });
           }
@@ -452,25 +458,26 @@
         }
         for (const conflict of lore.culture_name_conflicts || []) {
           warnings.push({
-            title: 'Locked culture names conflict',
-            detail: `${conflict.left_name || 'one culture'} and `
-              + `${conflict.right_name || 'another culture'} need distinct author names.`,
+            title: t('Locked culture names conflict'),
+            detail: t('{left} and {right} need distinct author names.', {
+              left: conflict.left_name || t('one culture'),
+              right: conflict.right_name || t('another culture'),
+            }),
           });
         }
         if (audit.high_conflicts || audit.local_high_conflicts) {
           warnings.push({
-            title: 'Name review',
-            detail: `${audit.high_conflicts || 0} major and `
-              + `${audit.local_high_conflicts || 0} local high-conflict names.`,
+            title: t('Name review'),
+            detail: t('{major} major and {local} local high-conflict names.', {
+              major: audit.high_conflicts || 0, local: audit.local_high_conflicts || 0 }),
           });
         }
         if (audit.review_required) {
           warnings.push({
-            title: 'Name review',
-            detail: `${audit.review_required} generated `
-              + `${audit.review_required === 1 ? 'name matches' : 'names match'} `
-              + 'a famous real or fictional place. Keep or replace each in the '
-              + 'Naming Studio.',
+            title: t('Name review'),
+            detail: audit.review_required === 1
+              ? t('1 generated name matches a famous real or fictional place. Keep or replace each in the Naming Studio.')
+              : t('{count} generated names match a famous real or fictional place. Keep or replace each in the Naming Studio.', { count: audit.review_required }),
           });
         }
         // The version open now, said as a day rather than its revision id;
@@ -484,21 +491,21 @@
         panel.innerHTML = `
           <span class="eyebrow" data-active-revision="${escapeHtml(world.active_revision || '')}">${escapeHtml(versionLabel)}</span>
           <div class="dashboard-title-row">
-            <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
+            <h2>${escapeHtml(world.name || t('World #{seed}', { seed: world.seed }))}</h2>
             ${state.activeWorldId ? `<button type="button" class="btn btn-ghost btn-sm" data-ui-action="rename-world" data-world-id="${escapeHtml(state.activeWorldId)}">${escapeHtml(t('Rename'))}</button>` : ''}
           </div>
           ${thesis ? renderDesignBrief(thesis, regionWorld ? null : world.brief_ledger)
-            : `<p>${escapeHtml('No description of this world yet. Add a few sentences in Create to guide future variations.')}</p>`}
+            : `<p>${escapeHtml(t('No description of this world yet. Add a few sentences in Create to guide future variations.'))}</p>`}
           ${!regionWorld && ((world.story_checks || []).length || world.candidate_promise?.review_checks?.length) ? `<ul class="saved-story-checks">${renderPromise(world.candidate_promise)}${(world.story_checks || []).map(check => {
             // The card this world was chosen from, where it answered otherwise.
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
             const measured = check.actual || savedCount(check);
             const label = check.label && !String(measured).includes(check.label)
               ? `${escapeHtml(check.label)} — ` : '';
-            return `<li class="${check.passed ? 'pass' : 'miss'}"${check.method ? ` data-tip="${escapeHtml(check.method)}"` : ''}><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
-              ${label}${escapeHtml(measured)}; wanted ${escapeHtml(check.target)}.${
-              card?.changed || card?.measurement_changed ? ` On the card: ${escapeHtml(card.on_card)}.${
-                card.measurement_changed && !card.changed ? ` The measured value moved; this bound ${card.saved_passed ? 'still passes' : 'remains missed'}.` : ''}` : ''}</li>`;
+            return `<li class="${check.passed ? 'pass' : 'miss'}"${check.method ? ` data-tip="${escapeHtml(check.method)}"` : ''}><strong>${escapeHtml(check.passed ? t('Saved-world check:') : t('Saved-world mismatch:'))}</strong>
+              ${label}${escapeHtml(t('{measured}; wanted {target}.', { measured, target: check.target }))}${
+              card?.changed || card?.measurement_changed ? ` ${escapeHtml(t('On the card: {card}.', { card: card.on_card }))}${
+                card.measurement_changed && !card.changed ? ` ${escapeHtml(card.saved_passed ? t('The measured value moved; this bound still passes.') : t('The measured value moved; this bound remains missed.'))}` : ''}` : ''}</li>`;
           }).join('')}</ul>` : ''}
           ${!regionWorld && (preview.contract?.checks || []).some(check => check.scored === false)
             ? `<ul class="preview-story-checks">${preview.contract.checks
@@ -517,24 +524,26 @@
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
           <div class="dashboard-meta">
-            <span>Seed ${value(world.seed)}</span>
-            <span>${state.activeWorldId ? 'Saved project' : 'Preview only'}</span>
+            <span>${escapeHtml(t('Seed {seed}', { seed: value(world.seed) }))}</span>
+            <span>${escapeHtml(state.activeWorldId ? t('Saved project') : t('Preview only'))}</span>
           </div>
           ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
             <strong>${escapeHtml(outputHeading)}</strong>
-            ${bestDrawingAvailable ? `<span><b>Best-quality drawings</b> redraw eligible maps at 4×${bestDrawingWidth && bestDrawingHeight
-              ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : ''} from this exact saved world. The simulation remains ${value(savedResolution.width)} × ${value(savedResolution.height)}; no geography or lore is changed.</span>` : ''}
-            ${simulationUpgradeAvailable ? `<span><b>Full simulation rebuild</b> uses the same seed and saved recipe in a separate ${value(savedResolution.full_width)} × ${value(savedResolution.full_height)} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This project stays untouched.</span>` : ''}
+            ${bestDrawingAvailable ? `<span>${leadIn(t('{lead} redraw eligible maps at 4×{size} from this exact saved world. The simulation remains {width} × {height}; no geography or lore is changed.', {
+              size: bestDrawingWidth && bestDrawingHeight ? ` (${value(bestDrawingWidth)} × ${value(bestDrawingHeight)})` : '',
+              width: value(savedResolution.width), height: value(savedResolution.height) }), t('Best-quality drawings'))}</span>` : ''}
+            ${simulationUpgradeAvailable ? `<span>${leadIn(t('{lead} uses the same seed and saved recipe in a separate {width} × {height} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This project stays untouched.', {
+              width: value(savedResolution.full_width), height: value(savedResolution.full_height) }), t('Full simulation rebuild'))}</span>` : ''}
             ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
-            ${simulationUpgradeAvailable ? '<label>Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe">Rebuild the saved recipe</option><option value="keep_ground">Keep current ground and coastline</option></select></label><span>Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
+            ${simulationUpgradeAvailable ? '<label data-i18n="Terrain for the finer project">Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe" data-i18n="Rebuild the saved recipe">Rebuild the saved recipe</option><option value="keep_ground" data-i18n="Keep current ground and coastline">Keep current ground and coastline</option></select></label><span data-i18n="Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.">Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
             <div class="dashboard-output-actions">
               ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution" data-i18n="Rebuild at full simulation resolution">Rebuild at full simulation resolution</button>' : ''}
-              ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${bestDrawingEnabled ? 'Use automatic map detail' : 'Use best-quality drawings'}</button>` : ''}
+              ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${escapeHtml(bestDrawingEnabled ? t('Use automatic map detail') : t('Use best-quality drawings'))}</button>` : ''}
               ${atlasLater ? `<button type="button" class="btn ${simulationUpgradeAvailable || bestDrawingAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="create-publication-atlas" data-i18n="Create publication atlas">Create publication atlas</button>` : ''}
             </div>
-            ${bestDrawingAvailable ? `<span id="best-map-quality-status" class="dashboard-output-status" role="status" aria-live="polite">${bestDrawingEnabled
-              ? 'Best-quality mode is on. Eligible maps draw at 4× when opened.'
-              : 'Higher-detail maps are generated and cached when you open them.'}</span>` : ''}
+            ${bestDrawingAvailable ? `<span id="best-map-quality-status" class="dashboard-output-status" role="status" aria-live="polite">${escapeHtml(bestDrawingEnabled
+              ? t('Best-quality mode is on. Eligible maps draw at 4× when opened.')
+              : t('Higher-detail maps are generated and cached when you open them.'))}</span>` : ''}
           </div>` : ''}
           ${state.activeWorldId ? '<details class="build-record-panel"><summary data-i18n="How this world was built">How this world was built</summary><div id="world-build-record"></div></details>' : ''}
           ${state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
@@ -546,8 +555,8 @@
               const deltaLabel = Number.isFinite(delta) && delta !== 0
                 ? `${delta > 0 ? '+' : ''}${delta}` : '';
               const isActive = revision.id === world.active_revision;
-              return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? 'disabled data-disabled-reason="This revision is already active."' : ''}>
-                <strong>${escapeHtml(revision.label || revision.kind || 'Saved version')}</strong><span>${isActive ? 'Current version' : 'Earlier version'}</span>
+              return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? `disabled data-disabled-reason="${escapeHtml(t('This revision is already active.'))}"` : ''}>
+                <strong>${escapeHtml(revision.label || revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
                 ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
               </button>`;
             }).join('')}</div>
@@ -588,16 +597,16 @@
         if (!rows.length && !reviews.length) return '';
         const held = rows.filter(row => row.held).length;
         const inputs = promise.inputs_match ? ''
-          : ' It was built from different settings than the card.';
+          : ` ${escapeHtml(t('It was built from different settings than the card.'))}`;
         const measured = rows.length
-          ? `${held} of ${rows.length} of its measured promises held in the saved world.` : '';
+          ? escapeHtml(t('{held} of {total} of its measured promises held in the saved world.', { held, total: rows.length })) : '';
         const review = reviews.length
-          ? ` ${reviews.length} left for you to judge: ${reviews.map(row => escapeHtml(row.label)).join(', ')}.` : '';
+          ? ` ${escapeHtml(t('{count} left for you to judge: {labels}.', { count: reviews.length, labels: reviews.map(row => row.label).join(', ') }))}` : '';
         const tone = held !== rows.length ? 'miss' : reviews.length ? 'review' : 'pass';
         const basis = promise.comparison_note ? ` ${escapeHtml(promise.comparison_note)}` : '';
         const resolution = promise.resolution;
         const cardGrid = Array.isArray(resolution) && resolution.length === 2
-          ? ` Card grid: ${Number(resolution[0])} × ${Number(resolution[1])}.` : '';
+          ? ` ${escapeHtml(t('Card grid: {width} × {height}.', { width: Number(resolution[0]), height: Number(resolution[1]) }))}` : '';
         return `<li class="${tone}"><strong data-i18n="Chosen card:">Chosen card:</strong>
           ${measured}${inputs}${review}${cardGrid}${basis}</li>`;
       }
@@ -651,12 +660,12 @@
         const keptId = state.activeWorldId;
         const kept = state.activeWorldData?.version_update?.kept_from;
         if (!kept?.world_id) return;
-        const name = kept.name || 'the world';
+        const name = kept.name || t('the world');
         if (!await context.requestConfirmation?.({
           eyebrow: 'Previous version',
-          title: `Use this version of ${name} again?`,
-          description: `It takes ${name}'s place and name in the Library, so books, scenes and links point at it again.\n`
-            + `The updated ${name} goes to Trash, where you can restore it.`,
+          title: t('Use this version of {name} again?', { name }),
+          description: `${t("It takes {name}'s place and name in the Library, so books, scenes and links point at it again.", { name })}\n`
+            + t('The updated {name} goes to Trash, where you can restore it.', { name }),
           confirmLabel: 'Use this version',
         })) return;
         const resumeDrawing = context.pauseMapDrawing?.();
@@ -721,8 +730,8 @@
         const version = ++commandVersion;
         state.isGenerating = true;
         prepareGenerationModal(
-          `Keeping a copy as ${plan.keep.name}…`,
-          `${name} · ${plan.made_with} to ${plan.running}`,
+          t('Keeping a copy as {name}…', { name: plan.keep.name }),
+          `${name} · ${t('{from} to {to}', { from: plan.made_with, to: plan.running })}`,
           true,
         );
         try {
@@ -735,11 +744,11 @@
           state.activeJobId = worldId;
           context.pollGenerationLogs?.(worldId, {
             kind: 'version_update',
-            doneText: `Updated to ${plan.running}. The previous version is in your Library as “${plan.keep.name}”.`,
+            doneText: t('Updated to {version}. The previous version is in your Library as “{name}”.', { version: plan.running, name: plan.keep.name }),
           });
         } catch (error) {
           if (!initialized || version !== commandVersion) return;
-          showGenerationFailure(`Could not start the update: ${clause(error.message)}. Nothing changed.`);
+          showGenerationFailure(t('Could not start the update: {reason}. Nothing changed.', { reason: clause(error.message) }));
         }
       }
 
@@ -753,7 +762,7 @@
         if (elements.generationStepText) elements.generationStepText.textContent = step;
         if (elements.generationSubtitle) elements.generationSubtitle.textContent = subtitle;
         if (elements.generationClock) {
-          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+          elements.generationClock.textContent = `0%  ·  ${t('elapsed 0s')}`;
         }
         if (elements.generationLogTerminal) {
           elements.generationLogTerminal.innerHTML = '';
@@ -787,28 +796,18 @@
         const keepGround = terrainMode === 'keep_ground';
         if (!await context.requestConfirmation?.({
           eyebrow: 'Full simulation rebuild',
-          title: `Rebuild ${world.name || sourceWorldId} at ${target}?`,
+          title: t('Rebuild {name} at {target}?', { name: world.name || sourceWorldId, target }),
           description: keepGround
-            ? `CartoVox will create a separate ${target} project using the current saved ground. `
-              + 'Ground elevations are interpolated in metres within each coastline side and the categorical coastline is resampled by nearest neighbour. '
-              + 'Existing terrain edits are baked once and kept areas follow the new grid. '
-              + 'There is no new subcell terrain evidence. Climate, rivers, ice, biomes, settlements, names, lore '
-              + 'and the complete Map Library rebuild and can change. This project remains untouched.'
-            : 'CartoVox will create a separate full-resolution project from '
-            + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
-            + 'biomes, settlements, names, lore, and the complete Map Library. '
-            + `Moving from ${source} to ${target} adds real simulated detail, so broad `
-            + 'geography should remain familiar but exact coastlines and downstream '
-            + 'canon can change. Names you gave follow each place that is still there; '
-            + 'the rest wait in the name review. This project remains untouched.',
+            ? t('CartoVox will create a separate {target} project using the current saved ground. Ground elevations are interpolated in metres within each coastline side and the categorical coastline is resampled by nearest neighbour. Existing terrain edits are baked once and kept areas follow the new grid. There is no new subcell terrain evidence. Climate, rivers, ice, biomes, settlements, names, lore and the complete Map Library rebuild and can change. This project remains untouched.', { target })
+            : t('CartoVox will create a separate full-resolution project from the same seed and saved recipe, then re-run tectonics, climate, rivers, biomes, settlements, names, lore, and the complete Map Library. Moving from {source} to {target} adds real simulated detail, so broad geography should remain familiar but exact coastlines and downstream canon can change. Names you gave follow each place that is still there; the rest wait in the name review. This project remains untouched.', { source, target }),
           confirmLabel: 'Start full rebuild',
         })) return;
 
         const version = ++commandVersion;
         state.isGenerating = true;
         prepareGenerationModal(
-          'Copying the saved world recipe…',
-          `${world.name || sourceWorldId} · ${source} to ${target} simulation`,
+          t('Copying the saved world recipe…'),
+          `${world.name || sourceWorldId} · ${t('{source} to {target} simulation', { source, target })}`,
           true,
         );
         try {
@@ -827,13 +826,13 @@
           }
           state.activeJobId = result.world_id;
           context.pollGenerationLogs?.(result.world_id, {
-            doneText: 'Full-resolution simulation ready — the complete Map Library was rebuilt in a separate project.',
+            doneText: t('Full-resolution simulation ready — the complete Map Library was rebuilt in a separate project.'),
           });
         } catch (error) {
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== sourceWorldId) return;
           showGenerationFailure(
-            `Could not start the full-resolution rebuild: ${clause(error.message)}. This project remains untouched.`);
+            t('Could not start the full-resolution rebuild: {reason}. This project remains untouched.', { reason: clause(error.message) }));
         }
       }
 
@@ -894,15 +893,15 @@
       function renderBuildRecord(data) {
         if (!data.recorded) {
           return `<p class="side-note">${escapeHtml(data.note
-            || 'This world did not save the configuration it was built with.')}</p>`;
+            || t('This world did not save the configuration it was built with.'))}</p>`;
         }
         const resolution = data.resolution || {};
         const grid = resolution.width && resolution.height
           ? `${resolution.width} × ${resolution.height}${resolution.reduced
             && resolution.full_width
-            ? ` · reduced from ${resolution.full_width} × ${resolution.full_height}`
+            ? ` · ${t('reduced from {width} × {height}', { width: resolution.full_width, height: resolution.full_height })}`
             : ''}`
-          : 'not recorded';
+          : t('not recorded');
         const changed = (data.changed || []).filter(row => row.field !== 'seed');
         const historyDoor = renderHistoryDoor(
           data.geologic_history_id, data.geologic_foundation_age_myr);
@@ -911,35 +910,34 @@
           .flatMap(([name]) => (name === 'terrain_import' && data.terrain_source
             ? terrainSourceLines(data.terrain_source)
             : [{
-              terrain_import: 'Built on an imported heightfield',
-              tectonic_intent: 'Built with a Tectonic Director intent',
-              geologic_foundation: 'Built on a saved geological history',
+              terrain_import: t('Built on an imported heightfield'),
+              tectonic_intent: t('Built with a Tectonic Director intent'),
+              geologic_foundation: t('Built on a saved geological history'),
             }[name] || name]));
 
         return `
           <dl class="build-record">
-            <dt>Seed</dt><dd>${escapeHtml(String(data.seed ?? 'not recorded'))}</dd>
-            <dt>Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>
-            <dt>Grid</dt><dd>${escapeHtml(grid)}</dd>
+            <dt data-i18n="Seed">Seed</dt><dd>${escapeHtml(String(data.seed ?? t('not recorded')))}</dd>
+            <dt data-i18n="Preset">Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>
+            <dt data-i18n="Grid">Grid</dt><dd>${escapeHtml(grid)}</dd>
           </dl>
           ${sources.length ? `<ul class="build-record-sources">${sources.map(source =>
             `<li>${escapeHtml(source)}</li>`).join('')}</ul>` : ''}
           ${historyDoor}
           ${changed.length ? `
-            <p class="side-note">${changed.length} setting${changed.length === 1
-              ? '' : 's'} differ${changed.length === 1 ? 's' : ''} from the
-              ${escapeHtml(String(data.preset || 'balanced'))} preset, out of
-              ${escapeHtml(String(data.field_count))}.</p>
+            <p class="side-note">${escapeHtml(changed.length === 1
+              ? t('1 setting differs from the {preset} preset, out of {total}.', {
+                preset: String(data.preset || 'balanced'), total: String(data.field_count) })
+              : t('{count} settings differ from the {preset} preset, out of {total}.', { count: changed.length,
+                preset: String(data.preset || 'balanced'), total: String(data.field_count) }))}</p>
             <dl class="build-record build-record-changed">${changed.slice(0, 24).map(row => `
               <dt>${escapeHtml(row.field)}</dt>
               <dd>${escapeHtml(String(row.value))}
-                <span>was ${escapeHtml(String(row.preset))}</span></dd>`).join('')}
+                <span>${escapeHtml(t('was {value}', { value: String(row.preset) }))}</span></dd>`).join('')}
             </dl>
-            ${changed.length > 24 ? `<p class="side-note">and ${changed.length - 24} more.</p>` : ''}`
-            : `<p class="side-note">Nothing was changed from the
-               ${escapeHtml(String(data.preset || 'balanced'))} preset apart from the
-               seed. All ${escapeHtml(String(data.field_count))} other settings are as
-               that preset left them.</p>`}
+            ${changed.length > 24 ? `<p class="side-note">${escapeHtml(t('and {count} more.', { count: changed.length - 24 }))}</p>` : ''}`
+            : `<p class="side-note">${escapeHtml(t('Nothing was changed from the {preset} preset apart from the seed. All {total} other settings are as that preset left them.', {
+               preset: String(data.preset || 'balanced'), total: String(data.field_count) }))}</p>`}
           ${renderBuildTimings(data.build, data.builds)}
           ${renderBuildRecordAtlas(data.atlas || {})}
           ${renderLineage(data.lineage)}
@@ -973,7 +971,7 @@
         const age = Number(ageMyr);
         return `<p class="build-record-history">
             ${Number.isFinite(age)
-              ? `Built from the era ${escapeHtml(String(Math.round(age)))} million years into its Deep Time history. `
+              ? `${escapeHtml(t('Built from the era {age} million years into its Deep Time history.', { age: String(Math.round(age)) }))} `
               : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-geologic-history"
               data-history-id="${escapeHtml(String(historyId))}" data-i18n="Open its Deep Time history">Open its Deep Time history</button>
@@ -984,13 +982,13 @@
       function renderLineage(lineage) {
         if (!lineage || lineage.kind !== 'reseed') return '';
         const scope = {
-          world: 'a new world seed',
-          story: 'a new story seed on the same land',
-          terrain: 'a new world seed with the same story seed',
-        }[lineage.scope] || 'a new seed';
-        return `<p class="side-note build-record-lineage">Reseeded from
-          <strong>${escapeHtml(String(lineage.source_world_name || lineage.source_world_id || 'a saved world'))}</strong>
-          (seed ${escapeHtml(String(lineage.source_seed))}) with ${scope}.</p>`;
+          world: t('a new world seed'),
+          story: t('a new story seed on the same land'),
+          terrain: t('a new world seed with the same story seed'),
+        }[lineage.scope] || t('a new seed');
+        const source = `<strong>${escapeHtml(String(lineage.source_world_name || lineage.source_world_id || t('a saved world')))}</strong>`;
+        return `<p class="side-note build-record-lineage">${escapeHtml(t('Reseeded from {source} (seed {seed}) with {scope}.', {
+          seed: String(lineage.source_seed), scope })).replace('{source}', () => source)}</p>`;
       }
 
       function renderInterviewRecord(interview) {
@@ -1011,23 +1009,25 @@
         const storySeed = Number.isInteger(data.story_seed) && data.story_seed >= 0
           ? data.story_seed : data.seed;
         const scopes = [
-          ['world', 'Everything the seed decides',
+          ['world', t('Everything the seed decides'),
             imported
-              ? 'New relief inside your coastline, new land beyond your map if CartoVox completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.'
-              : 'New continents, climate, rivers, hearths, names and lore built the same way.'],
-          ['story', 'The story only',
-            'Rebuilds from the saved physical seed and settings, with a new seed for places of power, names, realms and lore. Model updates can change the physical result. Worlds with sculpt or feature edits cannot be reseeded.'],
-          ['terrain', 'The land only',
+              ? t('New relief inside your coastline, new land beyond your map if CartoVox completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.')
+              : t('New continents, climate, rivers, hearths, names and lore built the same way.')],
+          ['story', t('The story only'),
+            t('Rebuilds from the saved physical seed and settings, with a new seed for places of power, names, realms and lore. Model updates can change the physical result. Worlds with sculpt or feature edits cannot be reseeded.')],
+          ['terrain', t('The land only'),
             imported
-              ? 'New relief and generated land under the same story seed, so names and lore stay as close as the new land allows.'
-              : 'New continents under the same story seed, so names and lore stay as close as the new land allows.'],
+              ? t('New relief and generated land under the same story seed, so names and lore stay as close as the new land allows.')
+              : t('New continents under the same story seed, so names and lore stay as close as the new land allows.')],
         ];
         return `<details class="reseed-panel" data-reseed-panel>
             <summary data-i18n="Reseed this world">Reseed this world</summary>
-            <p class="side-note">Builds a new world beside this one from the same inputs${
-              imported ? ', with the foundation map exactly as you confirmed it' : ''}.
-              The current world seed is ${escapeHtml(String(data.seed))}${
-              storySeed !== data.seed ? `, its story seed ${escapeHtml(String(storySeed))}` : ''}.</p>
+            <p class="side-note">${escapeHtml(imported
+              ? t('Builds a new world beside this one from the same inputs, with the foundation map exactly as you confirmed it.')
+              : t('Builds a new world beside this one from the same inputs.'))}
+              ${escapeHtml(storySeed !== data.seed
+                ? t('The current world seed is {seed}, its story seed {storySeed}.', { seed: String(data.seed), storySeed: String(storySeed) })
+                : t('The current world seed is {seed}.', { seed: String(data.seed) }))}</p>
             <div class="reseed-scopes" role="radiogroup" aria-label="What the new seed changes" data-i18n-attrs="aria-label">
               ${scopes.map(([id, label, detail], index) => `<label class="reseed-scope ${index === 0 ? 'is-selected' : ''}">
                 <input type="radio" name="reseed-scope" value="${id}" data-reseed-scope ${index === 0 ? 'checked' : ''}>
@@ -1084,7 +1084,9 @@
         }
         const confirmed = await context.requestConfirmation?.({
           eyebrow: 'Reseed this world',
-          title: `Build ${name} again with ${scope === 'story' ? 'story seed' : 'seed'} ${scope === 'story' ? plan.story_seed : plan.seed}?`,
+          title: scope === 'story'
+            ? t('Build {name} again with story seed {seed}?', { name, seed: plan.story_seed })
+            : t('Build {name} again with seed {seed}?', { name, seed: plan.seed }),
           description: plan.summary,
           confirmLabel: 'Build reseeded world',
         });
@@ -1092,8 +1094,8 @@
         const version = ++commandVersion;
         state.isGenerating = true;
         prepareGenerationModal(
-          'Preparing the reseeded world…',
-          `${name} · ${scope === 'story' ? `story seed ${plan.story_seed}` : `seed ${plan.seed}`} · ${scope} scope`,
+          t('Preparing the reseeded world…'),
+          `${name} · ${scope === 'story' ? t('story seed {seed}', { seed: plan.story_seed }) : t('seed {seed}', { seed: plan.seed })} · ${t('{scope} scope', { scope })}`,
           true,
         );
         try {
@@ -1109,14 +1111,14 @@
           if (!response.ok) throw new Error(result.error || 'reseed failed');
           state.activeJobId = result.world_id || null;
           context.pollGenerationLogs?.(result.world_id, {
-            doneText: `Reseeded world ready beside ${name}.`,
+            doneText: t('Reseeded world ready beside {name}.', { name }),
           });
           return result;
         } catch (error) {
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return null;
           showGenerationFailure(
-            `Could not reseed ${name}: ${clause(error.message)}. The world is unchanged.`);
+            t('Could not reseed {name}: {reason}. The world is unchanged.', { name, reason: clause(error.message) }));
           return null;
         }
       }
@@ -1173,10 +1175,14 @@
           .filter(row => Number(row.seconds) > 0)
           .sort((left, right) => Number(right.seconds) - Number(left.seconds));
         const grid = build.grid && build.grid.width
-          ? ` at ${value(build.grid.width)} × ${value(build.grid.height)}` : '';
+          ? { width: value(build.grid.width), height: value(build.grid.height) } : null;
+        const builtIn = `<strong>${escapeHtml(t('Built in {time}', { time: formatSeconds(total) }))}</strong>`;
+        const builtLine = escapeHtml(grid
+          ? t('{built} at {width} × {height} on this machine.', grid)
+          : t('{built} on this machine.')).replace('{built}', () => builtIn);
         return `
           <div class="build-timings">
-            ${history || `<p><strong>Built in ${escapeHtml(formatSeconds(total))}</strong>${escapeHtml(grid)} on this machine.</p>`}
+            ${history || `<p>${builtLine}</p>`}
             ${phases.length ? `<ol class="build-timing-list">${phases.slice(0, 8).map(row => {
               const share = Math.min(100, Math.round(100 * Number(row.seconds) / total));
               return `<li>
@@ -1190,13 +1196,13 @@
 
       function renderBuildRecordAtlas(atlas) {
         if (atlas.plate_count) {
-          return `<p class="side-note">Illustrated atlas: ${atlas.plate_count}
-            plate${atlas.plate_count === 1 ? '' : 's'} already drawn.</p>`;
+          return `<p class="side-note">${escapeHtml(atlas.plate_count === 1
+            ? t('Illustrated atlas: 1 plate already drawn.')
+            : t('Illustrated atlas: {count} plates already drawn.', { count: atlas.plate_count }))}</p>`;
         }
         if (atlas.source_available) {
-          return `<p class="side-note">No illustrated plates yet. They can still be
-            drawn from the saved fields — see <strong data-i18n="Create publication atlas">Create publication atlas</strong>
-            above, or the Atlas tab.</p>`;
+          return `<p class="side-note">${escapeHtml(t('No illustrated plates yet. They can still be drawn from the saved fields — see {action} above, or the Atlas tab.'))
+            .replace('{action}', () => `<strong>${escapeHtml(t('Create publication atlas'))}</strong>`)}</p>`;
         }
         return `<p class="side-note" data-i18n="No illustrated plates, and this world did not save the atlas source needed to add them later. Re-simulating it once with the illustrated atlas enabled creates them.">No illustrated plates, and this world did not
           save the atlas source needed to add them later. Re-simulating it once
@@ -1238,10 +1244,12 @@
         const name = state.activeWorldData?.name || worldId;
         if (!await context.requestConfirmation?.({
           eyebrow: 'Build another like this',
-          title: `Use ${name}'s settings in Create?`,
-          description: count
-            ? `Its ${data.preset} preset and the ${count} setting${count === 1 ? '' : 's'} it changed are loaded onto the Create sheet. The seed is not copied, so you get a different world built the same way. Nothing generates until you ask.`
-            : `It used the ${data.preset} preset unchanged. That preset is selected in Create; the seed is not copied.`,
+          title: t("Use {name}'s settings in Create?", { name }),
+          description: count === 1
+            ? t('Its {preset} preset and the 1 setting it changed are loaded onto the Create sheet. The seed is not copied, so you get a different world built the same way. Nothing generates until you ask.', { preset: data.preset })
+            : count
+              ? t('Its {preset} preset and the {count} settings it changed are loaded onto the Create sheet. The seed is not copied, so you get a different world built the same way. Nothing generates until you ask.', { preset: data.preset, count })
+              : t('It used the {preset} preset unchanged. That preset is selected in Create; the seed is not copied.', { preset: data.preset }),
           confirmLabel: 'Load into Create',
         })) return;
         if (state.activeWorldId !== worldId) return;
@@ -1260,7 +1268,7 @@
           context.writeRecipes?.(recipes.concat([record]));
           context.renderPresetOptions?.();
           await context.applyRecipe?.(record.id);
-          context.setRecipeStatus?.(`Loaded ${name}'s settings and saved them as "${record.name}".`);
+          context.setRecipeStatus?.(t('Loaded {name}\'s settings and saved them as "{recipe}".', { name, recipe: record.name }));
         } else {
           // syncPresetUI owns this control's value; the list holds the
           // current shape and your recipes, not all nine shapes.
@@ -1268,8 +1276,8 @@
           await context.loadSettingsSchema?.({ reset: true, values: overrides });
           context.syncRecipeControls?.();
           context.setRecipeStatus?.(count
-            ? `Loaded ${name}'s settings. Your recipe list is full, so they were not saved as a recipe.`
-            : `Selected the ${record.preset} preset, which is what ${name} used.`);
+            ? t("Loaded {name}'s settings. Your recipe list is full, so they were not saved as a recipe.", { name })
+            : t('Selected the {preset} preset, which is what {name} used.', { preset: record.preset, name }));
         }
       }
 
@@ -1278,16 +1286,17 @@
         const severity = finding.severity || 'warning';
         const kindLabel = category === 'question_to_inspect'
           || severity === 'question'
-          ? 'Question to inspect'
-          : category === 'health_failure' ? 'Health failure'
-            : category === 'plausibility_warning' ? 'Plausibility warning'
-              : 'Project warning';
+          ? t('Question to inspect')
+          : category === 'health_failure' ? t('Health failure')
+            : category === 'plausibility_warning' ? t('Plausibility warning')
+              : t('Project warning');
         const affectedShare = Number(finding.affectedShare);
         const affected = Number.isFinite(affectedShare) && affectedShare > 0
-          ? `${value(Number((affectedShare * 100).toFixed(2)), '%')} of land` : '';
+          ? t('{share} of land', { share: value(Number((affectedShare * 100).toFixed(2)), '%') }) : '';
         const confidence = finding.confidence
           && finding.confidence !== 'unknown'
-          ? `${finding.confidence} confidence` : '';
+          ? ({ low: t('low confidence'), medium: t('medium confidence'), high: t('high confidence') })[finding.confidence]
+            || t('{level} confidence', { level: finding.confidence }) : '';
         const metadata = [affected, confidence].filter(Boolean).join(' · ');
         const place = finding.location;
         /* A plausibility finding with a saved place frames and outlines it,
@@ -1302,14 +1311,14 @@
           ? `<button type="button" class="health-action" data-ui-action="plausibility-explain" data-check-id="${escapeHtml(finding.plausibilityId)}">${escapeHtml(t('Explain this cell'))}</button>`
           : '';
         const namedAction = finding.action?.id
-          ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || 'Resolve')}</button>`
+          ? `<button type="button" class="health-action" data-ui-action="${escapeHtml(finding.action.id)}">${escapeHtml(finding.action.label || t('Resolve'))}</button>`
           : '';
         const ground = finding.ground
           ? `<small class="health-check-ground">${escapeHtml(say(finding.ground.i18n?.message, finding.ground.message || ''))}</small>` : '';
         const placeActions = [locationAction, explainAction].filter(Boolean).join('');
         return `<div class="project-finding">
           <span class="project-finding-kind finding-${escapeHtml(category)}">${escapeHtml(kindLabel)}</span>
-          <strong>${escapeHtml(finding.title || 'Worth a look')}</strong>
+          <strong>${escapeHtml(finding.title || t('Worth a look'))}</strong>
           <p>${escapeHtml(finding.detail || '')}</p>
           ${metadata ? `<span class="project-finding-meta">${escapeHtml(metadata)}</span>` : ''}
           ${ground}
@@ -1329,19 +1338,19 @@
             || finding.severity === 'question').length;
         const warnings = findings.length - questions;
         const heading = questions === findings.length
-          ? 'Questions to inspect' : 'Project findings';
+          ? t('Questions to inspect') : t('Project findings');
         const findingSummary = [
-          questions ? `${questions} question${questions === 1 ? '' : 's'}` : '',
-          warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : '',
+          questions ? (questions === 1 ? t('1 question') : t('{count} questions', { count: questions })) : '',
+          warnings ? (warnings === 1 ? t('1 warning') : t('{count} warnings', { count: warnings })) : '',
         ].filter(Boolean).join(' · ');
         return `<div class="project-findings">
           <div class="project-findings-head">
-            <span class="health-kicker">${heading}</span>
-            <span>${findings.length} total · ${findingSummary}</span>
+            <span class="health-kicker">${escapeHtml(heading)}</span>
+            <span>${escapeHtml(t('{count} total', { count: findings.length }))} · ${escapeHtml(findingSummary)}</span>
           </div>
           ${renderFinding(first)}
           ${rest.length ? `<details class="project-findings-more">
-            <summary>${rest.length} more</summary>
+            <summary>${escapeHtml(t('{count} more', { count: rest.length }))}</summary>
             ${rest.map(renderFinding).join('')}
           </details>` : ''}
         </div>`;
@@ -1619,16 +1628,15 @@
         const worldId = state.activeWorldId;
         if (!await context.requestConfirmation?.({
           title: 'Restore this saved version?',
-          description: 'The current canon is checkpointed first, then all dependent '
-            + 'maps and lore are rebuilt from that revision.',
+          description: t('The current canon is checkpointed first, then all dependent maps and lore are rebuilt from that revision.'),
           confirmLabel: 'Restore revision',
         })) return;
         if (state.activeWorldId !== worldId) return;
         const version = ++commandVersion;
         state.isGenerating = true;
         prepareGenerationModal(
-          'Preparing to restore saved version…',
-          `${worldId} · non-destructive revision restore`,
+          t('Preparing to restore saved version…'),
+          `${worldId} · ${t('non-destructive revision restore')}`,
           false,
         );
         try {
@@ -1643,13 +1651,13 @@
               || state.activeWorldId !== worldId) return;
           if (!response.ok) throw new Error(result.error || 'restore failed');
           context.pollGenerationLogs?.(worldId, {
-            doneText: 'Saved version restored and rebuilt.',
+            doneText: t('Saved version restored and rebuilt.'),
           });
         } catch (error) {
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
           showGenerationFailure(
-            `Could not restore that saved version: ${clause(error.message)}. The active revision remains unchanged.`);
+            t('Could not restore that saved version: {reason}. The active revision remains unchanged.', { reason: clause(error.message) }));
         }
       }
 

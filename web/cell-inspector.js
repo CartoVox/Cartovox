@@ -234,14 +234,14 @@
       // would reach instead (world/desert_ground.py derives both).
       function groundRows(ground) {
         const about = value => value == null
-          ? cellValue(null) : `about ${cellMeasurement('temperature-c', value, 0)}`;
+          ? cellValue(null) : t('about {value}', { value: cellMeasurement('temperature-c', value, 0) });
         if (ground.mode === 'fixed') {
           // The star never moves: one steady ground, clear or overcast,
           // with no midday or pre-dawn (world/fixed_light_ground.py).
           const warmest = ground.warmest || {};
           const coldest = ground.coldest || {};
           const ordinaryFixed = ground.described && warmest.ordinary_clear_c != null
-            ? ` <small>ordinary desert ground here: ${about(warmest.ordinary_clear_c)}</small>` : '';
+            ? ` <small>${t('ordinary desert ground here: {value}', { value: about(warmest.ordinary_clear_c) })}</small>` : '';
           return [
             ['Ground', cellValue(ground.label)],
             ['Ground under clear skies', `${about(warmest.clear_c)}${ordinaryFixed}`],
@@ -254,7 +254,7 @@
         const summer = ground.summer || {};
         const winter = ground.winter || {};
         const ordinary = ground.described && summer.ordinary_midday_c != null
-          ? ` <small>ordinary desert ground here: ${about(summer.ordinary_midday_c)}</small>` : '';
+          ? ` <small>${t('ordinary desert ground here: {value}', { value: about(summer.ordinary_midday_c) })}</small>` : '';
         return [
           ['Ground', cellValue(ground.label)],
           ['Ground at midday in summer', `${about(summer.midday_c)}${ordinary}`],
@@ -876,7 +876,7 @@
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
           ])}${typeof context.geositesNear === 'function' ? '<div class="cell-deposits" data-cell-geosites></div>' : ''}${!isWater && e.dunes?.text ? `<p class="cell-grid-note" data-cell-dunes="${escapeHtml(e.dunes.type)}">${escapeHtml(e.dunes.text)}</p>` : ''}</section>
-          <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
+          <section id="cell-section-soil" tabindex="-1"><h4>${escapeHtml(isWater ? t('Underlying geology') : t('Soil & substrate'))}</h4>${cellRows([
             ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],
             ...(!isWater ? [

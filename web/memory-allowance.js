@@ -6,6 +6,9 @@
    the local server rather than with the other preferences in this browser. */
 (function () {
   const STEPS = [8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512];
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   // The Settings markup arrives on first open (app-settings.html) and may be
   // mounted again, so each select is bound once, whenever it appears.
   const bound = new WeakSet();
@@ -20,11 +23,12 @@
     let savedGpu='cpu';
     const describe = value => {
       const machine = value.installed_gb
-        ? `${Math.round(value.installed_gb)} GB installed, ${Math.round(value.available_gb || 0)} GB free, ${value.processors} processors.`
-        : 'Installed memory unknown.';
+        ? t('{installed} GB installed, {free} GB free, {processors} processors.', {
+          installed: Math.round(value.installed_gb), free: Math.round(value.available_gb || 0), processors: value.processors })
+        : t('Installed memory unknown.');
       const chosen = value.memory_allowance_gb
-        ? ` Up to ${value.plate_workers} plates at once while their memory fits in ${value.memory_allowance_gb} GB together.`
-        : ' Automatic: one plate at a time.';
+        ? ` ${t('Up to {count} plates at once while their memory fits in {size} GB together.', { count: value.plate_workers, size: value.memory_allowance_gb })}`
+        : ` ${t('Automatic: one plate at a time.')}`;
       note.textContent = machine + chosen;
     };
     function fill(value) {
@@ -32,7 +36,7 @@
       const most = value.installed_gb || Infinity;
       const steps = STEPS.filter(step => step >= value.min_gb && step <= most);
       if (saved && !steps.includes(saved)) steps.push(saved);
-      select.replaceChildren(new Option('Automatic — one plate at a time', ''),
+      select.replaceChildren(new Option(t('Automatic — one plate at a time'), ''),
         ...steps.sort((a, b) => a - b).map(step => new Option(`${step} GB`, String(step))));
       select.value = saved ? String(saved) : '';
       describe(value);
@@ -40,9 +44,9 @@
         const gpu=value.gpu || {};savedGpu=value.gpu_backend || 'cpu';
         gpuSelect.value=gpu.environment_override ? gpu.requested : savedGpu;gpuSelect.disabled=Boolean(gpu.environment_override);
         gpuSelect.querySelector('[value="metal"]').disabled=!gpu.available;
-        gpuNote.textContent=gpu.environment_override ? 'Acceleration was set for this session.' : gpu.available
-          ? `${gpu.device}: experimental float32 smoothing and map shading. Each shape is checked against CPU precision and speed; slower or failed kernels use CPU. Low memory builds use CPU.`
-          : 'GPU acceleration is unavailable on this computer. CPU remains available.';
+        gpuNote.textContent=gpu.environment_override ? t('Acceleration was set for this session.') : gpu.available
+          ? t('{device}: experimental float32 smoothing and map shading. Each shape is checked against CPU precision and speed; slower or failed kernels use CPU. Low memory builds use CPU.', { device: gpu.device })
+          : t('GPU acceleration is unavailable on this computer. CPU remains available.');
       }
     }
     async function load() {
@@ -58,7 +62,7 @@
     select.addEventListener('change', async () => {
       select.disabled = true;
       // A disabled select alone reads as a broken one; the note says why.
-      note.textContent = 'Saving the memory allowance…';
+      note.textContent = t('Saving the memory allowance…');
       try {
         const response = await fetch('/api/performance', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -66,18 +70,18 @@
         const value = await response.json();
         if (!response.ok) throw Error(value.error || 'The memory setting was not saved');
         fill(value);
-        note.textContent += ' Saved; it applies from the next atlas drawn.';
+        note.textContent += ` ${t('Saved; it applies from the next atlas drawn.')}`;
       } catch (error) {
         select.value = saved ? String(saved) : '';
         note.textContent = error.message;
       } finally {select.disabled = false;}
     });
     gpuSelect?.addEventListener('change',async()=>{
-      gpuSelect.disabled=true;gpuNote.textContent='Saving acceleration…';
+      gpuSelect.disabled=true;gpuNote.textContent=t('Saving acceleration…');
       try {
         const response=await fetch('/api/performance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({gpu_backend:gpuSelect.value})});
         const value=await response.json();if(!response.ok)throw Error(value.error || 'Acceleration was not saved');
-        fill(value);gpuNote.textContent+=' Saved; new generation and rendering use this choice.';
+        fill(value);gpuNote.textContent+=` ${t('Saved; new generation and rendering use this choice.')}`;
       } catch(error){gpuSelect.value=savedGpu;gpuSelect.disabled=false;gpuNote.textContent=error.message;}
     });
     load();
