@@ -150,3 +150,31 @@ out(rows);
         assert row['people'] >= row['population'] * .8, row
         assert row['dryHouses'] == row['houses'], row
         assert row['met'] >= .8, row
+
+
+def test_a_ports_jetties_stand_at_the_water_spaced_along_its_quays():
+    result = run("""
+const works=await import('./web/cartovox-city-art-works.js'),tiles=await import('./web/cartovox-city-tiles.js');
+const rows=[];
+for(const [population,seed,water] of [[6000,71,{surface:'coast',bearingDeg:110}],[3000,79,{surface:'coast',shoreForm:'island',bearingDeg:30}],[5000,91,{surface:'river',bearingDeg:80,riverWidthM:40}]]){
+ const recipe=recipeFor(population,{seed,waterSystem:{version:1,basis:'authored',...water}});
+ Object.assign(recipe.settlement,{port:true});
+ const g=await city.generateCity({version:1,recipe}),chunk=doc.decodeChunk(g.chunks.get('d1')),[ox,oy]=chunk.origin;
+ const view=tiles.loadDocView(g.header,{terrain:{height:g.terrainFiles.height,water:g.terrainFiles.water},chunks:Object.fromEntries(g.chunks)});
+ const h=works.chunkHarbour(chunk,view.field);
+ // Each jetty's long axis, sampled: the share of it over water, and its root.
+ const axes=h.jetties.map(r=>{const e=[[r[0],r[1]],[r[1],r[2]]].map(([a,b])=>Math.hypot(b[0]-a[0],b[1]-a[1]));const [p,q]=e[0]>=e[1]?[[(r[0][0]+r[3][0])/2,(r[0][1]+r[3][1])/2],[(r[1][0]+r[2][0])/2,(r[1][1]+r[2][1])/2]]:[[(r[0][0]+r[1][0])/2,(r[0][1]+r[1][1])/2],[(r[2][0]+r[3][0])/2,(r[2][1]+r[3][1])/2]];return [p,q];});
+ const wet=axes.map(([p,q])=>{let n=0;for(let k=0;k<=10;k++)n+=view.field.isWet([p[0]+(q[0]-p[0])*k/10+ox,p[1]+(q[1]-p[1])*k/10+oy])?1:0;return n/11;});
+ const mids=axes.map(([p,q])=>[(p[0]+q[0])/2,(p[1]+q[1])/2]);
+ const spacing=mids.map((m,i)=>Math.min(...mids.filter((_,j)=>j!==i).map(o=>Math.hypot(o[0]-m[0],o[1]-m[1]))));
+ rows.push({population,jetties:h.jetties.length,leastWet:Math.min(...wet),closest:Math.min(...spacing)});
+}
+out(rows);
+""", timeout=300)
+    for row in result:
+        # A port has its jetties (a sea port had none: they were looked for just past the
+        # quay's edge, short of the strand), each standing out in the water from the
+        # water's edge, and spaced along its quays rather than by their corners.
+        assert row['jetties'] >= 8, row
+        assert row['leastWet'] >= .8, row
+        assert row['closest'] >= 20, row

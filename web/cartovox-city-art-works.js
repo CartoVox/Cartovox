@@ -488,6 +488,16 @@ function vessel(out,c,along,len,w,masts){
  }
 }
 
+/* A town's jetties stand this far apart along its quays, and reach the water across a
+   strand up to STRAND_M from the quay street's middle. */
+const JETTY_EVERY_M=34,STRAND_M=16;
+/* The least distance between two segments (0 where they cross). */
+function segGap(a,b,c,d){
+ const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+ if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)return 0;
+ return Math.min(segDistance(a,c,d),segDistance(b,c,d),segDistance(c,a,b),segDistance(d,a,b));
+}
+
 /**
  * Quays, bollards, jetties and boats along one chunk's quay streets, laid once per
  * chunk against the water the terrain field holds. Chunk-relative metres.
@@ -498,28 +508,51 @@ export function chunkHarbour(chunk,field,{village=false}={}){
  if(quay<0)return out;
  const wet=(x,y)=>field.isWet([x+ox,y+oy]);
  if(village)return villageLanding(chunk,wet,quay,out);
+ // A jetty is laid from the water's edge (a metre or so up the strand) out into the
+ // water, every JETTY_EVERY_M along each quay street as a whole (counted on round its
+ // corners, and never nearer than seven tenths of that to another quay's), and only
+ // where it stands in open water its whole length, clear of the jetties already laid
+ // and of the bridges. Before, a jetty was looked for just 4 m
+ // past the quay's edge: a sea quay stands back from its shore behind a strand, so no
+ // port on a coast had one; and each straight piece of a river quay started its own
+ // count, so its jetties were spaced by its corners.
+ const bridge=roles.indexOf('bridge'),spans=[];
+ for(let i=0;i<t.count;i++)if(t.role[i]===bridge)for(let v=t.offsets[i];v+1<t.offsets[i+1];v++)spans.push([[t.coords[2*v],t.coords[2*v+1]],[t.coords[2*v+2],t.coords[2*v+3]]]);
+ const laid=[];
+ const clear=(p,q)=>laid.every(([c,d])=>segGap(p,q,c,d)>4)&&spans.every(([c,d])=>segGap(p,q,c,d)>6);
  for(let i=0;i<t.count;i++){
   if(t.role[i]!==quay)continue;
   const half=t.width[i]/2;
+  let walked=0;
   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
    const a=[t.coords[2*v],t.coords[2*v+1]],b=[t.coords[2*v+2],t.coords[2*v+3]],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   const from=walked;walked+=l;
    if(l<6)continue;
    const u=[(b[0]-a[0])/l,(b[1]-a[1])/l];
-   let n=[-u[1],u[0]];
+   // The side the water is on, and how far out from the street's middle it begins.
+   const shore=(c,n)=>{for(let e=half;e<=half+STRAND_M;e+=.5)if(wet(c[0]+n[0]*e,c[1]+n[1]*e))return e;return null;};
    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-   if(!wet(mid[0]+n[0]*(half+4),mid[1]+n[1]*(half+4))){n=[-n[0],-n[1]];if(!wet(mid[0]+n[0]*(half+4),mid[1]+n[1]*(half+4)))continue;}
+   let n=[-u[1],u[0]];
+   if(shore(mid,n)===null){n=[-n[0],-n[1]];if(shore(mid,n)===null)continue;}
    for(let s=4;s<l;s+=9)out.bollards.push(a[0]+u[0]*s+n[0]*(half+.9),a[1]+u[1]*s+n[1]*(half+.9),.38);
-   for(let s=14;s+6<l;s+=34){
-    const h=hash32(t.serial[i],v,Math.round(s));
-    const c=[a[0]+u[0]*s,a[1]+u[1]*s],reach=14+(h%7);
-    if(!wet(c[0]+n[0]*(half+reach+4),c[1]+n[1]*(half+reach+4)))continue;
-    const base=[c[0]+n[0]*(half+reach/2),c[1]+n[1]*(half+reach/2)],angle=Math.atan2(n[1],n[0]);
-    out.jetties.push(rect(base,angle,reach,2.6));
+   for(let k=Math.ceil((from-14)/JETTY_EVERY_M);14+k*JETTY_EVERY_M<from+l;k++){
+    const s=14+k*JETTY_EVERY_M-from;
+    if(s<3||s+3>l)continue;
+    const h=hash32(t.serial[i],k);
+    const c=[a[0]+u[0]*s,a[1]+u[1]*s],edge=shore(c,n),reach=14+(h%7);
+    if(edge===null)continue;
+    let open=true;
+    for(let d=edge+1;d<=edge+reach+4&&open;d+=2)open=wet(c[0]+n[0]*d,c[1]+n[1]*d);
+    const root=Math.max(half,edge-1.5),p=[c[0]+n[0]*root,c[1]+n[1]*root],q=[c[0]+n[0]*(edge+reach),c[1]+n[1]*(edge+reach)];
+    if(!open||!clear(p,q)||laid.some(([r])=>Math.hypot(r[0]-p[0],r[1]-p[1])<JETTY_EVERY_M*.7))continue;
+    laid.push([p,q]);
+    const length=edge+reach-root,base=[c[0]+n[0]*(root+length/2),c[1]+n[1]*(root+length/2)],tip=[c[0]+n[0]*(edge+reach/2),c[1]+n[1]*(edge+reach/2)],angle=Math.atan2(n[1],n[0]);
+    out.jetties.push(rect(base,angle,length,2.6));
     // A boat tied up beside most jetties, bow out, and now and then one each side.
     if(h%3!==2){
      const side=(h>>3)%2?1:-1,len=6+(h>>5)%5;
-     vessel(out,[base[0]+u[0]*side*3,base[1]+u[1]*side*3],n,len,2.3+((h>>9)%3)*.2,0);
-     if(h%5===0)vessel(out,[base[0]-u[0]*side*3,base[1]-u[1]*side*3],n,len-1,2.2,0);
+     vessel(out,[tip[0]+u[0]*side*3,tip[1]+u[1]*side*3],n,len,2.3+((h>>9)%3)*.2,0);
+     if(h%5===0)vessel(out,[tip[0]-u[0]*side*3,tip[1]-u[1]*side*3],n,len-1,2.2,0);
     }
    }
    // Moored alongside the quay between the jetties: fishing boats and, where the water is
@@ -529,8 +562,11 @@ export function chunkHarbour(chunk,field,{village=false}={}){
     if(h%4===3)continue;
     const ship=h%3===0,len=ship?14+(h>>4)%11:6+(h>>4)%4,w=ship?len*.27:2.2+((h>>8)%3)*.2;
     if(s+len/2>l||s-len/2<0)continue;
-    const off=half+w/2+.5,c=[a[0]+u[0]*s+n[0]*off,a[1]+u[1]*s+n[1]*off];
+    const at=[a[0]+u[0]*s,a[1]+u[1]*s],edge=shore(at,n);
+    if(edge===null)continue;
+    const off=edge+w/2+.5,c=[at[0]+n[0]*off,at[1]+n[1]*off];
     if(!wet(c[0]+n[0]*(w/2+(ship?6:2)),c[1]+n[1]*(w/2+(ship?6:2)))||!wet(c[0]+u[0]*len/2,c[1]+u[1]*len/2)||!wet(c[0]-u[0]*len/2,c[1]-u[1]*len/2))continue;
+    if(!clear([c[0]-u[0]*len/2,c[1]-u[1]*len/2],[c[0]+u[0]*len/2,c[1]+u[1]*len/2]))continue;
     const dir=(h>>12)%2?u:[-u[0],-u[1]];
     vessel(out,c,dir,len,w,ship?1+(len>=18)+(len>=22):0);
    }
