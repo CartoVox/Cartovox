@@ -28,6 +28,29 @@ class NotReady(ValueError):
     """A saved world is busy, incomplete or changed during capture."""
 
 
+#: What the shared importer's menu and button say for each kind of module.
+IMPORT_WORDS = {
+    'world': ('Import CartoVox world', 'Import saved world'),
+    'scene': ('Import CartoVox scene', 'Import scene'),
+}
+
+
+def importer_script(module_id: str, counts: str, subject: str = 'world') -> bytes:
+    """The shared Foundry importer (assets/foundry/importer.js) for one module.
+
+    ``counts`` is the sentence the import dialog opens with; ``subject`` is
+    what the menu imports ('world' for the world and map modules, 'scene'
+    for a one-scene module).
+    """
+    from .paths import resource_path
+    title, action = IMPORT_WORDS[subject]
+    return (Path(resource_path('assets/foundry/importer.js')).read_bytes()
+            .replace(b'__CARTOVOX_MODULE_ID__', module_id.encode())
+            .replace(b'__CARTOVOX_COUNTS__', counts.encode())
+            .replace(b'__CARTOVOX_IMPORT_TITLE__', title.encode())
+            .replace(b'__CARTOVOX_IMPORT_ACTION__', action.encode()))
+
+
 def _ready(root, manifest):
     from .jobs import REGISTRY
     if not manifest.get('active_revision') or manifest.get('project_status', 'completed') != 'completed':
@@ -270,7 +293,6 @@ def build(world_dir):
     from .regional_projects import load_regional_projects
     from .regional_art import ART_VIEWS
     from .world_hotspots import read_file
-    from .paths import resource_path
 
     root = Path(world_dir).absolute()
     _world_stamp(root)
@@ -536,10 +558,9 @@ def build(world_dir):
                    warnings=warnings, source_revision=manifest.get('active_revision'))
     content['fingerprint'] = hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
     assets['content.json'] = json.dumps(content, ensure_ascii=False, allow_nan=False).encode()
-    assets['importer.js'] = Path(resource_path('assets/foundry/importer.js')).read_bytes().replace(
-        b'__CARTOVOX_MODULE_ID__', module_id.encode()).replace(b'__CARTOVOX_COUNTS__',
-        (f"{len(scenes)} maps, {len(journals)} journals, {len(roll_tables)} roll tables and "
-         f"{sum(len(row['document']['notes']) for row in scenes)} pins").encode())
+    assets['importer.js'] = importer_script(module_id,
+        f"{len(scenes)} maps, {len(journals)} journals, {len(roll_tables)} roll tables and "
+        f"{sum(len(row['document']['notes']) for row in scenes)} pins")
     assets['module.json'] = json.dumps(dict(id=module_id, title='CartoVox: ' + name,
         description='Saved maps, gazetteer and pins. Import from Module Settings as GM.',
         version='1.0.0', compatibility={'minimum': '13', 'maximum': '14'},

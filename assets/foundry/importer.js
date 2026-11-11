@@ -1,5 +1,10 @@
 /* Offline CartoVox content importer. Foundry document API, versions 13–14. */
 const MODULE = '__CARTOVOX_MODULE_ID__';
+// What the menu imports, filled in per module (world/foundry_module.py
+// importer_script): a world or map module says "Import CartoVox world", a
+// one-scene module "Import CartoVox scene".
+const IMPORT_TITLE = '__CARTOVOX_IMPORT_TITLE__';
+const IMPORT_ACTION = '__CARTOVOX_IMPORT_ACTION__';
 let importing = null;
 
 function gm() {
@@ -173,13 +178,13 @@ async function importWorld() {
 Hooks.once('init', () => {
   class ImportMenu extends foundry.applications.api.DialogV2 {
     constructor() {
-      super({ window: { title: 'Import CartoVox world' },
+      super({ window: { title: IMPORT_TITLE },
         content: '<p>__CARTOVOX_COUNTS__.</p><p>Import saved maps, gazetteer journals, roll tables and map pins for the GM. '
           + 'This may include story material and hotspot notes. Existing Foundry edits are preserved '
           + 'on retry. Player access stays under your control. Keep this module installed for its map images.</p>'
           + '<p>World and town reference maps are gridless; hexcrawl map bundles retain their native hex grid. Hotspot destinations refer back to CartoVox. '
           + 'Manuscripts and imported attachments are excluded. Native Foundry qualification is pending.</p>',
-        buttons: [{ action: 'import', label: 'Import saved world', callback: async () => {
+        buttons: [{ action: 'import', label: IMPORT_ACTION, callback: async () => {
           try {
             const result = await importWorld();
             ui.notifications.info(`CartoVox: ${result.created} documents created, ${result.kept} preserved, ${result.pins} pins added.`);
@@ -193,7 +198,7 @@ Hooks.once('init', () => {
     }
   }
   game.settings.registerMenu(MODULE, 'import', {
-    name: 'Import CartoVox world', label: 'Review / import',
+    name: IMPORT_TITLE, label: 'Review / import',
     hint: 'Maps, gazetteer journals and pins. GM only; preserves existing edits.',
     icon: 'fas fa-atlas', type: ImportMenu, restricted: true,
   });

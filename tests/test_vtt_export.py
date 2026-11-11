@@ -531,7 +531,12 @@ def test_a_foundry_scene_with_its_picture_sets_its_own_background(tmp_path, monk
     assert manifest["id"] == module_id and manifest["esmodules"] == ["importer.js"]
     assert manifest["title"] == "CartoVox scene: Crypt of Ash"
     importer = archive.read(f"{module_id}/importer.js").decode()
-    assert module_id in importer and "__CARTOVOX_MODULE_ID__" not in importer
+    assert module_id in importer and "__CARTOVOX_" not in importer
+    # The scene module's menu imports a scene; the world module keeps its words.
+    assert "IMPORT_TITLE = 'Import CartoVox scene'" in importer
+    from world.foundry_module import importer_script
+    world_importer = importer_script("cartovox-world", "2 maps").decode()
+    assert "IMPORT_TITLE = 'Import CartoVox world'" in world_importer and "__CARTOVOX_" not in world_importer
     content = jsonlib.loads(archive.read(f"{module_id}/content.json"))
     assert content["module"] == module_id and len(content["scenes"]) == 1
     scene = content["scenes"][0]["document"]

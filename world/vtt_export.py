@@ -595,10 +595,8 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
     import io
     import json
     import zipfile
-    from pathlib import Path
 
     from .foundry_module import _journal, _text
-    from .paths import resource_path
 
     slug = _slug(name or document.get("name") or "")
     title = str(document.get("name") or "CartoVox scene")
@@ -625,9 +623,9 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         journal["sceneLinks"] = ["scene"]
     content = dict(schema=1, module=module_id, name=title, journals=journals,
                    scenes=[dict(key="scene", document=scene, journal="scene")], rollTables=[], warnings=[])
-    importer = Path(resource_path("assets/foundry/importer.js")).read_bytes().replace(
-        b"__CARTOVOX_MODULE_ID__", module_id.encode()).replace(
-        b"__CARTOVOX_COUNTS__", f"1 scene, {len(journals)} journals and {len(notes)} map notes".encode())
+    from .foundry_module import importer_script
+    importer = importer_script(module_id, f"1 scene, {len(journals)} journals and {len(notes)} map notes",
+                               subject="scene")
     manifest = dict(id=module_id, title="CartoVox scene: " + title,
                     description="One encounter map with its walls, doors, lights, tokens and notes. "
                                 "Import from Module Settings as GM.",
@@ -642,7 +640,7 @@ def foundry_bundle(document: Dict[str, Any], image_png: bytes, name: str = "",
         f"{module_id} sits beside your other modules. (Foundry's own module installer needs a web "
         "address; this file is installed by unzipping it.)\n"
         f"2. Start your world, open Manage Modules and enable \"CartoVox scene: {title}\".\n"
-        "3. As the game master, open Configure Settings > Module Settings > Import CartoVox world and "
+        "3. As the game master, open Configure Settings > Module Settings > Import CartoVox scene and "
         "press Import.\n\n"
         "The scene arrives in the Scenes directory with its picture as its background, and its walls, "
         "doors, lights, tokens, areas and map notes in place. Keep the module enabled: it holds the "

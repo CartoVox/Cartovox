@@ -15,7 +15,7 @@ import zipfile
 
 from PIL import Image
 
-from .foundry_module import (_dossier_html, _journal, _json, _ready,
+from .foundry_module import (_dossier_html, _journal, _json, _ready, importer_script,
                              _text, _world_stamp as _base_stamp, _stamp, NotReady, point, region_image, region_source_path)
 from .regional_art import ART_VIEWS
 from .windows_safe import replace_file
@@ -245,7 +245,6 @@ def sparse_pins(pins, width, height):
 def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference=False, options=None,
           world_material=True, pin_mode='sparse'):
     from .regional_projects import load_regional_projects
-    from .paths import resource_path
     if kind not in ('dd2vtt', 'foundry', 'atlas'):
         raise ValueError('Choose Universal VTT, Foundry or Atlas VTT')
     if pin_mode not in {'sparse', 'all', 'none'}:
@@ -365,9 +364,8 @@ def build(world_dir, kind, size_km=100, bounds=None, *, project_id='', reference
         files['content.json'] = json.dumps(content, ensure_ascii=False).encode()
         files['module.json'] = json.dumps(dict(id=module_id, title='CartoVox map: ' + name, version='1.0.0',
             compatibility={'minimum':'13', 'maximum':'14'}, authors=[{'name':'CartoVox'}], esmodules=['importer.js'])).encode()
-        files['importer.js'] = Path(resource_path('assets/foundry/importer.js')).read_bytes().replace(
-            b'__CARTOVOX_MODULE_ID__', module_id.encode()).replace(b'__CARTOVOX_COUNTS__',
-            f'1 map, {len(journals)} journals, 0 roll tables and {len(pins)} pins'.encode())
+        files['importer.js'] = importer_script(
+            module_id, f'1 map, {len(journals)} journals, 0 roll tables and {len(pins)} pins')
         instructions = (f'Extract {module_id} into Foundry Data/modules/, restart Foundry, enable the module, '
             'then Configure Settings > Module Settings > Import CartoVox world. The active GM explicitly imports '
             'the map and journals; enabling imports nothing. Keep the module installed for its background. '
