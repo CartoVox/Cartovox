@@ -334,3 +334,96 @@ def moved_scene_text(markdown: str, metadata: list[dict[str, Any]] | None,
         body = segment["text"].strip("\n")
         parts.append(body)
     return "\n\n".join(parts) + "\n", metadata
+
+
+def _fresh_id(markdown: str, metadata: list[dict[str, Any]], taken: set[str]) -> str:
+    """``s<n>`` past every id in the text, the manifest and ``taken``."""
+    highest = int(next_scene_id(markdown, metadata)[1:]) - 1
+    for scene_id in taken:
+        match = re.fullmatch(r"s(\d+)", scene_id)
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return f"s{highest + 1}"
+
+
+def _mark_opening(segments: list[dict[str, Any]], markdown: str, metadata: list[dict[str, Any]],
+                  taken: set[str]) -> str:
+    """Give a chapter's unmarked opening scene a marker before a move, so it
+    stays a scene of its own wherever another lands beside it; its metadata
+    follows the new id, which is returned ("" when there is no opening)."""
+    opening = next((segment for segment in segments if segment["id"] == OPENING_ID), None)
+    if opening is None:
+        return ""
+    fresh = _fresh_id(markdown, metadata, taken)
+    opening["id"] = fresh
+    opening["text"] = scene_marker(fresh) + "\n\n" + opening["text"].lstrip("\n")
+    for row in metadata:
+        if row["id"] == OPENING_ID:
+            row["id"] = fresh
+    taken.add(fresh)
+    return fresh
+
+
+def _joined(segments: list[dict[str, Any]]) -> str:
+    parts = [segment["text"].strip("\n") for segment in segments]
+    parts = [part for part in parts if part]
+    return "\n\n".join(parts) + "\n" if parts else ""
+
+
+def placed_scene_texts(source: str, source_meta: list[dict[str, Any]] | None, scene_id: Any,
+                       target: str | None = None, target_meta: list[dict[str, Any]] | None = None,
+                       before: Any = "") -> dict[str, Any]:
+    """Lift one scene out of a chapter and set it down before ``before`` (a
+    scene id; empty for the end), in the same chapter when ``target`` is
+    None or in another chapter's text. The Outline's drag uses it.
+
+    Returns the new source text and metadata and, for another chapter, the
+    new target text and metadata, plus the id the scene carries now: an
+    id the target already uses, or the opening scene's ``open``, becomes
+    the target's next free ``s<n>``.
+    """
+    scene_id = clean_scene_id(scene_id)
+    before = clean_scene_id(before) if str(before or "").strip() else ""
+    source_meta = [dict(row) for row in (source_meta or [])]
+    segments = split_scenes(source)
+    index = next((i for i, segment in enumerate(segments) if segment["id"] == scene_id), -1)
+    if index < 0:
+        raise ManuscriptError("Scene not found in the chapter")
+    if target is None:
+        if before == scene_id:
+            return {"source": source, "source_meta": source_meta, "scene": scene_id}
+        opened = _mark_opening(segments, source, source_meta, set())
+        if before == OPENING_ID:
+            before = opened
+        moving = segments.pop(index)
+        at = next((i for i, segment in enumerate(segments) if segment["id"] == before), None)
+        if before and at is None:
+            raise ManuscriptError("The scene to place it before is not in the chapter")
+        segments.insert(len(segments) if at is None else at, moving)
+        return {"source": _joined(segments), "source_meta": source_meta, "scene": moving["id"]}
+    target_meta = [dict(row) for row in (target_meta or [])]
+    landing = split_scenes(target)
+    taken = {segment["id"] for segment in landing} | {row["id"] for row in target_meta}
+    opened = _mark_opening(landing, target, target_meta, taken)
+    if before == OPENING_ID:
+        before = opened
+    at = next((i for i, segment in enumerate(landing) if segment["id"] == before), None)
+    if before and at is None:
+        raise ManuscriptError("The scene to place it before is not in that chapter")
+    moving = segments.pop(index)
+    row = next((item for item in source_meta if item["id"] == moving["id"]), None)
+    source_meta = [item for item in source_meta if item["id"] != moving["id"]]
+    new_id = moving["id"]
+    if new_id == OPENING_ID or new_id in taken:
+        new_id = _fresh_id(target, target_meta, taken)
+    body = moving["text"]
+    marker = SCENE_MARKER_RE.match(body)
+    body = body[marker.end():] if marker else body
+    landing.insert(len(landing) if at is None else at,
+                   {"id": new_id, "text": scene_marker(new_id) + "\n\n" + body.lstrip("\n")})
+    if row is not None:
+        target_meta = [item for item in target_meta if item["id"] != new_id] + [{**row, "id": new_id}]
+    if len(target_meta) > MAX_SCENES:
+        raise ManuscriptError(f"A chapter can carry at most {MAX_SCENES} scenes")
+    return {"source": _joined(segments), "source_meta": source_meta,
+            "target": _joined(landing), "target_meta": target_meta, "scene": new_id}

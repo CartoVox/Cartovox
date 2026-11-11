@@ -79,6 +79,18 @@
 .ms-outline-note::placeholder { color: var(--ink-3); font-style: italic; }
 .ms-outline-synopsis { width: 100%; margin: 0 0 var(--space-2); font-size: var(--text-base); line-height: 1.5; }
 .ms-outline-empty { color: var(--ink-3); font-size: var(--text-sm); }
+/* Dragging on the Outline: the card or chapter being carried dims, and a
+   bar marks where it lands -- beside a card, or under a chapter's cards. */
+.ms-outline-chapter, .ms-outline-scene { position: relative; }
+.ms-outline-chapter.is-dragging, .ms-outline-scene.is-dragging { opacity: .45; }
+#app .ms-outline-scene-open[draggable="true"], #app .ms-outline-chapter-open[draggable="true"] { cursor: grab; }
+.ms-outline-scene[data-outline-drop]::before, .ms-outline-chapter[data-outline-drop]::before {
+  content: ''; position: absolute; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1;
+}
+.ms-outline-scene[data-outline-drop="before"]::before { top: 4px; bottom: 4px; left: -6px; width: 2px; }
+.ms-outline-scene[data-outline-drop="after"]::before { top: 4px; bottom: 4px; right: -6px; width: 2px; }
+.ms-outline-chapter[data-outline-drop="before"]::before { left: 8px; right: 8px; top: -8px; height: 2px; }
+.ms-outline-chapter[data-outline-drop="after"]::before, .ms-outline-chapter[data-outline-drop="end"]::before { left: 8px; right: 8px; bottom: -8px; height: 2px; }
 .ms-outline-meta { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ms-scene-chip { display: inline-block; padding: 1px var(--space-2); border-radius: var(--r-pill); background: var(--bg-sunken); color: var(--ink-3); font-size: var(--text-xs); }
 .ms-scene-words { margin-left: auto; }

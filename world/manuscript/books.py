@@ -1045,6 +1045,60 @@ def move_scene(world_dir: str, book: Any, chapter: Any, scene: Any, direction: A
     }
 
 
+def place_scene(world_dir: str, book: Any, chapter: Any, scene: Any, *, to_chapter: Any = None,
+                before: Any = "", versions: Any = None) -> dict[str, Any]:
+    """Move a scene to stand before another scene (or at the end), in its
+    own chapter or another one: the Outline's drag and drop.
+
+    Both chapters' previous texts go into history like any save. ``versions``
+    maps a chapter file to the version the client holds; a chapter that has
+    changed since is refused with its current text, as a save would be.
+    """
+    from .scenes import placed_scene_texts
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    source = _find_chapter(manifest, chapter)
+    target = _find_chapter(manifest, to_chapter) if to_chapter not in (None, "") else source
+    held = versions if isinstance(versions, Mapping) else {}
+    texts = {}
+    for row in (source, target):
+        previous = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        current_version = _version(previous)
+        expected = held.get(row["file"])
+        if expected and str(expected) != current_version:
+            raise ManuscriptConflict(
+                "This chapter changed since you opened it",
+                {"markdown": previous, "version": current_version, "chapter": row["file"],
+                 "words": count_words(previous), "updated_at": row["updated_at"]})
+        texts[row["file"]] = previous
+    if target is source:
+        placed = placed_scene_texts(texts[source["file"]], source.get("scenes"), scene, before=before)
+        changed = {source["file"]: (placed["source"], placed["source_meta"])}
+    else:
+        placed = placed_scene_texts(texts[source["file"]], source.get("scenes"), scene,
+                                    texts[target["file"]], target.get("scenes"), before)
+        changed = {source["file"]: (placed["source"], placed["source_meta"]),
+                   target["file"]: (placed["target"], placed["target_meta"])}
+    now = int(time.time())
+    for row in (source, target):
+        markdown, metadata = changed[row["file"]]
+        row["scenes"] = metadata
+        if markdown != texts[row["file"]]:
+            _record_history(book_dir, row["file"], texts[row["file"]])
+            _atomic_write_text(os.path.join(book_dir, row["file"] + ".md"), markdown)
+            row["updated_at"] = now
+    _save_manifest(book_dir, manifest)
+    chapters = []
+    for row in ([source] if target is source else [source, target]):
+        markdown = changed[row["file"]][0]
+        chapters.append({
+            "chapter": row["file"], "markdown": markdown, "version": _version(markdown),
+            "words": count_words(markdown), "updated_at": row["updated_at"],
+            "scenes": _chapter_summary(book_dir, row)["scenes"], "history": _history_rows(book_dir, row)})
+    return {"book": os.path.basename(book_dir), "scene": placed["scene"], "to_chapter": target["file"],
+            "chapters": chapters}
+
+
 @locked_write
 def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, Any]:
     """Apply one authored command and return the whole manuscript listing."""
@@ -1109,6 +1163,10 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"moved": move_scene(
             world_dir, book, chapter, command.get("scene"), command.get("direction"),
             base_version=command.get("base_version"))}
+    elif action == "place_scene":
+        result = {"placed": place_scene(
+            world_dir, book, chapter, command.get("scene"), to_chapter=command.get("to_chapter"),
+            before=command.get("before"), versions=command.get("versions"))}
     elif action == "replace_book":
         result = {"replaced": replace_in_book(
             world_dir, book, command.get("find"), command.get("replace"),

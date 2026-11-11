@@ -652,16 +652,16 @@
         // A card's summary is written on the card itself, as on an index
         // card; the button above it still opens the scene.
         const sceneCards = rows.map((scene, index) => `
-          <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}">
-            <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}">
+          <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-outline-card="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}">
+            <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}" draggable="true" title="Open the scene, or drag the card to move it" data-i18n-attrs="title">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
               <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
             </button>
             <textarea class="ms-outline-note" rows="3" maxlength="4000" data-outline-summary="${escapeHtml(scene.id)}" data-outline-file="${escapeHtml(row.file)}" aria-label="Summary" placeholder="What happens, in a line or two" data-i18n-attrs="aria-label placeholder">${escapeHtml(scene.summary || '')}</textarea>
           </li>`).join('');
-        return `<section class="ms-outline-chapter${active ? ' active' : ''}">
+        return `<section class="ms-outline-chapter${active ? ' active' : ''}" data-outline-section="${escapeHtml(row.file)}">
           <header>
-            <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}">
+            <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}" draggable="true" title="Open the chapter, or drag it to move it" data-i18n-attrs="title">
               <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
               <strong>${escapeHtml(row.title)}</strong>
             </button>
@@ -736,6 +736,130 @@
       const result = await runCommand({ action: 'add_structure', book: book.id, structure });
       if (result && view.outlineOpen) renderOutline();
       return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Dragging on the Outline
+    // ------------------------------------------------------------------
+
+    /* A chapter's header drags the chapter; a card's head drags the scene,
+       to another place in its chapter or into another chapter. Their own
+       drag types, never text/plain, so nothing lands in the prose. */
+    const OUTLINE_CHAPTER_TYPE = 'application/x-cartovox-outline-chapter';
+    const OUTLINE_SCENE_TYPE = 'application/x-cartovox-outline-scene';
+    let carried = null;
+
+    function clearOutlineDrop() {
+      const body = el(ids.outlineBody);
+      body?.querySelectorAll?.('[data-outline-drop]').forEach(node => { delete node.dataset.outlineDrop; });
+      body?.querySelectorAll?.('.is-dragging').forEach(node => node.classList.remove('is-dragging'));
+    }
+
+    /* Where a drop would land: before or after a scene card (by the side of
+       the card the pointer is on, the cards running in rows), at the end of
+       a chapter for a scene dropped on the chapter itself, or before or
+       after a chapter for a chapter. */
+    function outlineDropAt(event) {
+      if (!carried) return null;
+      const section = event?.target?.closest?.('[data-outline-section]');
+      if (!section) return null;
+      if (carried.kind === 'chapter') {
+        const box = section.getBoundingClientRect?.();
+        const place = box && event.clientY > box.top + box.height / 2 ? 'after' : 'before';
+        return { node: section, place, file: section.dataset.outlineSection };
+      }
+      const card = event.target.closest('[data-outline-card]');
+      if (card) {
+        const box = card.getBoundingClientRect?.();
+        const place = box && event.clientX > box.left + box.width / 2 ? 'after' : 'before';
+        return { node: card, place, file: card.dataset.outlineFile, scene: card.dataset.outlineCard };
+      }
+      return { node: section, place: 'end', file: section.dataset.outlineSection };
+    }
+
+    function onOutlineDragStart(event) {
+      const handle = event?.target?.closest?.('[draggable="true"]');
+      if (!handle || !event.dataTransfer) return;
+      const card = handle.closest('[data-outline-card]');
+      carried = card
+        ? { kind: 'scene', file: card.dataset.outlineFile, scene: card.dataset.outlineCard }
+        : { kind: 'chapter', file: handle.dataset.outlineChapter };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData(card ? OUTLINE_SCENE_TYPE : OUTLINE_CHAPTER_TYPE, carried.scene || carried.file);
+      (card || handle.closest('[data-outline-section]'))?.classList.add('is-dragging');
+    }
+
+    function onOutlineDragOver(event) {
+      const drop = outlineDropAt(event);
+      if (!drop) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      if (drop.node.dataset.outlineDrop === drop.place) return;
+      el(ids.outlineBody)?.querySelectorAll?.('[data-outline-drop]').forEach(node => {
+        if (node !== drop.node) delete node.dataset.outlineDrop;
+      });
+      drop.node.dataset.outlineDrop = drop.place;
+    }
+
+    /* The scene id a scene dropped `place` of `target` goes before in
+       `file` ('' for the chapter's end), or null when it would not move. */
+    function sceneDropBefore(file, target, place, moving) {
+      const row = currentBook()?.chapters?.find(item => item.file === file);
+      const rows = view.chapter?.chapter === file ? scenes() : (Array.isArray(row?.scenes) ? row.scenes : []);
+      const at = rows.findIndex(scene => scene.id === target);
+      const before = place === 'before' ? target : (rows[at + 1]?.id || '');
+      if (file === moving.file && (target === moving.scene || before === moving.scene)) return null;
+      return before;
+    }
+
+    async function onOutlineDrop(event) {
+      const drop = outlineDropAt(event);
+      const moving = carried;
+      clearOutlineDrop();
+      carried = null;
+      if (!drop || !moving) return null;
+      event.preventDefault();
+      if (moving.kind === 'chapter') {
+        const result = await hub.moveChapterTo?.(moving.file, drop.file, drop.place);
+        if (result && view.outlineOpen) renderOutline();
+        return result;
+      }
+      const before = drop.scene ? sceneDropBefore(drop.file, drop.scene, drop.place, moving) : '';
+      if (before === null) return null;
+      return placeScene(moving.file, moving.scene, drop.file, before);
+    }
+
+    /* Move a scene before another (or to the end of a chapter), in its own
+       chapter or another. The open chapter is saved first and the server's
+       rewrite adopted as its saved copy, as for the scene arrows. */
+    async function placeScene(file, sceneId, toFile, before = '') {
+      const bookId = view.bookId;
+      if (!bookId || !file || !sceneId || !await flush()) return null;
+      const versions = {};
+      if (view.chapter?.chapter) versions[view.chapter.chapter] = view.version;
+      const result = await runCommand({
+        action: 'place_scene', book: bookId, chapter: file, scene: sceneId,
+        to_chapter: toFile || file, before, versions,
+      });
+      const placed = result?.placed;
+      if (!placed || view.bookId !== bookId) return null;
+      const open = placed.chapters.find(row => row.chapter === view.chapter?.chapter);
+      if (open) {
+        view.text = open.markdown;
+        view.savedText = open.markdown;
+        view.version = open.version || view.version;
+        view.chapter.scenes = open.scenes || [];
+        view.chapter.updated_at = open.updated_at || view.chapter.updated_at;
+        if (Array.isArray(open.history)) view.chapter.history = open.history;
+        editor.text = open.markdown;
+        editor.surface?.setText(open.markdown);
+        hub.writeDraft();
+        hub.setStatus('saved');
+      }
+      render();
+      if (view.outlineOpen) renderOutline();
+      announceInteraction?.('completed', 'Scene moved', `Now in ${currentBook()?.chapters?.find(row => row.file === placed.to_chapter)?.title || placed.to_chapter}.`);
+      return placed;
     }
 
     async function openOutlineTarget(file, sceneIndex) {
@@ -832,6 +956,10 @@
       listen(el(ids.outlineBody), 'focusout', event => {
         if (event?.target?.classList?.contains?.('ms-outline-note')) saveOutlineNote(event.target);
       });
+      listen(el(ids.outlineBody), 'dragstart', onOutlineDragStart);
+      listen(el(ids.outlineBody), 'dragover', onOutlineDragOver);
+      listen(el(ids.outlineBody), 'drop', event => { onOutlineDrop(event); });
+      listen(el(ids.outlineBody), 'dragend', () => { clearOutlineDrop(); carried = null; });
       listen(el(ids.outlineBody), 'click', event => {
         const scene = event?.target?.closest?.('[data-outline-scene]');
         if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }
@@ -851,7 +979,7 @@
       onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
-      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote, addStructure,
+      renderOutline, renderOutlineState, setOutlineOpen, setOutlineMode, openOutlineTarget, saveOutlineNote, addStructure, placeScene,
       loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
       bindScenes: bind, disposeScenes: dispose,
     };
