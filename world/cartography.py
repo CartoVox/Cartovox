@@ -386,9 +386,9 @@ RECIPES = (
     _recipe("biomes", "Biome atlas", "Land-cover colors with hydrology and settlement symbols.",
             "ocean land biomes lakes rivers coastline settlements labels scale_bar"),
     _recipe("antique", "Antique parchment", "Warm paper, brown contours, muted water and a compass rose.",
-            "ocean land contours lakes rivers coastline settlements labels border compass scale_bar vignette",
+            "ocean land contours lakes rivers coastline settlements labels border compass scale_bar paper vignette",
             map_style="paper", ocean_bands=5,
-            layer_styles={"land": {"color": "#eee0bb"},
+            layer_styles={"land": {"color": "#eee0bb"}, "paper": {"design": "parchment", "opacity": .6},
                           "compass": {"design": "fleur", "color": "#4b3927", "halo_color": "#eee0bb"},
                           "scale_bar": {"design": "blocks", "color": "#4b3927", "halo_color": "#eee0bb"},
                           "border": {"design": "double", "color": "#4b3927", "halo_color": "#eee0bb"}, "contours": {"color": "#8c714e", "opacity": .45},
@@ -606,7 +606,7 @@ def finish_layer(pixels, plan, layer):
     # A sheet that styles divisions one by one has inked its own layer colour
     # already, around the colours the author chose for those divisions.
     if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "cartouche", "legend", "border",
-                                             "inset", "settlements", "landmarks", "captions"}
+                                             "inset", "settlements", "landmarks", "captions", "paper"}
             and not (layer == "divisions" and division_styles(plan))):
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)

@@ -85,7 +85,10 @@ Point = Tuple[float, float]
 def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     """The furniture-only keys of one layer style, checked; others pass by."""
     clean: Dict[str, Any] = {}
-    if "design" in spec:
+    if "design" in spec and layer == "paper":
+        from .paper_texture import clean_design
+        clean["design"] = clean_design(layer, spec["design"])
+    elif "design" in spec:
         if layer not in DESIGNS or spec["design"] not in DESIGNS[layer]:
             raise ValueError(f"unknown {layer} design")
         clean["design"] = spec["design"]

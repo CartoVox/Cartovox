@@ -58,7 +58,7 @@ from .paths import data_root
 from .sea_basins import land_heights, land_signed_elevation
 from .settlement_site import site_cell
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
-from . import map_furniture, map_painting, map_reference, oblique, scene_height
+from . import map_furniture, map_painting, map_reference, oblique, paper_texture, scene_height
 from .windows_safe import replace_file
 
 
@@ -186,6 +186,10 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Author-placed darkness and light sources in sheet space; not simulated illumination."},
     {"id": "scene_grid", "label": "Encounter grid", "kind": "ink",
      "note": "Square or hex encounter grid and author scale, independently ordered above floors or artwork."},
+    {"id": "paper", "label": "Paper texture", "kind": "shade",
+     "blend": "multiply",
+     "note": "Parchment, paper grain, grunge or linen drawn from noise in sheet space. "
+             "Decoration; nothing in it is read from the world. Multiply it over the sheet."},
     {"id": "vignette", "label": "Vignette", "kind": "shade",
      "note": "Soft darkening at the sheet edge."},
 )
@@ -195,7 +199,7 @@ LAYER_IDS = tuple(entry["id"] for entry in LAYERS)
 #: What an author scene is allowed to be made of. Everything else needs saved
 #: geography underneath it.
 LOCAL_SCENE_LAYERS = frozenset(
-    {"scene", "scene_grid", "objects", "scene_relief", "lighting", "captions"})
+    {"scene", "scene_grid", "objects", "scene_relief", "lighting", "captions", "paper"})
 
 #: Layers whose colour a texture may replace.
 TEXTURE_SLOTS = ("land", "ocean", "biomes")
@@ -2338,6 +2342,7 @@ _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
     "graticule": _layer_graticule,
     "realms": cartography.realm_pixels,
     "vignette": cartography.vignette,
+    "paper": paper_texture.render,
 }
 
 _SIMPLE_LAYERS["lighting"] = map_lighting.render
@@ -2904,7 +2909,7 @@ OBLIQUE_NOTES_FILENAME = "oblique.txt"
 #: and a scale bar in the corner says otherwise.
 FLAT_FURNITURE = frozenset(
     {"graticule", "scale_bar", "compass", "captions", "vignette",
-     "border", "inset", "legend", "cartouche"})
+     "border", "inset", "legend", "cartouche", "paper"})
 
 
 def oblique_view(world_dir: str, bundle_dir: str, *,
@@ -3368,4 +3373,5 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "filters": list(cartography.FILTERS),
         "blends": list(cartography.SHEET_BLENDS),
         "furniture": map_furniture.catalog(),
+        "paper": paper_texture.catalog(),
     }

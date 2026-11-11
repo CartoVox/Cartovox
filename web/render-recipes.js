@@ -165,7 +165,7 @@
           clean[key] = value;
         } else if (key === 'design') {
           // Map furniture designs (world/map_furniture.py), as the catalogue lists them.
-          const designs = catalog.furniture?.designs?.[id] || [];
+          const designs = (id === 'paper' ? catalog.paper?.designs : catalog.furniture?.designs?.[id]) || [];
           if (!designs.some(design => design.id === value)) throw new Error('Unknown map furniture design.');
           clean[key] = value;
         } else if (id === 'cartouche' && ['title', 'subtitle', 'author', 'date'].includes(key)) {
@@ -509,7 +509,8 @@
         if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes', 'divisions'].includes(id)) keys.push('width');
         const furniture = studio.catalog.furniture || {designs: {}, positions: {}};
         const placed = Object.hasOwn(furniture.positions, id);
-        if (furniture.designs[id]) keys.unshift('design');
+        if (furniture.designs[id] || id === 'paper') keys.unshift('design');
+        if (id === 'paper') keys.push('size');
         if (['labels', 'settlements', 'landmarks', 'captions', ...Object.keys(furniture.designs)].includes(id)) keys.push('size');
         if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');
         if (['labels', 'captions', ...Object.keys(furniture.designs)].includes(id)) keys.push('halo_color', 'halo_width', 'font');
@@ -519,7 +520,7 @@
         if (id === 'border') keys.push('inset');
         if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
+          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain color') : t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
             blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
           const select = ['font', 'symbol', 'design', 'columns', 'blend'].includes(key);
           const input = doc.createElement(select ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
@@ -527,7 +528,7 @@
           input.setAttribute('aria-label', `${named} ${doc.documentElement?.lang === 'de' ? field.textContent : field.textContent.toLowerCase()}`);
           if (select) {
             const choices = key === 'font' ? [['serif', t('Serif')], ['italic', t('Italic serif')], ['display', t('Display capitals')]]
-              : key === 'design' ? furniture.designs[id].map(design => [design.id, t(design.label)])
+              : key === 'design' ? (id === 'paper' ? studio.catalog.paper.designs : furniture.designs[id]).map(design => [design.id, t(design.label)])
               : key === 'columns' ? [['1', t('One column')], ['2', t('Two columns')]]
               : key === 'blend' ? studio.catalog.blends.map(mode => [mode, t(BLEND_LABELS[mode] || mode)])
               : symbols();
@@ -543,7 +544,7 @@
             input.type = key.includes('color') ? 'color' : 'number';
             const position = key === 'x' || key === 'y';
             const fallback = position ? furniture.positions[id]?.[key] ?? 50 : key === 'inset' ? furniture.border_inset?.default ?? 2 : 1;
-            input.value = spec[key] ?? (key === 'color' ? '#333333' : key === 'halo_color' ? '#ffffff' : fallback);
+            input.value = spec[key] ?? (key === 'color' ? (id === 'paper' ? '#7a5c38' : '#333333') : key === 'halo_color' ? '#ffffff' : fallback);
             if (input.type !== 'color') {
               input.min = position || ['opacity', 'halo_width', 'inset'].includes(key) ? 0 : .25;
               input.max = position ? 100 : key === 'opacity' ? 1 : key === 'inset' ? furniture.border_inset?.max ?? 12 : 4;
