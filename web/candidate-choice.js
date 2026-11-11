@@ -88,7 +88,7 @@
       function setDisabled(control, disabled, reason) {
         if (!control) return;
         if (interactionState?.setDisabled) {
-          interactionState.setDisabled(control, disabled, reason);
+          interactionState.setDisabled(control, disabled, reason && t(reason));
         } else {
           control.disabled = Boolean(disabled);
         }
@@ -324,17 +324,17 @@
         const searchLabel = node('candidate-search-label');
         if (searchLabel) {
           const count = Number(node('candidate-result-count')?.value || 12);
-          searchLabel.textContent = state.isScanning ? 'Searching…'
+          searchLabel.textContent = state.isScanning ? t('Searching…')
             : node('candidate-seed-source')?.value==='list' ? t('Rank listed seeds')
-            : state.searchResult || state.candidateWorlds?.length ? 'Search again'
-              : count===12?'Find 12 strong matches':t('Find {count} strong matches',{count});
+            : state.searchResult || state.candidateWorlds?.length ? t('Search again')
+              : count===12?t('Find 12 strong matches'):t('Find {count} strong matches',{count});
         }
         search?.classList?.add?.('btn-primary');
         search?.classList?.remove?.('btn-ghost');
         const status = node('candidate-input-status');
         if (status) {
           const text = stale()
-            ? 'Your settings have changed since this search. Search again to find matching worlds.' : '';
+            ? t('Your settings have changed since this search. Search again to find matching worlds.') : '';
           if (status.textContent !== text) status.textContent = text;
           status.hidden = !stale();
         }
@@ -342,7 +342,7 @@
         const button = continueButton();
         const blocked = !world ? NOT_CHOSEN : stale() ? STALE : '';
         if (button) {
-          button.textContent = world ? `Continue with ${name} →` : 'Continue →';
+          button.textContent = world ? t('Continue with {name} →', { name }) : t('Continue →');
           setDisabled(button, Boolean(blocked), blocked || STALE);
         }
         // The bar says what the way on is waiting for, and nothing once it
@@ -506,9 +506,9 @@
         try {
           await copyText(text);
           if (button) {
-            button.textContent = 'Copied';
+            button.textContent = t('Copied');
             if (copyTimer) win.clearTimeout?.(copyTimer);
-            copyTimer = win.setTimeout?.(() => { button.textContent = 'Copy'; }, 1600);
+            copyTimer = win.setTimeout?.(() => { button.textContent = t('Copy'); }, 1600);
           }
           return true;
         } catch (_error) {

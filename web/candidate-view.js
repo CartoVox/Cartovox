@@ -20,6 +20,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function candidateViewModule() {
     'use strict';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+      ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     // How long the pointer rests on a card before its larger look opens.
     const PEEK_DELAY_MS = 260;
@@ -257,7 +260,7 @@
           ['Inner seas', facts.seas],
           ['Coast complexity', facts.coast],
         ];
-        return rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${
+        return rows.map(([label, value]) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${
           escapeHtml(value)}</dd></div>`).join('');
       }
 
@@ -269,7 +272,7 @@
             .filter(value => value !== null && value !== undefined);
           if (!values.length) return '';
           const text = formatRange(item.key, Math.min(...values), Math.max(...values));
-          return `<div><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(text)}</dd></div>`;
+          return `<div><dt>${escapeHtml(t(item.label))}</dt><dd>${escapeHtml(text)}</dd></div>`;
         }).join('');
       }
 
@@ -291,7 +294,7 @@
             image.hidden = true;
             image.removeAttribute?.('src');
           }
-          if (name) name.textContent = worlds.length ? `Across the ${worlds.length}` : '';
+          if (name) name.textContent = worlds.length ? t('Across the {count}', { count: worlds.length }) : '';
           if (fit) {
             fit.textContent = '';
             fit.className = 'candidate-fit';
@@ -306,7 +309,7 @@
         if (image) {
           image.hidden = !picture;
           if (picture && image.getAttribute?.('src') !== picture) image.src = picture;
-          image.alt = picture ? `Map of ${nameOf(world)}` : '';
+          image.alt = picture ? t('Map of {name}', { name: nameOf(world) }) : '';
         }
         if (name) name.textContent = nameOf(world);
         const summary = results.fitSummary?.(world.contract || {});

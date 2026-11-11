@@ -39,13 +39,13 @@
     /** The cheap checks a client can make before asking the server. */
     function shapeProblems(raw) {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        return ['A world recipe must be a JSON object.'];
+        return [t('A world recipe must be a JSON object.')];
       }
       if (raw.kind !== RECIPE_KIND) {
         if (raw.overrides && typeof raw.overrides === 'object' && !('seed' in raw)) {
-          return ['This is a settings recipe, not a world recipe. Use Import recipe for it.'];
+          return [t('This is a settings recipe, not a world recipe. Use Import recipe for it.')];
         }
-        return ['This file is not a CartoVox world recipe.'];
+        return [t('This file is not a CartoVox world recipe.')];
       }
       return [];
     }
@@ -55,30 +55,33 @@
       if (!summary) return '';
       const includeSeed = options.includeSeed !== false;
       const parts = [];
-      if (includeSeed && Number.isInteger(summary.seed)) parts.push(`seed ${summary.seed}`);
-      parts.push(`the ${summary.preset || 'balanced'} preset`);
+      if (includeSeed && Number.isInteger(summary.seed)) parts.push(t('seed {seed}', { seed: summary.seed }));
+      parts.push(t('the {preset} preset', { preset: summary.preset || 'balanced' }));
       if (summary.override_count) {
-        parts.push(`${summary.override_count} changed setting${
-          summary.override_count === 1 ? '' : 's'}`);
+        parts.push(summary.override_count === 1 ? t('1 changed setting')
+          : t('{count} changed settings', { count: summary.override_count }));
       }
-      if (summary.has_brief) parts.push(summary.has_thesis ? 'the World Brief and thesis' : 'the World Brief');
-      else parts.push('an empty World Brief, as the recipe has none');
+      if (summary.has_brief) parts.push(summary.has_thesis ? t('the World Brief and thesis') : t('the World Brief'));
+      else parts.push(t('an empty World Brief, as the recipe has none'));
       if (summary.realm_count) {
-        parts.push(`a realm roster of ${summary.realm_count} realm${summary.realm_count === 1 ? '' : 's'}`);
+        parts.push(summary.realm_count === 1 ? t('a realm roster of 1 realm')
+          : t('a realm roster of {count} realms', { count: summary.realm_count }));
       }
-      if (summary.has_tectonic_intent) parts.push('a tectonic intent');
+      if (summary.has_tectonic_intent) parts.push(t('a tectonic intent'));
       if (summary.has_terrain) {
         parts.push(summary.terrain_drawn
-          ? 'the hand-drawn foundation (you confirm its coastline again)'
-          : 'the terrain foundation, including saved sculpting when exported (you confirm its coastline again)');
+          ? t('the hand-drawn foundation (you confirm its coastline again)')
+          : t('the terrain foundation, including saved sculpting when exported (you confirm its coastline again)'));
       }
-      parts.push((summary.tier === 'sketch' ? 'Sketch output'
-        : summary.tier === 'quick' ? 'Quick output' : 'full output'));
+      parts.push((summary.tier === 'sketch' ? t('Sketch output')
+        : summary.tier === 'quick' ? t('Quick output') : t('full output')));
       const last = parts.pop();
-      const list = parts.length ? `${parts.join(', ')} and ${last}` : last;
-      return `Loads ${list} onto the Create sheet. ${includeSeed && Number.isInteger(summary.seed)
-        ? 'The same seed is restored. Rebuild maps carrying a saved world keep rivers, settlements, names and lore; terrain-only imports simulate features again.'
-        : 'Without the seed you get a different world built the same way.'} Nothing generates until you ask.`;
+      const list = parts.length ? t('{items} and {last}', { items: parts.join(', '), last }) : last;
+      return [t('Loads {list} onto the Create sheet.', { list }),
+        includeSeed && Number.isInteger(summary.seed)
+          ? t('The same seed is restored. Rebuild maps carrying a saved world keep rivers, settlements, names and lore; terrain-only imports simulate features again.')
+          : t('Without the seed you get a different world built the same way.'),
+        t('Nothing generates until you ask.')].join(' ');
     }
 
     function create(context = {}) {
@@ -122,7 +125,7 @@
           `/api/worlds/${encodeURIComponent(worldId)}/recipe?${embed}${currentTerrain ? '&terrain=current' : ''}`);
         const data = await response.json();
         if (!response.ok) {
-          throw new Error(data.error || 'This world did not save what it was built with.');
+          throw new Error(data.error || t('This world did not save what it was built with.'));
         }
         return data;
       }
@@ -135,7 +138,7 @@
         });
         const data = await response.json();
         if (!response.ok && !Array.isArray(data.problems)) {
-          throw new Error(data.error || 'The recipe could not be checked.');
+          throw new Error(data.error || t('The recipe could not be checked.'));
         }
         return data;
       }
@@ -160,21 +163,22 @@
           // The Compendium owns the button (passed as options.control); the recipe
           // packs the foundation map, so a held notice covers a long read.
           const recipe = await trackWork(() => fetchWorldRecipe(worldId), {
-            control: options.control, working: options.control ? 'Exporting…' : '',
-            notice: { title: 'Still packing the world recipe',
-                      detail: 'The seed, settings and foundation map are being written into one file.' } });
-          if (!download(recipe)) throw new Error('Could not start the download.');
-          const notes = (recipe.notes || []).length
-            ? ` ${recipe.notes.length} note${recipe.notes.length === 1 ? '' : 's'} inside say what it cannot carry.`
-            : '';
-          setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Saved rivers, settlements, names and lore travel with the world.${notes}`);
-          announce('completed', 'World recipe exported', fileName(recipe),
-            'Anyone with CartoVox can import it in Create to rebuild this world.');
+            control: options.control, working: options.control ? t('Exporting…') : '',
+            notice: { title: t('Still packing the world recipe'),
+                      detail: t('The seed, settings and foundation map are being written into one file.') } });
+          if (!download(recipe)) throw new Error(t('Could not start the download.'));
+          const count = (recipe.notes || []).length;
+          const notes = !count ? ''
+            : ` ${count === 1 ? t('1 note inside says what it cannot carry.')
+              : t('{count} notes inside say what it cannot carry.', { count })}`;
+          setStatus(`${t('Exported {file}. It holds the seed, preset, settings, World Brief, realm roster, saved terrain and authored features. Saved rivers, settlements, names and lore travel with the world.', { file: fileName(recipe) })}${notes}`);
+          announce('completed', t('World recipe exported'), fileName(recipe),
+            t('Anyone with CartoVox can import it in Create to rebuild this world.'));
           return recipe;
         } catch (error) {
           setStatus(error.message);
-          announce('failed', 'World recipe could not be exported', error.message,
-            'The world is unchanged.');
+          announce('failed', t('World recipe could not be exported'), error.message,
+            t('The world is unchanged.'));
           return null;
         }
       }
@@ -197,28 +201,28 @@
         // left the last session's brief on the sheet to build with.
         hooks.fillBrief?.(recipe.brief || {});
         await hooks.loadSettingsSchema?.({ reset: true, values: recipe.overrides || {} });
-        applied.push(`${recipe.preset} preset`);
+        applied.push(t('{preset} preset', { preset: recipe.preset }));
         const count = Object.keys(recipe.overrides || {}).length;
-        if (count) applied.push(`${count} setting${count === 1 ? '' : 's'}`);
+        if (count) applied.push(count === 1 ? t('1 setting') : t('{count} settings', { count }));
         if (includeSeed && Number.isInteger(recipe.seed)) {
           hooks.setSeed?.(recipe.seed);
-          applied.push(`seed ${recipe.seed}`);
+          applied.push(t('seed {seed}', { seed: recipe.seed }));
         }
-        applied.push(recipe.brief ? 'World Brief' : 'empty World Brief');
-        if (recipe.planet_profile) applied.push('planet type');
+        applied.push(recipe.brief ? t('World Brief') : t('empty World Brief'));
+        if (recipe.planet_profile) applied.push(t('planet type'));
         const realms = hooks.applyNationBrief?.(recipe.nation_brief || null);
-        if (realms) applied.push(`realm roster (${realms} realm${realms === 1 ? '' : 's'})`);
+        if (realms) applied.push(realms === 1 ? t('realm roster (1 realm)') : t('realm roster ({count} realms)', { count: realms }));
         const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);
-        if (intent) applied.push('tectonic intent');
+        if (intent) applied.push(t('tectonic intent'));
         if (recipe.terrain_import?.data_url || recipe.terrain_import?.source_world) {
           hooks.restoreTerrainUpload?.(recipe.terrain_import);
-          applied.push(recipe.terrain_import.drawn ? 'drawn foundation' : 'foundation map');
+          applied.push(recipe.terrain_import.drawn ? t('drawn foundation') : t('foundation map'));
         } else {
           hooks.clearTerrainImport?.();
         }
         // A recipe without them leaves the Candidates step's own.
         if (recipe.variation_choices && hooks.applyVariationChoices?.(recipe.variation_choices)) {
-          applied.push('variation choices');
+          applied.push(t('variation choices'));
         }
         hooks.applyGenerationOptions?.({
           tier: recipe.tier, atlas: recipe.atlas,
@@ -234,35 +238,35 @@
       async function confirmAndApply(result, options = {}) {
         const problems = result?.problems || [];
         if (!result?.recipe || problems.length) {
-          const message = problems[0] || 'The recipe could not be read.';
+          const message = problems[0] || t('The recipe could not be read.');
           setStatus(message);
-          announce('failed', 'World recipe not loaded', message,
-            'Your Create sheet is unchanged.');
+          announce('failed', t('World recipe not loaded'), message,
+            t('Your Create sheet is unchanged.'));
           return null;
         }
         const summary = result.summary || {};
         const notes = result.notes || [];
         const label = options.label
-          || summary.world_name || result.recipe.source_world?.name || 'this recipe';
+          || summary.world_name || result.recipe.source_world?.name || t('this recipe');
         const confirmed = await requestConfirmation({
-          eyebrow: options.eyebrow || 'World recipe',
-          title: `Load ${label} into Create?`,
+          eyebrow: t(options.eyebrow || 'World recipe'),
+          title: t('Load {name} into Create?', { name: label }),
           description: [describe(summary, options)]
-            .concat(notes.length ? [`Notes: ${notes.join(' ')}`] : [])
-            .concat(['This replaces the World Brief, realm roster, tectonic intent, imported terrain and settings currently on the sheet.'])
+            .concat(notes.length ? [t('Notes: {notes}', { notes: notes.join(' ') })] : [])
+            .concat([t('This replaces the World Brief, realm roster, tectonic intent, imported terrain and settings currently on the sheet.')])
             .join(' '),
-          confirmLabel: options.confirmLabel || 'Load into Create',
+          confirmLabel: t(options.confirmLabel || 'Load into Create'),
         });
         if (!confirmed) return null;
         busy = true;
         try {
           const applied = await apply(result.recipe, options);
           const terrainNote = result.recipe.terrain_import?.data_url || result.recipe.terrain_import?.source_world
-            ? ' Confirm the foundation coastline in Advanced settings before generating.'
+            ? ` ${t('Confirm the foundation coastline in Advanced settings before generating.')}`
             : '';
-          setStatus(`Loaded ${label}: ${applied.join(', ')}.${terrainNote}`);
-          announce('completed', `Loaded ${label}`, applied.join(', '),
-            `${terrainNote.trim() || 'Nothing generates until you ask.'}${
+          setStatus(`${t('Loaded {name}: {parts}.', { name: label, parts: applied.join(', ') })}${terrainNote}`);
+          announce('completed', t('Loaded {name}', { name: label }), applied.join(', '),
+            `${terrainNote.trim() || t('Nothing generates until you ask.')}${
               notes.length ? ` ${notes.join(' ')}` : ''}`);
           return applied;
         } finally {
@@ -276,13 +280,13 @@
         try {
           result = await trackWork(async () => inspect(
             await fetchWorldRecipe(worldId, options.currentTerrain !== false, true)), {
-            control: options.control, working: options.control ? 'Reading…' : '',
-            notice: { title: 'Still reading the world recipe',
-                      detail: 'The recipe is being read and checked before it is offered to Create.' } });
+            control: options.control, working: options.control ? t('Reading…') : '',
+            notice: { title: t('Still reading the world recipe'),
+                      detail: t('The recipe is being read and checked before it is offered to Create.') } });
         } catch (error) {
           setStatus(error.message);
-          announce('failed', 'World recipe could not be opened', error.message,
-            'The source world and your Create sheet are unchanged.');
+          announce('failed', t('World recipe could not be opened'), error.message,
+            t('The source world and your Create sheet are unchanged.'));
           return null;
         }
         // A Library card names its own world; the open world names itself.
@@ -297,10 +301,10 @@
 
       function readFileText(file) {
         return new Promise((resolve, reject) => {
-          if (!FileReaderClass) { reject(new Error('The browser could not read that file.')); return; }
+          if (!FileReaderClass) { reject(new Error(t('The browser could not read that file.'))); return; }
           const reader = new FileReaderClass();
           reader.onload = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error('The browser could not read that file.'));
+          reader.onerror = () => reject(new Error(t('The browser could not read that file.')));
           reader.readAsText(file);
         });
       }
@@ -317,8 +321,8 @@
         let result;
         try {
           result = await trackWork(() => inspect(raw), {
-            notice: { title: 'Still checking the recipe',
-                      detail: 'The recipe is being checked against this build before it is offered to Create.' } });
+            notice: { title: t('Still checking the recipe'),
+                      detail: t('The recipe is being checked against this build before it is offered to Create.') } });
         } catch (error) {
           setStatus(error.message);
           return null;
@@ -337,15 +341,16 @@
       async function importFile(file) {
         if (!file || busy) return null;
         if (file.size > MAX_RECIPE_BYTES) {
-          setStatus(`That file is larger than the ${Math.round(MAX_RECIPE_BYTES / 1024 / 1024)} MB a world recipe may be.`);
+          setStatus(t('That file is larger than the {size} MB a world recipe may be.',
+            { size: Math.round(MAX_RECIPE_BYTES / 1024 / 1024) }));
           return null;
         }
         let raw;
         try {
           raw = JSON.parse(await readFileText(file));
         } catch (error) {
-          setStatus(error.message === 'The browser could not read that file.'
-            ? error.message : 'That file is not valid JSON.');
+          setStatus(error.message === t('The browser could not read that file.')
+            ? error.message : t('That file is not valid JSON.'));
           return null;
         }
         return importRaw(raw, {
@@ -362,7 +367,7 @@
           body: JSON.stringify(body),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'The sharing code could not be read.');
+        if (!response.ok) throw new Error(result.error || t('The sharing code could not be read.'));
         return result;
       }
 
@@ -373,9 +378,9 @@
         busy = true;
         try {
           const recipe = hooks.collectWorldRecipe?.();
-          if (!recipe) throw new Error('The Create sheet could not be read.');
+          if (!recipe) throw new Error(t('The Create sheet could not be read.'));
           const result = await trackWork(() => codeRequest('encode', { recipe }), {
-            control, working: 'Creating code…',
+            control, working: t('Creating code…'),
           });
           const field = node('settings-recipe-code');
           if (field) { field.value = result.code; field.focus?.(); field.select?.(); }
@@ -383,8 +388,9 @@
           try { if (clipboard?.writeText) { await clipboard.writeText(result.code); copied = true; } }
           catch (_error) { /* The selectable field remains available without clipboard access. */ }
           if (control?.id === 'btn-copy-recipe-code') sayCopied(control, copied);
-          setStatus(`${copied ? 'Copied' : 'Created'} a sharing code for this Create sheet. ${
-            copied ? 'Paste it into another CartoVox Create sheet.' : 'Copy the code from the box.'} It carries the seed and inputs; results can change between generator versions.`);
+          setStatus([copied ? t('Copied a sharing code for this Create sheet. Paste it into another CartoVox Create sheet.')
+            : t('Created a sharing code for this Create sheet. Copy the code from the box.'),
+          t('It carries the seed and inputs; results can change between generator versions.')].join(' '));
           return result.code;
         } catch (error) {
           setStatus(error.message);
@@ -397,16 +403,16 @@
       async function importCode(value = node('settings-recipe-code')?.value, options = {}) {
         if (busy) return null;
         if (typeof value !== 'string' || !value.trim() || value.length > MAX_CODE_CHARS) {
-          setStatus(`Paste a complete sharing code of at most ${MAX_CODE_CHARS} characters.`);
+          setStatus(t('Paste a complete sharing code of at most {count} characters.', { count: MAX_CODE_CHARS }));
           return null;
         }
         busy = true;
         try {
           const result = await trackWork(() => codeRequest('decode', { code: value }), {
-            control: options.control || node('btn-settings-load-code'), working: 'Checking code…',
+            control: options.control || node('btn-settings-load-code'), working: t('Checking code…'),
           });
           return await confirmAndApply(result, {
-            label: result.summary?.world_name || 'this sharing code',
+            label: result.summary?.world_name || t('this sharing code'),
             eyebrow: 'Recipe sharing code',
           });
         } catch (error) {
@@ -414,7 +420,7 @@
           // Away from Advanced's recipe box its status line is out of
           // sight, so the reason is said where the author is.
           if (options.loud) {
-            announce('failed', 'Sharing code not loaded', error.message, 'Your Create sheet is unchanged.');
+            announce('failed', t('Sharing code not loaded'), error.message, t('Your Create sheet is unchanged.'));
           }
           return null;
         } finally {
