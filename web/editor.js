@@ -10065,8 +10065,11 @@ class MapEditor {
           <strong>Applying this rebuilds: ${esc(plan.cost.label)}</strong>
           <span>${esc(plan.estimate?.text || '')}</span>
         </div>
+        ${plan.whole_reason ? `<p class="edit-plan-why">${esc(editorText(
+          'Not only the area around it, because {reason}.',
+          { reason: editorSaid(plan, 'whole_reason') }))}</p>` : ''}
         <ul class="edit-plan-list">${rows}</ul>
-        ${plan.waste ? `<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
+        ${plan.waste && !plan.whole_reason ?`<p class="edit-plan-waste">${esc(plan.waste.text)}</p>` : ''}
         ${untouched ? `<p class="edit-plan-safe">${untouched} earlier stage${untouched === 1 ? '' : 's'} come out identical.</p>` : ''}
         ${plan.generator?.title ? `<p class="edit-plan-generator"><strong>${esc(plan.generator.title)}.</strong> ${esc(plan.generator.detail)}</p>` : ''}
         <p class="edit-plan-checkpoint">${esc(plan.checkpoint?.text || '')}</p>

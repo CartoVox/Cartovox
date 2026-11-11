@@ -14,7 +14,7 @@ from typing import Any
 import zipfile
 
 from studio_routes.parsers import JsonResponse, error_text
-from world.ui_text import Text, error_body
+from world.ui_text import Text, error_body, sidecars
 
 
 Body = Mapping[str, Any]
@@ -319,12 +319,28 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     at_peoples = False
     priced_world = None
     local_share = None
+    whole_reason = None
+    atlas = bool(body.get("atlas"))
     if body.get("world_id") and not fields:
         from studio_routes.request import resolve_world_directory
         world_dir, problem = resolve_world_directory(
             str(_context(context, "worlds_root")()), str(body.get("world_id")))
         if problem is None:
             priced_world = world_dir
+            # A rebuild runs on the world's own grid and redraws the plates
+            # it has, as the rebuild review prices it (world/sculpt_review.py),
+            # not at the tier Create's header happens to show: a Quick world
+            # was quoted a Full rebuild of a quarter of an hour.
+            from world.generation_quality import tier_for_grid
+            from world.manifest import read_json
+            saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+            try:
+                grid = (int(saved["width"]), int(saved["height"]))
+                tier = tier_for_grid(grid[0])
+            except (KeyError, TypeError, ValueError):
+                pass
+            atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
+                     or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")))
             from world.override import _merge_overrides, get_world_overrides
             from world.stage_checkpoint import would_resume, would_resume_terrain
             try:
@@ -345,16 +361,26 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
                         influence = None
                     if influence is not None and influence.local:
                         local_share = influence.report["share_of_world"]
+                    elif influence is not None:
+                        # Why the whole world, said where the price is: an
+                        # edit that was local a moment ago and now costs the
+                        # whole planet read as a fault otherwise.
+                        whole_reason = next(
+                            (row["reason"] for row in influence.report.get("blockers") or []
+                             if row.get("reason") and row.get("code") != "nothing"), None)
     try:
         result = edit_plan(
             edits or {},
             settings_fields=[str(f) for f in (fields or [])],
             history=load_build_history(),
             width=grid[0], height=grid[1],
-            tier=tier, atlas=bool(body.get("atlas")), resumes=resumes,
+            tier=tier, atlas=atlas, resumes=resumes,
             resumes_at_peoples=at_peoples, local_share=local_share)
     except (KeyError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+    if whole_reason is not None and result.get("applied_via") == "resimulation":
+        result["whole_reason"] = whole_reason
+        result = sidecars(result)
     result["resume"] = {"available": bool(resumes), "reason": resume_reason,
                         "at_peoples": bool(at_peoples)}
     # A full re-simulation of a world another generator made comes out on

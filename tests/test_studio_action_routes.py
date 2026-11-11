@@ -189,6 +189,36 @@ def test_edit_plan_says_when_another_generator_made_the_world(tmp_path):
         assert priced()["generator"] is None
 
 
+def test_edit_plan_prices_the_world_on_its_own_grid_and_says_why_it_is_whole(tmp_path):
+    from types import SimpleNamespace
+    from world.ui_text import Text
+    world = _world(tmp_path)
+    (world / "world_config.json").write_text(
+        json.dumps({"seed": 5, "width": 720, "height": 360}), encoding="utf-8")
+    edits = {"elevation_nudges": [{"id": "edit_raise_000001", "mode": "raise",
+                                   "lat": 10.0, "lon": 20.0, "radius_km": 300.0,
+                                   "delta_m": 400.0}]}
+    reason = Text("the edit moves the coast, which reaches the ocean currents "
+                  "and the planet's air")
+    whole = SimpleNamespace(local=False, report={"decision": "full", "blockers": [
+        {"code": "coast", "reason": reason}]})
+    with patch("world.edit_plan.plan",
+               return_value={"applied_via": "resimulation"}) as plan, \
+            patch("world.build_history.load", return_value=[]), \
+            patch("world.stage_checkpoint.would_resume", return_value=(False, "")), \
+            patch("world.stage_checkpoint.would_resume_terrain", return_value=(False, "")), \
+            patch("world.edit_influence.analyse", return_value=whole):
+        # Create's header still says Full with plates: the world is Quick.
+        body = _action("/api/edit-plan", {"world_id": WORLD_ID, "edits": edits,
+                                          "tier": "full", "atlas": True},
+                       worlds_root=lambda: str(tmp_path)).body
+    kwargs = plan.call_args.kwargs
+    assert (kwargs["width"], kwargs["height"], kwargs["tier"]) == (720, 360, "quick")
+    assert kwargs["atlas"] is False
+    assert body["whole_reason"] == reason
+    assert body["i18n"]["whole_reason"]["key"] == reason.key
+
+
 def test_trash_and_cancel_actions_keep_their_status_semantics(tmp_path):
     unknown = _action("/api/trash/shred", {"entry_id": "x"})
     assert unknown.status == 404 and unknown.body == {"error": "Unknown trash action"}
