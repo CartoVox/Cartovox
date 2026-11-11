@@ -126,3 +126,28 @@ def test_search_reaches_advanced_and_atlas_choices_in_essentials(atlas_page):
     page.evaluate('atlasAppSettings.resetAll()')
     assert page.locator('#btn-favourite-map').get_attribute('aria-pressed') == 'false'
     assert page.evaluate('state.activeLayer') == 'style_tolkien'
+
+
+def test_more_tools_stays_in_sight_in_a_short_tools_menu(atlas_page):
+    """A Tools menu the map has shortened (a background job's strip takes
+    room from it) scrolls; its "More tools" entry stays at the foot of
+    what shows rather than below it."""
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
+    page.wait_for_function("document.getElementById('app').dataset.surface === 'essentials'")
+    menu = page.locator('#map-tools-menu')
+    menu.locator('> summary').click()
+    listing = menu.locator('> .map-dock-popover')
+    listing.wait_for(state='visible')
+    listing.evaluate("el => { el.style.maxHeight = '180px'; }")
+    more = page.locator('[data-depth-more="tools"]')
+    assert listing.evaluate('el => el.scrollHeight > el.clientHeight + 1')
+    assert_reachable(more)
+    assert more.evaluate('''el => {
+      const shown = el.closest('.map-dock-popover').getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return box.top >= shown.top && box.bottom <= shown.bottom + 1;
+    }''')
+    more.click()
+    page.wait_for_function("document.getElementById('app').dataset.depthOpen?.includes('tools')")

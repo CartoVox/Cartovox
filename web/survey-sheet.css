@@ -3108,6 +3108,15 @@ body.cmdk-open .ui-tip { display: none; }
 /* In a grid of tools it takes a row of its own, so it sits in the same
    place, last and full width, whether it says More or Fewer. */
 #app .surface-more { grid-column: 1 / -1; }
+/* A Tools menu shortened by the map (a background job's strip takes room
+   from it) scrolls; its "More tools" stays at the foot of what shows
+   instead of scrolling out of sight below. */
+#app .map-dock-tool-list .surface-more {
+  position: sticky; bottom: 0; z-index: 1;
+  background: var(--dock-bg);
+}
+#app .map-dock-tool-list .surface-more:hover,
+#app .map-dock-tool-list .surface-more:focus-visible { background: var(--bg-hover); }
 
 
 /* The Draw canvas foot holds still. The pointer readout changes width on
