@@ -3,7 +3,10 @@
    guilds, its watch and market) with the rule each count came from, its
    inns and smithies named in its tongue, its notable people, and a roll of
    six more townsfolk. Any person can be made a character page; the sheet
-   downloads as Markdown. Nothing else is saved. */
+   downloads as Markdown. Each inn opens its own card (world/town_services.py
+   inn_card): its bill of fare and rooms in the realm's coins, its innkeeper
+   and regulars, a house rule and the talk at the bar; it downloads as
+   Markdown too. Nothing else is saved. */
 (function attachAtlasTownServices(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -31,6 +34,11 @@
     return `/api/worlds/${encodeURIComponent(worldId)}/town-services${file ? '/file' : ''}?${query}`;
   }
 
+  function innUrl(worldId, place, inn = 0, file = false) {
+    const query = new URLSearchParams({ place: String(place), inn: String(inn) });
+    return `/api/worlds/${encodeURIComponent(worldId)}/town-services/inn${file ? '/file' : ''}?${query}`;
+  }
+
   function node(id) {
     return host?.querySelector(`#${id}`);
   }
@@ -51,6 +59,7 @@
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close services and townsfolk'))}" data-i18n-attrs="aria-label">&times;</button></div>
       <div class="modal-body society-body" id="town-services-body" tabindex="-1"></div>
       <div class="modal-foot society-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="town-services-back" hidden data-i18n="Back to the town">${escape(t('Back to the town'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="town-services-roll" data-i18n="Roll townsfolk">${escape(t('Roll townsfolk'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="town-services-file" data-i18n="Download as Markdown">${escape(t('Download as Markdown'))}</button>
         <p id="town-services-status" role="status" aria-live="polite"></p></div>`;
@@ -58,9 +67,12 @@
     host.querySelector('[data-panel-close]').addEventListener('click', () => host.close());
     node('town-services-roll').addEventListener('click', () => load(view ? view.roll + 1 : 0));
     node('town-services-file').addEventListener('click', download);
+    node('town-services-back').addEventListener('click', () => showInn(null));
     node('town-services-body').addEventListener('click', event => {
       const page = event.target.closest?.('[data-town-person]');
       if (page) makePage(page.dataset.townPerson, page);
+      const inn = event.target.closest?.('[data-town-inn]');
+      if (inn) loadInn(Number(inn.dataset.townInn));
     });
     return host;
   }
@@ -91,13 +103,62 @@
       <div class="society-table"><table><tbody>${sheet.services.map(line).join('')}</tbody></table></div>
       ${faith}
       ${sheet.inns?.length ? `<h3 data-i18n="Inns and taverns">${escape(t('Inns and taverns'))}</h3>
-        <ul class="society-people">${sheet.inns.map(inn => `<li><span class="society-person">${escape(inn.name)}</span>
-          <span class="side-note">${escape(inn.native)} · “${escape(inn.meaning)}”</span></li>`).join('')}</ul>` : ''}
+        <ul class="society-people">${sheet.inns.map((inn, index) => `<li><span class="society-person">${escape(inn.name)}</span>
+          <span class="side-note">${escape(inn.native)} · “${escape(inn.meaning)}”</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-town-inn="${index}" title="${escape(t('Its bill of fare, rooms, prices, people and rumours'))}">${escape(t('Open the inn’s card'))}</button></li>`).join('')}</ul>` : ''}
       ${sheet.smithies?.length ? `<h3 data-i18n="Smithies">${escape(t('Smithies'))}</h3><p>${escape(sheet.smithies.join(' · '))}</p>` : ''}
       <h3 data-i18n="Notable people">${escape(t('Notable people'))}</h3>
       <ul class="society-people">${(sheet.notables || []).map((person, index) => personRow(person, `n${index}`)).join('')}</ul>
       <h3 data-i18n="Townsfolk">${escape(t('Townsfolk'))}</h3>
       <ul class="society-people">${(sheet.townsfolk || []).map((person, index) => personRow(person, `t${index}`)).join('')}</ul>`;
+  }
+
+  /* One inn's card, in the sheet's place; Back to the town returns. */
+  function renderInn() {
+    const body = node('town-services-body');
+    const card = view?.inn && sayAll(view.inn);
+    if (!body || !card) return;
+    const priced = row => `<tr><td>${escape(sayAll(row.what))}</td><td class="society-num">${escape(row.price)}</td></tr>`;
+    const people = [card.innkeeper ? personRow(card.innkeeper, 'i0') : '',
+      ...(card.regulars || []).map((person, index) => personRow(person, `r${index}`))].join('');
+    body.innerHTML = `<p><strong>${escape(card.name)}</strong> · <span class="side-note">${escape(card.native)} · “${escape(card.meaning)}”</span></p>
+      <p class="side-note">${escape(t('{count} beds to let', { count: card.rooms_to_let }))}${card.realm ? ` · ${escape(t('prices in the coins of {realm}', { realm: card.realm }))}` : ''}</p>
+      <h3 data-i18n="Bill of fare">${escape(t('Bill of fare'))}</h3>
+      <div class="society-table"><table><tbody>${[...card.fare, ...card.drinks].map(priced).join('')}</tbody></table></div>
+      <h3 data-i18n="Rooms">${escape(t('Rooms'))}</h3>
+      <div class="society-table"><table><tbody>${card.rooms.map(priced).join('')}</tbody></table></div>
+      <h3 data-i18n="Who is here">${escape(t('Who is here'))}</h3>
+      <ul class="society-people">${people}</ul>
+      <h3 data-i18n="House rule">${escape(t('House rule'))}</h3><p>${escape(card.house_rule)}</p>
+      ${card.rumours?.length ? `<h3 data-i18n="Talk at the bar">${escape(t('Talk at the bar'))}</h3>
+        <ul>${card.rumours.map(text => `<li>${escape(text)}</li>`).join('')}</ul>` : ''}
+      <p class="side-note">${escape(card.caveat)}</p>`;
+  }
+
+  function showInn(card) {
+    if (!view) return;
+    view.inn = card;
+    node('town-services-back').hidden = !card;
+    node('town-services-roll').hidden = Boolean(card);
+    if (card) renderInn();
+    else render();
+    node('town-services-body')?.focus?.();
+  }
+
+  async function loadInn(index) {
+    if (!view) return;
+    const token = ++version;
+    status(t('Reading the inn…'));
+    try {
+      const response = await view.fetch(innUrl(view.worldId, view.place.id, index));
+      const body = await response.json().catch(() => ({}));
+      if (token !== version) return;
+      if (!response.ok) throw new Error(body.error || t('The inn could not be read'));
+      showInn(body);
+      status('');
+    } catch (error) {
+      if (token === version) status(error.message);
+    }
   }
 
   async function load(roll = 0) {
@@ -119,7 +180,9 @@
   }
 
   function personFor(key) {
-    const list = key.startsWith('n') ? view?.sheet?.notables : view?.sheet?.townsfolk;
+    if (key === 'i0') return view?.inn?.innkeeper || null;
+    const list = key.startsWith('r') ? view?.inn?.regulars
+      : key.startsWith('n') ? view?.sheet?.notables : view?.sheet?.townsfolk;
     return list?.[Number(key.slice(1))] || null;
   }
 
@@ -149,15 +212,17 @@
   async function download() {
     if (!view?.sheet) return;
     status(t('Preparing the download…'));
+    const inn = view.inn;
     try {
-      const response = await view.fetch(sheetUrl(view.worldId, view.place.id, view.roll, true));
+      const response = await view.fetch(inn ? innUrl(view.worldId, view.place.id, inn.inn, true)
+        : sheetUrl(view.worldId, view.place.id, view.roll, true));
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
-      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(`${view.sheet.name} — ${t('Services and townsfolk')}`)}.md`,
-        { document: host.ownerDocument });
+      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(inn ? `${view.sheet.name} — ${inn.name}`
+        : `${view.sheet.name} — ${t('Services and townsfolk')}`)}.md`, { document: host.ownerDocument });
       status(t('Downloaded.'));
     } catch (error) {
       status(error.message);
@@ -171,13 +236,15 @@
     const place = options.place || {};
     if (!doc || !worldId || !place.id) return null;
     build(doc);
-    view = { worldId, place, roll: 0, sheet: null, fetch: options.fetch || ((...args) => globalThis.fetch(...args)) };
+    view = { worldId, place, roll: 0, sheet: null, inn: null, fetch: options.fetch || ((...args) => globalThis.fetch(...args)) };
     node('town-services-title').textContent = place.name || place.id;
     node('town-services-body').innerHTML = '';
+    node('town-services-back').hidden = true;
+    node('town-services-roll').hidden = false;
     if (!host.open) host.showModal?.();
     load(0);
     return host;
   }
 
-  return { open, sheetUrl };
+  return { open, sheetUrl, innUrl };
 }));

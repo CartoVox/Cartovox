@@ -263,6 +263,7 @@ def _services(world_dir: str, place_id: str):
         "schema_version": 1, "id": place_id, "name": row.get("name") or place_id,
         "people": int(round(people)), "people_source": source, "size": size_word(people),
         "tier": row.get("tier"), "capital": capital, "port": port,
+        "lat": row.get("lat"), "lon": row.get("lon"),
         "realm": {"id": realm.get("id"), "name": realm.get("name")} if realm else None,
         "faith": faith, "market": ({"id": market.get("id"), "name": market.get("name"), "seat": seat}
                                    if market else None),
@@ -359,6 +360,230 @@ def _forge_batch(world_dir, summary, lore, taken, tongue, kind, count, salt, bat
                  summary=summary, lore=lore, taken=taken)["names"]
     taken.update(row["stem"].casefold() for row in rows)
     return rows
+
+
+# ---------------------------------------------------------------------------
+# An inn's card
+# ---------------------------------------------------------------------------
+
+#: What an inn pours, by the good the town makes (or the crop it grows), and
+#: what each costs against a jug of ale.
+DRINKS: Tuple[Tuple[Tuple[str, ...], str, float], ...] = (
+    (("beer", "grain"), "barley ale", 1.0),
+    (("wine",), "wine of the country", 1.6),
+    (("cider", "fruit"), "cider", 1.0),
+    (("mead", "honey"), "mead", 1.4),
+    (("rice_wine", "rice"), "rice wine", 1.2),
+    (("spirits",), "a dram of spirits", 2.0),
+    (("tea",), "a pot of tea", 0.6),
+    (("coffee",), "a cup of coffee", 0.8),
+)
+#: What its kitchen serves from the town's own goods, against a hot meal.
+DISHES: Tuple[Tuple[Tuple[str, ...], str, float], ...] = (
+    (("fish",), "fish stew with bread", 0.9),
+    (("livestock",), "roast mutton and turnips", 1.4),
+    (("dairy",), "bread, butter and a wedge of cheese", 0.6),
+    (("grain",), "barley pottage with bread", 0.5),
+    (("rice",), "a bowl of rice and greens", 0.5),
+    (("dates",), "dates and flatbread", 0.5),
+    (("fruit",), "stewed fruit with cream", 0.6),
+    (("horses",), "horse-meat sausages", 0.9),
+)
+#: The kitchen's dish of the country (world/roll_table_templates.py family).
+COUNTRY_DISHES = {"cold": "smoked meat and barley broth", "dry": "goat stew and flatbread",
+                  "woodland": "venison and mushroom pie", "wetland": "eel pie",
+                  "open": "mutton stew and bread", "water": "fish stew with bread"}
+#: One rule of the house, chosen per inn.
+HOUSE_RULES = ("No blades drawn indoors; steel stays at the door.", "Pay before you sleep.",
+               "No singing after the last bell.", "No credit, not even for the watch.",
+               "Fights go outside, and so does whoever starts one.", "Muddy boots stay on the step.",
+               "The corner table is kept for the innkeeper's friends.", "No magic in the common room.",
+               "Every stranger buys the first round.", "Dogs and goats in the yard, not the hall.",
+               "Debts are chalked on the beam and paid by the new moon.",
+               "Anyone who breaks a jug buys the house a new one.",
+               "No talk of the war at the bar.", "Guests are locked in at midnight and out at dawn.")
+REGULARS = 3
+#: Talk at the bar for a quiet day, when the living world has no news and
+#: the world no rumours table for the town: hooks, named for the town.
+RUMOUR_HOOKS = ("Someone in {town} is quietly buying up all the {good}.",
+                "A stranger paid a week's lodging in foreign coin and has not come down since.",
+                "The tax collector of {realm} is due within the week, and folk are hiding their {good}.",
+                "A carter swears he saw lights on the hills where nobody lives.",
+                "The old well behind the inn has started to taste of iron.",
+                "Two families of {town} have stopped speaking, and nobody will say why.",
+                "A pedlar is selling maps of a road that does not exist.",
+                "The innkeeper's cellar door has been locked since the last full moon.")
+
+
+def _country(world_dir: str, lat: Any, lon: Any) -> str:
+    """The kind of country the town stands in, or "" when it cannot be read."""
+    from .biomes import BIOMES
+    from .roll_table_templates import family
+    path = os.path.join(world_dir, "world_data.npz")
+    if lat is None or lon is None or not os.path.exists(path):
+        return ""
+    import numpy as np
+    with np.load(path, allow_pickle=False) as data:
+        if "biome_id" not in data.files:
+            return ""
+        biome = data["biome_id"]
+        h, w = biome.shape
+        index = int(biome[min(h - 1, max(0, int((90 - float(lat)) / 180 * h))),
+                          int((float(lon) + 180) % 360 / 360 * w) % w])
+    return family(BIOMES[index][0]) if 0 <= index < len(BIOMES) else ""
+
+
+def _tariff(world_dir: str, out: Mapping[str, Any], summary, lore) -> Optional[Dict[str, Any]]:
+    """What a traveller pays at this town, in its realm's coins: the price
+    list of its market (world/coinage.py), or its realm's purse with grain
+    at its gate price when it trades at none. None for a town of no realm."""
+    from .coinage import COSTS, _scale, coinage, in_coins, price_list
+    if out.get("market"):
+        listed = price_list(world_dir, out["market"]["id"])
+        coins = listed["coinage"]["coins"]
+        costs = {row["id"]: float(row["amount"]) for row in listed["costs"]}
+        goods = {row["id"]: float(row["amount"]) for row in listed["goods"]}
+        realm = listed["coinage"]["realm"]["name"]
+    elif out.get("realm"):
+        purse = coinage(world_dir, str(out["realm"]["id"]), summary=summary, lore=lore)
+        coins = purse["coins"]
+        cart = purse["grain_cart"] * _scale(coins)
+        costs = {key: cart * share for key, _what, share, good in COSTS if good is None}
+        costs["ale"] = cart / 300.0
+        goods = {}
+        realm = purse["realm"]["name"]
+    else:
+        return None
+    # A market that sells no beer prices a jug of ale off its meal, as the
+    # price list prices the meal off its grain.
+    if "ale" not in costs and "meal" in costs:
+        costs["ale"] = costs["meal"] * 120 / 300
+    return {"coins": coins, "costs": costs, "goods": goods, "realm": realm,
+            "say": lambda amount: in_coins(amount, coins)}
+
+
+def _rumours(world_dir: str, out: Mapping[str, Any], rng: random.Random, count: int = 2) -> List[Any]:
+    """What folk in the town are saying: the living world's talk
+    (world/living_world.py rumours) by the active campaign's clock, then a
+    draw from the rumours table made for where the town stands
+    (world/roll_tables.py), then hooks named for the town."""
+    from .campaign import load_campaigns
+    from .living_world import rumours
+    from .roll_tables import draw, table_at
+    said: List[Any] = []
+    try:
+        data = load_campaigns(world_dir)
+        campaign = next((row for row in data.get("campaigns") or [] if row.get("id") == data.get("active_id")), {})
+        said = [row["text"] for row in rumours(world_dir, campaign, out["id"], count=count)]
+    except (OSError, KeyError, LookupError, ValueError, TypeError):
+        said = []
+    table = (table_at(world_dir, "rumours", out["lat"], out["lon"])
+             if len(said) < count and out.get("lat") is not None and out.get("lon") is not None else None)
+    for _attempt in range(count * 4 if table else 0):
+        text = draw(table, rng.randrange)["text"]
+        if text not in said:
+            said.append(text)
+        if len(said) >= count:
+            break
+    good = rng.choice([row["label"] for row in out["goods"]] or ["salt"])
+    realm = (out.get("realm") or {}).get("name") or "the realm"
+    for hook in rng.sample(RUMOUR_HOOKS, len(RUMOUR_HOOKS)):
+        if len(said) >= count:
+            break
+        said.append(hook.format(town=out["name"], good=good, realm=realm))
+    return said[:count]
+
+
+def inn_card(world_dir: str, place_id: str, inn: int = 0) -> Dict[str, Any]:
+    """One inn of the services sheet: its bill of fare from the town's own
+    goods and country, its prices and rooms in the realm's coins, its
+    innkeeper, three regulars named in the town's tongue, a house rule and
+    two rumours. The same every time for the same inn of the same world."""
+    from .name_forge import taken_names
+    out = sheet(world_dir, place_id)
+    inns = out.get("inns") or []
+    if not 0 <= int(inn) < len(inns):
+        raise LookupError(Text("This town has no such inn."))
+    inn = int(inn)
+    summary = _read(world_dir, "world_summary.json")
+    lore = _read(world_dir, "world_lore.json")
+    realm = _realm_of(lore, place_id)
+    tongue = out.get("tongue") or ""
+    taken = taken_names(world_dir, summary)
+    taken.update(str(row["given"]).casefold() for row in out["notables"] + out["townsfolk"])
+    salt = f"town:{place_id}:inn{inn}"
+    rng = random.Random(f"{salt}:card")
+    goods = {row["id"] for row in out["goods"]}
+    country = _country(world_dir, out.get("lat"), out.get("lon"))
+    if out["port"]:
+        goods.add("fish")
+    tariff = _tariff(world_dir, out, summary, lore)
+    costs = tariff["costs"] if tariff else {}
+
+    def priced(what: str, amount: Optional[float]) -> Dict[str, Any]:
+        return {"what": what, "price": tariff["say"](amount) if tariff and amount is not None else ""}
+
+    ale = costs.get("ale")
+    # Wine is the market's own price where it sells wine.
+    drinks = [priced(name, costs["wine"] if name == "wine of the country" and "wine" in costs
+                     else ale * factor if ale is not None else None)
+              for keys, name, factor in DRINKS if goods & set(keys)][:3]
+    if not drinks:
+        drinks = [priced("small beer", ale * 0.6 if ale is not None else None)]
+    meal = costs.get("meal")
+    dishes = [(name, factor) for keys, name, factor in DISHES if goods & set(keys)]
+    if country and COUNTRY_DISHES[country] not in {name for name, _factor in dishes}:
+        dishes.insert(0, (COUNTRY_DISHES[country], 1.0))
+    rng.shuffle(dishes)
+    fare = [priced(name, meal * factor if meal is not None else None) for name, factor in dishes[:3]]
+    fare.insert(0, priced("the pot of the day", meal))
+    rooms = [priced(Text("a bed in the common room"), costs.get("bed")),
+             priced(Text("a private room for the night"), costs.get("room")),
+             priced(Text("stabling and feed for a horse"), costs.get("stabling"))]
+    rooms = [row for row in rooms if row["price"]] or rooms[:2]
+    keeper = next((row for row in out["notables"] if row["role"] == "innkeeper"), None) if inn == 0 else None
+    keepers = [] if keeper else _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:keeper",
+                                        notable=False, roll=0)[:1]
+    if keepers:
+        keeper = {**keepers[0], "role": "innkeeper", "trade": "innkeeper"}
+    regulars = _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:regulars",
+                       notable=False, roll=0)[:REGULARS]
+    people = max(1, out["people"])
+    count = max(1, sum(row["count"] for row in out["services"] if row["kind"] == "inns"))
+    beds = max(2, min(24, int(round(people / count / 120))))
+    return {
+        "schema_version": 1, "place": {"id": place_id, "name": out["name"]}, "inn": inn,
+        "name": inns[inn]["name"], "native": inns[inn]["native"], "meaning": inns[inn]["meaning"],
+        "realm": tariff["realm"] if tariff else (out["realm"] or {}).get("name") or "",
+        "coins": [{"name": coin["name"], "describe": coin["describe"]} for coin in (tariff or {}).get("coins") or []],
+        "rooms_to_let": beds, "drinks": drinks, "fare": fare, "rooms": rooms,
+        "innkeeper": keeper, "regulars": regulars, "house_rule": rng.choice(HOUSE_RULES),
+        "rumours": _rumours(world_dir, out, rng), "tongue_label": out.get("tongue_label") or "",
+        "caveat": Text("Rules of thumb for an author, read from the town's goods, its country and its "
+                       "market's prices; not a modelled economy."),
+    }
+
+
+def inn_markdown(card: Mapping[str, Any]) -> str:
+    """The inn's card as Markdown, for the game master's notes."""
+    lines = [f"# {card['name']}", "",
+             f"*An inn of {card['place']['name']}" + (f", {card['realm']}" if card.get("realm") else "")
+             + (f"; “{card['meaning']}”" if card.get("meaning") else "") + f". {card['rooms_to_let']} beds to let.*",
+             "", "## Bill of fare", ""]
+    for row in card["fare"] + card["drinks"]:
+        lines.append(f"- {row['what']}" + (f" — {row['price']}" if row["price"] else ""))
+    lines += ["", "## Rooms", ""] + [f"- {row['what']}" + (f" — {row['price']}" if row["price"] else "")
+                                     for row in card["rooms"]]
+    if card.get("coins"):
+        lines += ["", "*Coins: " + ", ".join(coin["name"] for coin in card["coins"]) + "*"]
+    lines += ["", "## Who is here", ""]
+    for row in ([card["innkeeper"]] if card.get("innkeeper") else []) + card["regulars"]:
+        lines.append(f"- **{row['name']}**, {row['role']}; {row['trait']}")
+    lines += ["", "## House rule", "", card["house_rule"]]
+    if card.get("rumours"):
+        lines += ["", "## Rumours", ""] + [f"- {text}" for text in card["rumours"]]
+    lines += ["", f"_{card['caveat']}_", ""]
+    return "\n".join(lines)
 
 
 def sheet_markdown(result: Mapping[str, Any]) -> str:

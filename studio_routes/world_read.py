@@ -46,8 +46,8 @@ from studio_routes.almanac import (
 from studio_routes.book_map import get_book_map
 from studio_routes.society import (
     get_coinage, get_family_gedcom, get_name_forge, get_name_forge_file, get_price_list,
-    get_price_list_file, get_relations_graph_file, get_town_services, get_town_services_file,
-    get_more_arms, get_more_arms_file, get_trade_flows, get_trade_flows_file,
+    get_price_list_file, get_relations_graph_file, get_town_inn, get_town_inn_file,
+    get_town_services, get_town_services_file, get_more_arms, get_more_arms_file, get_trade_flows, get_trade_flows_file,
 )
 from studio_routes.calendars import (
     get_calendar_foundry, get_calendar_sheet, get_calendars, get_campaign_today,
@@ -472,6 +472,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/name-forge/file", "name-forge/file", get_name_forge_file),
     _world_route("/api/worlds/{world_id}/name-forge", "name-forge", get_name_forge),
     _world_route("/api/worlds/{world_id}/town-services/file", "town-services/file", get_town_services_file),
+    _world_route("/api/worlds/{world_id}/town-services/inn/file", "town-services/inn/file", get_town_inn_file),
+    _world_route("/api/worlds/{world_id}/town-services/inn", "town-services/inn", get_town_inn),
     _world_route("/api/worlds/{world_id}/town-services", "town-services", get_town_services),
     _world_route("/api/worlds/{world_id}/price-list/file", "price-list/file", get_price_list_file),
     _world_route("/api/worlds/{world_id}/price-list", "price-list", get_price_list),

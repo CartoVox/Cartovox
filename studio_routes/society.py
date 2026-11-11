@@ -106,6 +106,29 @@ def get_town_services_file(_world_id: str, world_dir: str, query: Query,
         return _error(exc)
 
 
+def get_town_inn(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """One inn's card (world/town_services.py inn_card): its bill of fare,
+    prices and rooms in the realm's coins, its people, a house rule and rumours."""
+    from world.town_services import inn_card
+    try:
+        from world.ui_text import sidecars
+        return JsonResponse(sidecars(inn_card(world_dir, _place(query), inn=_int(query, "inn", 0))))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_town_inn_file(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """The inn's card as Markdown, for the game master's notes."""
+    from world.town_services import inn_card, inn_markdown
+    try:
+        body = inn_markdown(inn_card(world_dir, _place(query), inn=_int(query, "inn", 0)))
+        return BinaryResponse(body.encode("utf-8"), "text/markdown; charset=utf-8", cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
 def _market(query: Query) -> str:
     market = (query_value(query, "market", "") or "").strip()
     if not market:

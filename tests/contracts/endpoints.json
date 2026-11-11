@@ -633,6 +633,8 @@
     "GET /api/worlds/{world_id}/town-plans/drawing": {"service": "world.town_plans", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-services": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-services/file": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/town-services/inn": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/town-services/inn/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/distances": {"service": "world.travel", "side_effect": "read-only"},
