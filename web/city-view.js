@@ -34,7 +34,7 @@ function savedLight(){
   return saved&&SUN_BEARINGS.includes(saved.sun)?{sun:saved.sun,shadows:saved.shadows!==false}:{...DEFAULT_LIGHT};
  }catch{return {...DEFAULT_LIGHT};}
 }
-const COMPASS={0:'north',45:'north-east',90:'east',135:'south-east',180:'south',225:'south-west',270:'west',315:'north-west'};
+const COMPASS={0:'North',45:'North-east',90:'East',135:'South-east',180:'South',225:'South-west',270:'West',315:'North-west'};
 
 /* 256 tiles of 512 × 512 RGBA: the 256 MB the plan's tile cache allows. */
 const MAX_TILES=256;
@@ -439,7 +439,7 @@ export class CityView extends EventTarget{
   sunSelect.title=t('The side the sun lights the city from, and the shadows it casts');sunSelect.dataset.i18nAttrs='title';
   for(const bearing of SUN_BEARINGS){
    const o=document.createElement('option');
-   o.value=String(bearing);o.textContent=t('From the {side}',{side:t(COMPASS[bearing])});
+   o.value=String(bearing);o.textContent=t(COMPASS[bearing]);o.dataset.i18n=COMPASS[bearing];
    sunSelect.append(o);
   }
   const none=document.createElement('option');

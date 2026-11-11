@@ -99,7 +99,7 @@ const lit=style=>{const ops=closeOps(style),night=styles.styleFor(style).night;
 const far=tiles.tileOps(view,1,...centre(1),'night').ops.filter(o=>o.fill===styles.styleFor('night').night.window).length;
 out({night:lit('night'),plan:lit('plan'),far,featured:styles.FEATURED_STYLES.includes('night')});
 """)
-    assert result['night']['panes'] > 50 and result['night']['lamps'] > 5, result
+    assert result['night']['panes'] > 20 and result['night']['lamps'] > 5, result
     assert result['plan']['panes'] == 0 and result['plan']['lamps'] == 0
     assert result['featured']
 

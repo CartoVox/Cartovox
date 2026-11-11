@@ -58,7 +58,7 @@ function streetLamps(chunk){
   let carry=12;
   for(let v=t.offsets[i];v+1<t.offsets[i+1];v++){
    const ax=t.coords[2*v],ay=t.coords[2*v+1],bx=t.coords[2*v+2],by=t.coords[2*v+3],L=Math.hypot(bx-ax,by-ay);
-   for(;carry<=L;carry+=24){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?5:7);}
+   for(;carry<=L;carry+=24){const f=carry/L;out.push(ax+(bx-ax)*f,ay+(by-ay)*f,cls==='town'?4.5:6);}
    carry-=L;
   }
  }
@@ -232,7 +232,9 @@ export function paint(view,styleId,lod,box,extra={}){
   if(style.night&&!overview){
    if(!art.lamps)art.lamps=streetLamps(chunk);
    if(art.lamps.length){
-    ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,alpha:.18,source:{points:art.lamps,origin}});
+    // Each pool fades out from the lamp: three discs, each fainter and wider.
+    for(const [share,alpha] of [[1,.07],[.66,.08],[.36,.1]])
+     ops.push({layer:LAYERS.streetDetail,kind:'circles',fill:style.night.glow,alpha,source:{points:art.lamps.map((v,k)=>k%3===2?v*share:v),origin}});
     ops.push({layer:LAYERS.symbols,kind:'circles',fill:style.night.lamp,minPx:.6,minR:.6,source:{points:art.lamps.map((v,k)=>k%3===2?.45:v),origin}});
    }
   }
