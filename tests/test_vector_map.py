@@ -438,3 +438,45 @@ def test_a_river_cut_to_the_papers_scale_is_drawn(tmp_path, monkeypatch):
                          "upstream_reaches": [], "downstream_reach": -1}]
     monkeypatch.setattr(river_display, "drawn_reaches", lambda reaches, *a, **k: list(reaches))
     assert builder.rivers().items
+
+
+def test_story_pins_are_drawn_with_their_icons_in_the_svg_and_the_pdf(world, tmp_path):
+    import shutil
+    from world.pin_icons import path as icon_path
+    copy = tmp_path / "pinned_world"
+    shutil.copytree(world, copy)
+    (copy / "overrides.json").write_text(json.dumps({"custom_pois": [
+        {"id": "keep", "name": "Drowned <Keep>", "lat": 20.0, "lon": -60.0,
+         "icon": "castle", "colour": "#6CC4FF"},
+        {"id": "plain", "name": "Plain", "lat": -10.0, "lon": 40.0},
+        {"id": "broken", "name": "Nowhere", "lat": "north"}]}))
+    document, text, root = _svg(str(copy), projection="equirectangular")
+    layer = next(item for item in document.layers if item.label == "Story pins")
+    pins = [item for item in layer.items if isinstance(item, vm.Pin)]
+    assert [(pin.icon, pin.fill) for pin in pins] == [("castle", "#6cc4ff"),
+                                                      (vm.PIN_ICON, vm.PIN_COLOUR)]
+    assert icon_path("castle") in text and 'fill="#6cc4ff"' in text
+    assert "Drowned &lt;Keep&gt;" in text
+    # The PDF draws the icon as paths: the glyph strokes add drawing operators.
+    without = vm.to_pdf(vm.build_vector_map(str(copy), projection="equirectangular",
+                                            layers=["ocean", "land"]))
+    plain = vm.to_pdf(vm.build_vector_map(str(copy), projection="equirectangular",
+                                          layers=["ocean", "land", "pins"]))
+    assert len(plain) > len(without)
+    # Unticked, nothing of the pins is drawn.
+    _doc, text, _root = _svg(str(copy), projection="equirectangular", layers=["ocean", "land"])
+    assert "Story pins" not in text
+
+
+def test_every_pin_icon_flattens_inside_its_box():
+    from world.pin_icons import ICONS
+    from world.svg_path import polylines
+    for icon, _label, data in ICONS:
+        runs = polylines(data)
+        assert runs, icon
+        assert max(float(np.abs(points).max()) for points, _closed in runs) < 6.2, icon
+    # A closed subpath is reported closed, and an arc ends exactly where it says.
+    (points, closed), = polylines("M0 0a2 2 0 0 1 4 0Z")
+    assert closed and tuple(points[-1]) == (4.0, 0.0)
+    with pytest.raises(ValueError):
+        polylines("M0")

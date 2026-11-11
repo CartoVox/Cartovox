@@ -82,6 +82,7 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
     ("places-of-power", "Places of power", True),
+    ("pins", "Story pins", True),
     ("labels", "Labels", True),
     ("deposits", "Deposits", False),
     ("frame", "Frame", True),
@@ -112,6 +113,12 @@ SALT_PAN = "#e2ded0"
 CONTOUR_INK = "#6b5a48"
 FLOODPLAIN = "#c9ad62"
 WIND_INK = "#2b2621"
+#: A story pin the author gave no icon or colour is drawn in the World map's
+#: Author landmarks colour, with a flag.
+PIN_ICON = "flag"
+PIN_COLOUR = "#e57b6f"
+#: A pin's disc radius in points on an A3 sheet.
+PIN_RADIUS = 3.6
 #: Deposit symbols by mineral group.
 DEPOSIT_SHAPES = {"metals": "square", "gems": "diamond", "other": "circle"}
 #: Arrows sit on a lattice this many degrees apart (about 16 points on any sheet).
@@ -168,6 +175,19 @@ class Mark:
     fill: str
     stroke: str
     stroke_width: float
+
+
+@dataclass
+class Pin:
+    """A story pin: the author's icon (world/pin_icons.py) in white on a
+    coloured disc of radius ``size`` points."""
+    id: str
+    label: str
+    icon: str
+    x: float
+    y: float
+    size: float
+    fill: str
 
 
 @dataclass
@@ -1663,6 +1683,53 @@ class _Builder:
                                     "#8b5cf6", "#3b0764", self.width_of(0.35)))
         return layer
 
+    def pin_rows(self) -> List[Dict[str, Any]]:
+        """The author's story pins on the sheet, with the icon and colour each
+        was given on the World map."""
+        if hasattr(self, "_pins"):
+            return self._pins
+        from .manifest import read_json
+        from .pin_icons import clean_colour, clean_icon
+        overrides = read_json(os.path.join(self.world_dir, "overrides.json"), {}) or {}
+        rows = []
+        for index, item in enumerate(overrides.get("custom_pois") or [], start=1):
+            if not isinstance(item, Mapping):
+                continue
+            try:
+                lon, lat = float(item["lon"]), float(item["lat"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (math.isfinite(lon) and math.isfinite(lat)) or not self.lens.visible(lat):
+                continue
+            x, y = self.lens.point(lon, lat)
+            rows.append({"id": str(item.get("id") or f"author_pin_{index}"),
+                         "name": str(item.get("name") or f"Story pin {index}"),
+                         "icon": clean_icon(item.get("icon")) or PIN_ICON,
+                         "colour": clean_colour(item.get("colour")) or PIN_COLOUR,
+                         "x": x, "y": y})
+        self._pins = rows
+        return rows
+
+    def pins(self) -> Layer:
+        layer = Layer(self.ids("Story-pins"), "Story pins")
+        # Settlements and places first, so a pin's name keeps off them too.
+        self._reserve_symbols()
+        radius = round(PIN_RADIUS * self.scale ** 0.8, 2)
+        size = round(7.0 * self.scale, 2)
+        for row in self.pin_rows():
+            layer.items.append(Pin(self.ids(f"pin {row['name']}"), row["name"], row["icon"],
+                                   row["x"], row["y"], radius, row["colour"]))
+            self.occupied.append((row["x"] - radius, row["y"] - radius,
+                                  row["x"] + radius, row["y"] + radius))
+        if "labels" in self.layers_on:
+            for row in self.pin_rows():
+                spot = self._place(row["name"], row["x"], row["y"], size, radius + 1.2 * self.scale)
+                if spot:
+                    layer.items.append(Label(self.ids(f"pin name {row['name']}"), row["name"],
+                                             spot[0], spot[1], size, INK, anchor=spot[2],
+                                             italic=True))
+        return layer
+
     # -- labels ---------------------------------------------------------
 
     def _fits(self, box: Tuple[float, float, float, float]) -> bool:
@@ -2082,7 +2149,8 @@ class _Builder:
             "coastline": self.coastline, "rivers": self.rivers, "routes": self.routes,
             "railways": self.railways, "walls": self.walls,
             "graticule": self.graticule, "settlements": self.settlements,
-            "places-of-power": self.places_of_power, "labels": self.labels,
+            "places-of-power": self.places_of_power, "pins": self.pins,
+            "labels": self.labels,
             "frame": self.frame,
             "geology": self.geology, "soils": self.soils, "climate": self.climate,
             "resources": self.resources, "floodplains": self.floodplains,
@@ -2252,6 +2320,12 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
         else:
             out.append(f"{indent}<circle" + _attrs({**common, "cx": _number(item.x), "cy": _number(item.y),
                                                     "r": _number(item.size)}) + "/>")
+    elif isinstance(item, Pin):
+        from .pin_icons import svg_mark
+        # svg_mark draws the disc 6.2 units across its radius.
+        mark = svg_mark(item.icon, item.fill, item.x, item.y, item.size / 6.2)
+        out.append(f"{indent}<g" + _attrs({"id": item.id, "inkscape:label": item.label})
+                   + ">" + mark + "</g>")
     elif isinstance(item, Picture):
         import base64
         data = "data:image/png;base64," + base64.b64encode(item.png).decode("ascii")
@@ -2397,6 +2471,19 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0) -> bytes:
                     axes.add_patch(Polygon(_diamond(item.x, item.y, item.size), closed=True, **style))
                 else:
                     axes.add_patch(Circle((item.x, item.y), item.size, **style))
+            elif isinstance(item, Pin):
+                from .pin_icons import path as icon_path
+                from .svg_path import polylines
+                scale = item.size / 6.2
+                axes.add_patch(Circle((item.x, item.y), item.size, facecolor=item.fill,
+                                      edgecolor="#1b1b1b", linewidth=0.8 * scale, zorder=order()))
+                strokes = [np.vstack([points, points[:1]]) if closed else points
+                           for points, closed in polylines(icon_path(item.icon) or "")]
+                if strokes:
+                    axes.add_collection(LineCollection(
+                        [stroke * scale + (item.x, item.y) for stroke in strokes],
+                        colors="#ffffff", linewidths=1.2 * scale, capstyle="round",
+                        joinstyle="round", zorder=order()))
             elif isinstance(item, Picture):
                 from PIL import Image as PILImage
                 with PILImage.open(io.BytesIO(item.png)) as picture:
