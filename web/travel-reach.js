@@ -437,6 +437,13 @@
       const button = event.target.closest?.('[data-travel-sheet]');
       if (button && !button.disabled) open({ document: target, sheet: button.dataset.travelSheet });
     });
+    // A continent or region map opened after the reach was drawn takes the
+    // bands at once; an opening map starts with no tool layers of its own.
+    target.addEventListener?.('cartovox:own-map', event => {
+      const maps = ownMap();
+      if (!event.detail?.open || !maps || !panel?.open || view?.sheet !== 'reach' || !view.data?.bands) return;
+      showOnOwnMap(maps, view.data);
+    });
   }
 
   if (globalThis.document) {
