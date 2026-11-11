@@ -283,7 +283,8 @@ def test_a_routing_read_for_its_mouths_finds_them_without_drawing_its_rivers(mon
     assert all(r["geometry_xy"] is None for r in undrawn.river_reaches)
     assert drawn.deltas == undrawn.deltas
     assert [list(r["path"]) for r in drawn.rivers] == [list(r["path"]) for r in undrawn.rivers]
-    leave = {"geometry_xy", "geometry_terrain_fallback", "geometry_terrain_fallback_legs"}
+    leave = {"geometry_xy", "geometry_terrain_fallback", "geometry_terrain_fallback_legs",
+             "lake_crossing_xy"}
     for a, b in zip(drawn.river_reaches, undrawn.river_reaches):
         assert a.keys() - leave == b.keys() - leave
         for key in a.keys() - leave:
