@@ -823,6 +823,9 @@ This note grows as the work lands.
 - The relief key shows the sea as your Shallows choice paints it.
 - The Natural look's shallowest water is a shade deeper, so broad shelves
   read as sea rather than a pale blotch.
+- On a region map with High or Ultra detail built, reading a cell, exporting
+  a large map and the world-map-style views now use that finer detail where
+  it is built, so what you read and export matches what you see.
 
 ## Writing, lore and history
 
@@ -1323,6 +1326,20 @@ This note grows as the work lands.
   (for example "Temperature 14.2 °C" or "Rainfall 3.1 mm/d") as well as the
   wind, and with On the map the same reading follows the pointer over the
   World map.
+- The weather laid over the World map stays crisp when you zoom in deep: its
+  wind streaks and storm tracks are redrawn at screen sharpness after every
+  zoom and pan.
+- The Weather year, the Sky window and the Satellite look now share one
+  date: move the date in any of them and the others follow (the Satellite
+  look to its nearest saved season).
+- The Sky window's eclipse picture shows every central eclipse path of the
+  year at once, faintly, under the one for the moment shown.
+- The Weather year has an Aurora switch that draws the auroral oval from
+  your sky setup over the year's map, and over the World map itself when the
+  weather is laid on it.
+- Where a window cannot film the Weather year's live loop, Record the live
+  loop now says so and points to Export saved frames, instead of finishing
+  with nothing saved.
 
 ## Speed and memory
 
@@ -1453,6 +1470,8 @@ This note grows as the work lands.
   opens the world in focus.
 - The six ways to start a new world stay in two even rows at larger text
   until the window is wide enough for one row.
+- The Library can sort worlds by how much room they take on disk, largest
+  first, and each card then says its size.
 
 ## Settings and the app
 
@@ -1519,6 +1538,15 @@ This note grows as the work lands.
   done, so a build can be watched from the Dock, the taskbar or another tab.
 - App settings › Accessibility has a Keyboard entry that opens the shortcut
   sheet, so the keys can be found without knowing to press ?.
+- The manual has a search box at the top: type a few words and only the
+  parts of the guide that mention them stay, with the words marked.
+- The keyboard shortcuts sheet lets you change the single-letter keys for
+  map tools: click a key, press the new one. A key already in use is refused
+  and the tool using it named, and Reset map keys puts them all back.
+- In a browser, a world that finishes building (or stops) while you are in
+  another window or tab now sends a system notification; clicking it brings
+  CartoVox back. The desktop app keeps showing the build's progress in its
+  window title instead.
 
 ## Known limits
 
