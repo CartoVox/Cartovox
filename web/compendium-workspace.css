@@ -542,7 +542,7 @@
 }
 
 /* Narrow reading areas stack the infobox above the text, as a phone wiki does. */
-@container (max-width: 760px) {
+@container (max-width: 820px) {
   .gazetteer-article-body.has-infobox { grid-template-columns: minmax(0, 1fr); }
   .gazetteer-article-body.has-infobox > :is(.gazetteer-infobox, .manuscript-dossier) { grid-column: 1; grid-row: auto; position: static; }
   .compendium-home { grid-template-columns: minmax(0, 1fr); }
