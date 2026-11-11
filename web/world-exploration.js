@@ -332,10 +332,13 @@
       elements.loreMapOverlay?.querySelectorAll('.lore-marker-body').forEach(body => {
         if (body.style.scale !== scale) body.style.scale = scale;
       });
-      // Past the deep zoom, where town plans show (map-town-plans.js), a
-      // road kept growing with the zoom until one covered the whole view.
-      // It keeps the width it had at the deep zoom; nearer, it is unchanged.
-      const routes = String(Math.min(1, ROUTE_ZOOM / Math.max(1, state.mapZoom || 1)));
+      // A road grows with the zoom as the square root of it, so the ranks
+      // still read apart, and stops growing at the deep zoom where town
+      // plans show (map-town-plans.js). Grown with the zoom itself, a road
+      // was a band 29 px wide at the deep zoom, covering the sharpened
+      // ground's rivers it ran beside.
+      const zoom = Math.max(1, state.mapZoom || 1);
+      const routes = String(Math.sqrt(Math.min(zoom, ROUTE_ZOOM)) / zoom);
       const svg = elements.loreMapOverlay;
       if (svg && svg.style.getPropertyValue('--lore-route-scale') !== routes) {
         svg.style.setProperty('--lore-route-scale', routes);
