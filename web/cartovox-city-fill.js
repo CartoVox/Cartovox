@@ -24,6 +24,7 @@ import {subdivideBlock} from './cartovox-settlement-lots.js';
 import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
+import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -225,13 +226,10 @@ function blankRoads(town,streets,core,recipe){
  const bodies=(town.site?.bodies||[]).map(b=>b.ring).filter(r=>r&&r.length>=3);
  const field={extent:sheet,heightAt:()=>0,isWet:p=>bodies.some(ring=>pointInRing(p,ring))};
  const onSheet=p=>p[0]>sx+step&&p[1]>sy+step&&p[0]<sx+sw-step&&p[1]<sy+sh-step;
- const population=recipe.settlement.population;
- const count=population<600?2:population<5000?3:4;
- const phase=rngHash((recipe.seed>>>0)^0x5bd1e995)%360*Math.PI/180;
  const ends=streets.filter(s=>s.role!=='bridge'&&s.role!=='quay').flatMap(s=>[s.points[0],s.points.at(-1)]);
  const [cx,cy]=[(core[0]+core[2])/2,(core[1]+core[3])/2],out=[];
- for(let k=0;k<count;k++){
-  const bearing=phase+k*2*Math.PI/count,u=[Det.cos(bearing),Det.sin(bearing)];
+ for(const bearing of blankRoadAngles(recipe.seed,recipe.settlement.population)){
+  const u=[Det.cos(bearing),Det.sin(bearing)];
   // The street end furthest out along the bearing, within 30 degrees of it.
   let best=null,far=-Infinity;
   for(const p of ends){

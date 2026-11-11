@@ -642,3 +642,25 @@ assert.equal(new Set(renders).size,5);
 const house=scene.features.find(f=>f.properties.kind==='house'&&f.properties.roof);assert.ok(house);
 const prior=renderScene(scene);house.properties.artworkStyle='adobe';assert.notEqual(renderScene(scene),prior);
 """)
+
+
+def test_a_town_on_open_ground_takes_the_city_builders_roads_out():
+    """With no world to say where its roads go, Settlement Studio's town has the city
+    builder's roads out: two from a village, three from a town, four from a larger one, on
+    the seed's bearings (Delta V16). A village had none and a town two at random."""
+    result = worker("""
+import {blankRoadAngles} from './web/cartovox-settlement-transport.js';
+const rows=[];
+for(const [population,surface,seed] of [[300,'river',7],[1200,null,7],[4000,'coast',7]]){
+ const value={version:1,engine:'auto',seed,settlement:{name:'Open',population,temple:true,plaza:true},...(surface?{waterSystem:{version:1,basis:'authored',surface,bearingDeg:30}}:{})};
+ const scene=(await generate(value)).source.geojson;
+ const roads=scene.features.filter(f=>f.properties.kind==='road'&&f.properties.bearing_deg!==undefined);
+ rows.push({population,roads:roads.length,asked:blankRoadAngles(seed,population).length,
+  bearings:[...new Set(roads.map(r=>Math.round(r.properties.bearing_deg)))].sort((a,b)=>a-b),
+  want:blankRoadAngles(seed,population).map(a=>Math.round(a*180/Math.PI+90)).sort((a,b)=>a-b)});
+}
+console.log(JSON.stringify(rows));
+""")
+    assert [row['asked'] for row in result] == [2, 3, 3]
+    for row in result:
+        assert row['roads'] == row['asked'] and row['bearings'] == row['want']

@@ -1,9 +1,21 @@
 /* Saved transport keeps its own alignment and identity at town scale. */
 import * as Det from './cartovox-settlement-math.js';
+import {hash32} from './cartovox-settlement-rng.js';
 export const ROAD_KINDS=['royal','main','market','town','local','trail','footpath','road','foot','roads','trails','trunk','spur','track','cart','pass','causeway','old'];
 export const RAIL_KINDS=['mainline','branch'];
 export const isRail=record=>record?.route_type==='railway'||RAIL_KINDS.includes(record?.kind);
 export const roadWidth=kind=>['trail','foot','footpath','trails','track'].includes(kind)?3:kind==='royal'?11:['local','town','cart'].includes(kind)?6:kind==='old'?4:8;
+/**
+ * The roads out of a town on open ground, where no world says where its roads go: two
+ * leave a village, three a town and four a larger one, evenly spaced on a turn fixed by
+ * the seed. Angles in radians, in the plan's own frame (the city builder's blank towns
+ * and the settlement planner lay the same roads).
+ */
+export function blankRoadAngles(seed,population){
+ const count=population<600?2:population<5000?3:4;
+ const phase=hash32((seed>>>0)^0x5bd1e995)%360*Math.PI/180;
+ return Array.from({length:count},(_,k)=>phase+k*2*Math.PI/count);
+}
 export function clippedLines(line,half){
  const pieces=[];let current=[];
  for(let i=1;i<line.length;i++){

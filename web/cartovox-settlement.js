@@ -22,7 +22,7 @@ import {layOverflow} from './cartovox-settlement-overflow.js';
 import {coastShore} from './cartovox-settlement-banks.js';
 import {siteTerrain,gradedWay,MAX_ROAD_GRADE,STEEP_GROUND} from './cartovox-settlement-terrain.js';
 import {terracePlots,terraceReport} from './cartovox-settlement-terraces.js';
-import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg} from './cartovox-settlement-transport.js';
+import {ROAD_KINDS,RAIL_KINDS,isRail,roadWidth,clippedLines,railSvg,blankRoadAngles} from './cartovox-settlement-transport.js';
 import {CASTLE_STYLES,CASTLE_MOATS,plannerKind,villagePlan,castleRequest,resolveCastle,planCastle,offsetConvex,entersRing} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 export {waterReport} from './cartovox-settlement-water.js';
@@ -581,7 +581,14 @@ export function generate(input,options={}){
   return near.length>0&&partitionPathByPolygons(pts,near).wet.some(piece=>pathLength(piece)>.5);};
  const rampedApproach=internalRoads.some(road=>road.ramped);
  let approaches=b.roadBearings;
- if(approaches===undefined)approaches=village||castleOnly?[]:[rng()*360,rng()*360];
+ // On open ground no world says where the roads go. A village had none and a town two
+ // at random; both now take the city builder's roads out (two, three or four by size,
+ // blankRoadAngles), so the town Settlement Studio plans is the one the city builder does.
+ // A town still takes the two draws its old roads took, so the rest of its sheet holds.
+ if(approaches===undefined){
+  if(!village&&!castleOnly){rng();rng();}
+  approaches=castleOnly?[]:blankRoadAngles(recipe.seed,b.population).map(a=>a*180/Math.PI+90);
+ }
  if(!Array.isArray(approaches)||approaches.length>64)throw Error('Use at most 64 approaches.');
  // A castle alone: its road leaves the gate straight out, and each approach runs on from
  // there to the sheet's edge, round the castle where the edge it makes for lies behind
