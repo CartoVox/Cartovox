@@ -376,17 +376,17 @@
       if (state.live?.ready) {
         const base = state.live.savedHeightAt(point.lat, point.lon);
         const now = state.live.heightAt(point.lat, point.lon);
-        parts.push(`${metres(base)} as the plates left it`
-          + (Math.abs(now - base) > 0.5 ? ` (${metres(now)} with your staged edits)` : ''));
-        parts.push(now >= 0 ? 'land' : 'sea');
+        parts.push(t('{height} as the plates left it', { height: metres(base) })
+          + (Math.abs(now - base) > 0.5 ? ` (${t('{height} with your staged edits', { height: metres(now) })})` : ''));
+        parts.push(now >= 0 ? t('land') : t('sea'));
       }
       if (state.biomes) {
         const { header, arrays } = state.biomes;
         const i = cellIndex(header, point.lat, point.lon);
         const name = header.biome_names?.[arrays.biome_id[i]];
         if (name) parts.push(name);
-        parts.push(`${(arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1)).toFixed(1)} °C mean`);
-        parts.push(`${Math.round(arrays.precipitation_mm[i]).toLocaleString('en-GB')} mm of rain a year`);
+        parts.push(t('{value} °C mean', { value: (arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1)).toFixed(1) }));
+        parts.push(t('{value} mm of rain a year', { value: Math.round(arrays.precipitation_mm[i]).toLocaleString('en-GB') }));
       }
       return parts.join(' · ');
     }
@@ -411,20 +411,21 @@
         if (!state.measureFrom || state.measureTo) {
           state.measureFrom = point;
           state.measureTo = null;
-          if (readout) readout.textContent = `From ${place(point.lat, point.lon)} — click where to measure to.`;
+          if (readout) readout.textContent = t('From {place} — click where to measure to.', { place: place(point.lat, point.lon) });
         } else {
           state.measureTo = point;
           const km = greatCircleKm(state.relief.header.radius_km, state.measureFrom, point);
           if (readout) {
-            readout.textContent = `${place(state.measureFrom.lat, state.measureFrom.lon)} to `
-              + `${place(point.lat, point.lon)}: ${Math.round(km).toLocaleString('en-GB')} km along the surface.`;
+            readout.textContent = t('{from} to {to}: {distance} km along the surface.', {
+              from: place(state.measureFrom.lat, state.measureFrom.lon), to: place(point.lat, point.lon),
+              distance: Math.round(km).toLocaleString('en-GB') });
           }
         }
         renderMarks();
         return;
       }
       if (!running()) {
-        if (readout) readout.textContent = 'The build is over; nothing more can be staged here.';
+        if (readout) readout.textContent = t('The build is over; nothing more can be staged here.');
         return;
       }
       stage(point);
@@ -452,7 +453,7 @@
           edit = queue.add('elevation_nudges', { ...record, lat: point.lat, lon: point.lon },
             { stage: 'relief', label });
         }
-        if (readout) readout.textContent = `Staged: ${staged.describe(edit)}. The build is not changed.`;
+        if (readout) readout.textContent = t('Staged: {edit}. The build is not changed.', { edit: staged.describe(edit) });
       } catch (error) {
         if (readout) readout.textContent = error.message;
       }
@@ -487,27 +488,27 @@
     /* ----- the panel -------------------------------------------------------- */
 
     function statusLine() {
-      if (!state.worldId) return 'No world is being built.';
+      if (!state.worldId) return t('No world is being built.');
       if (state.status === 'completed') {
-        return 'The world is saved. Staged edits can now be applied through the Sculptor’s review.';
+        return t('The world is saved. Staged edits can now be applied through the Sculptor’s review.');
       }
       if (state.status === 'failed') {
-        return 'The build failed. Your staged edits are kept for the next build.';
+        return t('The build failed. Your staged edits are kept for the next build.');
       }
       if (state.status === 'cancelled') {
-        return 'The build was cancelled. Your staged edits are kept for the next build.';
+        return t('The build was cancelled. Your staged edits are kept for the next build.');
       }
       if (state.error) return state.error;
       if (state.status === 'queued') {
         return t('Waiting to build. Shaping opens once the build reaches the terrain.');
       }
       if (!state.stages.has('relief')) {
-        return 'Nothing to work on yet: the plates are still moving. The tools open when the land appears.';
+        return t('Nothing to work on yet: the plates are still moving. The tools open when the land appears.');
       }
-      if (state.loading && !state.relief) return 'Loading the relief…';
+      if (state.loading && !state.relief) return t('Loading the relief…');
       return state.stages.has('biomes')
-        ? 'Climate and biomes are solved. Towns, names and maps are still being made; the build is not changed by anything here.'
-        : 'The land and relief exist. Climate, rivers and biomes are being solved; the build is not changed by anything here.';
+        ? t('Climate and biomes are solved. Towns, names and maps are still being made; the build is not changed by anything here.')
+        : t('The land and relief exist. Climate, rivers and biomes are being solved; the build is not changed by anything here.');
     }
 
     function renderAvailability() {
@@ -523,7 +524,7 @@
         item.className = `build-workbench-can ${row.ready ? 'is-ready' : 'is-not-yet'}`;
         item.dataset.can = row.key;
         const title = doc.createElement('strong');
-        title.textContent = `${row.ready ? 'Now' : 'Not yet'} · ${row.title}`;
+        title.textContent = row.ready ? t('Now · {title}', { title: row.title }) : t('Not yet · {title}', { title: row.title });
         const text = doc.createElement('span');
         text.textContent = row.text;
         item.append(title, text);
@@ -549,8 +550,8 @@
           const remove = doc.createElement('button');
           remove.type = 'button';
           remove.className = 'btn btn-ghost btn-sm';
-          remove.textContent = 'Remove';
-          remove.setAttribute('aria-label', `Remove ${staged.describe(edit)}`);
+          remove.textContent = t('Remove');
+          remove.setAttribute('aria-label', t('Remove {item}', { item: staged.describe(edit) }));
           remove.addEventListener('click', () => {
             queue.remove(edit.value.id);
             syncLive();
@@ -575,7 +576,7 @@
       if (!rows.length) {
         const empty = doc.createElement('p');
         empty.className = 'side-note';
-        empty.textContent = 'Nothing is known yet: the first reading comes with the relief.';
+        empty.textContent = t('Nothing is known yet: the first reading comes with the relief.');
         host.appendChild(empty);
         return;
       }
@@ -648,7 +649,7 @@
         if (!control) continue;
         control.classList.toggle('hidden', !offer);
         control.hidden = !offer;
-        control.textContent = `Apply your ${count} staged edit${count === 1 ? '' : 's'}`;
+        control.textContent = count === 1 ? t('Apply your 1 staged edit') : t('Apply your {count} staged edits', { count });
       }
       const lines = [node('generation-live-work'), node('dock-live-work')];
       let text = '';
@@ -659,12 +660,18 @@
             : t('Shaping opens once the build reaches the terrain.');
         } else if (running()) {
           text = state.stages.has('relief')
-            ? `Terrain is ready to shape while the rest builds${count ? ` · ${count} edit${count === 1 ? '' : 's'} staged, applied after the world is saved` : ''}.`
-            : `Nothing to shape yet — the plates are still moving${count ? ` · ${count} edit${count === 1 ? '' : 's'} kept from an earlier build` : ''}.`;
+            ? (!count ? t('Terrain is ready to shape while the rest builds.')
+              : count === 1 ? t('Terrain is ready to shape while the rest builds · 1 edit staged, applied after the world is saved.')
+                : t('Terrain is ready to shape while the rest builds · {count} edits staged, applied after the world is saved.', { count }))
+            : (!count ? t('Nothing to shape yet — the plates are still moving.')
+              : count === 1 ? t('Nothing to shape yet — the plates are still moving · 1 edit kept from an earlier build.')
+                : t('Nothing to shape yet — the plates are still moving · {count} edits kept from an earlier build.', { count }));
         } else if (count && state.status === 'completed') {
-          text = `${count} staged edit${count === 1 ? ' is' : 's are'} waiting. Applying opens them in the Sculptor for review.`;
+          text = count === 1 ? t('1 staged edit is waiting. Applying opens them in the Sculptor for review.')
+            : t('{count} staged edits are waiting. Applying opens them in the Sculptor for review.', { count });
         } else if (count) {
-          text = `${count} staged edit${count === 1 ? ' is' : 's are'} kept for the next build.`;
+          text = count === 1 ? t('1 staged edit is kept for the next build.')
+            : t('{count} staged edits are kept for the next build.', { count });
         }
       }
       for (const line of lines) {
@@ -750,23 +757,24 @@
         editor.syncPreviewOverlay?.();
         const plan = staged.plan(edits);
         bridge.notify?.('completed',
-          `${edits.length} staged edit${edits.length === 1 ? ' is' : 's are'} now pending in the Sculptor`,
+          edits.length === 1 ? t('1 staged edit is now pending in the Sculptor')
+            : t('{count} staged edits are now pending in the Sculptor', { count: edits.length }),
           plan.path === 'resume'
-            ? 'Review them, then choose Review & re-simulate: pins alone resume from the saved simulation.'
-            : 'Review them, then choose Review & re-simulate to rebuild the world with them.');
+            ? t('Review them, then choose {review}: pins alone resume from the saved simulation.', {review: t('Review & re-simulate')})
+            : t('Review them, then choose {review} to rebuild the world with them.', {review: t('Review & re-simulate')}));
         return edits.length;
       };
       try {
         const tracker = win.AtlasInteractionState?.track;
         return typeof tracker === 'function'
-          ? await tracker(doc, work, { control, working: 'Opening…',
-            notice: { title: 'Opening the saved world', detail: 'Your staged edits go to the Sculptor once it is open.' } })
+          ? await tracker(doc, work, { control, working: t('Opening…'),
+            notice: { title: t('Opening the saved world'), detail: t('Your staged edits go to the Sculptor once it is open.') } })
           : await work();
       } catch (error) {
         const readout = node('build-workbench-readout');
         if (readout) readout.textContent = error.message;
-        bridge.notify?.('failed', 'The staged edits were not applied', error.message,
-          'They are still staged; try again from the build window.');
+        bridge.notify?.('failed', t('The staged edits were not applied'), error.message,
+          t('They are still staged; try again from the build window.'));
         return false;
       } finally {
         render();

@@ -11,6 +11,9 @@
   if (root) root.AtlasCodexBrowser = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexBrowserModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const MARKDOWN_ALLOWED_TAGS = new Set([
     'A', 'ARTICLE', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DD', 'DEL', 'DETAILS',
@@ -141,7 +144,7 @@
         link.setAttribute('data-wikilink-page', row.title);
         if (aliasKey(row.title) !== aliasKey(title)) {
           link.classList?.add?.('is-alias');
-          link.setAttribute('title', `Another name for ${row.title}`);
+          link.setAttribute('title', t('Another name for {name}', { name: row.title }));
         }
       });
     }
@@ -576,8 +579,8 @@
     function openWritingExport(target) {
       if (!state.activeWorldId) {
         announce(
-          'unavailable', `${target} export needs a saved world`,
-          'Generate or open a committed world before creating a transfer.');
+          'unavailable', t('{target} export needs a saved world', { target }),
+          t('Generate or open a committed world before creating a transfer.'));
         return;
       }
       openExternal(
@@ -588,13 +591,13 @@
     async function importWritingFile(file) {
       if (!state.activeWorldId) {
         announce(
-          'unavailable', 'Writing import needs a saved world',
-          'Generate or open a committed world before bringing writing into CartoVox.');
+          'unavailable', t('Writing import needs a saved world'),
+          t('Generate or open a committed world before bringing writing into CartoVox.'));
         return;
       }
       if (!file || typeof fetcher !== 'function') return;
       const source = String(elements.writingImportSource?.value || 'scrivener');
-      writingStatus(`Importing ${file.name}…`);
+      writingStatus(t('Importing {name}…', { name: file.name }));
       if (elements.btnImportWriting) elements.btnImportWriting.disabled = true;
       try {
         const dataUrl = await writingFileData(file);
@@ -607,12 +610,12 @@
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'Writing import failed.');
         writingStatus(
-          `Imported as ${payload.imported.codex_page}; the original was preserved.`);
+          t('Imported as {page}; the original was preserved.', { page: payload.imported.codex_page }));
         announce(
-          'success', 'Writing imported',
-          `${file.name} is now an author-owned Compendium page and will survive regeneration.`);
+          'success', t('Writing imported'),
+          t('{name} is now an author-owned Compendium page and will survive regeneration.', { name: file.name }));
       } catch (error) {
-        writingStatus(error?.message || 'Writing import failed.', true);
+        writingStatus(error?.message || t('Writing import failed.'), true);
       } finally {
         if (elements.btnImportWriting) elements.btnImportWriting.disabled = false;
         if (elements.writingImportFile) elements.writingImportFile.value = '';
@@ -687,8 +690,8 @@
       listen(elements.btnExportObsidianZip, 'click', () => {
         if (!state.activeWorldId) {
           announce(
-            'unavailable', 'Obsidian export needs a saved world',
-            'Generate or open a committed world before downloading its vault.');
+            'unavailable', t('Obsidian export needs a saved world'),
+            t('Generate or open a committed world before downloading its vault.'));
           return;
         }
         openExternal(`/api/worlds/${state.activeWorldId}/codex/zip`, '_blank');
@@ -698,8 +701,8 @@
       listen(elements.btnImportWriting, 'click', () => {
         if (!state.activeWorldId) {
           announce(
-            'unavailable', 'Writing import needs a saved world',
-            'Generate or open a committed world before bringing writing into CartoVox.');
+            'unavailable', t('Writing import needs a saved world'),
+            t('Generate or open a committed world before bringing writing into CartoVox.'));
           return;
         }
         elements.writingImportFile?.click?.();

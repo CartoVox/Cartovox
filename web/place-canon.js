@@ -10,6 +10,9 @@
   if (root) root.AtlasPlaceCanon = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function placeCanonModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const SETTLEMENT_ID = /^[Cst][0-9]+$/;
 
@@ -81,18 +84,18 @@
       const boxes = fields?.[open.where.kind] || [];
       panel.innerHTML = `
         <div class="explorer-panel-head">
-          <div><span class="eyebrow">${open.where.kind === 'settlements' ? 'Write about this town' : 'Write about this place'}</span>
+          <div><span class="eyebrow">${escapeHtml(open.where.kind === 'settlements' ? t('Write about this town') : t('Write about this place'))}</span>
             <strong>${escapeHtml(open.feature.name)}</strong></div>
-          <button type="button" class="icon-btn" data-canon-close data-panel-close aria-label="Close place notes">×</button>
+          <button type="button" class="icon-btn" data-canon-close data-panel-close aria-label="Close place notes" data-i18n-attrs="aria-label">×</button>
         </div>
         <div class="place-canon-body">
-          <p class="side-note">What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.</p>
-          ${boxes.map(box => `<label class="travel-field"><span>${escapeHtml(box.label)}</span>
+          <p class="side-note" data-i18n="What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.">What you write here is canon: it is on the place’s dossier and Compendium page, and survives rebuilds.</p>
+          ${boxes.map(box => `<label class="travel-field"><span>${escapeHtml(t(box.label))}</span>
             <textarea rows="${box.lines || 2}" data-canon-field="${escapeHtml(box.key)}">${escapeHtml(current(state.loreOverrides, lore, open.where, box.key))}</textarea></label>`).join('')}
           <div class="btn-row">
-            <button type="button" class="btn btn-primary btn-sm" data-canon-keep>Keep it</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier>Open its dossier</button>
-            ${open.where.bucket === 'settlements' && nameByMeaning ? '<button type="button" class="btn btn-ghost btn-sm" data-canon-rename>Name it by meaning</button>' : ''}
+            <button type="button" class="btn btn-primary btn-sm" data-canon-keep data-i18n="Keep it">Keep it</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier data-i18n="Open its dossier">Open its dossier</button>
+            ${open.where.bucket === 'settlements' && nameByMeaning ? '<button type="button" class="btn btn-ghost btn-sm" data-canon-rename data-i18n="Name it by meaning">Name it by meaning</button>' : ''}
           </div>
           <p class="side-note" id="place-canon-status" role="status">${escapeHtml(status)}</p>
         </div>`;
@@ -109,9 +112,9 @@
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides[open.where.bucket] = nextBucket(state.loreOverrides[open.where.bucket], open.where, values, lore);
       const name = open.feature.name;
-      status = 'Keeping…';
+      status = t('Keeping…');
       render();
-      status = await save(`what you wrote about ${name}`) ? `Kept. ${name}’s dossier and Compendium page say it now.` : 'Not kept; see the status above.';
+      status = await save(`what you wrote about ${name}`) ? t('Kept. {name}’s dossier and Compendium page say it now.', { name }) : t('Not kept; see the status above.');
       if (open) render();
     }
 

@@ -21,6 +21,9 @@
     const state = context.state || {};
     const request = context.fetch;
     const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
+    // Interface text in the reader's language (web/interface-language.js).
+    const uiText = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     const displayUnit = context.displayUnit || (() => '—');
     const loadWorldExploration = context.loadWorldExploration || (() => {});
     const setLoreOverlayEnabled = context.setLoreOverlayEnabled || (() => {});
@@ -343,7 +346,7 @@ function openInlineAnswer(question, slug) {
       <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}" data-i18n="Save answer">Save answer</a>
       <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}" data-i18n="Cancel">Cancel</a>
       <a class="author-question-action" href="#atlas-answer-full-${id}" data-i18n="Open the full editor">Open the full editor</a>
-      <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
+      <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? escapeHtml(uiText('Answered before; editing that answer.')) : ''}</span>
     </div>`;
   const text = form.querySelector('[data-author-answer-text]');
   text.value = existing || `## ${question.question || 'Author decision'}\n\n`;
@@ -375,7 +378,7 @@ async function handleInlineAnswer(action, questionId) {
   form.setAttribute('aria-busy', 'true');
   input.readOnly = true;
   form.querySelectorAll('a').forEach(link => link.setAttribute('aria-disabled', 'true'));
-  if (status) status.textContent = 'Saving…';
+  if (status) status.textContent = uiText('Saving…');
   let result;
   try {
     result = await saveNote(slug, input.value);
@@ -388,8 +391,8 @@ async function handleInlineAnswer(action, questionId) {
     form.querySelectorAll('a').forEach(link => link.removeAttribute('aria-disabled'));
   }
   if (status) status.textContent = result.ok
-    ? 'Saved with the world; it survives regeneration.'
-    : `Not saved. ${result.error || 'Please try again.'} Your draft is still here.`;
+    ? uiText('Saved with the world; it survives regeneration.')
+    : uiText('Not saved. {reason} Your draft is still here.', {reason: result.error || uiText('Please try again.')});
   if (result.ok) card.classList.add('is-answered');
   return true;
 }
@@ -474,7 +477,7 @@ function generateNotesMarkdown(lore) {
   const notes = Object.entries(lore.author_notes || {});
   const focus = state.canonPlace;
   const back = focus?.worldId === state.activeWorldId
-    ? `<a href="#atlas-canon-place">Back to ${escapeHtml(focus.subject || 'the selected place')} on the map</a>\n\n` : '';
+    ? `<a href="#atlas-canon-place">${escapeHtml(uiText('Back to {place} on the map', {place: focus.subject || uiText('the selected place')}))}</a>\n\n` : '';
   if (!notes.length) return '# Your canon\n\n' + back
     + 'No decisions yet.\n\n' + viewLink('questions', 'Choose a question to answer');
   const questions = new Map((lore.author_questions || []).map(question => [
@@ -866,22 +869,22 @@ function generateNamingStudio(world, actionTargets = []) {
   const registry = world?.summary?.name_registry || world?.name_registry || {};
   const records = registry.records || [];
   state.nameBatchSource = {world: state.activeWorldId, revision: world?.names_revision};
-  if (!records.length) return '# Naming studio\n\nGenerate or re-simulate this world once to build its stable name registry.';
+  if (!records.length) return `# ${uiText('Naming studio')}\n\n${uiText('Generate or re-simulate this world once to build its stable name registry.')}`;
   const audit = registry.audit || {};
   const important = records.filter(r => r.scope === 'major' ||
     ['continents', 'realms', 'oceans', 'powers'].includes(r.type));
   const hasSeverity = (record, severity) =>
     (record.conflicts || []).some(conflict => conflict.severity === severity);
   const groups = [
-    { id: 'famous-review', title: 'Author review · famous-name matches',
+    { id: 'famous-review', title: uiText('Author review · famous-name matches'),
       records: records.filter(record => (record.review_warnings || []).length) },
-    { id: 'major-high', title: 'High priority · major names',
+    { id: 'major-high', title: uiText('High priority · major names'),
       records: records.filter(record => record.scope === 'major' && hasSeverity(record, 'high')) },
-    { id: 'local-high', title: 'High priority · local names',
+    { id: 'local-high', title: uiText('High priority · local names'),
       records: records.filter(record => record.scope === 'local' && hasSeverity(record, 'high')) },
-    { id: 'major-medium', title: 'Review · major names',
+    { id: 'major-medium', title: uiText('Review · major names'),
       records: records.filter(record => record.scope === 'major' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
-    { id: 'local-medium', title: 'Review · local names',
+    { id: 'local-medium', title: uiText('Review · local names'),
       records: records.filter(record => record.scope === 'local' && !hasSeverity(record, 'high') && hasSeverity(record, 'medium')) },
   ];
   const usedNames = new Set(records.map(record => String(record.canonical || '').toLowerCase()));
@@ -902,57 +905,57 @@ function generateNamingStudio(world, actionTargets = []) {
   const recordCard = record => `<article class="name-record ${(record.conflicts?.length || record.review_warnings?.length) ? 'has-conflict' : ''}">
 <span class="eyebrow">${escapeHtml(record.type)} · ${escapeHtml(record.scope)} · ${escapeHtml(record.feature_id)}</span>
 <h3>${escapeHtml(record.canonical)}</h3>
-<p>${record.gloss ? escapeHtml(record.gloss) : 'Meaning not yet recorded'}${
-  record.meaning_source === 'author' ? ' <em>(your meaning)</em>' : ''} ${
+<p>${record.gloss ? escapeHtml(record.gloss) : escapeHtml(uiText('Meaning not yet recorded'))}${
+  record.meaning_source === 'author' ? ` <em>${escapeHtml(uiText('(your meaning)'))}</em>` : ''} ${
   record.language ? `· ${escapeHtml(record.language)}` : ''} · ${trustedActionLink(actionTargets, {
     uiAction: 'name-meaning', entityId: record.id,
-  }, record.gloss ? 'Edit meaning' : 'Add meaning', 'text-btn')}</p>
+  }, escapeHtml(record.gloss ? uiText('Edit meaning') : uiText('Add meaning')), 'text-btn')}</p>
 ${record.replaced ? `<p>${Number.isInteger(record.since_year)
-    ? `${escapeHtml(record.replaced)} took this name in year ${escapeHtml(record.since_year)}`
-    : `Replaced ${escapeHtml(record.replaced)}`} · ${trustedActionLink(actionTargets, {
+    ? escapeHtml(uiText('{name} took this name in year {year}', {name: record.replaced, year: record.since_year}))
+    : escapeHtml(uiText('Replaced {name}', {name: record.replaced}))} · ${trustedActionLink(actionTargets, {
     uiAction: 'name-since', entityId: record.id,
-  }, Number.isInteger(record.since_year) ? 'Change year' : 'Date this name', 'text-btn')}</p>` : ''}
+  }, escapeHtml(Number.isInteger(record.since_year) ? uiText('Change year') : uiText('Date this name')), 'text-btn')}</p>` : ''}
 ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c => `<span class="severity-${escapeHtml(c.severity)}">${escapeHtml(c.severity)} · ${escapeHtml(c.name)}</span>`).join('')}</div>` : ''}
-${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">review · ${escapeHtml(w.message || 'Famous-name match requires author review.')}</span>`).join('')}</div>` : ''}
+${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">${escapeHtml(uiText('review · {message}', {message: w.message || uiText('Famous-name match requires author review.')}))}</span>`).join('')}</div>` : ''}
 <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
     trustedActionLink(actionTargets, {
       uiAction: 'lock-name', entityId: record.id, nameSuggestion: a.name,
-    }, `<strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}${a.source === 'deep_time' ? ' · from Deep Time' : ''}</span>`)
+    }, `<strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}${a.source === 'deep_time' ? ` · ${escapeHtml(uiText('from Deep Time'))}` : ''}</span>`)
   ).join('')}</div>
 ${record.review_warnings?.length ? trustedActionLink(actionTargets, {
     uiAction: 'lock-name', entityId: record.id,
     nameSuggestion: record.canonical,
-  }, 'Keep this name & mark reviewed', 'btn btn-ghost btn-sm') : ''}
+  }, escapeHtml(uiText('Keep this name & mark reviewed')), 'btn btn-ghost btn-sm') : ''}
 ${trustedActionLink(actionTargets, {
     uiAction: 'lock-name', entityId: record.id,
-  }, 'Write my own & lock', 'btn btn-ghost btn-sm')}
+  }, escapeHtml(uiText('Write my own & lock')), 'btn btn-ghost btn-sm')}
 ${trustedActionLink(actionTargets, {
     uiAction: 'name-by-meaning', entityId: record.id,
-  }, 'Name it by meaning', 'btn btn-ghost btn-sm')}
+  }, escapeHtml(uiText('Name it by meaning')), 'btn btn-ghost btn-sm')}
 </article>`;
   const groupedReview = groups.filter(group => group.records.length).map((group, index) => `<details class="name-review-group" ${index === 0 ? 'open' : ''}>
 <summary><strong>${escapeHtml(group.title)}</strong><span>${group.records.length}</span></summary>
 <div class="name-studio-grid">${group.records.slice(0, 40).map(recordCard).join('')}</div>
-${group.records.length > 40 ? `<p class="name-review-overflow">Showing 40 of ${group.records.length}.</p>` : ''}
+${group.records.length > 40 ? `<p class="name-review-overflow">${escapeHtml(uiText('Showing 40 of {count}.', {count: group.records.length}))}</p>` : ''}
 </details>`).join('');
   const selected = reviewName && reviewName.worldId === state.activeWorldId
     ? records.find(record => record.id === reviewName.id) : null;
   const selection = selected ? `<section class="name-review-selection"><h2 data-i18n="From Project review">From Project review</h2>${recordCard(selected)}</section>` : '';
   const released = releasedNamesSection(world, actionTargets) + rebuildMentionsSection(world, actionTargets);
-  return `# Naming studio
+  return `# ${uiText('Naming studio')}
 
 ${selection}
 
-${released}> Locked names survive regeneration.
+${released}> ${uiText('Locked names survive regeneration.')}
 
 ${kv([
-  ['Tracked names', audit.total || records.length],
-  ['Locked', audit.locked || 0],
-  ['Locked conflicts', audit.locked_conflicts || 0],
-  ['Exact collisions', audit.exact_collisions || 0],
-  ['Author review', audit.review_required || 0],
-  ['High · major', audit.high_conflicts || 0],
-  ['High · local', audit.local_high_conflicts || 0],
+  [escapeHtml(uiText('Tracked names')), audit.total || records.length],
+  [escapeHtml(uiText('Locked')), audit.locked || 0],
+  [escapeHtml(uiText('Locked conflicts')), audit.locked_conflicts || 0],
+  [escapeHtml(uiText('Exact collisions')), audit.exact_collisions || 0],
+  [escapeHtml(uiText('Author review')), audit.review_required || 0],
+  [escapeHtml(uiText('High · major')), audit.high_conflicts || 0],
+  [escapeHtml(uiText('High · local')), audit.local_high_conflicts || 0],
 ])}
 
 ${groupedReview ? `<section class="name-review-dashboard">
@@ -960,13 +963,13 @@ ${groupedReview ? `<section class="name-review-dashboard">
     <div><span class="eyebrow" data-i18n="Reader-confusion review">Reader-confusion review</span><h2 data-i18n="Resolve the important collisions first">Resolve the important collisions first</h2></div>
     ${state.nameBatchSuggestions.length ? trustedActionLink(actionTargets, {
       uiAction: 'apply-name-batch',
-    }, `Apply ${state.nameBatchSuggestions.length} high-priority alternatives`, 'btn btn-primary btn-sm') : ''}
+    }, escapeHtml(uiText('Apply {count} high-priority alternatives', {count: state.nameBatchSuggestions.length})), 'btn btn-primary btn-sm') : ''}
   </div>
   <p data-i18n="Batch suggestions never replace a locked name.">Batch suggestions never replace a locked name.</p>
   ${groupedReview}
 </section>` : '<div class="world-health good"><span data-i18n="No reader-confusion groups need review.">No reader-confusion groups need review.</span></div>'}
 
-## Major-name catalogue
+## ${uiText('Major-name catalogue')}
 
 <div class="name-studio-grid">
 ${important.slice(0, 60).map(recordCard).join('')}
@@ -995,54 +998,54 @@ function releasedNamesSection(world, actionTargets) {
     uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:${place}`, nameSuggestion: row.name,
   }, `<strong>${escapeHtml(detail.label)}</strong><span>${escapeHtml(detail.note)}</span>`);
   const card = row => {
-    const kind = releasedKind(row.bucket || 'cities');
+    const kind = uiText(releasedKind(row.bucket || 'cities'));
     const from = row.released_from_name
       ? `${row.released_from_name} · ${row.released_from}` : row.released_from;
     if (row.held_by) {
       return `<article class="name-record released-name">
-<span class="eyebrow">released · from ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(uiText('released · from {place}', {place: from}))}</span>
 <h3>${escapeHtml(row.name)}</h3>
-<p>Given back: ${escapeHtml(row.held_by_name)} carries this name now.</p>
+<p>${escapeHtml(uiText('Given back: {name} carries this name now.', {name: row.held_by_name}))}</p>
 </article>`;
     }
     if (row.bucket === 'regions') {
       // A natural region's name is a rename in its dossier, not a name choice.
       return `<article class="name-record released-name has-conflict">
-<span class="eyebrow">released ${escapeHtml(kind)} name · from ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(uiText('released {kind} name · from {place}', {kind, place: from}))}</span>
 <h3>${escapeHtml(row.name)}</h3>
-<p>No ${escapeHtml(kind)} carries this name. The ${escapeHtml(kind)} it named was not found when this world was rebuilt; rename another ${escapeHtml(kind)} in its dossier to use it again.</p>
+<p>${escapeHtml(uiText('No {kind} carries this name. The {kind} it named was not found when this world was rebuilt; rename another {kind} in its dossier to use it again.', {kind}))}</p>
 </article>`;
     }
     const options = [];
     if (row.released_from_name) {
       options.push(target(row, row.released_from, {
-        label: `Give back to ${row.released_from_name}`,
-        note: row.released_from_authored ? 'replaces a name you chose' : 'where it was released from',
+        label: uiText('Give back to {name}', {name: row.released_from_name}),
+        note: row.released_from_authored ? uiText('replaces a name you chose') : uiText('where it was released from'),
       }));
     }
     (row.nearby || []).forEach(place => options.push(target(row, place.id, {
-      label: `Give to ${place.name}`,
-      note: `${Formatting.number(place.km)} km away${place.authored ? ' · replaces a name you chose' : ''}`,
+      label: uiText('Give to {name}', {name: place.name}),
+      note: `${uiText('{distance} km away', {distance: Formatting.number(place.km)})}${place.authored ? ` · ${uiText('replaces a name you chose')}` : ''}`,
     })));
     const why = row.released_by === 'rebuild'
-      ? `The ${kind} it named was not found when this world was rebuilt.`
-      : 'It was let go when this world was adopted from a rebuilt copy.';
+      ? uiText('No {kind} carries this name. The {kind} it named was not found when this world was rebuilt.', {kind})
+      : uiText('No {kind} carries this name. It was let go when this world was adopted from a rebuilt copy.', {kind});
     return `<article class="name-record released-name has-conflict">
-<span class="eyebrow">released ${escapeHtml(kind)} name · from ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(uiText('released {kind} name · from {place}', {kind, place: from}))}</span>
 <h3>${escapeHtml(row.name)}</h3>
-<p>No ${escapeHtml(kind)} carries this name. ${why}</p>
+<p>${escapeHtml(why)}</p>
 <div class="name-alternatives">${options.join('')}</div>
 ${trustedActionLink(actionTargets, {
     uiAction: 'restore-name', entityId: `${row.bucket || 'cities'}:`, nameSuggestion: row.name,
-  }, `Give to another ${escapeHtml(kind)}`, 'btn btn-ghost btn-sm')}
+  }, escapeHtml(uiText('Give to another {kind}', {kind})), 'btn btn-ghost btn-sm')}
 </article>`;
   };
   const waiting = rows.filter(row => !row.held_by).length;
   return `<section class="name-review-dashboard released-names">
   <div class="name-review-heading">
-    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${waiting
-      ? `${waiting} of your names ${waiting === 1 ? 'has' : 'have'} no place`
-      : 'Every released name has been given back'}</h2></div>
+    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${escapeHtml(waiting
+      ? (waiting === 1 ? uiText('1 of your names has no place') : uiText('{count} of your names have no place', {count: waiting}))
+      : uiText('Every released name has been given back'))}</h2></div>
   </div>
   <p data-i18n="Giving a name back locks it on the place you pick, the same as writing it yourself; the place&#x27;s current name stays in saved history.">Giving a name back locks it on the place you pick, the same as writing it yourself; the place's current name stays in saved history.</p>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
@@ -1060,47 +1063,48 @@ function releasedEntriesSection(world, actionTargets) {
   const rows = Array.isArray(world?.released_entries) ? world.released_entries : [];
   if (!rows.length) return '';
   const card = row => {
-    const kind = releasedKind(row.bucket);
+    const kind = uiText(releasedKind(row.bucket));
     const from = row.released_from_name
       ? `${row.released_from_name} · ${row.released_from}` : row.released_from;
     if (!row.entry) {
-      const what = row.section === 'campaign' ? `The campaign ${row.owner || ''} had revealed it; the reveal was removed.`
-        : row.section === 'region' ? `The regional project ${row.owner || ''} listed it; the feature was removed from the project.`
-        : row.section === 'board' ? `The campaign board card ${row.owner || ''} links to it; the link stays on the card, marked as not found, and opens nothing.`
-        : row.section === 'quest' ? `The quest ${row.owner || ''} listed it; the place was removed from the quest.`
-        : row.section === 'link' ? `${row.owner || 'Your writing'} links to it; the link is left as you wrote it, with nothing to open.`
-        : `The scene ${row.owner || ''} was linked to it; the link now names the world only.`;
+      const owner = row.owner || '';
+      const what = row.section === 'campaign' ? uiText('The campaign {owner} had revealed it; the reveal was removed.', {owner})
+        : row.section === 'region' ? uiText('The regional project {owner} listed it; the feature was removed from the project.', {owner})
+        : row.section === 'board' ? uiText('The campaign board card {owner} links to it; the link stays on the card, marked as not found, and opens nothing.', {owner})
+        : row.section === 'quest' ? uiText('The quest {owner} listed it; the place was removed from the quest.', {owner})
+        : row.section === 'link' ? uiText('{owner} links to it; the link is left as you wrote it, with nothing to open.', {owner: row.owner || uiText('Your writing')})
+        : uiText('The scene {owner} was linked to it; the link now names the world only.', {owner});
       return `<article class="name-record released-name">
-<span class="eyebrow">${row.section === 'link' || row.section === 'board' ? 'link' : 'removed'} · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(row.section === 'link' || row.section === 'board' ? uiText('link') : uiText('removed'))} · ${escapeHtml(kind)} ${escapeHtml(from)}</span>
 <h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
-<p>This ${escapeHtml(kind)} was not found when the world was rebuilt. ${escapeHtml(what)}</p>
+<p>${escapeHtml(uiText('This {kind} was not found when the world was rebuilt.', {kind}))} ${escapeHtml(what)}</p>
 </article>`;
     }
     // Arms are a design, not words: say what they are.
-    const summary = row.section === 'arms.places' ? 'a coat of arms'
-      : `${(row.fields || []).join(', ')}${row.words ? ` · ${Formatting.number(row.words)} words` : ''}`;
+    const summary = row.section === 'arms.places' ? uiText('a coat of arms')
+      : `${(row.fields || []).join(', ')}${row.words ? ` · ${uiText('{count} words', {count: Formatting.number(row.words)})}` : ''}`;
     if (row.held_by) {
       return `<article class="name-record released-name">
-<span class="eyebrow">released notes · from ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(uiText('released notes · from {place}', {place: from}))}</span>
 <h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
-<p>Given to ${escapeHtml(row.held_by)}: ${escapeHtml(summary)}.</p>
+<p>${escapeHtml(uiText('Given to {name}: {summary}.', {name: row.held_by, summary}))}</p>
 </article>`;
     }
     return `<article class="name-record released-name has-conflict">
-<span class="eyebrow">released notes · from ${escapeHtml(from)}</span>
+<span class="eyebrow">${escapeHtml(uiText('released notes · from {place}', {place: from}))}</span>
 <h3>${escapeHtml(row.released_from_name || row.released_from)}</h3>
-<p>What you wrote for this ${escapeHtml(kind)} (${escapeHtml(summary)}) is held here: the ${escapeHtml(kind)} was not found when the world was rebuilt.</p>
+<p>${escapeHtml(uiText('What you wrote for this {kind} ({summary}) is held here: the {kind} was not found when the world was rebuilt.', {kind, summary}))}</p>
 ${trustedActionLink(actionTargets, {
     uiAction: 'restore-entry', entityId: String(row.index),
-  }, `Give to another ${escapeHtml(kind)}`, 'btn btn-ghost btn-sm')}
+  }, escapeHtml(uiText('Give to another {kind}', {kind})), 'btn btn-ghost btn-sm')}
 </article>`;
   };
   const waiting = rows.filter(row => row.entry && !row.held_by).length;
   return `<section class="name-review-dashboard released-names released-entries">
   <div class="name-review-heading">
-    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${waiting
-      ? `${waiting} of your notes ${waiting === 1 ? 'has' : 'have'} no place`
-      : 'Notes removed with places the rebuild did not find'}</h2></div>
+    <div><span class="eyebrow" data-i18n="Released in a rebuild">Released in a rebuild</span><h2>${escapeHtml(waiting
+      ? (waiting === 1 ? uiText('1 of your notes has no place') : uiText('{count} of your notes have no place', {count: waiting}))
+      : uiText('Notes removed with places the rebuild did not find'))}</h2></div>
   </div>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
 </section>
@@ -1116,26 +1120,26 @@ function rebuildMentionsSection(world, actionTargets) {
   const rows = Array.isArray(world?.rebuild_mentions) ? world.rebuild_mentions : [];
   if (!rows.length) return '';
   const card = row => {
-    const kind = releasedKind(row.bucket);
+    const kind = uiText(releasedKind(row.bucket));
     const fate = row.fate === 'moved'
-      ? `The rebuild moved this ${kind} ${Formatting.number(row.km)} km.`
-      : `This ${kind} was not found when the world was rebuilt.`;
-    const times = row.count > 1 ? ` The chapter names it ${Formatting.number(row.count)} times.` : '';
+      ? uiText('The rebuild moved this {kind} {distance} km.', {kind, distance: Formatting.number(row.km)})
+      : uiText('This {kind} was not found when the world was rebuilt.', {kind});
+    const times = row.count > 1 ? ` ${uiText('The chapter names it {count} times.', {count: Formatting.number(row.count)})}` : '';
     return `<article class="name-record released-name">
-<span class="eyebrow">mention · ${escapeHtml(row.owner || row.chapter)}</span>
+<span class="eyebrow">${escapeHtml(uiText('mention · {chapter}', {chapter: row.owner || row.chapter}))}</span>
 <h3>${escapeHtml(row.name)}</h3>
 <p>${escapeHtml(fate + times)}</p>
 <blockquote>${escapeHtml(row.excerpt || '')}</blockquote>
 ${trustedActionLink(actionTargets, {
     uiAction: 'open-book-chapter', entityId: `${row.book}/${row.chapter}`,
-  }, 'Open the chapter', 'btn btn-ghost btn-sm')}
+  }, escapeHtml(uiText('Open the chapter')), 'btn btn-ghost btn-sm')}
 </article>`;
   };
   return `<section class="name-review-dashboard released-names rebuild-mentions">
   <div class="name-review-heading">
-    <div><span class="eyebrow" data-i18n="Mentions to check">Mentions to check</span><h2>${rows.length === 1
-      ? 'One chapter names a place the rebuild changed'
-      : `${rows.length} chapter mentions of places the rebuild changed`}</h2></div>
+    <div><span class="eyebrow" data-i18n="Mentions to check">Mentions to check</span><h2>${escapeHtml(rows.length === 1
+      ? uiText('One chapter names a place the rebuild changed')
+      : uiText('{count} chapter mentions of places the rebuild changed', {count: rows.length}))}</h2></div>
   </div>
   <p data-i18n="These are plain words, not links, so the rebuild left them as you wrote them. Check that each still holds.">These are plain words, not links, so the rebuild left them as you wrote them. Check that each still holds.</p>
   <div class="name-studio-grid">${rows.map(card).join('')}</div>
@@ -1189,10 +1193,10 @@ async function restoreReleasedName(name, entityId) {
   const record = records.find(item => item.id === `${bucket}:${place}`);
   if (record?.status === 'locked' && fold(current) !== fold(name)) {
     const confirmed = await requestConfirmation({
-      eyebrow: 'Give a name back',
-      title: `Replace ${current}?`,
-      description: `${current} is a name you chose. Giving this settlement ${name} replaces it; ${current} stays in saved history.`,
-      confirmLabel: `Give it ${name}`,
+      eyebrow: uiText('Give a name back'),
+      title: uiText('Replace {name}?', {name: current}),
+      description: uiText('{current} is a name you chose. Giving this settlement {name} replaces it; {current} stays in saved history.', {current, name}),
+      confirmLabel: uiText('Give it {name}', {name}),
     });
     if (!confirmed) return null;
   }
@@ -1227,9 +1231,9 @@ async function restoreReleasedEntry(index) {
           const existing = towns[place];
           const shown = JSON.stringify(existing);
           if (existing && shown !== JSON.stringify(row.entry) && !accepted.has(shown)) {
-            const replace = await requestConfirmation({title: 'Replace this town specialty?',
-              description: `${world.summary?.names?.cities?.[place] || place} already has the authored specialty ${existing.name || ''}.`,
-              confirmLabel: 'Replace specialty'});
+            const replace = await requestConfirmation({title: uiText('Replace this town specialty?'),
+              description: uiText('{place} already has the authored specialty {name}.', {place: world.summary?.names?.cities?.[place] || place, name: existing.name || ''}),
+              confirmLabel: uiText('Replace specialty')});
             if (!replace) return null;
             accepted.add(shown);
           }
@@ -1256,8 +1260,8 @@ async function restoreReleasedEntry(index) {
       Helpers.adoptLoreOverrides(state, worldId, result);
       await refreshWorldData();
     }, { region: namingRegion(),
-         notice: { title: `Still giving your notes to ${world?.summary?.names?.[row.bucket]?.[place] || place}`,
-                   detail: 'The notes are recorded against the place and the Compendium is redrawn.' } });
+         notice: { title: uiText('Still giving your notes to {place}', {place: world?.summary?.names?.[row.bucket]?.[place] || place}),
+                   detail: uiText('The notes are recorded against the place and the Compendium is redrawn.') } });
     state.activeCodexView = 'names';
     return key;
   } catch (error) {
@@ -1285,9 +1289,9 @@ async function applySuggestedNameBatch() {
       await refreshWorldData();
     }, {
       control: doc.querySelector?.('[data-action="apply-name-batch"]'),
-      working: 'Applying…', region: namingRegion(),
-      notice: { title: `Still applying ${selections.length} names`,
-                detail: 'Each name is recorded against its feature and the Compendium is redrawn.' },
+      working: uiText('Applying…'), region: namingRegion(),
+      notice: { title: uiText('Still applying {count} names', {count: selections.length}),
+                detail: uiText('Each name is recorded against its feature and the Compendium is redrawn.') },
     });
     if (state.activeWorldId !== worldId) return;
     state.activeCodexView = 'names';
@@ -1295,8 +1299,8 @@ async function applySuggestedNameBatch() {
     renderWorldDashboard(state.activeWorldData);
   } catch (error) {
     announceInteraction(
-      'failed', 'Suggested names were not applied', error.message,
-      'Existing names and your review decisions are unchanged.');
+      'failed', uiText('Suggested names were not applied'), error.message,
+      uiText('Existing names and your review decisions are unchanged.'));
   }
 };
 
@@ -1328,13 +1332,13 @@ async function lockName(entityId, suggested, options = {}) {
   // name brings its own meaning, and a typed one used to keep the replaced
   // name's (a tester: "how do you change the meaning of names?").
   const answer = suggested ? null : await requestTextInput({
-    title: options.title || 'Lock a canonical name',
+    title: options.title || uiText('Lock a canonical name'),
     description: options.description
-      || 'Choose the name that every lore and text export should use.',
+      || uiText('Choose the name that every lore and text export should use.'),
     initial: draft?.selected ?? options.initial ?? '',
-    confirmLabel: options.confirmLabel || 'Lock name',
-    second: { label: 'What it means (optional)', initial: draft?.meaning || '',
-              placeholder: 'e.g. “the stone ford”, or leave it blank' },
+    confirmLabel: options.confirmLabel || uiText('Lock name'),
+    second: { label: uiText('What it means (optional)'), initial: draft?.meaning || '',
+              placeholder: uiText('e.g. “the stone ford”, or leave it blank') },
     assist: context.suggestNames ? onSelect => context.suggestNames(entityId, onSelect) : null,
   });
   const selected = suggested || (typeof answer === 'string' ? answer : answer?.value);
@@ -1350,8 +1354,8 @@ async function lockName(entityId, suggested, options = {}) {
       if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, { region: namingRegion(),
-         notice: { title: `Still locking ${selected}`,
-                   detail: 'The name is recorded against its feature and the Compendium is redrawn.' } });
+         notice: { title: uiText('Still locking {name}', {name: selected}),
+                   detail: uiText('The name is recorded against its feature and the Compendium is redrawn.') } });
     if (state.activeWorldId !== worldId) return selected;
     if (!options.keepView) state.activeCodexView = 'names';
     renderActiveCodexView();
@@ -1378,10 +1382,10 @@ async function editNameMeaning(entityId) {
   const record = (registry.records || []).find(row => row.id === entityId);
   if (!record) return null;
   const meaning = await requestTextInput({
-    title: `What does ${record.canonical} mean?`,
-    description: 'Its meaning in Compendium pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.',
+    title: uiText('What does {name} mean?', {name: record.canonical}),
+    description: uiText('Its meaning in Compendium pages, the gazetteer, handbooks and exports. Leave it empty to say it is not recorded.'),
     initial: drafts[draftKey] ?? record.gloss ?? '',
-    confirmLabel: 'Save meaning',
+    confirmLabel: uiText('Save meaning'),
   });
   if (meaning === null || meaning === undefined) return null;
   drafts[draftKey] = String(meaning).trim();
@@ -1393,8 +1397,8 @@ async function editNameMeaning(entityId) {
       if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, { region: namingRegion(),
-         notice: { title: `Still saving what ${record.canonical} means`,
-                   detail: 'The meaning is recorded with the name and the Compendium is redrawn.' } });
+         notice: { title: uiText('Still saving what {name} means', {name: record.canonical}),
+                   detail: uiText('The meaning is recorded with the name and the Compendium is redrawn.') } });
     if (state.activeWorldId !== worldId) return String(meaning).trim();
     state.activeCodexView = 'names';
     renderActiveCodexView();
@@ -1431,8 +1435,8 @@ async function dateName(entityId) {
       if (state.activeWorldId !== worldId) return;
       await refreshWorldData();
     }, { region: namingRegion(),
-         notice: { title: `Still dating ${record.canonical}`,
-                   detail: 'The year is recorded with the name and the Compendium is redrawn.' } });
+         notice: { title: uiText('Still dating {name}', {name: record.canonical}),
+                   detail: uiText('The year is recorded with the name and the Compendium is redrawn.') } });
     if (state.activeWorldId !== worldId) return String(year).trim();
     state.activeCodexView = 'names';
     renderActiveCodexView();

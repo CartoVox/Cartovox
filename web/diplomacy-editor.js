@@ -11,6 +11,9 @@
   if (root) root.AtlasDiplomacyEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function diplomacyEditorModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const STANCES = [['alliance', 'Allied'], ['friendly', 'Friendly'], ['neutral', 'Neutral'],
     ['suspicious', 'Suspicious'], ['rivalry', 'Rivals'], ['war', 'At war'], ['no contact', 'No contact']];
@@ -41,7 +44,7 @@
     const node = id => doc.getElementById(id);
     let mounted = false;
     const lore = () => state.activeWorldData?.lore || null;
-    const status = text => { const line = node('le-diplomacy-status'); if (line) line.textContent = text; };
+    const status = (text, values) => { const line = node('le-diplomacy-status'); if (line) line.textContent = t(text, values); };
 
     function mount() {
       if (mounted) return true;
@@ -54,7 +57,7 @@
       group.innerHTML = `
         <label data-i18n="Relations of the chosen realm">Relations of the chosen realm</label>
         <p class="side-note" data-i18n="The world&#x27;s own come from borders and peoples; yours are marked.">The world's own come from borders and peoples; yours are marked.</p>
-        <label class="le-diplomacy-overlord">Overlord <select id="le-diplomacy-overlord" aria-label="Overlord" data-i18n-attrs="aria-label"></select></label>
+        <label class="le-diplomacy-overlord" data-i18n="Overlord">Overlord <select id="le-diplomacy-overlord" aria-label="Overlord" data-i18n-attrs="aria-label"></select></label>
         <div id="le-diplomacy-rows" class="le-diplomacy-rows"></div>
         <div class="btn-row">
           <button type="button" id="le-diplomacy-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these relations">Keep these relations</button>
@@ -85,9 +88,9 @@
       rows.innerHTML = others.map(other => {
         const relation = byId.get(other.id) || {stance: 'neutral'};
         return `<label class="le-diplomacy-row" data-realm="${escapeHtml(other.id)}">
-          <span>${escapeHtml(other.name)}${relation.authored ? ' <em>(yours)</em>' : ' <em>(suggested)</em>'}</span>
-          <select data-stance="${escapeHtml(other.id)}" data-was="${escapeHtml(relation.stance)}" aria-label="Stance toward ${escapeHtml(other.name)}">${STANCES.map(([id, label]) =>
-            `<option value="${id}"${id === relation.stance ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+          <span>${escapeHtml(other.name)} <em>${escapeHtml(relation.authored ? t('(yours)') : t('(suggested)'))}</em></span>
+          <select data-stance="${escapeHtml(other.id)}" data-was="${escapeHtml(relation.stance)}" aria-label="${escapeHtml(t('Stance toward {name}', {name: other.name}))}">${STANCES.map(([id, label]) =>
+            `<option value="${id}"${id === relation.stance ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>`;
       }).join('');
       const overlordId = (lore()?.realms || []).find(row => row.name === realm.overlord)?.id || '';
       node('le-diplomacy-overlord').innerHTML = '<option value="" data-i18n="No overlord">No overlord</option>'
@@ -107,7 +110,7 @@
         node('le-diplomacy-overlord').value);
       node('le-diplomacy-keep').disabled = true;
       const name = realm.name;
-      if (await save(`the relations of ${name}`)) { render(); status(`Kept as the relations of ${name}.`); }
+      if (await save(`the relations of ${name}`)) { render(); status('Kept as the relations of {name}.', {name}); }
     }
 
     async function useWorlds() {
@@ -116,7 +119,7 @@
       state.loreOverrides = state.loreOverrides || {};
       state.loreOverrides.diplomacy = withoutRealm(state.loreOverrides.diplomacy, realm.id);
       const name = realm.name;
-      if (await save(`going back to the world's relations for ${name}`)) { render(); status(`${name} has the world's relations again.`); }
+      if (await save(`going back to the world's relations for ${name}`)) { render(); status("{name} has the world's relations again.", {name}); }
     }
 
     return Object.freeze({mount, render});

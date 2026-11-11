@@ -8,6 +8,9 @@
   if (root) root.AtlasNarrativeImpact = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function narrativeImpactModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* One row per changed name and book: the chapters it is in, and how often. */
   function group(found) {
@@ -52,13 +55,13 @@
     async function change(row) {
       if (busy) return;
       busy = true;
-      status = `Changing “${row.old}” to “${row.new}” in ${row.book_title}…`;
+      status = t('Changing “{old}” to “{new}” in {book}…', { old: row.old, new: row.new, book: row.book_title });
       render();
       try {
         const result = await command({action: 'replace_book', book: row.book, find: row.old, replace: row.new,
           case: true, whole: true, chapters: row.chapters.map(chapter => chapter.file)});
         const total = Number(result.replaced?.replaced || 0);
-        status = `Changed ${total} “${row.old}” to “${row.new}” in ${row.book_title}. Each chapter keeps its previous text in history.`;
+        status = t('Changed {count} “{old}” to “{new}” in {book}. Each chapter keeps its previous text in history.', { count: total, old: row.old, new: row.new, book: row.book_title });
         loadedFor = null;
         busy = false;
         await load();
@@ -74,9 +77,9 @@
       /* The empty, loading, error and result lines are the view's state, not
          explanations of it: they stand (data-keep-note) when every note
          folds behind its hover mark. */
-      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-keep-note>Open a world to read its books against its names.</p>'; return; }
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-keep-note data-i18n="Open a world to read its books against its names.">Open a world to read its books against its names.</p>'; return; }
       if (loadedFor !== state.activeWorldId || !review) {
-        target.innerHTML = '<p class="side-note" data-keep-note>Reading your books for names the world has changed…</p>';
+        target.innerHTML = '<p class="side-note" data-keep-note data-i18n="Reading your books for names the world has changed…">Reading your books for names the world has changed…</p>';
         if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
         return;
       }
@@ -84,16 +87,16 @@
       target.innerHTML = `
         <section class="impact-view" aria-label="Old names in your books" data-i18n-attrs="aria-label">
           <h2 data-i18n="Old names in your books">Old names in your books</h2>
-          <p class="side-note">Renamed places your chapters still call by the old name.</p>
+          <p class="side-note" data-i18n="Renamed places your chapters still call by the old name.">Renamed places your chapters still call by the old name.</p>
           ${review.error ? `<p class="side-note" data-keep-note>${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `
             <article class="impact-row">
-              <h3>${escapeHtml(row.old)} → ${escapeHtml(row.new)} <small>${row.count} time${row.count === 1 ? '' : 's'} in ${escapeHtml(row.book_title)}</small></h3>
+              <h3>${escapeHtml(row.old)} → ${escapeHtml(row.new)} <small>${escapeHtml(row.count === 1 ? t('1 time in {book}', { book: row.book_title }) : t('{count} times in {book}', { count: row.count, book: row.book_title }))}</small></h3>
               <p class="impact-chapters">${row.chapters.map(chapter => `${escapeHtml(chapter.title || chapter.file)} ×${chapter.count}`).join(' · ')}</p>
               ${row.snippets.map(text => `<blockquote>${escapeHtml(text)}</blockquote>`).join('')}
-              <button type="button" class="btn btn-ghost btn-sm" data-impact-change="${index}"${busy ? ' disabled' : ''}>Change them in ${escapeHtml(row.book_title)}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-impact-change="${index}"${busy ? ' disabled' : ''}>${escapeHtml(t('Change them in {book}', { book: row.book_title }))}</button>
             </article>`).join('')
-            : `<p class="side-note" id="impact-none" data-keep-note>${review.renamed ? 'Your books use none of the names this world has changed.' : 'This world has changed none of its names.'}</p>`}
+            : `<p class="side-note" id="impact-none" data-keep-note>${escapeHtml(review.renamed ? t('Your books use none of the names this world has changed.') : t('This world has changed none of its names.'))}</p>`}
           <p id="impact-status" class="side-note" role="status">${escapeHtml(status)}</p>
         </section>`;
       target.querySelectorAll('[data-impact-change]').forEach(button =>

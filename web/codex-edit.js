@@ -21,6 +21,9 @@
   if (root) root.AtlasCodexEdit = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexEditModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* The Compendium page, and the describe sheet's kind for the entries it heads. */
   const VIEW_BUCKETS = Object.freeze({
@@ -154,7 +157,7 @@
         bar.className = 'codex-page-actions';
         bar.setAttribute('data-codex-page-actions', view);
         bar.setAttribute('role', 'group');
-        bar.setAttribute('aria-label', 'Change this page');
+        bar.setAttribute('aria-label', t('Change this page'));
         for (const [action, label] of actions) {
           bar.append(button(label, { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action }));
         }

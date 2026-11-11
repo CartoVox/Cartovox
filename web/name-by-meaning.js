@@ -10,6 +10,9 @@
   if (root) root.AtlasNameByMeaning = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function nameByMeaningModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const KIND_WORDS = {city: 'town', realm: 'realm', river: 'river', lake: 'lake', range: 'mountain range',
     desert: 'desert', continent: 'continent', sea: 'sea', forest: 'forest', bay: 'bay', gulf: 'gulf'};
@@ -227,16 +230,16 @@
     function render() {
       const panel = modal();
       if (!panel || !open) return;
-      const kind = open.draft ? 'name' : KIND_WORDS[result?.kind] || 'place';
-      const tongue = result?.tongue || 'its tongue';
-      panel.querySelector('#name-meaning-title').textContent = `A new name for ${open.canonical}`;
+      const kind = t(open.draft ? 'name' : KIND_WORDS[result?.kind] || 'place');
+      const tongue = result?.tongue || t('its tongue');
+      panel.querySelector('#name-meaning-title').textContent = t('A new name for {name}', { name: open.canonical });
       panel.querySelector('#name-meaning-intro').textContent = result?.mode === 'generated'
-        ? `Suggestions in ${tongue}, using its roots for a ${kind}. Each shows its meaning and pronunciation. Similar names already in this world are filtered out.${selection ? ' Choose one to fill the field, then save when ready.' : ''}`
+        ? `${t('Suggestions in {tongue}, using its roots for a {kind}. Each shows its meaning and pronunciation. Similar names already in this world are filtered out.', { tongue, kind })}${selection ? ` ${t('Choose one to fill the field, then save when ready.')}` : ''}`
         : result && open.draft
-        ? `Build a name in ${tongue} from the meaning you want. Each root shows what it can say; the text stays yours to edit.`
+        ? t('Build a name in {tongue} from the meaning you want. Each root shows what it can say; the text stays yours to edit.', { tongue })
         : result
-        ? `${open.canonical} is a ${kind} named in ${tongue}. Each word you give is looked up in ${tongue}’s own roots, the ones its names are built from.`
-        : `Say it in plain words: “black harbour”, “iron ford”, “wolf”. Each is looked up in the roots of the tongue ${open.canonical} is named in, the ones its names are built from.`;
+        ? t('{name} is a {kind} named in {tongue}. Each word you give is looked up in {tongue}’s own roots, the ones its names are built from.', { name: open.canonical, kind, tongue })
+        : t('Say it in plain words: “black harbour”, “iron ford”, “wolf”. Each is looked up in the roots of the tongue {name} is named in, the ones its names are built from.', { name: open.canonical });
       const input = panel.querySelector('#name-meaning-words');
       if (input && doc.activeElement !== input) input.value = asked;
       const language = panel.querySelector('#name-meaning-language');
@@ -255,9 +258,9 @@
           <h3>${escapeHtml(candidate.name)}</h3>
           <p class="name-meaning-say">${escapeHtml(candidate.say || '')} <span>${escapeHtml(candidate.ipa || '')}</span></p>
           <p>${escapeHtml(rootsLine(candidate, open.draft))}</p>
-          ${candidate.taken ? `<p class="name-meaning-warn">Already the name of another place in this world.</p>` : ''}
-          ${!candidate.taken && candidate.like ? `<p class="name-meaning-warn">Sounds like ${escapeHtml(candidate.like)}, already in this world.</p>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${selection ? 'Put in name field' : 'Use this name'}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
+          ${candidate.taken ? `<p class="name-meaning-warn">${escapeHtml(t('Already the name of another place in this world.'))}</p>` : ''}
+          ${!candidate.taken && candidate.like ? `<p class="name-meaning-warn">${escapeHtml(t('Sounds like {name}, already in this world.', { name: candidate.like }))}</p>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${escapeHtml(selection ? t('Put in name field') : t('Use this name'))}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
         </article>`).join('');
       panel.querySelector('#name-meaning-results').innerHTML = `
         ${notes(result).map(line => `<p class="side-note">${escapeHtml(line)}</p>`).join('')}

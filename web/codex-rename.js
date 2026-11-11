@@ -16,6 +16,9 @@
   if (root) root.AtlasCodexRename = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexRenameModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const GEOGRAPHIC_BUCKETS = Object.freeze({
     continents: 'continents', oceans: 'oceans', waters: 'waters', ranges: 'ranges',
@@ -91,12 +94,12 @@
         const chip = doc.createElement('button');
         chip.type = 'button';
         chip.className = 'land-rename-button codex-rename-button';
-        chip.textContent = 'Rename';
+        chip.textContent = t('Rename');
         chip.setAttribute('data-codex-rename', entity.bucket);
         chip.setAttribute('data-codex-target', entity.target);
         chip.setAttribute('data-codex-name', entity.name);
-        chip.setAttribute('aria-label', `Rename the ${entity.kind} ${entity.name}`);
-        chip.setAttribute('data-tip', 'The new name survives regeneration');
+        chip.setAttribute('aria-label', t('Rename the {kind} {name}', { kind: t(entity.kind), name: entity.name }));
+        chip.setAttribute('data-tip', t('The new name survives regeneration'));
         heading.append(chip);
         count += 1;
       });
@@ -109,21 +112,21 @@
       const form = doc.createElement('div');
       form.className = 'land-rename-form codex-rename-form';
       form.setAttribute('role', 'group');
-      form.setAttribute('aria-label', `Rename ${chip.getAttribute('data-codex-name') || 'this entry'}`);
+      form.setAttribute('aria-label', t('Rename {name}', { name: chip.getAttribute('data-codex-name') || t('this entry') }));
       const input = doc.createElement('input');
       input.type = 'text';
       input.value = chip.getAttribute('data-codex-name') || '';
       input.maxLength = 80;
-      input.setAttribute('aria-label', 'New name');
+      input.setAttribute('aria-label', t('New name'));
       const save = doc.createElement('button');
       save.type = 'button';
       save.className = 'btn btn-primary btn-sm';
-      save.textContent = 'Save';
+      save.textContent = t('Save');
       save.setAttribute('data-codex-rename-save', 'true');
       const cancel = doc.createElement('button');
       cancel.type = 'button';
       cancel.className = 'btn btn-ghost btn-sm';
-      cancel.textContent = 'Cancel';
+      cancel.textContent = t('Cancel');
       cancel.setAttribute('data-codex-rename-cancel', 'true');
       const status = doc.createElement('span');
       status.className = 'land-rename-status';
@@ -135,12 +138,12 @@
         const suggest = doc.createElement('button');
         suggest.type = 'button';
         suggest.className = 'btn btn-ghost btn-sm';
-        suggest.textContent = 'Suggest names';
+        suggest.textContent = t('Suggest names');
         suggest.addEventListener('click', () => context.suggestNames(id, candidate => {
           if (!form.isConnected || form.dataset.saving === 'true') return;
           input.value = candidate.name;
           form.nameSuggestion = {entityId: typeof id === 'string' ? id : null, ...candidate};
-          status.textContent = candidate.meaning ? `Means: ${candidate.meaning}. Save to keep it.` : 'Save to keep it.';
+          status.textContent = candidate.meaning ? t('Means: {meaning}. Save to keep it.', { meaning: candidate.meaning }) : t('Save to keep it.');
           input.focus?.();
         }));
         form.append(suggest);
@@ -171,7 +174,7 @@
       if (name === chip.getAttribute('data-codex-name')) { close(form); return; }
       form.dataset.saving = 'true';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = true; });
-      if (status) status.textContent = 'Saving…';
+      if (status) status.textContent = t('Saving…');
       let saved = false;
       try {
         saved = await renameEntity(
@@ -183,7 +186,7 @@
       if (saved) return; // the world refresh re-renders the page
       form.dataset.saving = 'false';
       form.querySelectorAll('input, button').forEach(node => { node.disabled = false; });
-      if (status) status.textContent = 'The name could not be saved. The world is unchanged.';
+      if (status) status.textContent = t('The name could not be saved. The world is unchanged.');
     }
 
     function init(host) {

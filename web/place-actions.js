@@ -24,6 +24,9 @@
   if (root) root.AtlasPlaceActions = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function placeActionsModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   // The settlement ids the catalogue, the travel lab and the lore share.
   const SETTLEMENT_ID = /^[Cst][0-9]+$/;
@@ -126,9 +129,9 @@
     const controls = ids.map(id => {
       const action = ACTIONS.find(entry => entry.id === id);
       if (id === 'city') {
-        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="${escapeHtml(cityHref(place, options.worldId, options.region))}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</a>`;
+        return `<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="${escapeHtml(cityHref(place, options.worldId, options.region))}" title="${escapeHtml(t(action.title))}">${escapeHtml(t(action.label))}</a>`;
       }
-      return `<button type="button" class="btn btn-ghost btn-sm place-action" data-place-action="${id}" title="${escapeHtml(action.title)}">${escapeHtml(action.label)}</button>`;
+      return `<button type="button" class="btn btn-ghost btn-sm place-action" data-place-action="${id}" title="${escapeHtml(t(action.title))}">${escapeHtml(t(action.label))}</button>`;
     }).join('');
     const label = row.name ? `What to do with ${row.name}` : 'What to do with this place';
     return `<div class="place-actions" role="group" aria-label="${escapeHtml(label)}" ${data}>${controls}</div>`;

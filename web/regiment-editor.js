@@ -13,6 +13,9 @@
 
   const Formatting = typeof module !== 'undefined' && module.exports
     ? require('./formatting.js') : globalThis.AtlasFormatting;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const UNITS = {army: [['infantry', 'foot'], ['archers', 'archers'], ['cavalry', 'horse'], ['siege', 'siege']],
     fleet: [['warships', 'warships'], ['transports', 'transports'], ['crew', 'crew'], ['marines', 'marines']]};
@@ -62,7 +65,7 @@
     let mounted = false;
     let raised = 0;
     const lore = () => state.activeWorldData?.lore || null;
-    const status = text => { const line = node('le-regiments-status'); if (line) line.textContent = text; };
+    const status = (text, values) => { const line = node('le-regiments-status'); if (line) line.textContent = t(text, values); };
 
     function mount() {
       if (mounted) return true;
@@ -98,7 +101,7 @@
         if (!remove) return;
         const item = remove.closest('.le-regiment');
         item.dataset.removed = item.dataset.removed === 'true' ? 'false' : 'true';
-        remove.textContent = item.dataset.removed === 'true' ? 'Keep it' : 'Disband';
+        remove.textContent = item.dataset.removed === 'true' ? t('Keep it') : t('Disband');
         changed();
       });
       node('le-realm-select').addEventListener('change', render);
@@ -125,19 +128,19 @@
                    data-generated="${escapeHtml(row.generated_name || '')}" data-was-station="${escapeHtml(row.station || '')}"
                    data-added="${added ? 'true' : 'false'}" data-removed="false">
         <div class="le-regiment-head">
-          <span class="le-regiment-kind">${row.kind === 'fleet' ? 'Fleet' : 'Regiment'}</span>
+          <span class="le-regiment-kind">${escapeHtml(row.kind === 'fleet' ? t('Fleet') : t('Regiment'))}</span>
           ${row.authored ? '<span class="le-regiment-meta" data-i18n="Your canon">Your canon</span>' : '<span class="le-regiment-meta" data-i18n="Suggested">Suggested</span>'}
           <button type="button" class="btn btn-ghost btn-sm" data-regiment-remove data-i18n="Disband">Disband</button>
         </div>
-        <label class="lore-card-name">${row.kind === 'fleet' ? 'Fleet name' : 'Regiment name'}
-          <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="Name of ${escapeHtml(row.name)}"></label>
-        <label class="le-regiment-station">${row.kind === 'fleet' ? 'Harbour' : 'Stationed at'}
-          <select data-regiment-station aria-label="Where ${escapeHtml(row.name)} is stationed">${options.map(place =>
+        <label class="lore-card-name">${escapeHtml(row.kind === 'fleet' ? t('Fleet name') : t('Regiment name'))}
+          <input type="text" maxlength="120" data-regiment-name value="${escapeHtml(row.name)}" aria-label="${escapeHtml(t('Name of {name}', {name: row.name}))}"></label>
+        <label class="le-regiment-station">${escapeHtml(row.kind === 'fleet' ? t('Harbour') : t('Stationed at'))}
+          <select data-regiment-station aria-label="${escapeHtml(t('Where {name} is stationed', {name: row.name}))}">${options.map(place =>
             `<option value="${escapeHtml(place.id)}"${place.id === row.station ? ' selected' : ''}>${escapeHtml(place.name)}</option>`).join('')}</select></label>
         <div class="le-regiment-units">${units.map(([arm, word]) =>
-          `<label>${word} <input type="number" min="0" step="1" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
-                   value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${word} in ${escapeHtml(row.name)}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
-        <label>Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="Notes on ${escapeHtml(row.name)}"
+          `<label>${escapeHtml(t(word))} <input type="number" min="0" step="1" data-unit="${arm}" data-was="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}"
+                   value="${arm === 'crew' && row.units?.crew == null ? '' : Number(row.units?.[arm] || 0)}" placeholder="Unrecorded" aria-label="${escapeHtml(t('{arm} in {name}', {arm: t(word), name: row.name}))}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
+        <label data-i18n="Notes">Notes<textarea rows="2" maxlength="2000" data-regiment-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
                   placeholder="Its colours, its captain, what it is known for" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
       </div>`;
     }
@@ -149,9 +152,9 @@
       const regiments = regimentsOf(realm);
       const basis = lore()?.military_reference?.realms?.[realm?.id];
       node('le-regiments-budget').textContent = basis
-        ? `Suggested budget: ${Formatting.number(basis.personnel_budget)} people, including crews. Your changes can exceed this.`
-        : 'Legacy suggestions; population budget and some fleet crews may be unrecorded.';
-      node('le-regiments-evidence').textContent = basis?.explanation || 'No saved population basis. Rebuild the world to create a new reference; your canon is preserved.';
+        ? t('Suggested budget: {count} people, including crews. Your changes can exceed this.', {count: Formatting.number(basis.personnel_budget)})
+        : t('Legacy suggestions; population budget and some fleet crews may be unrecorded.');
+      node('le-regiments-evidence').textContent = basis?.explanation || t('No saved population basis. Rebuild the world to create a new reference; your canon is preserved.');
       node('le-regiments-world').disabled = !regiments.some(row => row.authored)
         && !(state.loreOverrides?.regiments?.removed || []).length;
       node('le-regiments-raise').disabled = node('le-regiments-raise-fleet').disabled = !realm || !placesOf(realm).length;
@@ -165,7 +168,7 @@
       const added = new Set((state.loreOverrides?.regiments?.added || []).map(item => item.id));
       rows.innerHTML = regiments.length
         ? regiments.map(row => rowMarkup(row, placesOf(realm), added.has(row.id))).join('')
-        : `<p class="side-note le-regiments-none">${escapeHtml(realm.name)} keeps no regiments. Raise one.</p>`;
+        : `<p class="side-note le-regiments-none">${escapeHtml(t('{name} keeps no regiments. Raise one.', {name: realm.name}))}</p>`;
     }
 
     function raise(kind) {
@@ -209,7 +212,7 @@
       state.loreOverrides.regiments = nextOverrides(state.loreOverrides.regiments, readRows(realm));
       node('le-regiments-keep').disabled = true;
       const name = realm.name;
-      if (await save(`the armies of ${name}`)) { onChanged(); render(); status(`Kept as the armies of ${name}.`); }
+      if (await save(`the armies of ${name}`)) { onChanged(); render(); status('Kept as the armies of {name}.', {name}); }
     }
 
     async function useWorlds() {
@@ -223,7 +226,7 @@
       if (await save(`going back to the world's armies for ${name}`)) {
         onChanged();
         render();
-        status(`${name} has the world's armies again.`);
+        status("{name} has the world's armies again.", {name});
       }
     }
 

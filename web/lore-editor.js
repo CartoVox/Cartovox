@@ -6,6 +6,9 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function create(context = {}) {
     const document = context.document || {};
@@ -334,12 +337,12 @@ function renderLoreRecords() {
   const ownEvent = event => added.findIndex(row => String(row?.event ?? '') === String(event.event ?? '')
     && String(row?.year ?? '') === String(event.year ?? ''));
   const remove = (attr, index, label) => index < 0 ? ''
-    : `<button type="button" class="btn btn-ghost btn-sm" ${attr}="${index}" aria-label="Remove ${escapeHtml(label)}">${escapeHtml(say('Remove'))}</button>`;
+    : `<button type="button" class="btn btn-ghost btn-sm" ${attr}="${index}" aria-label="${escapeHtml(t('Remove {item}', { item: label }))}">${escapeHtml(say('Remove'))}</button>`;
   if (events) {
     document.getElementById('le-events-count').textContent = String(rows.length);
     events.innerHTML = rows.slice(-6).reverse().map(event => `<article class="lore-record-card">
       <header><span class="lore-record-date">${escapeHtml(event.year == null || event.year === '' ? 'Undated' : event.year)}</span><span class="side-note">${escapeHtml(tag(event))}</span>${
-        remove('data-le-remove-event', ownEvent(event), `the event in ${event.year ?? 'an undated year'}`)}</header>
+        remove('data-le-remove-event', ownEvent(event), event.year == null ? t('the event in an undated year') : t('the event in {year}', { year: event.year }))}</header>
       <p>${escapeHtml(event.event || '')}</p></article>`).join('')
       || '<p class="side-note" data-i18n="No events in this era yet.">No events in this era yet.</p>';
     if (rows.length > 6) events.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded events in this era.">Showing the last six recorded events in this era.</p>';
@@ -351,7 +354,7 @@ function renderLoreRecords() {
     hooks.innerHTML = rows.slice(-6).reverse().map(hook => `<article class="lore-record-card">
       <header><h4>${escapeHtml(hook.title || 'Untitled hook')}</h4><span class="lore-record-category">${escapeHtml(hook.category || 'Misc')}</span>${
         remove('data-le-remove-hook', ownHooks.findIndex(row => String(row?.title ?? '') === String(hook.title ?? '')),
-          `the story hook ${hook.title || ''}`)}</header>
+          t('the story hook {title}', { title: hook.title || '' }))}</header>
       ${hook.synopsis ? `<p>${escapeHtml(hook.synopsis)}</p>` : ''}</article>`).join('')
       || '<p class="side-note" data-i18n="No story hooks recorded yet.">No story hooks recorded yet.</p>';
     if (rows.length > 6) hooks.innerHTML += '<p class="side-note" data-i18n="Showing the last six recorded hooks.">Showing the last six recorded hooks.</p>';
@@ -370,11 +373,11 @@ function syncGeneratedLore() {
   const note = document.getElementById('le-generated-lore-note');
   if (!button) return;
   const off = generatedLoreIsOff();
-  button.textContent = off ? 'Suggest lore again' : 'Remove suggested lore';
+  button.textContent = off ? t('Suggest lore again') : t('Remove suggested lore');
   if (note) {
     note.textContent = off
-      ? 'No suggested lore; histories, faiths and hooks are yours to add.'
-      : 'Removes suggested histories, faiths and hooks; names and your edits stay.';
+      ? t('No suggested lore; histories, faiths and hooks are yours to add.')
+      : t('Removes suggested histories, faiths and hooks; names and your edits stay.');
   }
 }
 
@@ -385,7 +388,7 @@ async function toggleGeneratedLore() {
   if (!worldId || !button) return;
   const mode = generatedLoreIsOff() ? 'suggestions' : 'none';
   button.disabled = true;
-  if (status) status.textContent = 'Starting the story rebuild…';
+  if (status) status.textContent = t('Starting the story rebuild…');
   try {
     const response = await request(
       `/api/worlds/${encodeURIComponent(worldId)}/generated-lore`,
@@ -395,8 +398,8 @@ async function toggleGeneratedLore() {
     if (!response.ok) throw new Error(data.error || 'the rebuild could not start');
     if (status) {
       status.textContent = mode === 'none'
-        ? 'Rebuilding the story without suggested lore. The terrain, climate and places stay as they are.'
-        : 'Rebuilding the story with suggested lore.';
+        ? t('Rebuilding the story without suggested lore. The terrain, climate and places stay as they are.')
+        : t('Rebuilding the story with suggested lore.');
     }
     announceInteraction(status?.textContent || '');
     followJob();
@@ -526,7 +529,7 @@ async function reloadLatest() {
   await loadLoreOverrides();
   await refreshWorldData();
   if (status && !status.dataset.unreadable) {
-    status.textContent = 'reloaded the latest lore'; status.style.color = '';
+    status.textContent = t('reloaded the latest lore'); status.style.color = '';
   }
 }
 
@@ -538,7 +541,7 @@ async function reloadLatest() {
 async function persist(control, saved = () => {}) {
   const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
-  if (status) { status.textContent = 'Saving…'; status.style.color = ''; }
+  if (status) { status.textContent = t('Saving…'); status.style.color = ''; }
   const ticket = ++saveCount;
   const resumeDrawing = context.pauseMapDrawing?.();
   const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
@@ -553,20 +556,20 @@ async function persist(control, saved = () => {}) {
       showConflict(null);
       await refreshWorldData();
     }, {
-      control, working: 'Saving…',
-      notice: { title: 'Still saving the canon edit',
-                detail: 'The lore is being reapplied to the world; the map and Compendium refresh when it finishes.' },
+      control, working: t('Saving…'),
+      notice: { title: t('Still saving the canon edit'),
+                detail: t('The lore is being reapplied to the world; the map and Compendium refresh when it finishes.') },
     });
     if (status) {
-      const said = result.merged ? 'saved & reapplied, with the changes made elsewhere kept'
-        : 'saved & reapplied';
+      const said = result.merged ? t('saved & reapplied, with the changes made elsewhere kept')
+        : t('saved & reapplied');
       status.textContent = said;
       status.style.color = 'var(--ok)';
       // Back to the resting line, unless a later save has said something
       // since, even the same words.
       schedule(() => {
         if (ticket === saveCount && status.textContent === said) {
-          status.textContent = 'survives regeneration'; status.style.color = '';
+          status.textContent = t('survives regeneration'); status.style.color = '';
         }
       }, 2500);
     }
@@ -575,10 +578,10 @@ async function persist(control, saved = () => {}) {
     const conflict = e instanceof Helpers.LoreConflict;
     if (conflict) {
       showConflict(e.message);
-      announceInteraction('failed', 'The canon edit was not saved', e.message);
+      announceInteraction('failed', t('The canon edit was not saved'), e.message);
     }
     if (status) {
-      status.textContent = conflict ? 'not saved: changed elsewhere' : 'error: ' + e.message;
+      status.textContent = conflict ? t('not saved: changed elsewhere') : t('error: {message}', { message: e.message });
       status.style.color = 'var(--danger)';
     }
     return null;
@@ -695,7 +698,7 @@ async function stepHistory(direction) {
   renderHistory();
   await context.refreshLoreMap?.();
   const status = document.getElementById('lore-editor-status');
-  if (status) status.textContent = `${direction === 'undo' ? 'undid' : 'redid'} ${entry.label}`;
+  if (status) status.textContent = direction === 'undo' ? t('undid {label}', { label: entry.label }) : t('redid {label}', { label: entry.label });
   return true;
 }
 
@@ -855,10 +858,10 @@ function setupLoreEditor() {
     const button = el('le-apply-note');
     const status = el('lore-editor-status');
     button.disabled = true;
-    status.textContent = 'Saving…';
+    status.textContent = t('Saving…');
     const result = await saveNote(slug, text);
     button.disabled = false;
-    status.textContent = result.ok ? 'saved & reapplied' : `Not saved: ${result.error}`;
+    status.textContent = result.ok ? t('saved & reapplied') : t('Not saved: {message}', { message: result.error });
     if (result.ok) renderActiveCodexView();
   });
 
@@ -870,7 +873,7 @@ function setupLoreEditor() {
         showConflict(STALE_JSON, { translated: true });
         syncJsonApply();
         const status = el('lore-editor-status');
-        status.textContent = 'not saved: the lore changed since this JSON was started';
+        status.textContent = t('not saved: the lore changed since this JSON was started');
         status.style.color = 'var(--danger)';
         return;
       }
@@ -881,7 +884,7 @@ function setupLoreEditor() {
         saveLoreOverrides('the JSON edit', { control: el('le-apply-json') }));
     } catch (e) {
       const status = el('lore-editor-status');
-      status.textContent = 'invalid JSON: ' + e.message;
+      status.textContent = t('invalid JSON: {message}', { message: e.message });
       status.style.color = 'var(--danger)';
     }
   });

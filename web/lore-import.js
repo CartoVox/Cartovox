@@ -3,6 +3,10 @@
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const Helpers=typeof module!=='undefined'&&module.exports?require('./shared-helpers.js'):globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const mergeCount=count=>count===1?t('Merge 1 page'):t('Merge {count} pages',{count});
   function create(context){
     const {document:doc,state,renderMarkdown}=context;
     const request = context.fetch;
@@ -172,11 +176,11 @@
         for(const row of bulkMerge.rows){
           const label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Merge ${row.title} with ${row.entity.name}`});
           check.checked=bulkMerge.chosen.has(row.page_id);check.disabled=busy;
-          check.addEventListener('change',()=>{check.checked?bulkMerge.chosen.add(row.page_id):bulkMerge.chosen.delete(row.page_id);apply.disabled=busy||!bulkMerge.chosen.size;apply.textContent=`Merge ${bulkMerge.chosen.size} page${bulkMerge.chosen.size===1?'':'s'}`;});
-          label.append(check,doc.createTextNode(` ${row.title} is ${row.entity.name} · ${row.entity.kind_label||row.entity.kind}`));box.append(label);
+          check.addEventListener('change',()=>{check.checked?bulkMerge.chosen.add(row.page_id):bulkMerge.chosen.delete(row.page_id);apply.disabled=busy||!bulkMerge.chosen.size;apply.textContent=mergeCount(bulkMerge.chosen.size);});
+          label.append(check,doc.createTextNode(` ${t('{title} is {name} · {kind}',{title:row.title,name:row.entity.name,kind:row.entity.kind_label||row.entity.kind})}`));box.append(label);
         }
         if(bulkMerge.skipped.length){const left=element('details',null);left.append(element('summary',`${bulkMerge.skipped.length} left alone`));const list=element('ul',null);for(const row of bulkMerge.skipped)list.append(element('li',`${row.title}: ${row.reason}`));left.append(list);box.append(left);}
-        const apply=button(`Merge ${bulkMerge.chosen.size} page${bulkMerge.chosen.size===1?'':'s'}`,applyBulkMerge,!bulkMerge.chosen.size);apply.id='lore-merge-all-apply';
+        const apply=button(mergeCount(bulkMerge.chosen.size),applyBulkMerge,!bulkMerge.chosen.size);apply.id='lore-merge-all-apply';
         box.append(apply,button('Cancel',()=>{bulkMerge=null;message='Nothing was merged.';render();}));
       }else{
         const start=button('Merge every exact match',previewBulkMerge);start.id='lore-merge-all';box.append(start);
@@ -208,8 +212,8 @@
       // What it applies to: the whole world, some of the world's entries, or the map (world/lore_scope.py).
       let scope=page.scope||null;
       const scopeBox=scopeControl({label:title,scope,onChange:value=>{scope=value;},disabled:busy,idPrefix:`lore-record-scope-${page.id}`});
-      const aliases=element('input',null,{type:'text','aria-label':`Aliases of ${title}, separated by ;`,placeholder:'Other names, separated by ;'});aliases.value=(page.aliases||[]).join('; ');
-      const fields=element('textarea',null,{rows:'4','aria-label':`Custom fields of ${title}, one per line as Name: value`,placeholder:'Name: value, one per line'});
+      const aliases=element('input',null,{type:'text','aria-label':`Aliases of ${title}, separated by ;`,placeholder:t('Other names, separated by ;')});aliases.value=(page.aliases||[]).join('; ');
+      const fields=element('textarea',null,{rows:'4','aria-label':`Custom fields of ${title}, one per line as Name: value`,placeholder:t('Name: value, one per line')});
       fields.value=Object.entries(page.fields||{}).map(([key,value])=>`${key}: ${value}`).join('\n');
       for(const control of [type,aliases,fields])control.disabled=busy;
       const save=button('Save record',()=>saveRecord(page.id,{action:'edit-record',type:type.value,aliases:aliases.value,fields:recordFields(fields.value),...(JSON.stringify(scope)!==JSON.stringify(page.scope||null)?{scope}:{})},'Record saved. Undo record edit takes it back; the import’s report stays as it was.'));save.id='lore-record-save';
@@ -223,7 +227,7 @@
         for(const row of duplicateRows.rows){
           const label=`Merge into ${row.title} · ${row.entity_type}${row.batch===report.id?'':' · '+row.batch_title}`;
           const pick=button(label,()=>saveRecord(page.id,{action:'merge-record',target_batch:row.batch,target_page:row.page},`Merged into ${row.title}. Its relationships now point there; Unmerge takes it back.`),!row.same_type);
-          if(!row.same_type)pick.title='Give both records the same type first';list.append(pick);
+          if(!row.same_type)pick.title=t('Give both records the same type first');list.append(pick);
         }
         if(!duplicateRows.rows.length)list.append(element('p','No other imported record to merge with.'));
         box.append(list);
@@ -252,8 +256,8 @@
       const list=element('ul',null);
       for(const row of rows){
         const item=element('li',null);
-        item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name,'aria-label':`Download ${row.name}`}),doc.createTextNode(` · ${fileSize(row.bytes)}${row.added?'':' · came with the import'}`));
-        if(row.added&&!opened.trash){const off=button('Take off',()=>saveAttachment(page.id,{action:'detach',name:row.name},`${row.name} taken off this page.`));off.setAttribute('aria-label',`Take ${row.name} off this page`);item.append(doc.createTextNode(' '),off);}
+        item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name,'aria-label':`Download ${row.name}`}),doc.createTextNode(` · ${fileSize(row.bytes)}${row.added?'':` · ${t('came with the import')}`}`));
+        if(row.added&&!opened.trash){const off=button('Take off',()=>saveAttachment(page.id,{action:'detach',name:row.name},`${row.name} taken off this page.`));off.setAttribute('aria-label',t('Take {name} off this page',{name:row.name}));item.append(doc.createTextNode(' '),off);}
         list.append(item);
       }
       if(rows.length)box.append(list);
@@ -356,7 +360,7 @@
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}
         // One page elsewhere in the vault, or another import's page by a title or alias: the Compendium opens it.
         if(match?.status==='unique'&&match.existing.length===1&&context.openCodexArticle){context.openCodexArticle(link.dataset.wikilink);return;}
-        linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
+        linkStatus.textContent=t('No unique imported page for this link. Review its matches below.');});
       const related=element('div',null);related.append(element('h4','Wiki-link review'));
       for(const link of page.links||[]){
         const line=element('p',`${link.target}: ${link.status}. `);
@@ -399,8 +403,8 @@
       const list=element('div',null,{class:'lore-import-rows'});
       for(const page of review.pages){
         const item=element('article',null),label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Import row ${page.id}: ${page.title||'Untitled'}`});check.disabled=busy||!!page.error;check.checked=selected.has(page.id);
-        check.addEventListener('change',()=>{check.checked?selected.add(page.id):selected.delete(page.id);counts.textContent=`${selected.size} selected of ${review.pages.length} pages`;commitButton.disabled=busy||!selected.size;});
-        label.append(check,doc.createTextNode(` ${page.title||'Untitled'} · ${page.kind} · ${review.files[page.source].name}${page.sheet?` › ${page.sheet}`:''}, record ${page.row}`));item.append(label);
+        check.addEventListener('change',()=>{check.checked?selected.add(page.id):selected.delete(page.id);counts.textContent=t('{count} selected of {total} pages',{count:selected.size,total:review.pages.length});commitButton.disabled=busy||!selected.size;});
+        label.append(check,doc.createTextNode(` ${page.title||t('Untitled')} · ${page.kind} · ${review.files[page.source].name}${page.sheet?` › ${page.sheet}`:''}, ${t('record {number}',{number:page.row})}`));item.append(label);
         const categoryLabel=element('label','Category '),typeId='lore-record-type-'+page.id,type=element('select',null,{id:typeId,'aria-label':'Record type for row '+page.id});
         for(const value of recordTypes)type.append(element('option',typeLabel(value),{value}));
         type.value=page.entity_type||'note';type.disabled=busy;type.addEventListener('change',()=>convert(page.id,type.value,false,typeId));categoryLabel.append(type);item.append(categoryLabel);
@@ -411,7 +415,7 @@
           const locationId='lore-source-location-'+page.id,locationLabel=element('label',null),location=element('input',null,{type:'checkbox',id:locationId,'aria-label':'Use source coordinates for row '+page.id});
           location.checked=!!review.conversion?.[page.id]?.coordinates;location.disabled=busy;
           location.addEventListener('change',()=>convert(page.id,'place',location.checked,locationId));
-          locationLabel.append(location,doc.createTextNode(` Copy source latitude ${page.source_coordinates.latitude||'(missing)'}, longitude ${page.source_coordinates.longitude||'(missing)'}`));item.append(locationLabel);
+          locationLabel.append(location,doc.createTextNode(` ${t('Copy source latitude {latitude}, longitude {longitude}',{latitude:page.source_coordinates.latitude||t('(missing)'),longitude:page.source_coordinates.longitude||t('(missing)')})}`));item.append(locationLabel);
         }
         if(page.entity_type==='place'&&!page.import_point)item.append(element('p','No location will be copied. Place it on the world map after import.'));
         if(page.import_point)item.append(element('p',`Place location to import: ${page.import_point.lat}° latitude, ${page.import_point.lon}° longitude.`));
@@ -466,7 +470,7 @@
           const files=element('details',null,{class:'lore-batch-files'});files.append(element('summary',`${kept.length} file${kept.length===1?'':'s'} kept with this batch`));
           const list=element('ul',null);
           for(const row of kept){const item=element('li',null);const titles=row.pages.map(id=>opened.report.pages.find(page=>page.id===id)?.title).filter(Boolean);
-            item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name}),doc.createTextNode(` · ${fileSize(row.bytes)} · ${titles.length?titles.join(', '):'no page carries it'}`));list.append(item);}
+            item.append(element('a',row.name,{href:fileUrl(row.path),download:row.name}),doc.createTextNode(` · ${fileSize(row.bytes)} · ${titles.length?titles.join(', '):t('no page carries it')}`));list.append(item);}
           files.append(list);panel.append(files);
         }
         if(!opened.trash&&(opened.edits?.undo||opened.edits?.redo))panel.append(button('Undo page edit',()=>savePage(null,'undo'),!opened.edits.undo),button('Redo page edit',()=>savePage(null,'redo'),!opened.edits.redo));

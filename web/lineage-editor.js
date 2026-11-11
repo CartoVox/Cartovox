@@ -5,6 +5,9 @@
   if (root) root.AtlasLineageEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function layout(rows, {vertical = false, columns = 2} = {}) {
     const positions = new Map(), levels = new Map(), pending = new Set(rows.map(r=>r.id));
     while (pending.size) {
@@ -35,7 +38,7 @@
     let data = null, epoch = 0, kind = 'religions', selected = null, mounted = false;
     let zoom = null, loadedWorld = null, diagramColumns = 1;
     const rows = ()=>data?.trees?.[kind] || [];
-    const status = text=>{ node('le-tree-status').textContent = text; };
+    const status = (text, values)=>{ node('le-tree-status').textContent = t(text, values); };
     const options = (list, current)=>list.map(r=>`<option value="${esc(r.id)}" ${r.id===current?'selected':''}>${esc(r.name)}</option>`).join('');
     function mount() {
       if (mounted) return true;
@@ -45,7 +48,7 @@
       group.innerHTML=`<summary data-i18n="Religion &amp; language trees">Religion &amp; language trees</summary>
         <div class="authoring-tool-body">
           <div class="lineage-toolbar">
-            <label>Tree <select id="le-tree-kind"><option value="religions" data-i18n="Religions">Religions</option><option value="languages" data-i18n="Languages">Languages</option></select></label>
+            <label data-i18n="Tree">Tree <select id="le-tree-kind"><option value="religions" data-i18n="Religions">Religions</option><option value="languages" data-i18n="Languages">Languages</option></select></label>
             <button type="button" id="le-tree-export" class="btn btn-ghost btn-sm" data-i18n="Export tree SVG">Export tree SVG</button>
           </div>
           <figure class="lineage-preview">
@@ -60,17 +63,17 @@
           </figure>
           <section class="lineage-inspector" aria-labelledby="le-tree-heading">
             <header class="lineage-inspector-head"><h4 id="le-tree-heading" data-i18n="Edit branch">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm" data-i18n="Add branch">Add branch</button></header>
-            <label>Branch <select id="le-tree-node"></select></label>
+            <label data-i18n="Branch">Branch <select id="le-tree-node"></select></label>
             <div class="lore-form-grid">
-              <label>Name <input id="le-tree-name" maxlength="120"></label>
-              <label>Type <select id="le-tree-type"></select></label>
+              <label data-i18n="Name">Name <input id="le-tree-name" maxlength="120"></label>
+              <label data-i18n="Type">Type <select id="le-tree-type"></select></label>
             </div>
-            <fieldset class="lineage-parents"><legend>Parent branches <span id="le-tree-parent-count"></span></legend>
+            <fieldset class="lineage-parents"><legend data-i18n="Parent branches">Parent branches <span id="le-tree-parent-count"></span></legend>
               <p class="side-note" data-i18n="Choose up to four origins. Leave all unchecked for a root.">Choose up to four origins. Leave all unchecked for a root.</p>
               <div id="le-tree-parent-options"></div>
               <select id="le-tree-parents" multiple hidden aria-hidden="true" tabindex="-1"></select>
             </fieldset>
-            <label>Description <textarea id="le-tree-description" rows="3" maxlength="2000" placeholder="Its origins, beliefs or speech communities" data-i18n-attrs="placeholder"></textarea></label>
+            <label data-i18n="Description">Description <textarea id="le-tree-description" rows="3" maxlength="2000" placeholder="Its origins, beliefs or speech communities" data-i18n-attrs="placeholder"></textarea></label>
             <button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm" data-i18n="Suggest names">Suggest names</button>
           </section>
           <div class="lore-section-footer">
@@ -171,24 +174,24 @@
     function draw() {
       diagramColumns=node('le-tree-diagram').clientWidth>=470?2:1;
       const list=rows(), {positions,width,height}=layout(list,{vertical:true,columns:diagramColumns});
-      node('le-tree-count').textContent=`${list.length} branch${list.length===1?'':'es'}`;
+      node('le-tree-count').textContent=list.length===1?t('1 branch'):t('{count} branches',{count:list.length});
       if(!list.length){node('le-tree-diagram').innerHTML='<p class="side-note" data-i18n="No branches recorded. Add a branch to start this tree.">No branches recorded. Add a branch to start this tree.</p>';return;}
       const links=list.flatMap(row=>(row.parent_ids||[]).map(parent=>{
         const a=positions.get(parent), b=positions.get(row.id);if(!a||!b)return '';
         return `<path class="lineage-link" d="M${a.x+100},${a.y+54} C${a.x+100},${a.y+79} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
       })).join('');
       const branches=list.map(row=>{
-        const {x,y}=positions.get(row.id), type=row.kind+(row.suggested?' · suggestion':'');
-        return `<g class="lineage-node${row.id===selected?' is-selected':''}" transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="Edit ${esc(row.name)}" aria-pressed="${row.id===selected}">
-          <title>${esc(row.name)} · ${esc(row.kind)}${row.suggested?' · suggestion':''}</title><rect width="200" height="54" rx="7"/>
+        const {x,y}=positions.get(row.id), type=row.kind+(row.suggested?` · ${t('suggestion')}`:'');
+        return `<g class="lineage-node${row.id===selected?' is-selected':''}" transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(t('Edit {name}',{name:row.name}))}" aria-pressed="${row.id===selected}">
+          <title>${esc(row.name)} · ${esc(row.kind)}${row.suggested?` · ${esc(t('suggestion'))}`:''}</title><rect width="200" height="54" rx="7"/>
           <text class="lineage-node-name" data-tree-label="${esc(row.name)}" x="10" y="22">${esc(row.name)}</text><text class="lineage-node-type" data-tree-label="${esc(type)}" x="10" y="41">${esc(type)}</text></g>`;
       }).join('');
-      node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" data-width="${width}" data-height="${height}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${kind==='religions'?'Religion':'Language'} hierarchy">${links}${branches}</svg>`;
+      node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" data-width="${width}" data-height="${height}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(kind==='religions'?t('Religion hierarchy'):t('Language hierarchy'))}">${links}${branches}</svg>`;
       sizeDiagram();
     }
     function fill() {
       const current=rows().find(r=>r.id===selected);
-      node('le-tree-heading').textContent=current?'Edit branch':'New branch';
+      node('le-tree-heading').textContent=current?t('Edit branch'):t('New branch');
       node('le-tree-node').value=current?.id||'';
       node('le-tree-name').value=current?.name||'';node('le-tree-description').value=current?.description||'';
       const type=current?.kind||(kind==='languages'?'Language':'Faith');
@@ -244,7 +247,7 @@
       const ok=await save(`the ${treeKind==='religions'?'religion':'language'} branch ${name}`);
       if(state.activeWorldId!==world)return;
       if(!ok){state.loreOverrides=before;selected=previousSelection;status('Branch not saved. Check the canon editor message; ancestry loops are not allowed.');node('le-tree-save').disabled=false;return;}
-      await load();status(`Saved ${name}.`);
+      await load();status('Saved {name}.',{name});
     }
     async function remove() {
       const record=state.loreOverrides?.lineages?.[kind], branch=record?.added?.find(r=>r.id===selected);
@@ -261,7 +264,7 @@
       const ok=await save(`removing the branch ${branch.name}`);
       if(world!==state.activeWorldId)return;
       if(!ok){state.loreOverrides=before;fill();status('The branch was not removed. Check the canon editor message.');return;}
-      selected=null;await load();status(`Removed ${branch.name}; its children keep their other parents. Undo is available in the canon editor.`);
+      selected=null;await load();status('Removed {name}; its children keep their other parents. Undo is available in the canon editor.',{name:branch.name});
     }
     return {mount,load,render,layout};
   }

@@ -22,6 +22,9 @@
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
   const root = typeof globalThis !== 'undefined' ? globalThis : {};
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const MANIFEST = '.cartovox/vault-export.json';
   const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
   /* What the server accepts in one request (studio_routes/request.py, a
@@ -75,15 +78,15 @@
     const counts = review?.counts || {};
     const parts = [];
     const edited = (counts.edited || 0) + (counts.renamed || 0);
-    if (edited) parts.push(`${edited} changed`);
-    if (counts.moved) parts.push(`${counts.moved} moved`);
-    if (counts.new) parts.push(`${counts.new} new`);
-    if (counts.conflict) parts.push(`${counts.conflict} changed on both sides`);
+    if (edited) parts.push(t('{count} changed', { count: edited }));
+    if (counts.moved) parts.push(t('{count} moved', { count: counts.moved }));
+    if (counts.new) parts.push(t('{count} new', { count: counts.new }));
+    if (counts.conflict) parts.push(t('{count} changed on both sides', { count: counts.conflict }));
     // Deleted pages are only worth a word when something can be done about them.
     const deleted = (review?.items || []).filter(item => item.status === 'missing' && (item.options || []).length > 1).length;
-    if (deleted) parts.push(`${deleted} deleted`);
-    if (!parts.length) return 'Nothing in this vault differs from the world.';
-    return `${parts.join(', ')}. Nothing is written until you bring it back.`;
+    if (deleted) parts.push(t('{count} deleted', { count: deleted }));
+    if (!parts.length) return t('Nothing in this vault differs from the world.');
+    return t('{changes}. Nothing is written until you bring it back.', { changes: parts.join(', ') });
   }
 
   function create(context) {
@@ -147,27 +150,27 @@
       const options = item.options || [];
       const choice = chosen[item.id] || item.default;
       const select = options.length > 1
-        ? `<label class="vault-sync-choice"><span>What to do</span><select data-vault-choice="${escapeHtml(item.id)}">${
+        ? `<label class="vault-sync-choice"><span data-i18n="What to do">What to do</span><select data-vault-choice="${escapeHtml(item.id)}">${
           options.map(option => `<option value="${option}"${option === choice ? ' selected' : ''}>${
-            escapeHtml(CHOICE_LABELS[option] || option)}</option>`).join('')}</select></label>`
+            escapeHtml(t(CHOICE_LABELS[option] || option))}</option>`).join('')}</select></label>`
         : '';
       const changes = (item.changes || []).length
         ? `<ul class="vault-sync-changes">${item.changes.map(change => `<li><strong>${escapeHtml(change.label)}</strong>${
           change.value ? ` — ${escapeHtml(change.value)}` : ''}</li>`).join('')}</ul>` : '';
       const links = (item.links || []).length
-        ? `<p class="vault-sync-links">Links: ${item.links.map(link => `<span class="vault-sync-link is-${
+        ? `<p class="vault-sync-links">${escapeHtml(t('Links:'))} ${item.links.map(link => `<span class="vault-sync-link is-${
           escapeHtml(link.status)}" title="${escapeHtml(link.status === 'found' ? link.paths[0] || ''
-          : link.status === 'ambiguous' ? 'More than one page has this name' : 'No page has this name yet')}">${
+          : link.status === 'ambiguous' ? t('More than one page has this name') : t('No page has this name yet'))}">${
           escapeHtml(link.target)}</span>`).join(' ')}</p>` : '';
       const diff = (item.diff || []).length
-        ? `<details class="vault-sync-diff"><summary>Show the change</summary><pre>${
+        ? `<details class="vault-sync-diff"><summary data-i18n="Show the change">Show the change</summary><pre>${
           item.diff.map(line => `<span class="${line.startsWith('+') ? 'is-added' : line.startsWith('-')
             ? 'is-removed' : ''}">${escapeHtml(line)}</span>`).join('\n')}</pre></details>` : '';
       return `<article class="vault-sync-item" data-vault-item="${escapeHtml(item.id)}" data-status="${
         escapeHtml(item.status)}">
         <header><strong>${escapeHtml(item.title)}</strong>
           <span class="vault-sync-owner">${escapeHtml(item.owner_label || '')}</span>
-          <span class="vault-sync-badge">${escapeHtml(STATUS_LABELS[item.status] || item.status)}</span></header>
+          <span class="vault-sync-badge">${escapeHtml(t(STATUS_LABELS[item.status] || item.status))}</span></header>
         <p class="vault-sync-path">${escapeHtml(item.path)}</p>
         <p class="vault-sync-summary">${escapeHtml(item.summary || '')}</p>
         ${changes}${links}${select}${diff}
@@ -183,23 +186,25 @@
       const missing = review.items.filter(item => item.status === 'missing' && (item.options || []).length <= 1);
       const notes = (review.notes || []).map(note => `<p class="side-note">${escapeHtml(note)}</p>`).join('');
       const ignored = (review.ignored || []).length
-        ? `<details class="vault-sync-missing"><summary>${review.ignored.length} file${
-          review.ignored.length === 1 ? '' : 's'} left out</summary><ul>${review.ignored.map(row =>
+        ? `<details class="vault-sync-missing"><summary>${escapeHtml(review.ignored.length === 1 ? t('1 file left out')
+          : t('{count} files left out', { count: review.ignored.length }))}</summary><ul>${review.ignored.map(row =>
           `<li>${escapeHtml(row.path)} — ${escapeHtml(row.reason)}</li>`).join('')}</ul></details>` : '';
       host.innerHTML = `${notes}${listed.map(itemMarkup).join('')}${missing.length
-        ? `<details class="vault-sync-missing"><summary>${missing.length} page${missing.length === 1 ? ' is' : 's are'
-        } not in your vault. CartoVox keeps ${missing.length === 1 ? 'it' : 'them'}.</summary><ul>${
+        ? `<details class="vault-sync-missing"><summary>${escapeHtml(missing.length === 1
+          ? t('1 page is not in your vault. CartoVox keeps it.')
+          : t('{count} pages are not in your vault. CartoVox keeps them.', { count: missing.length }))}</summary><ul>${
           missing.slice(0, 200).map(item => `<li>${escapeHtml(item.path)}</li>`).join('')}</ul></details>` : ''}${ignored}`;
       el('vault-sync-summary').textContent = summary(review);
       const count = writes(review, chosen);
       const button = el('vault-sync-apply');
       button.disabled = count === 0;
-      button.textContent = count ? `Bring back ${count} page${count === 1 ? '' : 's'}` : 'Nothing to bring back';
+      button.textContent = !count ? t('Nothing to bring back') : count === 1 ? t('Bring back 1 page')
+        : t('Bring back {count} pages', { count });
     }
 
     async function read(source) {
       if (!state.activeWorldId) {
-        setStatus('Open a saved world before bringing its vault back.', true);
+        setStatus(t('Open a saved world before bringing its vault back.'), true);
         return;
       }
       // The review is made for the world open now, and only ever applied to
@@ -214,27 +219,26 @@
       let preview = null;
       try {
         await track(async () => {
-          setStatus('Reading the vault…');
+          setStatus(t('Reading the vault…'));
           picked = await source();
           preview = await api({ ...picked, action: picked.inbox ? 'inbox-preview' : 'preview' }, world);
-        }, { control: [el('btn-vault-sync-zip'), el('btn-vault-sync-folder')], working: 'Reading…',
-             notice: { title: 'Reading the vault', detail: 'Comparing every page with what was exported.' } });
+        }, { control: [el('btn-vault-sync-zip'), el('btn-vault-sync-folder')], working: t('Reading…'),
+             notice: { title: t('Reading the vault'), detail: t('Comparing every page with what was exported.') } });
       } catch (error) {
-        if (ticket === reading) setStatus(error.message || 'The vault could not be read.', true);
+        if (ticket === reading) setStatus(error.message || t('The vault could not be read.'), true);
         return;
       }
       if (ticket !== reading) return;  // a later read took over
       if (state.activeWorldId !== world) {
-        setStatus('Another world was opened while the vault was read, so nothing was compared. '
-          + 'Choose the vault again in the world it belongs to.', true);
+        setStatus(t('Another world was opened while the vault was read, so nothing was compared. Choose the vault again in the world it belongs to.'), true);
         return;
       }
       upload = picked;
       review = preview;
       chosen = {};
-      el('vault-sync-title').textContent = `Bring back ${upload.label}`;
+      el('vault-sync-title').textContent = t('Bring back {name}', { name: upload.label });
       renderReview();
-      setStatus('Review the vault’s changes before anything is written.');
+      setStatus(t('Review the vault’s changes before anything is written.'));
       if (!dialog.open) dialog.showModal?.();
     }
 
@@ -243,8 +247,7 @@
       const status = el('vault-sync-dialog-status');
       if (state.activeWorldId !== owner) {
         // Said, not silently skipped: the button otherwise looks broken.
-        status.textContent = 'This review was made for another world. Nothing was written. '
-          + 'Open that world again, or choose the vault again here.';
+        status.textContent = t('This review was made for another world. Nothing was written. Open that world again, or choose the vault again here.');
         status.classList.add('is-error');
         return;
       }
@@ -252,19 +255,19 @@
       try {
         const result = await track(() => api({
           ...upload, action: upload.inbox ? 'inbox-apply' : 'apply', token: review.token, decisions: decisions(review, chosen),
-        }, world), { control: el('vault-sync-apply'), working: 'Bringing it back…', region: el('vault-sync-items'),
-              notice: { title: 'Bringing the vault back', detail: 'Lore edits redraw the Compendium; a large world takes a while.' } });
+        }, world), { control: el('vault-sync-apply'), working: t('Bringing it back…'), region: el('vault-sync-items'),
+              notice: { title: t('Bringing the vault back'), detail: t('Lore edits redraw the Compendium; a large world takes a while.') } });
         el('vault-sync-dialog').close?.();
         const count = result.applied.length;
-        setStatus(count ? `Brought back ${count} page${count === 1 ? '' : 's'} from ${upload.label}.`
-          : 'Nothing was brought back.');
+        setStatus(!count ? t('Nothing was brought back.') : count === 1 ? t('Brought back 1 page from {name}.', { name: upload.label })
+          : t('Brought back {count} pages from {name}.', { count, name: upload.label }));
         review = null; upload = null;
         renderKept(result.status);
         await changed?.();
       } catch (error) {
         status.textContent = error.status === 409
-          ? `${error.message} Choose the vault again to see its changes now.`
-          : (error.message || 'The vault could not be brought back.');
+          ? `${error.message} ${t('Choose the vault again to see its changes now.')}`
+          : (error.message || t('The vault could not be brought back.'));
         status.classList.add('is-error');
       }
     }
@@ -278,15 +281,15 @@
       host.hidden = false;
       const hidden = data?.hidden || [];
       const rows = pages.map(row => `<li><span>${escapeHtml(row.page.replace(/\.md$/, ''))}</span>
-        <span class="side-note">${row.changes} line change${row.changes === 1 ? '' : 's'}${
-          row.waiting ? ' · waiting for its page' : row.kept ? ` · ${row.kept} kept at the foot` : ''}</span>
-        <button type="button" class="btn btn-ghost btn-sm" data-vault-forget="${escapeHtml(row.page)}">Stop keeping</button></li>`);
-      host.innerHTML = `${pages.length ? `<p class="side-note">Your vault edits kept on CartoVox’s pages, laid on them
+        <span class="side-note">${escapeHtml(row.changes === 1 ? t('1 line change') : t('{count} line changes', { count: row.changes }))}${
+          row.waiting ? ` · ${escapeHtml(t('waiting for its page'))}` : row.kept ? ` · ${escapeHtml(t('{count} kept at the foot', { count: row.kept }))}` : ''}</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-vault-forget="${escapeHtml(row.page)}" data-i18n="Stop keeping">Stop keeping</button></li>`);
+      host.innerHTML = `${pages.length ? `<p class="side-note" data-i18n="Your vault edits kept on CartoVox’s pages, laid on them every time they are redrawn:">Your vault edits kept on CartoVox’s pages, laid on them
         every time they are redrawn:</p><ul class="vault-sync-kept-list">${rows.join('')}</ul>` : ''}${hidden.length
-        ? `<p class="side-note">Pages you deleted in your vault, left out of it:</p><ul class="vault-sync-kept-list">${
+        ? `<p class="side-note" data-i18n="Pages you deleted in your vault, left out of it:">Pages you deleted in your vault, left out of it:</p><ul class="vault-sync-kept-list">${
           hidden.map(row => `<li><span>${escapeHtml(row.name)}</span><span class="side-note">${escapeHtml(row.page.replace(/\.md$/, ''))}</span>
-          <button type="button" class="btn btn-ghost btn-sm" data-vault-unhide="${escapeHtml(row.page)}">Show it again</button></li>`).join('')}</ul>` : ''}${last
-        ? `<button type="button" id="btn-vault-sync-undo" class="btn btn-ghost btn-sm">Undo the last vault sync</button>` : ''}`;
+          <button type="button" class="btn btn-ghost btn-sm" data-vault-unhide="${escapeHtml(row.page)}" data-i18n="Show it again">Show it again</button></li>`).join('')}</ul>` : ''}${last
+        ? `<button type="button" id="btn-vault-sync-undo" class="btn btn-ghost btn-sm" data-i18n="Undo the last vault sync">Undo the last vault sync</button>` : ''}`;
     }
 
     async function refresh() {
@@ -300,12 +303,12 @@
 
     async function keptAction(body, control, done) {
       try {
-        const result = await track(() => api(body), { control, working: 'Redrawing…' });
+        const result = await track(() => api(body), { control, working: t('Redrawing…') });
         renderKept(result.status || result);
-        setStatus(done);
+        setStatus(t(done));
         await changed?.();
       } catch (error) {
-        setStatus(error.message || 'That did not work.', true);
+        setStatus(error.message || t('That did not work.'), true);
       }
     }
 
@@ -333,7 +336,7 @@
       el('vault-sync-apply')?.addEventListener('click', apply);
       el('vault-sync-cancel')?.addEventListener('click', () => {
         el('vault-sync-dialog').close?.();
-        setStatus('Nothing was written.');
+        setStatus(t('Nothing was written.'));
       });
       el('vault-sync-kept')?.addEventListener('click', event => {
         const forget = event.target.closest?.('[data-vault-forget]');

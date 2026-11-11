@@ -5,6 +5,9 @@
   if (root) root.AtlasRollTables = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function weighted(entries, random = Math.random) {
     if (!Array.isArray(entries) || !entries.length || entries.some(row => !row.text?.trim()
@@ -36,7 +39,7 @@
       recovered = drafts.size > 0;
     } catch (_) { /* Keep in-memory drafts if this browser cannot use tab storage. */ }
     const node = id => doc.getElementById('roll-table-' + id);
-    const message = text => { if (node('status')) node('status').textContent = text; };
+    const message = (text, values) => { if (node('status')) node('status').textContent = t(text, values); };
     const key = id => world + ':' + id;
     const current = () => data?.tables.find(row => row.id === selected);
     const dirty = () => Boolean(drafts.get(key(selected)));
@@ -53,14 +56,14 @@
       if (panel || !parent) return;
       panel = doc.createElement('details');
       panel.id = 'campaign-roll-tables'; panel.className = 'campaign-disclosure';
-      panel.innerHTML = `<summary>Roll tables</summary>
+      panel.innerHTML = `<summary data-i18n="Roll tables">Roll tables</summary>
         <p class="side-note" data-keep-note data-i18n="Encounters, foraging, hazards, weather, rumours, loot and travel events for the GM, read from your world. Story suggestions, not simulated events. Review and edit for your campaign.">Encounters, foraging, hazards, weather, rumours, loot and travel events for the GM, read from your world. Story suggestions, not simulated events. Review and edit for your campaign.</p>
-        <label>Biome or region <select id="roll-table-scope" aria-label="Roll table biome or region"></select></label>
-        <label>Kind <select id="roll-table-kind" aria-label="Roll table kind"><option value="encounters" data-i18n="Encounters">Encounters</option><option value="foraging" data-i18n="Foraging">Foraging</option><option value="hazards" data-i18n="Hazards">Hazards</option><option value="weather" data-i18n="Weather">Weather</option><option value="rumours" data-i18n="Rumours">Rumours</option><option value="loot" data-i18n="Loot">Loot</option><option value="travel" data-i18n="Travel events">Travel events</option></select></label>
+        <label data-i18n="Biome or region">Biome or region <select id="roll-table-scope" aria-label="Roll table biome or region" data-i18n-attrs="aria-label"></select></label>
+        <label data-i18n="Kind">Kind <select id="roll-table-kind" aria-label="Roll table kind" data-i18n-attrs="aria-label"><option value="encounters" data-i18n="Encounters">Encounters</option><option value="foraging" data-i18n="Foraging">Foraging</option><option value="hazards" data-i18n="Hazards">Hazards</option><option value="weather" data-i18n="Weather">Weather</option><option value="rumours" data-i18n="Rumours">Rumours</option><option value="loot" data-i18n="Loot">Loot</option><option value="travel" data-i18n="Travel events">Travel events</option></select></label>
         <label id="roll-table-season-row" hidden><span data-i18n="Season">Season</span> <select id="roll-table-season" aria-label="Season of the weather table" data-i18n-attrs="aria-label"><option value="" data-i18n="The whole year">The whole year</option><option value="spring" data-i18n="Spring">Spring</option><option value="summer" data-i18n="Summer">Summer</option><option value="autumn" data-i18n="Autumn">Autumn</option><option value="winter" data-i18n="Winter">Winter</option></select></label>
-        <div class="btn-row"><button type="button" id="roll-table-generate" class="btn btn-ghost btn-sm">Create suggested table</button>
-          <button type="button" id="roll-table-reload" class="btn btn-ghost btn-sm">Reload tables</button></div>
-        <label>Saved table <select id="roll-table-select" aria-label="Saved roll table"></select></label>
+        <div class="btn-row"><button type="button" id="roll-table-generate" class="btn btn-ghost btn-sm" data-i18n="Create suggested table">Create suggested table</button>
+          <button type="button" id="roll-table-reload" class="btn btn-ghost btn-sm" data-i18n="Reload tables">Reload tables</button></div>
+        <label data-i18n="Saved table">Saved table <select id="roll-table-select" aria-label="Saved roll table" data-i18n-attrs="aria-label"></select></label>
         <div id="roll-table-editor"></div>
         <p id="roll-table-result" role="status" class="side-note" data-keep-note></p>
         <p id="roll-table-status" role="status" class="side-note" data-keep-note></p>`;
@@ -111,27 +114,27 @@
     function renderEditor() {
       const table = current(), editor = node('editor');
       node('result').textContent = '';
-      if (!table) { editor.innerHTML = '<p class="side-note">Create a table from an available saved biome or region.</p>'; return; }
+      if (!table) { editor.innerHTML = '<p class="side-note" data-i18n="Create a table from an available saved biome or region.">Create a table from an available saved biome or region.</p>'; return; }
       const draft = drafts.get(key(selected)) || table;
       let end = 0;
       editor.innerHTML = `<p class="side-note" data-keep-note>${escape(table.scope.name)} · ${table.scope.biomes.map(row => escape(row.name) + ' ' + Math.round(row.share * 100) + '%').join(', ')}
-        ${table.stale ? ' · Context is from an older world revision; your entries are preserved.' : ''}</p>
-        <label>Title <input id="roll-table-title" maxlength="160" value="${escape(draft.title)}" aria-label="Roll table title"></label>
-        <label>GM notes <textarea id="roll-table-notes" rows="2" maxlength="4000" aria-label="Roll table GM notes">${escape(draft.notes)}</textarea></label>
+        ${table.stale ? ` · ${escape(t('Context is from an older world revision; your entries are preserved.'))}` : ''}</p>
+        <label data-i18n="Title">Title <input id="roll-table-title" maxlength="160" value="${escape(draft.title)}" aria-label="Roll table title" data-i18n-attrs="aria-label"></label>
+        <label data-i18n="GM notes">GM notes <textarea id="roll-table-notes" rows="2" maxlength="4000" aria-label="Roll table GM notes" data-i18n-attrs="aria-label">${escape(draft.notes)}</textarea></label>
         <div class="campaign-table-list">${draft.entries.map((row, index) => {
           const start = end + 1; end += row.weight;
-          return `<div class="campaign-table-row" data-roll-row="${index}"><span>Result ${index + 1} · range ${start}–${end}</span>
-            <textarea rows="2" maxlength="1000" aria-label="Roll result ${index + 1}">${escape(row.text)}</textarea>
-            <label>Weight <input type="number" min="1" max="100" step="1" value="${row.weight}" data-roll-weight aria-label="Weight for result ${index + 1}"></label>
-            ${table.kind === 'foraging' ? `<label><span data-i18n="Days of supplies">Days of supplies</span> <input type="number" min="0" max="30" step="1" value="${row.days ?? ''}" data-roll-days aria-label="Days of supplies result ${index + 1} restocks"></label>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-roll-remove="${index}"${draft.entries.length === 1 ? ' disabled' : ''}>Remove result ${index + 1}</button></div>`;
+          return `<div class="campaign-table-row" data-roll-row="${index}"><span>${escape(t('Result {number} · range {start}–{end}', {number: index + 1, start, end}))}</span>
+            <textarea rows="2" maxlength="1000" aria-label="${escape(t('Roll result {number}', {number: index + 1}))}">${escape(row.text)}</textarea>
+            <label data-i18n="Weight">Weight <input type="number" min="1" max="100" step="1" value="${row.weight}" data-roll-weight aria-label="${escape(t('Weight for result {number}', {number: index + 1}))}"></label>
+            ${table.kind === 'foraging' ? `<label><span data-i18n="Days of supplies">Days of supplies</span> <input type="number" min="0" max="30" step="1" value="${row.days ?? ''}" data-roll-days aria-label="${escape(t('Days of supplies result {number} restocks', {number: index + 1}))}"></label>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-roll-remove="${index}"${draft.entries.length === 1 ? ' disabled' : ''}>${escape(t('Remove result {number}', {number: index + 1}))}</button></div>`;
         }).join('')}</div>
-        <div class="btn-row"><button type="button" id="roll-table-add" class="btn btn-ghost btn-sm"${draft.entries.length >= 100 ? ' disabled' : ''}>Add result</button>
-          <button type="button" id="roll-table-save" class="btn btn-ghost btn-sm">Save table</button>
+        <div class="btn-row"><button type="button" id="roll-table-add" class="btn btn-ghost btn-sm"${draft.entries.length >= 100 ? ' disabled' : ''} data-i18n="Add result">Add result</button>
+          <button type="button" id="roll-table-save" class="btn btn-ghost btn-sm" data-i18n="Save table">Save table</button>
           <button type="button" id="roll-table-roll" class="btn btn-ghost btn-sm" data-i18n="Roll">Roll</button>
-          <button type="button" id="roll-table-export" class="btn btn-ghost btn-sm">Foundry RollTable JSON</button>
-          <button type="button" id="roll-table-reset" class="btn btn-ghost btn-sm">Restore saved edition</button>
-          <button type="button" id="roll-table-delete" class="btn btn-ghost btn-sm">Delete table</button></div>`;
+          <button type="button" id="roll-table-export" class="btn btn-ghost btn-sm" data-i18n="Foundry RollTable JSON">Foundry RollTable JSON</button>
+          <button type="button" id="roll-table-reset" class="btn btn-ghost btn-sm" data-i18n="Restore saved edition">Restore saved edition</button>
+          <button type="button" id="roll-table-delete" class="btn btn-ghost btn-sm" data-i18n="Delete table">Delete table</button></div>`;
       if (dirty()) message(recovered ? 'Recovered unsaved draft from this browser tab. Save it or restore the saved edition.'
         : 'Unsaved draft retained. Compare with or restore the saved edition before saving.');
     }
@@ -141,7 +144,7 @@
       const scope = node('scope').value || current()?.scope.id;
       node('scope').innerHTML = (data.scopes || []).map(row => `<option value="${escape(row.id)}">${escape(row.name)} · ${row.id.split(':')[0]}</option>`).join('');
       if ((data.scopes || []).some(row => row.id === scope)) node('scope').value = scope;
-      node('select').innerHTML = data.tables.map(row => `<option value="${row.id}">${escape(row.title)}${drafts.has(key(row.id)) ? ' · draft' : ''}</option>`).join('');
+      node('select').innerHTML = data.tables.map(row => `<option value="${row.id}">${escape(row.title)}${drafts.has(key(row.id)) ? ` · ${escape(t('draft'))}` : ''}</option>`).join('');
       node('select').value = selected;
       renderEditor();
     }
@@ -204,13 +207,13 @@
       try {
         const draft = capture(); if (!draft) return;
         const result = weighted(draft.entries);
-        node('result').textContent = `Rolled ${result.roll} of ${result.total}: ${result.text}${dirty() ? ' (unsaved draft)' : ''}`;
+        node('result').textContent = `${t('Rolled {roll} of {total}: {text}', {roll: result.roll, total: result.total, text: result.text})}${dirty() ? ` ${t('(unsaved draft)')}` : ''}`;
       } catch (error) { message(error.message); }
     }
     async function remove() {
       const table = current(); if (!table) return;
       const target = world, id = table.id;
-      if (await requestConfirmation(`Delete ${table.title}?`, {confirmLabel:'Delete table'}) && target === world && selected === id) mutate({action:'delete', id});
+      if (await requestConfirmation(t('Delete {title}?', {title: table.title}), {confirmLabel:t('Delete table')}) && target === world && selected === id) mutate({action:'delete', id});
     }
     async function download() {
       capture();

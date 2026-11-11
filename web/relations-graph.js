@@ -176,9 +176,9 @@
     function render() {
       const target = host();
       if (!target) return;
-      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note">Open a world to see its web of relations.</p>'; return; }
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-i18n="Open a world to see its web of relations.">Open a world to see its web of relations.</p>'; return; }
       if (loadedFor !== stamp()) {
-        target.innerHTML = '<p class="side-note" id="relations-graph-status">Reading the web of relations…</p>';
+        target.innerHTML = '<p class="side-note" id="relations-graph-status" data-i18n="Reading the web of relations…">Reading the web of relations…</p>';
         load();
         return;
       }
@@ -215,29 +215,29 @@
       }).join('');
       const names = (data.nodes || []).filter(node => everyone.has(node.id))
         .sort((a, b) => String(a.name).localeCompare(String(b.name)));
-      const focusControl = `<label>Focus on <select id="relations-focus" aria-label="Focus the web on one name">
+      const focusControl = `<label data-i18n="Focus on">Focus on <select id="relations-focus" aria-label="Focus the web on one name" data-i18n-attrs="aria-label">
           <option value="" data-i18n="Everyone">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
             escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('')}</select></label>
-        <label>Ties away <select id="relations-steps" aria-label="How many ties away to show"${focus ? '' : ' disabled'}>
+        <label data-i18n="Ties away">Ties away <select id="relations-steps" aria-label="How many ties away to show" data-i18n-attrs="aria-label"${focus ? '' : ' disabled'}>
           ${[1, 2, 3].map(n => `<option value="${n}"${n === steps ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-        <span class="relations-zoom" role="group" aria-label="Zoom the web">
+        <span class="relations-zoom" role="group" aria-label="Zoom the web" data-i18n-attrs="aria-label">
           <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="in" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
           <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="out" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="reset">Whole web</button></span>`;
+          <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="reset" data-i18n="Whole web">Whole web</button></span>`;
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');
       target.innerHTML = `
         <section class="relations-view" aria-label="Web of relations" data-i18n-attrs="aria-label">
           <h2 data-i18n="Web of relations">Web of relations</h2>
-          <p class="side-note">Realms' stances and vassals, peoples, families and links between imported notes.</p>
+          <p class="side-note" data-i18n="Realms&#x27; stances and vassals, peoples, families and links between imported notes.">Realms' stances and vassals, peoples, families and links between imported notes.</p>
           <div class="relations-filters">${kinds}
-            <label><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
+            <label data-i18n="Friendly ties"><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
           <div class="relations-filters">${focusControl}</div>
-          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="Web of relations: ${nodes.length} names, ${edges.length} ties">
+          ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="${escapeHtml(t('Web of relations: {names} names, {ties} ties', {names: nodes.length, ties: edges.length}))}">
             <defs><marker id="relations-arrow" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
-            : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || 'Nothing is tied to anything yet.')}</p>`}
-          <p class="side-note">${nodes.length} names · ${edges.length} ties</p>
+            : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || t('Nothing is tied to anything yet.'))}</p>`}
+          <p class="side-note">${escapeHtml(t('{names} names · {ties} ties', {names: nodes.length, ties: edges.length}))}</p>
           <div class="relations-filters relations-exports" role="group" aria-label="Export the web" data-i18n-attrs="aria-label">
             <span data-i18n="Export">Export</span>
             ${EXPORTS.map(([format, label, title]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-export="${format}"

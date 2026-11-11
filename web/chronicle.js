@@ -4,6 +4,9 @@
   if (root) root.AtlasChronicle = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -117,31 +120,31 @@
 
   function provenance(event) {
     const status = event?.canon_status;
-    if (status === 'living_history') return {kind: 'run', label: PROVENANCE.run};
+    if (status === 'living_history') return {kind: 'run', label: t(PROVENANCE.run)};
     if (status === 'generated_proposal') {
-      return {kind: 'proposal', label: `${PROVENANCE.lore} · awaiting acceptance`};
+      return {kind: 'proposal', label: t('From the lore · awaiting acceptance')};
     }
     if (!status || status === 'author_canon') {
-      return {kind: 'yours', label: PROVENANCE.yours, fromRun: String(event?.id || '').startsWith('lh_')};
+      return {kind: 'yours', label: t(PROVENANCE.yours), fromRun: String(event?.id || '').startsWith('lh_')};
     }
-    return {kind: 'lore', label: PROVENANCE.lore};
+    return {kind: 'lore', label: t(PROVENANCE.lore)};
   }
 
   /* What the editor says about the event it holds: where it came from, and
      what saving or deleting it does. */
   function provenanceNote(event) {
-    if (!event) return 'A new event of your own.';
+    if (!event) return t('A new event of your own.');
     const from = provenance(event);
     if (from.kind === 'run') {
-      return `${PROVENANCE.run}. Saving a change makes it yours; reruns keep it.`;
+      return t('From your history run. Saving a change makes it yours; reruns keep it.');
     }
     if (from.kind === 'proposal') {
-      return `${PROVENANCE.lore}, not in the history until accepted.`;
+      return t('From the lore, not in the history until accepted.');
     }
-    if (from.kind === 'lore') return `${PROVENANCE.lore}. Saving a change makes it your event.`;
+    if (from.kind === 'lore') return t('From the lore. Saving a change makes it your event.');
     return from.fromRun
-      ? `${PROVENANCE.yours}, edited from a run; reruns keep it.`
-      : `${PROVENANCE.yours}.`;
+      ? t('Your event, edited from a run; reruns keep it.')
+      : t('Your event.');
   }
 
   /* The panel's three contexts, Read first. */
@@ -344,7 +347,7 @@ function setChronicleContext(name, {focus = null, opener = null} = {}) {
   // Drawing belongs to the editor: outside it a click on the map reads it.
   if (next !== 'edit' && state.historicalDrawing) {
     state.historicalDrawing = false;
-    if (el.drawStatus) el.drawStatus.textContent = `Stopped drawing · ${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} kept.`;
+    if (el.drawStatus) el.drawStatus.textContent = stoppedDrawingText();
   }
   if (el.panel) {
     el.panel.dataset.chronicleContext = next;
@@ -415,19 +418,27 @@ function editingEvent() {
   return null;
 }
 
+/* A drawing stopped part-way, and the points it kept. */
+function stoppedDrawingText() {
+  const count = state.historicalDrawPoints.length;
+  return count === 1 ? t('Stopped drawing · 1 point kept.') : t('Stopped drawing · {count} points kept.', {count});
+}
+
 /* Unsaved work, said where it can be seen: a dot on Edit, a line in Read. */
 function renderDrafts() {
   const el = chronicleElements();
-  const parts = [];
-  if (state.chronicleEventDirty) {
-    const title = String(el.eventTitle?.value || '').trim();
-    parts.push(title ? `the event “${title}”` : 'a new event');
-  }
+  const title = state.chronicleEventDirty ? String(el.eventTitle?.value || '').trim() : '';
   const era = state.chronicleEraDraftId ? editingEra() : null;
-  if (era && state.chronicleEraDraftId) parts.push(`the era “${era.title}”`);
-  const text = parts.length ? `Unsaved changes to ${parts.join(' and ')}.` : '';
+  const eraTitle = era && state.chronicleEraDraftId ? era.title : null;
+  let text = '';
+  if (state.chronicleEventDirty && eraTitle !== null) {
+    text = title ? t('Unsaved changes to the event “{title}” and the era “{era}”.', {title, era: eraTitle})
+      : t('Unsaved changes to a new event and the era “{era}”.', {era: eraTitle});
+  } else if (state.chronicleEventDirty) {
+    text = title ? t('Unsaved changes to the event “{title}”.', {title}) : t('Unsaved changes to a new event.');
+  } else if (eraTitle !== null) text = t('Unsaved changes to the era “{era}”.', {era: eraTitle});
   el.draftDot?.classList?.toggle('hidden', !text);
-  el.contextTabs.edit?.setAttribute('aria-label', text ? 'Edit · unsaved changes' : 'Edit');
+  el.contextTabs.edit?.setAttribute('aria-label', text ? t('Edit · unsaved changes') : t('Edit'));
   if (el.draftText) el.draftText.textContent = text;
   el.draftNote?.classList?.toggle('hidden', !text);
 }
@@ -439,10 +450,10 @@ function renderEventHeading() {
   const event = found?.event || null;
   const target = found?.era || (state.historicalMapData?.eras || []).find(row => row.id === state.historicalEditingEraId)
     || activeHistoricalEra();
-  if (el.eventHeading) el.eventHeading.textContent = event ? event.title : 'New event';
+  if (el.eventHeading) el.eventHeading.textContent = event ? event.title : t('New event');
   if (el.eventProvenance) {
     const from = event ? provenance(event) : {kind: 'new'};
-    el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` In ${target.title}.` : ''}`;
+    el.eventProvenance.textContent = `${provenanceNote(event)}${target ? ` ${t('In {era}.', {era: target.title})}` : ''}`;
     el.eventProvenance.dataset.provenance = from.kind;
   }
   el.deleteEvent?.classList?.toggle('hidden', !event);
@@ -535,8 +546,8 @@ async function historicalMapCommand(command, options = {}) {
     return { response: answer, result: await answer.json() };
   }, {
     control: options.control, working: options.working, region: options.region,
-    notice: { title: 'Still updating the chronicle',
-              detail: 'The historical map is being redrawn; it comes back when it finishes.' },
+    notice: { title: t('Still updating the chronicle'),
+              detail: t('The historical map is being redrawn; it comes back when it finishes.') },
   });
   if (!response.ok) throw new Error(result.error || 'Could not update the historical map');
   result.worldId = worldId;
@@ -560,7 +571,7 @@ async function loadHistoricalMap(options = {}) {
     connections?.refresh();
     return;
   }
-  setChronicleStatus('Reading authored historical eras…');
+  setChronicleStatus(t('Reading authored historical eras…'));
   const worldId = state.activeWorldId;
   forgetGrowth();
   // Another world: its Chronicle opens on Read with nothing half-written.
@@ -681,7 +692,7 @@ function chronicleDraftMarkup() {
   const geometry = el.eventGeometry?.value || 'point';
   // An event being edited already carries its name on the map; only a new
   // one is labelled a draft.
-  const event = { title: state.historicalEditingEventId ? '' : 'Draft event', type: el.eventType?.value || 'other',
+  const event = { title: state.historicalEditingEventId ? '' : t('Draft event'), type: el.eventType?.value || 'other',
     colour: '#ffffff', geometry: { type: geometry,
       coordinates: geometry === 'point' ? points[0] : points } };
   const handles = points.map(point => {
@@ -710,7 +721,7 @@ function renderChronicleMap() {
     el.image?.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
-      ? 'Start this world’s Chronicle' : 'Open a generated world first';
+      ? t('Start this world’s Chronicle') : t('Open a generated world first');
     if (el.emptyDetail) { el.emptyDetail.textContent = ''; el.emptyDetail.hidden = true; }
     el.emptyActions?.classList.toggle('hidden', !state.activeWorldId);
     el.empty?.classList.remove('hidden');
@@ -729,8 +740,8 @@ function renderChronicleMap() {
     if (el.image?.getAttribute('src') !== url) el.image.src = url;
     el.empty?.classList.add('hidden');
   } else {
-    if (el.emptyTitle) el.emptyTitle.textContent = 'No whole-world base map is available';
-    if (el.emptyDetail) { el.emptyDetail.textContent = 'The era is kept.'; el.emptyDetail.hidden = false; }
+    if (el.emptyTitle) el.emptyTitle.textContent = t('No whole-world base map is available');
+    if (el.emptyDetail) { el.emptyDetail.textContent = t('The era is kept.'); el.emptyDetail.hidden = false; }
     el.emptyActions?.classList.add('hidden');
     el.empty?.classList.remove('hidden');
   }
@@ -840,7 +851,7 @@ function growthMarkup() {
   const shapes = growth.byReach.get(now.reach);
   if (!shapes) { loadGrowth(now.reach); return ''; }
   const unheld = (shapes.unheld || []).length
-    ? `<path class="chronicle-unheld" fill-rule="evenodd" d="${ringsPath(shapes.unheld)}"><title>No realm's yet</title></path>` : '';
+    ? `<path class="chronicle-unheld" fill-rule="evenodd" d="${ringsPath(shapes.unheld)}"><title>${escapeHtml(t("No realm's yet"))}</title></path>` : '';
   const held = (shapes.realms || []).map(realm =>
     `<path class="chronicle-held" fill-rule="evenodd" d="${ringsPath(realm.rings)}"><title>${escapeHtml(realm.name)}</title></path>`).join('');
   return `<g class="chronicle-growth" data-reach-km="${now.reach}">${unheld}${held}</g>`;
@@ -851,10 +862,10 @@ function renderGrowthNote() {
   if (!el.growthNote) return;
   const now = currentGrowth();
   let text = '';
-  if (now.missing) text = 'Rebuild this world to watch its realms grow.';
+  if (now.missing) text = t('Rebuild this world to watch its realms grow.');
   else if (now.setting && now.reach !== null && now.reach !== undefined) {
-    text = `Realms hold ground within ${formatKm(now.reach)} of their seats; shaded ground is unclaimed.`;
-  } else if (now.setting && !now.pending) text = 'The realms stand at their borders.';
+    text = t('Realms hold ground within {distance} of their seats; shaded ground is unclaimed.', {distance: formatKm(now.reach)});
+  } else if (now.setting && !now.pending) text = t('The realms stand at their borders.');
   el.growthNote.textContent = text;
   el.growthNote.classList.toggle('hidden', !text);
 }
@@ -881,8 +892,8 @@ function saveRealmGrowth() {
         {render: growthPending === 1, region: el.image});
       if (growthPending === 1) {
         setChronicleStatus(realm_growth.enabled
-          ? `The realms grow from year ${realm_growth.start_year} to year ${realm_growth.end_year}.`
-          : 'The realms stand at their borders in every year.');
+          ? t('The realms grow from year {start} to year {end}.', {start: realm_growth.start_year, end: realm_growth.end_year})
+          : t('The realms stand at their borders in every year.'));
       }
     } catch (error) { setChronicleStatus(error.message, true); }
     finally { growthPending -= 1; }
@@ -924,20 +935,20 @@ function renderChronicle() {
     el.initialize.disabled = !hasWorld;
     el.addEra.disabled = !hasWorld;
     el.sync.disabled = !hasWorld;
-    el.heading.textContent = 'No historical eras yet';
+    el.heading.textContent = t('No historical eras yet');
     el.summary.textContent = '';
     el.play.disabled = true;
     el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
     if (el.scale) { el.scale.value = 'era'; el.scale.disabled = true; }
     el.compare?.closest('.chronicle-compare')?.classList.add('hidden');
     el.changesPanel?.classList.add('hidden');
-    el.position.textContent = 'Era 0 of 0'; el.year.textContent = 'Undated';
+    el.position.textContent = t('Era {index} of {count}', {index: 0, count: 0}); el.year.textContent = t('Undated');
     // With no era there is nothing to read along: no "Era 0 of 0" over an
     // empty slider, no empty legend, and "Edit this era" says why it waits.
     showEraControls(el, false);
     if (el.editEra) el.editEra.disabled = true;
     el.events.innerHTML = '';
-    if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
+    if (el.eventsHeading) el.eventsHeading.textContent = t('Events in this era');
     renderReadLine(null);
     renderDrafts();
     el.legend.innerHTML = '';
@@ -974,7 +985,7 @@ function renderChronicle() {
   if (kind && (data.event_types || []).some(row => row.id === kind)) el.eventType.value = kind;
   renderEventHeading();
   el.heading.textContent = era.title;
-  el.summary.textContent = era.summary || 'An authored era of the world.';
+  el.summary.textContent = era.summary || t('An authored era of the world.');
   const range = yearRange(data.eras);
   if (!range) state.chronicleScale = 'era';
   if (el.scale) {
@@ -1004,21 +1015,21 @@ function renderChronicle() {
     el.timeline.min = String(range.min);
     el.timeline.max = String(range.max);
     el.timeline.value = String(year);
-    el.timeline.setAttribute('aria-label', 'Chronicle year');
-    el.position.textContent = `Year ${year}`;
+    el.timeline.setAttribute('aria-label', t('Chronicle year'));
+    el.position.textContent = t('Year {year}', {year});
     el.year.textContent = `${era.title} · ${era.year_label}`;
     el.play.disabled = range.max <= range.min;
     listed = atYear(data.eras, year, {cumulative: el.cumulative?.checked}).map(row => row.event);
-    if (el.eventsHeading) el.eventsHeading.textContent = `Events in year ${year}`;
+    if (el.eventsHeading) el.eventsHeading.textContent = t('Events in year {year}', {year});
   } else {
     el.timeline.min = '0';
     el.timeline.max = String(Math.max(0, data.eras.length - 1));
     el.timeline.value = String(state.historicalEraIndex);
-    el.timeline.setAttribute('aria-label', 'Chronicle era of people and realms');
-    el.position.textContent = `Era ${state.historicalEraIndex + 1} of ${data.eras.length}`;
+    el.timeline.setAttribute('aria-label', t('Chronicle era of people and realms'));
+    el.position.textContent = t('Era {index} of {count}', {index: state.historicalEraIndex + 1, count: data.eras.length});
     el.year.textContent = era.year_label;
     el.play.disabled = data.eras.length < 2;
-    if (el.eventsHeading) el.eventsHeading.textContent = 'Events in this era';
+    if (el.eventsHeading) el.eventsHeading.textContent = t('Events in this era');
   }
   renderChronicleChanges();
   // An event's end_year is exclusive (the first year it no longer holds),
@@ -1032,16 +1043,19 @@ function renderChronicle() {
     const from = provenance(event);
     const selected = event.id === state.historicalEditingEventId;
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${event.geometry?.coordinates?.length ? 'mapped' : 'unplaced'}${eventMeasure(event)}${event.persistent ? ' · persists' : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="Places and writing for ${escapeHtml(event.title)}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
-    : `<p class="side-note" data-keep-note>${byYear() ? 'Nothing recorded in this year.' : 'No events in this era.'}</p>`;
+    : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
   renderDrafts();
   el.legend.innerHTML = (data.event_types || []).map(row =>
     `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
   renderChronicleMap();
   const eventCount = data.eras.reduce((sum, row) => sum + row.events.length, 0);
-  setChronicleStatus(`${data.eras.length} era${data.eras.length === 1 ? '' : 's'} · ${eventCount} mapped or recorded event${eventCount === 1 ? '' : 's'}${skippedRecordNote(data)}`);
+  const eraText = data.eras.length === 1 ? t('1 era') : t('{count} eras', {count: data.eras.length});
+  const eventText = eventCount === 1 ? t('1 mapped or recorded event')
+    : t('{count} mapped or recorded events', {count: eventCount});
+  setChronicleStatus(`${eraText} · ${eventText}${skippedRecordNote(data)}`);
 }
 
 /* The world's realms, peoples, rulers and named faiths, offered for the
@@ -1091,7 +1105,8 @@ function renderChronicleUndo() {
   const name = (button, verb, label) => {
     if (!button) return;
     button.disabled = !label || !state.activeWorldId;
-    const text = label ? `${verb} ${label}` : `Nothing to ${verb.toLowerCase()}`;
+    const text = label ? (verb === 'Undo' ? t('Undo {label}', {label}) : t('Redo {label}', {label}))
+      : (verb === 'Undo' ? t('Nothing to undo') : t('Nothing to redo'));
     button.title = text;
     button.setAttribute('aria-description', text);
   };
@@ -1107,10 +1122,10 @@ async function stepChronicle(direction) {
   const control = document.getElementById(direction === 'undo' ? 'chronicle-undo' : 'chronicle-redo');
   try {
     const result = await historicalMapCommand({ action: direction },
-      { control, working: direction === 'undo' ? 'Undoing…' : 'Redoing…' });
+      { control, working: direction === 'undo' ? t('Undoing…') : t('Redoing…') });
     clearChronicleEventForm();
-    const label = result?.stepped?.label || 'the last Chronicle edit';
-    setChronicleStatus(`${direction === 'undo' ? 'Undid' : 'Redid'} ${label}.`);
+    const label = result?.stepped?.label || t('the last Chronicle edit');
+    setChronicleStatus(direction === 'undo' ? t('Undid {label}.', {label}) : t('Redid {label}.', {label}));
   } catch (error) { setChronicleStatus(error.message, true); }
 }
 
@@ -1120,13 +1135,13 @@ function renderReadLine(era) {
   if (el.editEra) el.editEra.disabled = !era;
   if (!el.readLine) return;
   if (!era) {
-    el.readLine.textContent = state.activeWorldId ? 'No history yet.' : 'No world open.';
+    el.readLine.textContent = state.activeWorldId ? t('No history yet.') : t('No world open.');
     return;
   }
   const data = state.historicalMapData;
   const line = (data?.branches || []).find(row => row.id === data.branch_id);
   const which = !data?.branch_id || data.branch_id === 'canon'
-    ? 'Canon history' : `The branch “${line?.title || data.branch_id}”`;
+    ? t('Canon history') : t('The branch “{title}”', {title: line?.title || data.branch_id});
   el.readLine.textContent = `${which} · ${era.title}`;
 }
 
@@ -1138,11 +1153,11 @@ function renderChronicleBranches() {
   if (el.branchNote) {
     const line = lines.find(row => row.id === data?.branch_id);
     el.branchNote.textContent = !data || data.branch_id === 'canon'
-      ? 'Edits change the canon history.'
-      : `Edits change only “${line?.title || 'this branch'}”; canon is not touched.`;
+      ? t('Edits change the canon history.')
+      : t('Edits change only “{title}”; canon is not touched.', {title: line?.title || t('this branch')});
   }
   if (el.branch) {
-    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${row.event_count} events`}</option>`).join('');
+    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${escapeHtml(t('{count} events', {count: row.event_count}))}`}</option>`).join('');
   }
   const canon = !data || data.branch_id === 'canon';
   if (el.branchAdopt) el.branchAdopt.disabled = canon;
@@ -1164,14 +1179,14 @@ function renderChronicleChanges() {
   const year = chronicleYearNow();
   const changes = compareLines(against.eras, against.year, state.historicalMapData.eras, year,
     {cumulative: el.cumulative?.checked});
-  const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || 'nothing';
+  const names = rows => rows.map(row => escapeHtml(row.event.title)).join(', ') || escapeHtml(t('nothing'));
   el.changesHeading.textContent = against.other
-    ? `${against.title} in year ${against.year}, against this history in year ${year}`
-    : `Between year ${against.year} and year ${year}`;
+    ? t('{title} in year {from}, against this history in year {year}', {title: against.title, from: against.year, year})
+    : t('Between year {from} and year {year}', {from: against.year, year});
   // Across two histories the question is what each has that the other has not.
-  const [began, ended, held] = against.other
-    ? ['Only in this history', `Only in ${escapeHtml(against.title)}`, 'In both']
-    : ['Began', 'Ended', 'Held throughout'];
+  const [began, ended, held] = (against.other
+    ? [t('Only in this history'), t('Only in {title}', {title: against.title}), t('In both')]
+    : [t('Began'), t('Ended'), t('Held throughout')]).map(escapeHtml);
   el.changes.innerHTML = `<p><strong>${began}:</strong> ${names(changes.began)}</p>
     <p><strong>${ended}:</strong> ${names(changes.ended)}</p>
     <p><strong>${held}:</strong> ${names(changes.held)}</p>`;
@@ -1181,7 +1196,7 @@ function stopChroniclePlayback() {
   if (state.chroniclePlaybackTimer) clearIntervalTimer(state.chroniclePlaybackTimer);
   state.chroniclePlaybackTimer = null;
   const play = chronicleElements().play;
-  if (play) { play.textContent = '▶ Play'; play.setAttribute('aria-pressed', 'false'); }
+  if (play) { play.textContent = t('▶ Play'); play.setAttribute('aria-pressed', 'false'); }
 }
 
 function toggleChroniclePlayback() {
@@ -1195,7 +1210,7 @@ function toggleChroniclePlayback() {
     if (chronicleYearNow() >= range.max) state.chronicleYear = range.min;
     renderChronicle();
     const el = chronicleElements();
-    el.play.textContent = '❚❚ Pause'; el.play.setAttribute('aria-pressed', 'true');
+    el.play.textContent = t('❚❚ Pause'); el.play.setAttribute('aria-pressed', 'true');
     state.chroniclePlaybackTimer = setIntervalTimer(() => {
       if (chronicleYearNow() >= range.max) { stopChroniclePlayback(); return; }
       state.chronicleYear = Math.min(range.max, chronicleYearNow() + step);
@@ -1209,7 +1224,7 @@ function toggleChroniclePlayback() {
     state.historicalEraIndex = 0;
     renderChronicle();
   }
-  el.play.textContent = '❚❚ Pause'; el.play.setAttribute('aria-pressed', 'true');
+  el.play.textContent = t('❚❚ Pause'); el.play.setAttribute('aria-pressed', 'true');
   state.chroniclePlaybackTimer = setIntervalTimer(() => {
     if (state.historicalEraIndex >= eras.length - 1) {
       stopChroniclePlayback();
@@ -1234,7 +1249,7 @@ function renderStateChanges(rows) {
   state.chronicleMapChanges = rows;
   const options = (values, selected, empty) => {
     const all = [...values];
-    if (selected && !all.some(row => row.id === selected)) all.push({id:selected,title:`Saved target (${selected})`});
+    if (selected && !all.some(row => row.id === selected)) all.push({id:selected,title:t('Saved target ({id})', {id: selected})});
     return `<option value="">${escapeHtml(empty)}</option>` + all.map(row =>
       `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.title || row.label)}</option>`).join('');
   };
@@ -1243,13 +1258,13 @@ function renderStateChanges(rows) {
     ? `<p role="status">${escapeHtml(targetError)}</p>` : '') + rows.map((row, index) => {
     const settlement = ['found','end','rename'].includes(row.action);
     const route = ['open','close'].includes(row.action);
-    return `<fieldset data-state-change><legend>Map change ${index + 1}</legend>
+    return `<fieldset data-state-change><legend>${escapeHtml(t('Map change {number}', {number: index + 1}))}</legend>
       <label class="travel-field"><span data-i18n="Change">Change</span><select data-state-field="action">${actions.map(action => `<option value="${escapeHtml(action.id)}"${row.action === action.id ? ' selected' : ''}>${escapeHtml(action.label)}</option>`).join('')}</select></label>
-      <label class="travel-field"${settlement || route ? '' : ' hidden'}><span>${settlement ? 'Settlement' : 'Route'}</span><select data-state-field="target_id">${options(settlement ? choices.settlements || [] : choices.routes || [], row.target_id, ['found','open'].includes(row.action) ? 'New feature at the drawn geometry' : 'Choose the saved feature')}</select></label>
+      <label class="travel-field"${settlement || route ? '' : ' hidden'}><span>${escapeHtml(settlement ? t('Settlement') : t('Route'))}</span><select data-state-field="target_id">${options(settlement ? choices.settlements || [] : choices.routes || [], row.target_id, ['found','open'].includes(row.action) ? t('New feature at the drawn geometry') : t('Choose the saved feature'))}</select></label>
       <label class="travel-field"${['found','rename','open'].includes(row.action) ? '' : ' hidden'}><span data-i18n="Name">Name</span><input data-state-field="name" maxlength="180" value="${escapeHtml(row.name || '')}"></label>
-      <label class="travel-field"${row.action === 'owner' ? '' : ' hidden'}><span data-i18n="Territory owner">Territory owner</span><select data-state-field="realm_id">${options([{id:'unclaimed',title:'Unclaimed territory'}, ...(choices.realms || [])], row.realm_id, 'Choose the owner of the drawn area')}</select></label>
-      <label class="travel-field"${row.action === 'open' ? '' : ' hidden'}><span data-i18n="New route kind">New route kind</span><select data-state-field="route_kind">${options([{id:'track',title:'Track'},{id:'road',title:'Road'},{id:'highway',title:'Highway'},{id:'steam',title:'Steam railway'},{id:'electric',title:'Electric railway'},{id:'maglev',title:'Maglev railway'}], row.route_kind || 'track', 'Choose a kind')}</select></label>
-      <button type="button" class="btn btn-ghost btn-sm" data-remove-state-change="${index}">Remove map change ${index + 1}</button>
+      <label class="travel-field"${row.action === 'owner' ? '' : ' hidden'}><span data-i18n="Territory owner">Territory owner</span><select data-state-field="realm_id">${options([{id:'unclaimed',title:t('Unclaimed territory')}, ...(choices.realms || [])], row.realm_id, t('Choose the owner of the drawn area'))}</select></label>
+      <label class="travel-field"${row.action === 'open' ? '' : ' hidden'}><span data-i18n="New route kind">New route kind</span><select data-state-field="route_kind">${options([{id:'track',title:t('Track')},{id:'road',title:t('Road')},{id:'highway',title:t('Highway')},{id:'steam',title:t('Steam railway')},{id:'electric',title:t('Electric railway')},{id:'maglev',title:t('Maglev railway')}], row.route_kind || 'track', t('Choose a kind'))}</select></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-remove-state-change="${index}">${escapeHtml(t('Remove map change {number}', {number: index + 1}))}</button>
     </fieldset>`;
   }).join('');
   if (el.addStateChange) el.addStateChange.disabled = rows.length >= 20;
@@ -1272,7 +1287,7 @@ function clearChronicleEventForm() {
   if (el.eventRenames) el.eventRenames.value = '';
   renderStateChanges([]);
   if (el.saveEvent) el.saveEvent.disabled = true;
-  if (el.drawStatus) el.drawStatus.textContent = 'Needs a title. Draw it on the map, or save it unplaced.';
+  if (el.drawStatus) el.drawStatus.textContent = t('Needs a title. Draw it on the map, or save it unplaced.');
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1321,7 +1336,7 @@ async function mayDiscardEra(nextId = null) {
   if (!draft || nextId === draft) return true;
   const ok = Boolean(await requestConfirmation({
     eyebrow: 'Chronicle',
-    title: `Discard your changes to the era “${editingEra()?.title || 'this era'}”?`,
+    title: t('Discard your changes to the era “{title}”?', {title: editingEra()?.title || t('this era')}),
     description: 'They have not been saved.',
     confirmLabel: 'Discard changes',
   }));
@@ -1336,7 +1351,7 @@ async function mayDiscardEvent(nextId = null) {
   const title = String(chronicleElements().eventTitle?.value || '').trim();
   return Boolean(await requestConfirmation({
     eyebrow: 'Chronicle',
-    title: title ? `Discard your changes to “${title}”?` : 'Discard the new event?',
+    title: title ? t('Discard your changes to “{title}”?', {title}) : t('Discard the new event?'),
     description: 'They have not been saved.',
     confirmLabel: 'Discard changes',
   }));
@@ -1365,8 +1380,9 @@ function editChronicleEvent(event, era = null) {
   state.historicalDrawing = false;
   syncSaveEvent();
   el.drawStatus.textContent = state.historicalDrawPoints.length
-    ? `${state.historicalDrawPoints.length} existing point${state.historicalDrawPoints.length === 1 ? '' : 's'} · draw again to replace geometry`
-    : 'Not on the map yet · it can be saved unplaced.';
+    ? (state.historicalDrawPoints.length === 1 ? t('1 existing point · draw again to replace geometry')
+      : t('{count} existing points · draw again to replace geometry', {count: state.historicalDrawPoints.length}))
+    : t('Not on the map yet · it can be saved unplaced.');
   state.chronicleEventDirty = false;
   markSelectedEvent();
   renderEventHeading();
@@ -1416,8 +1432,8 @@ function setupChronicle() {
   listen(el.emptyInitialize, 'click', initializeChronicle);
   listen(el.sync, 'click', async () => {
     try {
-      await historicalMapCommand({ action: 'sync_lore' }, { control: el.sync, working: 'Syncing…' });
-      setChronicleStatus('Lore timeline events synchronized without replacing authored geometry.');
+      await historicalMapCommand({ action: 'sync_lore' }, { control: el.sync, working: t('Syncing…') });
+      setChronicleStatus(t('Lore timeline events synchronized without replacing authored geometry.'));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.eraSelect, 'change', async () => {
@@ -1455,7 +1471,7 @@ function setupChronicle() {
         start_year: yearInput(el.eraStart), end_year: yearInput(el.eraEnd),
         summary: el.eraSummary.value,
       }}, { control: document.getElementById('chronicle-save-era'), working: 'Saving…' });
-      setChronicleStatus('Historical era saved.');
+      setChronicleStatus(t('Historical era saved.'));
     } catch (error) {
       state.chronicleEraDraftId = draft;
       renderDrafts();
@@ -1466,7 +1482,7 @@ function setupChronicle() {
     const era = editingEra();
     if (!era) return;
     if (!await requestConfirmation({
-      title: `Delete the “${era.title}” historical era?`,
+      title: t('Delete the “{title}” historical era?', {title: era.title}),
       description: 'Its events go with it.',
       confirmLabel: 'Delete era',
     })) return;
@@ -1536,8 +1552,8 @@ function setupChronicle() {
     if (!found) return;
     try {
       await historicalMapCommand({ action: 'accept_proposal', era_id: found.era.id, event_id: found.event.id },
-        { control: el.acceptEvent, working: 'Accepting…' });
-      setChronicleStatus('Proposal accepted into Chronicle author canon.');
+        { control: el.acceptEvent, working: t('Accepting…') });
+      setChronicleStatus(t('Proposal accepted into Chronicle author canon.'));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.deleteEvent, 'click', async () => {
@@ -1546,7 +1562,7 @@ function setupChronicle() {
     const from = provenance(found.event);
     if (!await requestConfirmation({
       eyebrow: 'Chronicle',
-      title: `Delete the event “${found.event.title}”?`,
+      title: t('Delete the event “{title}”?', {title: found.event.title}),
       description: from.kind === 'run' || from.fromRun
         ? 'It leaves this era of the chronicle, and stays deleted when history is run again.'
         : 'It leaves this era of the chronicle.',
@@ -1558,7 +1574,7 @@ function setupChronicle() {
       clearChronicleEventForm();
       contextOpener = null;
       setChronicleContext('read', {focus: el.contextTabs.read});
-      setChronicleStatus(`“${found.event.title}” is deleted.`);
+      setChronicleStatus(t('“{title}” is deleted.', {title: found.event.title}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.baseMap, 'change', async () => {
@@ -1572,12 +1588,14 @@ function setupChronicle() {
     if (row) el.eventGeometry.value = row.geometry;
   });
   listen(el.startDrawing, 'click', () => {
-    if (!el.eventTitle.value.trim()) { el.drawStatus.textContent = 'Give the event a title first.'; return; }
+    if (!el.eventTitle.value.trim()) { el.drawStatus.textContent = t('Give the event a title first.'); return; }
     state.historicalDrawPoints = [];
     state.historicalDrawing = true;
     el.saveEvent.disabled = true;
     const shape = el.eventGeometry.value;
-    el.drawStatus.textContent = `Click the map to draw ${shape === 'area' ? 'an' : 'a'} ${shape}. Escape stops drawing.`;
+    el.drawStatus.textContent = shape === 'area' ? t('Click the map to draw an area. Escape stops drawing.')
+      : shape === 'line' ? t('Click the map to draw a line. Escape stops drawing.')
+        : t('Click the map to draw a point. Escape stops drawing.');
     markEventDraft();
     renderChronicleMap();
   });
@@ -1594,7 +1612,8 @@ function setupChronicle() {
     // keeps it, off the map); a drawing begun must be finished.
     const placed = state.historicalDrawPoints.length;
     if (placed && placed < required) {
-      el.drawStatus.textContent = `${geometryType} events need at least ${required} map point${required === 1 ? '' : 's'}.`;
+      el.drawStatus.textContent = geometryType === 'line' ? t('line events need at least 2 map points.')
+        : t('area events need at least 3 map points.');
       return;
     }
     const coordinates = !placed ? [] : geometryType === 'point'
@@ -1625,7 +1644,7 @@ function setupChronicle() {
       // Back to reading, on the event just saved when this year shows it.
       contextOpener = null;
       setChronicleContext('read', {focus: eventRow(saved)() || el.contextTabs.read});
-      setChronicleStatus('Historical event saved to this era.');
+      setChronicleStatus(t('Historical event saved to this era.'));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.overlay, 'pointerdown', event => {
@@ -1653,7 +1672,9 @@ function setupChronicle() {
     if (el.eventGeometry.value === 'point') state.historicalDrawing = false;
     const required = el.eventGeometry.value === 'point' ? 1 : el.eventGeometry.value === 'line' ? 2 : 3;
     syncSaveEvent();
-    el.drawStatus.textContent = `${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} placed${el.saveEvent.disabled ? ` · ${required} required` : ' · ready to save or keep drawing'}`;
+    const count = state.historicalDrawPoints.length;
+    const placed = count === 1 ? t('1 point placed') : t('{count} points placed', {count});
+    el.drawStatus.textContent = `${placed} · ${el.saveEvent.disabled ? t('{count} required', {count: required}) : t('ready to save or keep drawing')}`;
     markEventDraft();
     renderChronicleMap();
   });
@@ -1688,45 +1709,45 @@ function setupChronicle() {
     try {
       await historicalMapCommand({ action: 'activate_branch', branch_id: el.branch.value }, { region: el.image });
       clearChronicleEventForm();
-      setChronicleStatus(`Reading ${el.branch.selectedOptions[0]?.textContent || 'the chosen history'}.`);
+      setChronicleStatus(t('Reading {title}.', {title: el.branch.selectedOptions[0]?.textContent || t('the chosen history')}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.branchAdd, 'click', async () => {
     if (!state.historicalMapData) return;
     const year = byYear() ? chronicleYearNow() : null;
-    const title = await requestTextInput({ title: 'Branch the history here',
-      description: `Branch name${year !== null ? ` · from year ${year}` : ''}`,
-      initial: 'What if…', confirmLabel: 'Make the branch' });
+    const title = await requestTextInput({ title: t('Branch the history here'),
+      description: year !== null ? t('Branch name · from year {year}', {year}) : t('Branch name'),
+      initial: t('What if…'), confirmLabel: t('Make the branch') });
     if (!title) return;
     try {
       await historicalMapCommand({ action: 'create_branch', title, fork_year: year },
-        { control: el.branchAdd, working: 'Branching…' });
-      setChronicleStatus(`Editing the branch “${title}”.`);
+        { control: el.branchAdd, working: t('Branching…') });
+      setChronicleStatus(t('Editing the branch “{title}”.', {title}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.branchAdopt, 'click', async () => {
     const data = state.historicalMapData;
     const line = data?.branches?.find(row => row.id === data.branch_id);
     if (!line || line.id === 'canon') return;
-    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: `Make “${line.title}” the canon history?`,
+    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: t('Make “{title}” the canon history?', {title: line.title}),
       description: 'The canon it replaces is kept as a branch, so you can change your mind.',
       confirmLabel: 'Make it canon' })) return;
     try {
       await historicalMapCommand({ action: 'adopt_branch', branch_id: line.id },
-        { control: el.branchAdopt, working: 'Adopting…' });
-      setChronicleStatus(`“${line.title}” is the canon history now.`);
+        { control: el.branchAdopt, working: t('Adopting…') });
+      setChronicleStatus(t('“{title}” is the canon history now.', {title: line.title}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.branchDelete, 'click', async () => {
     const data = state.historicalMapData;
     const line = data?.branches?.find(row => row.id === data.branch_id);
     if (!line || line.id === 'canon') return;
-    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: `Delete the branch “${line.title}”?`,
+    if (!await requestConfirmation({ eyebrow: 'Chronicle', title: t('Delete the branch “{title}”?', {title: line.title}),
       description: 'Its eras and events go; the canon history is not touched.', confirmLabel: 'Delete branch' })) return;
     try {
       await historicalMapCommand({ action: 'delete_branch', branch_id: line.id },
-        { control: el.branchDelete, working: 'Deleting…' });
-      setChronicleStatus(`The branch “${line.title}” is gone; reading the canon history.`);
+        { control: el.branchDelete, working: t('Deleting…') });
+      setChronicleStatus(t('The branch “{title}” is gone; reading the canon history.', {title: line.title}));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.cumulative, 'change', renderChronicle);
@@ -1763,7 +1784,7 @@ function setupChronicle() {
     if (state.historicalDrawing) {
       event.preventDefault();
       state.historicalDrawing = false;
-      el.drawStatus.textContent = `Stopped drawing · ${state.historicalDrawPoints.length} point${state.historicalDrawPoints.length === 1 ? '' : 's'} kept.`;
+      el.drawStatus.textContent = stoppedDrawingText();
       return;
     }
     if (chronicleContext() === 'read') return;

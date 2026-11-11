@@ -20,6 +20,9 @@
   if (root) root.AtlasLoreCatalog = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function loreCatalogModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -148,7 +151,7 @@
     const search = element('input', null, {
       type: 'search', autocomplete: 'off', id: `${idPrefix}-search`,
       'aria-label': `Find a region, people or place for ${label}`,
-      placeholder: 'Find a realm, province, people, region, sea or city…',
+      placeholder: t('Find a realm, province, people, region, sea or city…'),
     });
     search.disabled = disabled;
     const results = element('ul', null, { class: 'lore-scope-results', role: 'list' });
@@ -173,20 +176,20 @@
         });
         chips.append(chip);
       }
-      note.textContent = chosen.length ? '' : 'Nothing chosen yet: search above and pick one or more.';
+      note.textContent = chosen.length ? '' : t('Nothing chosen yet: search above and pick one or more.');
     }
 
     async function drawResults() {
       results.replaceChildren();
       if (!search.value.trim()) return;
       if (!targets) {
-        note.textContent = 'Reading the world…';
+        note.textContent = t('Reading the world…');
         try { targets = await loadTargets(); } catch (_error) { targets = []; }
         note.textContent = '';
       }
       const rows = matchTargets(targets, search.value, chosen);
       if (!rows.length) {
-        results.append(element('li', `Nothing in the world is called “${search.value.trim()}”.`, { class: 'side-note' }));
+        results.append(element('li', t('Nothing in the world is called “{name}”.', { name: search.value.trim() }), { class: 'side-note' }));
         return;
       }
       for (const row of rows) {
@@ -323,7 +326,7 @@
     function track(task, control, working) {
       const tracker = typeof window !== 'undefined' && window.AtlasInteractionState?.track;
       return tracker ? tracker(doc, task, { control, working, region: host(),
-        notice: { title: 'Still filing your lore', detail: 'The world is being saved with it.' } }) : task();
+        notice: { title: t('Still filing your lore'), detail: t('The world is being saved with it.') } }) : task();
     }
 
     async function run(task, control, working, done) {
@@ -339,7 +342,7 @@
         await load();
         announce('completed', done, '');
       } catch (error) {
-        message = `Not saved. ${error.message}`;
+        message = t('Not saved. {reason}', { reason: error.message });
       } finally {
         busy = false;
         if (state.activeWorldId === world) render();
@@ -361,12 +364,12 @@
         editing = '';
         highlight = row.id;
         reveal = true;
-      }, control, 'Saving…', `${row.title} is filed as ${CATEGORY_LABELS[category] || 'a note'}.`);
+      }, control, t('Saving…'), t('{title} is filed as {category}.', { title: row.title, category: CATEGORY_LABELS[category] ? t(CATEGORY_LABELS[category]) : t('a note') }));
     }
 
     function saveNew(draft, control) {
       const title = String(draft.title || '').trim();
-      if (!title) { message = 'Give the new entry a title first.'; render(); return null; }
+      if (!title) { message = t('Give the new entry a title first.'); render(); return null; }
       return run(async () => {
         const world = state.activeWorldId;
         const text = `# ${title}\n\n${String(draft.text || '').trim()}\n`;
@@ -379,7 +382,7 @@
         highlight = `lore:note:${slug}`;
         reveal = true;
         await context.refreshWorldData?.();
-      }, control, 'Saving…', `${title} is written.`);
+      }, control, t('Saving…'), t('{title} is written.', { title }));
     }
 
     function categorySelect(value, label, id) {
@@ -398,7 +401,7 @@
                                               'aria-label': 'Write a new entry' });
       box.append(element('h2', 'Write a new entry'));
       const title = element('input', null, { type: 'text', 'aria-label': 'Title of the new entry',
-                                             placeholder: 'The Grey Blight', maxlength: '120' });
+                                             placeholder: t('The Grey Blight'), maxlength: '120' });
       title.value = draft.title || '';
       title.addEventListener('input', () => { draft.title = title.value; });
       const suggest = element('button', 'Suggest names', {type: 'button', class: 'btn btn-ghost btn-sm'});
@@ -415,7 +418,7 @@
       const category = categorySelect(draft.category, 'the new entry', 'lore-new-category');
       category.addEventListener('change', () => { draft.category = category.value; });
       const text = element('textarea', null, { rows: '8', 'aria-label': 'Text of the new entry',
-                                               placeholder: 'What it is, where it reaches, what it costs…' });
+                                               placeholder: t('What it is, where it reaches, what it costs…') });
       text.value = draft.text || '';
       text.addEventListener('input', () => { draft.text = text.value; });
       const field = (label, control) => {
@@ -465,7 +468,7 @@
       for (const entry of row.scope?.entries || []) {
         const chip = element('button', entry.name, { type: 'button', class: 'ms-chip',
                                                      'data-lore-open-entry': entry.id });
-        if (entry.missing) { chip.disabled = true; chip.title = 'No longer in this world'; }
+        if (entry.missing) { chip.disabled = true; chip.title = t('No longer in this world'); }
         links.append(chip);
       }
       if (row.is?.id) {

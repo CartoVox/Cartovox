@@ -2,6 +2,9 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreRelationships=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   /* Mirrors TYPES in world/lore_relationships.py: label, then the source and
      target record types a kind accepts (null means any). A test holds the
      two tables equal. */
@@ -82,12 +85,12 @@
       const typeLabel=el('label','Relationship type '),type=el('select',null,{'aria-label':'Relationship type'});
       for(const[value,label]of Object.entries(kinds)){const option=el('option',label,{value});option.disabled=!records.some(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,value));type.append(option);}
       type.value=draft.type;type.disabled=disabled;typeLabel.append(type);panel.append(typeLabel);
-      const searchLabel=el('label','Find relationship target '),search=el('input',null,{type:'search','aria-label':'Find relationship target',placeholder:'Name or alias in this batch'});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
+      const searchLabel=el('label','Find relationship target '),search=el('input',null,{type:'search','aria-label':'Find relationship target',placeholder:t('Name or alias in this batch')});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
       const targetLabel=el('label','Relationship target '),target=el('select',null,{'aria-label':'Relationship target'});target.disabled=disabled;targetLabel.append(target);panel.append(targetLabel);
       const status=el('p','',{role:'status'}),previewArea=el('div',null,{'aria-live':'polite','data-relationship-review':''});panel.append(status);
       // When it began and ended, in the world's own dating, and a note: all optional.
       const words=el('div',null,{class:'lore-relationship-words'});
-      for(const[name,label,limit]of WORDS){const field=el('label',`${label} (optional) `);const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`Relationship ${label.toLowerCase()}`,placeholder:name==='note'?'':'Year 312, the Long Winter…'});input.value=draft[name];input.disabled=disabled;input.addEventListener('input',()=>{draft[name]=input.value;review=null;drawReview();});field.append(input);words.append(field);}
+      for(const[name,label,limit]of WORDS){const field=el('label',`${label} (optional) `);const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`Relationship ${label.toLowerCase()}`,placeholder:name==='note'?'':t('Year 312, the Long Winter…')});input.value=draft[name];input.disabled=disabled;input.addEventListener('input',()=>{draft[name]=input.value;review=null;drawReview();});field.append(input);words.append(field);}
       panel.append(words);
       const reviewButton=button('Review relationship',()=>preview(page.id,draft.target,draft.type,draft.batch,{since:draft.since,until:draft.until,note:draft.note}),!draft.target);panel.append(reviewButton,previewArea);
       function drawReview(){previewArea.replaceChildren();if(!review)return;
@@ -100,7 +103,7 @@
         target.replaceChildren(el('option','Choose an exact target',{value:''}));
         for(const p of matches.slice(0,100))target.append(el('option',`${p.title} · ${p.entity_type} · record ${p.id} · ${p.source_name}:${p.row}`,{value:p.id}));
         if(![...target.options].some(o=>o.value===draft.target))draft.target='';target.value=draft.target;
-        status.textContent=`${Math.min(100,matches.length)} of ${matches.length} matching typed records in the selected batch. Search to reach other targets. Names may repeat; record and source numbers distinguish them.`;
+        status.textContent=t('{shown} of {count} matching typed records in the selected batch. Search to reach other targets. Names may repeat; record and source numbers distinguish them.',{shown:Math.min(100,matches.length),count:matches.length});
         reviewButton.disabled=disabled||!draft.target;drawReview();
       }
       search.addEventListener('input',()=>{draft.query=search.value;review=null;options();});

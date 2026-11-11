@@ -17,6 +17,9 @@
   if (root) root.AtlasLexicon = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function lexiconModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const VISIBLE_LIMIT = 300;
   const ROLE_SHORT = Object.freeze({ prefix: 'begins', stem: 'either', suffix: 'ends' });
@@ -43,10 +46,10 @@
   /** The small words beside a root that say what the author did to it. */
   function flags(row) {
     const out = [];
-    if (row.added) out.push(['added', 'added']);
-    if (row.respelled) out.push(['respelled', `was ${row.generated_form}`]);
-    if (row.reglossed) out.push(['reglossed', 'meaning changed']);
-    if (row.locked) out.push(['locked', 'locked']);
+    if (row.added) out.push(['added', t('added')]);
+    if (row.respelled) out.push(['respelled', t('was {form}', { form: row.generated_form })]);
+    if (row.reglossed) out.push(['reglossed', t('meaning changed')]);
+    if (row.locked) out.push(['locked', t('locked')]);
     return out;
   }
 
@@ -58,18 +61,18 @@
   /** "12 names: Manupara, Matamanu, … and 9 more". */
   function usesLine(uses, shown = 3) {
     const rows = uses || [];
-    if (!rows.length) return 'not used yet';
+    if (!rows.length) return t('not used yet');
     const names = rows.slice(0, shown).map(use => use.name).join(', ');
-    const more = rows.length > shown ? ` and ${rows.length - shown} more` : '';
-    return `${rows.length} name${rows.length === 1 ? '' : 's'}: ${names}${more}`;
+    const more = rows.length > shown ? ` ${t('and {count} more', { count: rows.length - shown })}` : '';
+    return rows.length === 1 ? t('1 name: {list}', { list: names + more }) : t('{count} names: {list}', { count: rows.length, list: names + more });
   }
 
   function priceText(price) {
     if (!price) return '';
-    const time = price.seconds ? ` About ${price.seconds} s.` : '';
+    const time = price.seconds ? ` ${t('About {seconds} s.', { seconds: price.seconds })}` : '';
     return price.starts_at === 'names'
-      ? `The rebuild starts at the names; the terrain and peoples stay as they are.${time}`
-      : `This rebuild simulates the whole world (${price.reason || 'no saved simulation'}).${time}`;
+      ? `${t('The rebuild starts at the names; the terrain and peoples stay as they are.')}${time}`
+      : `${t('This rebuild simulates the whole world ({reason}).', { reason: price.reason || t('no saved simulation') })}${time}`;
   }
 
   function create(context = {}) {
@@ -158,7 +161,7 @@
           <td class="lexicon-said" data-i18n-ignore>${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
           <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : ''}</td>
           <td class="lexicon-meaning">${escapeHtml(row.meaning)}</td>
-          <td class="lexicon-role">${escapeHtml(row.roles.map(role => ROLE_SHORT[role] || role).join(' · '))}</td>
+          <td class="lexicon-role">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
           <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
         </tr>`;
     }
@@ -167,12 +170,12 @@
       const current = family();
       if (!current) return '';
       if (ui.adding) {
-        return `<aside class="lexicon-detail" aria-label="Add a root to ${escapeHtml(current.label)}">
-            <h3>A new root for ${escapeHtml(current.label)}</h3>
-            <p class="side-note">Every later name in ${escapeHtml(current.label)} may use it; the names the world has keep theirs.</p>
-            <label>Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara" data-i18n-attrs="placeholder"></label>
-            <label>Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing" data-i18n-attrs="placeholder"></label>
-            <label>Where it goes <select data-lexicon-new="role">
+        return `<aside class="lexicon-detail" aria-label="${escapeHtml(t('Add a root to {tongue}', { tongue: current.label }))}">
+            <h3>${escapeHtml(t('A new root for {tongue}', { tongue: current.label }))}</h3>
+            <p class="side-note">${escapeHtml(t('Every later name in {tongue} may use it; the names the world has keep theirs.', { tongue: current.label }))}</p>
+            <label data-i18n="Root">Root <input type="text" data-lexicon-new="form" maxlength="${ui.data?.limits?.form || 24}" spellcheck="false" placeholder="e.g. vara" data-i18n-attrs="placeholder"></label>
+            <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-new="meaning" maxlength="${ui.data?.limits?.meaning || 80}" placeholder="e.g. river crossing" data-i18n-attrs="placeholder"></label>
+            <label data-i18n="Where it goes">Where it goes <select data-lexicon-new="role">
               <option value="stem" data-i18n="Begins or ends a name">Begins or ends a name</option>
               <option value="prefix" data-i18n="Begins a name">Begins a name</option>
               <option value="suffix" data-i18n="Ends a name">Ends a name</option></select></label>
@@ -194,38 +197,38 @@
       const plan = ui.plan && ui.plan.root === row.key ? ui.plan : null;
       const applying = plan ? plan.renames.filter(item => item.status === 'ok').length : 0;
       const names = (row.uses || []).slice(0, 60).map(use =>
-        `<li><button type="button" data-lexicon-open="${escapeHtml(use.id)}" title="Open ${escapeHtml(use.name)}">${escapeHtml(use.name)}</button></li>`).join('');
+        `<li><button type="button" data-lexicon-open="${escapeHtml(use.id)}" title="${escapeHtml(t('Open {name}', { name: use.name }))}">${escapeHtml(use.name)}</button></li>`).join('');
       return `<aside class="lexicon-detail" aria-label="${escapeHtml(title(row.form))}">
           <h3>${escapeHtml(title(row.form))}</h3>
-          <p class="side-note">${escapeHtml(current.label)} · ${escapeHtml(row.roles.map(role => ui.data?.roles?.[role] || role).join('; '))}${row.tags?.length ? ` · about ${escapeHtml(row.tags.join(', '))}` : ''}</p>
+          <p class="side-note">${escapeHtml(current.label)} · ${escapeHtml(row.roles.map(role => ui.data?.roles?.[role] || role).join('; '))}${row.tags?.length ? ` · ${escapeHtml(t('about {topics}', { topics: row.tags.join(', ') }))}` : ''}</p>
           <div class="lexicon-inline">
-            <label>Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
+            <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
               maxlength="${ui.data?.limits?.meaning || 80}"${locked ? ' disabled' : ''}></label>
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="meaning"${locked || ui.busy ? ' disabled' : ''} data-i18n="Save">Save</button>
           </div>
-          ${row.reglossed && !row.added ? `<button type="button" class="text-btn" data-lexicon-action="restore"${locked ? ' disabled' : ''}>Restore “${escapeHtml(row.generated_meaning)}”</button>` : ''}
+          ${row.reglossed && !row.added ? `<button type="button" class="text-btn" data-lexicon-action="restore"${locked ? ' disabled' : ''}>${escapeHtml(t('Restore “{meaning}”', { meaning: row.generated_meaning }))}</button>` : ''}
           <div class="lexicon-inline">
-            <label>Respell as <input type="text" data-lexicon-field="form" value="${escapeHtml(plan ? plan.to : row.form)}"
+            <label data-i18n="Respell as">Respell as <input type="text" data-lexicon-field="form" value="${escapeHtml(plan ? plan.to : row.form)}"
               maxlength="${ui.data?.limits?.form || 24}" spellcheck="false"${locked ? ' disabled' : ''}></label>
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="preview"${locked || ui.busy ? ' disabled' : ''} data-i18n="Preview renames">Preview renames</button>
           </div>
           ${plan ? `<ul class="lexicon-preview" aria-label="Names that would change" data-i18n-attrs="aria-label">${plan.renames.map(item => item.status === 'ok'
             ? `<li><span>${escapeHtml(item.name)}</span><span aria-hidden="true">→</span><span class="lexicon-to">${escapeHtml(item.to)}</span></li>`
-            : `<li class="is-held"><span>${escapeHtml(item.name)}</span><span>— ${escapeHtml(STATUS_WORDS[item.status] || item.note)}</span></li>`).join('')
-            || '<li class="is-held">No name uses it yet; only the dictionary changes.</li>'}</ul>
+            : `<li class="is-held"><span>${escapeHtml(item.name)}</span><span>— ${escapeHtml(STATUS_WORDS[item.status] ? t(STATUS_WORDS[item.status]) : item.note)}</span></li>`).join('')
+            || '<li class="is-held" data-i18n="No name uses it yet; only the dictionary changes.">No name uses it yet; only the dictionary changes.</li>'}</ul>
             <div class="brief-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="respell"${ui.busy ? ' disabled' : ''}>${applying
-                ? `Respell and rename ${applying} name${applying === 1 ? '' : 's'}` : 'Respell the root'}</button>
+              <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="respell"${ui.busy ? ' disabled' : ''}>${escapeHtml(!applying ? t('Respell the root')
+                : applying === 1 ? t('Respell and rename 1 name') : t('Respell and rename {count} names', { count: applying }))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="cancel-preview" data-i18n="Cancel">Cancel</button>
             </div>` : ''}
           <div class="brief-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="${locked ? 'unlock' : 'lock'}"${ui.busy ? ' disabled' : ''}
-              title="${locked ? 'Let it be changed again' : 'Keep it in every dialect of the tongue on every rebuild, and stop it being changed here'}">${locked ? 'Unlock' : 'Lock'}</button>
+              title="${escapeHtml(locked ? t('Let it be changed again') : t('Keep it in every dialect of the tongue on every rebuild, and stop it being changed here'))}">${escapeHtml(locked ? t('Unlock') : t('Lock'))}</button>
             ${row.added ? `<button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="remove"${locked || ui.busy ? ' disabled' : ''} data-i18n="Remove root">Remove root</button>` : ''}
           </div>
-          <div><strong>${escapeHtml(usesLine(row.uses, 0).replace(/:.*$/, '') || 'Not used yet')}</strong>
+          <div><strong>${escapeHtml(!(row.uses || []).length ? t('not used yet') : row.uses.length === 1 ? t('1 name') : t('{count} names', { count: row.uses.length }))}</strong>
             ${names ? `<ul class="lexicon-names">${names}</ul>` : '<p class="side-note" data-i18n="No name in this world uses it yet.">No name in this world uses it yet.</p>'}
-            ${(row.uses || []).length > 60 ? `<p class="side-note">and ${row.uses.length - 60} more; search for them above.</p>` : ''}
+            ${(row.uses || []).length > 60 ? `<p class="side-note">${escapeHtml(t('and {count} more; search for them above.', { count: row.uses.length - 60 }))}</p>` : ''}
           </div>
           ${statusLine()}
         </aside>`;
@@ -285,7 +288,7 @@
           ${rulesMarkup()}
           <div class="lexicon-bar">
             <label><span data-i18n="Tongue">Tongue</span><select data-lexicon-family aria-label="Tongue" data-i18n-attrs="aria-label">${families.map(row =>
-              `<option value="${escapeHtml(row.id)}"${row.id === current.id ? ' selected' : ''}>${escapeHtml(row.label)} (${row.counts.used} of ${row.counts.roots} roots in use)</option>`).join('')}</select></label>
+              `<option value="${escapeHtml(row.id)}"${row.id === current.id ? ' selected' : ''}>${escapeHtml(row.label)} (${escapeHtml(t('{used} of {count} roots in use', { used: row.counts.used, count: row.counts.roots }))})</option>`).join('')}</select></label>
             <label><span data-i18n="Find">Find</span><input type="search" data-lexicon-search value="${escapeHtml(ui.query)}"
               placeholder="a root, a meaning or a name" spellcheck="false" aria-label="Find a root, meaning or name" data-i18n-attrs="placeholder aria-label"></label>
             <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span data-i18n="Only roots in use">Only roots in use</span></label>
@@ -300,7 +303,7 @@
             <h2>${escapeHtml(current.label)}</h2>
             <span class="side-note">${escapeHtml(current.blurb)}</span>
             ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}" data-i18n="The tongue’s page">The tongue’s page</button>` : ''}
-            <span class="side-note">${current.counts.names} names · ${current.counts.used} roots in use${current.counts.changed ? ` · ${current.counts.changed} changed by you` : ''}</span>
+            <span class="side-note">${escapeHtml(t('{names} names · {used} roots in use', { names: current.counts.names, used: current.counts.used }))}${current.counts.changed ? ` · ${escapeHtml(t('{count} changed by you', { count: current.counts.changed }))}` : ''}</span>
           </div>
           <div class="lexicon-layout">
             <div>
@@ -309,7 +312,7 @@
                 <tbody>${rows.slice(0, VISIBLE_LIMIT).map(rootRow).join('')}</tbody>
               </table>
               ${rows.length ? '' : '<p class="side-note" data-keep-note data-i18n="Nothing matches that.">Nothing matches that.</p>'}
-              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note" data-keep-note>Showing ${VISIBLE_LIMIT} of ${rows.length}.</p>` : ''}
+              ${rows.length > VISIBLE_LIMIT ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: VISIBLE_LIMIT, count: rows.length }))}</p>` : ''}
             </div>
             ${detail()}
           </div>
@@ -380,8 +383,10 @@
         const data = await patch({ action: 'respell', preview: true, root: row.key, form });
         ui.plan = data.plan;
         const counts = data.plan.counts || {};
-        setStatus(`${counts.ok || 0} name${counts.ok === 1 ? '' : 's'} would be renamed`
-          + (data.plan.renames.length > (counts.ok || 0) ? `; ${data.plan.renames.length - (counts.ok || 0)} left as they are.` : '.'));
+        const renamed = counts.ok || 0, left = data.plan.renames.length - renamed;
+        setStatus(left > 0
+          ? t(renamed === 1 ? '1 name would be renamed; {left} left as they are.' : '{count} names would be renamed; {left} left as they are.', { count: renamed, left })
+          : t(renamed === 1 ? '1 name would be renamed.' : '{count} names would be renamed.', { count: renamed }));
       } catch (error) {
         ui.plan = null;
         setStatus(String(error?.message || error), true);
@@ -395,12 +400,14 @@
       const plan = ui.plan;
       if (!plan) return;
       const data = await change({ action: 'respell', root: plan.root, form: plan.to }, result =>
-        `${title(plan.from)} is spelled ${title(plan.to)} now; ${result.renamed} name${result.renamed === 1 ? '' : 's'} renamed.`);
+        (result.renamed === 1 ? t('{from} is spelled {to} now; 1 name renamed.', { from: title(plan.from), to: title(plan.to) })
+          : t('{from} is spelled {to} now; {count} names renamed.', { from: title(plan.from), to: title(plan.to), count: result.renamed })));
       if (!data) return;
       ui.plan = null;
       ui.selected = plan.root;
-      announce('completed', `${title(plan.from)} respelled ${title(plan.to)}`,
-        `${data.renamed} name${data.renamed === 1 ? '' : 's'} renamed and locked; saved atlas labels refresh automatically.`);
+      announce('completed', t('{from} respelled {to}', { from: title(plan.from), to: title(plan.to) }),
+        data.renamed === 1 ? t('1 name renamed and locked; saved atlas labels refresh automatically.')
+          : t('{count} names renamed and locked; saved atlas labels refresh automatically.', { count: data.renamed }));
       await context.refreshWorldData?.();
     }
 
@@ -424,7 +431,7 @@
       const id = worldId();
       if (!id || ui.busy) return;
       ui.busy = true;
-      setStatus('Starting the rebuild of the names…');
+      setStatus(t('Starting the rebuild of the names…'));
       render();
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(id)}/naming-families`, {
@@ -489,22 +496,22 @@
           ui.adding = false;
           ui.selected = result.change?.root || null;
           ui.usedOnly = false;
-          return `${title(result.change?.root)} added to ${family()?.label}; later names may use it.`;
+          return t('{root} added to {tongue}; later names may use it.', { root: title(result.change?.root), tongue: family()?.label });
         });
         return;
       }
       if (!row) return;
       if (action === 'meaning') {
         change({ action: 'meaning', root: row.key, meaning: field('meaning') },
-          () => `${title(row.form)} means “${field('meaning') || row.meaning}” now.`);
+          () => t('{root} means “{meaning}” now.', { root: title(row.form), meaning: field('meaning') || row.meaning }));
       } else if (action === 'restore') {
-        change({ action: 'restore', root: row.key }, () => `${title(row.form)} means what the tongue first said again.`);
+        change({ action: 'restore', root: row.key }, () => t('{root} means what the tongue first said again.', { root: title(row.form) }));
       } else if (action === 'lock' || action === 'unlock') {
         change({ action, root: row.key }, () => (action === 'lock'
-          ? `${title(row.form)} is locked: every rebuild keeps it in every dialect of the tongue.`
-          : `${title(row.form)} can be changed again.`));
+          ? t('{root} is locked: every rebuild keeps it in every dialect of the tongue.', { root: title(row.form) })
+          : t('{root} can be changed again.', { root: title(row.form) })));
       } else if (action === 'remove') {
-        change({ action: 'remove', root: row.key }, () => { ui.selected = null; return `${title(row.form)} removed from the tongue.`; });
+        change({ action: 'remove', root: row.key }, () => { ui.selected = null; return t('{root} removed from the tongue.', { root: title(row.form) }); });
       }
     }
 

@@ -6,6 +6,9 @@
   if (root) root.AtlasChronicleViews = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   function rows(eras = [], query = '') {
@@ -21,12 +24,14 @@
         || String(a.event.title).localeCompare(String(b.event.title)));
   }
   function date(row) {
-    return row.start === null ? 'Undated' : `Year ${row.start}${row.end !== null ? `–${row.end} (end exclusive)` : ''}${finite(row.event.day_of_year) ? ` · day ${row.event.day_of_year}` : ''}${row.inherited ? ' · era start' : ''}`;
+    if (row.start === null) return t('Undated');
+    const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: row.start, end: row.end}) : t('Year {year}', {year: row.start});
+    return `${years}${finite(row.event.day_of_year) ? ` · ${t('day {day}', {day: row.event.day_of_year})}` : ''}${row.inherited ? ` · ${t('era start')}` : ''}`;
   }
   function button(row) {
     const status = row.event.canon_status || 'author_canon';
-    const provenance = status.startsWith('generated_') ? 'Suggested' : status === 'measured_foundation' ? 'Measured' : 'Canon';
-    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="Places and writing for ${esc(row.event.title)}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
+    const provenance = esc(status.startsWith('generated_') ? t('Suggested') : status === 'measured_foundation' ? t('Measured') : t('Canon'));
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note" data-i18n="No matching events. Add an event in the Chronicle editor.">No matching events. Add an event in the Chronicle editor.</p>';
@@ -43,7 +48,7 @@
       const right = ((row.end ?? row.start) - min) / width * 100;
       return `<li>${button(row)}<div class="gantt-track" aria-hidden="true"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
     }).join('');
-    return `<p class="side-note">Years ${min}–${max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.', {min, max}))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
   }
   function monthBlocks(calendar) {
     const length = Number(calendar?.year?.days);
@@ -58,7 +63,7 @@
     for (let index = 0; index < Math.ceil(days / step); index++) {
       const start = Math.ceil(index * step) + 1;
       const end = Math.min(days, Math.ceil((index + 1) * step));
-      if (start <= end) blocks.push({start, end, label: natural ? `Month ${index + 1}` : `Days ${start}–${end}`});
+      if (start <= end) blocks.push({start, end, label: natural ? t('Month {number}', {number: index + 1}) : t('Days {start}–{end}', {start, end})});
     }
     return blocks;
   }
@@ -95,9 +100,9 @@
     const cells = Array.from({length:end-start+1}, (_, index) => {
       const day = start + index;
       const feasts = design ? festivalsOn(design, calendar, day) : [];
-      return `<li><span class="calendar-day">Day ${day}</span>${feasts.map(name => `<span class="calendar-festival">${esc(name)}</span>`).join('')}${(grouped.get(day) || []).map(button).join('')}</li>`;
+      return `<li><span class="calendar-day">${esc(t('Day {day}', {day}))}</span>${feasts.map(name => `<span class="calendar-festival">${esc(name)}</span>`).join('')}${(grouped.get(day) || []).map(button).join('')}</li>`;
     }).join('');
-    return `<p class="side-note">${esc(calendar.year.days)} local days per year. ${calendar.month ? 'Months follow this world’s moon.' : 'No lunar months; shown in blocks of 30 days.'} This calendar places event starts; durations are in Gantt.</p><div class="data-view-controls">${(calendar.choices || []).length ? `<label><span data-i18n="Culture’s calendar">Culture’s calendar</span> <select data-calendar-culture><option value="" data-i18n="The world’s own days">The world’s own days</option>${calendar.choices.map(([id, label]) => `<option value="${esc(id)}"${design?.id === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}<label>Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''} data-i18n="Previous days">Previous days</button><span>Days ${start}–${end}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''} data-i18n="Next days">Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4 data-i18n="Year-only events / dates outside this calendar">Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note" data-i18n="No year-only events.">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
+    return `<p class="side-note">${esc(t('{count} local days per year.', {count: calendar.year.days}))} ${esc(calendar.month ? t('Months follow this world’s moon.') : t('No lunar months; shown in blocks of 30 days.'))} ${esc(t('This calendar places event starts; durations are in Gantt.'))}</p><div class="data-view-controls">${(calendar.choices || []).length ? `<label><span data-i18n="Culture’s calendar">Culture’s calendar</span> <select data-calendar-culture><option value="" data-i18n="The world’s own days">The world’s own days</option>${calendar.choices.map(([id, label]) => `<option value="${esc(id)}"${design?.id === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}<label data-i18n="Month / day block">Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''} data-i18n="Previous days">Previous days</button><span>${esc(t('Days {start}–{end}', {start, end}))}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''} data-i18n="Next days">Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4 data-i18n="Year-only events / dates outside this calendar">Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note" data-i18n="No year-only events.">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
   }
   function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {}}) {
     let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
@@ -137,7 +142,7 @@
       const choices = (designs || []).map(row => [row.id, `${row.culture_name ? `${row.culture_name} · ` : ''}${say ? say(row.i18n?.name, row.name) : row.name}`]);
       const design = (designs || []).find(row => row.id === culture) || null;
       host.innerHTML = view === 'calendar' ? (calendar ? calendarMarkup(list,{...calendar,pageOffset,choices,design},chosenYear,block)
-        : `<p class="side-note" role="status">${esc(error || 'Reading world calendar…')}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
+        : `<p class="side-note" role="status">${esc(error || t('Reading world calendar…'))}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
         : view === 'gantt' ? gantt(list) : timeline(list);
     }
     function init() {

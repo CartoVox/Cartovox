@@ -1000,15 +1000,17 @@ function trackWeatherMarkup(track) {
   const weather = track?.weather;
   if (!weather) return '';
   const storms = weather.cyclones || weather.fronts
-    ? `${weather.cyclones} cyclone${weather.cyclones === 1 ? '' : 's'}, ${weather.fronts} front${weather.fronts === 1 ? '' : 's'} within reach`
-    : 'no storm within reach';
-  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${groundRowNote(row) ? ` · ${escapeHtml(groundRowNote(row))}` : ''}${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
-  const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</span></li>`).join('');
+    ? t('{cyclones}, {fronts} within reach', {
+      cyclones: weather.cyclones === 1 ? t('1 cyclone') : t('{count} cyclones', {count: weather.cyclones}),
+      fronts: weather.fronts === 1 ? t('1 front') : t('{count} fronts', {count: weather.fronts}) })
+    : t('no storm within reach');
+  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${escapeHtml(row.at_sea ? t('at sea') : t('ashore'))} · ${escapeHtml(t('wind {speed} m/s toward {direction}', {speed: row.wind_ms, direction: row.wind_toward}))} · ${escapeHtml(row.temperature_c)} °C${groundRowNote(row) ? ` · ${escapeHtml(groundRowNote(row))}` : ''}${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
+  const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(t('{range} m range', {range: row.expected_range_m}))}</span></li>`).join('');
   return `<details class="campaign-track-weather">
-    <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> leaves ${escapeHtml(weather.departure_date)} · ${escapeHtml(weather.adjusted_days)} days · ${escapeHtml(storms)}</summary>
-    <p class="side-note" data-keep-note data-campaign-weather-route="${weatherRouteStatus(track)}">Recorded plan. ${escapeHtml(weatherRouteNote(track))} Changes to the world do not recalculate this timeline.</p>
+    <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> ${escapeHtml(t('leaves {date} · {days} days · {storms}', {date: weather.departure_date, days: weather.adjusted_days, storms}))}</summary>
+    <p class="side-note" data-keep-note data-campaign-weather-route="${weatherRouteStatus(track)}">${escapeHtml(t('Recorded plan.'))} ${escapeHtml(weatherRouteNote(track))} ${escapeHtml(t('Changes to the world do not recalculate this timeline.'))}</p>
     ${weather.ground_status?.status === 'unavailable' ? `<p class="side-note" data-keep-note data-campaign-ground-unavailable>${escapeHtml(weather.ground_status.note)}</p>` : ''}
-    ${weather.options ? `<p class="side-note" data-keep-note>Storm settings: frequency ${escapeHtml(weather.options.frequency)}, intensity ${escapeHtml(weather.options.intensity)}, variability ${escapeHtml(weather.options.variability)}.</p>` : ''}
+    ${weather.options ? `<p class="side-note" data-keep-note>${escapeHtml(t('Storm settings: frequency {frequency}, intensity {intensity}, variability {variability}.', {frequency: weather.options.frequency, intensity: weather.options.intensity, variability: weather.options.variability}))}</p>` : ''}
     ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
     <ol class="campaign-track-timeline">${rows}</ol>
     <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">${escapeHtml(t('Download timeline (Markdown)'))}</button>

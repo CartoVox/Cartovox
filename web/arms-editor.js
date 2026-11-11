@@ -54,9 +54,9 @@
     }
     function tinctures(chosen) {
       return (data?.options?.tinctures || []).map(row =>
-        `<option value="${row.id}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(titled(row.id))}${row.metal ? ' (metal)' : ''}</option>`).join('');
+        `<option value="${row.id}"${row.id === chosen ? ' selected' : ''}>${escapeHtml(titled(row.id))}${row.metal ? ` ${escapeHtml(tr('(metal)'))}` : ''}</option>`).join('');
     }
-    function status(text) { const line = node('le-arms-status'); if (line) line.textContent = text; }
+    function status(text, values) { const line = node('le-arms-status'); if (line) line.textContent = tr(text, values); }
 
     function mount() {
       if (mounted) return true;
@@ -79,22 +79,22 @@
         <div class="le-arms-controls">
           <fieldset class="realm-design-fields">
             <legend data-i18n="Shield &amp; field">Shield &amp; field</legend>
-            <label>Shield shape<select id="le-arms-shape" aria-label="Shield" data-i18n-attrs="aria-label"></select></label>
-            <label>Field division<select id="le-arms-division" aria-label="Field" data-i18n-attrs="aria-label"></select></label>
-            <label>Field tincture<select id="le-arms-tincture" aria-label="Field tincture" data-i18n-attrs="aria-label"></select></label>
-            <label>Second tincture<select id="le-arms-second" aria-label="Second tincture" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Shield shape">Shield shape<select id="le-arms-shape" aria-label="Shield" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Field division">Field division<select id="le-arms-division" aria-label="Field" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Field tincture">Field tincture<select id="le-arms-tincture" aria-label="Field tincture" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Second tincture">Second tincture<select id="le-arms-second" aria-label="Second tincture" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
           <fieldset class="realm-design-fields">
             <legend data-i18n="Ordinary">Ordinary</legend>
-            <label>Ordinary<select id="le-arms-ordinary" aria-label="Ordinary" data-i18n-attrs="aria-label"></select></label>
-            <label>Line style<select id="le-arms-line" aria-label="Line of the ordinary" data-i18n-attrs="aria-label"></select></label>
-            <label class="realm-design-wide">Ordinary tincture<select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Ordinary">Ordinary<select id="le-arms-ordinary" aria-label="Ordinary" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Line style">Line style<select id="le-arms-line" aria-label="Line of the ordinary" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide" data-i18n="Ordinary tincture">Ordinary tincture<select id="le-arms-ordinary-tincture" aria-label="Tincture of the ordinary" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
           <fieldset class="realm-design-fields">
             <legend data-i18n="Charge">Charge</legend>
-            <label>Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
-            <label>Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
-            <label class="realm-design-wide">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Charge">Charge<select id="le-arms-charge" aria-label="Charge" data-i18n-attrs="aria-label"></select></label>
+            <label data-i18n="Arrangement">Arrangement<select id="le-arms-arrangement" aria-label="How many charges" data-i18n-attrs="aria-label"></select></label>
+            <label class="realm-design-wide" data-i18n="Charge tincture">Charge tincture<select id="le-arms-charge-tincture" aria-label="Tincture of the charges" data-i18n-attrs="aria-label"></select></label>
           </fieldset>
         </div>
         <div class="realm-design-footer">
@@ -244,7 +244,7 @@
       node('le-arms-ordinary-tincture').disabled = divided || !v.ordinary;
       node('le-arms-arrangement').disabled = !v.charge;
       node('le-arms-charge-tincture').disabled = divided || !v.charge;
-      node('le-arms-charge-tincture').title = divided ? 'A charge on a divided field is counterchanged' : '';
+      node('le-arms-charge-tincture').title = divided ? tr('A charge on a divided field is counterchanged') : '';
     }
 
     /* Arms designed but not kept, per realm, house or place, so choosing
@@ -268,16 +268,16 @@
       if (!current) {
         node('le-arms-realm').textContent = '';
         image.removeAttribute('src');
-        node('le-arms-blazon').textContent = data ? 'Choose a realm above.' : '';
+        node('le-arms-blazon').textContent = data ? tr('Choose a realm above.') : '';
         node('le-arms-origin').textContent = '';
         node('le-arms-keep').disabled = node('le-arms-world').disabled = true;
         return;
       }
       image.src = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
-      image.alt = `Arms of ${current.name}`;
+      image.alt = tr('Arms of {name}', {name: current.name});
       node('le-arms-realm').textContent = current.name;
       node('le-arms-blazon').textContent = current.blazon;
-      node('le-arms-origin').textContent = current.authored ? 'Your arms for this realm.' : 'Drawn from the realm\'s colour, land and rule.';
+      node('le-arms-origin').textContent = current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
       fill(current.spec);
       valid = true;
       node('le-arms-keep').disabled = true;
@@ -309,7 +309,7 @@
       if (!current) return;
       const spec = specFrom(values()), version = ++previewing;
       drafts.set(draftKey(current), spec);
-      status('Drawing…');
+      status(tr('Drawing…'));
       try {
         const { response, value } = await trackWork(async () => {
           const answer = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/arms/preview`, {
@@ -324,7 +324,7 @@
         node('le-arms-blazon').textContent = value.blazon;
         node('le-arms-keep').disabled = false;
         status(current.group ? tr('Not kept yet: Keep these arms to make them {name}’s.', {name: current.name})
-          : 'Not kept yet: Keep these arms to make them the realm\'s.');
+          : tr('Not kept yet: Keep these arms to make them the realm\'s.'));
       } catch (error) { status(error.message); }
     }
 
@@ -336,7 +336,7 @@
         const {group, id, name} = current;
         armsOverrides(group)[id] = spec;
         const kept = await trackWork(() => save(`the arms of ${name}`), {
-          control: node('le-arms-keep'), working: 'Keeping…',
+          control: node('le-arms-keep'), working: tr('Keeping…'),
         });
         node('le-arms-keep').disabled = true;
         if (kept) await afterMore(id, group, tr('Kept as the arms of {name}.', {name}));
@@ -349,12 +349,12 @@
       // The lore save reapplies the world's lore, so the button says it is
       // working until the redrawn arms are back.
       const kept = await trackWork(() => save(`the arms of ${name}`), {
-        control: node('le-arms-keep'), working: 'Keeping…',
-        notice: { title: 'Still keeping the arms',
-                  detail: 'The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.' },
+        control: node('le-arms-keep'), working: tr('Keeping…'),
+        notice: { title: tr('Still keeping the arms'),
+                  detail: tr('The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.') },
       });
       node('le-arms-keep').disabled = true;
-      if (kept) { await load(); status(`Kept as the arms of ${name}.`); }
+      if (kept) { await load(); status(tr('Kept as the arms of {name}.', {name})); }
     }
 
     async function useWorlds() {
@@ -364,7 +364,7 @@
         const {group, id, name} = current;
         delete armsOverrides(group)[id];
         const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {
-          control: node('le-arms-world'), working: 'Restoring…',
+          control: node('le-arms-world'), working: tr('Restoring…'),
         });
         if (restored) await afterMore(id, group, tr('{name} bears the world’s arms again.', {name}));
         return;
@@ -374,11 +374,11 @@
       state.loreOverrides.realms[current.id] = record;
       const name = current.name;
       const restored = await trackWork(() => save(`going back to the world's arms for ${name}`), {
-        control: node('le-arms-world'), working: 'Restoring…',
-        notice: { title: 'Still restoring the world\'s arms',
-                  detail: 'The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.' },
+        control: node('le-arms-world'), working: tr('Restoring…'),
+        notice: { title: tr('Still restoring the world\'s arms'),
+                  detail: tr('The realm\'s lore is being reapplied; the dossier and Compendium redraw when it finishes.') },
       });
-      if (restored) { await load(); status(`${name} bears the world's arms again.`); }
+      if (restored) { await load(); status(tr("{name} bears the world's arms again.", {name})); }
     }
 
     return Object.freeze({load, mount});

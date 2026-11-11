@@ -499,12 +499,12 @@
         for (const operation of data.operations || []) {
           ed.recordOperation('feature_removals', { ...operation, nation_edit: group });
         }
-        setStatus(data.summary?.statement || 'Staged.');
+        setStatus(data.summary?.statement || t('Staged.'));
         done?.(data);
         return data;
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nations', error.message);
+        announce('failed', t('Nations'), error.message);
         return null;
       } finally {
         ui.busy = false;
@@ -518,7 +518,7 @@
       const rows = nationPending().filter(row => (row.operation.nation_edit || row.operation.id) === group)
         .sort((a, b) => b.index - a.index);
       for (const row of rows) ed.removePendingOperation('feature_removals', row.index);
-      setStatus(rows.length ? 'Taken off the list. Undo in Sculpt brings it back.' : '');
+      setStatus(rows.length ? t('Taken off the list. Undo in Sculpt brings it back.') : '');
       render();
     }
 
@@ -527,7 +527,8 @@
       if (!ed) return;
       const rows = nationPending().sort((a, b) => b.index - a.index);
       for (const row of rows) ed.removePendingOperation('feature_removals', row.index);
-      setStatus(rows.length ? `Discarded ${rows.length} waiting nation edit${rows.length === 1 ? '' : 's'}.` : '');
+      setStatus(!rows.length ? '' : rows.length === 1 ? t('Discarded 1 waiting nation edit.')
+        : t('Discarded {count} waiting nation edits.', { count: rows.length }));
       render();
     }
 
@@ -538,14 +539,14 @@
       if (!row || !context.rename) return;
       const capital = which === 'capital';
       if (capital && !row.capital?.id) {
-        setStatus(`${row.name}'s capital has no name of its own to change.`);
+        setStatus(t("{name}'s capital has no name of its own to change.", { name: row.name }));
         return;
       }
       const chosen = await context.rename(capital ? row.capital.id : row.entity_id,
         capital ? row.capital.name : row.name);
       if (chosen) {
-        setStatus(capital ? `${row.name}'s capital is now ${chosen} everywhere.`
-          : `${row.name} is now ${chosen} everywhere.`);
+        setStatus(capital ? t("{name}'s capital is now {chosen} everywhere.", { name: row.name, chosen })
+          : t('{name} is now {chosen} everywhere.', { name: row.name, chosen }));
         await load({ force: true });
       }
     }
@@ -570,8 +571,8 @@
           const answer = await response.json();
           if (response.status === 409 && answer.conflict) {
             if ((answer.conflict.author_colour || null) !== before) {
-              setStatus(`${row.name}'s colour was changed in another window. The list shows it now; choose again to replace it.`);
-              announce('failed', 'Nation colour', `${row.name}'s colour was changed in another window.`);
+              setStatus(t("{name}'s colour was changed in another window. The list shows it now; choose again to replace it.", { name: row.name }));
+              announce('failed', t('Nation colour'), t("{name}'s colour was changed in another window.", { name: row.name }));
               load({ force: true });
               return;
             }
@@ -587,8 +588,8 @@
         row.colour = data.colour;
         row.author_colour = data.author_colour;
         row.colour_source = data.author_colour ? 'author' : 'palette';
-        setStatus(colour ? `${row.name} is drawn in its new colour on every realm map.`
-          : `${row.name} has its map colour back.`);
+        setStatus(colour ? t('{name} is drawn in its new colour on every realm map.', { name: row.name })
+          : t('{name} has its map colour back.', { name: row.name }));
         render();
         context.refreshRealmMaps?.();
         // A read already on its way began before the colour was saved; this
@@ -596,7 +597,7 @@
         load({ force: true });
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nation colour', error.message);
+        announce('failed', t('Nation colour'), error.message);
       }
     }
 
@@ -749,7 +750,7 @@
         if (ui.selected === row.value) startPowers(nation(row.value));
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nations', error.message);
+        announce('failed', t('Nations'), error.message);
       } finally {
         ui.busy = false;
         render();
@@ -819,7 +820,7 @@
       endMode();
       ui.mode = 'add';
       ui.adding = null;
-      setStatus('Click the map where the new nation’s capital stands.');
+      setStatus(t('Click the map where the new nation’s capital stands.'));
       render();
     }
 
@@ -827,7 +828,7 @@
       const field = ui.field;
       if (!field) return;
       if (!field.land[cellOf(point.lat, point.lon, field.width, field.height)]) {
-        setStatus('That spot is sea. Click on land for the capital.');
+        setStatus(t('That spot is sea. Click on land for the capital.'));
         return;
       }
       const used = new Set(nations().map(row => row.colour));
@@ -844,8 +845,8 @@
       };
       ui.mode = 'add-form';
       setStatus(crowded
-        ? `This is ${kmText(crowded.km)} from the capital of ${crowded.nation.name}. Read the note before adding it.`
-        : 'Name the nation, then add it. A border is optional.');
+        ? t('This is {distance} from the capital of {name}. Read the note before adding it.', { distance: kmText(crowded.km), name: crowded.nation.name })
+        : t('Name the nation, then add it. A border is optional.'));
       ui.powers = null;
       render();
       node('nations-new-name')?.focus?.();
@@ -865,14 +866,14 @@
       const adding = ui.adding;
       if (!adding) return;
       if (!adding.name) {
-        setStatus('Give the nation a name first.');
+        setStatus(t('Give the nation a name first.'));
         node('nations-new-name')?.focus?.();
         return;
       }
       const taken = new Set([...nations().map(row => row.name.toLowerCase()),
         ...(ui.data?.waiting || []).map(row => String(row.name).toLowerCase())]);
       if (taken.has(adding.name.toLowerCase())) {
-        setStatus(`There is already a nation called ${adding.name}.`);
+        setStatus(t('There is already a nation called {name}.', { name: adding.name }));
         return;
       }
       const realm = {
@@ -901,11 +902,11 @@
         ui.mode = null;
         ui.adding = null;
         clearPreview();
-        setStatus(`${realm.name} waits for the rebuild of the peoples, which founds it where you clicked.`);
+        setStatus(t('{name} waits for the rebuild of the peoples, which founds it where you clicked.', { name: realm.name }));
         await load({ force: true });
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Add a nation', error.message);
+        announce('failed', t('Add a nation'), error.message);
       } finally {
         ui.busy = false;
         render();
@@ -920,7 +921,7 @@
           roster.realms = roster.realms.filter(row =>
             String(row.name || '').toLowerCase() !== String(name).toLowerCase());
         });
-        setStatus(`${name} is no longer waiting to be founded.`);
+        setStatus(t('{name} is no longer waiting to be founded.', { name }));
         await load({ force: true });
       } catch (error) {
         setStatus(error.message);
@@ -942,14 +943,14 @@
       }
       ui.mode = 'paint';
       if (ui.paint.target !== WILDERNESS) ui.selected = ui.paint.target;
-      setStatus('Drag on the map to paint. Capitals keep their own ground, and the sea is never painted.');
+      setStatus(t('Drag on the map to paint. Capitals keep their own ground, and the sea is never painted.'));
       render();
     }
 
     function startBorder() {
       readAddForm();
       ui.mode = 'border';
-      setStatus('Drag round the new nation’s land; let go to finish the border.');
+      setStatus(t('Drag round the new nation’s land; let go to finish the border.'));
       render();
     }
 
@@ -1021,7 +1022,7 @@
       if (!stroke) return;
       if (stroke.target === 'border') {
         if (stroke.points.length < 3) {
-          setStatus('Drag further round the land to draw a border.');
+          setStatus(t('Drag further round the land to draw a border.'));
           scheduleOverlay();
           return;
         }
@@ -1032,7 +1033,7 @@
             border.map(([lon, lat]) => ({ lat, lon })))
           : true;
         if (!inside) {
-          setStatus('The capital has to stand inside the border. Draw it round the capital’s spot.');
+          setStatus(t('The capital has to stand inside the border. Draw it round the capital’s spot.'));
           ui.mode = 'add-form';
           render();
           scheduleOverlay();
@@ -1041,14 +1042,14 @@
         ui.adding.border = border;
         clearPreview();
         ui.mode = 'add-form';
-        setStatus(`Border drawn with ${border.length} points. Add the nation when it is named.`);
+        setStatus(t('Border drawn with {count} points. Add the nation when it is named.', { count: border.length }));
         render();
         scheduleOverlay();
         return;
       }
       const points = thin(stroke.points, MAX_STROKE_POINTS);
       if (stroke.shape === 'lasso' && points.length < 3) {
-        setStatus('Drag further round the ground to draw a lasso.');
+        setStatus(t('Drag further round the ground to draw a lasso.'));
         scheduleOverlay();
         return;
       }
@@ -1314,11 +1315,11 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'The rebuild could not start.');
-        setStatus('Founding the new nations: the peoples are rebuilt, the terrain is kept.');
+        setStatus(t('Founding the new nations: the peoples are rebuilt, the terrain is kept.'));
         followed = await context.followJob?.(id) === true;
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nations', error.message);
+        announce('failed', t('Nations'), error.message);
       } finally {
         if (!followed) release?.();
         ui.busy = false;
@@ -1392,7 +1393,7 @@
         await load({ force: true });
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nation language', error.message);
+        announce('failed', t('Nation language'), error.message);
       } finally {
         ui.busy = false;
         render();
@@ -1428,7 +1429,7 @@
         followed = await context.followJob?.(id) === true;
       } catch (error) {
         setStatus(error.message);
-        announce('failed', 'Nations', error.message);
+        announce('failed', t('Nations'), error.message);
       } finally {
         if (!followed) release?.();
         ui.busy = false;
@@ -1473,10 +1474,10 @@
     }
 
     function explainer() {
-      return `<p class="nations-explainer">Names and colours change at once. New nations, painted ground,
+      return `<p class="nations-explainer" data-i18n="Names and colours change at once. New nations, painted ground, removals and merges wait in a list until you apply them together.">Names and colours change at once. New nations, painted ground,
         removals and merges wait in a list until you apply them together.</p>
         <details class="nations-why"><summary data-i18n="Why do some edits wait?">Why do some edits wait?</summary>
-          <p>A nation is the ground its capital’s people reach, so CartoVox grows every nation again
+          <p data-i18n="A nation is the ground its capital’s people reach, so CartoVox grows every nation again from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only: the terrain, climate and rivers are kept from the last build.">A nation is the ground its capital’s people reach, so CartoVox grows every nation again
           from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only:
           the terrain, climate and rivers are kept from the last build.</p></details>${settingNote()}`;
     }
@@ -1487,9 +1488,9 @@
       const setting = state.activeWorldData?.realms_setting;
       if (!setting || setting.available === false) return '';
       const off = setting.civilisation === 'none'
-        ? 'This world has no peoples at all, so no nation is founded.'
+        ? t('This world has no peoples at all, so no nation is founded.')
         : setting.build_realms === false
-          ? 'Realm borders are off for this world, so no nation holds ground.' : '';
+          ? t('Realm borders are off for this world, so no nation holds ground.') : '';
       if (!off) return '';
       return `<p class="nations-warning" role="note">${escape(off)}
         <button type="button" class="btn btn-ghost btn-sm" data-nations-action="realms" data-i18n="Change in Realms &amp; settlements">Change in Realms &amp; settlements</button></p>`;
@@ -1510,22 +1511,20 @@
         const adding = ui.adding || {};
         const drawing = ui.mode === 'border';
         return `<div class="nations-mode nations-new" role="group" aria-label="New nation" data-i18n-attrs="aria-label">
-          <p class="nations-new-where">Capital at ${Math.abs(adding.lat).toFixed(1)}°${adding.lat >= 0 ? 'N' : 'S'},
-            ${Math.abs(adding.lon).toFixed(1)}°${adding.lon >= 0 ? 'E' : 'W'}</p>
-          <label>Nation name <input id="nations-new-name" type="text" maxlength="120" value="${escape(adding.name)}" autocomplete="off"></label>
-          <label>Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off" data-i18n-attrs="placeholder"></label>
-          <label class="nations-colour-field">Colour <input id="nations-new-colour" type="color" value="${escape(adding.colour)}"></label>
-          <p class="side-note">${drawing ? 'Drag round its land on the map; let go to finish.'
-            : adding.border ? `Border drawn with ${adding.border.length} points. It holds exactly the land inside it.`
-              : 'With no border it grows from its capital, like the world’s own nations.'}</p>
+          <p class="nations-new-where">${escape(t('Capital at {place}', { place: `${Math.abs(adding.lat).toFixed(1)}°${adding.lat >= 0 ? 'N' : 'S'}, ${Math.abs(adding.lon).toFixed(1)}°${adding.lon >= 0 ? 'E' : 'W'}` }))}</p>
+          <label data-i18n="Nation name">Nation name <input id="nations-new-name" type="text" maxlength="120" value="${escape(adding.name)}" autocomplete="off"></label>
+          <label data-i18n="Capital name">Capital name <input id="nations-new-capital" type="text" maxlength="120" value="${escape(adding.capital)}" placeholder="Let the world name it" autocomplete="off" data-i18n-attrs="placeholder"></label>
+          <label class="nations-colour-field" data-i18n="Colour">Colour <input id="nations-new-colour" type="color" value="${escape(adding.colour)}"></label>
+          <p class="side-note">${escape(drawing ? t('Drag round its land on the map; let go to finish.')
+            : adding.border ? t('Border drawn with {count} points. It holds exactly the land inside it.', { count: adding.border.length })
+              : t('With no border it grows from its capital, like the world’s own nations.'))}</p>
           ${adding.border ? '' : powersMarkup(adding.powers || defaultPowers(powerRanges()), 'new')}
-          ${adding.crowded ? `<p class="nations-warning" role="note">${escape(adding.crowded.capital || 'The capital')}, capital of
-            ${escape(adding.crowded.name)}, is ${kmText(adding.crowded.km)} away. Founding capitals stand at least
-            ${kmText(ui.data?.capital_spacing_km)} apart, so the new nation would take
-            ${escape(adding.crowded.name)}’s place. Cancel and click further away to keep both.</p>`
+          ${adding.crowded ? `<p class="nations-warning" role="note">${escape(t('{capital}, capital of {name}, is {distance} away. Founding capitals stand at least {spacing} apart, so the new nation would take {name}’s place. Cancel and click further away to keep both.', {
+            capital: adding.crowded.capital || t('The capital'), name: adding.crowded.name,
+            distance: kmText(adding.crowded.km), spacing: kmText(ui.data?.capital_spacing_km) }))}</p>`
             : '<p class="side-note" data-i18n="A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.">A nation you add is one more nation: the world’s own nations keep their places, unless a capital stands too close to the new one.</p>'}
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${drawing ? 'Stop drawing' : adding.border ? 'Draw the border again' : 'Draw its border'}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${escape(drawing ? t('Stop drawing') : adding.border ? t('Draw the border again') : t('Draw its border'))}</button>
             ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
             <button type="button" class="btn btn-primary btn-sm" data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''} data-i18n="Add the nation">Add the nation</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button>
@@ -1534,12 +1533,12 @@
       if (ui.mode === 'paint') {
         const target = ui.paint.target;
         return `<div class="nations-mode nations-paint" role="group" aria-label="Painting ground" data-i18n-attrs="aria-label">
-          <label>Give ground to <select id="nations-paint-target" data-nations-field="target">${targetOptions(target)}</select></label>
+          <label data-i18n="Give ground to">Give ground to <select id="nations-paint-target" data-nations-field="target">${targetOptions(target)}</select></label>
           <div class="nations-shape" role="radiogroup" aria-label="How to paint" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-shape="brush" data-i18n="Brush">Brush</button>
             <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-shape="lasso" data-i18n="Lasso">Lasso</button>
           </div>
-          ${ui.paint.shape === 'brush' ? `<label class="nations-brush">Brush size
+          ${ui.paint.shape === 'brush' ? `<label class="nations-brush" data-i18n="Brush size">Brush size
             <input id="nations-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="25" value="${ui.paint.radiusKm}" data-nations-field="radius">
             <output for="nations-brush-size">${escape(kmText(ui.paint.radiusKm))}</output></label>`
             : '<p class="side-note" data-i18n="Drag round the ground; everything inside goes to the nation.">Drag round the ground; everything inside goes to the nation.</p>'}
@@ -1551,7 +1550,7 @@
 
     function rowMarkup(row) {
       const selected = row.value === ui.selected;
-      const capital = row.capital?.name ? `Capital ${row.capital.name}` : 'No capital named';
+      const capital = row.capital?.name ? t('Capital {name}', { name: row.capital.name }) : t('No capital named');
       const merges = nations().filter(other => other.value !== row.value)
         .map(other => `<option value="${other.value}">${escape(other.name)}</option>`).join('');
       return `<li class="nations-row${selected ? ' is-selected' : ''}" data-nation="${row.value}">
@@ -1564,7 +1563,7 @@
           <div class="nations-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename" data-nation="${row.value}" data-i18n="Rename">Rename</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'} data-i18n="Rename the capital">Rename the capital</button>
-            <label class="nations-colour-field">Colour <input type="color" value="${escape(row.colour)}" data-nations-field="colour" data-nation="${row.value}" aria-label="Colour of ${escape(row.name)}"></label>
+            <label class="nations-colour-field" data-i18n="Colour">Colour <input type="color" value="${escape(row.colour)}" data-nations-field="colour" data-nation="${row.value}" aria-label="${escape(t('Colour of {name}', { name: row.name }))}"></label>
             ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}" data-i18n="Map colour">Map colour</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
@@ -1572,7 +1571,7 @@
           <p class="nations-row-group" data-i18n="Waits for the rebuild">Waits for the rebuild</p>
           <div class="nations-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint" data-nation="${row.value}" data-i18n="Paint its ground">Paint its ground</button>
-            ${merges ? `<label class="nations-merge">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
+            ${merges ? `<label class="nations-merge" data-i18n="Merge into">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div>
@@ -1585,7 +1584,7 @@
 
     function stagedLabel(operation) {
       return operation.feature_action_label || (operation.action === 'remove'
-        ? `Remove ${operation.feature_name || 'a nation'}` : 'Nation edit');
+        ? t('Remove {name}', { name: operation.feature_name || t('a nation') }) : t('Nation edit'));
     }
 
     function stagedMarkup() {
@@ -1595,11 +1594,11 @@
         const lead = members.find(row => row.operation.action === 'assign') || members[0];
         const label = stagedLabel(lead.operation);
         const cells = Number(lead.operation.feature_changed_cells) || 0;
-        return `<li><span>${escape(label)}<small>${cells ? `${cells} cell${cells === 1 ? '' : 's'}` : 'whole nation'}</small></span>
+        return `<li><span>${escape(label)}<small>${escape(cells ? (cells === 1 ? t('1 cell') : t('{count} cells', { count: cells })) : t('whole nation'))}</small></span>
           <button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo" data-group="${escape(key)}" data-i18n="Undo">Undo</button></li>`;
       });
-      const founded = waiting.map(row => `<li><span>${swatch(row.colour || '#999999')}Found ${escape(row.name)}
-          <small>${escape(row.capital ? `capital ${row.capital}` : 'capital named by the world')}${row.border ? ' · with its border' : ''}</small></span>
+      const founded = waiting.map(row => `<li><span>${swatch(row.colour || '#999999')}${escape(t('Found {name}', { name: row.name }))}
+          <small>${escape(row.capital ? t('capital {name}', { name: row.capital }) : t('capital named by the world'))}${row.border ? ` · ${escape(t('with its border'))}` : ''}</small></span>
           <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove-waiting" data-name="${escape(row.name)}" data-i18n="Remove">Remove</button></li>`);
       // A roster nation whose new claim parameters the rebuild has not grown.
       founded.push(...powersPending().map(row => `<li><span>${swatch(row.colour)}${escape(t('Grow {name} with its new claim', { name: row.name }))}
@@ -1647,7 +1646,7 @@
       }
       return `${search}<ul class="nations-list" aria-label="Nations on this world" data-i18n-attrs="aria-label">${rows.map(rowMarkup).join('')}</ul>
         ${rows.length ? '' : '<p class="side-note" data-i18n="No nation or capital matches that.">No nation or capital matches that.</p>'}
-        <p class="side-note nations-wild">${swatch('#767a6c')}Wilderness · ${escape(shareText(ui.data?.wilderness?.share))}</p>`;
+        <p class="side-note nations-wild">${swatch('#767a6c')}${escape(t('Wilderness · {share}', { share: shareText(ui.data?.wilderness?.share) }))}</p>`;
     }
 
     function render() {

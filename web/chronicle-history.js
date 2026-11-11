@@ -17,6 +17,9 @@
   if (root) root.AtlasChronicleHistory = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function chronicleHistoryModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -120,11 +123,11 @@
     });
     const roads = (eras.roads || []).filter(road => finite(road.year) && road.year <= year && road.line?.length > 1)
       .map(road => `<path class="history-road" d="${road.line.length ? annotations.segments(road.line, annotations.projectWorld)
-        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('') : ''}"><title>${escape(road.name)} · built ${road.year}</title></path>`).join('');
+        .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('') : ''}"><title>${escape(t('{name} · built {year}', {name: road.name, year: road.year}))}</title></path>`).join('');
     const towns = townsAt(eras.towns, year).map(town => {
       const {x, y} = annotations.projectWorld(town.lon, town.lat);
-      const title = town.ended ? `${town.name} · ended ${town.endedYear}`
-        : `${town.name}${finite(town.founded) ? ` · founded ${town.founded}` : ''}${town.grown ? ' · a regional centre' : ''}`;
+      const title = town.ended ? t('{name} · ended {year}', {name: town.name, year: town.endedYear})
+        : `${finite(town.founded) ? t('{name} · founded {year}', {name: town.name, year: town.founded}) : town.name}${town.grown ? ` · ${t('a regional centre')}` : ''}`;
       return `<g class="history-town${town.ended ? ' is-ended' : ''}${town.grown ? ' is-grown' : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${town.grown ? 3.4 : 2.6}"></circle><title>${escape(title)}</title></g>`;
     }).join('');
     // Realm names at their capitals, the largest first, so a crowded year
@@ -206,7 +209,7 @@
     function setStatus(message, isError = false) {
       const target = el().status;
       if (!target) return;
-      target.textContent = message || '';
+      target.textContent = message ? t(message) : '';
       target.classList?.toggle('is-error', Boolean(isError));
     }
 
@@ -266,11 +269,12 @@
       const outcomes = new Map((data.status?.pin_outcomes || []).map(row => [row.id, row]));
       target.innerHTML = pins.length ? pins.map(pin => {
         const outcome = outcomes.get(pin.id);
-        const said = !outcome ? 'not yet run'
-          : outcome.status === 'held_by_pin' ? `held by your pin · changed ${outcome.forced} outcome${outcome.forced === 1 ? '' : 's'}`
-          : outcome.status === 'broken' ? `could not hold · ${outcome.reason}`
-          : outcome.status === 'outside' ? 'outside the years run' : 'held without help';
-        return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="Remove the pin “${escapeHtml(pinText(pin))}”">×</button></article>`;
+        const said = !outcome ? t('not yet run')
+          : outcome.status === 'held_by_pin' ? (outcome.forced === 1 ? t('held by your pin · changed 1 outcome')
+            : t('held by your pin · changed {count} outcomes', {count: outcome.forced}))
+          : outcome.status === 'broken' ? t('could not hold · {reason}', {reason: outcome.reason})
+          : outcome.status === 'outside' ? t('outside the years run') : t('held without help');
+        return `<article class="chronicle-pin is-${escapeHtml(outcome?.status || 'new')}"><span><strong>${escapeHtml(pinText(pin))}</strong><small>${escapeHtml(said)}</small></span><button type="button" class="icon-btn" data-history-unpin="${escapeHtml(pin.id)}" aria-label="${escapeHtml(t('Remove the pin “{pin}”', {pin: pinText(pin)}))}">×</button></article>`;
       }).join('') : '<p class="side-note" data-keep-note data-i18n="No pins yet.">No pins yet.</p>';
     }
 
@@ -306,33 +310,33 @@
       if (!target) return;
       const health = data.status?.health;
       if (!health) { target.innerHTML = ''; return; }
-      const label = {pass: 'Within scenario ranges', warning: 'Worth a look', error: 'Outside scenario ranges'}[health.status] || health.status;
-      target.innerHTML = `<details><summary><i class="history-health-dot is-${escapeHtml(health.status)}"></i>${escapeHtml(label)} · ${health.summary.pass} of ${health.checks.length} checks pass</summary>`
-        + `<p>${escapeHtml(health.limits || 'These checks describe the saved scenario; they do not establish historical realism.')}</p>`
+      const label = t({pass: 'Within scenario ranges', warning: 'Worth a look', error: 'Outside scenario ranges'}[health.status] || health.status);
+      target.innerHTML = `<details><summary><i class="history-health-dot is-${escapeHtml(health.status)}"></i>${escapeHtml(t('{label} · {pass} of {count} checks pass', {label, pass: health.summary.pass, count: health.checks.length}))}</summary>`
+        + `<p>${escapeHtml(health.limits || t('These checks describe the saved scenario; they do not establish historical realism.'))}</p>`
         + health.checks.map(check => `<p class="history-check is-${escapeHtml(check.status)}"><strong>${escapeHtml(check.title)}</strong> ${escapeHtml(check.message)}<small>${escapeHtml(check.expectation)}</small></p>`).join('')
         + '</details>';
       const model = data.status?.model;
       if (model) {
         const transport = model.transport || {};
-        const provenance = value => ({author: 'Authored', generated_suggestion: 'Suggested', legacy: 'Unverified legacy', scenario: 'Scenario'}[value] || 'Unverified');
-        const groundField = value => ({suitability: 'settlement suitability', elevation: 'elevation', precip_annual: 'annual rainfall', drainage_km2: 'river drainage', resource_development_potential: 'resource potential', seasonal_rain: 'seasonal rainfall', lake: 'lake coverage'}[value] || value);
+        const provenance = value => t({author: 'Authored', generated_suggestion: 'Suggested', legacy: 'Unverified legacy', scenario: 'Scenario'}[value] || 'Unverified');
+        const groundField = value => t({suitability: 'settlement suitability', elevation: 'elevation', precip_annual: 'annual rainfall', drainage_km2: 'river drainage', resource_development_potential: 'resource potential', seasonal_rain: 'seasonal rainfall', lake: 'lake coverage'}[value] || value);
         const food = data.status?.food_balance;
-        const foodAmount = value => finite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 0}) : 'Unknown';
+        const foodAmount = value => finite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 0}) : t('Unknown');
         target.innerHTML += `<details class="history-starting-conditions"><summary data-i18n="Starting conditions">Starting conditions</summary><p>${escapeHtml(model.scope)}</p>`
-          + (model.population ? `<details><summary data-i18n="Starting population">Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${foodAmount(model.population.reference_residents)} reference residents, including ${foodAmount(model.population.residents_with_import_support)} supported by the connected region's harvest surplus.</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
+          + (model.population ? `<details><summary data-i18n="Starting population">Starting population</summary><p>${escapeHtml(model.population.basis)}</p><p>${escapeHtml(t("{residents} reference residents, including {supported} supported by the connected region's harvest surplus.", {residents: foodAmount(model.population.reference_residents), supported: foodAmount(model.population.residents_with_import_support)}))}</p><p>${escapeHtml(model.population.limits)}</p></details>` : '')
           + (model.reach ? `<details><summary data-i18n="Political reach">Political reach</summary><p>${escapeHtml(model.reach.basis)}</p><p>${escapeHtml(model.reach.isolation)}</p><p>${escapeHtml(model.reach.limits)}</p></details>` : '')
           + (model.ground ? `<details><summary data-i18n="Ground and capacity">Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
             + (model.ground.food_capacity ? `<p>${escapeHtml(model.ground.food_capacity.basis)}</p>` : '')
-            + (model.ground.wild_food ? `<p>History adds food beyond the fields. ${escapeHtml(model.ground.wild_food.basis)}</p>` : '')
+            + (model.ground.wild_food ? `<p>${escapeHtml(t('History adds food beyond the fields.'))} ${escapeHtml(model.ground.wild_food.basis)}</p>` : '')
             + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
-            + (model.ground.fallback_fields?.length ? `<p>Default assumptions used for missing information: ${escapeHtml(model.ground.fallback_fields.map(groundField).join(', '))}.</p>` : '') + '</details>' : '')
+            + (model.ground.fallback_fields?.length ? `<p>${escapeHtml(t('Default assumptions used for missing information: {fields}.', {fields: model.ground.fallback_fields.map(groundField).join(', ')}))}</p>` : '') + '</details>' : '')
           + (model.food ? `<details><summary data-i18n="Food and granaries">Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`
-            + (food ? `<div class="history-food-ledger"><strong>Latest annual food balance · year ${escapeHtml(food.year)}</strong><p>Amounts in ${escapeHtml(model.food.units)}.</p>`
-              + `<p>Opening stock ${foodAmount(food.opening)} + harvest ${foodAmount(food.production)} = consumed ${foodAmount(food.consumed)} + stored ${foodAmount(food.closing)} + discarded ${foodAmount(food.discarded)}.</p>`
-              + (food.sources ? `<p>Of the harvest: fields ${foodAmount(food.sources.farms)}, fisheries ${foodAmount(food.sources.fisheries)}, herds ${foodAmount(food.sources.herds)}, wild food ${foodAmount(food.sources.foraging)}.</p>` : '')
-              + `<p>Unmet need: ${foodAmount(food.unmet)} across ${foodAmount(food.hungry_regions)} of ${foodAmount(food.regions)} connected regions. Displayed totals are rounded.</p></div>` : '') + '</details>' : '')
-          + `<p>${escapeHtml(transport.represented_routes ?? 0)} of ${escapeHtml(transport.source_routes ?? 0)} recorded paths connect history parcels. ${escapeHtml(transport.limits)}</p>`
-          + `<details><summary data-i18n="Route coverage">Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || 'Represented in the history network.')}</p>`).join('')}</details>`
+            + (food ? `<div class="history-food-ledger"><strong>${escapeHtml(t('Latest annual food balance · year {year}', {year: food.year}))}</strong><p>${escapeHtml(t('Amounts in {units}.', {units: model.food.units}))}</p>`
+              + `<p>${escapeHtml(t('Opening stock {opening} + harvest {harvest} = consumed {consumed} + stored {stored} + discarded {discarded}.', {opening: foodAmount(food.opening), harvest: foodAmount(food.production), consumed: foodAmount(food.consumed), stored: foodAmount(food.closing), discarded: foodAmount(food.discarded)}))}</p>`
+              + (food.sources ? `<p>${escapeHtml(t('Of the harvest: fields {fields}, fisheries {fisheries}, herds {herds}, wild food {wild}.', {fields: foodAmount(food.sources.farms), fisheries: foodAmount(food.sources.fisheries), herds: foodAmount(food.sources.herds), wild: foodAmount(food.sources.foraging)}))}</p>` : '')
+              + `<p>${escapeHtml(t('Unmet need: {unmet} across {hungry} of {regions} connected regions. Displayed totals are rounded.', {unmet: foodAmount(food.unmet), hungry: foodAmount(food.hungry_regions), regions: foodAmount(food.regions)}))}</p></div>` : '') + '</details>' : '')
+          + `<p>${escapeHtml(t('{represented} of {total} recorded paths connect history parcels.', {represented: transport.represented_routes ?? 0, total: transport.source_routes ?? 0}))} ${escapeHtml(transport.limits)}</p>`
+          + `<details><summary data-i18n="Route coverage">Route coverage</summary>${(transport.routes || []).map(row => `<p><strong>${escapeHtml(row.name || row.id)}</strong> · ${escapeHtml(row.kind)} · ${escapeHtml(row.omitted_reason || t('Represented in the history network.'))}</p>`).join('')}</details>`
           + '<details><summary data-i18n="Political starting assumptions">Political starting assumptions</summary><p data-i18n="Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.">Suggested relationships are optional story ideas used as initial conditions here. Authored choices retain their provenance.</p>'
           + (model.politics || []).filter(row => ['allies', 'rivals', 'disputes'].some(key => row[key]?.length)).map(row => `<p class="history-check"><strong>${escapeHtml(row.name)}</strong>`
             + ['allies', 'rivals', 'disputes'].filter(key => row[key]?.length).map(key => `<small>${escapeHtml(provenance(row.political_sources?.[key]))} ${key}: ${escapeHtml(row[key].join(', '))}</small>`).join('') + '</p>').join('')
@@ -345,15 +349,15 @@
       if (!target) return;
       const status = data.status;
       if (!status?.has_run) {
-        target.textContent = 'Nothing has been run.';
+        target.textContent = t('Nothing has been run.');
         return;
       }
       const params = status.params || {};
       const tempo = (status.tempos || []).find(row => row.id === params.tempo)?.label || params.tempo;
-      const stale = (status.stale || []).map(why => ({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(' and ');
-      target.textContent = `${params.span} years from year ${params.start_year} · ${tempo} · ${status.event_count} events · `
-        + `${status.realms_alive} realms standing at the end.`
-        + (stale ? ` Out of date: ${stale}. Run it again to update.` : '');
+      const stale = (status.stale || []).map(why => t({world: 'the world changed since this run', model: 'the history model changed since this run', pins: 'your pins changed since this run'}[why] || 'the saved inputs changed')).join(` ${t('and')} `);
+      target.textContent = t('{span} years from year {start} · {tempo} · {events} events · {realms} realms standing at the end.', {
+        span: params.span, start: params.start_year, tempo, events: status.event_count, realms: status.realms_alive })
+        + (stale ? ` ${t('Out of date: {reasons}. Run it again to update.', {reasons: stale})}` : '');
       target.classList?.toggle('is-stale', Boolean(stale));
     }
 
@@ -459,7 +463,7 @@
       try {
         const status = await trackWork(() => getJson(worldUrl('history/pins'), {
           method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pins}),
-        }), {control, working: 'Saving…', notice: false});
+        }), {control, working: t('Saving…'), notice: false});
         data.status = {...status, pin_outcomes: data.status?.pin_outcomes || [], has_run: data.status?.has_run,
                        params: data.status?.params, health: data.status?.health,
                        event_count: data.status?.event_count, realms_alive: data.status?.realms_alive,
@@ -527,15 +531,17 @@
         const [first, ...rest] = step.causes || [];
         const more = rest.map(cause => `<p><span>${escapeHtml(cause.label)}</span> ${escapeHtml(cause.value)}</p>`).join('')
           + (step.consequence ? `<p><span data-i18n="Then">Then</span> ${escapeHtml(step.consequence)}</p>` : '');
-        return `<li><strong>Year ${step.year} — ${escapeHtml(step.title)}</strong>`
+        return `<li><strong>${escapeHtml(t('Year {year} — {title}', {year: step.year, title: step.title}))}</strong>`
           + `<small>${escapeHtml([...new Set(step.places || [])].join('; '))}</small>`
           + (first ? `<p><span>${escapeHtml(first.label)}</span> ${escapeHtml(first.value)}</p>` : '')
           + (more ? `<details><summary data-i18n="The whole chain">The whole chain</summary>${more}</details>` : '') + '</li>';
       }).join('');
       const earlier = (why.steps || []).length - shown.length;
-      e.whyBody.innerHTML = `<p class="history-why-lead">The border between <strong>${escapeHtml(why.border.a.name)}</strong> and <strong>${escapeHtml(why.border.b.name)}</strong> in year ${why.year}.</p>`
+      e.whyBody.innerHTML = `<p class="history-why-lead">${escapeHtml(t('The border between {a} and {b} in year {year}.', {a: '\u0001', b: '\u0002', year: why.year}))
+        .replace('\u0001', `<strong>${escapeHtml(why.border.a.name)}</strong>`).replace('\u0002', `<strong>${escapeHtml(why.border.b.name)}</strong>`)}</p>`
         + (steps ? `<ol class="history-why-steps">${steps}</ol>` : '<p class="side-note" data-i18n="No event of the run moved it.">No event of the run moved it.</p>')
-        + (earlier > 0 ? `<p class="side-note">…and ${earlier} earlier change${earlier === 1 ? '' : 's'} of hands on these two provinces.</p>` : '')
+        + (earlier > 0 ? `<p class="side-note">${escapeHtml(earlier === 1 ? t('…and 1 earlier change of hands on these two provinces.')
+          : t('…and {count} earlier changes of hands on these two provinces.', {count: earlier}))}</p>` : '')
         + `<p class="history-why-origin">${escapeHtml(why.origin)}</p><p class="history-why-ground">${escapeHtml(why.geography?.text || '')}</p>`;
     }
 
@@ -546,16 +552,16 @@
       listen(e.run, 'click', () => {
         if (!data.status?.has_run) { run(0); return; }
         Promise.resolve(requestConfirmation({
-          eyebrow: 'Living history', title: 'Run the history again?',
-          description: 'The last run’s events are replaced. Your edits, deletions and pins stay.',
-          confirmLabel: 'Run history',
+          eyebrow: t('Living history'), title: t('Run the history again?'),
+          description: t('The last run’s events are replaced. Your edits, deletions and pins stay.'),
+          confirmLabel: t('Run history'),
         })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0)); });
       });
       listen(e.another, 'click', () => {
         Promise.resolve(requestConfirmation({
-          eyebrow: 'Living history', title: 'Try another history?',
-          description: 'Another roll of the years. Your edits stay.',
-          confirmLabel: 'Run another history',
+          eyebrow: t('Living history'), title: t('Try another history?'),
+          description: t('Another roll of the years. Your edits stay.'),
+          confirmLabel: t('Run another history'),
         })).then(ok => { if (ok) run(Number(data.status?.params?.variant || 0) + 1); });
       });
       listen(e.cancel, 'click', cancel);

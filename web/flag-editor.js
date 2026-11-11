@@ -2,37 +2,40 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.AtlasFlagEditor=api;}
 (typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   function create({document:doc,state,fetch:request,escapeHtml:esc,save}){
     const node=id=>doc.getElementById(id);
     let mounted=false,data=null,realm=null,epoch=0,previewEpoch=0,vector=null,valid=false;
-    const status=text=>{node('le-flag-status').textContent=text;};
+    const status=(text,values)=>{node('le-flag-status').textContent=t(text,values);};
     const options=(values,current,blank='')=>(blank?`<option value="">${esc(blank)}</option>`:'')+values.map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(v.replaceAll('_',' '))}</option>`).join('');
     function mount(){
       if(mounted)return true;const host=node('le-arms');if(!host)return false;mounted=true;
       const group=doc.createElement('details');group.id='le-flags';group.className='le-group authoring-tool realm-design';
       group.innerHTML=`<summary data-i18n="Flag maker">Flag maker</summary><div class="authoring-tool-body">
-        <label class="realm-design-realm">Realm<select id="le-flag-realm-select"></select></label>
+        <label class="realm-design-realm" data-i18n="Realm">Realm<select id="le-flag-realm-select"></select></label>
         <figure class="flag-preview realm-design-preview" aria-label="Flag preview" data-i18n-attrs="aria-label">
-          <div class="realm-design-art"><img id="le-flag-image" alt="Flag preview"></div>
-          <figcaption id="le-flag-realm" class="realm-design-name">Choose a realm.</figcaption>
+          <div class="realm-design-art"><img id="le-flag-image" alt="Flag preview" data-i18n-attrs="alt"></div>
+          <figcaption id="le-flag-realm" class="realm-design-name" data-i18n="Choose a realm.">Choose a realm.</figcaption>
         </figure>
         <div class="flag-controls">
           <fieldset class="realm-design-fields">
             <legend data-i18n="Pattern &amp; proportions">Pattern &amp; proportions</legend>
-            <label>Pattern<select id="le-flag-pattern"></select></label>
-            <label>Aspect ratio<select id="le-flag-ratio"></select></label>
+            <label data-i18n="Pattern">Pattern<select id="le-flag-pattern"></select></label>
+            <label data-i18n="Aspect ratio">Aspect ratio<select id="le-flag-ratio"></select></label>
             <div class="realm-design-palette realm-design-wide">
-              <label>First colour<input id="le-flag-colour-0" type="color"></label>
-              <label>Second colour<input id="le-flag-colour-1" type="color"></label>
-              <label>Third colour<input id="le-flag-colour-2" type="color"></label>
+              <label data-i18n="First colour">First colour<input id="le-flag-colour-0" type="color"></label>
+              <label data-i18n="Second colour">Second colour<input id="le-flag-colour-1" type="color"></label>
+              <label data-i18n="Third colour">Third colour<input id="le-flag-colour-2" type="color"></label>
             </div>
           </fieldset>
           <fieldset class="realm-design-fields">
             <legend data-i18n="Emblem">Emblem</legend>
-            <label>Emblem<select id="le-flag-emblem"></select></label>
-            <label>Emblem position<select id="le-flag-position"></select></label>
-            <label>Emblem colour<input id="le-flag-emblem-colour" type="color"></label>
-            <label>Emblem size<input id="le-flag-size" type="range" min="15" max="80" value="55"></label>
+            <label data-i18n="Emblem">Emblem<select id="le-flag-emblem"></select></label>
+            <label data-i18n="Emblem position">Emblem position<select id="le-flag-position"></select></label>
+            <label data-i18n="Emblem colour">Emblem colour<input id="le-flag-emblem-colour" type="color"></label>
+            <label data-i18n="Emblem size">Emblem size<input id="le-flag-size" type="range" min="15" max="80" value="55"></label>
           </fieldset>
         </div>
         <div class="realm-design-footer">
@@ -57,7 +60,7 @@
     function spec(){return {pattern:node('le-flag-pattern').value,ratio:node('le-flag-ratio').value,colours:[0,1,2].map(i=>node('le-flag-colour-'+i).value),
       emblem:node('le-flag-emblem').value,emblem_colour:node('le-flag-emblem-colour').value,position:node('le-flag-position').value,size:Number(node('le-flag-size').value)/100};}
     function fill(value){
-      const o=data.options;for(const [key,list]of Object.entries({pattern:o.patterns,ratio:o.ratios,emblem:o.emblems,position:o.positions}))node('le-flag-'+key).innerHTML=options(list,value[key],key==='emblem'?'No emblem':'');
+      const o=data.options;for(const [key,list]of Object.entries({pattern:o.patterns,ratio:o.ratios,emblem:o.emblems,position:o.positions}))node('le-flag-'+key).innerHTML=options(list,value[key],key==='emblem'?t('No emblem'):'');
       [0,1,2].forEach(i=>{node('le-flag-colour-'+i).value=value.colours[i];});node('le-flag-emblem-colour').value=value.emblem_colour;node('le-flag-size').value=Math.round(value.size*100);
     }
     function enable(){
@@ -74,7 +77,7 @@
         const realms=state.activeWorldData?.lore?.realms||[],id=node('le-realm-select').value;
         realm=realms.find(r=>r.id===id||r.name===id)||null;
         node('le-flag-realm-select').innerHTML=realms.map(r=>`<option value="${esc(r.id||r.name)}" ${r===realm?'selected':''}>${esc(r.name)}</option>`).join('');
-        node('le-flag-realm').textContent=realm?`Flag of ${realm.name}`:'Choose a realm above.';
+        node('le-flag-realm').textContent=realm?t('Flag of {name}',{name:realm.name}):t('Choose a realm above.');
         if(!realm){node('le-flag-image').removeAttribute('src');enable();return;}
         fill(realm.flag||data.options.default);await preview();status(realm.flag?'Saved realm flag.':'Draft flag. Save it to give this realm a flag.');
       }catch(error){if(version===epoch)status(error.message);}
@@ -83,7 +86,7 @@
       if(!realm||!data)return;const world=state.activeWorldId,target=realm.id,version=++previewEpoch;valid=false;enable();
       try{const response=await request(`/api/worlds/${encodeURIComponent(world)}/flags/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({spec:spec()})});const value=await response.json();
         if(version!==previewEpoch||world!==state.activeWorldId||target!==realm?.id)return;if(!response.ok)throw Error(value.error||'Flag could not be drawn');
-        vector=value.svg;node('le-flag-image').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(vector);node('le-flag-image').alt=`Flag of ${realm.name}`;valid=true;enable();status('Draft changes. Save realm flag to keep them.');
+        vector=value.svg;node('le-flag-image').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(vector);node('le-flag-image').alt=t('Flag of {name}',{name:realm.name});valid=true;enable();status('Draft changes. Save realm flag to keep them.');
       }catch(error){if(version===previewEpoch)status(error.message);}
     }
     async function keep(remove){
@@ -92,7 +95,7 @@
       const record=state.loreOverrides.realms[target]||={};record.flag=remove?null:spec();valid=false;enable();
       const ok=await save(`${remove?'removing':'saving'} the flag of ${name}`);
       if(world!==state.activeWorldId)return;if(!ok){state.loreOverrides=before;await preview();status('The flag was not saved. Check the canon editor message.');return;}
-      await load();status(remove?`Removed the flag of ${name}.`:`Saved the flag of ${name}.`);
+      await load();status(remove?'Removed the flag of {name}.':'Saved the flag of {name}.',{name});
     }
     async function exportFlag(format){
       if(!valid||!realm)return;const design=spec(),name=realm.name,world=state.activeWorldId;

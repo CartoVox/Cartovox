@@ -20,6 +20,9 @@
   }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function linkSuggestModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* An open link just before the caret: "[[" and what has been typed since. */
   const QUERY_RE = /\[\[([^[\]\n|]{0,60})$/;
@@ -120,7 +123,7 @@
       list.id = 'link-suggest-list';
       list.className = 'link-suggest';
       list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-label', 'Names to link');
+      list.setAttribute('aria-label', t('Names to link'));
       list.dataset.i18nAttrs = 'aria-label';
       list.hidden = true;
       // A press on a name must not take focus from the box first.

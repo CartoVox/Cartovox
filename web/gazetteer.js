@@ -918,10 +918,10 @@
       try {
         if (typeof copyText !== 'function') throw new Error('No clipboard');
         await copyText(dossier.brief_markdown);
-        announce('completed', 'Brief copied', `${dossier.name} is on the clipboard as Markdown.`);
+        announce('completed', t('Brief copied'), t('{name} is on the clipboard as Markdown.', { name: dossier.name }));
         return true;
       } catch (error) {
-        announce('failed', 'Brief not copied', error.message || 'The clipboard is not available.');
+        announce('failed', t('Brief not copied'), error.message || t('The clipboard is not available.'));
         return false;
       }
     }
@@ -944,7 +944,7 @@
       if (!target) return;
       const draw = paint();
       if (!view.index) {
-        target.innerHTML = '<li class="manuscript-link-empty">Reading the world…</li>';
+        target.innerHTML = '<li class="manuscript-link-empty" data-i18n="Reading the world…">Reading the world…</li>';
         return;
       }
       // With a dossier open the index only returns when the author types.
@@ -992,12 +992,12 @@
     function pageActionsHtml(dossier) {
       const item = 'role="menuitem" class="gazetteer-more-item"';
       const more = [
-        dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? 'Write lore that applies to the whole world' : dossier.edit.lore ? 'Change this entry’s category or what it applies to' : 'Change what the world wrote here, or write what it left blank; kept through regeneration')}">${dossier.edit.lore_new ? 'Write world lore' : 'Edit'}</button>` : '',
+        dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
         `<button type="button" ${item} data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>`,
         /^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" ${item} data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : '',
-        dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" ${item} data-gazetteer-action="child-map" title="A working map framed on ${escapeHtml(dossier.child_map.name)}, its borders drawn in">Open a working map of ${escapeHtml(dossier.child_map.name)}</button>` : '',
+        dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" ${item} data-gazetteer-action="child-map" title="${escapeHtml(t('A working map framed on {name}, its borders drawn in', { name: dossier.child_map.name }))}">${escapeHtml(t('Open a working map of {name}', { name: dossier.child_map.name }))}</button>` : '',
         view.worldId ? `<a ${item} href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : '',
         dossier.location && !dossier.region_map && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
@@ -1190,8 +1190,8 @@
       const worldName = view.index?.world || '';
       const parts = [`<div class="gazetteer-view">
         <div class="gazetteer-head">
-          <span class="eyebrow">Gazetteer${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
-          <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off" data-i18n-attrs="placeholder">
+          <span class="eyebrow">${escapeHtml(t('Gazetteer'))}${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
+          <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off" data-i18n-attrs="placeholder aria-label">
           <div class="gazetteer-tools">
             <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search" data-i18n-attrs="aria-label">${draw.groupsHtml(view.group)}</div>
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="random"${view.index?.entries?.length ? '' : ' disabled'}>${escapeHtml(t('Random page'))}</button>
@@ -1741,15 +1741,15 @@
             body: JSON.stringify({ action: 'create_character', name, fields: tongue ? { tongue } : {} }),
           });
           return { response: answer, body: await answer.json().catch(() => ({})) };
-        }, { control: button, working: 'Making the page…',
-             notice: { title: `Still making a page for ${name}`,
-                       detail: 'The character page is being written into the world\'s Compendium.' } });
+        }, { control: button, working: t('Making the page…'),
+             notice: { title: t('Still making a page for {name}', { name }),
+                       detail: t('The character page is being written into the world\'s Compendium.') } });
         if (!response.ok || !body.character) throw new Error(body.error || 'The character page could not be made.');
-        announce('completed', 'Character page made', `${body.character.name} now has a page under codex/characters, in ${tongue || 'this tongue'}.`);
+        announce('completed', t('Character page made'), t('{name} now has a page under codex/characters, in {tongue}.', { name: body.character.name, tongue: tongue || t('this tongue') }));
         await loadIndex({ force: true });
         if (state.activeWorldId === worldId) await open(`characters:${body.character.id}`);
       } catch (error) {
-        announce('failed', 'No character page made', error.message);
+        announce('failed', t('No character page made'), error.message);
         if (button) button.disabled = false;
       }
     }

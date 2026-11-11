@@ -11,6 +11,9 @@
   if (root) root.AtlasMarketEditor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function marketEditorModule() {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   /* world/markets.py GOODS, in the same order, each with its group (a unit
      test compares them); the picker shows them under CATEGORIES. */
@@ -180,7 +183,7 @@
     let mounted = false;
     let townDrafts = {}, currentTown = '', saving = false;
     const lore = () => state.activeWorldData?.lore || null;
-    const status = text => { const line = node('le-markets-status'); if (line) line.textContent = text; };
+    const status = (text, values) => { const line = node('le-markets-status'); if (line) line.textContent = t(text, values); };
 
     function mount() {
       if (mounted) return true;
@@ -195,8 +198,8 @@
         <p class="side-note" data-i18n="Relative price estimates follow available routes. Production and demand are not measured.">Relative price estimates follow available routes. Production and demand are not measured.</p>
         <details class="le-market"><summary data-i18n="World currency for suggested prices">World currency for suggested prices</summary>
           <p class="side-note" data-i18n="Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
-          <label>Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns" data-i18n-attrs="placeholder"></label>
-          <label>Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="any" value="1"></label>
+          <label data-i18n="Currency unit name">Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns" data-i18n-attrs="placeholder"></label>
+          <label data-i18n="Currency units per relative index">Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="any" value="1"></label>
           <p class="side-note" data-i18n="Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.">Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.</p>
           <details><summary data-i18n="Per-good price lots">Per-good price lots</summary><div id="le-currency-bases"></div></details>
         </details>
@@ -204,7 +207,7 @@
         <details open class="le-market" id="le-town-specialties">
           <summary data-i18n="Town specialties">Town specialties</summary>
           <p class="side-note" data-i18n="Author narrative. Goods, production, sea catch and routes keep their modelled evidence.">Author narrative. Goods, production, sea catch and routes keep their modelled evidence.</p>
-          <label>Town<select id="le-specialty-town" aria-label="Town specialty settlement" data-i18n-attrs="aria-label"></select></label>
+          <label data-i18n="Town">Town<select id="le-specialty-town" aria-label="Town specialty settlement" data-i18n-attrs="aria-label"></select></label>
           <div id="le-specialty-fields"></div>
         </details>
         <div class="lore-section-footer">
@@ -260,7 +263,7 @@
     }
 
     const chip = good => `<span class="le-market-good" data-good="${escapeHtml(good)}">${escapeHtml(LABEL.get(good) || good)}
-      <button type="button" class="icon-btn" data-good-remove aria-label="Strike ${escapeHtml(LABEL.get(good) || good)}">×</button></span>`;
+      <button type="button" class="icon-btn" data-good-remove aria-label="${escapeHtml(t('Strike {good}', {good: LABEL.get(good) || good}))}">×</button></span>`;
     const chosen = () => {
       const value = node('le-realm-select')?.value;
       return (lore()?.realms || []).find(row => row.id === value || row.name === value) || null;
@@ -281,7 +284,7 @@
       const items = (row.specialties || []).slice(0, 6);
       if (!items.length) return '';
       const markets = lore()?.markets || [];
-      return `<ul class="le-market-known" aria-label="What the towns of ${escapeHtml(row.name)} are known for">${items
+      return `<ul class="le-market-known" aria-label="${escapeHtml(t('What the towns of {name} are known for', {name: row.name}))}">${items
         .map(item => {
           const caught = catchNote(item, markets);
           return `<li data-specialty="${escapeHtml(item.good)}"><strong>${escapeHtml(item.name || '')}</strong>${caught
@@ -289,7 +292,7 @@
             ? ` <span class="le-market-meta">— ${escapeHtml(item.description)}</span>` : ''}</li>`;
         }).join('')}${
         (row.specialties || []).length > items.length
-          ? `<li class="le-market-meta">and ${(row.specialties || []).length - items.length} more</li>` : ''}</ul>`;
+          ? `<li class="le-market-meta">${escapeHtml(t('and {count} more', {count: (row.specialties || []).length - items.length}))}</li>` : ''}</ul>`;
     };
     const marketsOf = realm => (lore()?.markets || []).filter(row => realm && row.realm_id === realm.id);
 
@@ -305,9 +308,9 @@
       if (!currentTown) { fields.innerHTML = '<p class="side-note" data-i18n="No settlements are recorded.">No settlements are recorded.</p>'; return; }
       const generated = (lore()?.markets || []).flatMap(row => row.specialties || []).find(item => item.settlement === currentTown);
       const caught = generated ? catchNote(generated, lore()?.markets || []) : '';
-      fields.innerHTML = `<p class="side-note">Generated suggestion: ${escapeHtml(generated?.name || 'None recorded')}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
-        <label>Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion" data-i18n-attrs="aria-label placeholder"></label>
-        <label>Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description" data-i18n-attrs="aria-label">${escapeHtml(entry.description || '')}</textarea></label>
+      fields.innerHTML = `<p class="side-note">${escapeHtml(t('Generated suggestion: {name}', {name: generated?.name || t('None recorded')}))}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
+        <label data-i18n="Authored specialty">Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion" data-i18n-attrs="aria-label placeholder"></label>
+        <label data-i18n="Description">Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description" data-i18n-attrs="aria-label">${escapeHtml(entry.description || '')}</textarea></label>
         <button type="button" class="btn btn-ghost btn-sm" data-specialty-default data-i18n="Use generated specialty">Use generated specialty</button>`;
     }
 
@@ -338,7 +341,7 @@
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
       node('le-currency-scale').value = currency.per_index || 1;
-      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(label)} · price per<input data-currency-basis="${good}" maxlength="100" aria-label="Price basis for ${escapeHtml(label)}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
+      node('le-currency-bases').innerHTML = GOODS.map(([good, label]) => `<label>${escapeHtml(t('{good} · price per', {good: label}))}<input data-currency-basis="${good}" maxlength="100" aria-label="${escapeHtml(t('Price basis for {good}', {good: label}))}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
       townDrafts = drafts ? drafts.towns : JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);
@@ -356,7 +359,7 @@
         return;
       }
       if (!markets.length) {
-        rows.innerHTML = `<p class="side-note le-markets-none">No local market is recorded for ${escapeHtml(realm.name)}.</p>`;
+        rows.innerHTML = `<p class="side-note le-markets-none">${escapeHtml(t('No local market is recorded for {name}.', {name: realm.name}))}</p>`;
         return;
       }
       rows.innerHTML = markets.map(row => {
@@ -365,28 +368,28 @@
         return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
           <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
-            <span class="le-market-meta">${row.authored ? 'Modelled · includes your edits' : 'Modelled potential'}</span>
+            <span class="le-market-meta">${escapeHtml(row.authored ? t('Modelled · includes your edits') : t('Modelled potential'))}</span>
             ${globalThis.AtlasPriceList ? `<button type="button" class="btn btn-ghost btn-sm" data-market-price-list="${escapeHtml(row.id)}"
               title="This market's goods and a traveller's costs in the realm's own coins" data-i18n="Coins and prices" data-i18n-attrs="title">Coins and prices</button>` : ''}</header>
-          <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${(row.towns || []).length} towns</p>
-          <label class="le-market-famous">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
-                 aria-label="What ${escapeHtml(row.name)} is famous for"></label>
+          <p class="le-market-meta">${escapeHtml(row.tier || 'market')} · ${escapeHtml(t('{count} towns', {count: (row.towns || []).length}))}</p>
+          <label class="le-market-famous" data-i18n="Famous for">Famous for <input type="text" maxlength="200" data-market-famous value="${escapeHtml(row.famous_for || '')}"
+                 aria-label="${escapeHtml(t('What {name} is famous for', {name: row.name}))}"></label>
           <fieldset class="lore-card-goods"><legend data-i18n="Potential goods">Potential goods</legend>
             <div class="le-market-goods">${goods.map(chip).join('')}</div>
             ${known(row)}
-            <label>Add a good<select data-market-add aria-label="Add a good to ${escapeHtml(row.name)}"><option value="" data-i18n="Add a good">Add a good</option>${picker(goods)}</select></label>
+            <label data-i18n="Add a good">Add a good<select data-market-add aria-label="${escapeHtml(t('Add a good to {name}', {name: row.name}))}"><option value="" data-i18n="Add a good">Add a good</option>${picker(goods)}</select></label>
           </fieldset>
-          <details class="le-market-meta"><summary>${row.currency ? 'Suggested prices in your currency' : 'Relative price indices'}</summary>
+          <details class="le-market-meta"><summary>${escapeHtml(row.currency ? t('Suggested prices in your currency') : t('Relative price indices'))}</summary>
             <p data-i18n="Author calibration of route estimates; output, demand and monetary prices are not measured.">Author calibration of route estimates; output, demand and monetary prices are not measured.</p>
             ${(Object.entries(row.prices || {})).map(([good, price]) => `<p>${escapeHtml(priceText(good, price))}</p>`).join('')}
           </details>
           <details class="le-market-meta"><summary data-i18n="Evidence and assumptions">Evidence and assumptions</summary>
             <p data-i18n="Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.">Goods come from local habitats, worked deposits and settlement descriptions where available. Craft knowledge is assumed; output, labour, demand and shipments are not measured.</p>
-            ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>Habitat readings use cell centres within ${escapeHtml(String(row.provenance.ground_evidence.land_radius_km))} km on land, or ${escapeHtml(String(row.provenance.ground_evidence.sea_radius_km))} km at sea for ports. Small habitats between samples and travel access are not resolved.</p>` : ''}
-            <p>${row.market_connections != null ? 'Towns bring their goods to the market they reach most cheaply along recorded routes, and every good, its own towns’ too, is priced along the route to its nearest maker; a town with no route is listed, its goods unpriced. Travel costs assume sea routes cost half as much per kilometre as roads.' : 'This saved market uses straight-line access estimates; mapped connectivity is unverified.'}</p>
-            ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>Missing evidence: ${escapeHtml(row.provenance.ground_evidence.missing.join(', '))}.</p>` : ''}
+            ${row.provenance?.ground_evidence?.sampling_version >= 2 ? `<p>${escapeHtml(t('Habitat readings use cell centres within {land} km on land, or {sea} km at sea for ports. Small habitats between samples and travel access are not resolved.', {land: String(row.provenance.ground_evidence.land_radius_km), sea: String(row.provenance.ground_evidence.sea_radius_km)}))}</p>` : ''}
+            <p>${escapeHtml(row.market_connections != null ? t('Towns bring their goods to the market they reach most cheaply along recorded routes, and every good, its own towns’ too, is priced along the route to its nearest maker; a town with no route is listed, its goods unpriced. Travel costs assume sea routes cost half as much per kilometre as roads.') : t('This saved market uses straight-line access estimates; mapped connectivity is unverified.'))}</p>
+            ${(row.provenance?.ground_evidence?.missing || []).length ? `<p>${escapeHtml(t('Missing evidence: {items}.', {items: row.provenance.ground_evidence.missing.join(', ')}))}</p>` : ''}
           </details>
-          <label>Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="Notes on ${escapeHtml(row.name)}"
+          <label data-i18n="Market notes">Market notes<textarea rows="2" maxlength="2000" data-market-notes aria-label="${escapeHtml(t('Notes on {name}', {name: row.name}))}"
                     placeholder="Its fairs, its guilds, what is smuggled through it" data-i18n-attrs="placeholder">${escapeHtml(row.notes || '')}</textarea></label>
         </div>`;
       }).join('');
@@ -423,7 +426,7 @@
       const name = realm?.name || 'this world';
       let kept = false;
       try {
-        if (await save(`markets and town specialties of ${name}`)) { kept = true; onChanged(); render(); status(`Kept as the markets of ${name}. Town specialties kept.`); }
+        if (await save(`markets and town specialties of ${name}`)) { kept = true; onChanged(); render(); status('Kept as the markets of {name}. Town specialties kept.', {name: realm?.name || t('this world')}); }
         else { state.loreOverrides.markets = previous; node('le-markets-keep').disabled = false; status('Could not keep these edits. Your draft is still here.'); }
       } finally {
         saving = false;
@@ -450,7 +453,7 @@
           restored = true;
           onChanged();
           render();
-          status(`${name} has the world's markets again.`);
+          status("{name} has the world's markets again.", {name});
         } else {
           state.loreOverrides.markets = previous;
           status('Could not restore the markets. Your specialties are unchanged.');

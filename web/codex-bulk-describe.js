@@ -530,16 +530,16 @@
       function fieldHtml(entry, field) {
         const pending = edits.has(field.id) ? edits.get(field.id) : field.value;
         const changed = isEdit(field.value, pending);
-        const status = STATUS_LABELS[field.status] || field.status;
+        const status = say(STATUS_LABELS[field.status] || field.status);
         const single = field.lines <= 1;
         const control = single
           ? `<input type="text" value="${escapeHtml(pending)}"
                     data-describe-field="${escapeHtml(field.id)}"${field.placeholder
                       ? ` placeholder="${escapeHtml(field.placeholder)}" data-i18n-attrs="placeholder"` : ''}
-                    aria-label="${escapeHtml(field.label)} for ${escapeHtml(entry.name)}">`
+                    aria-label="${escapeHtml(say('{field} for {name}', { field: field.label, name: entry.name }))}">`
           : `<textarea rows="${field.lines}"
                        data-describe-field="${escapeHtml(field.id)}"
-                       aria-label="${escapeHtml(field.label)} for ${escapeHtml(entry.name)}"
+                       aria-label="${escapeHtml(say('{field} for {name}', { field: field.label, name: entry.name }))}"
                        >${escapeHtml(pending)}</textarea>`;
         return `<div class="bulk-describe-field${changed ? ' is-changed' : ''}${
           field.value ? '' : ' is-blank'}" data-describe-row="${escapeHtml(field.id)}">
@@ -550,7 +550,7 @@
             ${control}
           </label>
           ${field.rename ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-describe-insert-name
-            aria-label="Insert a name into ${escapeHtml(field.label)} for ${escapeHtml(entry.name)}" data-i18n="Insert a name">Insert a name</button>`}
+            aria-label="${escapeHtml(say('Insert a name into {field} for {name}', { field: field.label, name: entry.name }))}" data-i18n="Insert a name">Insert a name</button>`}
         </div>`;
       }
 
@@ -564,7 +564,7 @@
             <button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"
                     data-describe-history="${escapeHtml(entry.bucket + KEY_SEP + entry.id)}"
                     aria-expanded="${history.key === entry.bucket + KEY_SEP + entry.id}"
-                    aria-label="Earlier versions of ${escapeHtml(entry.name)}"
+                    aria-label="${escapeHtml(say('Earlier versions of {name}', { name: entry.name }))}"
                     data-i18n="Earlier versions">Earlier versions</button>
           </header>
           ${history.key === entry.bucket + KEY_SEP + entry.id ? historyHtml(entry) : ''}
@@ -617,7 +617,7 @@
             history.versions.map((version, index) => versionHtml(entry, version, index)).join('')}</ol>`;
         }
         return `<div class="bulk-describe-history" role="region"
-                     aria-label="Earlier versions of ${escapeHtml(entry.name)}">${body}</div>`;
+                     aria-label="${escapeHtml(say('Earlier versions of {name}', { name: entry.name }))}">${body}</div>`;
       }
 
       async function toggleHistory(key) {
@@ -710,22 +710,22 @@
         target.innerHTML = `
           <div class="bulk-describe" data-bulk-describe>
             ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from" data-i18n-attrs="aria-label">
-              ${back ? `<button type="button" class="btn btn-ghost btn-sm" data-describe-back>Back to ${escapeHtml(back.label)}</button>` : ''}
-              ${focused ? `<span>Editing ${escapeHtml(focused.name)} only.</span>
+              ${back ? `<button type="button" class="btn btn-ghost btn-sm" data-describe-back>${escapeHtml(say('Back to {place}', { place: back.label }))}</button>` : ''}
+              ${focused ? `<span>${escapeHtml(say('Editing {name} only.', { name: focused.name }))}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-describe-all data-i18n="Show everything">Show everything</button>` : ''}
             </div>` : ''}
-            <h1>${focused ? `Edit ${escapeHtml(focused.name)}` : 'Describe everything'}</h1>
-            ${focused ? '' : `<p class="bulk-describe-intro">${open
-              ? `${open} field${open === 1 ? ' is' : 's are'} still blank.` : 'Nothing is left blank.'}
-              ${places.length ? ` ${written} of ${places.length} settlements described.` : ''}</p>`}
+            <h1>${escapeHtml(focused ? say('Edit {name}', { name: focused.name }) : say('Describe everything'))}</h1>
+            ${focused ? '' : `<p class="bulk-describe-intro">${escapeHtml(open
+              ? say(open === 1 ? '1 field is still blank.' : '{count} fields are still blank.', { count: open }) : say('Nothing is left blank.'))}
+              ${places.length ? ` ${escapeHtml(say('{written} of {count} settlements described.', { written, count: places.length }))}` : ''}</p>`}
             <div class="bulk-describe-bar">
               <label class="bulk-describe-filter">
                 <span data-i18n="Show">Show</span>
                 <select data-describe-filter>${options.map(kind => `
                   <option value="${escapeHtml(kind)}"${kind === filterKind ? ' selected' : ''}>${
                     kind === 'all'
-                      ? 'Everything'
-                      : `${escapeHtml(kindLabel(kind))} (${byKind.get(kind)})`}</option>`).join('')}
+                      ? escapeHtml(say('Everything'))
+                      : `${escapeHtml(say(kindLabel(kind)))} (${byKind.get(kind)})`}</option>`).join('')}
                 </select>
               </label>
               <label class="bulk-describe-search">
@@ -746,10 +746,9 @@
             </div>
             <div class="bulk-describe-cards">${
               shown.slice(0, CARD_LIMIT).map(cardHtml).join('')}</div>
-            ${shown.length > CARD_LIMIT ? `<p class="bulk-describe-overflow">Showing
-              ${CARD_LIMIT} of ${shown.length}.</p>` : ''}
-            ${shown.length ? '' : `<p class="bulk-describe-overflow">Nothing
-              matches that${blanksOnly ? ' — try turning off “Only what is blank”' : ''}.</p>`}
+            ${shown.length > CARD_LIMIT ? `<p class="bulk-describe-overflow">${escapeHtml(say('Showing {shown} of {count}.', { shown: CARD_LIMIT, count: shown.length }))}</p>` : ''}
+            ${shown.length ? '' : `<p class="bulk-describe-overflow">${escapeHtml(blanksOnly
+              ? say('Nothing matches that — try turning off “Only what is blank”.') : say('Nothing matches that.'))}</p>`}
           </div>`;
         if (typingKey) {
           [...(target.querySelectorAll?.('[data-describe-field]') || [])]
@@ -885,7 +884,7 @@
         editsWorld = null;
         Helpers.updateLoreOverrides({ fetch: request, label: saveLabel(sent) }, world,
           held => merge(held, plan(sent))).catch(error => {
-          announce('failed', 'Descriptions in the world you left were not saved', error.message, '');
+          announce('failed', say('Descriptions in the world you left were not saved'), error.message, '');
         });
       }
 
@@ -918,8 +917,8 @@
           }
         } catch (error) {
           failure = error.message || 'the save was refused';
-          announce('failed', 'Those descriptions were not saved', error.message,
-                   'Nothing was changed; what you wrote is still in the boxes.');
+          announce('failed', say('Those descriptions were not saved'), error.message,
+                   say('Nothing was changed; what you wrote is still in the boxes.'));
         } finally {
           busy = false;
           // The author may have gone on to another page; this one only

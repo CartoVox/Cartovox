@@ -29,6 +29,9 @@
     const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km', ...POWER_KEYS]);
     const translate = key => (typeof globalThis !== 'undefined'
       && globalThis.AtlasInterfaceLanguage?.t?.(key)) || key;
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* A realm's claim parameter as it is sent: clamped to its range, or
        undefined at the default, which the roster does not keep. */
@@ -147,27 +150,27 @@
       function governmentOptions(rows, selected) {
         const known = (rows || []).map(row => `<option value="${escapeHtml(row.id)}" ${selected === row.id ? 'selected' : ''} title="${escapeHtml(row.description)}">${escapeHtml(row.label)}</option>`).join('');
         return `<option value="" data-i18n="Let CartoVox choose">Let CartoVox choose</option>${known}`
-          + (selected && !(rows || []).some(row => row.id === selected) ? `<option selected value="${escapeHtml(selected)}">${escapeHtml(selected)} (saved choice)</option>` : '');
+          + (selected && !(rows || []).some(row => row.id === selected) ? `<option selected value="${escapeHtml(selected)}">${escapeHtml(t('{choice} (saved choice)', { choice: selected }))}</option>` : '');
       }
 
       function governmentChecks(field, rows, selected = []) {
         const limit = governmentCatalog?.limits?.[field] || (field === 'values' ? 4 : 3);
-        return `<fieldset class="nation-government-choices"><legend>${field === 'values' ? 'Values' : 'Societal pillars'} <small>Choose up to ${limit}</small></legend>${(rows || []).map(row => `<label title="${escapeHtml(row.description)}"><input type="checkbox" data-government-field="${field}" value="${escapeHtml(row.id)}" ${selected.includes(row.id) ? 'checked' : ''} ${selected.length >= limit && !selected.includes(row.id) ? 'disabled' : ''}><span>${escapeHtml(row.label)}</span></label>`).join('')}</fieldset>`;
+        return `<fieldset class="nation-government-choices"><legend>${escapeHtml(field === 'values' ? t('Values') : t('Societal pillars'))} <small>${escapeHtml(t('Choose up to {count}', { count: limit }))}</small></legend>${(rows || []).map(row => `<label title="${escapeHtml(row.description)}"><input type="checkbox" data-government-field="${field}" value="${escapeHtml(row.id)}" ${selected.includes(row.id) ? 'checked' : ''} ${selected.length >= limit && !selected.includes(row.id) ? 'disabled' : ''}><span>${escapeHtml(row.label)}</span></label>`).join('')}</fieldset>`;
       }
 
       function governmentEditor(realm) {
         const input = governmentInput(realm.government) || {};
         const view = governmentView(realm);
         return `<details class="nation-government" ${view.open || realm.government_error ? 'open' : ''}>
-          <summary>Government <span class="side-note">${realm.government_error ? 'Saved choices need attention' : input.origin || input.authority || input.values?.length || input.pillars?.length || input.origin_story ? 'Your choices' : 'Optional'}</span></summary>
-          ${realm.government_error ? `<p class="cell-error" data-government-error role="alert">Saved government choices could not be read: ${escapeHtml(realm.government_error)} Select new choices or clear this notice.</p>` : ''}
+          <summary data-i18n="Government">Government <span class="side-note">${escapeHtml(realm.government_error ? t('Saved choices need attention') : input.origin || input.authority || input.values?.length || input.pillars?.length || input.origin_story ? t('Your choices') : t('Optional'))}</span></summary>
+          ${realm.government_error ? `<p class="cell-error" data-government-error role="alert">${escapeHtml(t('Saved government choices could not be read: {reason} Select new choices or clear this notice.', { reason: realm.government_error }))}</p>` : ''}
           <p class="nation-government-help" data-i18n="Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.">Describe how this society began, what it values, and who holds power. These are your worldbuilding choices; they do not predict a society from its language or land.</p>
           ${governmentCatalog ? `<div class="nation-government-grid">
-            <label>Origin<select data-government-field="origin" aria-label="Government origin" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.origins, input.origin)}</select></label>
-            <label>Authority<select data-government-field="authority" aria-label="Government authority" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.authorities, input.authority)}</select></label>
+            <label data-i18n="Origin">Origin<select data-government-field="origin" aria-label="Government origin" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.origins, input.origin)}</select></label>
+            <label data-i18n="Authority">Authority<select data-government-field="authority" aria-label="Government authority" data-i18n-attrs="aria-label">${governmentOptions(governmentCatalog.authorities, input.authority)}</select></label>
           </div>
-          <label class="nation-government-story">Origin story (optional)<textarea data-government-field="origin_story" aria-label="Government origin story" maxlength="${governmentCatalog.limits.origin_story}" rows="3" placeholder="Tell the founders’ story in your own words…" data-i18n-attrs="aria-label placeholder">${escapeHtml(realm.government?.origin_story || '')}</textarea><small>Up to ${governmentCatalog.limits.origin_story} characters. Add detail to an origin, or choose Author’s origin.</small></label>
-          <div class="nation-government-grid">${governmentChecks('values', governmentCatalog.values, input.values)}${governmentChecks('pillars', governmentCatalog.pillars, input.pillars)}</div>` : `<p class="nation-government-help">${escapeHtml(catalogError || 'Loading government choices…')}</p>${catalogError ? '<button type="button" class="text-btn" data-government-retry data-i18n="Retry government choices">Retry government choices</button>' : ''}`}
+          <label class="nation-government-story" data-i18n="Origin story (optional)">Origin story (optional)<textarea data-government-field="origin_story" aria-label="Government origin story" maxlength="${governmentCatalog.limits.origin_story}" rows="3" placeholder="Tell the founders’ story in your own words…" data-i18n-attrs="aria-label placeholder">${escapeHtml(realm.government?.origin_story || '')}</textarea><small>${escapeHtml(t('Up to {count} characters. Add detail to an origin, or choose Author’s origin.', { count: governmentCatalog.limits.origin_story }))}</small></label>
+          <div class="nation-government-grid">${governmentChecks('values', governmentCatalog.values, input.values)}${governmentChecks('pillars', governmentCatalog.pillars, input.pillars)}</div>` : `<p class="nation-government-help">${escapeHtml(catalogError || t('Loading government choices…'))}</p>${catalogError ? '<button type="button" class="text-btn" data-government-retry data-i18n="Retry government choices">Retry government choices</button>' : ''}`}
           <div class="nation-government-preview" data-government-preview aria-live="polite">${view.html || '<p class="nation-government-help" data-i18n="Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.">Leave these choices empty to use the existing government generator. With choices, authority is inferred unless you select it.</p>'}</div>
           <button type="button" class="text-btn" data-government-clear data-i18n="Clear government choices">Clear government choices</button>
         </details>`;
@@ -197,7 +200,7 @@
             if (!response.ok) throw new Error(data.error || 'Could not read government choices.');
             if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
             const result = data.government;
-            view.html = result ? `<strong>${escapeHtml(result.government_type)}</strong><p>${escapeHtml(result.government_desc)}</p><small>${escapeHtml(result.ruler_title)} · Authority ${result.authority_source === 'chosen' ? 'chosen by you' : 'inferred from your choices'}. Authored worldbuilding.</small>${(result.warnings || []).map(warning => `<p class="nation-government-help">${escapeHtml(warning)}</p>`).join('')}` : '';
+            view.html = result ? `<strong>${escapeHtml(result.government_type)}</strong><p>${escapeHtml(result.government_desc)}</p><small>${escapeHtml(result.ruler_title)} · ${escapeHtml(result.authority_source === 'chosen' ? t('Authority chosen by you. Authored worldbuilding.') : t('Authority inferred from your choices. Authored worldbuilding.'))}</small>${(result.warnings || []).map(warning => `<p class="nation-government-help">${escapeHtml(warning)}</p>`).join('')}` : '';
           } catch (error) {
             if (!initialized || !roster.realms.includes(realm) || token !== view.token) return;
             view.html = `<p class="cell-error">${escapeHtml(error.message)}</p><button type="button" class="text-btn" data-government-preview-retry data-i18n="Retry government preview">Retry government preview</button>`;
@@ -243,7 +246,7 @@
         edited(realm);
         row?.querySelector?.('[data-government-error]')?.remove?.();
         const summary = row?.querySelector?.('.nation-government > summary .side-note');
-        if (summary) summary.textContent = governmentInput(input) ? 'Your choices' : 'Optional';
+        if (summary) summary.textContent = governmentInput(input) ? t('Your choices') : t('Optional');
         governmentView(realm).open = true;
         invalidateCheck(); save();
         previewGovernment(realm, field === 'origin_story' ? 250 : 0);
@@ -347,7 +350,7 @@
         if (count) {
           const named = roster.realms.filter(
             realm => (realm.name || '').trim()).length;
-          count.textContent = named ? `${named} realm${named === 1 ? '' : 's'}` : 'none yet';
+          count.textContent = named ? (named === 1 ? t('1 realm') : t('{count} realms', { count: named })) : t('none yet');
         }
         host.innerHTML = roster.realms.map((realm, index) => `
           <div class="nation-realm" data-realm-index="${index}">
@@ -371,19 +374,19 @@
             </div>
             <div class="nation-homeland">
               <strong data-i18n="Homeland">Homeland</strong>
-              <span class="nation-homeland-status" data-homeland-summary>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place'}</span>
-              <button type="button" class="btn btn-ghost btn-sm" data-realm-pin>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Move homeland pin' : 'Pin homeland on map'}</button>
+              <span class="nation-homeland-status" data-homeland-summary>${escapeHtml(Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? t('Pinned on the map') : t('Not pinned — let CartoVox choose a starting place'))}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-realm-pin>${escapeHtml(Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? t('Move homeland pin') : t('Pin homeland on map'))}</button>
               <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin data-i18n="Let CartoVox choose instead">Let CartoVox choose instead</button>
-              <label>Where to look around the pin
+              <label data-i18n="Where to look around the pin">Where to look around the pin
                 <select data-realm-field="radius_km" aria-label="Homeland search area" data-i18n-attrs="aria-label">${areaOptions(realm.radius_km)}</select>
               </label>
               <small data-i18n="CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.">CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
               <details class="nation-coordinates"><summary data-i18n="Exact coordinates (optional)">Exact coordinates (optional)</summary>
-                <label>Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Latitude — north or south">Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
                 <small data-i18n="0 is the equator; positive numbers go north, negative numbers go south.">0 is the equator; positive numbers go north, negative numbers go south.</small>
-                <label>Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Longitude — east or west">Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
                 <small data-i18n="0 is the map’s centre; positive numbers go east, negative numbers go west.">0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
-                <label>Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Distance from pin (kilometres)">Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
               </details>
             </div>
             <div class="nation-realm-row">
@@ -512,9 +515,9 @@
           const row = target.closest?.('[data-realm-index]');
           const chosen = Number.isFinite(realm.lat) && Number.isFinite(realm.lon);
           const summary = row?.querySelector?.('[data-homeland-summary]');
-          if (summary) summary.textContent = chosen ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place';
+          if (summary) summary.textContent = chosen ? t('Pinned on the map') : t('Not pinned — let CartoVox choose a starting place');
           const button = row?.querySelector?.('[data-realm-pin]');
-          if (button) button.textContent = chosen ? 'Move homeland pin' : 'Pin homeland on map';
+          if (button) button.textContent = chosen ? t('Move homeland pin') : t('Pin homeland on map');
           row?.querySelector?.('[data-realm-unpin]')?.classList.toggle('hidden', !chosen);
           if (field === 'radius_km') {
             const select = row?.querySelector?.('select[data-realm-field="radius_km"]');
@@ -536,7 +539,7 @@
         if (!count) return;
         const named = roster.realms.filter(
           realm => (realm.name || '').trim()).length;
-        count.textContent = named ? `${named} realm${named === 1 ? '' : 's'}` : 'none yet';
+        count.textContent = named ? (named === 1 ? t('1 realm') : t('{count} realms', { count: named })) : t('none yet');
       }
 
       function addRealm() {
@@ -650,9 +653,7 @@
         const worldId = state.activeWorldId;
         if (!worldId) {
           if (host) {
-            host.innerHTML = '<p class="side-note">Open a world to check these '
-              + 'against real ground. The roster is still carried into the next '
-              + 'world you generate.</p>';
+            host.innerHTML = `<p class="side-note">${escapeHtml(t('Open a world to check these against real ground. The roster is still carried into the next world you generate.'))}</p>`;
           }
           return null;
         }
@@ -758,7 +759,7 @@
         const realm = roster.realms[index];
         confirmThen({
           eyebrow: 'Nations',
-          title: `Remove the realm${realm.name ? ` “${realm.name}”` : ''}?`,
+          title: realm.name ? t('Remove the realm “{name}”?', { name: realm.name }) : t('Remove the realm?'),
           description: 'Its capital, identity and everything described for it go.',
           confirmLabel: 'Remove realm',
         }, () => {
@@ -783,8 +784,8 @@
         const chosen = Number.isFinite(pin.lat) && Number.isFinite(pin.lon);
         doc.getElementById('nation-pin-apply').disabled = !chosen;
         doc.getElementById('nation-pin-status').textContent = chosen
-          ? 'Pin placed. The gold outline shows where CartoVox will look for a suitable starting place. Move it by clicking again.'
-          : 'Click or tap a place on the map. You can also use the arrow keys to move a pin.';
+          ? t('Pin placed. The gold outline shows where CartoVox will look for a suitable starting place. Move it by clicking again.')
+          : t('Click or tap a place on the map. You can also use the arrow keys to move a pin.');
         overlay.innerHTML = chosen ? `<path d="${homelandRing(pin.lat, pin.lon, pin.radius_km, pin.planetRadius)}" fill="none" stroke="#ffe393" stroke-width="3" vector-effect="non-scaling-stroke"/>
           <circle cx="${(pin.lon + 180) / 360 * 1000}" cy="${(90 - pin.lat) / 180 * 500}" r="7" fill="#ffe393" stroke="#16191e" stroke-width="2"/>` : '';
       }
@@ -797,8 +798,8 @@
         pin = { realm, worldId: state.activeWorldId, lat: realm.lat, lon: realm.lon,
           radius_km: Number.isFinite(realm.radius_km) ? realm.radius_km : 600,
           planetRadius: Number(map.radius) > 0 ? Number(map.radius) : 6371 };
-        doc.getElementById('nation-pin-title').textContent = `Pin homeland${realm.name ? ` · ${realm.name}` : ''}`;
-        doc.getElementById('nation-pin-map-note').textContent = map.note || 'No terrain map yet. Choose an approximate position, or import or open a map first to place it on known land.';
+        doc.getElementById('nation-pin-title').textContent = realm.name ? t('Pin homeland · {name}', { name: realm.name }) : t('Pin homeland');
+        doc.getElementById('nation-pin-map-note').textContent = map.note || t('No terrain map yet. Choose an approximate position, or import or open a map first to place it on known land.');
         const image = doc.getElementById('nation-pin-image');
         image.removeAttribute('href');
         if (map.url) image.setAttribute('href', map.url);
@@ -835,7 +836,7 @@
         listen(doc.getElementById?.('nation-pin-cancel'), 'click', closePin);
         listen(doc.getElementById?.('nation-pin-apply'), 'click', applyPin);
         listen(doc.getElementById?.('nation-pin-image'), 'error', () => {
-          if (pin) doc.getElementById('nation-pin-map-note').textContent = 'The terrain image could not be loaded. This is a blank world grid; cancel and reopen the map to retry.';
+          if (pin) doc.getElementById('nation-pin-map-note').textContent = t('The terrain image could not be loaded. This is a blank world grid; cancel and reopen the map to retry.');
         });
         listen(doc.getElementById?.('nation-pin-area'), 'change', event => {
           if (pin) { pin.radius_km = Number(event.target.value); renderPin(); }

@@ -10,6 +10,12 @@
   'use strict';
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  /* The parts as they are named inside a sentence. */
+  const PART_WORDS = {map: 'the map', glossary: 'saying the names', timeline: 'the history, as the chronicle dates it',
+    distances: 'distances and days between towns'};
 
   const GROUPS = [['realms', 'Realms'], ['cultures', 'Peoples'], ['characters', 'People'], ['cities', 'Settlements'],
     ['lands', 'Lands'], ['ranges', 'Mountains'], ['rivers', 'Rivers'], ['lakes', 'Lakes'], ['waters', 'Seas'],
@@ -53,7 +59,7 @@
 
     async function download() {
       const world = state.activeWorldId;
-      status = 'Writing the companion…';
+      status = t('Writing the companion…');
       render();
       try {
         // The status line says what is happening; the button says it is
@@ -61,15 +67,18 @@
         const response = await trackWork(
           () => request(`/api/worlds/${encodeURIComponent(world)}/export/reader-packet?${query(chosen, parts, title)}`),
           { control: host()?.querySelector?.('#reader-download'),
-            notice: { title: 'Still writing the companion',
-                      detail: 'Every chosen page is being written; the download starts when it finishes.' } });
+            notice: { title: t('Still writing the companion'),
+                      detail: t('Every chosen page is being written; the download starts when it finishes.') } });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw Error(body.error || 'The companion could not be written.');
         }
         Helpers.saveBlob(await response.blob(),
           `${Helpers.safeFilename(title || 'Reader companion')}.zip`, { document: doc });
-        status = `Companion downloaded: ${chosen.size} page${chosen.size === 1 ? '' : 's'}${parts.size ? ' with ' + PARTS.filter(([id]) => parts.has(id)).map(([, label]) => label.toLowerCase()).join(', ') : ''}.`;
+        const including = PARTS.filter(([id]) => parts.has(id)).map(([id]) => t(PART_WORDS[id])).join(', ');
+        status = parts.size
+          ? t(chosen.size === 1 ? 'Companion downloaded: 1 page with {parts}.' : 'Companion downloaded: {count} pages with {parts}.', {count: chosen.size, parts: including})
+          : t(chosen.size === 1 ? 'Companion downloaded: 1 page.' : 'Companion downloaded: {count} pages.', {count: chosen.size});
       } catch (error) { status = error.message; }
       render();
     }
@@ -82,16 +91,16 @@
           { control: host()?.querySelector?.('#reader-download-free') });
         if (!response.ok) throw Error('The reader could not be prepared.');
         Helpers.saveBlob(await response.blob(), 'CartoVox-Reader.html', { document: doc });
-        if (world === state.activeWorldId) { status = 'Offline reader downloaded. Open it in a browser, then choose a world backup or packet.'; render(); }
+        if (world === state.activeWorldId) { status = t('Offline reader downloaded. Open it in a browser, then choose a world backup or packet.'); render(); }
       } catch (error) { if (world === state.activeWorldId) { status = error.message; render(); } }
     }
 
     function render() {
       const target = host();
       if (!target) return;
-      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note">Open a world to make a companion for its readers.</p>'; return; }
+      if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-i18n="Open a world to make a companion for its readers.">Open a world to make a companion for its readers.</p>'; return; }
       if (loadedFor !== state.activeWorldId || !entries) {
-        target.innerHTML = '<p class="side-note">Reading the world’s places and people…</p>';
+        target.innerHTML = '<p class="side-note" data-i18n="Reading the world’s places and people…">Reading the world’s places and people…</p>';
         if (loadedFor !== state.activeWorldId) { loadedFor = state.activeWorldId; load(); }
         return;
       }
@@ -99,20 +108,20 @@
       const groups = GROUPS.map(([kind, label]) => {
         const rows = entries.filter(row => row.kind === kind && (!words || String(row.name).toLowerCase().includes(words)));
         if (!rows.length) return '';
-        return `<fieldset class="reader-group"><legend>${escapeHtml(label)} <small>${rows.filter(row => chosen.has(row.id)).length} of ${rows.length}</small></legend>
+        return `<fieldset class="reader-group"><legend>${escapeHtml(t(label))} <small>${escapeHtml(t('{count} of {total}', {count: rows.filter(row => chosen.has(row.id)).length, total: rows.length}))}</small></legend>
           ${rows.slice(0, 300).map(row => `<label><input type="checkbox" data-reader-entry="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}> ${escapeHtml(row.name)}</label>`).join('')}</fieldset>`;
       }).join('');
       target.innerHTML = `
-        <section class="reader-view" aria-label="Reader's companion">
-          <h2>A reader’s companion</h2>
-          <p class="side-note">Dossier pages without story material, your notes or armies.</p>
-          <label class="travel-field"><span data-i18n="Title">Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion"></label>
-          <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(label)}</label>`).join('')}</div>
-          <label class="travel-field"><span data-i18n="Find">Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name"></label>
-          <div class="reader-groups">${groups || '<p class="side-note">Nothing matches.</p>'}</div>
-          <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>Download the companion (${chosen.size} page${chosen.size === 1 ? '' : 's'})</button></div>
-          <p class="side-note" data-keep-note>The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.</p>
-          <button type="button" id="reader-download-free" class="btn btn-ghost btn-sm">Download free offline reader</button>
+        <section class="reader-view" aria-label="Reader's companion" data-i18n-attrs="aria-label">
+          <h2 data-i18n="A reader’s companion">A reader’s companion</h2>
+          <p class="side-note" data-i18n="Dossier pages without story material, your notes or armies.">Dossier pages without story material, your notes or armies.</p>
+          <label class="travel-field"><span data-i18n="Title">Title</span><input id="reader-title" maxlength="120" value="${escapeHtml(title)}" placeholder="A reader’s companion" data-i18n-attrs="placeholder"></label>
+          <div class="reader-parts">${PARTS.map(([id, label]) => `<label><input type="checkbox" data-reader-part="${id}"${parts.has(id) ? ' checked' : ''}> ${escapeHtml(t(label))}</label>`).join('')}</div>
+          <label class="travel-field"><span data-i18n="Find">Find</span><input id="reader-filter" value="${escapeHtml(filter)}" placeholder="a name" data-i18n-attrs="placeholder"></label>
+          <div class="reader-groups">${groups || '<p class="side-note" data-i18n="Nothing matches.">Nothing matches.</p>'}</div>
+          <div class="btn-row"><button type="button" id="reader-download" class="btn btn-primary btn-sm"${chosen.size || parts.size ? '' : ' disabled'}>${escapeHtml(chosen.size === 1 ? t('Download the companion (1 page)') : t('Download the companion ({count} pages)', {count: chosen.size}))}</button></div>
+          <p class="side-note" data-keep-note data-i18n="The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.">The ZIP includes a free offline reader. Extract CartoVox-Reader.html, open it in a browser, then choose the packet ZIP. Full world backups can contain private material.</p>
+          <button type="button" id="reader-download-free" class="btn btn-ghost btn-sm" data-i18n="Download free offline reader">Download free offline reader</button>
           <p id="reader-status" class="side-note" role="status">${escapeHtml(status)}</p>
         </section>`;
       target.querySelector('#reader-title').addEventListener('input', event => { title = event.target.value; });

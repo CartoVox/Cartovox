@@ -21,6 +21,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function codexBulkRenameModule() {
     'use strict';
+    // Interface text in the reader's language (web/interface-language.js).
+    const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
     /* The server takes at most 120 selections in one call, so a world with
        660 names is five calls rather than one refusal. */
@@ -170,9 +173,9 @@
       }
 
       function meaningPlaceholder(record) {
-        if (edits.has(record.id)) return 'A new name — say what it means';
+        if (edits.has(record.id)) return t('A new name — say what it means');
         return record.meaning_source === 'unrecorded'
-          ? 'Not recorded — say what it means' : 'What it means';
+          ? t('Not recorded — say what it means') : t('What it means');
       }
 
       function rowHtml(record) {
@@ -182,20 +185,20 @@
         const changed = value !== current || meanings.has(record.id);
         return `<tr class="bulk-rename-row${changed ? ' is-changed' : ''}"
                     data-rename-row="${escapeHtml(record.id)}">
-          <td class="bulk-rename-kind">${escapeHtml(label(record.type))}</td>
+          <td class="bulk-rename-kind">${escapeHtml(t(label(record.type)))}</td>
           <td class="bulk-rename-input">
             <input type="text" value="${escapeHtml(value)}"
                    data-rename-entity="${escapeHtml(record.id)}"
-                   aria-label="Name for ${escapeHtml(current)}"
+                   aria-label="${escapeHtml(t('Name for {name}', { name: current }))}"
                    spellcheck="false">
-            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="Suggest names for ${escapeHtml(current)}" data-i18n="Suggest names">Suggest names</button>` : ''}
+            ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="${escapeHtml(t('Suggest names for {name}', { name: current }))}" data-i18n="Suggest names">Suggest names</button>` : ''}
           </td>
           <td class="bulk-rename-was">${changed
-            ? `was ${escapeHtml(current)}` : ''}</td>
+            ? escapeHtml(t('was {name}', { name: current })) : ''}</td>
           <td class="bulk-rename-gloss">
             <input type="text" value="${escapeHtml(meaning)}"
                    data-rename-meaning="${escapeHtml(record.id)}"
-                   aria-label="What ${escapeHtml(current)} means"
+                   aria-label="${escapeHtml(t('What {name} means', { name: current }))}"
                    placeholder="${escapeHtml(meaningPlaceholder(record))}"
                    maxlength="200" spellcheck="true">
           </td>
@@ -225,8 +228,8 @@
                 <select data-rename-filter>${options.map(type => `
                   <option value="${escapeHtml(type)}"${type === filterType ? ' selected' : ''}>${
                     type === 'all'
-                      ? `Everything (${all.length})`
-                      : `${escapeHtml(label(type))} (${byType.get(type)})`}</option>`).join('')}
+                      ? escapeHtml(t('Everything ({count})', { count: all.length }))
+                      : `${escapeHtml(t(label(type)))} (${byType.get(type)})`}</option>`).join('')}
                 </select>
               </label>
               <label class="bulk-rename-search">
@@ -234,21 +237,17 @@
                 <input type="search" data-rename-search value="${escapeHtml(query)}"
                        placeholder="a name, or part of one" spellcheck="false" data-i18n-attrs="placeholder">
               </label>
-              <span class="bulk-rename-count" role="status" aria-live="polite">${
-                changed ? `${changed} name${changed === 1 ? '' : 's'} changed`
-                        : 'No changes yet'}</span>
+              <span class="bulk-rename-count" role="status" aria-live="polite">${escapeHtml(countText(changed))}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-rename-revert
                       ${changed ? '' : 'disabled'} data-i18n="Undo all">Undo all</button>
               <button type="button" class="btn btn-primary btn-sm" data-rename-apply
-                      ${changed && !busy ? '' : 'disabled'}>${
-                busy ? 'Applying…' : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes')}</button>
+                      ${changed && !busy ? '' : 'disabled'}>${escapeHtml(applyText(changed))}</button>
             </div>
             <table class="bulk-rename-table">
-              <thead><tr><th>Kind</th><th>Name</th><th></th><th>Meaning</th></tr></thead>
+              <thead><tr><th data-i18n="Kind">Kind</th><th data-i18n="Name">Name</th><th></th><th data-i18n="Meaning">Meaning</th></tr></thead>
               <tbody>${shown.slice(0, VISIBLE_LIMIT).map(rowHtml).join('')}</tbody>
             </table>
-            ${shown.length > VISIBLE_LIMIT ? `<p class="bulk-rename-overflow">Showing
-              ${VISIBLE_LIMIT} of ${shown.length}.</p>` : ''}
+            ${shown.length > VISIBLE_LIMIT ? `<p class="bulk-rename-overflow">${escapeHtml(t('Showing {shown} of {count}.', { shown: VISIBLE_LIMIT, count: shown.length }))}</p>` : ''}
             ${shown.length ? '' : '<p class="bulk-rename-overflow" data-i18n="Nothing matches that.">Nothing matches that.</p>'}
           </div>`;
       }
@@ -259,7 +258,7 @@
         const row = host()?.querySelector?.(`[data-rename-row="${id}"]`);
         row?.classList?.toggle('is-changed', edits.has(id) || meanings.has(id));
         const was = row?.querySelector?.('.bulk-rename-was');
-        if (was) was.textContent = edits.has(id) ? `was ${nameOf(record)}` : '';
+        if (was) was.textContent = edits.has(id) ? t('was {name}', { name: nameOf(record) }) : '';
         const meaning = row?.querySelector?.('[data-rename-meaning]');
         if (meaning && !meanings.has(id)) {
           meaning.value = meaningBaseline(record);
@@ -310,6 +309,18 @@
         search.setSelectionRange?.(end, end);
       }
 
+      /* The bar's words: how many names are changed, and the apply button. */
+      function countText(changed) {
+        if (!changed) return t('No changes yet');
+        return changed === 1 ? t('1 name changed') : t('{count} names changed', { count: changed });
+      }
+
+      function applyText(changed) {
+        if (busy) return t('Applying…');
+        if (!changed) return t('Apply changes');
+        return changed === 1 ? t('Apply 1 change') : t('Apply {count} changes', { count: changed });
+      }
+
       /* Only the bar, so a repaint never takes the cursor out of the box the
          author is typing in. */
       function syncBar() {
@@ -319,13 +330,11 @@
         const revert = target?.querySelector?.('[data-rename-revert]');
         const changed = changedIds().size;
         if (count) {
-          count.textContent = changed
-            ? `${changed} name${changed === 1 ? '' : 's'} changed` : 'No changes yet';
+          count.textContent = countText(changed);
         }
         if (apply) {
           apply.disabled = !changed || busy;
-          apply.textContent = busy ? 'Applying…'
-            : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes');
+          apply.textContent = applyText(changed);
         }
         if (revert) revert.disabled = !changed;
       }
@@ -381,12 +390,11 @@
             }
           }
           if (state.activeWorldId === source.world) await context.refreshWorldData?.();
-          announce('completed', `${done} name${done === 1 ? '' : 's'} applied`,
-                   'They survive regeneration.');
+          announce('completed', done === 1 ? t('1 name applied') : t('{count} names applied', { count: done }),
+                   t('They survive regeneration.'));
         } catch (error) {
-          announce('failed', 'Those names were not all saved', error.message,
-                   `${done} of ${selections.length} were applied; the rest are `
-                   + 'still in the boxes.');
+          announce('failed', t('Those names were not all saved'), error.message,
+                   t('{done} of {count} were applied; the rest are still in the boxes.', { done, count: selections.length }));
         } finally {
           busy = false;
           render();

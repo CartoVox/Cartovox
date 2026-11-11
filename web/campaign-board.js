@@ -340,9 +340,9 @@
         </section>
         <div class="campaign-board-editor-moves" role="group" aria-label="Move the card" data-i18n-attrs="aria-label">
           <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-up" data-card-move="up"${position <= 0 ? ' disabled' : ''} data-i18n="Move up">Move up</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-down" data-card-move="down"${position >= inLane - 1 ? ' disabled' : ''}>Move down</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-down" data-card-move="down"${position >= inLane - 1 ? ' disabled' : ''} data-i18n="Move down">Move down</button>
           <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-left" data-card-move="left"${laneIndex <= 0 ? ' disabled' : ''} data-i18n="Previous lane">Previous lane</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-right" data-card-move="right"${laneIndex >= board.lanes.length - 1 ? ' disabled' : ''}>Next lane</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-right" data-card-move="right"${laneIndex >= board.lanes.length - 1 ? ' disabled' : ''} data-i18n="Next lane">Next lane</button>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-card-delete" data-card-delete data-i18n="Delete this card">Delete this card</button>`;
     }

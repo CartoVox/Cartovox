@@ -6,6 +6,9 @@
   if (root) root.AtlasProjectReview = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // Interface text in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SOURCES = [
     ['atlas', 'Atlas sheets', 'atlas'], ['naming', 'Names', 'lore'],
     ['continuity', 'Continuity', 'chronicle'], ['questions', 'Author questions', 'search'],
@@ -24,26 +27,27 @@
       const changed = world !== state.activeWorldId;
       const busy = !changed && Object.values(sources).some(row => row.loading);
       const failed = Object.values(sources).filter(row => row.error || row.partial).length;
-      node('status').textContent = changed ? 'The active world changed. Refresh reports to review it.' : !world ? 'Open a saved world, then refresh reports to review it.' : busy ? 'Reading saved reports…'
-        : `${all.length} items to consider${failed ? ` · ${failed} sources need another look` : ''}. Decisions stay in their original tools.`;
+      node('status').textContent = changed ? t('The active world changed. Refresh reports to review it.') : !world ? t('Open a saved world, then refresh reports to review it.') : busy ? t('Reading saved reports…')
+        : failed ? t('{count} items to consider · {failed} sources need another look. Decisions stay in their original tools.', {count: all.length, failed})
+          : t('{count} items to consider. Decisions stay in their original tools.', {count: all.length});
       node('reload').disabled = busy || opening;
       node('all').setAttribute('aria-pressed', String(filter === 'all'));
-      node('all').textContent = `All · ${all.length}`;
+      node('all').textContent = t('All · {count}', {count: all.length});
       for (const [id] of SOURCES) {
         const source = sources[id], count = source?.items.length || 0;
         node(`source-${id}`).setAttribute('aria-pressed', String(filter === id));
-        node(`source-${id}-count`).textContent = source?.loading ? 'Reading…' : source?.error ? 'Unavailable'
-          : source ? `${count} ${count === 1 ? 'item' : 'items'}${source.partial ? ' · partial' : ''}` : 'Not read';
+        node(`source-${id}-count`).textContent = source?.loading ? t('Reading…') : source?.error ? t('Unavailable')
+          : source ? `${count === 1 ? t('1 item') : t('{count} items', {count})}${source.partial ? ` · ${t('partial')}` : ''}` : t('Not read');
       }
       node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id).map(([id, label]) => {
         const source = sources[id];
-        return source && !source.loading ? `<p><strong>${label}.</strong> ${esc(source.error || source.note || '')}</p>` : '';
+        return source && !source.loading ? `<p><strong>${esc(t(label))}.</strong> ${esc(source.error || source.note || '')}</p>` : '';
       }).join('');
       page = Math.max(0, Math.min(page, Math.ceil(visible.length / 25) - 1));
       const resultsHtml = visible.slice(page * 25, (page + 1) * 25).map(row => `<article class="review-item" data-source="${row.source}">
         <div class="review-item-copy"><span class="eyebrow">${esc(row.label)}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
         <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''}>${esc(row.action)} <span aria-hidden="true">↗</span></button></article>`).join('')
-        || `<p class="review-empty">${busy ? 'Opening the field notes…' : !world ? 'Your world’s unfinished threads will gather here.' : query ? 'No matching items. Try a different name or phrase.' : failed ? 'No items from the reports read so far. Check source coverage below.' : 'No open items in these reports. There is always more to invent.'}</p>`;
+        || `<p class="review-empty">${esc(busy ? t('Opening the field notes…') : !world ? t('Your world’s unfinished threads will gather here.') : query ? t('No matching items. Try a different name or phrase.') : failed ? t('No items from the reports read so far. Check source coverage below.') : t('No open items in these reports. There is always more to invent.'))}</p>`;
       if (node('results').innerHTML !== resultsHtml) node('results').innerHTML = resultsHtml;
       node('pagination').hidden = visible.length <= 25;
       node('previous').disabled = page === 0;
@@ -58,7 +62,7 @@
     async function reload() {
       if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
-      node('world').textContent = state.activeWorldData?.name || 'Your world';
+      node('world').textContent = state.activeWorldData?.name || t('Your world');
       const token = ++generation, worldId = world;
       if (!worldId) { sources = {}; render(); return; }
       sources = Object.fromEntries(SOURCES.map(([id]) => [id, {loading: true, items: []}]));
@@ -100,7 +104,7 @@
     async function open() {
       if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
-      node('world').textContent = state.activeWorldData?.name || 'Your world';
+      node('world').textContent = state.activeWorldData?.name || t('Your world');
       dialog().showModal();
       await reload();
     }
@@ -108,7 +112,7 @@
     async function follow(itemKey) {
       const row = rows().find(row => key(row) === itemKey), worldId = world, token = generation;
       if (!row || opening) return;
-      if (worldId !== state.activeWorldId) { node('notice').textContent = 'The active world changed. Close and reopen Project review.'; return; }
+      if (worldId !== state.activeWorldId) { node('notice').textContent = t('The active world changed. Close and reopen Project review.'); return; }
       opening = true; render();
       try {
         if (!await flush()) throw new Error('Save or resolve the open manuscript draft before leaving it.');

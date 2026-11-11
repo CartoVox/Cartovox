@@ -284,24 +284,24 @@
       const chips = flavours.map((flavour) => {
         const weight = Number(weights[flavour.id]) || 0;
         return `<button type="button" class="tongue-chip level-${weight}" data-tongue-flavour="${escapeHtml(flavour.id)}"
-                  title="${escapeHtml(flavour.blurb || '')} — ${LEVELS[weight]}" aria-pressed="${weight > 0}">
+                  title="${escapeHtml(flavour.blurb || '')} — ${escapeHtml(t(LEVELS[weight]))}" aria-pressed="${weight > 0}">
                   <span>${escapeHtml(flavour.label)}</span><i aria-hidden="true">${'●'.repeat(weight)}${'○'.repeat(MAX_WEIGHT - weight)}</i>
                 </button>`;
       }).join('');
       const preview = previews.get(tongue.id) || {};
       const names = (preview.names || []).map(row => `
-        <li title="${row.meaning_scope === 'invented' ? 'Invented meaning: ' : ''}${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+        <li title="${row.meaning_scope === 'invented' ? escapeHtml(t('Invented meaning: {meaning}', { meaning: row.gloss || '' })) : escapeHtml(row.gloss || '')}${row.say ? ` · ${escapeHtml(t('say {sound}', { sound: row.say }))}` : ''}">
           <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('');
       const warnings = (preview.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
       const sounds = tongue.sounds || {};
       const soundField = (field, label, placeholder, hint, list = '') => `
-            <label class="tongue-sound-field"><span title="${escapeHtml(hint)}">${label}</span>
+            <label class="tongue-sound-field"><span title="${escapeHtml(t(hint))}">${escapeHtml(t(label))}</span>
               <input data-tongue-sound="${field}" value="${escapeHtml(soundText(sounds, field))}"${list ? ` list="${list}"` : ''}
                      placeholder="${escapeHtml(placeholder)}" maxlength="400" autocomplete="off" spellcheck="false"
-                     aria-label="${label} of this tongue"></label>`;
+                     aria-label="${escapeHtml(t('{label} of this tongue', { label: t(label) }))}"></label>`;
       const choice = (field, label, options, current) => `
             <label class="tongue-sound-field"><span data-i18n="${label}">${label}</span>
-              <select data-tongue-sound="${field}" aria-label="${label} of this tongue">${options.map(([value, text]) =>
+              <select data-tongue-sound="${field}" aria-label="${escapeHtml(t('{label} of this tongue', { label: t(label) }))}">${options.map(([value, text]) =>
                 `<option value="${value}"${value === current ? ' selected' : ''} data-i18n="${text}">${text}</option>`).join('')}</select></label>`;
       return `
         <div class="tongue-card${tongue.parent ? ' has-parent' : ''}" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
@@ -344,7 +344,7 @@
             <p class="side-note" data-keep-note data-i18n="Read by people, not by the names: they go on the tongue's page and in its dictionary.">Read by people, not by the names: they go on the tongue's page and in its dictionary.</p>
           </details>
           <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
-            <summary data-tip="Letters listed first are used most; flavours still decide what names mean.">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
+            <summary data-tip="Letters listed first are used most; flavours still decide what names mean." data-i18n="Sounds">Sounds <span class="side-note" data-i18n="optional">optional</span></summary>
             <div class="tongue-sounds-grid">
               ${soundField('consonants', 'Consonants', 'k t str sh r l n m', 'Separate letters with spaces; a letter may be several characters, like str')}
               ${soundField('vowels', 'Vowels', 'a e i o ei', 'Separate letters with spaces; ei can be one vowel')}
@@ -376,7 +376,7 @@
               <button type="button" class="text-btn" data-tongue-reroll data-i18n="More names">More names</button>
             </div>
             <div class="tongue-warnings">${warnings}</div>
-            <ul class="tongue-names">${names || '<li class="side-note">Names appear here as you choose flavours.</li>'}</ul>
+            <ul class="tongue-names">${names || '<li class="side-note" data-i18n="Names appear here as you choose flavours.">Names appear here as you choose flavours.</li>'}</ul>
           </div>
         </div>`;
     }
@@ -412,7 +412,7 @@
             option.dataset.tongue = '1';
             select.appendChild(option);
           }
-          option.textContent = `${row.label} (your tongue)`;
+          option.textContent = t('{tongue} (your tongue)', { tongue: row.label });
         });
       });
       // The rows that show these lists (web/family-rules.js) follow them.
@@ -466,9 +466,9 @@
       const list = host.querySelector('.tongue-names');
       if (list) {
         list.innerHTML = (entry.names || []).map(row => `
-          <li title="${row.meaning_scope === 'invented' ? 'Invented meaning: ' : ''}${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+          <li title="${row.meaning_scope === 'invented' ? escapeHtml(t('Invented meaning: {meaning}', { meaning: row.gloss || '' })) : escapeHtml(row.gloss || '')}${row.say ? ` · ${escapeHtml(t('say {sound}', { sound: row.say }))}` : ''}">
             <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('')
-          || '<li class="side-note">Names appear here as you choose flavours.</li>';
+          || '<li class="side-note" data-i18n="Names appear here as you choose flavours.">Names appear here as you choose flavours.</li>';
       }
       const warnings = host.querySelector('.tongue-warnings');
       if (warnings) {
@@ -579,7 +579,7 @@
       if (target.closest('[data-tongue-remove]')) {
         confirmThen({
           eyebrow: 'Tongues',
-          title: `Remove the tongue${tongue.name ? ` “${tongue.name}”` : ''}?`,
+          title: tongue.name ? t('Remove the tongue “{name}”?', { name: tongue.name }) : t('Remove the tongue?'),
           description: 'Realms that spoke it fall back to the default.',
           confirmLabel: 'Remove tongue',
         }, () => {
