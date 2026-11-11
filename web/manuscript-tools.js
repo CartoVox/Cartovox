@@ -29,6 +29,7 @@
     ['Ctrl/Cmd + Alt + N', 'Note on the selected words'],
     ['Ctrl/Cmd + Shift + D', 'Keep the selected passage for later'],
     ['Ctrl/Cmd + Shift + X', 'Mark a detail to revisit'],
+    ['Ctrl/Cmd + Alt + ↓ / ↑', 'Next or previous scene, into the next chapter at the end'],
     ['Ctrl/Cmd + /', 'This sheet'],
     ['?', 'This sheet outside prose and form fields'],
     ['[[', 'Link a vault page'],
@@ -783,6 +784,23 @@
       return true;
     }
 
+    /* Step to the next or previous scene, as the binder's arrows would; past
+       the chapter's last scene the next chapter opens at its first, and
+       before the first the previous chapter opens at its last. */
+    async function stepScene(step) {
+      const rows = hub.scenes?.() || [];
+      const here = Math.max(0, rows.findIndex(row => row.id === view.sceneId));
+      if (rows[here + step]) { hub.jumpToScene?.(here + step); return true; }
+      const book = currentBook();
+      const chapters = book?.chapters || [];
+      const at = chapters.findIndex(row => row.file === view.chapter?.chapter);
+      const next = chapters[at + step];
+      if (!next || !await hub.openChapter?.(book.id, next.file)) return false;
+      const opened = hub.scenes?.() || [];
+      if (step < 0 && opened.length > 1) hub.jumpToScene?.(opened.length - 1);
+      return true;
+    }
+
     function typingInField(target) {
       // Form fields keep their native shortcuts: Cmd/Ctrl+F inside the
       // chapter-plan box or a note is the browser's find, not the book
@@ -798,6 +816,11 @@
       const mod = event.metaKey || event.ctrlKey;
       if (!mod) return;
       const key = String(event.key || '').toLowerCase();
+      if (event.altKey && (key === 'arrowdown' || key === 'arrowup')) {
+        event.preventDefault?.();
+        stepScene(key === 'arrowdown' ? 1 : -1);
+        return;
+      }
       if (key === 'f' && event.shiftKey) { event.preventDefault?.(); setFocus(!view.focusMode); return; }
       if (key === 'f') { event.preventDefault?.(); setSideTab('search'); el(ids.bookSearch)?.focus?.(); return; }
       if (key === 'g') { event.preventDefault?.(); findNext(); return; }
@@ -887,7 +910,7 @@
       renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setDim, dimActive, startSprint, stopSprint,
       trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,
-      openShortcuts, renderTools,
+      openShortcuts, renderTools, stepScene,
       bindTools: bind, disposeTools: dispose,
     };
     Object.assign(hub, tools);
