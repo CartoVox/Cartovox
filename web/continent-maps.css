@@ -449,6 +449,8 @@ body.disc-world-open #app .export-disc-note { display: block; }
 /* Compare: the View list's view left of the divider, a second view right
    of it (continent-maps.js setCompare); the chip on the divider carries
    the second view's list and the grip that drags it. */
+@layer workspaces {
+
 #app .continent-swipe {
   position: absolute; top: 0; bottom: 0; width: 0;
   pointer-events: none;
@@ -482,3 +484,5 @@ body.disc-world-open #app .export-disc-note { display: block; }
 #app .continent-swipe-close:hover { color: var(--dock-ink); }
 #app .continent-finer[aria-busy="true"] { cursor: progress; }
 #app .continent-compare-toggle[aria-pressed="true"] { border-color: var(--dock-accent-hi); color: var(--dock-ink); }
+
+}
