@@ -289,7 +289,7 @@ def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
             {"start_id": "a", "end_id": "b", "mode": "ship", "party_size": 2})
     solve.assert_called_once_with(
         str(world), "a", "b", mode="ship", season="annual",
-        profile="balanced", party_size=2)
+        profile="balanced", party_size=2, departure_day=None)
     assert response.body == {"legs": []}
 
     bad = _world_action(tmp_path, "sculpt-preview", {"nudges": []})
