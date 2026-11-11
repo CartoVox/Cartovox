@@ -126,6 +126,32 @@ def capture(world_dir, guide=None, *, preserve_world=False):
     return output.getvalue()
 
 
+_SOURCE_CACHE = {}
+
+
+def _folder_stamp(world_dir):
+    """What the world's top-level files are now: a change to any of them
+    is a change to what a capture packs."""
+    with os.scandir(world_dir) as entries:
+        return tuple(sorted((entry.name, entry.stat().st_mtime_ns, entry.stat().st_size)
+                            for entry in entries if entry.is_file()))
+
+
+def world_source(world_dir):
+    """A saved world's current ground and records, as Recreate reads them.
+
+    The same file a recipe would embed (the world kept whole), made by the
+    studio itself. A recreate reads it twice -- the coastline check, then
+    the build -- so the last one is kept while the world is unchanged."""
+    key = (os.path.realpath(world_dir), _folder_stamp(world_dir))
+    cached = _SOURCE_CACHE.get('last')
+    if cached and cached[0] == key:
+        return cached[1]
+    payload = capture(world_dir, preserve_world=True)
+    _SOURCE_CACHE['last'] = (key, payload)
+    return payload
+
+
 def validate_saved_plates(ids):
     ids = np.asarray(ids)
     values = np.unique(ids)

@@ -556,15 +556,45 @@ def post_drawing_drafts(body: Body, _params: Mapping[str, str], _context: Contex
         return JsonResponse(error_body(Text("Drawing not saved on disk. Check free space and folder access. Keep the canvas open and save a drawing file or draft backup.")), 500)
 
 
+def referenced_world_source(upload: Any, worlds_root: str) -> bytes | None:
+    """The ground of a saved world an upload names instead of carrying.
+
+    Recreate (world/world_recipe.py) names the world; the studio reads it
+    here, for the coastline check and the build alike. None when the upload
+    carries its own file; ValueError when the named world is not there."""
+    if not isinstance(upload, Mapping) or upload.get("data_url"):
+        return None
+    from world.world_recipe import source_world_reference
+    name = source_world_reference(upload.get("source_world"))
+    if not name:
+        return None
+    from studio_routes.request import resolve_world_directory
+    from world.terrain_snapshot import world_source
+    world_dir, problem = resolve_world_directory(worlds_root, name)
+    if problem or not world_dir:
+        raise ValueError("The world to recreate is no longer in the Library")
+    try:
+        return world_source(world_dir)
+    except FileNotFoundError as exc:
+        raise ValueError("The world to recreate has no saved terrain") from exc
+
+
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                                  context: Context) -> JsonResponse:
-    # A data URL, the same shape the heightfield picker already produces.
+    # A data URL, the same shape the heightfield picker already produces,
+    # or the name of a saved world being recreated.
     payload = body.get("data_url") or ""
     _, _, encoded = str(payload).partition(",")
     try:
         raw = base64.b64decode(encoded or "", validate=False)
     except (ValueError, binascii.Error):
         return JsonResponse(error_body(Text("That upload could not be decoded")), 400)
+    try:
+        referenced = referenced_world_source(body, str(_context(context, "worlds_root")()))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if referenced is not None:
+        raw = referenced
     try:
         from world.import_workshop import inspect as inspect_source, json_safe
         from world.import_limits import import_limit, source_limit as import_source_limit

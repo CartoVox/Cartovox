@@ -774,7 +774,7 @@
       function coastlineInputs(upload = state.terrainImportUpload) {
         const cover = COVER_GUIDES.some(kind => upload?.guides?.[kind]?.data_url);
         return {
-          source: upload?.data_url || '',
+          source: upload?.data_url || upload?.source_world || '',
           kind: cleanup.kind,
           crop_frame: Boolean(cleanup.crop_frame),
           operations: JSON.stringify(importOperations()),
@@ -860,6 +860,7 @@
             headers: { 'Content-Type': 'application/json' },
             body: (Helpers?.jsonRequestBody || JSON.stringify)({
               data_url: upload.data_url,
+              ...(upload.source_world ? { source_world: upload.source_world } : {}),
               filename: upload.name,
               crop_frame: cleanup.crop_frame,
               operations: importOperations(),
@@ -2628,7 +2629,11 @@
          was confirmed elsewhere, minus the confirmation: the coastline check
          runs again here, on the machine that will simulate it. */
       function restoreUpload(upload, options = {}) {
-        if (!upload?.data_url) return false;
+        // A recreated world is named, not carried: the studio reads its
+        // ground for the coastline check and the build.
+        const sourceWorld = !upload?.data_url && typeof upload?.source_world === 'string'
+          ? upload.source_world : '';
+        if (!upload?.data_url && !sourceWorld) return false;
         exampleVersion += 1;
         const interpretation = upload.interpretation || {};
         resetImportCleanup();
@@ -2636,8 +2641,9 @@
         state.terrainImportTrace = null;
         state.terrainImportUpload = {
           name: String(upload.name || 'recipe-foundation.png'),
-          size: Number(upload.size) || upload.data_url.length,
-          data_url: upload.data_url,
+          size: Number(upload.size) || String(upload.data_url || '').length,
+          data_url: sourceWorld ? '' : upload.data_url,
+          ...(sourceWorld ? { source_world: sourceWorld } : {}),
           interpretation: null,
           ...(options.reference === 'earth-etopo2022-1deg'
             ? {bundled_reference: options.reference} : {}),

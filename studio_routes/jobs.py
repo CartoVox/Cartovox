@@ -25,7 +25,7 @@ from uuid import uuid4
 import numpy as np
 from PIL import Image
 
-from studio_routes.actions import number_field
+from studio_routes.actions import number_field, referenced_world_source
 from studio_routes.animation_exports import post_animation
 from studio_routes.large_maps import post_large_map_export
 from studio_routes.parsers import JsonResponse
@@ -886,7 +886,10 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
 
     if not isinstance(terrain_upload, dict):
         raise ValueError("map upload is invalid")
-    data_url = str(terrain_upload.get("data_url") or "")
+    # Recreate names a saved world rather than carrying its ground.
+    referenced = referenced_world_source(terrain_upload, worlds_root)
+    data_url = ("data:application/octet-stream;base64," if referenced is not None
+                else str(terrain_upload.get("data_url") or ""))
     header, encoded = data_url.split(",", 1)
     if not header.startswith("data:") or not header.endswith(";base64"):
         raise ValueError("map upload must use base64 file data")
@@ -899,7 +902,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         raise ValueError(
             "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
             "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, Merak .warmap, STL, or OBJ")
-    source_bytes = base64.b64decode(encoded, validate=True)
+    source_bytes = (referenced if referenced is not None
+                    else base64.b64decode(encoded, validate=True))
     source_limit_report = import_limit(worlds_root)
     source_limit = import_source_limit(source_limit_report, supplied_name, source_bytes)
     if len(source_bytes) > source_limit:

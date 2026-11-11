@@ -269,6 +269,7 @@
             name: upload.name,
             size: upload.size,
             data_url: upload.data_url,
+            ...(upload.source_world ? { source_world: upload.source_world } : {}),
             interpretation: { ...(upload.interpretation || {}), confirmed: false },
             ...(upload.drawn ? { drawn: upload.drawn } : {}),
             ...(upload.traced ? { traced: upload.traced } : {}),

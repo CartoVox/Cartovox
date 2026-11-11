@@ -315,3 +315,52 @@ def test_snapshot_coastline_resampling_keeps_own_side_heights_and_dry_basin(tmp_
         np.testing.assert_array_equal(imported.elevation[:, 180], np.float32(.4))
         np.testing.assert_array_equal(imported.elevation[84:96, 284:296], -25.)
     assert imported.report['mapping']['coastline']['height_reconciled_cells'] == 0
+
+
+def test_recreate_names_the_world_and_the_studio_reads_its_ground(tmp_path, monkeypatch):
+    """Replicate this world sends a name, not the ground: carried through the
+    browser, even a Sketch world's ground passed the 36 MB request limit."""
+    import world.world_reproduction as reproduction
+    from studio_routes.actions import post_import_workshop_inspect, referenced_world_source
+    from studio_routes.jobs import _terrain_upload
+    from world.world_recipe import build_recipe, normalise_recipe
+    library = tmp_path / 'worlds'
+    library.mkdir()
+    folder = library / 'world_snapshot'
+    elevation, land, cfg = saved(folder)
+    record_revision(str(folder), kind='generation', resolved_config=dataclasses.asdict(cfg))
+    # A synthetic world has no rivers or lore to keep; the packing itself is
+    # tests/test_world_reproduction.py's.
+    packs = []
+    monkeypatch.setattr(reproduction, 'pack', lambda world_dir: packs.append(world_dir) or b'kept-world')
+    recipe = build_recipe(str(folder), current_terrain=True, embed_terrain=False)
+    upload = recipe['terrain_import']
+    assert upload['data_url'] == '' and upload['source_world'] == 'world_snapshot'
+    assert len(json.dumps(recipe)) < 1024 * 1024
+    checked = normalise_recipe(json.loads(json.dumps(recipe)))
+    assert not checked['problems']
+    assert checked['summary']['has_terrain']
+    upload = checked['recipe']['terrain_import']
+    assert upload['source_world'] == 'world_snapshot'
+    assert upload['interpretation']['preserve_world'] is True
+    # The studio reads the ground once for the coastline check and the build.
+    data = referenced_world_source(upload, str(library))
+    assert referenced_world_source(upload, str(library)) is data and len(packs) == 1
+    with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+        np.testing.assert_array_equal(archive['elevation'], elevation)
+        assert archive[reproduction.MEMBER].tobytes() == b'kept-world'
+    response = post_import_workshop_inspect(
+        {'data_url': '', 'source_world': 'world_snapshot', 'filename': 'rebuild-map.npz'},
+        {}, {'worlds_root': lambda: str(library)})
+    assert response.status == 200, response.body
+    # The build reads it the same way; a terrain-only build leaves the kept
+    # records behind.
+    upload['interpretation'] = dict(upload['interpretation'], confirmed=True, preserve_world=False)
+    prepared = _terrain_upload(upload, str(library))
+    assert prepared['source_bytes'] == data
+    # A name is a name: no paths, and only worlds in this library.
+    escaped = normalise_recipe(dict(recipe, terrain_import=dict(
+        recipe['terrain_import'], source_world='../elsewhere')))
+    assert escaped['recipe']['terrain_import'] is None
+    with pytest.raises(ValueError, match='no longer in the Library'):
+        referenced_world_source({'source_world': 'gone'}, str(library))

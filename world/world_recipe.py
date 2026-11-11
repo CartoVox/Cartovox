@@ -400,15 +400,25 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
         tectonic_intent = None
     terrain = None if current_terrain else _terrain_from_world(world_dir, revision, notes, embed=embed_terrain)
     if current_terrain:
-        from .terrain_snapshot import capture
-        payload = capture(world_dir, preserve_world=preserve_world)
-        if len(payload) > MAX_EMBEDDED_TERRAIN_BYTES:
-            raise ValueError("This terrain exceeds the recipe limit; export the Rebuild map separately.")
-        terrain = {"name": "rebuild-map.npz", "size": len(payload),
-                   "data_url": "data:application/octet-stream;base64," + base64.b64encode(payload).decode(),
-                   "interpretation": {"kind": "elevation-metres", "sea_level": 0.0,
-                                      "operations": [], "crop_frame": False, "complete_world": False,
-                                      "outcome": "as_supplied", "import_rivers": "none", "preserve_world": preserve_world}}
+        interpretation = {"kind": "elevation-metres", "sea_level": 0.0,
+                          "operations": [], "crop_frame": False, "complete_world": False,
+                          "outcome": "as_supplied", "import_rivers": "none", "preserve_world": preserve_world}
+        if embed_terrain:
+            from .terrain_snapshot import capture
+            payload = capture(world_dir, preserve_world=preserve_world)
+            if len(payload) > MAX_EMBEDDED_TERRAIN_BYTES:
+                raise ValueError("This terrain exceeds the recipe limit; export the Rebuild map separately.")
+            terrain = {"name": "rebuild-map.npz", "size": len(payload),
+                       "data_url": "data:application/octet-stream;base64," + base64.b64encode(payload).decode(),
+                       "interpretation": interpretation}
+        else:
+            # Recreating a world on this machine: the recipe names the world
+            # and the studio reads its ground itself when the copy is checked
+            # and built. Carried through the browser, even a Sketch world's
+            # ground is larger than a request may be.
+            terrain = {"name": "rebuild-map.npz", "size": 0, "data_url": "",
+                       "source_world": os.path.basename(os.path.normpath(world_dir)),
+                       "interpretation": interpretation}
         overrides = _normalise_overrides(saved_config, [])
         tectonic_intent = None
         if brief:
@@ -514,19 +524,34 @@ def _normalise_overrides(raw: Any, notes: List[str]) -> Dict[str, Any]:
     return overrides
 
 
+def source_world_reference(value: Any) -> str:
+    """A saved world's folder name, as a recipe may name it, or ''.
+
+    Only a plain name is accepted; the studio still resolves it inside its
+    own library (studio_routes.request.resolve_world_directory)."""
+    name = value if isinstance(value, str) else ""
+    if not name or len(name) > 200 or name in (".", "..") \
+            or any(mark in name for mark in ("/", "\\", "\0")):
+        return ""
+    return name
+
+
 def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
                        max_bytes: int) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, Mapping):
         return None
     data_url = str(raw.get("data_url") or "")
-    if not data_url:
+    # A saved world on this machine, named rather than carried (build_recipe's
+    # recreate): the studio reads its ground when the copy is checked and built.
+    source_world = "" if data_url else source_world_reference(raw.get("source_world"))
+    if not data_url and not source_world:
         if raw.get("interpretation"):
             notes.append("The recipe describes a foundation map but does not "
                          "carry it. Import that map by hand, or generate "
                          "without it.")
         return None
     header, _, encoded = data_url.partition(",")
-    if not header.startswith("data:") or not header.endswith(";base64"):
+    if data_url and (not header.startswith("data:") or not header.endswith(";base64")):
         problems.append("The embedded foundation map is not a base64 data URL.")
         return None
     try:
@@ -572,6 +597,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         "name": str(raw.get("name") or "recipe-foundation.png")[:160],
         "size": len(payload),
         "data_url": data_url,
+        **({"source_world": source_world} if source_world else {}),
         "interpretation": {
             "kind": kind,
             "preserve_world": interpretation_raw.get("preserve_world") is True,

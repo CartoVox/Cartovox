@@ -113,10 +113,13 @@
 
       /* The world's terrain as it stands now (Replicate's exact copy), or
          the foundation it was built from (another like it: an imported or
-         drawn map again, a generated world's seed-free inputs alone). */
-      async function fetchWorldRecipe(worldId, currentTerrain = true) {
+         drawn map again, a generated world's seed-free inputs alone).
+         Replicate names the world (`reference`) and the studio reads its
+         ground itself; an exported file carries it. */
+      async function fetchWorldRecipe(worldId, currentTerrain = true, reference = false) {
+        const embed = currentTerrain && reference ? 'embed_terrain=0' : 'embed_terrain=1';
         const response = await request(
-          `/api/worlds/${encodeURIComponent(worldId)}/recipe?embed_terrain=1${currentTerrain ? '&terrain=current' : ''}`);
+          `/api/worlds/${encodeURIComponent(worldId)}/recipe?${embed}${currentTerrain ? '&terrain=current' : ''}`);
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.error || 'This world did not save what it was built with.');
@@ -207,7 +210,7 @@
         if (realms) applied.push(`realm roster (${realms} realm${realms === 1 ? '' : 's'})`);
         const intent = hooks.applyTectonicIntent?.(recipe.tectonic_intent || null);
         if (intent) applied.push('tectonic intent');
-        if (recipe.terrain_import?.data_url) {
+        if (recipe.terrain_import?.data_url || recipe.terrain_import?.source_world) {
           hooks.restoreTerrainUpload?.(recipe.terrain_import);
           applied.push(recipe.terrain_import.drawn ? 'drawn foundation' : 'foundation map');
         } else {
@@ -254,7 +257,7 @@
         busy = true;
         try {
           const applied = await apply(result.recipe, options);
-          const terrainNote = result.recipe.terrain_import?.data_url
+          const terrainNote = result.recipe.terrain_import?.data_url || result.recipe.terrain_import?.source_world
             ? ' Confirm the foundation coastline in Advanced settings before generating.'
             : '';
           setStatus(`Loaded ${label}: ${applied.join(', ')}.${terrainNote}`);
@@ -272,7 +275,7 @@
         let result;
         try {
           result = await trackWork(async () => inspect(
-            await fetchWorldRecipe(worldId, options.currentTerrain !== false)), {
+            await fetchWorldRecipe(worldId, options.currentTerrain !== false, true)), {
             control: options.control, working: options.control ? 'Reading…' : '',
             notice: { title: 'Still reading the world recipe',
                       detail: 'The recipe is being read and checked before it is offered to Create.' } });
