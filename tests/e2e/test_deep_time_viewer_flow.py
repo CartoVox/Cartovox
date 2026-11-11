@@ -72,3 +72,12 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
     page.locator('#history-step-kept').click()
     assert page.evaluate('state.activeGeologicSnapshot') == start
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+    # The history prints as a booklet on the paper chosen.
+    page.locator('#history-booklet-export summary').click()
+    page.locator('#history-booklet-paper').select_option('letter')
+    with page.expect_download() as download:
+        page.locator('#history-booklet-download').click()
+    assert download.value.suggested_filename.endswith('.pdf')
+    with open(download.value.path(), 'rb') as booklet:
+        assert booklet.read(5) == b'%PDF-'
