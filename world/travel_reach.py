@@ -125,6 +125,27 @@ def _stamp(world_dir: str) -> tuple:
     return tuple(stamps)
 
 
+_CATALOGS: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+
+
+def kept_places(world_dir: str) -> Dict[str, Any]:
+    """The towns a search runs between (world/travel_inputs.py), read once
+    while the files the searches read stay as they are: reading them parses
+    the saved transport, a quarter of a second on a Quick world. Callers
+    treat the answer as read-only."""
+    key = (os.path.realpath(world_dir), _stamp(world_dir))
+    with _LOCK:
+        if key in _CATALOGS:
+            _CATALOGS.move_to_end(key)
+            return _CATALOGS[key]
+    found = travel_places(world_dir)
+    with _LOCK:
+        _CATALOGS[key] = found
+        while len(_CATALOGS) > 2:
+            _CATALOGS.popitem(last=False)
+    return found
+
+
 def surface_for(world_dir: str, origin_id: str, mode: str = "foot", season: str = "annual",
                 *, ground=None, catalog=None) -> Dict[str, Any]:
     """The days and km from one town to every cell, by one mode in one season."""
@@ -380,7 +401,7 @@ def news_days_to(world_dir: str, place_id: str, origin_ids: List[str],
     sea lanes are the same both ways (world/living_world.py reads it for the
     news a campaign's town has heard). A town word cannot reach is left out."""
     spec = CARRIERS["news"]
-    catalog = travel_places(world_dir)
+    catalog = kept_places(world_dir)
     place = _origin(catalog, place_id)
     by_id = {row["id"]: row for row in catalog["places"]}
     try:

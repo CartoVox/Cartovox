@@ -125,6 +125,7 @@ def _stamp(world_dir: str, names: Iterable[str]) -> tuple:
 _LOCK = threading.Lock()
 _FACTS: "OrderedDict[tuple, Facts]" = OrderedDict()
 _WEATHER: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
+_SEEDS: "OrderedDict[tuple, int]" = OrderedDict()
 FACT_FILES = ("world_summary.json", "world_lore.json", "world_data.npz", "bestiary.json", "world_config.json")
 
 
@@ -134,7 +135,7 @@ class Facts:
     def __init__(self, world_dir: str):
         from .campaign import world_calendar
         from .manifest import read_json
-        from .travel_inputs import travel_places
+        from .travel_reach import kept_places
         self.dir = world_dir
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
@@ -143,7 +144,8 @@ class Facts:
         self.radius_km = float((summary.get("planet") or {}).get("radius_km") or config.get("radius_km") or 6371.0)
         self.calendar = world_calendar(world_dir)
         self.year_days = float((self.calendar or {}).get("year", {}).get("days") or 365.0)
-        self.places = [row for row in travel_places(world_dir)["places"]]
+        # The news search's own towns (world/travel_reach.py), read once for both.
+        self.places = list(kept_places(world_dir)["places"])
         self.by_id = {row["id"]: row for row in self.places}
         self.lats = np.array([row["lat"] for row in self.places], dtype=float)
         self.lons = np.array([row["lon"] for row in self.places], dtype=float)
@@ -362,6 +364,8 @@ class Politics:
         self.starts = sorted(points)
         self.segments = [self._segment(day) for day in self.starts]
         self._frontiers: Dict[tuple, List[str]] = {}
+        # Each market's harvest of each year, with the weather it was read from.
+        self.harvests: Dict[tuple, tuple] = {}
 
     def _overrides(self, day: int, upto: Optional[Mapping[str, Any]] = None) -> Dict[str, str]:
         out: Dict[str, str] = {}
@@ -505,11 +509,22 @@ def politics(world_dir: str, campaign: Mapping[str, Any]) -> Politics:
 def weather_seed(world_dir: str, year_index: int) -> int:
     """The seed of a campaign year's weather: the Weather Year panel's own
     seed for the first year, the next seed for each year after it."""
-    from .weather_sheet import resolve_weather_options
-    try:
-        base = int(resolve_weather_options(world_dir)["seed"])
-    except (TypeError, ValueError, OSError):
-        base = facts(world_dir).seed
+    from .weather_sheet import resolve_weather_options, sheet_path
+    # Reading the panel's options reads the saved configuration: once while
+    # it and the sheet stay as they are, not once a market a year.
+    key = (*_stamp(world_dir, ("world_config.json",)), _stamp(os.path.dirname(sheet_path(world_dir)) or world_dir,
+                                                             (os.path.basename(sheet_path(world_dir)),)))
+    with _LOCK:
+        base = _SEEDS.get(key)
+    if base is None:
+        try:
+            base = int(resolve_weather_options(world_dir)["seed"])
+        except (TypeError, ValueError, OSError):
+            base = facts(world_dir).seed
+        with _LOCK:
+            _SEEDS[key] = base
+            while len(_SEEDS) > 4:
+                _SEEDS.popitem(last=False)
     return base + int(year_index)
 
 
@@ -629,6 +644,11 @@ def harvest(world: Facts, market: Mapping[str, Any], year_index: int, politics: 
     weather over its fields, and a war fought in the growing season by the
     realm that holds the market when it is reaped."""
     weather = year_weather(world.dir, year_index)
+    # Every reading of a market's prices asks for its last harvest: worked
+    # out once a market a year while the year's weather is the same.
+    kept = politics.harvests.get((market["id"], year_index))
+    if kept is not None and kept[0] is weather:
+        return kept[1]
     reap = float(market["harvest_day"])
     sow = reap - float(market["growing_days"])
     why: List[Text] = []
@@ -666,7 +686,9 @@ def harvest(world: Facts, market: Mapping[str, Any], year_index: int, politics: 
     if politics.fought(politics.market_realm(market, reaped), int(reaped - (reap - sow)), reaped):
         why.append(Text("the war"))
     verdict = "good" if not why else "poor" if len(why) == 1 else "failed"
-    return {"market": market["id"], "verdict": verdict, "why": why, "absolute_day": day}
+    found = {"market": market["id"], "verdict": verdict, "why": why, "absolute_day": day}
+    politics.harvests[(market["id"], year_index)] = (weather, found)
+    return found
 
 
 def _harvest_events(world: Facts, start: float, first: int, last: int,
@@ -1014,7 +1036,8 @@ def _movers(rows: List[Mapping[str, Any]]) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def rumours(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
-            day: Optional[int] = None, count: int = 6) -> List[Dict[str, Any]]:
+            day: Optional[int] = None, count: int = 6,
+            news: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """What folk in a town are saying, from the world as it stands: the news
     it has heard, the feasts ahead, its market, its realm's wars, the
     creatures of its country and the weather coming."""
@@ -1028,7 +1051,9 @@ def rumours(world_dir: str, campaign: Mapping[str, Any], place_id: Any = None,
     def add(kind: str, text: Text) -> None:
         out.append({"kind": kind, "text": text})
 
-    news = heard(world_dir, campaign, place["id"], today)
+    # The news the town has heard, unless the caller has read it already.
+    if news is None or (news.get("place") or {}).get("id") != place["id"] or news.get("day") != today:
+        news = heard(world_dir, campaign, place["id"], today)
     for row in news["heard"][:3]:
         add("news", row["text"])
     for feast in festivals(world_dir, campaign, today + 1, today + 14)[:2]:
@@ -1297,7 +1322,7 @@ def today(world_dir: str, campaign: Mapping[str, Any]) -> Dict[str, Any]:
     world = facts(world_dir)
     out["wars"] = [{"a": world.realms[a], "b": world.realms[b]} for a, b in politics(world_dir, campaign).wars(news["day"])]
     if news["place"]:
-        out["rumours"] = rumours(world_dir, campaign)
+        out["rumours"] = rumours(world_dir, campaign, news=news)
         market_id = world.market_of.get(news["place"]["id"])
         if market_id:
             try:
