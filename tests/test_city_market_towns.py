@@ -314,7 +314,8 @@ out(rows);
 def test_six_settlements_walked_in_round_thirteen():
     """Delta V16 round thirteen's walk: a mountain town's sheet draws the hill its streets
     climb; a crossroads town's roads run on into its market as its main spokes; a border
-    fortress's castle stands inside its town wall; a fishing village has more than one
+    fortress's castle stands inside its town wall (and, round fourteen, on the town's high
+    point, its top kept for it before the streets were laid); a fishing village has more than one
     landing; an abbey's precinct carries no quarter's name; and a city's cemetery is a
     few hectares, not a whole outer district."""
     result = run("""
@@ -336,6 +337,10 @@ const missed=[0,90,180,270].map(b=>(b-90)*Math.PI/180).filter(a=>!mainAngles.som
 const fort=await make(5000,205,{walls:true,citadel:true,roadBearings:[10,170]},{layout:'hilltop',worldContext:{version:1,design:{forest_fraction:.2,farm_fraction:.5,orientation_rad:0},evidence:{regional_relief_m:300,uphill_angle_rad:.4}}});
 const wall=fort.header.plan.walls.find(w=>w.name==='Town wall'),keep=fort.header.plan.citadel;
 const inside=!!(wall&&keep)&&keep.footprint.every(p=>geom.pointInRing(p,wall.ring));
+// (Round fourteen: on the town's high point, no house standing higher.)
+const fc=fort.chunks.get('d1'),fchunk=doc.decodeChunk(fc),kinds=fchunk.enums['buildings.kind'];
+let highest=-Infinity;for(let i=0;i<fchunk.buildings.count;i++){if(kinds[fchunk.buildings.kind[i]]!=='house')continue;const r=doc.ringOf(fchunk,'buildings',i);highest=Math.max(highest,fort.terrain.heightAt([r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length]));}
+const keepHeight=fort.terrain.heightAt(keep.at);
 // The fishing village: landings along its shore.
 const fjord=await make(500,202,{port:true,goods:['fish'],roadBearings:[300]},{waterSystem:{version:1,basis:'authored',surface:'coast',bearingDeg:90}});
 const fv=viewOf(fjord),chunk=fv.chunks.get('d1').chunk;
@@ -349,11 +354,11 @@ const overPrecinct=labels.quarters(ac).filter(q=>geom.pointInRing(q.at,ring)).le
 // The cemetery: an outer district of fifty hectares is not one.
 let id=null;for(let n=0;n<5000&&!id;n++){const t=`d${n.toString(36)}`;const x=districts.autoType({id:t,era:2,edge:.3,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2:50000},{eras:[{},{},{},{}],lastWalled:-1,population:60000,industryAllowed:true});if(x==='cemetery')id=t;}
 const big=districts.autoType({id,era:2,edge:.3,upwind:0,upslope:0,downwind:0,downstream:0,shoreShare:0,area_m2:500000},{eras:[{},{},{},{}],lastWalled:-1,population:60000,industryAllowed:true});
-out({rise,flatRise:flat.terrain.heightAt([0,0])-flat.terrain.heightAt([flat.header.frame.extent[0]+5,0]),missed,inside,one,many,landings:fv.ctx.landings,overPrecinct,abbeys:k>=0,id,big});
+out({rise,flatRise:flat.terrain.heightAt([0,0])-flat.terrain.heightAt([flat.header.frame.extent[0]+5,0]),missed,inside,keepHeight,highest,one,many,landings:fv.ctx.landings,overPrecinct,abbeys:k>=0,id,big});
 """, timeout=300)
     assert result['rise'] > 30 and result['flatRise'] == 0, result
     assert result['missed'] == 0, result
-    assert result['inside'], result
+    assert result['inside'] and result['keepHeight'] >= result['highest'], result
     assert result['landings'] >= 2 and result['many'] > result['one'], result
     assert result['abbeys'] and result['overPrecinct'] == 0, result
     assert result['id'] and result['big'] != 'cemetery', result

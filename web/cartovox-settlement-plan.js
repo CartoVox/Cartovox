@@ -227,13 +227,18 @@ export function planSeed(archetype,radius,rng,context={}){
   // side. (Its radius is at most seven tenths of a ring's spacing: a compact town of
   // 3,000 on four rings had a market of 1,300 m2 at six tenths.)
   const people=(context.lots??60)*8;
-  const market=archetype==='radial'?Math.min(radius/rings*.72,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):0;
+  // A hill town that raises its castle on its top (context.keep, the radius of the
+  // castle's ground) keeps it for it as a ring town keeps its market place.
+  const keep=archetype==='hilltop'&&context.keep>0?context.keep:0;
+  const market=keep||(archetype==='radial'?Math.min(radius/rings*.72,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):0);
   // A lane a plot's depth behind the market's ring makes a row of blocks round the market
   // place, each built along it. Without it the spokes' blocks met the market only at
   // their tips, and lanes cut through them toward it made more tips. The first ring is
   // let go where it would stand within a block's depth of that lane.
   const row=market?market+34:0;
-  const first=market&&radius/rings<row+40?2:1;
+  let first=market&&radius/rings<row+40?2:1;
+  // Round a castle's ground every ring that would stand within a block's depth of it goes.
+  if(keep)while(first<rings&&radius*first/rings<row+40)first++;
   for(let k=first;k<=rings;k++){
    const r=radius*Det.pow(.97,0)*(k/rings);
    // Where main streets wind across them the rings are drawn with sides of about 20 m,
@@ -244,7 +249,7 @@ export function planSeed(archetype,radius,rng,context={}){
    add2(ringPath(r,rng,count,archetype==='hilltop'?.09:.13,(8+k*3)/count),k===rings?3:4,k===rings?5:6,'ring');
   }
   if(market){
-   add2(ringPath(market,rng,8,.06),5,7,'market-ring');
+   add2(ringPath(market,rng,8,.06),5,7,keep?'castle-ring':'market-ring');
    add2(ringPath(row,rng,12,.05),3,4.5,'market-back');
   }
   const spokes=6+Math.floor(rng()*4);
@@ -270,7 +275,8 @@ export function planSeed(archetype,radius,rng,context={}){
    if(turn&&!(i%2)){
     // Straight up the hill's nearly level top to the first ring, then the spiral.
     // A corner every 16 m or so along it, so no chord cuts in up the hill.
-    const r0=radius/rings,out=[[0,0]],dr=16/Det.hypot(1,turn);
+    // (Round a castle's ground, from its ring street.)
+    const r0=keep?Math.max(radius/rings,keep+20):radius/rings,out=keep?[[Det.cos(a)*keep,Det.sin(a)*keep]]:[[0,0]],dr=16/Det.hypot(1,turn);
     for(let r=r0;;r=Math.min(radius*1.16,r+dr)){
      const th=a+turn*Det.log(r/r0);
      out.push([Det.cos(th)*r,Det.sin(th)*r]);
@@ -281,7 +287,7 @@ export function planSeed(archetype,radius,rng,context={}){
    }
    add2([[Det.cos(a)*from,Det.sin(a)*from],[Det.cos(a)*radius*1.16,Det.sin(a)*radius*1.16]],minor?3:4,minor?5:7,'spoke');
   }
-  anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});
+  anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1,...(keep?{keep}:{})});
  }else if(archetype==='harbour'){
   // Burgage morphology: a quay, a back street, and cross lanes. Blocks come out
   // 45-70 m deep and 35-60 m wide without being told to.
@@ -369,7 +375,7 @@ export function planSeed(archetype,radius,rng,context={}){
 const PAST_M=8;
 /* The steepest a hill's winding street climbs, where the hill allows its turns. */
 const HILL_STREET_GRADE=.04;
-export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,height=null}={}){
+export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,height=null,keep=0}={}){
  const lines=[],anchors=[],town=Number.isFinite(people);
  const start=Number.isFinite(bearing)?(bearing-90)*Math.PI/180:rng()*TAU;
  const sign=rng()<.5?1:-1;
@@ -380,7 +386,10 @@ export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,hei
  // whole number of steps between the lanes, so the street ends across one of them, half
  // a turn's depth below the top. A town's market place is a market town's (as the ring
  // town's in planSeed), inside the 5 m its street and verge take.
- const top=town?Math.min(radius*.3,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):Math.max(26,radius*.2);
+ // A town that raises its castle on its hill (`keep`, the radius of the castle's ground)
+ // keeps the top for it, and its market goes below the castle's gate.
+ const castle=town&&keep>0;
+ const top=castle?keep:town?Math.min(radius*.3,Math.sqrt(Math.max(1500,Math.min(6000,1200+.4*people))/Math.PI)+5):Math.max(26,radius*.2);
  const spacing=town?Math.min(100,Math.max(56,(radius-top)/1.5)):Math.min(depth*.9,Math.max(36,(radius-top)/1.5));
  const lead=Math.min(.25,24/radius),angleAt=t=>start+sign*(t-lead);
  const at=(t,r)=>[Det.cos(angleAt(t))*r,Det.sin(angleAt(t))*r];
@@ -463,9 +472,12 @@ export function hillStreetPlan(radius,rng,{bearing=null,depth=92,people=null,hei
   edge.push([Det.cos(mid)*r,Det.sin(mid)*r]);
  });
  edge.push(edge[0]);
- if(town)lines.push({pts:edge,cls:5,width:7,role:'market-ring'});
+ if(castle)lines.push({pts:edge,cls:5,width:7,role:'castle-ring'});
+ else if(town)lines.push({pts:edge,cls:5,width:7,role:'market-ring'});
  else lines.push({pts:edge,cls:4,width:6,role:'green-ring'});
- anchors.push({kind:town?'market':'green',pt:[0,0],importance:1},{kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
+ if(castle)anchors.push({kind:'citadel',pt:[0,0],importance:1,keep});
+ else anchors.push({kind:town?'market':'green',pt:[0,0],importance:1});
+ anchors.push({kind:'church',pt:at(sweep-step*.5,radiusAt(sweep)),importance:.85});
  return {archetype:'hilltop',lines,anchors,axis:start};
 }
 

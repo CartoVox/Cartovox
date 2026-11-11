@@ -25,7 +25,7 @@ import {buildingsFor} from './cartovox-settlement-buildings.js';
 import {isWetFace} from './cartovox-settlement-site.js';
 import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STREET_FLAGS,LOT_FLAGS} from './cartovox-city-doc.js';
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
-import {carveCitadel,siteTownCitadel,citadelPlan} from './cartovox-city-citadel.js';
+import {carveCitadel,siteTownCitadel,citadelPlan,townCastleKeep,wantsCitadel} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {FARMSTEAD_PEOPLE,villagePlan} from './cartovox-settlement-castle.js';
 import {wallCircuit} from './cartovox-settlement-outline.js';
@@ -45,6 +45,13 @@ const SHAPE_ARCHETYPE={round:'radial',rectangular:'crossroads',elongated:'linear
  * Exported so a test can call planTown with exactly what the fill used.
  */
 export function townOptions(recipe){
+ // A hill town that raises a castle keeps its top for it (cartovox-city-citadel.js).
+ const keep=wantsCitadel(recipe)?radius=>townCastleKeep(recipe,radius,rngHash(recipe.seed^0xc17ade1)):null;
+ return {...siteOptions(recipe),keep};
+}
+
+/* townOptions' site water, axis, stretch and water obstacles. */
+function siteOptions(recipe){
  const b=recipe.settlement,rng=random(recipe.seed);
  const angle=rng()*.65-.325+(recipe.worldContext?.design?.orientation_rad||0);
  const waterPlan=validateWaterSystem(recipe.waterSystem);
@@ -959,7 +966,9 @@ export function fillDistrict(spec){
   // two as one rather than round the hull of both and the fields between.
   const keep=[];
   const fort=citadel?.plan?.footprint;
-  if(fort?.length>=3&&!(oneBank&&clear(centroid(fort)))){
+  // (A castle on a hill town's top, within its streets, is walled with them.)
+  const within=fort?.length>=3&&pointInRing(centroid(fort),convexHull(walled.flatMap(b=>b.ring)));
+  if(fort?.length>=3&&!within&&!(oneBank&&clear(centroid(fort)))){
    let near=null;
    for(const p of fort)for(const b of walled)for(const q of b.ring){const d=Det.hypot(p[0]-q[0],p[1]-q[1]);if(!near||d<near.d)near={d,p,q};}
    if(near&&near.d<=R*.5){

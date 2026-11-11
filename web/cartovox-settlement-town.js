@@ -124,8 +124,10 @@ function attempt(archetype,radius,seed,context){
  // steepest flank (never at less than HILL_CLIMB_DEG to the ring streets they cross).
  const climb=archetype==='hilltop'&&!hillStreet&&ground?.hill_m>0&&ground.maxSlope>MAX_ROAD_GRADE*1.05
   ?Math.max(HILL_CLIMB_DEG*Math.PI/180,Det.asin(Math.min(1,MAX_ROAD_GRADE*.9/ground.maxSlope))):null;
- const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height})
-  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb,roads:context.bearings});
+ // A hill town that raises a castle keeps its top for it (context.keep, cartovox-city-citadel.js).
+ const keep=archetype==='hilltop'&&!context.village&&context.keep?context.keep(radius):0;
+ const {lines,anchors,axis}=hillStreet?hillStreetPlan(radius,s.stream('plan.seed'),{bearing:firstBearing(context.bearings),depth:context.blockDepth,people:context.village?null:context.population,height:ground.height,keep})
+  :planSeed(archetype,radius,s.stream('plan.seed'),{block,depth:context.blockDepth,axis:axisFor,lots:context.lots,stretch:context.stretch?context.stretch(archetype):null,climb,roads:context.bearings,keep});
  // An approach road comes in as far as the first street of the plan it meets, and the
  // plan's streets carry it on. Run on to the market it lay alongside a main street for
  // much of its length (a valley road beside a river town's main street); the two met at
@@ -172,7 +174,7 @@ function attempt(archetype,radius,seed,context){
  // face may take in a corner beyond the ring where two spokes meet it close together.)
  const marketFace=face=>{
   let ring=0,all=0;
-  for(const h of face.half){const e=h>>>1,l=Det.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);all+=l;if(graph.emeta[e]?.role==='market-ring')ring+=l;}
+  for(const h of face.half){const e=h>>>1,l=Det.hypot(graph.x[graph.ea[e]]-graph.x[graph.eb[e]],graph.y[graph.ea[e]]-graph.y[graph.eb[e]]);all+=l;if(['market-ring','castle-ring'].includes(graph.emeta[e]?.role))ring+=l;}
   return ring>=all*.6;
  };
  const {faces,diagnostics}=densifyBlocks(graph,context.targetBlockArea??1700,s.stream('street.densify'),9,{skip:skip?face=>skip(face)||marketFace(face):marketFace});
@@ -193,8 +195,12 @@ function attempt(archetype,radius,seed,context){
   if(!run&&near.flow)run=near.flow;
  }
  const runLength=run?Det.hypot(run[0],run[1]):0;
- assignWards(blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,hamlet:context.hamlet,
+ // A castle's ground on a hill town's top is open, kept for it; the market goes below.
+ const onCastle=b=>{let ring=0,all=0;b.ring.forEach((p,k)=>{const l=dist(p,b.ring[(k+1)%b.ring.length]);all+=l;if(b.streets?.[k]?.role==='castle-ring')ring+=l;});return all>0&&ring>=all*.6;};
+ const castleGround=keep?blocks.filter(onCastle):[];
+ assignWards(castleGround.length?blocks.filter(b=>!castleGround.includes(b)):blocks,{population:context.population,anchors,water:shorePoints,slumShare:context.slumShare,districts:context.districts,temple:context.temple,goods:context.goods,hamlet:context.hamlet,
   flow:runLength>1?[run[0]/runLength,run[1]/runLength]:null});
+ for(const b of castleGround){b.ward='green';b.dCore=0;b.castleGround=true;}
  const wards=context.wards;
  // How built-up the middle of the town is: a village keeps its gardens, a town's core is
  // built up in continuous rows, a city's more so (cartovox-settlement-lots.js).
@@ -284,6 +290,7 @@ export function planTown(recipe,options={}){
   lockedStreets:options.lockedStreets||[],
   lots:target,
   stretch:options.stretch||null,
+  keep:options.keep||null,
   // A town asked for no temple has no churchyard block for one (a village always has its
   // church; a hamlet goes to the next village's).
   temple:!hamlet&&(village||b.temple!==false),

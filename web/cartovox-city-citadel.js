@@ -140,6 +140,24 @@ const TOWN_KEEPS=new Set(['market','green','park','cemetery','temple','manor']);
    street and the bridges. The lanes under it are cleared (carveCitadel). */
 const keepsRoad=s=>s.role==='approach'||s.role==='bridge'||s.cls==='royal'||s.cls==='main';
 
+/* The castle a town planned whole raises, by its people and its radius: a motte over a
+   hamlet, a keep, a concentric castle over a realm's seat of 12,000 or more. */
+function townCastle(recipe,radius){
+ const b=recipe.settlement,population=Number(b.population)||0;
+ return {style:b.capital&&population>=12000?'concentric':population<500?'motte':'keep',scale:Math.max(.7,Math.min(1,Math.max(60,radius)/300))};
+}
+
+/**
+ * The radius a hill town keeps clear on its top for its castle and the green round it,
+ * at a plan radius (planTown's `keep`), or 0 when the town raises none. The plan lays its
+ * streets round that ground, so the castle takes the town's high point.
+ */
+export function townCastleKeep(recipe,radius,seed=0){
+ if(!wantsCitadel(recipe))return 0;
+ const {style,scale}=townCastle(recipe,radius);
+ return planCastle({style,moat:'dry',seed,at:[0,0],facing:0,name:'',scale}).radius+GREEN_M+6;
+}
+
 /**
  * Choose the citadel of a town planned whole (WHOLE_TOWN_MAX people or fewer, one
  * district: cartovox-city-fill.js), as the settlement maker places a lord's castle: at
@@ -153,9 +171,19 @@ const keepsRoad=s=>s.role==='approach'||s.role==='bridge'||s.cls==='royal'||s.cl
 export function siteTownCitadel(recipe,{town,streets,height=()=>0,wet=()=>false,seed=0}){
  if(!wantsCitadel(recipe))return null;
  const b=recipe.settlement,name=citadelName(b.name),population=Number(b.population)||0;
+ // A hill town's top kept for its castle before its streets were laid (townCastleKeep):
+ // the castle stands there, on the town's high point inside its streets, its gate toward
+ // the market below it.
+ const top=town.anchors?.find(a=>a.kind==='citadel'&&a.keep>0);
+ if(top){
+  const {style,scale}=townCastle(recipe,town.radius);
+  const market=town.blocks.filter(x=>x.ward==='market').map(x=>x.centroid).filter(Boolean)
+   .sort((p,q)=>Det.hypot(p[0]-top.pt[0],p[1]-top.pt[1])-Det.hypot(q[0]-top.pt[0],q[1]-top.pt[1]))[0];
+  const facing=market?Det.atan2(market[1]-top.pt[1],market[0]-top.pt[0]):0;
+  return {name,style,moat:'dry',seed:seed>>>0,scale,at:roundPoint(top.pt),facing:Math.round(facing*1000)/1000,reason:'hill',height_m:round2(height(top.pt))};
+ }
  const radius=Math.max(60,town.builtRadius||0);
- const style=b.capital&&population>=12000?'concentric':population<500?'motte':'keep';
- const scale=Math.max(.7,Math.min(1,radius/300));
+ const {style,scale}=townCastle(recipe,radius);
  const R=planCastle({style,moat:'dry',seed,at:[0,0],facing:0,name,scale}).radius;
  const kept=town.blocks.filter(x=>TOWN_KEEPS.has(x.ward)).map(x=>x.ring);
  const locked=town.buildings.filter(x=>x.locked).map(x=>x.ring);
