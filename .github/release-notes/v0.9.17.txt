@@ -2749,9 +2749,6 @@ This note grows as the work lands.
   solved on, not simulated; the click reading says which a spot is.
 - A moon of a giant planet now drifts nearer or farther through its Deep
   Time history, but its orbit does not grow rounder as a real one would.
-- On a disc world the Coast Lab's before-and-after columns and its tries are
-  still worked out on the globe the disc is cut from; the disc's own map is
-  the column beside them.
 - Raising a new island, joining or splitting landmasses, opening or closing
   a strait, or reshaping ice-worn ground near a fjord still rebuilds the
   whole world, and an edit on the World map near a small region rebuilds

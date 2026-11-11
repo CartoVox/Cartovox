@@ -24,8 +24,10 @@ strength, and scales the saved fjord troughs to another depth. It is an
 approximation and says why: it starts from the finished ground (the rivers
 and the author's sculpting have already moved it), the ice is not re-run (a
 deeper fjord is the same trough cut further), and a coarser try grid cuts in
-coarser steps. Nothing is written; applying a try is the Erosion Lab's
-accept, a whole rebuild with a restore point.
+coarser steps. On a disc world a try runs again on the disc's own map, its
+finer ground and coast (:func:`disc_saved`), measured as the map is and
+drawn in the depth view. Nothing is written; applying a try is the Erosion
+Lab's accept, a whole rebuild with a restore point.
 
 The sea-level slider lowers the sea from 0 to -120 m, the fall of a glacial
 maximum, with the monotonic rule of world/sea_level_scenario.py: a lower sea
@@ -664,6 +666,172 @@ def disc_counts(world_dir: str) -> Optional[Dict[str, Any]]:
             "level": plane["level"]}
 
 
+#: The finest globe grid a disc's try runs on, in columns: the wear's passes
+#: take a few seconds there.
+DISC_TRY_COLUMNS = 1440
+
+
+def _upsampled(field: np.ndarray, factor: int, how: str = "linear") -> np.ndarray:
+    """A globe field on a grid ``factor`` times finer each way: measures
+    read between cell centres, classes and masks from their own cell."""
+    import cv2
+    h, w = field.shape
+    if how == "nearest":
+        return np.repeat(np.repeat(field, factor, axis=0), factor, axis=1)
+    out = cv2.resize(np.asarray(field, dtype=np.float32), (w * factor, h * factor),
+                     interpolation=cv2.INTER_LINEAR)
+    return out.astype(np.float64)
+
+
+def _on_plane(plane: Mapping[str, Any], field: np.ndarray, grid, nearest: bool = False):
+    """The disc map's ``field`` read at each globe cell of ``grid`` inside
+    the rim (world/disc_worlds.py ``plane_km``), and where that is."""
+    import cv2
+    from .disc_worlds import plane_km
+    cell = float(plane["cell_km"])
+    left = float(plane["x_km"][0]) - 0.5 * cell
+    top = float(plane["y_km"][0]) + 0.5 * cell
+    x, y = plane_km(plane["disc"], grid.lat2d_deg, grid.lon2d_deg)
+    col = ((x - left) / cell - 0.5).astype(np.float32)
+    row = ((top - y) / cell - 0.5).astype(np.float32)
+    sampled = cv2.remap(np.asarray(field, dtype=np.float32), col, row,
+                        cv2.INTER_NEAREST if nearest else cv2.INTER_LINEAR,
+                        borderMode=cv2.BORDER_REPLICATE)
+    return sampled, np.hypot(x, y) <= float(plane["disc"]["rim_km"])
+
+
+def disc_saved(saved: Saved, plane: Mapping[str, Any]) -> Optional[Saved]:
+    """The saved coast of a disc world on a globe grid about as fine as the
+    disc's own map, with the map's own ground and coast inside the rim, so
+    a try wears the coast the disc shows, not its globe's coarser one.
+
+    The grid is a whole multiple of the globe's (at most DISC_TRY_COLUMNS
+    across). What each coastal step did is the globe's, read between its
+    cells (the map was drawn from the ground those steps left), so the
+    ground before the sea is the map's ground less that change; the plates'
+    margins, the held ground and the fjord troughs are the globe's cells.
+    None when the disc's map is no finer than its globe."""
+    from .sphere import Grid
+    base = saved.coast
+    h, w = base.after.shape
+    factor = int(min(round(base.km_per_cell / float(plane["cell_km"])), DISC_TRY_COLUMNS // w))
+    if factor < 2:
+        return None
+    grid = Grid(w * factor, h * factor, float(base.grid.radius_km))
+    fine_ground, inside = _on_plane(plane, plane["fields"]["elevation"], grid)
+    fine_land, _inside = _on_plane(plane, plane["fields"]["land"], grid, nearest=True)
+    after = np.where(inside, fine_ground, _upsampled(base.after, factor))
+    land = np.where(inside, fine_land > 0.5, _upsampled(base.after_land, factor, "nearest"))
+    from .sea_basins import land_mask
+    wear = _upsampled(base.wear, factor)
+    form = _upsampled(base.form, factor)
+    deposit = _upsampled(base.deposit if base.deposit is not None else np.zeros_like(base.after),
+                         factor)
+    carved = _upsampled(base.carved, factor, "nearest") & ~land
+    # The ground before the sea: the map's less what the sea did there, its
+    # shore where that ground stands above the sea (as a coarser try reads
+    # it, _try).
+    before = after - _upsampled(base.change, factor)
+    before_land = land_mask(grid, before)
+    coast = Coast(grid=grid, before=before, after=after, before_land=before_land,
+                  after_land=land, wear=wear, form=form, carved=carved,
+                  fjord_density=_upsampled(base.fjord_density, factor), tide=None,
+                  lake=None if base.lake is None else _upsampled(base.lake, factor, "nearest") & land,
+                  deposit=deposit, deposit_kind=None)
+    rock = {"btype": _upsampled(saved.rock_inputs["btype"], factor, "nearest"),
+            "b_intensity": _upsampled(saved.rock_inputs["b_intensity"], factor, "nearest"),
+            "igneous": _upsampled(saved.rock_inputs["igneous"], factor)}
+    trough = None if saved.trough is None else _upsampled(saved.trough, factor, "nearest")
+    return Saved(world_dir=saved.world_dir, cfg=saved.cfg, coast=coast, sources=saved.sources,
+                 trough=trough, held=_upsampled(saved.held, factor, "nearest"),
+                 rock_inputs=rock, geosites=[])
+
+
+#: The disc ground a try last ran on and the last try on it, by the saved
+#: archive: one of each at a time, since a fine globe grid's fields are a
+#: few hundred megabytes.
+_DISC_HELD: Dict[str, tuple] = {}
+
+
+def _disc_held(name: str, key: tuple, build):
+    with _CACHE_LOCK:
+        held = _DISC_HELD.get(name)
+    if held is not None and held[0] == key:
+        return held[1]
+    value = build()
+    with _CACHE_LOCK:
+        _DISC_HELD[name] = (key, value)
+    return value
+
+
+def _disc_try(world_dir: str, settings: Optional[Mapping[str, Any]]):
+    """(the disc's own map, its saved coast on the fine grid, the try), or
+    None (:func:`disc_try_coast`)."""
+    from .disc_worlds import disc_map
+    saved = load(world_dir)
+    cleaned = clean_settings(settings, world_settings(saved.cfg))
+    plane = disc_map(world_dir, ("elevation", "land"))
+    if plane is None:
+        return None
+    stamp = _stamp(world_dir) + (plane["region"], plane["level"])
+    fine = _disc_held("saved", stamp, lambda: disc_saved(saved, plane))
+    if fine is None:
+        return None
+    tried = _disc_held("try", stamp + (tuple(sorted(cleaned.items())),),
+                       lambda: _try(fine, cleaned, 1))
+    return plane, fine, tried
+
+
+def disc_try_coast(world_dir: str, settings: Optional[Mapping[str, Any]] = None
+                   ) -> Optional[Coast]:
+    """A try on a disc world's own map (:func:`disc_saved`); None on a
+    globe, before the disc's map is built, or where the map is no finer than
+    its globe. Writes nothing."""
+    found = _disc_try(world_dir, settings)
+    return found[2] if found else None
+
+
+def disc_try_counts(world_dir: str, settings: Optional[Mapping[str, Any]] = None
+                    ) -> Optional[Dict[str, Any]]:
+    """A try on a disc world's own map, measured as :func:`disc_counts`
+    measures the map as built: on the map's own cells inside the rim, each
+    the map's land except where the try moved the shore (the before and
+    tried coasts), so the column reads beside the map's own. With the try
+    grid's cell and size."""
+    from .coast_metrics import PlaneGrid, measure
+    from .region_worlds import inverse_laea
+    saved = load(world_dir)
+    cleaned = clean_settings(settings, world_settings(saved.cfg))
+    key = ("disc-try",) + _stamp(world_dir) + (tuple(sorted(cleaned.items())),)
+
+    def build():
+        found = _disc_try(world_dir, cleaned)
+        if found is None:
+            return None
+        plane, fine, coast = found
+        fine, grid = fine.coast, coast.grid
+        gx, gy = np.meshgrid(plane["x_km"], plane["y_km"])
+        lat, lon = inverse_laea(90.0, 0.0, gx, gy, float(grid.radius_km))
+        rows = np.clip(np.floor((90.0 - lat) / 180.0 * grid.h).astype(np.int64), 0, grid.h - 1)
+        cols = np.floor((lon + 180.0) / 360.0 * grid.w).astype(np.int64) % grid.w
+        inside = np.asarray(plane["inside"], dtype=bool)
+        own = np.asarray(plane["fields"]["land"], dtype=bool)
+
+        def on_map(land):
+            moved = land[rows, cols] != fine.after_land[rows, cols]
+            return np.where(moved, land[rows, cols], own) & inside
+
+        cells = PlaneGrid(own.shape, plane["cell_km"])
+        before = measure(cells, on_map(coast.before_land), inside)
+        after = measure(cells, on_map(coast.after_land), inside)
+        before["fjord_cells"] = after["fjord_cells"] = None
+        return {"before": before, "counts": after, "km_per_cell": round(coast.km_per_cell, 1),
+                "map_km_per_cell": round(float(plane["cell_km"]), 2),
+                "columns": int(grid.w), "rows": int(grid.h)}
+
+    return _cached(key, build)
+
+
 def _resolution(coast: Coast, source_columns: int, source_rows: int) -> Dict[str, Any]:
     return {"columns": int(coast.grid.w), "rows": int(coast.grid.h),
             "world_columns": int(source_columns), "world_rows": int(source_rows),
@@ -743,6 +911,9 @@ def try_summary(world_dir: str, settings: Optional[Mapping[str, Any]] = None,
         "world_settings": world_settings(saved.cfg),
         "resolution": _resolution(coast, w, h),
         "counts": counts(coast, _disc_cells(world_dir, coast.grid)),
+        # On a disc world, the same try on the disc's own map, beside its
+        # globe's (the Tried on the disc's map column).
+        **({"disc_map": disc_map} if (disc_map := disc_try_counts(world_dir, cleaned)) else {}),
         "landforms": _legend(coast, landform_map(coast)),
         "report": coast.report,
         "approximate": True,
@@ -854,7 +1025,9 @@ def _blend(pixels: np.ndarray, where: np.ndarray, ink: np.ndarray, alpha) -> Non
 def view_coast(world_dir: str, mode: str, settings=None, divisor=None) -> Tuple[Coast, Saved]:
     saved = load(world_dir)
     if mode == "try":
-        return try_coast(world_dir, settings, divisor), saved
+        # A disc's try is drawn on its own map's ground where it is built.
+        fine = disc_try_coast(world_dir, settings)
+        return (fine if fine is not None else try_coast(world_dir, settings, divisor)), saved
     if mode != "saved":
         raise ValueError("mode must be saved or try")
     return saved.coast, saved

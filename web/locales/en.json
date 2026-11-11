@@ -12746,6 +12746,8 @@
     "Tried": "Tried",
     "Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.": "Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.",
     "Tried on a {columns} × {rows} grid, {divisor} times coarser than the world: the sea cuts in coarser steps.": "Tried on a {columns} × {rows} grid, {divisor} times coarser than the world: the sea cuts in coarser steps.",
+    "Tried on the disc’s map": "Tried on the disc’s map",
+    "Tried on the disc’s map is the same try worked on the disc’s own ground and coast, at {fine} per cell, measured inside the rim.": "Tried on the disc’s map is the same try worked on the disc’s own ground and coast, at {fine} per cell, measured inside the rim.",
     "Trim automatically when the limit is passed": "Trim automatically when the limit is passed",
     "Trim size": "Trim size",
     "Trimming the ocean below raises that ceiling.": "Trimming the ocean below raises that ceiling.",

@@ -308,3 +308,62 @@ def test_a_try_is_applied_as_the_erosion_labs_whole_rebuild(tmp_path):
     # The recipe is untouched until the worker runs.
     saved = json.loads((directory / "world_config.json").read_text(encoding="utf-8"))
     assert saved["coastal_erosion"] == 0.6
+
+
+def test_a_disc_worlds_try_runs_on_the_discs_own_map(tmp_path, monkeypatch):
+    """On a disc world a try wears the coast of the disc's own map, on a
+    globe grid as fine as that map (whole multiples of the world's), inside
+    the rim: at the world's own settings it gives back about the map's own
+    coast, and a stronger sea takes more of it. A globe has no such try."""
+    import math
+    from world import disc_worlds as dw
+    from world.region_worlds import inverse_laea
+
+    directory = tmp_path / WORLD_ID
+    _write_world(directory, setting=0.6)
+    with np.load(directory / "world_data.npz") as data:
+        globe = np.asarray(data["elevation"], dtype=np.float64)
+    assert cl.disc_try_counts(str(directory)) is None
+    rim_deg = 40.0
+    disc = {"rim_deg": rim_deg, "globe_radius_km": RADIUS_KM,
+            "rim_km": 2.0 * RADIUS_KM * math.sin(math.radians(rim_deg) / 2.0)}
+    cell_km = 20.0
+    side = int(math.ceil(2.1 * disc["rim_km"] / cell_km))
+    x = -side * cell_km / 2 + (np.arange(side) + 0.5) * cell_km
+    y = side * cell_km / 2 - (np.arange(side) + 0.5) * cell_km
+    gx, gy = np.meshgrid(x, y)
+    lat, lon = inverse_laea(90.0, 0.0, gx, gy, RADIUS_KM)
+    # The map's ground: its globe's, read between the globe's cells.
+    import cv2
+    rows = ((90.0 - lat) / 180.0 * ROWS - 0.5).astype(np.float32)
+    cols = (((lon + 180.0) % 360.0) / 360.0 * COLUMNS - 0.5).astype(np.float32)
+    ground = cv2.remap(globe.astype(np.float32), cols, rows, cv2.INTER_LINEAR,
+                       borderMode=cv2.BORDER_WRAP).astype(np.float64)
+    inside = np.hypot(gx, gy) <= disc["rim_km"]
+    plane = {"fields": {"elevation": ground, "land": ground > 0.0}, "cell_km": cell_km,
+             "x_km": x, "y_km": y, "inside": inside, "region": "r1", "level": "standard",
+             "disc": disc}
+    monkeypatch.setattr(dw, "disc_map", lambda world_dir, names: plane)
+    monkeypatch.setattr(dw, "disc_of", lambda world_dir: disc)
+    cl._CACHE.clear()
+    cl._DISC_HELD.clear()
+    tried = cl.disc_try_counts(str(directory))
+    # 106 km globe cells, a 20 km map: four times finer, at most 1440 across.
+    assert (tried["columns"], tried["rows"]) == (4 * COLUMNS, 4 * ROWS)
+    assert tried["km_per_cell"] == pytest.approx(math.pi * RADIUS_KM / (4 * ROWS), abs=0.1)
+    # Measured on the map's own cells, as the map as built is, so the two
+    # columns read side by side.
+    as_built = cl.disc_counts(str(directory))["counts"]
+    assert tried["map_km_per_cell"] == cell_km
+    assert tried["counts"]["land_share"] == pytest.approx(as_built["land_share"], abs=0.01)
+    assert tried["before"]["land_share"] >= tried["counts"]["land_share"]
+    harder = cl.disc_try_counts(str(directory), {"wear": 2.0})
+    assert harder["counts"]["land_share"] < tried["counts"]["land_share"]
+    assert harder["counts"]["shoreline_km"] != tried["counts"]["shoreline_km"]
+    summary = cl.try_summary(str(directory), {"wear": 2.0})
+    assert summary["disc_map"] == harder
+    # The depth view of a try draws the disc's own ground.
+    coast, _saved = cl.view_coast(str(directory), "try", {"wear": 2.0})
+    assert coast.grid.w == 4 * COLUMNS
+    cl._CACHE.clear()
+    cl._DISC_HELD.clear()

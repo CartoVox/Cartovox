@@ -12746,6 +12746,8 @@
     "Tried": "Versuch",
     "Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.": "Der Versuch ist ungefähr: derselbe Abtrag auf dem Boden vor dem Meer, den Flüsse und deine Modellierung schon verändert haben.",
     "Tried on a {columns} × {rows} grid, {divisor} times coarser than the world: the sea cuts in coarser steps.": "Versucht auf einem Raster von {columns} × {rows}, {divisor}-mal gröber als die Welt: das Meer schneidet in gröberen Schritten.",
+    "Tried on the disc’s map": "Auf der Karte der Scheibe versucht",
+    "Tried on the disc’s map is the same try worked on the disc’s own ground and coast, at {fine} per cell, measured inside the rim.": "„Auf der Karte der Scheibe versucht“ ist derselbe Versuch, gerechnet auf dem eigenen Boden und der eigenen Küste der Scheibe mit {fine} pro Zelle und innerhalb des Randes gemessen.",
     "Trim automatically when the limit is passed": "Bei Überschreitung automatisch kürzen",
     "Trim size": "Beschnittformat",
     "Trimming the ocean below raises that ceiling.": "Den Ozean darunter zu beschneiden hebt diese Obergrenze an.",

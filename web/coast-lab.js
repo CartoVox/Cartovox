@@ -442,6 +442,9 @@
         // A disc world's coast as built on the disc's own map
         // (world/coast_lab.py disc_counts), beside its globe's.
         const discMap = coast.summary?.disc_map?.counts || null;
+        // The same try worked on the disc's own map (world/coast_lab.py
+        // disc_try_counts).
+        const discTried = tried ? coast.tried?.disc_map?.counts || null : null;
         const rows = [
           ['shoreline_km', t('Shoreline')], ['box_dimension', t('Coast roughness')],
           ['capes', t('Capes')], ['bays', t('Bays')], ['islets', t('Islets')],
@@ -449,11 +452,13 @@
         host.innerHTML = `<thead><tr><th scope="col"></th><th scope="col">${escapeHtml(t('Before'))}</th>`
           + `<th scope="col">${escapeHtml(t('As built'))}</th>`
           + (tried ? `<th scope="col">${escapeHtml(t('Tried'))}</th>` : '')
-          + (discMap ? `<th scope="col">${escapeHtml(t('On the disc’s map'))}</th>` : '') + '</tr></thead><tbody>'
+          + (discMap ? `<th scope="col">${escapeHtml(t('On the disc’s map'))}</th>` : '')
+          + (discTried ? `<th scope="col">${escapeHtml(t('Tried on the disc’s map'))}</th>` : '') + '</tr></thead><tbody>'
           + rows.map(([key, label]) => `<tr><th scope="row">${escapeHtml(label)}</th>`
             + `<td>${escapeHtml(figure(key, data.before[key]))}</td><td>${escapeHtml(figure(key, data.after[key]))}</td>`
             + (tried ? `<td>${escapeHtml(figure(key, tried[key]))}</td>` : '')
-            + (discMap ? `<td>${escapeHtml(figure(key, discMap[key]))}</td>` : '') + '</tr>').join('')
+            + (discMap ? `<td>${escapeHtml(figure(key, discMap[key]))}</td>` : '')
+            + (discTried ? `<td>${escapeHtml(figure(key, discTried[key]))}</td>` : '') + '</tr>').join('')
           + '</tbody>';
         const note = el('coast-lab-counts-note');
         if (!note) return;
@@ -469,6 +474,10 @@
         if (tried) {
           parts.push(t('Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.'));
           parts.push(t('Saved drowned valleys and coastal deposits stay fixed; applying settings simulates them again in the whole rebuild.'));
+          if (discTried) {
+            parts.push(t('Tried on the disc’s map is the same try worked on the disc’s own ground and coast, at {fine} per cell, measured inside the rim.', {
+              fine: displayUnit('distance-km', coast.tried.disc_map.km_per_cell, 1) }));
+          }
           if (resolution?.divisor > 1) {
             parts.push(t('Tried on a {columns} × {rows} grid, {divisor} times coarser than the world: the sea cuts in coarser steps.',
               { columns: resolution.columns, rows: resolution.rows, divisor: resolution.divisor }));
