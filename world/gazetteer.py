@@ -2644,7 +2644,9 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
         dossier["related"].append({"id": row["id"], "name": row["name"], "kind": "lore",
                                    "relation": str(row["category"]).lower()})
     filed = [row["id"] for row in (scoped or {}).get("entries") or []]
-    dossier["sections"].insert(2, _mentioned_section(world, dossier, filed))
+    # After the entry's own sections, beside "In your books": where else the
+    # author has written about it.
+    dossier["sections"].append(_mentioned_section(world, dossier, filed))
     dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
