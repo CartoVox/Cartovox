@@ -9046,6 +9046,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .render-showcase-review { margin: 0 0 14px; padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .render-showcase-review > summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); cursor: pointer; }
 .render-showcase-review > summary span { color: var(--ink-3); font-size: var(--text-sm); font-weight: 400; }
+/* Its heading and its line beneath wrap to two rows; the chevron stands by
+   the heading, not halfway down beside the line. */
+#app .render-showcase-review > summary::before { top: calc(var(--space-1) + .75em); }
 .render-showcase-review > strong { display: block; margin-top: var(--space-3); }
 .render-showcase-cohort { margin: var(--space-3) 0; padding: 10px; border: 1px solid var(--line); border-radius: 0; background: var(--bg-raised, var(--bg-panel)); }
 .render-showcase-cohort-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
