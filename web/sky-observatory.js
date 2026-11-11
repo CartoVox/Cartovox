@@ -349,6 +349,8 @@
    // The year's length arrives with the first view; until then the slider
    // must not clamp a late day of a long year.
    node('sky-day').max='100000';node('sky-day').value=String(Math.round(context.getDay?.()??0));node('sky-hour').value='0';
+   // A place's Night sky here stands the observer there.
+   if(Number.isFinite(Number(options.lat))&&Number.isFinite(Number(options.lon))){node('sky-lat').value=Number(options.lat).toFixed(3);node('sky-lon').value=Number(options.lon).toFixed(3);}
    if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();
    draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';
    translate();loadCalendar(state.activeWorldId);refresh(true);

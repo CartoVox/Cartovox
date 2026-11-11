@@ -1760,6 +1760,12 @@
         // Day and night has its own Tools button: people looked for it there,
         // not behind the Weather drawer.
         listen(node('btn-day-night'), 'click', () => {pause();stopAnimation();observatory?.open({layer: 'daylight'});});
+        // A cell's Night sky here opens the sky over that place (cell-inspector.js).
+        listen(doc, 'cartovox:open-sky', event => {
+          pause();
+          stopAnimation();
+          observatory?.open(event.detail || {});
+        });
         // The Planet card's last figure opens the sky on this world beside Earth.
         listen(doc, 'click', event => {
           if (!event.target?.closest?.('[data-open-planet-earth]')) return;

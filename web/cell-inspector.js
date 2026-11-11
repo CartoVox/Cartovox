@@ -309,8 +309,11 @@
          (web/place-climate.js), drawn on request. */
       function placeClimateButtons() {
         if (!globalThis.AtlasPlaceClimate) return '';
+        // The night sky over the place, in Sky & planet (sky-observatory.js).
+        const sky = globalThis.AtlasSkyObservatory
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-sky-here data-i18n="Night sky here">${escapeHtml(t('Night sky here'))}</button>` : '';
         return `<div class="cell-place-year">${[['chart', 'Climate chart'], ['almanac', 'Almanac']].map(([view, label]) =>
-          `<button type="button" class="btn btn-ghost btn-sm" data-place-climate="${view}" data-i18n="${label}">${escapeHtml(t(label))}</button>`).join('')}</div>`;
+          `<button type="button" class="btn btn-ghost btn-sm" data-place-climate="${view}" data-i18n="${label}">${escapeHtml(t(label))}</button>`).join('')}${sky}</div>`;
       }
 
       function cellRows(rows) {
@@ -346,6 +349,13 @@
             name: activeCoordinates.name || '', units: currentUnits(),
             view: placeYear.dataset.placeClimate,
           });
+          return;
+        }
+        const skyHere = event.target?.closest?.('#cell-inspector [data-sky-here]');
+        if (skyHere && activeCoordinates?.worldId === state.activeWorldId) {
+          const Event = doc.defaultView?.CustomEvent || globalThis.CustomEvent;
+          if (Event) doc.dispatchEvent(new Event('cartovox:open-sky', { detail: {
+            lat: activeCoordinates.latitude, lon: activeCoordinates.longitude, layer: 'stars' } }));
           return;
         }
         const deposit = event.target?.closest?.('[data-cell-deposit]');
