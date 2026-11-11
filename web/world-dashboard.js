@@ -323,7 +323,7 @@
             ? `${lore.realms.length} named polities occupy the simulated frontiers.`
             : null,
           audit.total
-            ? `${audit.total} important names are tracked by stable identity.`
+            ? `${audit.total} names keep to their places through every rebuild.`
             : null,
         ].filter(Boolean);
         const warnings = [];
