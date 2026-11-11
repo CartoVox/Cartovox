@@ -11707,6 +11707,7 @@
     "Water deficit / surplus": "Wasserdefizit / -überschuss",
     "Water direction (degrees)": "Wasserrichtung (Grad)",
     "Water follows the saved ground downhill; a channel is drawn where the area draining through a cell passes the world's channel threshold and the flow converges.": "Wasser folgt dem gespeicherten Gelände bergab; ein Gerinne wird gezeichnet, wo die durch eine Zelle entwässernde Fläche die Gerinneschwelle der Welt überschreitet und der Abfluss zusammenläuft.",
+    "Water names color": "Farbe der Gewässernamen",
     "Water needed": "Wasserbedarf",
     "Water network": "Wassernetz",
     "Water only": "Nur Wasser",

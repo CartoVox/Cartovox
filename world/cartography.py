@@ -469,7 +469,7 @@ def clean_appearance(value, layer_ids):
     result["layer_styles"] = {}
     for layer, spec in styles.items():
         from .map_furniture import FURNITURE_KEYS, clean_style as clean_furniture
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "blend", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "blend", "color", "water_color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"} - FURNITURE_KEYS:
             raise ValueError(f"invalid style for {layer}")
         clean = clean_furniture(layer, spec)
         for key in ("opacity", "width", "size", "density", "halo_width"):
@@ -484,7 +484,9 @@ def clean_appearance(value, layer_ids):
                 if spec[key] not in choices:
                     raise ValueError(f"invalid {layer} {key}")
                 clean[key] = spec[key]
-        for key in ("color", "halo_color"):
+        if "water_color" in spec and layer != "labels":
+            raise ValueError("only the labels layer has a colour for water names")
+        for key in ("color", "halo_color", "water_color"):
             if key in spec:
                 if not isinstance(spec[key], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", spec[key]):
                     raise ValueError(f"{layer} {key} must be a six-digit hex color")

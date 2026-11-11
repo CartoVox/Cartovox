@@ -148,7 +148,7 @@
       if (!ids.includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('Unknown layer style.');
       const clean = {};
       for (const [key, value] of Object.entries(spec)) {
-        if (key === 'color' || key === 'halo_color') {
+        if (key === 'color' || key === 'halo_color' || (key === 'water_color' && id === 'labels')) {
           if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error('Invalid ink color.');
           clean[key] = value;
         } else if (key === 'font' || key === 'symbol') {
@@ -519,12 +519,13 @@
         if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');
         if (['labels', 'captions', ...Object.keys(furniture.designs)].includes(id)) keys.push('halo_color', 'halo_width', 'font');
         if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
+        if (id === 'labels') keys.push('water_color');
         if (placed) keys.push('x', 'y');
         if (id === 'legend') keys.push('columns');
         if (id === 'border') keys.push('inset');
         if (id === 'cartouche') keys.push('title', 'subtitle', 'author', 'date');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain color') : ['mountains', 'forests', 'clouds', 'paint'].includes(id) ? t('Recolor') : t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
+          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain color') : ['mountains', 'forests', 'clouds', 'paint'].includes(id) ? t('Recolor') : t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), water_color: t('Water names color'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
             blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date')}[key];
           const select = ['font', 'symbol', 'design', 'columns', 'blend'].includes(key);
           const input = doc.createElement(select ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
@@ -548,7 +549,8 @@
             input.type = key.includes('color') ? 'color' : 'number';
             const position = key === 'x' || key === 'y';
             const fallback = position ? furniture.positions[id]?.[key] ?? 50 : key === 'inset' ? furniture.border_inset?.default ?? 2 : 1;
-            input.value = spec[key] ?? (key === 'color' ? (id === 'paper' ? '#7a5c38' : '#333333') : key === 'halo_color' ? '#ffffff' : fallback);
+            input.value = spec[key] ?? (key === 'color' ? (id === 'paper' ? '#7a5c38' : '#333333') : key === 'halo_color' ? '#ffffff'
+              : key === 'water_color' ? '#243e60' : fallback);
             if (input.type !== 'color') {
               input.min = position || ['opacity', 'halo_width', 'inset'].includes(key) ? 0 : .25;
               input.max = position ? 100 : key === 'opacity' ? 1 : key === 'inset' ? furniture.border_inset?.max ?? 12 : 4;

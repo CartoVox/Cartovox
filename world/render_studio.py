@@ -2170,6 +2170,22 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     return placed, dropped
 
 
+#: The ink of a sea's, lake's or gulf's name until the author picks one.
+WATER_INK = (36, 62, 96, 255)
+
+
+def label_ink(plan_data: Mapping[str, Any], record: Mapping[str, Any]) -> Tuple[int, int, int, int]:
+    """A name's ink: water names in their own colour, as hydrography is
+    lettered on a printed map, the rest in the layer's."""
+    if record.get("water"):
+        own = cartography.style(plan_data, "labels").get("water_color")
+        if own:
+            from PIL import ImageColor
+            return ImageColor.getrgb(own) + (255,)
+        return cartography.color(plan_data, "labels", WATER_INK)
+    return cartography.color(plan_data, "labels", INK + (255,))
+
+
 def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     placed = cache.get("placed_labels")
     sheet_width = window.plan["resolution"]["width"]
@@ -2214,8 +2230,7 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
             px = record["x"] + shift - ox
             py = record["y"] - oy
             font = _font_for(cache, record["size"], record["font"])
-            colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
-            colour = cartography.color(window.plan, "labels", colour)
+            colour = label_ink(window.plan, record)
             if has_leader:
                 # Quantize in sheet coordinates before translating into this
                 # tile. Pillow clips a fractional line endpoint differently
@@ -2266,8 +2281,7 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
         })
         ET.SubElement(group, "title").text = str(record["name"])
         font = _font_for(cache, record["size"], record["font"])
-        ink = cartography.color(plan_data, "labels",
-                                 (36, 62, 96, 255) if record.get("water") else INK + (255,))
+        ink = label_ink(plan_data, record)
         halo = cartography.halo_color(plan_data, "labels")
         halo_width = round(max(1, record["size"] / 9) * spec.get("halo_width", 1))
         has_leader = (record["leader"]
@@ -2330,8 +2344,7 @@ def label_records_document(plan_data: Dict[str, Any],
     marked = "settlements" not in plan_data["layer_ids"]
     labels = []
     for record in placed:
-        ink = cartography.color(plan_data, "labels",
-                                (36, 62, 96, 255) if record.get("water") else INK + (255,))
+        ink = label_ink(plan_data, record)
         labels.append({
             "id": str(record["id"]), "name": str(record["name"]),
             "x": float(record["x"]), "y": float(record["y"]),

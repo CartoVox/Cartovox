@@ -946,3 +946,18 @@ def test_a_tilted_view_can_stand_under_a_sky_with_haze_over_its_far_ground():
     assert tuple(near) == (40, 90, 30)
     assert far.sum() > near.sum(), "the far ground fades into the bright horizon"
     assert rs.dress_sky(image, "clear") is image
+
+
+def test_water_names_take_their_own_colour(world):
+    """Seas and lakes are named in their own ink, which the author may choose,
+    while the land's names keep the layer's colour."""
+    plan = rs.plan(world, resolution=512, layers=["labels"],
+                   appearance={"layer_styles": {"labels": {"color": "#112233",
+                                                           "water_color": "#3355aa"}}})
+    assert rs.label_ink(plan, {"water": True}) == (0x33, 0x55, 0xaa, 255)
+    assert rs.label_ink(plan, {"water": False}) == (0x11, 0x22, 0x33, 255)
+    plain = rs.plan(world, resolution=512, layers=["labels"])
+    assert rs.label_ink(plain, {"water": True}) == rs.WATER_INK
+    with pytest.raises(ValueError, match="water names"):
+        rs.plan(world, resolution=512, layers=["rivers"],
+                appearance={"layer_styles": {"rivers": {"water_color": "#3355aa"}}})
