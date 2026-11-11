@@ -115,6 +115,9 @@
      the map is at rest once it has not moved for this long. */
   const DETAIL_CELL_PX = 4;
   const DETAIL_SETTLE_MS = 700;
+  /* While a finer-detail job runs, how often the map looks for tiles it
+     has finished. */
+  const DETAIL_WATCH_MS = 2500;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -567,7 +570,7 @@
         `/api/worlds/${encodeURIComponent(worldId)}/continents/${number}/detail`, { method: 'DELETE' });
       announce(ok ? t('Finer detail freed: {size}', { size: bytesText(body.freed_bytes) })
         : (body.error || t('The finer detail could not be freed.')));
-      if (ok && open && !open.region && open.number === number) reload();
+      if (ok && open && !open.region && open.number === number) refreshDetail();
       load();
     }
 
@@ -917,6 +920,25 @@
 
     /* The open continent read again after its tiles were rebuilt: its new
        revision names new tiles, so the drawn ones are let go. */
+    /* The continent's finer detail built or freed: its tiles are asked for
+       again with the new revision, each drawn over the one it replaces until
+       it comes, and its names, places and lines stay where they are (they
+       do not depend on the detail). Anything more changed: reload. */
+    async function refreshDetail() {
+      if (!open || open.region) return false;
+      const current = open;
+      const { ok, body } = await getJson(
+        `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
+      if (!ok || open !== current) return false;
+      if (body.revision !== current.info.revision) return reload();
+      const before = current.info.detail?.revision;
+      current.info = body;
+      syncBar();
+      if (body.detail?.revision !== before) current.sheet = null;
+      draw();
+      return true;
+    }
+
     async function reload() {
       if (!open) return false;
       const current = open;
@@ -927,6 +949,7 @@
       current.info = body;
       current.images = new Map();
       current.coasts = new Map();
+      current.shown = new Map();
       current.sheet = null;
       layer().reset(current.worldId, current.region
         ? { region: current.region, level: current.level } : current.number);
@@ -1078,7 +1101,7 @@
         // The map's own frame, or a reprojected sheet of it (and that sheet).
         projection: (!body.disc && catalogue?.projection) || 'laea', sheet: null,
         overlays: { labels: true, places: true, borders: true, roads: true, rivers: true },
-        images: new Map(), coasts: new Map(), places: null, lines: null, cities: null,
+        images: new Map(), coasts: new Map(), shown: new Map(), places: null, lines: null, cities: null,
         // Each view's key as its tiles draw it, by view, season and choices.
         keys: new Map(),
         // The map's own classes of a view classed by its own things.
@@ -1418,22 +1441,32 @@
       return revision ? `&appearance=${encodeURIComponent(revision)}` : '';
     }
 
+    /* A tile's picture; until it comes, the last picture of the same tile
+       drawn before the finer detail changed stands in (`shown`), so a tile
+       never blanks while a finer one replaces it. */
     function image(tile) {
-      const key = `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
+      const place = `${open.view}|${open.season || ''}|${choicesQuery()}${appearanceQuery()}|${tile.level}|${tile.x}|${tile.y}`;
+      const key = `${place}|${detailQuery()}`;
       let entry = open.images.get(key);
       if (!entry) {
         const picture = new win.Image();
         entry = { picture, ready: false };
         const current = open;
-        picture.onload = () => { entry.ready = true; if (open === current) draw(); };
+        picture.onload = () => {
+          entry.ready = true;
+          current.shown.set(place, entry);
+          if (open === current) draw();
+        };
         picture.src = tileUrl(tile, 'raster');
         open.images.set(key, entry);
       }
-      return entry;
+      const stand = !entry.ready && open.shown.get(place);
+      return stand ? { picture: stand.picture, ready: true, standing: true } : entry;
     }
 
     function coast(tile) {
-      const key = `${tile.level}|${tile.x}|${tile.y}`;
+      const place = `coast|${tile.level}|${tile.x}|${tile.y}`;
+      const key = `${place}|${detailQuery()}`;
       let entry = open.coasts.get(key);
       if (!entry) {
         entry = { paths: null };
@@ -1441,10 +1474,11 @@
         const current = open;
         getJson(tileUrl(tile, 'geography')).then(({ ok, body }) => {
           entry.paths = ok ? (body.paths || []).map(path => new win.Path2D(path.d)) : [];
+          current.shown.set(place, entry);
           if (open === current) draw();
         }).catch(() => { entry.paths = []; });
       }
-      return entry;
+      return entry.paths ? entry : open.shown.get(place) || entry;
     }
 
     async function loadOverlays(current) {
@@ -1558,6 +1592,8 @@
       for (let depth = 0; depth <= level; depth += 1) {
         for (const tile of tilesFor(info, depth, left, top, right, bottom)) {
           const entry = image(tile);
+          // A tile standing in for the one coming is drawn, and waited for.
+          if (entry.standing && depth === level) waiting += 1;
           if (!entry.ready) { if (depth === level) waiting += 1; continue; }
           const sx = ((tile.cellX - camera.cx) * camera.scale + width / 2) * ratio;
           const sy = ((tile.cellY - camera.cy) * camera.scale + height / 2) * ratio;
@@ -1684,14 +1720,20 @@
       }
       detailJob = { worldId: current.worldId, number: current.number };
       stage?.setAttribute('data-finer', 'building');
+      // The tile nearest the middle is finished first: take each tile in
+      // as it is (continent_detail._build_level).
+      const watch = win.setInterval(() => {
+        if (open === current && detailJob) refreshDetail();
+      }, DETAIL_WATCH_MS);
       note(level === 'finest' ? t('Finest detail is coming for this place…')
         : t('Fine detail is coming for this place…'));
       const done = async (message) => {
+        win.clearInterval(watch);
         detailJob = null;
         stage?.setAttribute('data-finer', 'idle');
         if (open !== current) return;
         if (message) note(message);
-        await reload();
+        await refreshDetail();
       };
       bridge().pollGenerationLogs?.(current.worldId, {
         kind: 'continent_detail',

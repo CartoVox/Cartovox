@@ -101,9 +101,10 @@
 
   /* A curved name set again along the line through its glyphs' centres
      (`points`, screen px, as drawn at a larger scale), at its own advances,
-     centred where it was: each glyph's centre and angle (degrees, screen
-     up positive, as the server gives them). */
-  function relay(points, advances) {
+     centred where it was and moved `shift` px along the line: each glyph's
+     centre and angle (degrees, screen up positive, as the server gives
+     them). */
+  function relay(points, advances, shift = 0) {
     if (points.length < 2) return points.map(([x, y]) => [x, y, 0]);
     const lengths = [0];
     for (let i = 1; i < points.length; i += 1) {
@@ -115,7 +116,7 @@
     const first = advances[0] / 2;
     const last = advances[advances.length - 1] / 2;
     const span = width - first - last;
-    let at = total / 2 - span / 2;
+    let at = total / 2 - span / 2 + shift;
     const out = [];
     let segment = 1;
     for (let i = 0; i < advances.length; i += 1) {
@@ -167,7 +168,12 @@
     const out = { id: label.id, label, size, boxes: [], glyphs: [], mark: null };
     if (Array.isArray(label.glyphs) && label.glyphs.length) {
       const points = label.glyphs.map(g => view.toScreen(g[1] * frame.width, g[2] * frame.height));
-      const placed = stretch > 1.02 ? relay(points, advances)
+      // The server sets a name `variant` of the way along its line's spare
+      // length, in pixels at each zoom (world/continent_labels.layout): on
+      // the ground its middle moves as the zoom does, by this much from
+      // where the zoom it was set at put it, so it never jumps at the next.
+      const along = Number.isFinite(label.variant) ? (0.5 - label.variant) * width * (1 - stretch) : 0;
+      const placed = stretch > 1.02 ? relay(points, advances, along)
         : label.glyphs.map((g, i) => [points[i][0], points[i][1], g[3]]);
       placed.forEach(([x, y, angle], i) => {
         const ch = chars[i] ?? '';
@@ -186,12 +192,16 @@
         out.boxes.push([ax - mark / 2, ay - mark / 2, ax + mark / 2, ay + mark / 2]);
       }
     } else {
-      // An area's or the water's name: centred where the server slid it.
-      const px = label.box_px || [];
-      const cx = ((px[0] + px[2]) / 2) / ppc;
-      const cy = ((px[1] + px[3]) / 2) / ppc;
-      const [sx, sy] = view.toScreen(cx, cy);
-      box = textBox(sx, sy, width, height, 'mm');
+      // An area's or the water's name: slid off its anchor by whole lines,
+      // the same pixels at every zoom (`slide_px`), so it never jumps.
+      if (Array.isArray(label.slide_px) && Array.isArray(label.at)) {
+        const [ax, ay] = view.toScreen(label.at[0] * frame.width, label.at[1] * frame.height);
+        box = textBox(ax + label.slide_px[0] * shrink, ay + label.slide_px[1] * shrink, width, height, 'mm');
+      } else {
+        const px = label.box_px || [];
+        const [sx, sy] = view.toScreen(((px[0] + px[2]) / 2) / ppc, ((px[1] + px[3]) / 2) / ppc);
+        box = textBox(sx, sy, width, height, 'mm');
+      }
     }
     out.boxes.unshift(box);
     let x = box[0];

@@ -477,6 +477,16 @@ def drawn(label: Mapping[str, Any], zoom: int, shape) -> Dict[str, Any]:
     if "glyphs" in geometry:
         out["glyphs"] = [[ch, *_fraction(gx, gy, shape, ppc), round(angle, 1)]
                          for (gx, gy, angle), ch in zip(geometry["glyphs"], label["text"])]
+        # Where along its line the name was set: the viewer keeps it there
+        # between zooms (web/continent-labels.js).
+        out["variant"] = float(label["variant"])
+    elif "offset_px" not in geometry:
+        # An area's or the water's name slid off its anchor by whole lines,
+        # in pixels at every zoom: the viewer sets it there, so it does not
+        # jump as the zoom changes.
+        sx, sy = label["variant"]
+        height = float(label["size"]) * 1.25
+        out["slide_px"] = [round(sx * height, 1), round(sy * height, 1)]
     return out
 
 

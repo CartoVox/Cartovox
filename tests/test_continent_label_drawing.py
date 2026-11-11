@@ -94,3 +94,33 @@ def test_a_place_is_drawn_inside_the_boxes_its_placement_kept_clear():
     assert len(boxes) == len(server["boxes"]) == 2
     for mine, theirs in zip(boxes, server["boxes"]):
         assert mine == pytest.approx(list(theirs), abs=1e-6)
+
+
+def test_area_and_line_names_do_not_jump_between_label_zooms():
+    """A name drawn from the tile of one label zoom and from that of the
+    next lands in the same place at the scale where the viewer switches
+    from one to the other: it moves with the ground, never by a jump."""
+    from world.continent_labels import drawn
+    shape = (100, 100)
+    area = {"id": "forest-1", "text": "The Greywood", "kind": "forest", "class": "forest",
+            "rank": 1, "priority": 5, "min_zoom": 1, "max_zoom": 4, "placement": "area",
+            "size": 12, "tracking": 0.1, "upper": False, "bold": False, "italic": True,
+            "anchor": [40.0, 60.0], "variant": (0.0, -1.0)}
+    path = [[50.0, 10.0 + i] for i in range(70)]
+    line = {**area, "id": "river-1", "kind": "river", "class": "river", "placement": "line",
+            "text": "Riverford", "path": path, "variant": 0.34, "anchor": [50.0, 45.0]}
+    scale = cell_px(shape[0], shape[1], 3)
+    for label in (area, line):
+        centres = []
+        for zoom in (2, 3):
+            record = {**drawn(label, zoom, shape), "set_zoom": zoom}
+            centres.append(_node("""
+              const [label, scale] = args;
+              const shape = api.geometry(label, {
+                frame: { width: 100, height: 100 }, scale, toScreen: (x, y) => [x * scale, y * scale] });
+              const xs = shape.boxes.map(b => (b[0] + b[2]) / 2);
+              const ys = shape.boxes.map(b => (b[1] + b[3]) / 2);
+              process.stdout.write(JSON.stringify([xs.reduce((a, v) => a + v) / xs.length,
+                                                   ys.reduce((a, v) => a + v) / ys.length]));
+            """, record, scale))
+        assert math.dist(*centres) < 1.0, (label["id"], centres)
