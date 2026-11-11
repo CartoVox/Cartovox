@@ -489,8 +489,13 @@ def _rounded_duration_range(low: float, high: float) -> list[int]:
     low = max(1.0, float(low))
     high = max(low, float(high))
     quantum = 15 if high < 10 * 60 else 60
+    # A low edge under one step goes to the nearest 5 s, not to "1 sec": a
+    # Sketch rebuild of about 18 s read "1 sec–30 sec".
+    floor = int(math.floor(low / quantum) * quantum)
+    if floor < 1:
+        floor = max(5, int(5 * round(low / 5)))
     return [
-        max(1, int(math.floor(low / quantum) * quantum)),
+        max(1, floor),
         max(1, int(math.ceil(high / quantum) * quantum)),
     ]
 

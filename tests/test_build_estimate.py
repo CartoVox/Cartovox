@@ -348,3 +348,38 @@ def test_the_rebuild_review_quotes_the_band_the_rebuild_opens_with():
     slow = build_estimate.quote("rebuild", width=1440, height=720, history=[row])
     assert slow["basis"] == "history"
     assert slow["range_seconds"][0] >= 2.5 * band["range_seconds"][0]
+
+
+def test_a_local_rebuild_quote_holds_the_measured_rebuilds():
+    """A Quick local rebuild took 34-45 s on the reference machine (10
+    November 2026) while its review quoted "15-30 sec"; the reference band
+    now holds what was measured, and a Sketch one no longer reads "1 sec"."""
+    from world import build_estimate
+    quick = build_estimate.quote("local_rebuild", width=720, height=360, history=[])
+    low, high = quick["range_seconds"]
+    assert low <= 34 and high >= 45, quick
+    sketch = build_estimate.quote("rebuild", width=360, height=180, history=[])
+    assert sketch["range_seconds"][0] >= 5, sketch
+
+
+def test_a_quote_from_this_machine_adds_the_time_spent_outside_phases():
+    """A local rebuild reads its saved ground back before its first phase
+    opens; its record's wall clock holds that time and its phases do not, so
+    a quote from them adds the difference back."""
+    from world import build_estimate, build_history
+    from world.config import CONFIG
+    cfg = dataclasses.replace(CONFIG, width=720, height=360)
+    machine = build_history.timing_machine()
+    reference = build_estimate.reference_seconds("local_rebuild", "quick")
+    phases = [{"key": key, "seconds": round(value * 0.6, 1)} for key, value in reference.items()]
+    timed = sum(phase["seconds"] for phase in phases)
+    wall = timed + 8.0
+    row = {"seconds": wall, "width": 720, "height": 360, "phases": phases,
+           "workload": {"build_kind": "local_rebuild", "machine": machine}}
+    prior = build_estimate.prior("local_rebuild", cfg, history=[row], atlas_request={"draw": False})
+    assert prior.basis == "history"
+    assert sum(prior.seconds.values()) == pytest.approx(timed, abs=0.5)
+    # The band is drawn around the wall clock: the phases and the 8 s before them.
+    expected = build_estimate._band(wall, True)
+    assert list(prior.band) == [float(value) for value in expected]
+    assert expected != build_estimate._band(timed, True)

@@ -91,15 +91,24 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
     },
 }
 
-#: A whole build on the reference machine, in seconds. A new world's are the
-#: preflight's own reference builds (BASE_DURATION_SECONDS sits around them);
-#: a rebuild's are this record's (whole: 39.4, 84.9 and 273.4 s; local: 22.9,
-#: 38.5 and 75.9 s), scaled by the ratio of the preflight's new worlds to this
-#: record's (47.6, 81.8 and 282.6 s, on a machine busy with other work).
+#: A whole build on the reference machine, wall clock in seconds. A new
+#: world's are the preflight's own reference builds of 7 November 2026
+#: (world/generation_preflight.py; BASE_DURATION_SECONDS sits around them).
+#: A rebuild's were measured on 10 November 2026 (generator epoch 126) on the
+#: same machine, busy with other work: Studio's starter brief, seed 20260914,
+#: each tier's new world, then rebuilt whole and locally with one 300 m
+#: hollow on unglaciated interior lowland. Whole: Sketch 17.7 and 20.9 s,
+#: Quick 45.5 s, Full 243.9 and 134.9 s; local: Sketch 22.8, 31.4, 16.6 and
+#: 17.2 s, Quick 40.8 and 37.5 s, Full 106.7 s; each scaled by the ratio of
+#: the preflight's new worlds to that run's (Sketch 20.0 and 23.4 s, Quick
+#: 40.7 s, Full 161.6 s). The 18 October figures these replace were scaled
+#: from a slower record and quoted a Quick local rebuild that took 34-40 s as
+#: "15-30 sec". A local rebuild's wall clock holds the 2-30 s it spends
+#: reading its saved ground back before its first phase opens.
 REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
-    "generation": {"sketch": 34.0, "quick": 55.7, "full": 177.3},
-    "rebuild": {"sketch": 28.1, "quick": 57.8, "full": 171.5},
-    "local_rebuild": {"sketch": 16.4, "quick": 26.2, "full": 47.6},
+    "generation": {"sketch": 20.4, "quick": 46.2, "full": 145.6},
+    "rebuild": {"sketch": 18.1, "quick": 51.6, "full": 170.0},
+    "local_rebuild": {"sketch": 18.8, "quick": 44.5, "full": 96.0},
 }
 
 #: How much longer the two climate phases take without the compiled transport
@@ -172,6 +181,19 @@ def _history_seconds(rows: Sequence[Mapping[str, Any]]) -> Dict[str, float]:
             if isinstance(seconds, (int, float)) and seconds >= 0:
                 seen.setdefault(str(phase.get("key")), []).append(float(seconds))
     return {key: statistics.median(values) for key, values in seen.items()}
+
+
+def _outside_phases(rows: Sequence[Mapping[str, Any]]) -> float:
+    """The median of what this machine's matching builds spent outside their
+    phases: a local rebuild reads its saved ground back and works out the
+    edit's area before its first phase opens, a Full one for half a minute."""
+    spent = []
+    for row in rows:
+        seconds = row.get("seconds")
+        phases = [phase.get("seconds") for phase in row["phases"] if isinstance(phase, Mapping)]
+        if isinstance(seconds, (int, float)) and all(isinstance(value, (int, float)) for value in phases):
+            spent.append(max(0.0, float(seconds) - sum(phases)))
+    return statistics.median(spent) if spent else 0.0
 
 
 def _plate_seconds(cfg: Any, tier: str, request: Mapping[str, Any]) -> float:
@@ -291,6 +313,10 @@ def prior(kind: str, cfg: Any, *, skip: Sequence[str] = (),
         total = sum(seconds.values())
         if total <= 0:
             return None
+        # The reference figures are wall clock; phases timed on this machine
+        # leave out what its builds spent outside them, so that is added back.
+        if measured:
+            total += _outside_phases(rows)
         band = None
         if family == "generation":
             band = _generation_band(cfg, tier, request, history, memory_profile, source_kind)
