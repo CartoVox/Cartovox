@@ -452,3 +452,18 @@ def test_a_town_at_an_oasis_draws_its_spring_on_flat_ground():
     assert _water_design(3000, evidence, aquifer)['springCount'] >= 1
     # Shallow water over rock too thin for a well is no spring there.
     assert _water_design(3000, {**evidence, 'aquifer_thickness_m': 100.0}, aquifer)['springCount'] == 0
+
+
+def test_a_market_town_is_walled_only_where_its_size_or_its_history_warrants(tmp_path):
+    """A regional centre of three thousand was walled for its tier alone. Now a town is
+    walled when it is a capital, a town of five thousand or more, or a place its
+    history says was fought over."""
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_lore.json';lore=json.loads(path.read_text())
+    lore['realms'][1]['capital']='Somewhere else';path.write_text(json.dumps(lore))
+    quiet=settlement_context(str(world),world.name,'s1')['recipe']['settlement']
+    assert quiet['population']==3000 and not quiet['walls']
+    name=quiet['name']
+    (world/'historical_map.json').write_text(json.dumps({'eras':[{'id':'e1','title':'The wars','start_year':100,'end_year':400,
+        'events':[{'id':'a','type':'war','title':f'The siege of {name}','year':310,'participants':[name]}]}]}))
+    assert settlement_context(str(world),world.name,'s1')['recipe']['settlement']['walls']

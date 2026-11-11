@@ -560,6 +560,33 @@ def faith_seat_near(lore, rows, lat, lon, radius_km=6371, reach_km=FAITH_SEAT_RE
     return best
 
 
+#: A town this size was walled whatever its history (a market town of a few thousand
+#: was walled only where it had been fought over).
+WALLED_TOWN_POPULATION = 5000
+#: The smallest place its history can wall: below it a village keeps a hedge and a ditch.
+WALLED_HISTORY_POPULATION = 1000
+#: What in a place's history says it was fought over.
+_WAR = re.compile(r"\b(war|wars|battle|siege|besieged|sack|sacked|raid|raided|raiders|invaded|invasion|conquest|conquered|stormed|burned|burnt|captured|fell)\b", re.IGNORECASE)
+
+
+def _walled(folder, site, population, capital, lonlat, radius_km):
+    """Whether a place is planned with a town wall: a realm's capital, a town of
+    WALLED_TOWN_POPULATION or more, or a town its history says was fought over (a war
+    or a battle at it, a siege, a sack, a raid). Before, the walls went by tier alone,
+    so every regional centre of three thousand was walled and a town of six thousand
+    was not."""
+    if capital or population >= WALLED_TOWN_POPULATION:
+        return True
+    if population < WALLED_HISTORY_POPULATION:
+        return False
+    from .city_chronicle import place_chronicle
+    try:
+        events = place_chronicle(folder, str(site['id']), str(site.get('name') or ''), lonlat, radius_km)['events']
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+    return any(row['kind'] in ('war', 'sacked', 'battle', 'siege', 'raid') or _WAR.search(row['title'] or '') for row in events)
+
+
 def settlement_context(folder, world_id, settlement_id, season='annual', region=None, *, for_city=False):
     """The recipe a settlement plans from, with the evidence it was read from.
 
@@ -990,7 +1017,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
     design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
     context = {'version':1,'source':{'reading_version':SETTLEMENT_READING_VERSION,'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':(f"Region map ground ({refined['fine_cell_km']} km cells) for height, climate, relief, rivers and roads; other evidence from the world grid" if region_ground else f"Refined child-map ground ({refined['fine_cell_km']} km cells) for height, climate, biome, relief and river; other evidence from the world grid" if refined else 'Saved regional grid evidence')+'; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
-    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':capital or site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
+    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer,around),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':_walled(folder, site, population, capital, (lon, lat), radius),'temple':True,'capital':capital,'citadel':capital,'plaza':True,'trade':bool(site.get('port')),'port':is_port and (surface in ('coast','lake') or river_port and surface=='river'),'roadBearings':roads+local_roads}}
     # What the town's market credits it with making (the lore's Markets, world/markets.py,
     # as its Services and townsfolk sheet reads them): the plan gives those trades their
     # quarters, tanyards where hides come to market, smithies where metal is worked.
