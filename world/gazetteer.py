@@ -3067,9 +3067,12 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         if handbook:
             dossier["pages"].append(handbook)
     dossier["figures"] = _figures_for(world, fid, name)
+    # The arms are the place's, not part of what the author wrote, which
+    # leads the dossier on its own.
     _arms_part(world, dossier, "places", world.place_arms.get(fid),
                next((section["facts"] for section in dossier["sections"]
-                     if isinstance(section, dict) and isinstance(section.get("facts"), list)), None))
+                     if isinstance(section, dict) and section.get("id") != "written"
+                     and isinstance(section.get("facts"), list)), None))
     _city_part(world, dossier, fid)
     return _finish(world, dossier)
 
