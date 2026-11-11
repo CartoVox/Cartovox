@@ -539,8 +539,14 @@ export function chunkHarbour(chunk,field,{village=false}={}){
     const s=14+k*JETTY_EVERY_M-from;
     if(s<3||s+3>l)continue;
     const h=hash32(t.serial[i],k);
-    const c=[a[0]+u[0]*s,a[1]+u[1]*s],edge=shore(c,n),reach=14+(h%7);
+    const c=[a[0]+u[0]*s,a[1]+u[1]*s],edge=shore(c,n);
     if(edge===null)continue;
+    // Out a third of the open water at most: a river's jetties reached most of the way
+    // across it.
+    let water=0;
+    while(water<60&&wet(c[0]+n[0]*(edge+water+2),c[1]+n[1]*(edge+water+2)))water+=2;
+    const reach=Math.min(14+(h%7),water/3);
+    if(reach<6)continue;
     let open=true;
     for(let d=edge+1;d<=edge+reach+4&&open;d+=2)open=wet(c[0]+n[0]*d,c[1]+n[1]*d);
     const root=Math.max(half,edge-1.5),p=[c[0]+n[0]*root,c[1]+n[1]*root],q=[c[0]+n[0]*(edge+reach),c[1]+n[1]*(edge+reach)];
