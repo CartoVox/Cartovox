@@ -31,6 +31,8 @@
   //: other CartoVox preference. Recipes and their art stay under this together.
   const STORE_LIMIT = 3.5 * 1024 * 1024;
   const RECENT_LIMIT = 30;
+  //: How long a typed or stepped width or size waits for the next keystroke.
+  const STYLE_PAUSE_MS = 300;
   const FORMAT = 'atlas-cartography-recipe';
   //: What each blend mode is called where an author chooses one.
   const BLEND_LABELS = {normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay',
@@ -1157,13 +1159,40 @@
         const input = e.target.closest('[data-layer-style]');
         if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }
         if (!input.checkValidity()) { input.reportValidity(); return; }
-        const before = settings();
+        // The value before a drag or typing began, which painted as it went.
+        const before = styleGesture?.input === input ? styleGesture.before : settings();
+        endStyleGesture();
+        applyLayerStyle(input);
+        history.record('change layer style',before,settings());update();
+      });
+      /* While a number is typed or stepped, or a colour dragged: what the
+         browser lays on itself (opacity, a colour) is painted at once, and
+         any other number (a width, a size) once the author pauses. The
+         change that ends it is recorded once, from where it began. */
+      let styleGesture = null;
+      const LIVE_STYLE_KEYS = new Set(['opacity', 'color']);
+      function endStyleGesture() {
+        if (styleGesture?.timer) clearTimeout(styleGesture.timer);
+        styleGesture = null;
+      }
+      function applyLayerStyle(input) {
         const spec = studio.appearance.layer_styles[input.dataset.layerStyle] ||= {};
         const key = input.dataset.styleKey;
         const value = input.type === 'number' || key === 'columns' ? Number(input.value) : input.value;
         // An emptied cartouche line is left out, so the title falls back to the world's name.
         if (input.type === 'text' && !value.trim()) delete spec[key]; else spec[key] = value;
-        history.record('change layer style',before,settings());update();
+      }
+      listen(node('render-layers'), 'input', e => {
+        const input = e.target.closest('[data-layer-style]');
+        if (!input || !['number', 'color'].includes(input.type) || input.value === '' || !input.checkValidity()) return;
+        if (styleGesture?.input !== input) { endStyleGesture(); styleGesture = {input, before: settings(), timer: null}; }
+        if (styleGesture.timer) { clearTimeout(styleGesture.timer); styleGesture.timer = null; }
+        if (LIVE_STYLE_KEYS.has(input.dataset.styleKey)) { applyLayerStyle(input); update(); return; }
+        styleGesture.timer = setTimeout(() => {
+          if (!alive || styleGesture?.input !== input) return;
+          styleGesture.timer = null;
+          if (input.checkValidity()) { applyLayerStyle(input); update(); }
+        }, STYLE_PAUSE_MS);
       });
       listen(node('btn-render-save-recipe'), 'click', () => {
         const name = node('render-recipe-name').value.trim();

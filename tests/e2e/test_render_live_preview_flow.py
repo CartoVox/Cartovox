@@ -119,5 +119,24 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     page.wait_for_function("""() => document.getElementById('render-preview-img').dataset.liveState === 'painted'
       && !document.getElementById('btn-render-preview').hasAttribute('aria-busy')""", timeout=60000)
     assert len(drawn) == count + 1
+    # Only the coastline is drawn again: no other layer reads its width.
+    assert json.loads(drawn[-1].post_data).get("only") == ["coastline"]
+
+    # An opacity is painted while it is dragged or typed, before any change
+    # event, and asks the server for nothing.
+    count = len(drawn)
+    page.evaluate("""() => {
+      const input = [...document.querySelectorAll('[data-layer-style]')]
+        .find(node => node.getAttribute('aria-label') === 'Coastline opacity');
+      const image = document.getElementById('render-preview-img');
+      image.dataset.livePaintMs = '';
+      input.value = '0.6';
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    }""")
+    page.wait_for_function("""() => {
+      const image = document.getElementById('render-preview-img');
+      return image.dataset.livePaintMs !== '' && image.dataset.liveState === 'painted';
+    }""", timeout=5000)
+    assert len(drawn) == count
     print("live preview", json.dumps({"diff": report, "after_tweak": difference,
                                       "tweaks": timings}))
