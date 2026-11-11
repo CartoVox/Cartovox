@@ -90,6 +90,39 @@ def test_the_window_holds_the_land_at_the_maps_shape(world):
     assert view["west"] <= -90.0 and view["east"] >= 120.0
 
 
+def _ring(columns, rows=(30, 60), thin=None, height=90, width=180):
+    """A landmass over ``columns`` of a world 2 degrees a cell, one cell tall
+    in the ``thin`` columns."""
+    from types import SimpleNamespace
+    land = np.zeros((height, width), dtype=bool)
+    land[rows[0]:rows[1], columns] = True
+    if thin is not None:
+        land[rows[0] + 1:rows[1], thin] = False
+    return SimpleNamespace(land=land, landmass=np.where(land, 1, 0), height=height, width=width,
+                           summary={"landmasses": [{"label": 1, "rank": 0}]})
+
+
+def test_a_continent_round_the_world_is_framed_whole_cut_where_it_is_thinnest():
+    # Round every column, thin about 60 degrees east: the frame is the world
+    # round, cut there rather than at the date line.
+    ring = _ring(np.arange(180), thin=np.arange(116, 124))
+    view = bm.window(ring, "continent", 0.7)
+    assert abs((view["east"] - view["west"]) - 360.0) < 1e-6
+    assert abs(((view["west"] + 180.0) % 360.0) - 240.0) < 6.0
+    # Round all but ten degrees: padded only into that sea, no coast twice.
+    gap = np.concatenate([np.arange(0, 85), np.arange(90, 180)])
+    view = bm.window(_ring(gap), "continent", 0.7)
+    assert view["east"] - view["west"] <= 360.0 + 1e-6
+    assert view["west"] <= 0.0 and view["east"] >= 350.0
+    # Too tall for a wide page even at the world round: paper either side,
+    # and the map keeps its shape.
+    tall = bm.window(_ring(np.arange(180), rows=(5, 85)), "continent", 3.0)
+    assert tall["east"] - tall["west"] <= 360.0 + 1e-6 and tall["width_share"] < 1.0
+    shape = ((tall["east"] - tall["west"]) * tall["k"] / tall["width_share"]
+             / ((tall["north"] - tall["south"]) / tall["height_share"]))
+    assert abs(shape - 3.0) < 1e-6
+
+
 def test_a_continent_of_the_authors_choosing_and_borders_and_roads(world, monkeypatch):
     request = bm.clean_request({"focus": "L3", "roads": "1"})
     assert request["focus"] == "L3" and request["borders"] is True and request["roads"] is True

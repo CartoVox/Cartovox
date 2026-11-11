@@ -186,11 +186,23 @@ def _blur(values: np.ndarray, sigma: float) -> np.ndarray:
 
 
 def _span(columns: np.ndarray, width: int) -> Tuple[float, float]:
-    """The narrowest run of longitudes, west to east, that holds every column."""
+    """The narrowest run of longitudes, west to east, that holds every column.
+
+    Ground that holds every column (a continent round the world) is cut
+    where it is thinnest, a few degrees' run of the fewest cells, not at the
+    date line, which may run through its heart."""
     held = np.zeros(width, dtype=bool)
     held[np.unique(columns)] = True
     if held.all():
-        return -180.0, 180.0
+        counts = np.bincount(columns, minlength=width).astype(float)
+        run = max(1, width // 72)
+        thin = np.convolve(np.concatenate([counts, counts[:run - 1]]), np.ones(run), mode="valid")
+        # The middle of the first stretch as thin as the thinnest.
+        lowest = np.flatnonzero(thin <= thin.min())
+        stretch = lowest[:int(np.argmax(np.diff(np.append(lowest, -2)) != 1)) + 1]
+        seam = (int(stretch[len(stretch) // 2]) + run // 2) % width
+        west = seam / width * 360.0 - 180.0
+        return west, west + 360.0
     # The widest gap of empty columns, round the date line, is outside it.
     empty = ~held
     doubled = np.concatenate([empty, empty])
@@ -253,16 +265,22 @@ def window(world: _World, focus: str, aspect: float) -> Dict[str, float]:
     west, east = _span(cols, world.width)
     north = 90.0 - rows.min() / world.height * 180.0
     south = 90.0 - (rows.max() + 1) / world.height * 180.0
-    pad_x, pad_y = (east - west) * 0.06, (north - south) * 0.06
+    # Never more than the world round: ground that wraps most of the way
+    # round is padded only into the sea beyond it, so no coast comes twice.
+    pad_x = min((east - west) * 0.06, (360.0 - (east - west)) / 2.0)
+    pad_y = (north - south) * 0.06
     west, east = west - pad_x, east + pad_x
     north, south = min(84.0, north + pad_y), max(-84.0, south - pad_y)
     lat0 = (north + south) / 2.0
     k = math.cos(math.radians(lat0))
     wide, tall = (east - west) * k, north - south
-    share = 1.0
+    share = width_share = 1.0
     if wide / tall < aspect:
-        grow = (tall * aspect / k - (east - west)) / 2.0
+        grow = min((tall * aspect / k - (east - west)) / 2.0, (360.0 - (east - west)) / 2.0)
         west, east = west - grow, east + grow
+        # Widened to the whole world round and still narrower than the
+        # page: the map keeps its shape, centred, with paper either side.
+        width_share = (east - west) * k / (tall * aspect)
     else:
         grow = (wide / aspect - tall) / 2.0
         if north + grow <= LAT_LIMIT and south - grow >= -LAT_LIMIT:
@@ -274,7 +292,8 @@ def window(world: _World, focus: str, aspect: float) -> Dict[str, float]:
             south = max(-LAT_LIMIT, south - grow)
             share = (north - south) / (wide / aspect)
     return {"west": west, "east": east, "south": south, "north": north, "lat0": lat0,
-            "lon0": (west + east) / 2.0, "k": k, "height_share": min(1.0, share)}
+            "lon0": (west + east) / 2.0, "k": k, "height_share": min(1.0, share),
+            "width_share": min(1.0, width_share)}
 
 
 # ---------------------------------------------------------------------------
@@ -522,6 +541,8 @@ def _page(world_dir: str, world: _World, request: Mapping[str, Any], layout: Map
     # A frame whose ground ends at a pole is shorter than the page's map area.
     shown = mh * view.get("height_share", 1.0)
     my, mh = my + (mh - shown) / 2.0, shown
+    shown = mw * view.get("width_share", 1.0)
+    mx, mw = mx + (mw - shown) / 2.0, shown
     axes = figure.add_axes(box(mx, my, mw, mh))
     axes.axis("off")
     k, lon0 = view["k"], view["lon0"]
