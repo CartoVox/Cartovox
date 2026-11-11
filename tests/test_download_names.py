@@ -314,6 +314,9 @@ COMPUTED_PAGE_NAMES = {
     ("world-canvas-files.js", "result.name"): "'drawn-world.png'",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
     ("voxels.js", "filename"): "ends '.png'",
+    ("voxels.js", "name"): "the flight video, ends '-flight.mp4' or '-flight.webm'",
+    ("map-exports.js", "`treasure-map${query.get('players') === '1' ? '-players' : ''}.${query.get('format')}`"):
+        "format is png or pdf",
     ("flag-editor.js", "`${name.replace(/[^a-zA-Z0-9_-]/g,'_')}-flag.${format}`"): "format is svg or png",
     ("travel.js", "`journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.${kind}`"):
         "kind is csv or gpx",
