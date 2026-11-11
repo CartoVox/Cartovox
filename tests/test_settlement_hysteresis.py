@@ -110,8 +110,12 @@ def drowned(tmp_path_factory):
 def test_ground_lowered_into_the_sea_moves_the_town_on_it(drowned):
     with np.load(drowned.world / "world_data.npz") as saved:
         land = saved["land"].astype(bool)
+        lake = saved["lake"].astype(bool)
     town = drowned.town
-    assert not land[town["row"], town["col"]]
+    # A 150 km sink on this ~200 km grid lowers about one cell: whether that
+    # pit joins the sea or fills as a lake depends on the climate's water
+    # budget, so either kind of water counts as drowned.
+    assert lake[town["row"], town["col"]] or not land[town["row"], town["col"]]
     after = _sites(drowned.world)
     cells = {rec["index"] for rows in after.values() for rec in rows}
     assert town["index"] not in cells
