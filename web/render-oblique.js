@@ -114,7 +114,7 @@
       generation += 1; releaseImage(); busy = false;
       active = {world: state.activeWorldId, entry, opener};
       apply(remembered.get(keyFor(active.world, entry)) || DEFAULTS);
-      node('name').textContent = entry.name;
+      node('name').textContent = entry.title || entry.name;
       node('image').hidden = true; node('empty').hidden = false;
       node('details').textContent = '';
       if (!node('dialog').open) node('dialog').showModal();

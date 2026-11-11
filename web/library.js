@@ -796,6 +796,7 @@
               ${item('replicate-library-world', 'i-generate', t('Build another like this'),
                 ` data-world-name="${escapeHtml(w.name)}"`)}
               ${item('show-world-folder', 'i-folder', t('Show folder'))}
+              ${item('backup-world', 'i-download', t('Back up'))}
             </div>
           </div>`;
     }

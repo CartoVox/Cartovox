@@ -483,6 +483,10 @@
 
       /* What keeping the rivers would change, in the numbers the review
          already shows: land share and separate landmasses. */
+      // A count as the rest of the app writes it ("1 532"): the review
+      // printed "1532" beside a note that said "1,532".
+      const count = value => globalThis.AtlasFormatting?.number?.(Number(value)) ?? String(value);
+
       function riverChange(reading) {
         const change = reading?.change;
         if (!change) return '';
@@ -490,7 +494,7 @@
         const before = Number(change.landmasses_as_drawn || 0);
         const after = Number(change.landmasses_with_rivers || 0);
         const values = { share: share < 0.01 && change.filled_cells ? '<0.01' : share.toFixed(2),
-          pixels: Number(change.filled_cells || 0).toLocaleString(), before, after };
+          pixels: count(change.filled_cells || 0), before: count(before), after: count(after) };
         return before === after
           ? t('Keeping them turns {share}% of the sheet ({pixels} pixels) from water to land; the separate landmasses stay at {before}.', values)
           : t('Keeping them turns {share}% of the sheet ({pixels} pixels) from water to land and changes the separate landmasses from {before} to {after}.', values);
@@ -2187,9 +2191,9 @@
               || kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type') }))}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
-          ${reading('separate landmasses', after.landmasses ?? '—')}
+          ${reading('separate landmasses', after.landmasses == null ? '—' : count(after.landmasses))}
           ${Number(after.landmasses) > 150 && !data.source?.vector && (cleanup.speck_cells || 8) < 256
-            ? `<p class="side-note" data-keep-note data-import-scatter>${escapeHtml(t('{count} pieces of land: many are specks. Clear small islands to merge the scatter into cleaner coasts; Adjust coastline detection sets how small.', { count: Number(after.landmasses).toLocaleString() }))}
+            ? `<p class="side-note" data-keep-note data-import-scatter>${escapeHtml(t('{count} pieces of land: many are specks. Clear small islands to merge the scatter into cleaner coasts; Adjust coastline detection sets how small.', { count: count(after.landmasses) }))}
               <button type="button" class="text-btn" data-import-clear-scatter data-i18n="Clear small islands">Clear small islands</button></p>` : ''}
           ${oneSided ? `<div class="workshop-warn import-one-sided" role="alert">
               <p>${escapeHtml(share > 0.5

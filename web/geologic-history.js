@@ -192,8 +192,10 @@
         return String(Math.round(numeric));
       }
 
+      // A figure that rounds to nothing has no sign: a run's sea level read
+      // "-0 m" (the shared formatter keeps a signed zero on purpose).
       function formatOrbitMetric(value, digits, suffix = '') {
-        return fixed(value, digits, suffix);
+        return fixed(value, digits, suffix).replace(/^-(?=0(?:\.0+)?(?![\d.]))/, '');
       }
 
       function stopHistoryPlayback() {
@@ -961,7 +963,9 @@
           if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
           if (plateSpeedInvalid) return 'Use a starting angular speed from 0 to 2 degrees per Myr, or leave it blank.';
           if (maskSource === 'loading') return 'The starting crust is still being prepared.';
-          if (!maskValid) return 'Draw starting continents before simulating a cycle.';
+          // Both ways on sit right under it; "draw" alone hid the outline
+          // one press away.
+          if (!maskValid) return 'It needs starting continents: use the generated outline or draw your own.';
           return plateProblem();
         };
         const updateRunAvailability = () => {

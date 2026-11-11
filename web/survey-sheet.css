@@ -3703,8 +3703,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 }
 #app .pill-btn::before { content: ''; width: 6px; height: 6px; flex: none; border: 1px solid var(--ink-3); box-sizing: border-box; }
 #app .pill-btn:hover { background: transparent; color: var(--ink); border-color: var(--ink-3); }
-#app .pill-btn.active { background: var(--brass-dim); border-color: var(--brass-line); color: var(--brass); }
-#app .pill-btn.active::before { background: var(--brass); border-color: var(--brass); }
+/* A pill used as a radio (Deep Time's Look ahead) marks its choice with
+   aria-checked, not .active; it showed no choice at all. */
+#app .pill-btn:is(.active, [aria-checked="true"]) { background: var(--brass-dim); border-color: var(--brass-line); color: var(--brass); }
+#app .pill-btn:is(.active, [aria-checked="true"])::before { background: var(--brass); border-color: var(--brass); }
 
 /* Badges and counts: hairline boxes with figures inside. */
 #app .badge {

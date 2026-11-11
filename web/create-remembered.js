@@ -63,7 +63,8 @@
           kind: 'tongues',
           ready: briefReady,
           items: () => (state.activeBrief?.naming?.tongues || []).filter(row => row?.id)
-            .map(row => ({ key: row.id, name: String(row.name || '').trim() || row.id })),
+            // Unnamed, its id ("tongue") read as a name in "Include these?".
+            .map(row => ({ key: row.id, name: String(row.name || '').trim() || t('An unnamed tongue') })),
           remove: (keys) => {
             const gone = new Set(keys);
             const naming = state.activeBrief?.naming;

@@ -135,7 +135,7 @@ def test_open_loads_catalog_plan_and_render_list_without_html_injection():
           honesty:controls['render-honesty'].textContent,
           summary:controls['render-output-summary'].textContent,
           badge:controls['render-studio-badge'].textContent,
-          safeName:strong.textContent, safeInner:strong.innerHTML,
+          safeName:strong.textContent, safeInner:strong.innerHTML, fileName:strong.title,
           layers:controls['render-layers'].children.length,
           textureNote:controls['render-textures'].children[0].textContent};
       });
@@ -155,7 +155,9 @@ def test_open_loads_catalog_plan_and_render_list_without_html_injection():
     assert result["honesty"].startswith("8192 drawing pixels")
     assert "one viewable 8192 × 4096" in result["summary"]
     assert result["badge"] == "8192×4096"
-    assert result["safeName"] == "<img src=x>"
+    # A bundle reads by its style and size; its file name stays as text.
+    assert result["safeName"] == "Full colour · 4K"
+    assert result["fileName"] == "<img src=x>"
     assert result["safeInner"] == ""
     assert result["layers"] == 2
     assert result["textureNote"].startswith("No textures yet")

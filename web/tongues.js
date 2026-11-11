@@ -405,7 +405,9 @@
       ['brief-family-allowed', 'brief-family-forbidden'].forEach((id) => {
         const select = doc.getElementById?.(id);
         if (!select) return;
-        const wanted = tongues().map(row => ({ value: `tongue:${row.id}`, label: row.name || row.id }));
+        // A tongue not named yet: its id ("tongue") read as a name.
+        const wanted = tongues().map(row => ({ value: `tongue:${row.id}`,
+          label: String(row.name || '').trim() || t('Unnamed tongue') }));
         Array.from(select.querySelectorAll('option[data-tongue]')).forEach((option) => {
           if (!wanted.some(row => row.value === option.value)) option.remove();
         });

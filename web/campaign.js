@@ -1057,7 +1057,10 @@ function renderCampaignStudio() {
     if (el.everyCharacter) el.everyCharacter.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
-    setCampaignStatus(state.activeWorldId ? t('No campaign profile yet.') : t('Open a generated world to begin.'));
+    // The list above already says there is none; the note says what to do.
+    setCampaignStatus(state.activeWorldId
+      ? t('Press New campaign to choose what your players can see. The tabletop works without one.')
+      : t('Open a generated world to begin.'));
     document.dispatchEvent(new CustomEvent('atlas:campaign-rendered'));
     return;
   }

@@ -797,7 +797,8 @@
             row.className = 'render-list-row';
             const label = doc.createElement('div');
             const strong = doc.createElement('strong');
-            strong.textContent = entry.name;
+            strong.textContent = bundleTitle(entry);
+            strong.title = entry.name;
             label.appendChild(strong);
             const small = doc.createElement('small');
             small.textContent = t('{count} layers · {size} MB', {count: entry.layers.length, size: (entry.bytes / 1e6).toFixed(1)})
@@ -867,7 +868,7 @@
         const tilt = event.target.closest?.('[data-render-oblique]');
         if (tilt) {
           const tilted = studio.renders.get(tilt.dataset.renderOblique);
-          if (tilted) obliqueCamera?.open(tilted, tilt);
+          if (tilted) obliqueCamera?.open({ ...tilted, title: bundleTitle(tilted) }, tilt);
           return;
         }
         const button = event.target.closest?.('[data-render-view]');
@@ -885,7 +886,7 @@
         const view = {
           id: viewId,
           group: 'cartography',
-          title: `${viewTitle(entry)} · oblique`,
+          title: t('{title} · tilted view', { title: viewTitle(entry) }),
           description: [report.statement, ...(report.notes || [])].join(' '),
           kind: 'render',
           layout: 'world-map',
@@ -914,13 +915,20 @@
         selectMapView(viewId);
       }
 
-      function viewTitle(entry) {
+      /* A bundle as a reader names it, its style and size ("Full colour ·
+         1K"): its file name is a hash ("full-1024px-f1d5…") and was the
+         only name the list and the tilted view showed. */
+      function bundleTitle(entry) {
         const base = (studio.catalog?.bases || [])
           .find(item => item.id === entry.base)?.label
           || entry.base || 'Custom';
         const width = Math.max(Number(entry.resolution?.width || 0), Number(entry.resolution?.height || 0));
         const size = width >= 1024 ? `${Math.round(width / 1024)}K` : `${width}px`;
-        return `Render Studio · ${base} · ${size}`;
+        return `${t(base)} · ${size}`;
+      }
+
+      function viewTitle(entry) {
+        return `Render Studio · ${bundleTitle(entry)}`;
       }
 
       function viewOutput(entry) {

@@ -468,6 +468,14 @@
             case 'duplicate-world':
               services.libraryDomain.duplicateWorld(control.dataset.worldId);
               break;
+            // The same complete project backup as the world's Export menu,
+            // from its card: the Library had Rename and Delete but no way to
+            // keep a copy without opening the world first.
+            case 'backup-world':
+              openAppFile(`/api/worlds/${encodeURIComponent(control.dataset.worldId)}`
+                + '/export/project_backup?include_cache=1', '_self')
+                .catch(error => console.error('The backup failed:', error));
+              break;
             case 'archive-world':
               services.libraryDomain.setArchived(
                 control.dataset.worldId, control.dataset.archived === 'true');

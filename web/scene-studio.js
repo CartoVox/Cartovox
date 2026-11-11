@@ -622,7 +622,11 @@ let renderStudioDomain;
       if (error) { node('scene-width').reportValidity(); status(error); return; }
       try {
         await trackWork(async () => {
-          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid}); await openScene(result.scene);
+          // Made from a world's Scene maps, it belongs to that world from the
+          // start, as an added map image does: unlinked until the author left
+          // it, it was missing from that world's tabletop list.
+          const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
+          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid, ...(link.world_id ? {link} : {})}); await openScene(result.scene);
         }, {control: button, working: 'Creating…'});
       } catch (e) { status(e.message); }
     });

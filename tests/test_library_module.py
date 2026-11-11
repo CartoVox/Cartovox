@@ -821,6 +821,8 @@ def test_a_world_is_renamed_from_its_card_as_canon(active):
     """.replace("ACTIVE", json.dumps(active)))
     assert 'data-ui-action="rename-world" data-world-id="djetuhotep-9a48"' in result["card"]
     assert 'aria-label="More actions for Djetuhotep"' in result["card"]
+    # A copy can be kept from the card, without opening the world first.
+    assert 'data-ui-action="backup-world" data-world-id="djetuhotep-9a48"' in result["card"]
     assert 'data-ui-action="rename-world"' in result["continueHtml"]
     assert result["renamed"] is True and result["asked"][0]["initial"] == "Djetuhotep"
     patches = [row for row in result["requests"] if row["method"] == "PATCH"]

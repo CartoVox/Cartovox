@@ -4090,6 +4090,9 @@
                   <details class="render-painting">
                     <summary data-i18n="Painting">Painting</summary>
                     <p class="side-note" data-i18n="Strokes are kept as paths, so every export size redraws them sharply.">Strokes are kept as paths, so every export size redraws them sharply.</p>
+                    <!-- A walk-through chose a brush and dragged on the map, which
+                         only moved it: the strokes go on this panel's canvas. -->
+                    <p class="side-note" data-i18n="Paint on the drawing canvas further down this panel. Dragging on the map itself only moves the map.">Paint on the drawing canvas further down this panel. Dragging on the map itself only moves the map.</p>
                     <div class="render-row">
                       <label>Paint tool <select id="render-paint-tool"><option value="brush" data-i18n="Brush">Brush</option><option value="erase" data-i18n="Eraser">Eraser</option><option value="stamp" data-i18n="Scatter stamps">Scatter stamps</option><option value="pick" data-i18n="Pick colour from the map">Pick colour from the map</option></select></label>
                       <label>Opacity (%) <input id="render-paint-opacity" type="number" min="0" max="100" step="5" value="80"></label>
@@ -4451,7 +4454,7 @@
                   </div>
                   <p id="render-object-count" class="side-note"></p>
                   <div class="render-row">
-                    <label>Find objects <input id="render-object-search" type="search" placeholder="Name, symbol, group or layer" data-i18n-attrs="placeholder"></label>
+                    <label>Find objects <input id="render-object-search" type="search" placeholder="Name or symbol" title="Find by name, symbol, group or layer" data-i18n-attrs="placeholder title"></label>
                     <label>Show objects <select id="render-object-filter"><option value="all" data-i18n="All objects">All objects</option><option value="visible" data-i18n="Visible">Visible</option><option value="hidden" data-i18n="Hidden">Hidden</option><option value="locked" data-i18n="Locked">Locked</option></select></label>
                   </div>
                   <label>Selected object <select id="render-object-list" size="4" aria-describedby="render-object-page"></select></label>
@@ -6576,7 +6579,9 @@
                 <a href="#campaign-table-panel" data-i18n="At the table">At the table</a>
               </nav>
               <div class="campaign-editor-body">
-              <label class="travel-field"><span data-i18n="Author name">Author name</span>
+              <!-- The campaign's own name in the list above; "Author name" read
+                   as the author's name. -->
+              <label class="travel-field"><span data-i18n="Campaign name">Campaign name</span>
                 <input id="campaign-name" maxlength="80" placeholder="The Ashen Road">
               </label>
               <label class="travel-field"><span data-i18n="Player title">Player title</span>
@@ -7188,7 +7193,7 @@
                 <p class="side-note" id="le-no-world" data-keep-note data-i18n="Open a world first.">Open a world first.</p>
                 <div class="btn-row le-history">
                   <button id="le-undo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Undo canon edit">Undo canon edit</button>
-                  <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
+                  <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Redo canon edit">Redo canon edit</button>
                 </div>
                 <!-- A save the lore on disk had moved on from, and that could
                      not be put on top of it (lore-editor.js showConflict). -->
@@ -10482,7 +10487,7 @@
   <dialog id="oblique-dialog" aria-labelledby="oblique-title">
     <header class="oblique-head">
       <div><h2 id="oblique-title" data-i18n="Tilted view">Tilted view</h2><p id="oblique-name"></p></div>
-      <button type="button" id="oblique-close" class="icon-btn" data-panel-close aria-label="Close oblique terrain" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="oblique-close" class="icon-btn" data-panel-close aria-label="Close tilted view" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </header>
     <div class="oblique-body">
       <div id="oblique-stage" role="region" aria-label="Tilted view of the artwork" data-i18n-attrs="aria-label">
