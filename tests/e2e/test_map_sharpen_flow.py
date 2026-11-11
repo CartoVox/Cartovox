@@ -94,10 +94,18 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     # The fixture opens in Equal Earth: zoomed in, the view is sharpened on
     # the curved map too, the window warped onto the sheet in its pieces.
     page.wait_for_function("() => window.AtlasMapSharpen?.instance", timeout=60_000)
+    # A view a little too wide for one window asks for a little more zoom;
+    # it does not offer to switch the projection.
+    offer = page.locator('.map-real-detail')
+    for zoom in (2, 2.5, 3, 4, 5):
+        page.evaluate(CENTRE, [0.42, 0.45, zoom])
+        page.wait_for_function(SETTLED, arg=['sharp', 'unavailable'], timeout=120_000)
+        if page.evaluate('AtlasMapSharpen.instance.reason()') == 'wide' and offer.is_visible():
+            expect(offer).to_contain_text('Zoom in a little more to sharpen it')
+            expect(offer.get_by_role('button', name='Stretch and show real detail')).to_be_hidden()
     _sharpened(page, 0.42, 0.45, 6)
     assert page.evaluate(COVERS), 'the warped plate covers the whole view'
     assert page.evaluate("document.querySelectorAll('.map-sharpen-plate .map-sharpen-piece').length") >= 1
-    offer = page.locator('.map-real-detail')
     expect(offer).to_be_hidden()
     # On the flat map the switch is in View, on.
     _view_menu(page)

@@ -2054,15 +2054,18 @@
       const show = wanted && !real.dismissed && (!hd.card || hd.card.hidden);
       if (show) {
         const values = { pixels: Math.round(pixels) };
-        // On a curved map Sharpen as I zoom stands aside, and says so.
-        const curved = sharpen?.enabled?.() && sharpen.reason?.() === 'projection';
-        const text = !fits ? t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values)
-          : curved ? t('Magnified: one cell is {pixels} px. Sharpen as I zoom works on the Stretched map.', values)
+        // Sharpen as I zoom works on every projection; a view a little too
+        // wide for one of its windows is sharpened a zoom step further in.
+        // It used to say Sharpen worked on the Stretched map only and offer
+        // to switch the projection, when a little more zoom was the answer.
+        const nearly = sharpen?.enabled?.() && sharpen.reason?.() === 'wide';
+        const text = nearly ? t('Magnified: one cell is {pixels} px. Zoom in a little more to sharpen it.', values)
+          : !fits ? t('Magnified: one cell is {pixels} px. Zoom in a little more for real detail.', values)
             : t('Magnified: one cell is {pixels} px', values);
         if (real.text !== text) { real.text = text; real.nodes.text.textContent = text; }
         const label = hdUsesFlatMap() ? t('Show real detail') : t('Stretch and show real detail');
         if (real.nodes.show.textContent !== label) real.nodes.show.textContent = label;
-        real.nodes.show.hidden = !fits;
+        real.nodes.show.hidden = !fits || nearly;
       }
       if (real.card.hidden === show) {
         real.card.hidden = !show;
