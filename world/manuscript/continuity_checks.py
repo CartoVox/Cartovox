@@ -76,7 +76,7 @@ KIND_LABELS = {
     "gone": "After its end", "later-name": "Name before its time", "spelling": "Spelling",
     "distance": "Journey time", "distance-claim": "Distance", "realm": "Wrong realm",
     "kind": "Wrong kind", "renamed": "Old name", "removed-place": "Removed place",
-    "festival": "Festival day", "fact": "Character fact",
+    "festival": "Festival day", "fact": "Character fact", "variant": "Spelling variant",
 }
 #: The words a line of canon uses about a kind of finding (see ``canon.py``);
 #: kinds not listed are settled by a line saying the words the book quotes.
@@ -246,6 +246,63 @@ def book_word_counts(texts: Iterable[str]) -> Counter:
     for text in texts:
         counts.update(_bare(m.group(0)).casefold() for m in _WORD.finditer(_clean(text)))
     return counts
+
+
+#: A name the book writes at least this often, and several times as often as
+#: a look-alike, is the book's own spelling of it.
+MIN_BOOK_NAME_USES = 3
+VARIANT_RATIO = 3
+
+
+def book_name_counts(texts: Iterable[str], vocabulary: set[str]) -> tuple[Counter, dict[str, str]]:
+    """The book's own names -- capitalised words never written in lower
+    case -- with how often each is written, and the form it is written in."""
+    counts: Counter = Counter()
+    display: dict[str, str] = {}
+    for text in texts:
+        for match in _WORD.finditer(_clean(text)):
+            word = _bare(match.group(0))
+            folded = word.casefold()
+            if (len(folded) < MIN_NAME_LETTERS or not word[:1].isupper()
+                    or folded in vocabulary or folded in GEO_TERMS):
+                continue
+            counts[folded] += 1
+            display.setdefault(folded, word)
+    return counts, display
+
+
+def variant_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
+                   world: WorldNames, book: WorldNames, counts: Counter) -> list[dict[str, Any]]:
+    """A name the book writes once or twice, one slip from a name it writes
+    far more often ("Kaeleth" twice, "Kaelith" thirty times): the rare one
+    is most likely the slip. Names the world knows are left to the
+    world-name spelling check; two real names that look alike stay quiet."""
+    issues: list[dict[str, Any]] = []
+    said: set[str] = set()
+    for segment in segments:
+        text = _clean(segment["text"])
+        for match in _WORD.finditer(text):
+            word = _bare(match.group(0))
+            folded = word.casefold()
+            uses = counts.get(folded, 0)
+            if not uses or folded in said or uses >= MIN_BOOK_NAME_USES or folded in world.known:
+                continue
+            meant = book.nearest(word)
+            if not meant or world.nearest(word):
+                continue
+            common = counts.get(meant.casefold(), 0)
+            if common < max(MIN_BOOK_NAME_USES, VARIANT_RATIO * uses):
+                continue
+            said.add(folded)
+            times = f"{common} times"
+            issues.append(finding(
+                segment["id"], labels.get(segment["id"], ""), "variant",
+                f"writes “{word}”; everywhere else this book writes {meant} ({times}).",
+                quote=word, excerpt=excerpt(text, match.start(), match.end()),
+                world=f"The book writes {meant} {times}.",
+                confidence="high" if uses == 1 and common >= 5 else "low",
+                subjects=[word, meant], claims=()))
+    return issues
 
 
 def spelling_issues(segments: list[dict[str, Any]], labels: Mapping[str, str],
@@ -461,8 +518,12 @@ def book_context(world_dir: str, texts: list[str], entries: list[Mapping[str, An
     names.extend(str(row.get("canonical") or "") for row in registry.get("records") or []
                  if isinstance(row, dict))
     vocabulary = lower_vocabulary(texts) | vault_vocabulary(world_dir)
+    # The book's own names, written often enough to be its spelling of them.
+    name_counts, display = book_name_counts(texts, vocabulary)
+    frequent = [display[name] for name, uses in name_counts.items() if uses >= MIN_BOOK_NAME_USES]
     return {"names": WorldNames(names, vocabulary, also_known=generated),
-            "vocabulary": vocabulary, "counts": book_word_counts(texts)}
+            "vocabulary": vocabulary, "counts": book_word_counts(texts),
+            "book_names": WorldNames(frequent, vocabulary), "name_counts": name_counts}
 
 
 def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set[str]:

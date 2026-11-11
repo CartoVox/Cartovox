@@ -260,6 +260,9 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         issues += coverage.run("spelling", 1 if text_error else passages,
             lambda: prose.spelling_issues(segments, labels, shared["names"], shared["vocabulary"], shared["counts"]),
             blocked=text_error or index_error or shared_error or targets_error, default=[])
+        issues += coverage.run("variants", 1 if text_error else passages,
+            lambda: prose.variant_issues(segments, labels, shared["names"], shared["book_names"], shared["name_counts"]),
+            blocked=text_error or index_error or shared_error or targets_error, default=[])
         journeys, last_place = coverage.run("journeys", 1 if text_error else passages,
             lambda: prose.journey_issues(scenes, segments, labels, entries, radius_km, month_days, last_place,
                                         reader=route_reader, previous_scenes=readings['journey_previous']),
