@@ -142,14 +142,19 @@ def _pick_weighted(rng, items, weight):
     items = list(items)
     if not items:
         return None
-    w = np.array([max(0.15, float(weight(it))) for it in items])
-    total = float(w.sum())
+    w = [max(0.15, float(weight(it))) for it in items]
+    # Whole-number weights (most banks' are) add up exactly in any order, so
+    # the plain sum is NumPy's pairwise one; anything else takes NumPy's.
+    if len(w) < 2 ** 20 and all(wi.is_integer() and wi < 2.0 ** 32 for wi in w):
+        total = float(sum(w))
+    else:
+        total = float(np.array(w).sum())
     if total <= 0:
         return items[0]
     r = float(rng.random()) * total
     acc = 0.0
     for it, wi in zip(items, w):
-        acc += float(wi)
+        acc += wi
         if r <= acc:
             return it
     return items[-1]
@@ -795,17 +800,28 @@ def _map_chunk(s, table):
     return out
 
 
+# _IPA lists every two-letter spelling before every one-letter one, so its
+# first match at a position is the two-letter spelling there if there is one,
+# else the letter's own. Looking both up is the same reading without walking
+# the whole list at every letter.
+_IPA_TWO = {k: v for k, v in _IPA if len(k) == 2}
+_IPA_ONE = {k: v for k, v in _IPA if len(k) == 1}
+assert len(_IPA_TWO) + len(_IPA_ONE) == len(_IPA)
+assert max(i for i, (k, _v) in enumerate(_IPA) if len(k) == 2) < min(
+    i for i, (k, _v) in enumerate(_IPA) if len(k) == 1)
+
+
 def _to_ipa(syl):
     s, out, i = syl.lower(), "", 0
     while i < len(s):
-        for k, v in _IPA:
-            if s.startswith(k, i):
-                out += v
-                i += len(k)
-                break
-        else:
-            out += s[i]
-            i += 1
+        two = _IPA_TWO.get(s[i:i + 2]) if i + 1 < len(s) else None
+        if two is not None:
+            out += two
+            i += 2
+            continue
+        ch = s[i]
+        out += _IPA_ONE.get(ch, ch)
+        i += 1
     return out
 
 

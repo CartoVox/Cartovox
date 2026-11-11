@@ -45,7 +45,7 @@ def _number(value):
         return None
 
 
-def _records(folder):
+def _records(folder, features=None):
     summary = _json(folder, 'world_summary.json', {})
     names = (summary.get('names') or {}).get('cities') or {}
     rows = []
@@ -64,7 +64,9 @@ def _records(folder):
         return None if number is None else round(number, 2)
     known_ids = {str(row['id']) for row in rows}
     known = {(str(row['name']).casefold(), _near(row.get('lat')), _near(row.get('lon'))) for row in rows}
-    for feature in (_json(folder, 'world_features.geojson', {}).get('features') or []):
+    if features is None:
+        features = _json(folder, 'world_features.geojson', {})
+    for feature in (features.get('features') or []):
         props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
         kind = str(props.get('type') or props.get('kind') or '').lower()
         coords = geometry.get('coordinates') or []
@@ -97,7 +99,9 @@ def _places(folder):
     is one too. Settlement Studio plans a fort with its castle planner. They are kept
     out of :func:`settlement_records`, which the world's own readers count towns by.
     """
-    summary, rows = _records(folder)
+    # The world's features are read once for the towns and the forts.
+    features = _json(folder, 'world_features.geojson', {})
+    summary, rows = _records(folder, features)
     forts = []
     for index, item in enumerate(summary.get('passes') or [], 1):
         if not isinstance(item, dict) or _number(item.get('row')) is None or _number(item.get('col')) is None:
@@ -105,7 +109,7 @@ def _places(folder):
         name = str(item.get('name') or f'Pass {index}')
         forts.append({**item, 'id': f'f{index}', 'name': name, 'tier': 'Fort', 'source_group': 'passes'})
     town_words = ('capital', 'city', 'town', 'village', 'settlement', 'regional centre')
-    for feature in (_json(folder, 'world_features.geojson', {}).get('features') or []):
+    for feature in (features.get('features') or []):
         props, geometry = feature.get('properties') or {}, feature.get('geometry') or {}
         kind = str(props.get('type') or props.get('kind') or '').lower()
         coords = geometry.get('coordinates') or []

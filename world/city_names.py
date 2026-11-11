@@ -128,13 +128,16 @@ def _realm_of(world_dir: str, place_id: str, site: Optional[Mapping[str, Any]]) 
 
 
 def place_culture(world_dir: str, place_id: str, *, region: Optional[str] = None,
-                  site: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                  site: Optional[Mapping[str, Any]] = None,
+                  summary: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """The realm, people and tongue of a world place, as far as the world records them.
 
     ``{tongue_id, tongue, tongue_source, realm_id, realm, people, demonym,
     culture_id, culture}``; a field the world does not record is None.
+    ``summary`` is world_summary.json when the caller has already read it.
     """
-    summary = _json(world_dir, 'world_summary.json', {})
+    if not isinstance(summary, Mapping):
+        summary = _json(world_dir, 'world_summary.json', {})
     names = summary.get('names') or {}
     etymology = (names.get('etymology') or {}).get('cities') or {}
     languages = names.get('languages') or {}
@@ -303,16 +306,18 @@ class _Namer:
         return {'name': name, 'stem': marked, 'gloss': gloss or None, 'say': readable, 'ipa': ipa}
 
 
-def _taken(world_dir: Optional[str]) -> set:
+def _taken(world_dir: Optional[str], summary: Optional[Mapping[str, Any]] = None) -> set:
     """Every name the world's registry already gives a place, folded."""
     if world_dir is None:
         return set()
+    if not isinstance(summary, Mapping):
+        summary = _json(world_dir, 'world_summary.json', {})
     out = set()
     registry = _json(world_dir, 'name_registry.json', {})
     for row in registry.get('records') or []:
         if isinstance(row, Mapping) and isinstance(row.get('canonical'), str):
             out.add(row['canonical'].casefold())
-    names = (_json(world_dir, 'world_summary.json', {}).get('names') or {})
+    names = summary.get('names') or {}
     for bucket in ('cities', 'realms', 'rivers', 'lakes', 'ranges', 'continents'):
         for value in (names.get(bucket) or {}).values():
             if isinstance(value, str):
@@ -345,18 +350,19 @@ def city_names(world_dir: str, place_id: str, features: Any, *, tongue_id: Optio
         raise ValueError('Name a place by its id')
     rows = _clean_features(features)
     from .settlement_context import _places
-    _summary, places = _places(world_dir)
+    # world_summary.json is the largest file a world keeps; read it once.
+    summary, places = _places(world_dir)
     site = next((row for row in places if row.get('id') == place_id), None)
     if site is None and not region:
         raise FileNotFoundError('This place is not in the world')
-    culture = place_culture(world_dir, place_id, region=region, site=site)
+    culture = place_culture(world_dir, place_id, region=region, site=site, summary=summary)
     config = _json(world_dir, 'world_config.json', {})
     place_key = f"{config.get('seed', 0)}:{place_id}"
     with installed_tongues(specs_from_world_dir(world_dir)):
         from .names import default_family_order, family_label
         tongue = tongue_id or culture['tongue_id'] or default_family_order()[0]
         namer = _Namer(tongue, place_key)
-        named = _name_all(namer, rows, _taken(world_dir))
+        named = _name_all(namer, rows, _taken(world_dir, summary))
         label = family_label(tongue)
     return {'format': FORMAT, 'version': VERSION, 'place_id': place_id,
             'tongue': {'id': tongue, 'label': label,
