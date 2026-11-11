@@ -308,20 +308,16 @@ def sheet_svg(spec: Mapping[str, Any], key: str, label: str,
 # A saved world's figures
 # ---------------------------------------------------------------------------
 
-FIGURE_KINDS = ("script", "tree")
+FIGURE_KINDS = ("script", "tree", "line")
 
 
-def figure(world_dir: str, tongue: str, kind: str, code: str = "en") -> str:
-    """A tongue's script sheet or the world's tree of tongues (world/tongue_tree.py)
-    with ``tongue`` picked out, as SVG. KeyError for a tongue the world does
-    not speak, ValueError for another kind."""
+def _world_tongue(world_dir: str, tongue: str) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """The saved world's names, every tongue's spec, and ``tongue``'s own
+    record. KeyError for a tongue the world does not speak."""
     import os
     from .manifest import read_json
     from .names import family_specs, installed_tongues
-    from .phrasebook import phrasebook
     from .tongues import specs_from_world_dir
-    if kind not in FIGURE_KINDS:
-        raise ValueError(f"A tongue figure is one of {', '.join(FIGURE_KINDS)}")
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = summary.get("names") if isinstance(summary.get("names"), Mapping) else {}
     spoken = names.get("tongues") if isinstance(names.get("tongues"), Mapping) else {}
@@ -329,13 +325,66 @@ def figure(world_dir: str, tongue: str, kind: str, code: str = "en") -> str:
         raise KeyError(f"No tongue {tongue!r} in this world")
     with installed_tongues(specs_from_world_dir(world_dir)):
         specs = dict(family_specs())
+    meta = spoken[tongue] if isinstance(spoken[tongue], Mapping) else {}
+    return names, specs, dict(meta)
+
+
+def say_line(world_dir: str, tongue: str, text: Any) -> Dict[str, Any]:
+    """An English line in a saved world's tongue (world/phrasebook.py gloss),
+    with the tongue's name. KeyError for a tongue the world does not speak,
+    ValueError for an empty or overlong line."""
+    from .phrasebook import gloss
+    _names, specs, meta = _world_tongue(world_dir, tongue)
+    spec = specs.get(tongue)
+    if not spec:
+        raise KeyError(f"No tongue {tongue!r} in this world")
+    said = gloss(spec, tongue, text, specs)
+    return {"tongue": tongue, "label": str(meta.get("label") or tongue.split(":")[-1].title()), **said}
+
+
+def say_figure(world_dir: str, tongue: str, text: Any) -> Dict[str, Any]:
+    """The line said in the tongue, written in its script and saved as a
+    chapter figure (renders/manuscript/figures), named for the tongue and
+    the line so saying it again reuses the picture. Answers ``path`` and
+    ``caption`` as the chapter figures do."""
+    import os
+    import re
+    from .manuscript.scene_map import FIGURES_DIR
+    from .manuscript.storage import _inside
+    said = say_line(world_dir, tongue, text)
+    _names, specs, _meta = _world_tongue(world_dir, tongue)
+    image = line_png(specs[tongue], script_key(tongue, specs), said["line"], said["english"])
+    slug = re.sub(r"[^a-z0-9]+", "-", said["label"].lower()).strip("-") or "tongue"
+    name = f"say-{slug}-{_hash('say', tongue, said['line']) % 16 ** 8:08x}.png"
+    root = os.path.realpath(world_dir)
+    folder = os.path.join(root, FIGURES_DIR)
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, name)
+    if not _inside(root, target):
+        raise ValueError("Figure path is outside the world")
+    image.save(target)
+    return {**said, "path": f"{FIGURES_DIR.replace(os.sep, '/')}/{name}",
+            "caption": f"{said['line']} ({said['english']})"}
+
+
+def figure(world_dir: str, tongue: str, kind: str, code: str = "en", text: Any = "") -> str:
+    """A tongue's script sheet, the world's tree of tongues (world/tongue_tree.py)
+    with ``tongue`` picked out, or ``text`` said in the tongue and written in
+    its script, as SVG. KeyError for a tongue the world does not speak,
+    ValueError for another kind."""
+    from .phrasebook import phrasebook
+    if kind not in FIGURE_KINDS:
+        raise ValueError(f"A tongue figure is one of {', '.join(FIGURE_KINDS)}")
+    names, specs, meta = _world_tongue(world_dir, tongue)
     if kind == "tree":
         from .tongue_tree import tree, tree_svg
         return tree_svg(tree(names, specs), focus=tongue, code=code)
     spec = specs.get(tongue)
     if not spec:
         raise KeyError(f"No tongue {tongue!r} in this world")
-    meta = spoken[tongue] if isinstance(spoken[tongue], Mapping) else {}
+    if kind == "line":
+        said = say_line(world_dir, tongue, text)
+        return line_svg(spec, script_key(tongue, specs), said["line"], said["english"])
     label = str(meta.get("label") or tongue.split(":")[-1].title())
     hearths = [str(name) for name in meta.get("hearth_names") or [] if name][:2]
     phrases = phrasebook(spec, tongue, hearths[0] if hearths else "", specs)["phrases"]
@@ -352,3 +401,100 @@ def script_key(tongue: str, specs: Mapping[str, Mapping[str, Any]]) -> str:
         seen.add(parent)
         key = parent
     return key
+
+
+# ---------------------------------------------------------------------------
+# One line written in the script ("Say it in…")
+# ---------------------------------------------------------------------------
+
+def line_svg(spec: Mapping[str, Any], key: str, line: str, beneath: str = "") -> str:
+    """``line`` written in the tongue's script on a strip of paper, its
+    letters (or ``beneath``, the English) under it, for a handout or a
+    chapter: an inscription, an oath, a chant."""
+    signs = alphabet(spec, key, [line])
+    style = hand(key)
+    written = spell_out(line, signs)
+    margin, scale, max_width = 24.0, 2.0, 900.0
+    group, run = _write(written, style, margin, 24.0, scale)
+    if run > max_width:
+        scale *= max_width / run
+        group, run = _write(written, style, margin, 24.0, scale)
+    width = max(240.0, run + margin * 2)
+    height = 24.0 + _SIGN_H * scale + 44.0
+    caption = escape(beneath or line)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:g}" height="{height:g}" '
+            f'viewBox="0 0 {width:g} {height:g}" font-family="Georgia, \'Times New Roman\', serif" '
+            f'role="img" aria-label="{caption}">'
+            f'<rect width="100%" height="100%" fill="{_PAPER}"/>{group}'
+            f'<text x="{margin:g}" y="{height - 16:g}" font-size="13" fill="{_FADED}">{caption}</text></svg>')
+
+
+def _quad(a: Tuple[float, float], c: Tuple[float, float], b: Tuple[float, float],
+          steps: int = 10) -> List[Tuple[float, float]]:
+    return [((1 - u) ** 2 * a[0] + 2 * (1 - u) * u * c[0] + u * u * b[0],
+             (1 - u) ** 2 * a[1] + 2 * (1 - u) * u * c[1] + u * u * b[1])
+            for u in (step / steps for step in range(steps + 1))]
+
+
+def _sign_lines(row: Mapping[str, Any], style: Mapping[str, Any]) -> List[List[Tuple[float, float]]]:
+    """The sign as polylines in its 12 by 16 box: the same strokes and marks
+    _sign_path draws, for a raster picture."""
+    import math
+    lines: List[List[Tuple[float, float]]] = []
+    if not row["vowel"]:
+        if style["stem"]:
+            lines.append([(6.0, 0.0), (6.0, 16.0)])
+        for a, b in row["strokes"]:
+            (x1, y1), (x2, y2) = _pt(a), _pt(b)
+            if style["curved"] and x1 != x2 and y1 != y2:
+                cx, cy = (x1 + x2) / 2 + (y2 - y1) * 0.35, (y1 + y2) / 2 - (x2 - x1) * 0.35
+                lines.append(_quad((x1, y1), (cx, cy), (x2, y2)))
+            else:
+                lines.append([(x1, y1), (x2, y2)])
+        return lines
+    for kind, place in row["marks"]:
+        x = (3.0, 6.0, 9.0)[place]
+        if kind in ("dot", "ring"):
+            radius = 0.6 if kind == "dot" else 2.0
+            lines.append([(x + radius * math.cos(t / 12 * math.tau), 8 + radius * math.sin(t / 12 * math.tau))
+                          for t in range(13)])
+        elif kind == "bar":
+            lines.append([(x - 3, 10.0), (x + 3, 10.0)])
+        elif kind == "hook":
+            lines.append(_quad((x - 2, 6.0), (x, 12.0), (x + 2, 6.0)))
+        else:
+            lines.append([(x - 1.5, 11.0), (x + 1.5, 5.0)])
+    return lines
+
+
+def line_png(spec: Mapping[str, Any], key: str, line: str, beneath: str = ""):
+    """The line_svg strip as a picture (a PIL image), for a chapter figure."""
+    import math
+    from PIL import Image, ImageDraw, ImageFont
+    signs = alphabet(spec, key, [line])
+    style = hand(key)
+    written = spell_out(line, signs)
+    margin, scale = 48.0, 4.0
+    run = max(0.0, sum(10.0 if row is None else _advance(row) for row in written) - 4.0) * scale
+    if run > 1800.0:
+        scale *= 1800.0 / run
+        run = 1800.0
+    width, height = int(max(480.0, run + margin * 2)), int(48 + _SIGN_H * scale + 88)
+    image = Image.new("RGB", (width, height), _PAPER)
+    draw = ImageDraw.Draw(image)
+    lean = math.tan(math.radians(-style["slant"]))
+    at = 0.0
+    for row in written:
+        if row is None:
+            at += 10.0
+            continue
+        for points in _sign_lines(row, style):
+            placed = [(margin + (at + x + lean * y) * scale, 48 + y * scale) for x, y in points]
+            draw.line(placed, fill=_INK, width=max(2, round(1.6 * scale)), joint="curve")
+        at += _advance(row)
+    try:
+        font = ImageFont.load_default(size=26)
+    except TypeError:  # Pillow 10.0
+        font = ImageFont.load_default()
+    draw.text((margin, height - 56), beneath or line, fill=_FADED, font=font)
+    return image

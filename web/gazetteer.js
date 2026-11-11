@@ -71,6 +71,46 @@
       + `&kind=${kind}&lang=${encodeURIComponent(language)}`;
   }
 
+  /* "Say it in…": an English line said in a saved world's tongue, word for
+     word (GET tongues/say), with how it sounds and the line written in the
+     tongue's script (GET tongues/figure kind=line). ``insert`` places the
+     script as a chapter figure when a chapter is open. */
+  async function sayInTongue({ worldId, button, insert = null, escapeHtml: escape }) {
+    const section = button?.closest?.('[data-ms-section="say"]');
+    const field = section?.querySelector?.('[data-tongue-say-text]');
+    const result = section?.querySelector?.('[data-tongue-say-result]');
+    const tongue = section?.querySelector?.('[data-tongue-say]')?.dataset?.tongueSay;
+    const text = String(field?.value || '').trim();
+    if (!worldId || !tongue || !result) return null;
+    const esc = escape || (value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+    if (!text) { result.innerHTML = `<p class="side-note">${esc(t('Type a line to say in the tongue.'))}</p>`; return null; }
+    const query = `tongue=${encodeURIComponent(tongue)}&text=${encodeURIComponent(text)}`;
+    const base = `/api/worlds/${encodeURIComponent(worldId)}/tongues`;
+    const asFigure = button.dataset.tongueSayGo === 'figure';
+    button.disabled = true;
+    try {
+      const response = await fetch(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`);
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { result.innerHTML = `<p class="side-note is-error">${esc(body.error || t('The line could not be said.'))}</p>`; return null; }
+      if (asFigure) { insert?.(body.path, body.caption); return body; }
+      const orders = { SVO: t('Subject, verb, object'), SOV: t('Subject, object, verb'), VSO: t('Verb, subject, object') };
+      const words = (body.words || []).map(row => `<li><span>${esc(row.english)}</span> <strong data-i18n-ignore>${esc(row.word)}</strong>${row.name ? ` <small>${esc(t('a name, kept as written'))}</small>` : row.root ? ` <small>${esc(t('the tongue’s own root'))}</small>` : ` <small>${esc(t('invented'))}</small>`}</li>`).join('');
+      const svg = `${base}/figure?${query}&kind=line`;
+      result.innerHTML = `<p class="tongue-say-line" data-i18n-ignore><strong>${esc(body.line)}</strong></p>
+        <p class="side-note">${esc(t('Said: {sound}', { sound: body.say }))}</p>
+        <p class="side-note">${esc(t('Word order: {order}', { order: orders[body.word_order] || body.word_order }))}${body.order_chosen ? '' : ` ${esc(t('(drawn from the tongue; an author’s tongue can choose it beside its grammar notes)'))}`}${body.ordered ? '' : ` ${esc(t('No verb was found, so the English order is kept.'))}`}</p>
+        <ul class="tongue-say-words">${words}</ul>
+        <figure class="ms-figure ms-tongue-figure"><img src="${esc(svg)}" alt="${esc(t('{line} in the tongue’s script', { line: body.line }))}" loading="lazy">
+          <figcaption><a class="btn btn-ghost btn-sm" href="${esc(svg)}" download="${esc(`${body.label || 'tongue'}-line.svg`)}" data-i18n="Download SVG">Download SVG</a>${insert ? ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="figure" data-i18n="Insert figure">Insert figure</button>` : ''}</figcaption></figure>`;
+      return body;
+    } catch (error) {
+      result.innerHTML = `<p class="side-note is-error">${esc(error.message || t('The line could not be said.'))}</p>`;
+      return null;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   /* A region world's own towns and divisions lead: they are the places a
      writer of that region names, not the host planet's. */
   const GAZETTEER_RANK = Object.freeze({
@@ -267,6 +307,18 @@
       return items.map(row => `<details class="ms-section" data-ms-section="tongue-${esc(row.kind)}"${row.kind === 'tree' ? ' open' : ''}><summary>${esc(row.title)}</summary><figure class="ms-figure ms-tongue-figure"><img src="${esc(row.src)}" alt="${esc(row.title)}" loading="lazy"><figcaption>${esc(row.note || '')} <a class="btn btn-ghost btn-sm" href="${esc(row.src)}" download="${esc(row.file || 'tongue.svg')}" data-i18n="Download SVG">Download SVG</a></figcaption></figure></details>`).join('');
     }
 
+    /* The "Say it in…" box on a tongue's page (sayInTongue answers it). */
+    function sayHtml(dossier) {
+      const tongue = (dossier.tongue_figures || [])[0]?.tongue;
+      if (dossier.kind !== 'tongues' || !tongue) return '';
+      return `<details class="ms-section" data-ms-section="say" open><summary>${esc(t('Say it in {tongue}', { tongue: dossier.name || '' }))}</summary>
+        <div class="tongue-say" data-tongue-say="${esc(tongue)}">
+          <label><span data-i18n="An English line">An English line</span><input type="text" maxlength="280" data-tongue-say-text placeholder="We swear by the old road" data-i18n-attrs="placeholder"></label>
+          <button type="button" class="btn btn-ghost btn-sm" data-tongue-say-go="line" data-i18n="Say it">Say it</button>
+        </div>
+        <div class="tongue-say-result" data-tongue-say-result aria-live="polite"></div></details>`;
+    }
+
     /* A character's family (world/family.py) as a ladder of generations,
        each spouse beside the one they married. */
     function familyHtml(family) {
@@ -363,6 +415,7 @@
       parts.push(chipsSectionHtml('connected', t('Connected'), dossier.related, row => row.relation || '', true));
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
+      parts.push(sayHtml(dossier));
       parts.push(tongueFiguresHtml(dossier.tongue_figures));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
@@ -1251,6 +1304,11 @@
       // An item chosen from the More menu closes it, then does its work.
       if (event.target?.closest?.('.gazetteer-more-items')) closeMore();
       if (jumpToSection(event, target)) return true;
+      const say = event.target?.closest?.('[data-tongue-say-go]');
+      if (say && target?.contains?.(say)) {
+        sayInTongue({ worldId: view.worldId, button: say, escapeHtml });
+        return true;
+      }
       // The Compendium's home and the pager open entries from any page.
       const opener = event.target?.closest?.('[data-compendium-open], [data-gazetteer-open]');
       if (opener && target?.contains?.(opener)) {
@@ -1809,7 +1867,7 @@
     return controller;
   }
 
-  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, encodePath, revealScrollTop, scrollParent,
+  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
            revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint,
            infoboxSection, worldMapUrl, PRINT_KIND_LIMIT };
 }));

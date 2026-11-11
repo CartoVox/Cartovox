@@ -11909,6 +11909,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .ms-item-question { border-left-color: var(--accent); }
 .ms-item-hook { border-left-color: var(--warning); }
 .ms-item-event { border-left-color: var(--ok); }
+/* "Say it in…" on a tongue's page (web/gazetteer.js sayInTongue). */
+.tongue-say { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; margin: 0 10px var(--space-2); }
+.tongue-say label { display: flex; flex-direction: column; gap: var(--space-1); flex: 1 1 200px; min-width: 0; }
+.tongue-say-result { margin: 0 10px 10px; }
+.tongue-say-line { overflow-wrap: anywhere; }
+.tongue-say-words { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-1); }
+.tongue-say-words li { overflow-wrap: anywhere; }
 .ms-seasons { width: calc(100% - 20px); margin: 0 10px 6px; border-collapse: collapse; font-size: var(--text-sm); }
 .ms-seasons th, .ms-seasons td { padding: var(--space-1) var(--space-1); text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ms-seasons thead th { color: var(--ink-3); font-weight: normal; font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: .03em; }

@@ -153,9 +153,29 @@ def get_tongue_figure(_world_id: str, world_dir: str, query: Query,
     tongue = query_value(query, "tongue", "") or ""
     kind = query_value(query, "kind", "script") or "script"
     try:
-        body = figure(world_dir, tongue, kind, language(query_value(query, "lang", "en")))
+        body = figure(world_dir, tongue, kind, language(query_value(query, "lang", "en")),
+                      query_value(query, "text", "") or "")
         return BinaryResponse(body.encode("utf-8"), "image/svg+xml; charset=utf-8",
                               cache_control="no-store")
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": error_text(exc)}, 400)
+
+
+def get_tongue_say(_world_id: str, world_dir: str, query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """An English line said in a tongue, word for word (world/phrasebook.py
+    gloss); with ``figure=1`` also written in its script and saved as a
+    chapter figure."""
+    from world.tongue_script import say_figure, say_line
+
+    tongue = query_value(query, "tongue", "") or ""
+    text = query_value(query, "text", "") or ""
+    try:
+        if query_value(query, "figure", "") in ("1", "true"):
+            return JsonResponse(say_figure(world_dir, tongue, text))
+        return JsonResponse(say_line(world_dir, tongue, text))
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:

@@ -810,6 +810,11 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     grammar = str(raw.get("grammar") or "").strip()[:MAX_GRAMMAR_CHARS]
     if grammar:
         out["grammar"] = grammar
+    # The order a line said in it puts subject, object and verb in
+    # (world/phrasebook.py gloss); unset, the tongue's key draws one.
+    order = str(raw.get("word_order") or "").upper()
+    if order in ("SVO", "SOV", "VSO"):
+        out["word_order"] = order
     return out
 
 

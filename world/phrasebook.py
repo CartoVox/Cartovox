@@ -17,6 +17,7 @@ same every time it is made, and its invented meanings say so.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -185,3 +186,147 @@ def markdown(spec: Mapping[str, Any], key: str, label: str, place: str = "",
         f"**{row['word']}**{'*' if row['root'] else ''} {row['idea']}" for row in book["words"]), ""]
     return lines
 
+
+
+# ---------------------------------------------------------------------------
+# Say it in the tongue: any English line, word for word
+# ---------------------------------------------------------------------------
+
+#: The word orders a tongue may put a line in: subject, object and verb.
+WORD_ORDERS = ("SVO", "SOV", "VSO")
+#: The longest line said at once, and the most words in it.
+MAX_SAY_CHARS = 280
+MAX_SAY_WORDS = 40
+#: English a gloss does without: articles, "to be", "to" and "will", as many
+#: tongues do.
+_SMALL_WORDS = frozenset("a an the of to is are am was were be been being will shall".split())
+#: An English word read as the idea the phrasebook already has a word for.
+_SAME_IDEA = {"us": "we", "our": "we", "ours": "we", "thank": "thanks", "hi": "hello",
+              "goodbye": "farewell", "dangerous": "danger", "friends": "friend", "roads": "road"}
+#: Verbs a line's verb is found among, so its words can be put in the
+#: tongue's order; a line without one keeps the English order.
+_VERBS = frozenset("""
+    come comes came go goes went gone need needs needed help helps helped live lives lived
+    welcome welcomes have has had give gives gave take takes took make makes made see sees saw
+    know knows knew find finds found keep keeps kept hold holds held bring brings brought
+    fight fights fought kill kills killed die dies died love loves loved hate hates hated
+    fear fears feared want wants wanted seek seeks sought guard guards guarded rule rules ruled
+    burn burns burned build builds built break breaks broke speak speaks spoke say says said
+    swear swears swore remember remembers remembered forget forgets forgot walk walks walked
+    ride rides rode sail sails sailed eat eats ate drink drinks drank sleep sleeps slept
+    open opens opened shut shuts close closes closed stand stands stood fall falls fell
+    rise rises rose return returns returned wait waits waited watch watches watched
+    protect protects protected serve serves served follow follows followed lead leads led
+    carry carries carried sing sings sang pray prays prayed bless blesses blessed curse curses
+    cursed honour honours honoured praise praises praised call calls called hear hears heard
+    leave leaves left run runs ran meet meets met win wins won lose loses lost pay pays paid
+""".split())
+
+
+def word_order(spec: Mapping[str, Any], key: str) -> Tuple[str, bool]:
+    """The order a tongue puts a line in, and whether its author chose it.
+
+    An author's tongue keeps the order chosen beside its grammar notes
+    (world/tongues.py ``word_order``); any other tongue's is drawn from its
+    key, so it is the same every time."""
+    chosen = str((spec.get("tongue") or {}).get("word_order") or "").upper()
+    if chosen in WORD_ORDERS:
+        return chosen, True
+    value = int.from_bytes(hashlib.sha256(f"word-order\x1f{key}".encode("utf-8")).digest()[:4], "big")
+    return WORD_ORDERS[value % len(WORD_ORDERS)], False
+
+
+def _ordered(tokens: List[Dict[str, Any]], order: str) -> Tuple[List[Dict[str, Any]], bool]:
+    """A clause's words in the tongue's order: subject before the verb,
+    object after it, moved as ``order`` says. No verb, no move."""
+    at = next((i for i, row in enumerate(tokens) if not row["name"] and row["idea"] in _VERBS), None)
+    if at is None:
+        return tokens, False
+    subject, verb, rest = tokens[:at], [tokens[at]], tokens[at + 1:]
+    if order == "SOV":
+        return subject + rest + verb, True
+    if order == "VSO":
+        return verb + subject + rest, True
+    return tokens, True
+
+
+def gloss(spec: Mapping[str, Any], key: str, text: Any,
+          specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """An English line said in the tongue, word for word.
+
+    Each word the tongue's dictionary holds uses its root, as the
+    phrasebook does, so "road" here is the "road" in a place's name; every
+    other word is invented in the tongue's own sounds and marked so. A
+    capitalised word inside a clause is a name and is kept as written. The
+    small words English needs and many tongues do without (the, a, of, to,
+    is) are left out. Each clause is put in the tongue's word order. Every
+    word is drawn from the tongue and the word alone, so a word reads the
+    same in every line. ValueError for an empty or overlong line.
+    """
+    line = " ".join(str(text or "").split())
+    if not line:
+        raise ValueError("Type a line to say in the tongue")
+    if len(line) > MAX_SAY_CHARS:
+        raise ValueError(f"A line to say is at most {MAX_SAY_CHARS} characters")
+    from .lexicon import _say
+    vocabulary = words(spec, key, specs)
+    taken = {row["word"] for row in vocabulary.values()}
+    order, chosen = word_order(spec, key)
+    said: Dict[str, Dict[str, Any]] = {}
+
+    def word_for(idea: str) -> Dict[str, Any]:
+        if idea not in said:
+            own = _own_word(spec, idea) or (_own_word(spec, idea[:-1]) if idea.endswith("s") else None)
+            if own:
+                said[idea] = {"word": own, "root": True}
+            elif idea in vocabulary:
+                said[idea] = dict(vocabulary[idea])
+            else:
+                made = invented_word(spec, key, idea, taken)
+                taken.add(made)
+                said[idea] = {"word": made, "root": False}
+        return said[idea]
+
+    clauses: List[Dict[str, Any]] = []
+    rows: List[Dict[str, Any]] = []
+    moved = False
+    count = 0
+    for part, mark in re.findall(r"([^.!?;,]*)([.!?;,]?)", line):
+        tokens: List[Dict[str, Any]] = []
+        for index, raw in enumerate(re.findall(r"[A-Za-z][A-Za-z'’-]*", part)):
+            bare = raw.replace("’", "'").split("'")[0]
+            idea = _SAME_IDEA.get(bare.lower(), bare.lower())
+            if not idea or idea in _SMALL_WORDS or count >= MAX_SAY_WORDS:
+                continue
+            count += 1
+            if index and raw[:1].isupper():
+                tokens.append({"english": raw, "idea": idea, "word": raw, "root": False, "name": True})
+                continue
+            found = word_for(idea)
+            tokens.append({"english": raw, "idea": idea, "word": found["word"], "root": found["root"],
+                           "name": False})
+        if not tokens:
+            continue
+        tokens, has_verb = _ordered(tokens, order)
+        moved = moved or has_verb
+        for row in tokens:
+            if not row["name"]:
+                row["say"] = _say(row["word"], spec)[0]
+            rows.append(row)
+        clauses.append({"text": " ".join(row["word"] for row in tokens), "mark": mark})
+    if not rows:
+        raise ValueError("Type a line with at least one word to say")
+    out = []
+    for index, clause in enumerate(clauses):
+        said_clause = clause["text"]
+        if index == 0 or clauses[index - 1]["mark"] in ".!?":
+            said_clause = said_clause[:1].upper() + said_clause[1:]
+        out.append(said_clause + clause["mark"])
+    said_line = " ".join(out)
+    if said_line[-1:] not in ".!?":
+        said_line += "."
+    return {"english": line, "line": said_line, "word_order": order, "order_chosen": chosen,
+            "ordered": moved, "words": rows,
+            "say": " ".join(row.get("say") or row["word"] for row in rows),
+            "gloss": " ".join(row["english"] if row["name"] else row["idea"] for row in rows),
+            "meaning_scope": "invented"}

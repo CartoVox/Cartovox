@@ -22238,3 +22238,22 @@ Give a character page a Born year to draw their lifeline.	Gib einer Figurenseite
 Born year {year}	Geboren im Jahr {year}	Né en l’an {year}	Nacido en el año {year}	Nascido no ano {year}	Urodzony w roku {year}
 Year {start}–{end}	Jahr {start}–{end}	An {start}–{end}	Año {start}–{end}	Ano {start}–{end}	Rok {start}–{end}
 Years {min}–{max}. Each bar runs from birth to death; round dots are Chronicle events, square dots are dated scenes.	Jahre {min}–{max}. Jeder Balken reicht von der Geburt bis zum Tod; runde Punkte sind Chronik-Ereignisse, eckige Punkte datierte Szenen.	Années {min}–{max}. Chaque barre va de la naissance à la mort ; les points ronds sont des événements de la Chronique, les points carrés des scènes datées.	Años {min}–{max}. Cada barra va del nacimiento a la muerte; los puntos redondos son sucesos de la Crónica y los cuadrados, escenas fechadas.	Anos {min}–{max}. Cada barra vai do nascimento à morte; os pontos redondos são acontecimentos da Crónica e os quadrados, cenas datadas.	Lata {min}–{max}. Każdy pasek biegnie od narodzin do śmierci; okrągłe kropki to wydarzenia Kroniki, kwadratowe to sceny z datą.
+Type a line to say in the tongue.	Gib eine Zeile ein, die in der Sprache gesagt werden soll.	Tapez une phrase à dire dans la langue.	Escribe una frase para decirla en la lengua.	Escreva uma frase para dizer na língua.	Wpisz zdanie do powiedzenia w tym języku.
+The line could not be said.	Die Zeile konnte nicht übertragen werden.	La phrase n’a pas pu être dite.	No se pudo decir la frase.	Não foi possível dizer a frase.	Nie udało się powiedzieć tego zdania.
+Subject, verb, object	Subjekt, Verb, Objekt	Sujet, verbe, objet	Sujeto, verbo, objeto	Sujeito, verbo, objeto	Podmiot, orzeczenie, dopełnienie
+Subject, object, verb	Subjekt, Objekt, Verb	Sujet, objet, verbe	Sujeto, objeto, verbo	Sujeito, objeto, verbo	Podmiot, dopełnienie, orzeczenie
+Verb, subject, object	Verb, Subjekt, Objekt	Verbe, sujet, objet	Verbo, sujeto, objeto	Verbo, sujeito, objeto	Orzeczenie, podmiot, dopełnienie
+a name, kept as written	ein Name, so belassen, wie er geschrieben ist	un nom, gardé tel quel	un nombre, tal como está escrito	um nome, mantido como está escrito	imię, zachowane w zapisie
+the tongue’s own root	eigene Wurzel der Sprache	racine propre à la langue	raíz propia de la lengua	raiz própria da língua	własny rdzeń języka
+invented	erfunden	inventé	inventada	inventada	wymyślone
+Said: {sound}	Gesprochen: {sound}	Prononcé : {sound}	Se dice: {sound}	Diz-se: {sound}	Wymowa: {sound}
+Word order: {order}	Wortstellung: {order}	Ordre des mots : {order}	Orden de las palabras: {order}	Ordem das palavras: {order}	Szyk wyrazów: {order}
+(drawn from the tongue; an author’s tongue can choose it beside its grammar notes)	(aus der Sprache gezogen; eine eigene Sprache kann sie neben ihren Grammatiknotizen wählen)	(tiré de la langue ; une langue d’auteur peut le choisir à côté de ses notes de grammaire)	(sacado de la lengua; una lengua propia puede elegirlo junto a sus notas de gramática)	(tirada da língua; uma língua do autor pode escolhê-la junto às notas de gramática)	(wylosowany z języka; własny język autora może go wybrać obok notatek gramatycznych)
+No verb was found, so the English order is kept.	Kein Verb gefunden, daher bleibt die englische Reihenfolge.	Aucun verbe trouvé : l’ordre anglais est conservé.	No se encontró ningún verbo, así que se mantiene el orden inglés.	Não foi encontrado nenhum verbo, por isso mantém-se a ordem inglesa.	Nie znaleziono orzeczenia, więc zachowano angielski szyk.
+{line} in the tongue’s script	{line} in der Schrift der Sprache	{line} dans l’écriture de la langue	{line} en la escritura de la lengua	{line} na escrita da língua	{line} w piśmie tego języka
+Say it in {tongue}	Auf {tongue} sagen	Le dire en {tongue}	Decirlo en {tongue}	Dizer em {tongue}	Powiedz w języku {tongue}
+An English line	Eine englische Zeile	Une phrase en anglais	Una frase en inglés	Uma frase em inglês	Zdanie po angielsku
+We swear by the old road	Wir schwören beim alten Weg	Nous jurons par la vieille route	Juramos por el viejo camino	Juramos pela velha estrada	Przysięgamy na starą drogę
+Say it	Sagen	Le dire	Decirlo	Dizer	Powiedz
+Word order	Wortstellung	Ordre des mots	Orden de las palabras	Ordem das palavras	Szyk wyrazów
+Drawn from the tongue	Aus der Sprache gezogen	Tiré de la langue	Sacado de la lengua	Tirada da língua	Wylosowany z języka

@@ -545,6 +545,13 @@
         if (page) { openLinkTarget(page.dataset.openPage); return; }
         const figure = event?.target?.closest?.('[data-insert-figure]');
         if (figure && !figure.disabled) { insertFigure(figure.dataset.insertFigure, figure.dataset.caption || ''); return; }
+        // "Say it in…" on a tongue's page: its script goes into the chapter.
+        const say = event?.target?.closest?.('[data-tongue-say-go]');
+        if (say && !say.disabled) {
+          getGazetteerKit()?.sayInTongue?.({ worldId: view.worldId, button: say, escapeHtml,
+            insert: view.chapter ? (path, caption) => insertFigure(path, caption) : null });
+          return;
+        }
         const character = event?.target?.closest?.('[data-add-character]');
         if (character && !character.disabled) {
           const tongue = character.dataset.characterTongue || '';

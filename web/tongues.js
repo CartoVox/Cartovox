@@ -337,10 +337,15 @@
             </div>
             <div class="tongue-line-notes" data-tongue-line-notes>${lineNotes(preview.family, escapeHtml)}</div>
           </details>
-          <details class="tongue-line tongue-grammar"${tongue.grammar ? ' open' : ''}>
+          <details class="tongue-line tongue-grammar"${tongue.grammar || tongue.word_order ? ' open' : ''}>
             <summary data-i18n="Grammar notes">Grammar notes</summary>
             <textarea data-tongue-field="grammar" rows="3" maxlength="1200" aria-label="Grammar notes" data-i18n-attrs="aria-label placeholder"
                       placeholder="Word order, plurals, how a question is asked, how names are formed">${escapeHtml(tongue.grammar || '')}</textarea>
+            <label class="tongue-sound-field"><span data-i18n="Word order">Word order</span>
+              <select data-tongue-field="word_order" aria-label="Word order" data-i18n-attrs="aria-label">
+                ${[['', 'Drawn from the tongue'], ['SVO', 'Subject, verb, object'], ['SOV', 'Subject, object, verb'], ['VSO', 'Verb, subject, object']].map(([value, text]) =>
+                  `<option value="${value}"${value === (tongue.word_order || '') ? ' selected' : ''} data-i18n="${text}">${text}</option>`).join('')}
+              </select></label>
             <p class="side-note" data-keep-note data-i18n="Read by people, not by the names: they go on the tongue's page and in its dictionary.">Read by people, not by the names: they go on the tongue's page and in its dictionary.</p>
           </details>
           <details class="tongue-sounds"${hasSounds(tongue) || sounds.stress || sounds.accent ? ' open' : ''}>
@@ -642,6 +647,9 @@
       if (field === 'samples') tongue.samples = samplesFromText(target.value);
       if (field === 'changes') tongue.changes = target.value;
       if (field === 'grammar') tongue.grammar = target.value;
+      if (field === 'word_order') {
+        if (target.value) tongue.word_order = target.value; else delete tongue.word_order;
+      }
       if (field === 'parent') {
         if (target.value) tongue.parent = target.value; else delete tongue.parent;
         // A daughter speaks its parent's words; its own flavours stand aside.

@@ -87,6 +87,7 @@ from studio_routes.world_manuscript_reads import (
     get_gazetteer_cards,
     get_gazetteer_entry,
     get_tongue_figure,
+    get_tongue_say,
     get_manuscript,
     get_manuscript_chapter,
     get_manuscript_chapter_figure,
@@ -514,6 +515,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/gazetteer", "gazetteer", get_gazetteer),
     # A tongue's script sheet and the tree of tongues (world/tongue_script.py).
     _world_route("/api/worlds/{world_id}/tongues/figure", "tongues/figure", get_tongue_figure),
+    # An English line said in a tongue, and written in its script.
+    _world_route("/api/worlds/{world_id}/tongues/say", "tongues/say", get_tongue_say),
     _world_route("/api/worlds/{world_id}/manuscript/chapter",
                  "manuscript/chapter", get_manuscript_chapter),
     _world_route("/api/worlds/{world_id}/manuscript/history",
