@@ -24,6 +24,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 import numpy as np
 
 from .names import _parse_lex
+from . import sound_changes
 from .tongue_sounds import (describe as describe_sounds, guide as sound_guide,
                             normalise_sounds, readiness_notes, ready as sounds_ready,
                             respell, rules as sound_rules, writes_acute)
@@ -34,6 +35,10 @@ KEY_PREFIX = "tongue:"
 MAX_TONGUES = 8
 MAX_SAMPLES = 24
 MAX_WEIGHT = 3.0
+#: How many generations a daughter tongue may sit below its eldest ancestor.
+MAX_GENERATIONS = 4
+#: How many parent-and-daughter word pairs a preview shows.
+COGNATES_SHOWN = 8
 #: How many morphemes a blended bank aims to hold; a flavour keeps at least
 #: a few whatever its weight, so a "little Latin" still shows.
 BANK_TARGET = 30
@@ -790,6 +795,14 @@ def normalise_tongue(raw: Any) -> Optional[Dict[str, Any]]:
     sounds, _notes = normalise_sounds(raw.get("sounds"))
     if sounds:
         out["sounds"] = sounds
+    # A daughter tongue: the tongue it descends from, and the sound changes
+    # that turned that tongue's words into its own (world/sound_changes.py).
+    parent = slug(raw.get("parent"))
+    if parent and parent != tongue_id:
+        out["parent"] = parent
+    changes = sound_changes.clean(raw.get("changes"))
+    if changes:
+        out["changes"] = changes
     return out
 
 
@@ -876,10 +889,106 @@ def _weighted_mean(weights: Mapping[str, float], field: str, default: float) -> 
     return sum(FLAVOURS[f].get(field, default) * w for f, w in weights.items()) / total
 
 
-def build_family(tongue: Mapping[str, Any]) -> Dict[str, Any]:
-    """Compile a normalised tongue into the spec the naming engine reads."""
+def _kin(tongues: Optional[Iterable[Mapping[str, Any]]]) -> Dict[str, Dict[str, Any]]:
+    return {row["id"]: row for row in normalise_tongues(list(tongues or []))}
+
+
+def parent_of(tongue: Mapping[str, Any], kin: Mapping[str, Mapping[str, Any]],
+              depth: int = 0) -> Optional[Mapping[str, Any]]:
+    """The tongue this one descends from, when it is one of ``kin`` and the
+    line back to the eldest neither loops nor runs too deep."""
+    parent = kin.get(str(tongue.get("parent") or ""))
+    if not parent or parent["id"] == tongue["id"]:
+        return None
+    seen = {tongue["id"]}
+    step = parent
+    for _generation in range(MAX_GENERATIONS - depth):
+        if step["id"] in seen:
+            return None
+        seen.add(step["id"])
+        step = kin.get(str(step.get("parent") or ""))
+        if not step:
+            return parent
+    return None
+
+
+def build_family(tongue: Mapping[str, Any],
+                 kin: Optional[Mapping[str, Mapping[str, Any]]] = None,
+                 _depth: int = 0) -> Dict[str, Any]:
+    """Compile a normalised tongue into the spec the naming engine reads.
+
+    ``kin`` is every tongue of the same brief by id, for a daughter tongue
+    to find the one it descends from.
+    """
     tongue = normalise_tongue(tongue) or {"id": "tongue", "name": "Tongue",
                                           "flavours": {}, "samples": [], "notes": ""}
+    parent = parent_of(tongue, kin or {}, _depth)
+    if parent is not None:
+        return _build_daughter(tongue, parent, kin or {}, _depth)
+    spec = _build_own(tongue)
+    _change_sounds(spec, tongue)
+    return spec
+
+
+def _build_daughter(tongue: Mapping[str, Any], parent: Mapping[str, Any],
+                    kin: Mapping[str, Mapping[str, Any]], depth: int) -> Dict[str, Any]:
+    """A tongue descended from another: the parent's roots, meanings and
+    customs, every root changed by the daughter's sound changes, so each
+    word is a cognate of the parent's -- the same word, changed the same way
+    everywhere -- and the daughter's own sample words beside them."""
+    spec = build_family(parent, kin, depth + 1)
+    spec = {**spec, "tongue": tongue, "label": tongue["name"],
+            "blurb": f"{tongue['name']}: descended from {parent['name']}. "
+                     + str(spec.get("blurb") or "").split(". ", 1)[-1],
+            "parent": key_for(parent["id"])}
+    own = _sample_morphemes(tongue["samples"])
+    for bank in ("prefixes", "stems", "suffixes"):
+        spec[bank] = [dict(m) for m in spec[bank]]
+    _change_sounds(spec, tongue)
+    for bank in ("prefixes", "stems", "suffixes"):
+        known = {m["form"] for m in spec[bank]}
+        spec[bank] += [m for m in own[bank] if m["form"] not in known]
+    sounds = tongue.get("sounds") or {}
+    if sounds.get("stress"):
+        spec["stress"] = sounds["stress"]
+    if sounds.get("accent") and not writes_acute(spec.get("sounds") or sounds):
+        spec["accent"] = True
+    return spec
+
+
+def _change_sounds(spec: Dict[str, Any], tongue: Mapping[str, Any]) -> None:
+    """Apply the tongue's sound changes to every root it was given, keeping
+    each root's earlier spelling as ``was`` for the cognate list. The
+    author's own sample words are theirs and stay as typed."""
+    rules, _notes = sound_changes.parse(tongue.get("changes"))
+    if not rules:
+        return
+    sounds = spec.get("sounds")
+    vowels = list((sounds or {}).get("vowels") or sound_changes.DEFAULT_VOWELS)
+    authored = {m["form"] for bank in _sample_morphemes(tongue["samples"]).values() for m in bank}
+    for bank in ("prefixes", "stems", "suffixes"):
+        changed = []
+        for morpheme in spec[bank]:
+            form = morpheme["form"]
+            new = form if form in authored else sound_changes.apply(form, rules, vowels)
+            if len(new) < 2:
+                new = form          # a rule may not wear a root away entirely
+            changed.append({**morpheme, "form": new, **({"was": form} if new != form else {})})
+        spec[bank] = changed
+    if sounds:
+        # A changed sound the inventory did not have is a letter it has now,
+        # so the tongue's syllables and stress still read every word.
+        consonants, new_vowels = sound_changes.new_letters(rules, vowels)
+        spec["sounds"] = {**sounds,
+                          "consonants": list(sounds.get("consonants") or [])
+                          + [c for c in consonants if c not in (sounds.get("consonants") or [])],
+                          "vowels": list(sounds.get("vowels") or [])
+                          + [v for v in new_vowels if v not in (sounds.get("vowels") or [])]}
+    spec["changes"] = [dict(rule) for rule in rules]
+
+
+def _build_own(tongue: Mapping[str, Any]) -> Dict[str, Any]:
+    """A tongue blended from its own flavours, samples and sounds."""
     weights = dict(tongue["flavours"]) or {"latin": 1.0}
     ordered = sorted(weights.items(), key=lambda kv: -kv[1])
     dominant = ordered[0][0]
@@ -973,10 +1082,8 @@ def _spell_in_sounds(spec: Dict[str, Any], tongue: Mapping[str, Any],
 
 def family_specs_for(tongues: Iterable[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Every tongue of a brief, keyed the way the family tables expect."""
-    out: Dict[str, Dict[str, Any]] = {}
-    for tongue in normalise_tongues(list(tongues or [])):
-        out[key_for(tongue["id"])] = build_family(tongue)
-    return out
+    kin = _kin(tongues)
+    return {key_for(tongue_id): build_family(tongue, kin) for tongue_id, tongue in kin.items()}
 
 
 def specs_from_brief(brief: Optional[Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -1007,21 +1114,32 @@ PREVIEW_KINDS = ("city", "city", "city", "river", "range", "realm", "forest",
                  "lake", "sea", "continent", "city", "bay")
 
 
-def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[str, Any]:
-    """A handful of names in this tongue, with what they mean and how to say them."""
+def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12,
+            kin: Optional[Iterable[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """A handful of names in this tongue, with what they mean and how to say them.
+
+    ``kin`` is the brief's other tongues, for a daughter to descend from.
+    """
     from .names import Language, installed_tongues
     normalised = normalise_tongue(tongue)
     if not normalised:
         return {"names": [], "family": None, "warnings": ["Give the tongue a name."]}
     key = key_for(normalised["id"])
-    spec = build_family(normalised)
+    relatives = _kin(kin)
+    relatives[normalised["id"]] = normalised
+    spec = build_family(normalised, relatives)
     warnings: List[str] = []
+    warnings.extend(sound_changes.parse(tongue.get("changes") if isinstance(tongue, Mapping)
+                                        else None)[1])
+    if normalised.get("parent") and "parent" not in spec:
+        warnings.append("The tongue it descends from is not among this brief's tongues, "
+                        "or descends from it in turn; it is built from its own flavours.")
     raw_sounds = tongue.get("sounds") if isinstance(tongue, Mapping) else None
     warnings.extend(normalise_sounds(raw_sounds)[1])
     warnings.extend(readiness_notes(normalised.get("sounds")))
     if spec.get("meaning_scope") == "invented":
         warnings.append(MEANING_NOTE)
-    if not normalised["flavours"]:
+    if not normalised["flavours"] and "parent" not in spec:
         warnings.append("No flavour chosen; Latin supplies the meanings until one is."
                         if sounds_ready(normalised.get("sounds"))
                         else "No flavour chosen; Latin stands in until one is.")
@@ -1067,6 +1185,12 @@ def preview(tongue: Mapping[str, Any], seed: int = 0, count: int = 12) -> Dict[s
             # for the card under the author's letters.
             "rules": sound_rules(spec.get("sounds")),
             "guide": sound_guide(spec.get("sounds")),
+            # A daughter's line and changes, with words beside their parents'.
+            **({"parent": spec["parent"]} if spec.get("parent") else {}),
+            "changes": sound_changes.describe(spec.get("changes") or []),
+            "cognates": [{"meaning": m.get("meaning"), "from": m["was"], "to": m["form"]}
+                         for bank in ("stems", "prefixes", "suffixes") for m in spec[bank]
+                         if m.get("was")][:COGNATES_SHOWN],
         },
         "warnings": warnings,
     }

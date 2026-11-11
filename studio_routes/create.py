@@ -85,7 +85,10 @@ def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:
         count = max(1, min(40, int(count)))
     except (TypeError, ValueError):
         count = 12
-    return JsonResponse(preview(tongue, seed=int(seed), count=count))
+    # The brief's other tongues, for a daughter tongue to descend from.
+    kin = body.get("tongues")
+    kin = [row for row in kin if isinstance(row, dict)] if isinstance(kin, list) else None
+    return JsonResponse(preview(tongue, seed=int(seed), count=count, kin=kin))
 
 
 def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:

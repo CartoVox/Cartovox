@@ -113,6 +113,61 @@ class BlendTests(unittest.TestCase):
         self.assertTrue(tg.preview({"name": "Blank"}, seed=1)["warnings"])
 
 
+OLD_VARIC = {"id": "old-varic", "name": "Old Varic", "flavours": {"latin": 2, "greek": 1}}
+LOW_VARIC = {"id": "low-varic", "name": "Low Varic", "parent": "old-varic",
+             "changes": "p > f; a > e / _#; s > z / V_V", "samples": ["Ostra"]}
+
+
+class DaughterTongueTests(unittest.TestCase):
+    """A proto-language and its daughters: the same roots, changed the same
+    way everywhere, so the names sound related rather than merely alike."""
+
+    def test_the_rules_read_the_way_conlangers_write_them(self):
+        from world import sound_changes as sc
+        rules, notes = sc.parse("k > ch / _i\nh > / #_; s > z / V_V; a > o / _#; nonsense")
+        self.assertEqual([sc.write(rule) for rule in rules],
+                         ["k > ch / _i", "h > / #_", "s > z / V_V", "a > o / _#"])
+        self.assertEqual(len(notes), 1)
+        self.assertEqual([sc.apply(word, rules) for word in ("kiro", "hasa", "akika")],
+                         ["chiro", "azo", "achiko"])
+        said = [row["text"].format(**row["values"]) for row in sc.describe(rules)]
+        self.assertEqual(said, ["k becomes ch before i.", "h is lost at the start of a root.",
+                                "s becomes z between a vowel and a vowel.",
+                                "a becomes o at the end of a root."])
+
+    def test_a_daughter_holds_its_parents_roots_changed_by_its_rules(self):
+        specs = tg.family_specs_for([OLD_VARIC, LOW_VARIC])
+        parent, daughter = specs["tongue:old-varic"], specs["tongue:low-varic"]
+        self.assertEqual(daughter["parent"], "tongue:old-varic")
+        from world import sound_changes as sc
+        rules, _notes = sc.parse(LOW_VARIC["changes"])
+        for old, new in zip(parent["stems"], daughter["stems"]):
+            self.assertEqual((new["meaning"], new["form"]), (old["meaning"], sc.apply(old["form"], rules)))
+        # The author's own word is theirs and is not changed.
+        self.assertEqual(daughter["stems"][-1]["form"], "ostra")
+        self.assertEqual(daughter["stress"], parent["stress"])
+        # Built twice, it is the same tongue: names hold across rebuilds.
+        self.assertEqual(tg.family_specs_for([OLD_VARIC, LOW_VARIC])["tongue:low-varic"]["stems"],
+                         daughter["stems"])
+
+    def test_the_preview_shows_cognates_and_a_missing_parent_is_said(self):
+        shown = tg.preview(LOW_VARIC, kin=[OLD_VARIC])
+        cognates = shown["family"]["cognates"]
+        self.assertTrue(cognates and all(row["from"] != row["to"] for row in cognates))
+        self.assertTrue(shown["family"]["changes"])
+        alone = tg.preview(LOW_VARIC)
+        self.assertTrue(any("descends from" in warning for warning in alone["warnings"]))
+
+    def test_a_line_that_loops_builds_each_tongue_from_its_own_flavours(self):
+        looped = tg.family_specs_for([{**OLD_VARIC, "parent": "low-varic"}, LOW_VARIC])
+        self.assertFalse(any(spec.get("parent") for spec in looped.values()))
+
+    def test_the_brief_keeps_the_line_and_the_changes(self):
+        stored = tg.normalise_tongue({**LOW_VARIC, "changes": "p>f\n\nnot a rule"})
+        self.assertEqual((stored["parent"], stored["changes"]), ("old-varic", "p > f"))
+        self.assertNotIn("parent", tg.normalise_tongue({**OLD_VARIC, "parent": "old-varic"}))
+
+
 class InstallationTests(unittest.TestCase):
     def test_tongues_are_installed_for_one_piece_of_work_and_gone_after(self):
         specs = tg.family_specs_for([FRENCH_RUSSIAN_LATIN, OLD_ENGLISH_SPANISH_CHEROKEE])
