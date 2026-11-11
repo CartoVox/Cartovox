@@ -402,6 +402,33 @@ def test_the_catalog_offers_only_declared_controls():
     assert "until you accept it" in catalog["note"]
 
 
+def test_the_preview_draws_the_ground_before_and_after_every_round(world):
+    report = el.preview(world, {"passes": 3}, divisor=8)
+    pictures = report["pictures"]
+    # The ground before, then after each of the three rounds.
+    assert len(pictures["frames"]) == 4
+    assert all(frame.startswith("data:image/png;base64,") for frame in pictures["frames"])
+    assert pictures["change"].startswith("data:image/png;base64,")
+    assert pictures["change_ceiling_m"] > 0
+    assert pictures["width"] == report["resolution"]["columns"]
+    assert pictures["frames"][0] != pictures["frames"][-1]
+    assert el.preview(world, {"passes": 0}, divisor=8)["pictures"]["frames"].__len__() == 1
+
+
+def test_world_settings_read_the_world_and_label_from_them(world, tmp_path):
+    import json
+    import shutil
+    copy = tmp_path / "copy"
+    shutil.copytree(world, copy)
+    config = json.loads((copy / "world_config.json").read_text(encoding="utf-8"))
+    config["erosion_passes"] = 4
+    (copy / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    current = el.world_settings(str(copy))
+    assert current["passes"] == 4
+    assert el.revision_label({**current, "passes": 6}, current) == "Erosion: rounds of erosion 4 → 6"
+    assert el.revision_label(current, current) == "Erosion re-run at the world's own settings"
+
+
 def test_previewing_writes_nothing(world):
     before = sorted(os.listdir(world))
     el.preview(world, {"passes": 4, "fluvial": 2.0})

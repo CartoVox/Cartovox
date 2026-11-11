@@ -9759,6 +9759,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   font-size: var(--text-base); padding: var(--space-1) 0;
 }
 .erosion-figure em { opacity: 0.5; font-style: normal; }
+/* The preview's pictures: before beside the chosen round, the rounds played
+   in turn, and where they cut and built. */
+.erosion-pictures:empty { display: none; }
+.erosion-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.erosion-pictures figure { margin: var(--space-2) 0; min-width: 0; }
+.erosion-pictures figcaption { margin-bottom: var(--space-1); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.erosion-pictures img { display: block; width: 100%; height: auto; image-rendering: pixelated; border: 1px solid var(--line); }
+.erosion-rounds { display: flex; align-items: center; gap: var(--space-2); }
+.erosion-rounds input[type="range"] { flex: 1; min-width: 0; }
 .erosion-figure b { margin-left: 6px; font-weight: 600; }
 .erosion-figure .erosion-down { color: var(--ok); }
 .erosion-figure .erosion-up { color: var(--warning); }

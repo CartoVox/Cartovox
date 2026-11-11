@@ -53,6 +53,8 @@
       let overlayWorld = null;
       let panelObserver = null;
       let resizeObserver = null;
+      // The round-by-round pictures' player.
+      let playing = null;
 
       // A map of its own open over the World map (a disc, a continent, a
       // region: continent-maps.js): the overlay is laid on it.
@@ -272,11 +274,102 @@
         }
       }
 
+      /* The world's disc, when it is a built disc world. */
+      function worldDisc() {
+        const record = state.activeWorldData?.region_world;
+        return record?.built && record.disc?.globe_radius_km
+          && state.activeWorldData?.id === state.activeWorldId ? record.disc : null;
+      }
+
+      function stopPlaying() {
+        if (playing) stopInterval(playing);
+        playing = null;
+        const play = doc.getElementById?.('btn-erosion-play');
+        if (play) play.textContent = t('Play the rounds');
+      }
+
+      function roundCaption(round, rounds) {
+        return round === 0 ? t('Before the first round')
+          : t('After round {round} of {rounds}', { round, rounds });
+      }
+
+      function showRound(round) {
+        const frames = erosion.preview?.pictures?.frames || [];
+        const image = doc.getElementById?.('erosion-round-img');
+        const caption = doc.getElementById?.('erosion-round-caption');
+        const slider = doc.getElementById?.('erosion-round');
+        if (!frames[round]) return;
+        if (image) image.src = erosion.frames?.[round] || frames[round];
+        if (caption) caption.textContent = roundCaption(round, frames.length - 1);
+        if (slider) slider.value = String(round);
+      }
+
+      /* Play the rounds in turn from the first, as a short time-lapse. */
+      function togglePlay() {
+        const frames = erosion.preview?.pictures?.frames || [];
+        if (playing) { stopPlaying(); return; }
+        if (frames.length < 2) return;
+        let round = 0;
+        showRound(round);
+        const play = doc.getElementById?.('btn-erosion-play');
+        if (play) play.textContent = t('Stop');
+        playing = startInterval(() => {
+          round += 1;
+          if (round >= frames.length) { stopPlaying(); return; }
+          showRound(round);
+        }, 600);
+      }
+
+      /* Before beside the chosen round (the last, to begin with), a slider
+         and a player through the rounds, and where they cut and built. */
+      function renderPictures(pictures) {
+        const host = doc.getElementById?.('erosion-pictures');
+        if (!host) return;
+        stopPlaying();
+        erosion.frames = null;
+        const frames = pictures?.frames || [];
+        if (!frames.length) { host.innerHTML = ''; return; }
+        const rounds = frames.length - 1;
+        const size = `width="${Number(pictures.width) || 0}" height="${Number(pictures.height) || 0}"`;
+        host.innerHTML = `<div class="erosion-pair">
+            <figure><figcaption>${escapeHtml(t('Before'))}</figcaption>
+              <img src="${escapeHtml(frames[0])}" ${size} alt="${escapeHtml(t('The ground before erosion, at preview detail'))}"></figure>
+            <figure><figcaption id="erosion-round-caption">${escapeHtml(roundCaption(rounds, rounds))}</figcaption>
+              <img id="erosion-round-img" src="${escapeHtml(frames[rounds])}" ${size} alt="${escapeHtml(t('The ground after the chosen round of erosion'))}"></figure>
+          </div>
+          ${rounds > 0 ? `<div class="erosion-rounds">
+            <button type="button" id="btn-erosion-play" class="btn btn-ghost btn-sm">${escapeHtml(t('Play the rounds'))}</button>
+            <input id="erosion-round" type="range" min="0" max="${rounds}" step="1" value="${rounds}" aria-label="${escapeHtml(t('Round of erosion shown'))}">
+          </div>` : ''}
+          ${pictures.change ? `<figure><figcaption>${escapeHtml(t('What changed: warm where the rounds cut, cool where they built up; full colour is {metres}', {
+            metres: displayUnit('length-m', pictures.change_ceiling_m, 0) }))}</figcaption>
+            <img src="${escapeHtml(pictures.change)}" ${size} alt="${escapeHtml(t('Where erosion cut and built, at preview detail'))}"></figure>` : ''}`;
+        // On a disc the pictures of its globe are laid flat as the disc
+        // (web/continent-maps.js discPicture), the Climate Lab's way.
+        const disc = pictures.disc ? worldDisc() : null;
+        const lay = globalThis.AtlasContinentMaps?.discPicture;
+        if (disc && lay) {
+          const shown = frames.slice();
+          erosion.frames = shown;
+          host.querySelectorAll?.('img').forEach((image) => {
+            const source = image.getAttribute('src');
+            lay(source, disc, 240).then((url) => {
+              const index = frames.indexOf(source);
+              if (index >= 0) shown[index] = url;
+              image.setAttribute('width', '240');
+              image.setAttribute('height', '240');
+              image.src = url;
+            }).catch(() => {});
+          });
+        }
+      }
+
       function renderPreview(data) {
         if (!data) return;
         erosion.preview = data;
         const resolution = doc.getElementById?.('erosion-resolution');
         if (resolution) resolution.textContent = data.resolution.note;
+        renderPictures(data.pictures);
 
         const compare = doc.getElementById?.('erosion-compare');
         if (compare) {
@@ -560,6 +653,7 @@
       }
 
       function close() {
+        stopPlaying();
         doc.getElementById?.('erosion-lab-panel')?.classList.add('hidden');
         doc.getElementById?.('btn-erosion-lab')
           ?.setAttribute('aria-pressed', 'false');
@@ -612,6 +706,15 @@
         listen(doc.getElementById?.('btn-erosion-accept'), 'click', accept);
         listen(doc.getElementById?.('erosion-controls'), 'input', handleControlInput);
         listen(doc.getElementById?.('erosion-overlays'), 'click', handleOverlayClick);
+        // The pictures are redrawn with each preview: listen on their host.
+        listen(doc.getElementById?.('erosion-pictures'), 'click', (event) => {
+          if (event.target?.closest?.('#btn-erosion-play')) togglePlay();
+        });
+        listen(doc.getElementById?.('erosion-pictures'), 'input', (event) => {
+          if (event.target?.id !== 'erosion-round') return;
+          stopPlaying();
+          showRound(Number(event.target.value));
+        });
         listen(doc.getElementById?.('active-map-img'), 'load', refreshOverlay);
         listen(doc, 'cartovox:projection-changed', hideOverlayWhileMapChanges);
         listen(doc, 'cartovox:map-turned', hideOverlayWhileMapChanges);
@@ -641,6 +744,7 @@
         previewVersion += 1;
         acceptVersion += 1;
         stopPolling();
+        stopPlaying();
         clearOverlay();
         panelObserver?.disconnect();
         resizeObserver?.disconnect();

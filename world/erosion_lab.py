@@ -250,12 +250,15 @@ def _drainage(bench: _Bench, elevation: np.ndarray) -> np.ndarray:
 # Running the bench
 # ---------------------------------------------------------------------------
 
-def run_passes(bench: _Bench, settings: Mapping[str, Any]
+def run_passes(bench: _Bench, settings: Mapping[str, Any],
+               rounds_out: Optional[List[np.ndarray]] = None
                ) -> Dict[str, np.ndarray]:
     """Apply the requested rounds, keeping what each term moved.
 
     The kernel is `hydrology.erosion_increment` — the same function the real
     run uses — so this is the model rather than a model of the model.
+    ``rounds_out`` collects the ground after each round, for the preview's
+    round-by-round pictures.
     """
     import dataclasses
 
@@ -279,6 +282,8 @@ def run_passes(bench: _Bench, settings: Mapping[str, Any]
         for key in totals:
             totals[key] += step[key]
         elevation = step["elevation"]
+        if rounds_out is not None:
+            rounds_out.append(np.array(elevation, dtype=np.float32))
 
     return {"elevation": elevation, **totals,
             "drainage": _drainage(bench, elevation)}
@@ -399,7 +404,8 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
     bench = _Bench(world_dir, divisor)
 
     before_drainage = _drainage(bench, bench.elevation)
-    moved = run_passes(bench, cleaned)
+    rounds: List[np.ndarray] = []
+    moved = run_passes(bench, cleaned, rounds)
     land = bench.land
 
     def summarise(elevation, drainage):
@@ -452,10 +458,75 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
             "deposition": _describe_field(moved["deposition"], land),
         },
         "mass_balance": mass_balance(bench, moved),
+        "pictures": pictures(bench, [bench.elevation, *rounds]),
         "approximation": approximation(cleaned),
         "not_previewed": [control["id"] for control in CONTROLS
                           if not control.get("preview", True)],
     }
+
+
+#: The widest round-by-round picture, in pixels: a Full world's finer
+#: bench is drawn no larger than a Quick one's, so ten rounds stay small.
+PICTURE_MAX_WIDTH = 360
+
+
+def _relief_png(bench: _Bench, elevation: np.ndarray, step: int) -> str:
+    """The bench's ground as a small shaded relief picture, a data URL."""
+    import base64
+    import io
+    from PIL import Image
+    from .render import LAND_RAMP_STOPS, SEA_RAMP, hillshade, land_ramp
+
+    ground = np.asarray(elevation, dtype=float)
+    land = ground > 0.0
+    # A bench cell is tens to hundreds of kilometres wide, so its slopes are
+    # shallow: the light is exaggerated with the cell so ridges still read.
+    shade = hillshade(bench.grid, ground, vert_exag=max(5.0, bench.km_per_cell / 4.0))
+    rgb = np.where(land[..., None], land_ramp(ground, LAND_RAMP_STOPS),
+                   SEA_RAMP(np.minimum(ground, 0.0)))
+    rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
+    rgb = np.clip(rgb, 0, 255).astype(np.uint8)[::step, ::step]
+    output = io.BytesIO()
+    Image.fromarray(rgb).save(output, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
+
+def _change_png(before: np.ndarray, after: np.ndarray, step: int) -> Tuple[str, float]:
+    """Where the rounds cut (warm) and built (cool) on land, the sea grey,
+    full colour at the 99th percentile as the map overlays are; a data URL
+    and that ceiling in metres."""
+    import base64
+    import io
+    from PIL import Image
+
+    first = np.asarray(before, dtype=float)
+    change = np.asarray(after, dtype=float) - first
+    land = first > 0.0
+    magnitude = np.abs(change[land])
+    ceiling = float(np.percentile(magnitude, 99)) if magnitude.size else 0.0
+    strength = np.clip(np.abs(change) / max(ceiling, 1e-6), 0.0, 1.0)[..., None]
+    paper = np.array([236.0, 232.0, 222.0])
+    tone = np.where((change < 0)[..., None], _REMOVE, _ADD)
+    rgb = paper * (1.0 - strength) + tone * strength
+    rgb = np.where(land[..., None], rgb, np.array([92.0, 104.0, 116.0]))
+    rgb = np.clip(rgb, 0, 255).astype(np.uint8)[::step, ::step]
+    output = io.BytesIO()
+    Image.fromarray(rgb).save(output, format="PNG", optimize=True)
+    return ("data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii"),
+            round(ceiling, 1))
+
+
+def pictures(bench: _Bench, grounds: Sequence[np.ndarray]) -> Dict[str, Any]:
+    """The ground before the first round and after each, drawn the same way,
+    so the preview shows before beside after and can play the rounds in turn
+    (World Machine shows a node's output by showing the node before it)."""
+    step = max(1, int(math.ceil(bench.grid.w / float(PICTURE_MAX_WIDTH))))
+    frames = [_relief_png(bench, ground, step) for ground in grounds]
+    change, ceiling = _change_png(grounds[0], grounds[-1], step)
+    height, width = np.asarray(grounds[0])[::step, ::step].shape
+    return {"width": int(width), "height": int(height), "frames": frames,
+            "change": change, "change_ceiling_m": ceiling,
+            "disc": bench.disc_cell_km is not None}
 
 
 def approximation(settings: Mapping[str, Any]) -> Dict[str, Any]:
