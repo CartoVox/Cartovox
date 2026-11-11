@@ -1957,6 +1957,9 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
 #: Settlement groups, their name-registry prefix and their label rank. The
 #: prefix and the 1-based position in the summary's own list are how a name is
 #: joined to a place everywhere in CartoVox; a cell index will not find one.
+#: A town this many people strong is lettered a size up from the rest.
+LARGE_TOWN_PEOPLE = 15000
+
 SETTLEMENT_GROUPS = (
     ("cradles", "C", 0),
     ("secondary_centres", "s", 1),
@@ -1992,8 +1995,10 @@ def _label_records(source: Source, town_limit: Optional[int] = None,
             numbered = [(feature_id, entry) for feature_id, entry in numbered
                         if "row" in entry and "col" in entry and inside(*site_cell(entry))]
         if group == "towns" and town_limit is not None and len(numbered) > town_limit:
-            numbered.sort(key=lambda item: float(
-                item[1].get("suitability") or 0.0), reverse=True)
+            # The larger towns first, by their people where the world has
+            # sized them (world/settlement_population.py).
+            numbered.sort(key=lambda item: (float(item[1].get("population") or 0.0), float(
+                item[1].get("suitability") or 0.0)), reverse=True)
             dropped = len(numbered) - town_limit
             numbered = numbered[:town_limit]
         for feature_id, entry in numbered:
@@ -2009,6 +2014,7 @@ def _label_records(source: Source, town_limit: Optional[int] = None,
                 "column": column, "rank": rank,
                 "port": bool(entry.get("port")),
                 "suitability": float(entry.get("suitability") or 0),
+                "population": int(entry.get("population") or 0),
             })
 
     for key, rank in (("ocean_sites", 1), ("water_sites", 1), ("lake_sites", 2)):
@@ -2083,9 +2089,12 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         edit = item.get("label_edit", {})
         return edit.get("priority") or ("primary" if int(item.get("rank", 2)) == 0
                                         else "secondary" if int(item.get("rank", 2)) == 1 else "supporting")
+    # Within a rank the larger places claim their room first, so a crowded
+    # sheet drops its hamlets rather than whichever towns sort last by name.
     ordered = sorted(records, key=lambda item: (
         rank_for[hierarchy(item)], 0 if item.get("label_edit") else 1,
-        0 if item.get("water") else 1, str(item.get("name", ""))))
+        0 if item.get("water") else 1, -int(item.get("population") or 0),
+        str(item.get("name", ""))))
 
     placed: List[Dict[str, Any]] = []
     boxes: List[Tuple[float, float, float, float]] = []
@@ -2117,7 +2126,9 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         # `_font_for` has an eight-pixel readability floor; retain that exact
         # size in placement diagnostics and SVG instead of recording the
         # smaller pre-clamp request while rendering a larger font.
-        size = max(8, int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62)
+        size = max(8, int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1
+                                       else 0.7 if int(record.get("population") or 0) >= LARGE_TOWN_PEOPLE
+                                       else 0.62)
                           * edit.get("size", 1)))
         face = edit.get("font", font_face)
         font = _font_for(cache, size, face)

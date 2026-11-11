@@ -20,7 +20,7 @@ FILTERS = ("none", "grayscale", "sepia")
 SHEET_BLENDS = ("normal", "multiply", "screen", "overlay", "soft-light",
                 "darken", "lighten", "color-burn")
 # Render cache identity, including frozen builds at the same app version.
-CARTOGRAPHY_RENDER_VERSION = 3
+CARTOGRAPHY_RENDER_VERSION = 4
 ART_DIRECTIONS = (
     {
         "id": "adventure", "label": "Illustrated adventure atlas",
@@ -737,7 +737,8 @@ def settlement_records(source, width, density=1, size=1, plan=None):
     from .render_studio import _label_records
     records, _ = _label_records(source)
     candidates = [row for row in records if not row.get("water")]
-    candidates.sort(key=lambda row: (row["rank"], -row.get("suitability", 0), row["name"]))
+    candidates.sort(key=lambda row: (row["rank"], -row.get("population", 0),
+                                     -row.get("suitability", 0), row["name"]))
     kept = []
     limit = max(1, int(width / 10 * density))
     gap = max(7, width / 180) * size
@@ -766,6 +767,27 @@ def settlement_records(source, width, density=1, size=1, plan=None):
     return kept, len(candidates) - len(kept)
 
 
+#: A place's symbol by its tier: a capital, a regional centre, a town.
+TIER_SYMBOL_SCALE = (1.5, 1.2, 0.85)
+#: A town's symbol grows with its people across this range, up to a
+#: regional centre's.
+TOWN_SYMBOL_PEOPLE = (1000.0, 30000.0)
+
+
+def symbol_scale(record):
+    """How large a place's symbol is drawn, against the sheet's own size:
+    by tier, and within the towns by their people, so the map reads its
+    hierarchy at a glance as an atlas's does."""
+    rank = int(record.get("rank") or 0)
+    scale = TIER_SYMBOL_SCALE[min(rank, len(TIER_SYMBOL_SCALE) - 1)]
+    people = float(record.get("population") or 0.0)
+    if rank >= 2 and people > 0:
+        low, high = TOWN_SYMBOL_PEOPLE
+        share = (math.log(max(people, low)) - math.log(low)) / (math.log(high) - math.log(low))
+        scale += (TIER_SYMBOL_SCALE[1] - scale) * min(1.0, share)
+    return scale
+
+
 def settlements(window, cache):
     width, height = (window.plan["resolution"][k] for k in ("width", "height"))
     ox, oy = window.origin
@@ -784,7 +806,7 @@ def settlements(window, cache):
     for record in records:
         if record.get("water"):
             continue
-        radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
+        radius = max(2, width / 700) * factor * symbol_scale(record)
         # At its cell's centre, where the fills put the cell, on this sheet's
         # own window.
         x = (window_column(record["column"], window.plan, window.source.columns) + CELL_CENTRE - wx0) * fx - ox
@@ -1051,14 +1073,15 @@ def routes(window, cache, layer):
         # reason an unstyled sheet still renders the bytes it always did, and
         # reads nothing it did not read before.
         return _styled_divisions(window, cache)
-    key = ("saved_routes", layer)
-    if key not in cache:
-        cache[key] = _cell_lines(window.source, (
-            segment for record in lore_records(window.source, layer) for segment in record["segments"]))
-    image = _draw_polylines(window, cache[key],
-        (142, 92, 52, 220) if layer == "roads" else DIVISION_INK,
-        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1),
-        centres=False)
+    weight = stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1)
+    if layer == "roads":
+        image = _ranked_roads(window, cache, weight)
+    else:
+        key = ("saved_routes", layer)
+        if key not in cache:
+            cache[key] = _cell_lines(window.source, (
+                segment for record in lore_records(window.source, layer) for segment in record["segments"]))
+        image = _draw_polylines(window, cache[key], DIVISION_INK, weight, centres=False)
     if layer == "roads":
         # The author's railways ride with the roads, in a dark ink.
         rails = ("saved_routes", "railways")
@@ -1073,6 +1096,29 @@ def routes(window, cache, layer):
                 * style(window.plan, layer).get("width", 1) * 0.8, centres=False))
         image = _walls(window, cache, image, layer)
     return np.asarray(image)
+
+
+#: A road's stroke by its rank (world/route_kinds.rank_of), against the
+#: sheet's road width: trunk roads carry the realm's traffic and read first,
+#: tracks recede. Drawn track first, so a trunk crosses over a track.
+ROAD_RANK_WIDTH = (("track", 0.6), ("spur", 1.0), ("trunk", 1.65))
+
+
+def _ranked_roads(window, cache, weight):
+    from .render_studio import _draw_polylines
+    from .route_kinds import rank_of
+    key = ("saved_routes", "roads", "ranked")
+    if key not in cache:
+        by_rank = {}
+        for record in lore_records(window.source, "roads"):
+            by_rank.setdefault(rank_of(record.get("kind")), []).extend(record["segments"])
+        cache[key] = {rank: _cell_lines(window.source, segments) for rank, segments in by_rank.items()}
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    for rank, scale in ROAD_RANK_WIDTH:
+        if cache[key].get(rank):
+            image = Image.alpha_composite(image, _draw_polylines(
+                window, cache[key][rank], (142, 92, 52, 220), weight * scale, centres=False))
+    return image
 
 
 def _walls(window, cache, image, layer):
