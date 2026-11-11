@@ -230,7 +230,9 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     assert page.locator('#btn-region-lens ~ #btn-atlas-rectangle ~ #btn-saved-child-maps').count() == 1
     # Sculpt terrain is in one place: the dock, not also a Tools tile.
     assert page.locator("#map-tools-menu #btn-open-sculptor").count() == 0
-    assert page.locator(".map-hud-tools > #btn-open-sculptor").count() == 1
+    # It stands between Map appearance and Export in the markup as on
+    # screen, so Tab walks the bar in the order it is drawn.
+    assert page.locator("#map-view-menu + #btn-open-sculptor + .dropdown-container").count() == 1
     assert page.locator("[data-world-edit-map]").count() == 1
     # The groups read as two columns: Inspect, Viewing and Closer maps,
     # then the four short groups (Peoples is the Nations panel, nations.js).

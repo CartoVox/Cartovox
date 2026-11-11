@@ -621,7 +621,8 @@ body[data-world-state="preview"] #tab-studio :is(.map-browser, #editor-toolbar, 
   display: none;
 }
 body[data-world-state="preview"] #tab-studio .map-head > .btn-row,
-body[data-world-state="preview"] #tab-studio .map-hud-tools > .hud-action {
+body[data-world-state="preview"] #tab-studio .map-hud-tools > .hud-action,
+body[data-world-state="preview"] #tab-studio .map-hud-view > .world-dock-edit {
   display: none;
 }
 body[data-world-state="empty"] :is(#tab-studio, #tab-atlas, #tab-travel, #tab-campaign, #tab-chronicle) .map-fullscreen-toggle {

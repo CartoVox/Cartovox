@@ -781,11 +781,14 @@
          to change a saved world from here; it was a dock button that pressed
          a second Sculpt tile in the Tools menu, so the author met it twice
          (a tester: "keep at one place"). The real button -- its id, its
-         keyboard shortcut and its controller -- now lives on the bar, ahead
-         of the Tools menu (map-dock.css orders the bar). */
+         keyboard shortcut and its controller -- now lives on the bar between
+         Map appearance and Export, where it is drawn, so Tab meets the bar
+         in the order the eye does (fresh-eyes walk, Delta V16). */
       function addEditMapAction(tools) {
         const sculptor = workbenchButton('editor-toolbar');
-        if (!sculptor || sculptor.parentElement === tools) return;
+        const view = tools.parentElement?.querySelector(':scope > .map-hud-view');
+        const group = view || tools;
+        if (!sculptor || sculptor.parentElement === group) return;
         sculptor.classList.remove('world-task-action');
         sculptor.classList.add('btn', 'btn-ghost', 'btn-sm', 'hud-action',
           'world-dock-edit');
@@ -794,8 +797,13 @@
         sculptor.dataset.i18nAttrs = 'aria-label title';
         sculptor.dataset.worldEditMap = '';
         sculptor.title = t('Reshape the ground and place towns; changes the saved world.');
-        tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools
-          ? node('map-tools-menu') : null);
+        if (view) {
+          view.insertBefore(sculptor, node('map-view-menu')?.parentElement === view
+            ? node('map-view-menu').nextSibling : view.firstChild);
+        } else {
+          tools.insertBefore(sculptor, node('map-tools-menu')?.parentElement === tools
+            ? node('map-tools-menu') : null);
+        }
       }
 
       /* The scope ledge: one line under a tool's header saying what it

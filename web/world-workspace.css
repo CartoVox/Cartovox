@@ -724,8 +724,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio .map-hud-tools > #btn-focus-map:nth-last-child(2) { border-right: 0; }
 
 /* Sculpt terrain and Focus keep their names and icons at the end of the row. */
-:where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit { --icn: var(--icn-sculpt); }
-:where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit,
+:where(body.world-workspace-ready) #tab-studio :is(.map-hud-view, .map-hud-tools) > .world-dock-edit { --icn: var(--icn-sculpt); }
+:where(body.world-workspace-ready) #tab-studio :is(.map-hud-view, .map-hud-tools) > .world-dock-edit,
 :where(body.world-workspace-ready) #tab-studio .map-hud-tools > #btn-focus-map {
   order: 0;
   flex: 0 0 auto;
@@ -1693,7 +1693,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .world-task-rail {
 /* Focus is for looking: the Tools menu and Sculpt terrain step aside with
    the panels, since their workbenches open outside the fullscreen map. */
 body.world-map-focused.world-workspace-ready #app #tab-studio #map-tools-menu,
-body.world-map-focused.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-open-sculptor,
+body.world-map-focused.world-workspace-ready #app #tab-studio :is(.map-hud-view, .map-hud-tools) > #btn-open-sculptor,
 body.world-map-focused.world-workspace-ready #app #tab-studio #world-planet,
 body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend {
   display: none;
@@ -1926,7 +1926,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     font-size: var(--text-2xs);
   }
   /* Focus map and Sculpt terrain keep their icons and accessible names; the labels go. */
-  :where(body.world-workspace-ready) #tab-studio .map-hud-tools > .world-dock-edit,
+  :where(body.world-workspace-ready) #tab-studio :is(.map-hud-view, .map-hud-tools) > .world-dock-edit,
   :where(body.world-workspace-ready) #tab-studio #map-viewport .map-dock-corner > #btn-focus-map {
     width: 32px;
     min-width: 32px;
