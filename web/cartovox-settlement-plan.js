@@ -281,8 +281,10 @@ export function approachLines(bearings,radius,reach,anchors,rng){
   const kind=(typeof entry==='object'&&entry?.kind)||'main';
   if(kind==='sea'||entry?.route_type==='railway'||['mainline','branch'].includes(kind))continue;
   // fold near-identical bearings together so 64 adversarial approaches cannot
-  // produce 64 parallel roads down one corridor
-  if(merged.some(m=>Math.abs(((m.bearing-bearing)%360+540)%360-180)>174))continue;
+  // produce 64 parallel roads down one corridor. (This once read the difference the
+  // wrong way round and folded opposite roads: a town whose roads came in from the
+  // east and the west kept only one, and kept two down the same corridor.)
+  if(merged.some(m=>Math.abs(((m.bearing-bearing)%360+540)%360-180)<6))continue;
   const identity=typeof entry==='object'?Object.fromEntries(['route_id','route_type','name','endpoints'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])):{};
   merged.push({bearing,kind,...identity});
  }

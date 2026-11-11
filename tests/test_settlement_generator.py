@@ -195,10 +195,11 @@ assert.ok(meta.town.frontage_share>=.85,'frontage share '+meta.town.frontage_sha
 // Housing must match the population it claims to hold.
 assert.ok(meta.town.buildings>=meta.town.target*.8,`${meta.town.buildings}/${meta.town.target}`);
 
-// Different seeds must differ structurally, not just in jitter.
+// Different seeds must differ structurally, not just in jitter: on open ground, where no
+// world road fixes the plan (two opposed roads make a street town on every seed).
 const outlines=new Set(),archetypes=new Set(),blockCounts=new Set();
 for(const seed of [1,2,3,4,5,6,7,8]){
- const r=await generate({...recipe,seed});
+ const r=await generate({...recipe,seed,settlement:{...recipe.settlement,roadBearings:[]}});
  const clearing=r.semantic.features.find(f=>f.properties.role==='town-clearing');
  outlines.add(JSON.stringify(clearing.geometry.coordinates[0]));
  archetypes.add(r.source.geojson.metadata.town.archetype);
