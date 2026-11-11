@@ -294,6 +294,48 @@ This note grows as the work lands.
 - The Rules of the world in Advanced settings now say which rules differ
   from Earth's, and a new "Back to Earth's rules" button puts them all back
   in one step that Undo can reverse.
+- The description reader understands many more everyday words: rainy, wet,
+  icy, snowy, scorching, mountainous, hilly, jagged peaks, the great plains,
+  a broken or rugged coastline, a waterworld, an endless sea, pirates,
+  vikings, sea-kings, longships, horse clans, elven or ancient forests, a
+  world of rivers, misty and foggy lands, windswept heights, mesas, geysers
+  and shallow shelves. Each one suggests the control that carries it.
+- "Hot springs" and "geysers" now suggest volcanic hotspots instead of a hot
+  climate.
+- The rifted, drowned, fjordland and equatorial-belt land shapes can be
+  asked for in words ("a rifted continent", "drowned continents", "reaching
+  peninsulas", "a ring of land around the equator"), and their example
+  descriptions now suggest their own shape.
+- "Earth-like", "snowball earth" and "a world covered in ice" suggest a
+  planet type. Earth's own oceans and continents ("no Atlantic") and genre
+  words ("high fantasy", "grimdark") get a short note explaining what to
+  write instead, rather than being passed over.
+- The Advanced settings search understands everyday words: "volcano",
+  "kingdom", "fog", "monsoon", "coral", "harbours" or "language" find the
+  settings that change them, and a search word matches whole words, so
+  "rain" no longer lists the terrain-import settings.
+- Spin direction no longer says it is for inspection only: the sheet now
+  shows that it changes the climate, tides and maps.
+- About fifty Advanced settings that explained themselves with a terse
+  technical note (primary centres, name relationship, label profile, land
+  fraction and others) now say in plain words what they change.
+- Start from a genre: six chips under the description (High fantasy, Sword
+  and sandal, Frozen north, Archipelago, Desert empire, Alien world) write a
+  starting description and apply what it suggests, so you begin from the
+  genre and can see and change every choice it made.
+- The Advanced settings can be read by question: twelve chips under the
+  search ("How wet or dry is it?", "How high and rugged is the land?",
+  "Where do people live, and how many?", "How do the maps look?" and more)
+  put the question in the search and show the settings that answer it,
+  gathered from every group.
+- A chosen candidate now says why it fits your description: under its
+  figures, "Why this one" quotes your words beside what this world shows and
+  how it compares with the others (for example "archipelago": 46 islands,
+  more than 5 of the other 11), and names the words, such as a climate, that
+  only the build will show.
+- The description reader also understands "an old world", "a young world",
+  "densely" or "sparsely populated", "few people", "big rivers", "nomadic"
+  and "lots of lakes".
 
 ## Imported and drawn worlds
 
