@@ -680,7 +680,31 @@
             cancelButton.disabled = !job.cancellable || Boolean(job.cancel_requested);
             cancelButton.textContent = job.cancel_requested ? 'Stopping…' : 'Cancel cycle';
           }
-          elements.historyRunStatus.textContent = `${job.current_step || 'Geological cycle'}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}`;
+          const left = timeLeft(job);
+          elements.historyRunStatus.textContent = `${job.current_step || 'Geological cycle'}${Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : ''}${left ? ` · ${left}` : ''}`;
+        };
+        /* A long cycle said how far it had got and never how long it had
+           to go. The rate is measured from the first reading this page saw,
+           so a reconnected run estimates from its own pace, not from zero;
+           nothing is said until a few seconds of pace are in hand. */
+        let pace = null;
+        const timeLeft = job => {
+          const progress = Number(job.progress);
+          const now = Date.now();
+          if (!['running', 'queued'].includes(job.status) || !Number.isFinite(progress)) {
+            pace = null;
+            return '';
+          }
+          if (!pace || pace.id !== runningJob || progress < pace.progress) {
+            pace = { id: runningJob, progress, time: now };
+            return '';
+          }
+          const done = progress - pace.progress;
+          const elapsed = (now - pace.time) / 1000;
+          if (elapsed < 4 || done < 2 || progress >= 99) return '';
+          const seconds = elapsed * (100 - progress) / done;
+          if (seconds < 60) return say('under a minute left');
+          return say('about {minutes} min left', { minutes: Math.round(seconds / 60) });
         };
         const pollJob = async (id, version) => {
           try {

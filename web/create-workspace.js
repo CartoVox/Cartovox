@@ -1159,6 +1159,13 @@
         if (!controls || !head || !run) return;
         const block = element('div', 'history-run-block');
         block.append(run);
+        // The bar and Cancel go with the button: left where they were, a
+        // running cycle's only feedback sat under the starting-crust card,
+        // below the fold on a laptop.
+        for (const id of ['history-job-progress', 'btn-cancel-history']) {
+          const part = node(id);
+          if (part) block.append(part);
+        }
         if (status) block.append(status);
         head.insertAdjacentElement('afterend', block);
       }
