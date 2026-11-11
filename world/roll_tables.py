@@ -209,13 +209,18 @@ def update(world_dir, command):
             season = command.get('season') or None
             if season is not None and (kind != 'weather' or season not in SEASONS):
                 raise ValueError('A season is chosen for a weather table: spring, summer, autumn or winter')
-            selected = next((row for row in catalog(world_dir, masks=kind in WORLD_KINDS)
+            selected = next((row for row in catalog(world_dir, masks=kind in WORLD_KINDS or kind == 'encounters')
                              if row['id'] == command.get('scope')), None)
             if not selected:
                 raise ValueError('That scope has no saved grid cells; reload and choose an available biome or region')
             mask, grid, realms = selected.pop('_mask', None), selected.pop('_grid', None), selected.pop('_realms', None)
             rows = world_prompts(world_dir, kind, selected, mask, *grid, season=season, realms=realms) \
                 if kind in WORLD_KINDS else prompts(kind, selected)
+            if kind == 'encounters':
+                # The author's creatures whose range reaches the scope
+                # (world/bestiary.py), weighted by how much of it they hold.
+                from .bestiary import encounter_rows
+                rows = encounter_rows(world_dir, mask) + rows
             title = selected['name'] + ' — ' + KINDS[kind] + (f' ({season})' if season else '')
             table = {'id': secrets.token_hex(8), 'kind': kind, 'title': title,
                      'scope': selected, 'notes': '', 'entries': entries(rows),

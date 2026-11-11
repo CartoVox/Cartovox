@@ -76,8 +76,9 @@ AUTHORITATIVE_FILES = (
     "roll_tables.json",
     # The cultures' calendars (world/calendar_designer.py).
     "calendars.json",
-    # The game master's hex key (world/hex_key.py).
+    # The game master's hex key (world/hex_key.py) and bestiary (world/bestiary.py).
     "hex_keys.json",
+    "bestiary.json",
     "world_hotspots.json",
     "map_measurements.json",
     "regional_projects.json",

@@ -1,0 +1,154 @@
+/* The bestiary: the author's own creatures, the ground each can live on and
+   its range read from the world (world/bestiary.py). Beside the campaign's
+   roll tables; never in a player handout. */
+(function attach(root, factory) {
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasBestiary = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const LIMITS = [
+    ['temp', 'Yearly temperature, °C', -60, 60, 1],
+    ['rain', 'Yearly rain, mm', 0, 12000, 50],
+    ['elevation', 'Height, m', -500, 9000, 50],
+    ['canopy', 'Tree cover, 0 to 1', 0, 1, 0.05],
+  ];
+  const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
+
+  function create({document: doc, state, fetch: request, escapeHtml: escape}) {
+    let panel, world = null, data = null, selected = '', busy = false;
+    const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+      ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
+    const node = id => doc.getElementById('bestiary-' + id);
+    const message = text => { if (node('status')) node('status').textContent = text; };
+    const url = path => `/api/worlds/${encodeURIComponent(world)}/bestiary${path || ''}`;
+    const current = () => data?.creatures.find(row => row.id === selected);
+
+    function mount(parent) {
+      if (panel || !parent) return;
+      panel = doc.createElement('details');
+      panel.id = 'campaign-bestiary'; panel.className = 'campaign-disclosure';
+      panel.innerHTML = `<summary>${escape(t('Bestiary'))}</summary>
+        <p class="side-note">${escape(t('Your own creatures and the ground they live on. Each range is read from the world, and a creature joins the encounter tables wherever its range reaches.'))}</p>
+        <div class="btn-row"><label>${escape(t('Creature'))} <select id="bestiary-select"></select></label>
+          <button type="button" id="bestiary-new" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button></div>
+        <div id="bestiary-editor"></div>
+        <p id="bestiary-status" role="status" class="side-note"></p>`;
+      parent.before(panel);
+      panel.addEventListener('toggle', () => { if (panel.open && !data && !busy) load(); });
+      node('select').addEventListener('change', () => { selected = node('select').value; renderEditor(); });
+      node('new').addEventListener('click', () => { selected = ''; renderEditor(true); });
+      panel.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || busy || state.campaignPlayerMode) return;
+        if (button.id === 'bestiary-save') save();
+        else if (button.id === 'bestiary-delete') remove();
+      });
+      render();
+    }
+
+    function field(id, label, value, attrs = '') {
+      return `<label>${escape(t(label))} <input id="bestiary-${id}" value="${escape(value ?? '')}" ${attrs}></label>`;
+    }
+
+    function renderEditor(fresh = false) {
+      const editor = node('editor'), row = fresh ? null : current();
+      if (!fresh && !row) {
+        editor.innerHTML = `<p class="side-note">${escape(t(data?.creatures.length ? 'Choose a creature.' : 'No creatures yet. Add one to give it a range.'))}</p>`;
+        return;
+      }
+      const value = row || {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
+      const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label))}</span>
+        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label)}))}">
+        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label)}))}"></div>`).join('');
+      const biomes = (data?.biomes || []).map(item => `<option value="${escape(item.id)}"${value.biomes.includes(item.id) ? ' selected' : ''}>${escape(t(item.name))}</option>`).join('');
+      const page = row ? `<figure class="bestiary-range"><img src="${escape(url('/range?id=' + encodeURIComponent(row.id) + '&r=' + data.revision))}" alt="${escape(t('Where {name} lives', {name: row.name}))}" width="360" height="180">
+          <figcaption>${escape(t('{share}% of the land', {share: (row.range_share * 100).toFixed(1)}))}${row.realms?.length ? ' · ' + escape(t('Met in {realms}', {realms: row.realms.join(', ')})) : ''}${row.lairs?.length ? ' · ' + escape(t('Lairs: {lairs}', {lairs: row.lairs.join(', ')})) : ''}</figcaption></figure>` : '';
+      editor.innerHTML = `${page}
+        ${field('name', 'Name', value.name, 'maxlength="80" required')}
+        <label>${escape(t('Description'))} <textarea id="bestiary-description" rows="3" maxlength="4000">${escape(value.description)}</textarea></label>
+        <div class="btn-row"><label>${escape(t('Danger'))} <select id="bestiary-danger">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>${escape(t('Lair'))} <select id="bestiary-lair">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
+        ${limits}
+        ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="10"')}
+        <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="bestiary-biomes" multiple size="5">${biomes}</select></label>
+        <label><input id="bestiary-near_volcanoes" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
+        <label><input id="bestiary-near_power" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
+        <div class="btn-row"><button type="button" id="bestiary-save" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
+          ${row ? `<button type="button" id="bestiary-delete" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}</div>`;
+    }
+
+    function display() {
+      if (!current() && selected) selected = '';
+      if (!selected) selected = data.creatures[0]?.id || '';
+      node('select').innerHTML = data.creatures.map(row => `<option value="${escape(row.id)}">${escape(row.name)}</option>`).join('');
+      node('select').value = selected;
+      renderEditor();
+    }
+
+    async function response(path, options) {
+      const result = await request(url(path), options);
+      const value = await result.json();
+      if (!result.ok) throw Error(value.error || t('The bestiary could not be read.'));
+      return value;
+    }
+
+    async function load() {
+      if (!world || state.campaignPlayerMode || busy) return;
+      busy = true; message(t('Reading the bestiary and its ranges…'));
+      try { data = await response(''); display(); message(''); }
+      catch (error) { message(error.message); }
+      finally { busy = false; }
+    }
+
+    function draft() {
+      const number = id => (node(id).value === '' ? null : Number(node(id).value));
+      const row = {id: selected || undefined, name: node('name').value, description: node('description').value,
+        danger: Number(node('danger').value), lair: node('lair').value,
+        biomes: Array.from(node('biomes').selectedOptions, option => option.value),
+        near_volcanoes: node('near_volcanoes').checked, near_power: node('near_power').checked,
+        sea_km_max: number('sea_km_max')};
+      for (const [key] of LIMITS) { row[key + '_min'] = number(key + '_min'); row[key + '_max'] = number(key + '_max'); }
+      if (!row.id) delete row.id;
+      return row;
+    }
+
+    async function save() {
+      if (!data) return;
+      busy = true; message(t('Reading where it can live…'));
+      try {
+        const before = new Set(data.creatures.map(row => row.id));
+        await response('', {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({revision: data.revision, action: 'save', creature: draft()})});
+        data = await response('');
+        selected = selected || data.creatures.find(row => !before.has(row.id))?.id || '';
+        display(); message(t('Creature saved. New encounter tables include it where its range reaches.'));
+      } catch (error) { message(error.message); }
+      finally { busy = false; }
+    }
+
+    async function remove() {
+      const row = current(); if (!row) return;
+      busy = true;
+      try {
+        await response('', {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({revision: data.revision, action: 'delete', id: row.id})});
+        data = await response(''); selected = ''; display(); message(t('Creature deleted.'));
+      } catch (error) { message(error.message); }
+      finally { busy = false; }
+    }
+
+    function render() {
+      if (!panel) return;
+      panel.hidden = Boolean(state.campaignPlayerMode);
+      if (world !== state.activeWorldId) {
+        world = state.activeWorldId; data = null; selected = '';
+        node('editor').innerHTML = ''; node('select').innerHTML = ''; message('');
+      }
+      if (!panel.hidden && panel.open && !data && !busy) load();
+    }
+    return Object.freeze({mount, render});
+  }
+  return {create};
+}));

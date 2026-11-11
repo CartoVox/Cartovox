@@ -14916,3 +14916,38 @@ Pages across	Seiten nebeneinander	Pages en largeur	Páginas a lo ancho	Páginas 
 Pages down	Seiten untereinander	Pages en hauteur	Páginas a lo alto	Páginas na altura	Stron w pionie
 Print as a poster	Als Poster drucken	Imprimer en affiche	Imprimir como póster	Imprimir como pôster	Wydrukuj jako plakat
 Poster PDF	Poster-PDF	Affiche PDF	Póster en PDF	Pôster em PDF	Plakat PDF
+Bestiary	Bestiarium	Bestiaire	Bestiario	Bestiário	Bestiariusz
+Your own creatures and the ground they live on. Each range is read from the world, and a creature joins the encounter tables wherever its range reaches.	Deine eigenen Kreaturen und der Boden, auf dem sie leben. Jedes Verbreitungsgebiet wird aus der Welt gelesen, und eine Kreatur kommt in die Begegnungstabellen, wo immer ihr Gebiet hinreicht.	Vos propres créatures et le terrain où elles vivent. Chaque aire est lue dans le monde, et une créature rejoint les tables de rencontres partout où son aire s’étend.	Tus propias criaturas y el terreno en que viven. Cada área se lee del mundo, y una criatura entra en las tablas de encuentros dondequiera que llegue su área.	Suas próprias criaturas e o terreno em que vivem. Cada área é lida do mundo, e uma criatura entra nas tabelas de encontros onde quer que sua área chegue.	Twoje własne stworzenia i teren, na którym żyją. Każdy zasięg jest odczytywany ze świata, a stworzenie trafia do tabel spotkań wszędzie, dokąd sięga jego zasięg.
+Creature	Kreatur	Créature	Criatura	Criatura	Stworzenie
+New creature	Neue Kreatur	Nouvelle créature	Nueva criatura	Nova criatura	Nowe stworzenie
+lowest	niedrigster	minimum	mínimo	mínimo	najniższa
+{limit}: lowest	{limit}: niedrigster Wert	{limit} : minimum	{limit}: mínimo	{limit}: mínimo	{limit}: najniższa
+highest	höchster	maximum	máximo	máximo	najwyższa
+{limit}: highest	{limit}: höchster Wert	{limit} : maximum	{limit}: máximo	{limit}: máximo	{limit}: najwyższa
+Where {name} lives	Wo {name} lebt	Où vit {name}	Dónde vive {name}	Onde vive {name}	Gdzie żyje {name}
+{share}% of the land	{share} % des Landes	{share} % des terres	{share} % de la tierra	{share}% das terras	{share}% lądu
+Met in {realms}	Anzutreffen in {realms}	Rencontrée en {realms}	Se encuentra en {realms}	Encontrada em {realms}	Spotykane w: {realms}
+Lairs: {lairs}	Lager: {lairs}	Repaires : {lairs}	Guaridas: {lairs}	Covis: {lairs}	Legowiska: {lairs}
+Danger	Gefahr	Danger	Peligro	Perigo	Zagrożenie
+Lair	Lager	Repaire	Guarida	Covil	Legowisko
+Biomes it keeps to (none: any)	Biome, in denen sie bleibt (keine: alle)	Biomes qu’elle fréquente (aucun : tous)	Biomas a los que se ciñe (ninguno: cualquiera)	Biomas a que se restringe (nenhum: qualquer)	Biomy, których się trzyma (brak: dowolne)
+Keeps near volcanoes	Bleibt in der Nähe von Vulkanen	Reste près des volcans	Se mantiene cerca de volcanes	Fica perto de vulcões	Trzyma się blisko wulkanów
+Keeps near places of power	Bleibt in der Nähe von Orten der Macht	Reste près des lieux de pouvoir	Se mantiene cerca de lugares de poder	Fica perto de lugares de poder	Trzyma się blisko miejsc mocy
+Save creature	Kreatur speichern	Enregistrer la créature	Guardar criatura	Salvar criatura	Zapisz stworzenie
+Delete creature	Kreatur löschen	Supprimer la créature	Eliminar criatura	Excluir criatura	Usuń stworzenie
+The bestiary could not be read.	Das Bestiarium konnte nicht gelesen werden.	Le bestiaire n’a pas pu être lu.	No se pudo leer el bestiario.	Não foi possível ler o bestiário.	Nie udało się odczytać bestiariusza.
+Reading the bestiary and its ranges…	Bestiarium und Verbreitungsgebiete werden gelesen…	Lecture du bestiaire et de ses aires…	Leyendo el bestiario y sus áreas…	Lendo o bestiário e suas áreas…	Odczyt bestiariusza i zasięgów…
+Reading where it can live…	Lese, wo sie leben kann…	Lecture des lieux où elle peut vivre…	Leyendo dónde puede vivir…	Lendo onde ela pode viver…	Odczyt, gdzie może żyć…
+Creature saved. New encounter tables include it where its range reaches.	Kreatur gespeichert. Neue Begegnungstabellen enthalten sie, wo ihr Gebiet hinreicht.	Créature enregistrée. Les nouvelles tables de rencontres l’incluent là où son aire s’étend.	Criatura guardada. Las nuevas tablas de encuentros la incluyen donde llega su área.	Criatura salva. As novas tabelas de encontros a incluem onde sua área chega.	Zapisano stworzenie. Nowe tabele spotkań zawierają je tam, dokąd sięga jego zasięg.
+Creature deleted.	Kreatur gelöscht.	Créature supprimée.	Criatura eliminada.	Criatura excluída.	Usunięto stworzenie.
+Yearly temperature, °C	Jahrestemperatur, °C	Température annuelle, °C	Temperatura anual, °C	Temperatura anual, °C	Temperatura roczna, °C
+Yearly rain, mm	Jahresniederschlag, mm	Pluie annuelle, mm	Lluvia anual, mm	Chuva anual, mm	Opady roczne, mm
+Height, m	Höhe, m	Altitude, m	Altitud, m	Altitude, m	Wysokość, m
+Tree cover, 0 to 1	Baumbedeckung, 0 bis 1	Couvert arboré, de 0 à 1	Cubierta arbórea, de 0 a 1	Cobertura arbórea, de 0 a 1	Pokrycie drzewami, od 0 do 1
+A cave	Eine Höhle	Une grotte	Una cueva	Uma caverna	Jaskinia
+A high crag	Ein hoher Felsen	Un haut rocher	Un risco alto	Um penhasco alto	Wysoka turnia
+Deep forest	Tiefer Wald	Forêt profonde	Bosque profundo	Floresta profunda	Głęboki las
+No lair	Kein Lager	Pas de repaire	Sin guarida	Sem covil	Bez legowiska
+Strays at most this far from the sea, km	Entfernt sich höchstens so weit vom Meer, km	S’éloigne au plus de la mer de, km	Se aleja del mar como mucho, km	Afasta-se do mar no máximo, km	Oddala się od morza najwyżej o, km
+Choose a creature.	Wähle eine Kreatur.	Choisissez une créature.	Elige una criatura.	Escolha uma criatura.	Wybierz stworzenie.
+No creatures yet. Add one to give it a range.	Noch keine Kreaturen. Füge eine hinzu, um ihr ein Gebiet zu geben.	Pas encore de créature. Ajoutez-en une pour lui donner une aire.	Aún no hay criaturas. Añade una para darle un área.	Ainda não há criaturas. Adicione uma para lhe dar uma área.	Brak stworzeń. Dodaj jedno, aby nadać mu zasięg.

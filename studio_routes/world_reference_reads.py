@@ -257,6 +257,30 @@ def get_roll_tables(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({'error': str(exc)}, 400)
 
 
+def get_bestiary(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """The author's creatures, each with its range read (world/bestiary.py)."""
+    from world.bestiary import describe
+    try:
+        return JsonResponse(describe(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
+def get_bestiary_range(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]):
+    """A creature's range drawn on the world, as a PNG."""
+    from studio_routes.parsers import BinaryResponse
+    from world.bestiary import range_png
+    try:
+        values = query.get('id') or ['']
+        return BinaryResponse(range_png(world_dir, str(values[0])), content_type='image/png', cache_control='no-store')
+    except KeyError as exc:
+        return JsonResponse({'error': str(exc.args[0] if exc.args else exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def get_hex_keys(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     """The game master's notes on hexcrawl hexes (world/hex_key.py)."""

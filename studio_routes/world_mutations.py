@@ -90,6 +90,19 @@ def patch_roll_tables(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({'error': str(exc)}, 400)
 
 
+def patch_bestiary(_world_id: str, world_dir: str, body: Body,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    from world.bestiary import Conflict, update
+    try:
+        return JsonResponse(update(world_dir, body))
+    except Conflict as exc:
+        return JsonResponse({'error': str(exc)}, 409)
+    except KeyError as exc:
+        return JsonResponse({'error': error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({'error': str(exc)}, 400)
+
+
 def patch_hex_keys(_world_id: str, world_dir: str, body: Body,
                    _params: Mapping[str, str]) -> JsonResponse:
     from world.hex_key import Conflict, update
@@ -751,6 +764,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/campaigns", "campaigns",
                  patch_campaigns),
     _world_route('/api/worlds/{world_id}/hex-keys', 'hex-keys', patch_hex_keys),
+    _world_route('/api/worlds/{world_id}/bestiary', 'bestiary', patch_bestiary),
     _world_route("/api/worlds/{world_id}/hotspots", "hotspots", patch_hotspots),
     _world_route("/api/worlds/{world_id}/story-pins/players", "story-pins/players",
                  patch_story_pin_players),

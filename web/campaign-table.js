@@ -79,6 +79,7 @@
     const toPlace = (x, y) => regionPlate()?.unproject(x, y) || unproject(x, y);
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
+    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml});
 
     function status(text) { const line = node('campaign-table-status'); if (line) line.textContent = text; }
     const active = () => campaign.active();
@@ -188,6 +189,7 @@
         <p id="campaign-table-status" class="side-note" role="status"></p>`;
       actions.before(panel);
       rolls?.mount(actions);
+      beasts?.mount(actions);
       // The fog lies on the map picture, under the places and journeys the
       // players are shown and under the table's tokens.
       const fogLayer = doc.createElementNS(SVG, 'svg');
@@ -551,6 +553,7 @@
       if (!mounted) mount();
       if (!mounted) return;
       rolls?.render();
+      beasts?.render();
       const current = active();
       if (militaryPick && (militaryPick.world !== state.activeWorldId || militaryPick.campaign !== current?.id)) {
         militaryPick = null; if (tool === 'military') tool = null;

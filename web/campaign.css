@@ -36,6 +36,10 @@
    rows. */
 .campaign-author-tools > .campaign-editor:not(.hidden) { border-bottom: 1px solid var(--line); }
 .campaign-author-tools > #campaign-open-tabletop { margin-top: var(--space-3); }
+/* A creature's range picture on its bestiary page. */
+.bestiary-range { margin: 0 0 var(--space-2); }
+.bestiary-range img { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--line); }
+.bestiary-range figcaption { color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .campaign-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 /* Links into the form below, so they read as links -- "Jump to" and
    underlined link ink -- rather than as a row of tabs that select a view. */
