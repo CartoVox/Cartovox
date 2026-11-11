@@ -1103,7 +1103,8 @@ def growing_conditions(
         radius_km: float = 6371.0,
         season_weights: np.ndarray | None = None,
         best_only: bool = False,
-        if_warm: bool = False, if_watered: bool = False) -> dict[str, np.ndarray]:
+        if_warm: bool = False, if_watered: bool = False,
+        plane=None, beyond=None) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
@@ -1113,7 +1114,10 @@ def growing_conditions(
     ``irrigation_credit`` says. ``if_warm`` adds what the seasons would score
     were they warm enough, and ``if_watered`` what they would score were
     every field watered (``growing_season_scores``): with ``best_only``, the
-    best of them as ``best_if_warm`` and ``best_if_watered``.
+    best of them as ``best_if_warm`` and ``best_if_watered``. ``plane``
+    (measurements.plane_of) measures on a continent's or a region's frame:
+    the slope between ground a world cell apart, distances on its plane
+    (joined with ``beyond``, plane_beyond, past its edge).
     """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
@@ -1123,9 +1127,14 @@ def growing_conditions(
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
 
-    grid = Grid(shape[1], shape[0], float(radius_km))
-    slope = growing_slope(field("elevation"), grid)
-    distance_km = _surface_water_distance(fields, shape, grid)
+    if plane is None:
+        grid = Grid(shape[1], shape[0], float(radius_km))
+        slope = growing_slope(field("elevation"), grid)
+    else:
+        from .environment_maps import plane_relief_and_slope
+        grid = plane
+        slope = plane_relief_and_slope(field("elevation"), plane)[1]
+    distance_km = _surface_water_distance(fields, shape, grid, beyond)
     surface_access = np.exp(-distance_km / 250.0)
     from .grid_sampling import linear_grid
     precipitation = seasonal_precip_rates(
@@ -1138,7 +1147,7 @@ def growing_conditions(
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access,
         too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")),
-        irrigated=irrigation_credit(fields, radius_km=radius_km))
+        irrigated=irrigation_credit(fields, radius_km=radius_km, plane=plane))
     temperatures = growing_season_temperatures(fields, shape)
     if best_only:
         best = np.zeros(shape)
@@ -1189,9 +1198,12 @@ def seasons_too_cold_cells(fields: Mapping[str, np.ndarray], *,
 def agricultural_calendar_fields(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
-        season_weights: np.ndarray | None = None) -> dict[str, np.ndarray]:
-    """Return four growing-condition samples and best-window constraints."""
-    growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights)
+        season_weights: np.ndarray | None = None,
+        plane=None, beyond=None) -> dict[str, np.ndarray]:
+    """Return four growing-condition samples and best-window constraints
+    (on a frame's ``plane`` as ``growing_conditions`` measures there)."""
+    growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
+                                 plane=plane, beyond=beyond)
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
 
@@ -1913,9 +1925,10 @@ def calculate_derived_map_fields(
         origin_id: str | None = None, season: str = "annual",
         direction: str = "outbound", plane=None) -> dict[str, np.ndarray]:
     """One derived map's fields; ``plane`` (measurements.plane_of) computes
-    water security or floodplain exposure on a continent's or a region's
-    frame."""
-    if plane is not None and view_id not in ("water_security", "floodplain_exposure"):
+    water security, floodplain exposure or the agricultural calendar on a
+    continent's or a region's frame."""
+    if plane is not None and view_id not in ("water_security", "floodplain_exposure",
+                                             "agricultural_calendar"):
         raise ValueError(f"{view_id} is measured on the world's grid only")
     beyond = plane_beyond(world_dir, plane, radius_km) if plane is not None else None
     if view_id == "water_security":
@@ -1928,7 +1941,7 @@ def calculate_derived_map_fields(
     if view_id == "agricultural_calendar":
         return agricultural_calendar_fields(
             fields, radius_km=radius_km,
-            season_weights=season_weights_for(world_dir))
+            season_weights=season_weights_for(world_dir), plane=plane, beyond=beyond)
     if view_id == "floodplain_exposure":
         return floodplain_exposure_fields(
             fields, world_dir=world_dir, radius_km=radius_km, plane=plane, beyond=beyond)

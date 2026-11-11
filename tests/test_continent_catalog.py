@@ -219,6 +219,83 @@ def test_the_world_grid_views_are_fine_on_the_continent_and_the_region(built):
     assert _hashes(world) == before
 
 
+def test_the_land_bound_views_are_drawn_at_the_maps_own_detail(built):
+    """Coastal landforms, landmarks, settlement suitability, the agricultural
+    calendar and border friction are fine on continents and regions; the
+    trade readings that follow goods across the world fall back and say so."""
+    from world import region_views as rv
+    from world.dynamic_map_controls import dynamic_map_spec
+    world, number, rid = built["world"], built["number"], built["rid"]
+    before = _hashes(world)
+    continent = cc.continent_target(world, number)
+    region = rv.catalogue_target(world, rid, "standard")
+    for view in ("coastal_landforms", "landmark_sites", "agricultural_calendar", "border_trade"):
+        assert cc.DETAIL[view] == cc.FINE
+        for target in (continent, region):
+            made = cc.bundle(target, view)
+            assert made["detail"] == cc.FINE and made["fallback"] is None, (view, made["fallback"])
+        assert _colours(cv.render_tile(world, number, view, 0, 0, 0)) > 1, view
+    made = cc.bundle(continent, "civilization")
+    assert made["detail"] == cc.FINE and made["fallback"] is None
+    assert {row["id"]: row["detail"] for row in cc.views(world)}["civilization"] == cc.FINE
+    trade = cc.bundle(continent, "border_trade", variant="trade_dependence")
+    assert trade["detail"] == cc.WORLD and "network" in trade["fallback"]
+    # The calendar in the large is the world's.
+    land = np.asarray(continent.source.fields(("land",))["land"], dtype=bool)
+    spec = dynamic_map_spec(world, "agricultural_calendar")
+    fine = cc._fine_bundle(continent, "agricultural_calendar", None, spec)["growing_window_count"]
+    coarse = cc._world_bundle(continent, "agricultural_calendar", None, spec)["growing_window_count"]
+    assert abs(_land_median(fine, land) - _land_median(coarse, land)) <= 1.0
+    # The world's sites stand on the map's own ground.
+    frame = continent.compute
+    for view in ("coastal_landforms", "landmark_sites"):
+        placed = cc.placed_sites(continent, view)
+        assert placed, view
+        for row in placed:
+            fx, fy = frame.fractions(row["lat"], row["lon"])
+            r, c = int(fy * frame.h), int(fx * frame.w)
+            if not (0 <= r < frame.h and 0 <= c < frame.w):
+                continue
+            if row["kind"] == "peak":
+                assert land[r, c]
+            if view == "coastal_landforms" and row["kind"] not in ("atoll", "island_arc"):
+                window = land[max(r - 1, 0):r + 2, max(c - 1, 0):c + 2]
+                assert window.any() and not window.all(), row["kind"]
+    assert _hashes(world) == before
+
+
+def test_sites_go_to_the_ground_that_makes_them():
+    from world.frames import LAEAFrame
+    frame = LAEAFrame(0.0, 0.0, 10.0, 40, 40, 6371.0, x_min_km=-200.0, y_max_km=200.0)
+    land = np.zeros((40, 40), dtype=bool)
+    land[:, :20] = True
+    elevation = np.where(land, 100.0, -50.0)
+    elevation[18, 8] = 900.0
+    data = {"land": land, "elevation": elevation, "lake": np.zeros_like(land),
+            "is_river": np.zeros_like(land), "coast_kind": np.zeros((40, 40), dtype=np.int8)}
+
+    class Fields(dict):
+        @property
+        def files(self):
+            return list(self)
+
+    # A peak a cell or two from the highest ground, a headland out at sea
+    # two cells from the shore.
+    lat, lon = frame.lonlat_at(np.array([9.5 / 40, 22.5 / 40]), np.array([17.5 / 40, 10.5 / 40]))
+    rows = [{"id": "L1", "kind": "peak", "lat": float(lat[0]), "lon": float(lon[0])},
+            {"id": "F1", "kind": "headland", "lat": float(lat[1]), "lon": float(lon[1])}]
+    # A world of 40 rows: one world cell is about 50 of these cells.
+    placed = cc.place_sites(rows, frame, Fields(data), (400, 800))
+    fx, fy = frame.fractions(placed[0]["lat"], placed[0]["lon"])
+    assert (int(fy * 40), int(fx * 40)) == (18, 8)
+    fx, fy = frame.fractions(placed[1]["lat"], placed[1]["lon"])
+    assert int(fx * 40) in (19, 20)
+    classes = cc._coast_classes(Fields({"land": land, "coast_kind": np.array([[0, 1, 4, 11]])}))
+    from world.geosite_specs import COAST_KINDS
+    assert [COAST_KINDS[v - 1] if v else None for v in classes[0]] == [
+        None, "fjord", "barrier", "barrier_reef"]
+
+
 def test_a_town_is_marked_where_it_stands_on_the_plane(tmp_path):
     import json
     from world.decision_maps import _asset_mask

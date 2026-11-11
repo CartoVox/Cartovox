@@ -298,7 +298,8 @@ def _font(size: int):
 
 def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Iterable[str],
                scale: int, *, labels: bool = True, tracks: bool = False,
-               active_only: bool = False, frame=None) -> None:
+               active_only: bool = False, frame=None,
+               sites: Optional[Sequence[Mapping[str, Any]]] = None) -> None:
     """Symbols (and, with ``labels``, names) for the chosen kinds, and the
     plumes' hotspot tracks with ``tracks``. ``active_only`` leaves out the
     dormant and the extinct; sites with no state (springs, vents) stay.
@@ -307,7 +308,9 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     latitudes and longitudes; both are placed through ``frame``, the map's
     (world/frames.py; the world's own grid when None, where a site sits on
     its cell as it always has). Only on a frame that wraps does a leg across
-    the date line break.
+    the date line break. ``sites`` stands for the world's when given: each
+    placed at its own latitude and longitude on ``frame`` (a continent's or
+    region's sites where its own ground puts them).
     """
     from world.dynamic_map_paint import _world_placer
     result = geosites.world_geosites(world_dir)
@@ -315,6 +318,15 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     width, height = image.size
     sx, sy = width / float(cols), height / float(rows)
     frame, place = _world_placer(world_dir, image.size, (sx, sy), frame)
+    by_place = sites is not None
+    if by_place:
+        result = {**result, "sites": list(sites)}
+
+    def where(row):
+        if by_place:
+            fx, fy = frame.fractions(float(row["lat"]), float(row["lon"]))
+            return float(fx) * width, float(fy) * height
+        return place((row["col"] + 0.5) * sx, (row["row"] + 0.5) * sy)
     draw = ImageDraw.Draw(image)
     chosen = set(selected)
     unit = max(1.0, sx)
@@ -345,7 +357,7 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
     sites.sort(key=lambda row: (-order.get(row.get("status"), 1), row["id"]))
     r = max(3.2, 3.6 * unit)
     for row in sites:
-        x, y = place((row["col"] + 0.5) * sx, (row["row"] + 0.5) * sy)
+        x, y = where(row)
         _symbol(draw, row["kind"], row.get("status"), x, y, r, max(1, int(round(unit))),
                 temperature_class=row.get("temperature_class"), vent_type=row.get("vent_type"))
     if not labels:
@@ -356,7 +368,7 @@ def draw_sites(image: Image.Image, world_dir: str, view_id: str, selected: Itera
         text = row.get("name")
         if not text or (row["kind"] in CLOSE_KINDS and scale < CLOSE_SCALE):
             continue
-        x, y = place((row["col"] + 0.5) * sx, (row["row"] + 0.5) * sy)
+        x, y = where(row)
         x = x + r + 2 * unit
         y = y - 6 * unit
         box = draw.textbbox((x, y), text, font=font)

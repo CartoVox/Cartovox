@@ -32,6 +32,7 @@ Nothing here writes: bundles and tiles are kept in memory a while.
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 from collections import OrderedDict
@@ -57,9 +58,9 @@ WORLD = "world"
 DETAIL: Dict[str, str] = {
     # Terrain & geology
     "crust_history": FINE, "geological_survey": FINE, "rock_families": FINE,
-    "coastal_landforms": WORLD, "natural_regions": FINE, "ridge_systems": FINE,
+    "coastal_landforms": FINE, "natural_regions": FINE, "ridge_systems": FINE,
     "ocean_crust_age": WORLD, "rugosity": FINE, "mantle_activity": WORLD,
-    "dryland_landforms": FINE, "dune_fields": FINE, "landmark_sites": WORLD,
+    "dryland_landforms": FINE, "dune_fields": FINE, "landmark_sites": FINE,
     # Climate & seasons
     "seasonal_range": FINE, "sea_ice": WORLD, "snow_depth": FINE, "snow_season": FINE,
     "monsoon": WORLD, "uv_exposure": FINE, "annual_insolation": WORLD, "isotherms": FINE,
@@ -73,8 +74,8 @@ DETAIL: Dict[str, str] = {
     "seafloor": WORLD, "doldrums": WORLD, "bioluminescence": WORLD,
     "endorheic_basins": FINE, "waterways": FINE,
     # Life & settlement
-    "realms": FINE, "states": FINE, "counties": FINE, "border_trade": WORLD,
-    "agricultural_calendar": WORLD, "species_ranges": FINE, "biodiversity": FINE,
+    "realms": FINE, "states": FINE, "counties": FINE, "border_trade": FINE,
+    "agricultural_calendar": FINE, "species_ranges": FINE, "biodiversity": FINE,
     "languages": FINE, "faiths": FINE, "ocean_biodiversity": WORLD,
     "biogeographic_regions": FINE, "human_migration": WORLD, "stone_age": WORLD,
     "bronze_age": WORLD, "iron_age": WORLD, "spheres_of_influence": WORLD,
@@ -94,9 +95,11 @@ FIGURES: Dict[str, Dict[str, Any]] = {
     "tides": {"title": "Coastal tides", "group": "water_air", "field": "tidal_range_m",
               "cmap": "viridis", "low": 0.0, "high": None, "where": "all",
               "unit": "metres, low to high tide"},
+    # Settlement suitability is the region maps' settlement rule on the
+    # map's own ground (``_settlement_figure``); the world's where it cannot be.
     "civilization": {"title": "Settlement", "group": "life_society", "field": "suitability",
                      "cmap": "YlOrRd", "low": 0.0, "high": 1.0, "where": "land",
-                     "unit": "settlement suitability"},
+                     "unit": "settlement suitability", "detail": FINE},
 }
 
 #: Catalogue views that become another view or a projection on these maps:
@@ -258,7 +261,7 @@ def views(world_dir: str, *, region: bool = False) -> List[Dict[str, Any]]:
                     "seasonal": False})
     for view, row in FIGURES.items():
         out.append({"id": view, "title": row["title"], "group": row["group"],
-                    "detail": WORLD, "seasonal": bool(row.get("seasonal"))})
+                    "detail": row.get("detail", WORLD), "seasonal": bool(row.get("seasonal"))})
     for key in STYLES:
         title, group = titles[style_view(key)]
         out.append({"id": style_view(key), "title": title, "group": group, "detail": FINE,
@@ -441,6 +444,12 @@ def _fine_bundle(target: Target, view: str, variant: Optional[str],
              "land": land})}
     if view == "rugosity":
         return {**base, **_rugosity(source)}
+    if view == "coastal_landforms":
+        return {**base, "coastal_class": _coast_classes(data)}
+    if view == "landmark_sites":
+        return {**base, "landmark_ground": np.zeros(land.shape, dtype=np.int16)}
+    if view == "border_trade":
+        return {**base, **_border_bundle(target, variant, data)}
     if view in PLANE_VIEWS:
         return {**base, **_plane_bundle(target, view, variant, spec, data)}
     if computed == "environment":
@@ -472,7 +481,7 @@ def _fine_bundle(target: Target, view: str, variant: Optional[str],
 #: the sea, a landmass's size) read from the world.
 PLANE_VIEWS = frozenset(("floodplain_exposure", "water_security", "biodiversity",
                          "species_ranges", "uv_exposure", "dryland_landforms",
-                         "settlement_distribution"))
+                         "settlement_distribution", "agricultural_calendar"))
 
 
 def _plane_bundle(target: Target, view: str, variant: Optional[str],
@@ -514,7 +523,7 @@ def _plane_bundle(target: Target, view: str, variant: Optional[str],
                                     radius_km=source.radius_km, plane=plane, world=home)
         return {component: np.asarray(out[component])}
     native = {name: np.asarray(data[name]) for name in names}
-    if view in ("water_security", "floodplain_exposure"):
+    if view in ("water_security", "floodplain_exposure", "agricultural_calendar"):
         from .decision_maps import calculate_derived_map_fields
         out = calculate_derived_map_fields(view, native, world_dir=target.world_dir,
                                            radius_km=source.radius_km, plane=plane)
@@ -522,6 +531,262 @@ def _plane_bundle(target: Target, view: str, variant: Optional[str],
         from .environment_maps import calculate
         out = calculate(view, native, target.world_dir, source.radius_km, plane=plane)
     return {component: np.asarray(out[component])}
+
+
+# ---------------------------------------------------------------------------
+# Land-bound views at the map's own detail (C7, November 2026)
+# ---------------------------------------------------------------------------
+
+#: The finer maps' coast forms (``coast_kind``, world/regional_coasts.KINDS)
+#: as the Coastal landforms view's classes (world/geosite_specs.COAST_KINDS).
+COAST_FORM_KINDS = {1: "fjord", 2: "ria", 3: "estuary", 4: "barrier", 5: "lagoon",
+                    6: "barrier", 7: "spit", 8: "cay", 9: "atoll", 10: "fringing_reef",
+                    11: "barrier_reef", 12: "lagoon", 13: "fringing_reef", 14: "atoll"}
+#: Views whose symbols are the world's sites, placed on the map's own ground.
+SITE_VIEWS = frozenset(("coastal_landforms", "landmark_sites"))
+
+
+def _coast_classes(data) -> np.ndarray:
+    """The Coastal landforms view's ground on the map: each cell of a coast
+    form the map's own coast built (its fjords, drowned valleys, estuaries,
+    barriers, lagoons, spits, cays, atolls and reefs) as that form's class;
+    the world draws none, its coast being too coarse for them."""
+    from .geosite_specs import COAST_KINDS
+    kind = (np.asarray(data["coast_kind"], dtype=np.int64) if "coast_kind" in data.files
+            else np.zeros(np.shape(data["land"]), dtype=np.int64))
+    table = np.zeros(max(COAST_FORM_KINDS) + 1, dtype=np.int16)
+    for code, name in COAST_FORM_KINDS.items():
+        table[code] = COAST_KINDS.index(name) + 1
+    inside = (kind >= 0) & (kind < table.size)
+    return np.where(inside, table[np.clip(kind, 0, table.size - 1)], 0).astype(np.int16)
+
+
+_PLACED: "OrderedDict[tuple, list]" = OrderedDict()
+
+
+def placed_sites(target: Target, view: str) -> List[Dict[str, Any]]:
+    """The world's sites of a view's family on the map's own ground, kept
+    with the map: each moved, within the world cell it stands for, to the
+    fine cell that makes it (:func:`place_sites`)."""
+    key = (target.key, target.rev, view)
+    with _LOCK:
+        if key in _PLACED:
+            _PLACED.move_to_end(key)
+            return _PLACED[key]
+    from . import geosites
+    from .geosite_maps import VIEW_FAMILIES
+    from .geosite_specs import KIND_FAMILY
+    families = set(VIEW_FAMILIES[view])
+    rows = [row for row in geosites.world_geosites(target.world_dir).get("sites") or []
+            if KIND_FAMILY.get(row.get("kind")) in families]
+    data = target.source.fields(("elevation", "land", "lake", "is_river", "coast_kind",
+                                 "wetland_water"))
+    out = place_sites(rows, target.compute, data,
+                      target.source.world.shapes()["elevation"][:2])
+    with _LOCK:
+        _PLACED[key] = out
+        while len(_PLACED) > 16:
+            _PLACED.popitem(last=False)
+    return out
+
+
+def place_sites(rows, frame, data, world_shape) -> List[Dict[str, Any]]:
+    """Each site (``lat``, ``lon``, ``kind``) at the fine cell of ``frame``
+    that makes it, searched within half a world cell of where the world
+    puts it: a coastal landform on the map's own shore (on its own coast
+    form when the map built one of that kind), a peak on the highest
+    ground, a waterfall where a river drops most, an oasis on the nearest
+    water, a depression on the lowest ground. A site the map's ground does
+    not hold there keeps the world's place."""
+    from .geosite_specs import KIND_FAMILY
+    from .measurements import world_cell_span
+    land = np.asarray(data["land"], dtype=bool)
+    h, w = land.shape
+    z = np.asarray(data["elevation"], dtype=np.float64)
+    lake = (np.asarray(data["lake"], dtype=bool) if "lake" in data.files
+            else np.zeros(land.shape, dtype=bool))
+    river = (np.asarray(data["is_river"], dtype=bool) if "is_river" in data.files
+             else np.zeros(land.shape, dtype=bool)) & land
+    kind_of = (np.asarray(data["coast_kind"], dtype=np.int64) if "coast_kind" in data.files
+               else np.zeros(land.shape, dtype=np.int64))
+    wet = (np.asarray(data["wetland_water"]) > 0 if "wetland_water" in data.files
+           else np.zeros(land.shape, dtype=bool)) & land
+    padded = np.pad(land, 1, mode="edge")
+    shore = np.zeros(land.shape, dtype=bool)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        shore |= padded[1 + dy:1 + dy + h, 1 + dx:1 + dx + w] != land
+    # How far each river cell drops to its lowest neighbour.
+    zp = np.pad(z, 1, mode="edge")
+    lowest = np.minimum.reduce([zp[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                                for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    drop = np.where(river, z - lowest, -np.inf)
+    reach = max(1, world_cell_span(frame, int(world_shape[0])) // 2)
+    lat = np.array([float(row["lat"]) for row in rows], dtype=float)
+    lon = np.array([float(row["lon"]) for row in rows], dtype=float)
+    fx, fy = frame.fractions(lat, lon) if rows else (np.zeros(0), np.zeros(0))
+    fx, fy = np.atleast_1d(fx), np.atleast_1d(fy)
+    out = []
+    for k, row in enumerate(rows):
+        placed = dict(row)
+        out.append(placed)
+        if not (np.isfinite(fx[k]) and np.isfinite(fy[k])):
+            continue
+        r = int(math.floor(float(fy[k]) * h))
+        c = int(math.floor(float(fx[k]) * w))
+        if not (0 <= r < h and 0 <= c < w):
+            continue
+        r0, r1 = max(r - reach, 0), min(r + reach + 1, h)
+        c0, c1 = max(c - reach, 0), min(c + reach + 1, w)
+        window = (slice(r0, r1), slice(c0, c1))
+        kind = str(row.get("kind"))
+        family = KIND_FAMILY.get(kind)
+        score = None
+        if family == "coast":
+            codes = [code for code, name in COAST_FORM_KINDS.items() if name == kind]
+            own = np.isin(kind_of[window], codes)
+            mask = own if own.any() else shore[window]
+            score = np.where(mask, 0.0, -np.inf)
+        elif kind == "peak":
+            score = np.where(land[window], z[window], -np.inf)
+        elif kind == "waterfall":
+            score = drop[window]
+        elif kind == "oasis":
+            score = np.where((lake | river | wet)[window] & land[window], 0.0, -np.inf)
+        elif kind == "depression":
+            score = np.where(land[window] & ~lake[window], -z[window], -np.inf)
+        if score is None or not np.isfinite(score).any():
+            continue
+        if family == "coast" or kind == "oasis":
+            # The nearest such cell to where the world puts the site.
+            rr, cc = np.indices(score.shape)
+            near = np.hypot(rr + r0 + 0.5 - float(fy[k]) * h, cc + c0 + 0.5 - float(fx[k]) * w)
+            score = np.where(np.isfinite(score), -near, -np.inf)
+        best = np.unravel_index(int(np.argmax(score)), score.shape)
+        rr, cc = int(best[0]) + r0, int(best[1]) + c0
+        at_lat, at_lon = frame.lonlat_at((cc + 0.5) / w, (rr + 0.5) / h)
+        placed["lat"] = float(at_lat)
+        placed["lon"] = float(at_lon)
+    return out
+
+
+#: Border-trade components measured on the map's own frontiers and ground;
+#: the rest follow goods across the world's whole network.
+BORDER_FINE = ("border_friction_index", "border_crossing_proximity", "terrain_barrier_index",
+               "climate_barrier_index")
+
+
+def _border_bundle(target: Target, variant: Optional[str], data) -> Dict[str, np.ndarray]:
+    """Border friction on the map's own frontiers: the world's border-trade
+    rules (world/decision_maps.py ``border_trade_fields``) where the map's
+    own settled realms meet, the distance to them measured on its plane
+    (the world's own past its edge), and the terrain and climate barriers
+    read on its own ground between cells a world cell apart. The road and
+    port network the friction weighs is the world's, at world detail."""
+    from .decision_maps import physical_barrier_fields
+    from .environment_maps import plane_relief_and_slope
+    from .measurements import joined_distance_km, plane_distance_km, plane_of
+    row = _variant("border_trade", variant)
+    component = str(row["field"]) if row else "border_friction_index"
+    if component not in BORDER_FINE:
+        raise ValueError(f"{component} follows goods across the world's whole network")
+    source = target.source
+    plane = plane_of(source.frame, source.world.shapes()["elevation"][:2])
+    if plane is None or "realm" not in data.files:
+        raise ValueError("border friction is measured on a frame of settled realms")
+    land = np.asarray(data["land"], dtype=bool)
+    lake = (np.asarray(data["lake"], dtype=bool) if "lake" in data.files
+            else np.zeros(land.shape, dtype=bool))
+    ground = land & ~lake
+    shape = land.shape
+    native = {name: np.asarray(data[name]) for name in
+              ("elevation", "soil_rockiness", "aridity", "temp_coldest", "temp_warmest")}
+    climate = physical_barrier_fields(native, shape, source.radius_km)["climate_barrier"]
+    # The terrain barrier's slope, between ground a world cell apart.
+    slope = plane_relief_and_slope(native["elevation"], plane)[1]
+    rockiness = np.clip(np.asarray(native["soil_rockiness"], dtype=float), 0.0, 1.0)
+    terrain = np.clip(0.68 * np.clip(slope / 0.12, 0.0, 1.0) + 0.32 * rockiness, 0.0, 1.0)
+    physical = np.clip(0.62 * terrain + 0.38 * climate, 0.0, 1.0)
+    realm = np.asarray(data["realm"], dtype=np.int64)
+    h, w = shape
+    padded_realm = np.pad(realm, 1, constant_values=-999)
+    padded_ground = np.pad(ground, 1, constant_values=False)
+    border = np.zeros(shape, dtype=bool)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        other = padded_realm[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+        border |= (ground & padded_ground[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+                   & (realm >= 0) & (other >= 0) & (realm != other))
+    distance = plane_distance_km(border, plane.cell_km).astype(np.float64)
+    proximity_world = _world_component(target, "border_crossings")
+    if proximity_world is not None:
+        # The world's frontiers past the frame's edge, its proximity read back
+        # to a distance.
+        beyond = -120.0 * np.log(np.clip(np.nan_to_num(proximity_world, nan=1e-9), 1e-9, 1.0))
+        distance = joined_distance_km(distance, plane, beyond)
+    proximity = np.where(np.isfinite(distance), np.exp(-distance / 120.0), 0.0)
+    connectivity = _world_component(target, "connectivity")
+    connectivity = (np.zeros(shape) if connectivity is None
+                    else np.clip(np.nan_to_num(connectivity, nan=0.0), 0.0, 1.0))
+    friction = np.clip(proximity * (0.45 + 0.55 * physical) * (1.0 - 0.55 * connectivity),
+                       0.0, 1.0)
+    values = {"border_friction_index": friction, "border_crossing_proximity": proximity,
+              "terrain_barrier_index": terrain, "climate_barrier_index": climate}
+    return {component: np.where(ground, values[component], np.nan).astype(np.float32)}
+
+
+def _world_component(target: Target, variant: str) -> Optional[np.ndarray]:
+    """One border-trade component computed on the world and resampled into
+    the frame, or None where the world cannot draw it."""
+    from .dynamic_map_controls import dynamic_map_spec
+    try:
+        spec = dynamic_map_spec(target.world_dir, "border_trade") or {}
+        made = _world_bundle(target, "border_trade", variant, spec)
+    except (OSError, ValueError, KeyError):
+        return None
+    value = made.get(str(_variant("border_trade", variant)["field"]))
+    return None if value is None else _fit(np.asarray(value, dtype=float), target.compute.shape)
+
+
+def _settlement_figure(target: Target) -> Dict[str, np.ndarray]:
+    """Settlement suitability on the map's own ground: the region maps'
+    settlement rule (world/region_peoples.py ``suitability``, the world's
+    terms of farming, water, harbours, workable and defensible ground) on
+    the map's fine fields, scaled over the whole map."""
+    from types import SimpleNamespace
+    from .config import load_saved_config
+    from .continent_views import SEASONS
+    from .manifest import read_json
+    from .region_peoples import suitability
+    source = target.source
+    climate = ("temp_annual", "temp_coldest", "temp_warmest", "aridity",
+               *(f"season_{s}_temperature" for s in SEASONS))
+    held = ("soil_fertility", "soil_rockiness", "soil_drainage", "soil_depth_m",
+            "resource_development_potential", "canopy", "biome_id")
+    data = source.fields(("elevation", "land", "lake", "is_river", "discharge_mean_m3s",
+                          "wetland_water", *climate, *held))
+    for name in ("elevation", "land", "is_river", "discharge_mean_m3s", *climate):
+        if name not in data.files:
+            raise KeyError(name)
+    land = np.asarray(data["land"], dtype=bool)
+    lake = (np.asarray(data["lake"], dtype=bool) if "lake" in data.files
+            else np.zeros(land.shape, dtype=bool)) & land
+    river = np.asarray(data["is_river"], dtype=bool) & land & ~lake
+    elevation = np.asarray(data["elevation"], dtype=np.float64)
+    cell_km = float(source.frame.cell_km)
+    gy, gx = np.gradient(elevation, cell_km * 1000.0)
+    fields = {name: np.asarray(data[name]) for name in climate}
+    fields["wetland_water"] = (np.asarray(data["wetland_water"]) if "wetland_water" in data.files
+                               else np.zeros(land.shape, dtype=np.int8))
+    discharge = np.maximum(np.asarray(data["discharge_mean_m3s"], dtype=np.float64), 0.0)
+    ground = SimpleNamespace(
+        fields=fields, cell_km=cell_km, elevation=elevation, land=land, lake=lake,
+        sea=~land, dry=land & ~lake, river=river, discharge=np.where(river, discharge, 0.0),
+        slope=np.hypot(gy, gx), inside=np.ones(land.shape, dtype=bool),
+        world={name: np.asarray(data[name]) for name in held if name in data.files})
+    config = read_json(os.path.join(target.world_dir, "world_config.json"), {}) or {}
+    cfg, _report = load_saved_config(config)
+    scored = suitability(ground, cfg, None)
+    return {"elevation": elevation.astype(np.float32), "land": land,
+            "_figure": np.where(land & ~lake, scored["suitability"], np.nan).astype(np.float32)}
 
 
 def _region_settlements(source, land: np.ndarray) -> np.ndarray:
@@ -664,13 +929,22 @@ def _make_bundle(target: Target, view: str, variant: Optional[str],
         return {"fields": _style_bundle(target, key), "spec": {}, "detail": FINE,
                 "value_scale": None}
     if view in FIGURES:
-        fields = _figure_bundle(target, view, season)
         row = FIGURES[view]
+        detail, fallback = WORLD, None
+        fields = None
+        if row.get("detail") == FINE:
+            try:
+                fields = _settlement_figure(target)
+                detail = FINE
+            except (KeyError, ValueError) as exc:
+                fallback = f"{type(exc).__name__}: {exc}"
+        if fields is None:
+            fields = _figure_bundle(target, view, season)
         high = row["high"]
         if high is None:
             finite = fields["_figure"][np.isfinite(fields["_figure"])]
             high = float(np.percentile(finite, 99.0)) if finite.size else 1.0
-        return {"fields": fields, "spec": {}, "detail": WORLD,
+        return {"fields": fields, "spec": {}, "detail": detail, "fallback": fallback,
                 "value_scale": {"minimum": row["low"], "maximum": max(high, row["low"] + 1e-6)}}
     if view not in DETAIL:
         raise ValueError(f"{view!r} is not on continent maps")
@@ -933,7 +1207,12 @@ def _paint_view(target: Target, view: str, fields: Dict[str, np.ndarray],
         return rgb
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
     try:
-        marks(image, target.world_dir, view, selected, frame, switches)
+        if view in SITE_VIEWS and made.get("detail") == FINE:
+            # The world's sites where the map's own ground puts them.
+            marks(image, target.world_dir, view, selected, frame, switches,
+                  placed=placed_sites(target, view))
+        else:
+            marks(image, target.world_dir, view, selected, frame, switches)
     except (OSError, ValueError, KeyError):
         return rgb
     return np.asarray(image, dtype=np.float64)
@@ -943,11 +1222,11 @@ def _marks(view: str):
     """The World map's point marks a view carries (sites, wind arrows),
     placed through the tile's frame; labels are the map's own (C6)."""
     if view in ("coastal_landforms", "landmark_sites"):
-        def sites(image, world_dir, view_id, selected, frame, switches):
+        def sites(image, world_dir, view_id, selected, frame, switches, placed=None):
             from .geosite_maps import draw_sites
             draw_sites(image, world_dir, view_id, selected, 1, labels=False, frame=frame,
                        tracks=switches.get("tracks", False),
-                       active_only=switches.get("active_only", False))
+                       active_only=switches.get("active_only", False), sites=placed)
         return sites
     if view == "monsoon":
         def arrows(image, world_dir, view_id, selected, frame, _switches):
