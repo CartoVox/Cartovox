@@ -70,6 +70,55 @@ def get_travel_reach_file(_world_id: str, world_dir: str, query: Query,
         return _error(exc)
 
 
+def _list(query: Query, name: str) -> list:
+    return [value for value in (query_value(query, name, "") or "").split(",") if value.strip()]
+
+
+def _chart(world_dir: str, query: Query):
+    from world.distance_chart import DEFAULT_TOWNS, chart
+    return chart(world_dir, ids=_list(query, "ids"), realm=(query_value(query, "realm", "") or "").strip(),
+                 count=_int(query, "count", DEFAULT_TOWNS), modes=_list(query, "modes") or None,
+                 season=(query_value(query, "season", "annual") or "annual"))
+
+
+def get_travel_distances(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Km and days between every pair of a realm's towns (or the named ones)."""
+    try:
+        return JsonResponse(_chart(world_dir, query))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+#: The distance chart's downloads, by format.
+CHART_FORMATS = {
+    "csv": "text/csv; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "svg": "image/svg+xml",
+    "pdf": "application/pdf",
+}
+
+
+def get_travel_distances_file(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> RouteResponse:
+    """The distance chart as CSV, Markdown, an SVG drawing or a PDF to print."""
+    from world import distance_chart
+    try:
+        fmt = (query_value(query, "format", "pdf") or "pdf").lower()
+        if fmt not in CHART_FORMATS:
+            raise ValueError("The distance chart downloads as CSV, Markdown, SVG or PDF")
+        result = _chart(world_dir, query)
+        if fmt == "csv":
+            body = distance_chart.chart_csv(result).encode("utf-8")
+        elif fmt == "md":
+            body = distance_chart.chart_markdown(result).encode("utf-8")
+        else:
+            body = distance_chart.draw(result, fmt)
+        return BinaryResponse(body, CHART_FORMATS[fmt], cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
 def _news_args(query: Query):
     origin = (query_value(query, "origin", "") or "").strip()
     if not origin:

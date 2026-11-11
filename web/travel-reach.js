@@ -26,7 +26,8 @@
   const appState = () => (typeof state !== 'undefined' ? state : globalThis.state) || {};
   const km = value => globalThis.AtlasUnits?.format?.('distance-km', value, { digits: 0 }) ?? `${Math.round(value)} km`;
 
-  const SHEETS = Object.freeze(['reach', 'news']);
+  const SHEETS = Object.freeze(['reach', 'news', 'chart']);
+  const COUNTS = Object.freeze([6, 8, 10, 12, 16, 20]);
   const DAYS = Object.freeze([3, 7, 14, 30, 60]);
   // Band fills, nearest first (world/travel_reach.py BAND_COLOURS).
   const BAND_FILLS = Object.freeze(['rgb(122 38 32)', 'rgb(196 92 44)', 'rgb(231 165 70)',
@@ -75,10 +76,14 @@
       <div class="travel-sheet-tabs" role="tablist" aria-label="${escape(t('Travel sheets'))}" data-i18n-attrs="aria-label">
         <button type="button" role="tab" data-travel-sheet-tab="reach" data-i18n="Reach">${escape(t('Reach'))}</button>
         <button type="button" role="tab" data-travel-sheet-tab="news" data-i18n="News spread">${escape(t('News spread'))}</button>
+        <button type="button" role="tab" data-travel-sheet-tab="chart" data-i18n="Distance chart">${escape(t('Distance chart'))}</button>
       </div>
       <div class="modal-body society-body">
         <div class="society-controls">
-          <label><span data-i18n="Town">${escape(t('Town'))}</span><select id="travel-sheet-origin"></select></label>
+          <label data-travel-sheet-only="reach news"><span data-i18n="Town">${escape(t('Town'))}</span><select id="travel-sheet-origin"></select></label>
+          <label data-travel-sheet-only="chart"><span data-i18n="Realm">${escape(t('Realm'))}</span><select id="travel-sheet-realm"></select></label>
+          <label data-travel-sheet-only="chart"><span data-i18n="Towns">${escape(t('Towns'))}</span><select id="travel-sheet-count">${COUNTS.map(value =>
+            `<option value="${value}" ${value === 10 ? 'selected' : ''}>${value}</option>`).join('')}</select></label>
           <label data-travel-sheet-only="reach"><span data-i18n="Mode">${escape(t('Mode'))}</span><select id="travel-sheet-mode"></select></label>
           <label><span data-i18n="Season">${escape(t('Season'))}</span><select id="travel-sheet-season"></select></label>
           <label data-travel-sheet-only="reach"><span data-i18n="Days">${escape(t('Days'))}</span><select id="travel-sheet-days">${DAYS.map(value =>
@@ -90,6 +95,9 @@
       </div>
       <div class="modal-foot society-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="png" data-travel-sheet-only="reach" data-i18n="Map as PNG">${escape(t('Map as PNG'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="pdf" data-travel-sheet-only="chart" data-i18n="Chart as PDF">${escape(t('Chart as PDF'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="svg" data-travel-sheet-only="chart" data-i18n="Chart as SVG">${escape(t('Chart as SVG'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="md" data-travel-sheet-only="chart" data-i18n="Tables as Markdown">${escape(t('Tables as Markdown'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="csv" data-i18n="Table as CSV">${escape(t('Table as CSV'))}</button>
         <p id="travel-sheet-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(panel);
@@ -118,6 +126,12 @@
     const prior = season.value || doc.getElementById('travel-season')?.value || 'annual';
     season.innerHTML = (data.seasons || []).map(row => `<option value="${escape(row.id)}">${escape(t(row.label))}</option>`).join('');
     season.value = (data.seasons || []).some(row => row.id === prior) ? prior : 'annual';
+    const realm = node('travel-sheet-realm');
+    const realms = [...new Set(data.places.map(place => place.realm).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const home = data.places.find(place => place.id === select.value)?.realm || '';
+    realm.innerHTML = `<option value="">${escape(t('The world’s capitals'))}</option>${realms.map(name =>
+      `<option value="${escape(name)}">${escape(name)}</option>`).join('')}`;
+    realm.value = realm.value || home;
     fillModes();
   }
 
@@ -138,6 +152,8 @@
       season: node('travel-sheet-season')?.value || 'annual',
       days: node('travel-sheet-days')?.value || '30',
       start_day: Math.max(0, Number.parseInt(node('travel-sheet-start')?.value || '0', 10) || 0),
+      realm: node('travel-sheet-realm')?.value || '',
+      count: node('travel-sheet-count')?.value || '10',
     };
   }
 
@@ -147,6 +163,10 @@
       const values = { origin: value.origin, mode: value.mode, season: value.season, days: value.days, format };
       return `${base(view.worldId)}/reach${format ? '/file' : ''}?${query(values)}`;
     }
+    if (kind === 'chart') {
+      const values = { realm: value.realm, count: value.count, season: value.season, format };
+      return `${base(view.worldId)}/distances${format ? '/file' : ''}?${query(values)}`;
+    }
     return `${base(view.worldId)}/news?${query({ origin: value.origin, start_day: value.start_day, season: value.season, format })}`;
   }
 
@@ -155,7 +175,7 @@
     panel.querySelectorAll('[data-travel-sheet-tab]').forEach(button =>
       button.setAttribute('aria-selected', String(button.dataset.travelSheetTab === view.sheet)));
     panel.querySelectorAll('[data-travel-sheet-only]').forEach(element => {
-      element.hidden = element.dataset.travelSheetOnly !== view.sheet;
+      element.hidden = !element.dataset.travelSheetOnly.split(' ').includes(view.sheet);
     });
     if (view.sheet !== 'reach') hideLayer();
     show();
@@ -226,10 +246,30 @@
         `<th>${escape(carrierWord(carrier.id))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
+  /* The staircase: each pair's square holds its km and each mode's days. */
+  function chartMarkup(data) {
+    const towns = data.towns;
+    const pairs = new Map();
+    for (const row of data.pairs) {
+      pairs.set(`${row.a}|${row.b}`, row);
+      pairs.set(`${row.b}|${row.a}`, row);
+    }
+    const value = number => (number == null ? '—' : String(number));
+    const body = towns.slice(1).map((town, index) => `<tr><th scope="row">${escape(town.name)}</th>${towns.slice(0, index + 1).map(other => {
+      const row = pairs.get(`${town.id}|${other.id}`);
+      return `<td><strong>${escape(row.km == null ? '—' : km(row.km))}</strong>${data.modes.map(mode =>
+        `<span>${escape(value(row.days[mode.id]))}</span>`).join('')}</td>`;
+    }).join('')}</tr>`).join('');
+    return `<p class="side-note">${escape(t('Each square: the distance, then days {modes}.', {
+      modes: data.modes.map(mode => t(mode.label)).join(' · ') }))}</p>
+      <div class="society-table"><table class="travel-distance-chart"><thead><tr><th></th>${towns.slice(0, -1).map(town =>
+        `<th scope="col">${escape(town.name)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
   async function show() {
     if (!view || !panel?.open) return;
     const value = inputs();
-    if (!value.origin) { status(t('Choose a town to set out from')); return; }
+    if (!value.origin && view.sheet !== 'chart') { status(t('Choose a town to set out from')); return; }
     const token = ++version;
     const kind = view.sheet;
     status(t('Reckoning the days…'));
@@ -239,7 +279,8 @@
       if (token !== version) return;
       if (!response.ok) throw new Error(body.error || t('The travel sheet could not be made'));
       view.data = body;
-      node('travel-sheet-body').innerHTML = kind === 'reach' ? reachMarkup(body) : newsMarkup(body);
+      node('travel-sheet-body').innerHTML = kind === 'reach' ? reachMarkup(body)
+        : kind === 'chart' ? chartMarkup(body) : newsMarkup(body);
       if (kind === 'reach') showLayer(sheetUrl('reach', 'layer'));
       status('');
     } catch (error) {
@@ -254,15 +295,16 @@
     if (!view) return;
     status(t('Preparing the download…'));
     try {
-      const response = await view.fetch(view.sheet === 'reach' ? sheetUrl('reach', format) : sheetUrl('news', 'csv'));
+      const response = await view.fetch(view.sheet === 'news' ? sheetUrl('news', 'csv') : sheetUrl(view.sheet, format));
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
       const town = view.data?.origin?.name || inputs().origin;
-      const stem = view.sheet === 'reach' ? t('Reach from {town}', { town }) : t('News from {town}', { town });
-      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${format === 'png' ? 'png' : 'csv'}`, { document: doc });
+      const stem = view.sheet === 'reach' ? t('Reach from {town}', { town })
+        : view.sheet === 'chart' ? t('Distance chart') : t('News from {town}', { town });
+      Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(stem)}.${format}`, { document: doc });
       status(t('Downloaded.'));
     } catch (error) {
       status(error.message);

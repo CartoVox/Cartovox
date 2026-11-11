@@ -2098,6 +2098,7 @@
     "id:travel-history-branch": "select",
     "id:travel-map-view": "select",
     "id:travel-mode": "select",
+    "id:travel-open-distances": "button",
     "id:travel-open-journal": "button",
     "id:travel-open-logistics": "button",
     "id:travel-open-news": "button",

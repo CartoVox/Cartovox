@@ -605,6 +605,8 @@
     "GET /api/worlds/{world_id}/town-services/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows/file": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/travel/distances": {"service": "world.travel", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/travel/distances/file": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/news": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/places": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/reach": {"service": "world.travel", "side_effect": "read-only"},

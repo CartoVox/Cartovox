@@ -157,5 +157,8 @@
 .travel-sheet-panel [hidden] { display: none; }
 .travel-reach-bands { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
 .travel-reach-bands li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.travel-distance-chart td { text-align: center; white-space: nowrap; }
+.travel-distance-chart td > * { display: block; }
+.travel-distance-chart td > span { color: var(--ink-2); font-size: var(--text-xs); }
 .travel-reach-swatch { width: var(--space-4); height: var(--space-3); border: 1px solid var(--line-strong); flex: none; }
 }

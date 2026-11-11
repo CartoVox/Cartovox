@@ -15416,3 +15416,10 @@ by sea	auf dem Seeweg	par mer	por mar	por mar	morzem
 day {day}	Tag {day}	jour {day}	día {day}	dia {day}	dzień {day}
 {mode} from {town}, {season}: by the quickest way over the saved ground.	{mode} ab {town}, {season}: auf dem schnellsten Weg über das gespeicherte Gelände.	{mode} depuis {town}, {season} : par le chemin le plus rapide sur le terrain enregistré.	{mode} desde {town}, {season}: por el camino más rápido sobre el terreno guardado.	{mode} a partir de {town}, {season}: pelo caminho mais rápido sobre o terreno guardado.	{mode} z {town}, {season}: najszybszą drogą po zapisanym terenie.
 {towns} towns	{towns} Städte	{towns} villes	{towns} ciudades	{towns} cidades	Miasta: {towns}
+A triangular chart of distances and days between a realm’s towns, to print or download	Eine dreieckige Tabelle der Entfernungen und Reisetage zwischen den Städten eines Reiches, zum Drucken oder Herunterladen	Un tableau triangulaire des distances et des jours entre les villes d’un royaume, à imprimer ou télécharger	Una tabla triangular de distancias y días entre las ciudades de un reino, para imprimir o descargar	Uma tabela triangular de distâncias e dias entre as cidades de um reino, para imprimir ou descarregar	Trójkątna tabela odległości i dni między miastami królestwa, do druku lub pobrania
+Chart as PDF	Tabelle als PDF	Tableau en PDF	Tabla en PDF	Tabela em PDF	Tabela jako PDF
+Chart as SVG	Tabelle als SVG	Tableau en SVG	Tabla en SVG	Tabela em SVG	Tabela jako SVG
+Distance chart	Entfernungstabelle	Tableau des distances	Tabla de distancias	Tabela de distâncias	Tabela odległości
+Each square: the distance, then days {modes}.	Jedes Feld: die Entfernung, dann die Tage {modes}.	Chaque case : la distance, puis les jours {modes}.	Cada casilla: la distancia y luego los días {modes}.	Cada casa: a distância e depois os dias {modes}.	Każde pole: odległość, potem dni {modes}.
+Tables as Markdown	Tabellen als Markdown	Tableaux en Markdown	Tablas en Markdown	Tabelas em Markdown	Tabele jako Markdown
+The world’s capitals	Die Hauptstädte der Welt	Les capitales du monde	Las capitales del mundo	As capitais do mundo	Stolice świata
