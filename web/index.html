@@ -273,6 +273,7 @@
   <link rel="stylesheet" href="/place-climate.css">
   <link rel="stylesheet" href="/society.css">
   <link rel="stylesheet" href="/calendar-designer.css">
+  <link rel="stylesheet" href="/measure-tools.css">
   <link rel="stylesheet" href="/map-dock.css">
   <!-- The World map is a fixed creative workspace: a task rail, one bounded
        workbench, and a stable canvas. Loaded after the legacy map chrome so
@@ -5380,6 +5381,27 @@
                   <ol id="map-measure-list" class="map-measure-list"
                       aria-label="Measurements on this map" data-i18n-attrs="aria-label"></ol>
                 </div>
+                <!-- The ground along the selected measurement and what a tower
+                     on it sees (measure-tools.js). -->
+                <div id="map-measure-instruments" class="map-measure-instruments" hidden>
+                  <div class="map-measure-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-measure-instrument="profile"
+                            title="The height, rock and rivers along this measurement" data-i18n="Profile" data-i18n-attrs="title">Profile</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-measure-instrument="sight"
+                            title="What a tower on the first point sees" data-i18n="Viewshed" data-i18n-attrs="title">Viewshed</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-measure-instrument="beacons"
+                            title="Whether a beacon on each point sees the next" data-i18n="Beacon chain" data-i18n-attrs="title">Beacon chain</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-measure-instrument="hide"
+                            data-i18n="Hide sight lines">Hide sight lines</button>
+                  </div>
+                  <div class="map-measure-instrument-options">
+                    <label><span data-i18n="Tower height (m)">Tower height (m)</span>
+                      <input id="map-measure-tower" type="number" min="0" max="2000" step="5" value="30"></label>
+                    <label class="map-measure-refraction"><input id="map-measure-refraction" type="checkbox">
+                      <span data-i18n="Bend light with the air">Bend light with the air</span></label>
+                  </div>
+                  <p id="map-measure-instrument-status" class="map-measure-instrument-status" role="status"></p>
+                </div>
                 <div id="map-measure-recovery" class="map-measure-actions" hidden>
                   <button id="btn-measure-retry" type="button" class="btn btn-ghost btn-sm" data-i18n="Retry save">Retry save</button>
                   <button id="btn-measure-reload" type="button" class="btn btn-ghost btn-sm" data-i18n="Reload world list">Reload world list</button>
@@ -10102,6 +10124,7 @@
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>
   <script src="climate-adjust.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="measure-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="climate-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="sky-observatory.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="weather-year.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

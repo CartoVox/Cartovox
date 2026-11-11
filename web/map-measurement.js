@@ -127,6 +127,9 @@
       let savedLayers = null;
       let listMarkup = null;
       let listNode = null;
+      // The profile, viewshed and beacon readings (measure-tools.js), made
+      // when that workspace script has loaded.
+      let tools = null;
       const projectStore = context.fetch ? Stores.create({
         request: context.fetch, storage, key: storageKey, clean: cleanSaved,
         snapshot: () => ({ sequence: state.mapMeasureSequence || 0, items: state.mapMeasurements }),
@@ -187,6 +190,7 @@
         if (state.mapMeasurementsWorldId === worldId) return;
         state.mapMeasurementsWorldId = worldId;
         state.mapMeasureSelectedId = null;
+        tools?.clear();
         state.mapMeasureSequence = 0;
         state.mapMeasureReopenable = null;
         state.mapMeasureDraftMeta = null;
@@ -219,6 +223,19 @@
             })),
           }));
         } catch (_error) { /* local persistence may be unavailable or full */ }
+      }
+
+      function measureTools() {
+        if (!tools && globalThis.AtlasMeasureTools && context.fetch) {
+          tools = globalThis.AtlasMeasureTools.create({
+            document: doc, fetch: context.fetch,
+            worldId: () => state.activeWorldId,
+            redraw: () => { savedLayers = null; syncOverlay(); },
+            formatDistance: formatMapDistance, formatArea: formatMapArea,
+            formatHeight: metres => displayUnit('length-m', metres, 0),
+          });
+        }
+        return tools;
       }
 
       function measurements() {
@@ -589,6 +606,11 @@
               item, plate, radius, item.id === state.mapMeasureSelectedId)).join(''),
           };
         }
+        if (!options.reuseSaved || savedLayers.tools === undefined) {
+          const local = localPlate(plate);
+          savedLayers.tools = measureTools()?.overlayMarkup(
+            (lat, lon) => geometry.latLonToPoint?.(local, lat, lon)) || '';
+        }
         const { routes: savedMarkup, tags } = savedLayers;
         const area = measurementAreaMarkup(fixed, plate, closed);
         const route = measurementSegmentsMarkup(
@@ -604,7 +626,7 @@
         const draft = `<g class="measure-draft" `
           + `style="--measure-colour:${PALETTE[draftColour()]}">`
           + area + route + live + labels + points + hover + '</g>';
-        svg.innerHTML = savedMarkup + draft + tags;
+        svg.innerHTML = savedLayers.tools + savedMarkup + draft + tags;
         const total = radius
           ? geometry.pathDistanceKm?.(closedPath(fixed, closed), radius) : null;
         const areaKm2 = radius && closed
@@ -740,6 +762,9 @@
           close.textContent = 'Close shape';
         }
         renderList(radius);
+        const instruments = doc.getElementById?.('map-measure-instruments');
+        if (instruments) instruments.hidden = !selected;
+        measureTools()?.select(selected);
         const status = projectStore?.status();
         const recovery = doc.getElementById?.('map-measure-recovery');
         if (recovery) recovery.hidden = !status || (!status.error && !status.recovery);
@@ -957,6 +982,14 @@
         // The measure panel's own way off the map. The Tools button that
         // opened it is the same switch, but nothing on the panel said so.
         else if (button.id === 'btn-measure-done') setEnabled(false);
+        else if (button.dataset?.measureInstrument) {
+          const item = selectedMeasurement();
+          const kind = button.dataset.measureInstrument;
+          if (kind === 'hide') measureTools()?.hideReadings();
+          else if (item) {
+            measureTools()?.run(kind, { ...item, name: measurementName(item) });
+          }
+        }
         else if (button.dataset?.measureAction) {
           const id = button.closest?.('[data-measure-id]')?.dataset?.measureId;
           const action = button.dataset.measureAction;

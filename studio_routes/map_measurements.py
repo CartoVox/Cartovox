@@ -35,7 +35,8 @@ def _flag(query: Mapping, name: str) -> bool:
 
 
 def _failed(error: BaseException) -> JsonResponse:
-    return JsonResponse({'error': str(error)}, 404 if isinstance(error, FileNotFoundError) else 400)
+    from world.ui_text import error_body
+    return JsonResponse(error_body(error), 404 if isinstance(error, FileNotFoundError) else 400)
 
 
 def get_terrain_profile(_world_id: str, world_dir: str, query: Mapping,

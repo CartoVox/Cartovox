@@ -1,0 +1,45 @@
+/* Measure's instruments (web/measure-tools.js): the row under the selected
+   measurement, the sight and beacon layers on the map, and the profile
+   dialog. Rows wrap on a narrow window rather than clip their words. */
+.map-measure-instruments { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--space-1); }
+.map-measure-instruments[hidden] { display: none; }
+.map-measure-instrument-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  font-size: var(--text-2xs); color: var(--ink-3); }
+.map-measure-instrument-options label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.map-measure-instrument-options input[type="number"] { width: 5.5em; }
+.map-measure-instrument-status { margin: 0; font-size: var(--text-2xs); color: var(--ink-2); overflow-wrap: anywhere; }
+.map-measure-instrument-status:empty { display: none; }
+
+.instrument-sight polygon { fill: color-mix(in srgb, var(--success) 38%, transparent); stroke: none; }
+.instrument-tower path,
+.instrument-tower circle { fill: var(--accent-hi); stroke: var(--bg); stroke-width: 1; }
+.instrument-link { stroke-width: 2.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.instrument-link.is-seen { stroke: var(--success); }
+.instrument-link.is-blocked { stroke: var(--danger); stroke-dasharray: 5 4; }
+.instrument-block path { stroke: var(--danger); stroke-width: 2.2; fill: none; }
+.instrument-relay circle { fill: var(--bg); stroke: var(--warning); stroke-width: 1.8; }
+.instrument-relay path { stroke: var(--warning); stroke-width: 1.6; }
+
+.terrain-profile {
+  width: min(1100px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.terrain-profile[open] { display: flex; flex-direction: column; }
+.terrain-profile::backdrop { background: transparent; }
+.terrain-profile .modal-head h2 { margin: 0; overflow-wrap: anywhere; }
+.terrain-profile-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: var(--space-3); padding: 0 var(--space-4); }
+.terrain-profile-facts { margin: 0; display: grid; gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.terrain-profile-facts div { display: grid; gap: 2px; }
+.terrain-profile-facts dt { font-size: var(--text-2xs); color: var(--ink-3); }
+.terrain-profile-facts dd { margin: 0; font: 600 var(--text-sm)/1.3 var(--mono); }
+.terrain-profile-chart img { display: block; width: 100%; height: auto; min-height: 8rem; }
+.terrain-profile-note { margin: 0; font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+.terrain-profile-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.terrain-profile-foot label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
