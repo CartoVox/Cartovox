@@ -96,7 +96,7 @@ def test_fixture_manifest_identifies_disposable_non_user_state(tmp_path):
 
 
 def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
-    from world.travel_settings import LAND_COSTS, MODES
+    from world.travel_settings import FLYING, LAND_COSTS, MODES
     world = build_professionalization_world(tmp_path)
     places = travel_places(str(world))
     assert {"wagon", "courier", "march"} <= set(places["places"][0]["modes"])
@@ -110,5 +110,7 @@ def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
     assert routes["courier"]["supplies"]["pack_animals"] == 12, "a relay rider changes horses"
     assert routes["wagon"]["supplies"]["pack_animals"] == 3 and routes["march"]["supplies"]["pack_animals"] == 2
     assert all(route["mode_label"] == MODES[mode]["label"] for mode, route in routes.items())
-    # A ship sails and a train runs on rails; both walk ashore on foot.
-    assert set(LAND_COSTS) == set(MODES) - {"ship", "rail"}
+    # A ship sails, a train runs on rails and a river boat keeps to the water,
+    # each with no overland costs of its own; the flying modes go by their
+    # ceiling and the winds.
+    assert set(LAND_COSTS) == set(MODES) - {"ship", "rail", "riverboat"} - set(FLYING)
