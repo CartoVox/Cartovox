@@ -7380,7 +7380,6 @@ class MapEditor {
       title.setAttribute('aria-pressed', String(
         String(operation.id) === this.selectedAppliedEditId));
       const description = document.createElement('span');
-      const identifier = document.createElement('code');
       const actions = document.createElement('div');
       actions.className = 'applied-edit-actions';
       const toggle = document.createElement('button');
@@ -7416,8 +7415,10 @@ class MapEditor {
         description.textContent += ` · ${editorText('saved, not in the maps yet')}`;
         item.classList.add('is-unbuilt');
       }
-      identifier.textContent = operation.id || editorText('legacy');
-      item.append(title, description, identifier, actions);
+      // The edit's id stays on the row for support, not in its text: a
+      // 40-character code was the row's longest line and ran off its end.
+      if (operation.id) item.dataset.editId = String(operation.id);
+      item.append(title, description, actions);
       return item;
     }));
   }
