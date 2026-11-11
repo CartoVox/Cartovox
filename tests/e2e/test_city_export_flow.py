@@ -15,7 +15,7 @@ from test_standalone_scene_flow import navigating
 pytestmark = pytest.mark.e2e
 
 BUILDER = 'window.CartoVoxCityBuilder'
-FEATURED = ['plan', 'adventure', 'engraved', 'tabletop', 'ink-and-wash', 'atlas-colour', 'survey']
+FEATURED = ['plan', 'adventure', 'engraved', 'tabletop', 'ink-and-wash', 'atlas-colour', 'survey', 'night', 'old-map']
 
 PROBE = """async (seconds) => {
   const view = window.CartoVoxCityBuilder.view, [cw, ch] = view.size;
