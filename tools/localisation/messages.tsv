@@ -14791,3 +14791,5 @@ Paper grain	Papierkorn	Grain du papier	Grano del papel	Grão do papel	Ziarno pap
 Grunge	Grunge	Grunge	Grunge	Grunge	Grunge
 Linen weave	Leinenbindung	Toile de lin	Tejido de lino	Trama de linho	Splot lniany
 Stain color	Fleckenfarbe	Couleur des taches	Color de las manchas	Cor das manchas	Kolor plam
+Move {piece}	{piece} verschieben	Déplacer : {piece}	Mover {piece}	Mover {piece}	Przesuń: {piece}
+Drag to move {piece}; drag its corner to resize it. Arrow keys move it, + and − resize it.	{piece} zum Verschieben ziehen, an der Ecke ziehen zum Ändern der Größe. Pfeiltasten verschieben, + und − ändern die Größe.	Faites glisser pour déplacer {piece} ; faites glisser son coin pour le redimensionner. Les flèches le déplacent, + et − le redimensionnent.	Arrastra para mover {piece}; arrastra su esquina para cambiar su tamaño. Las flechas lo mueven; + y − cambian su tamaño.	Arraste para mover {piece}; arraste o canto para redimensionar. As setas movem-no; + e − redimensionam-no.	Przeciągnij, aby przesunąć: {piece}; przeciągnij róg, aby zmienić rozmiar. Strzałki przesuwają, + i − zmieniają rozmiar.

@@ -1472,7 +1472,43 @@ def operations(plan: Mapping[str, Any], source: Any, layer: str,
     else:
         raise ValueError(f"not a furniture layer: {layer}")
     cache[key] = ops
+    # Where the piece settled, which is where a drag on the preview starts.
+    cache[("furniture_anchor", layer)] = (look.x, look.y)
     return ops
+
+
+def extents(plan: Mapping[str, Any], source: Any, layer_ids: Sequence[str]
+            ) -> Dict[str, Dict[str, Any]]:
+    """Each placed piece's box and settled anchor, in percent of the sheet.
+
+    The box is what the piece covers; the anchor is the point its position
+    names (the compass's centre, the scale bar's left end, the middle of the
+    rest) after it was kept inside the frame. A drag on the preview moves
+    the anchor by as much as the pointer moved, so a piece the frame held
+    back starts from where it is seen, not from where it was asked to be.
+    """
+    width = float(plan["resolution"]["width"])
+    height = float(plan["resolution"]["height"])
+    cache: Dict[str, Any] = {}
+    out: Dict[str, Dict[str, Any]] = {}
+    for layer in layer_ids:
+        if layer not in POSITIONS:
+            continue
+        ops = operations(plan, source, layer, cache)
+        if not ops:
+            continue
+        boxes = [_bounds(op, cache) for op in ops]
+        left = min(box[0] for box in boxes)
+        top = min(box[1] for box in boxes)
+        right = max(box[2] for box in boxes)
+        bottom = max(box[3] for box in boxes)
+        x, y = cache[("furniture_anchor", layer)]
+        out[layer] = {
+            "box": [round(left / width * 100, 2), round(top / height * 100, 2),
+                    round(right / width * 100, 2), round(bottom / height * 100, 2)],
+            "anchor": [round(x / width * 100, 2), round(y / height * 100, 2)],
+        }
+    return out
 
 
 def render(window: Any, cache: Dict[str, Any], layer: str) -> np.ndarray:

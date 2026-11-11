@@ -9111,6 +9111,25 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   display: block; width: 100%; max-width: 760px; margin: var(--space-2) 0;
   border: 1px solid var(--line); border-radius: 0;
 }
+/* Map furniture frames over the preview: drag to move, corner to resize. */
+.render-preview-host { position: relative; }
+.render-furniture-handles { position: absolute; pointer-events: none; }
+.render-furniture-handle {
+  position: absolute; padding: 0; min-width: 0; min-height: 0;
+  background: transparent; border: 1px dashed transparent; border-radius: 0;
+  cursor: move; pointer-events: auto; touch-action: none;
+}
+.render-furniture-handle:hover, .render-furniture-handle:focus-visible, .render-furniture-handle.dragging {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.render-furniture-resize {
+  position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px;
+  background: var(--accent); border: 1px solid var(--bg); cursor: nwse-resize; opacity: 0;
+}
+.render-furniture-handle:hover .render-furniture-resize,
+.render-furniture-handle:focus-visible .render-furniture-resize,
+.render-furniture-handle.dragging .render-furniture-resize { opacity: 1; }
 .render-list { display: grid; gap: 6px; margin-top: 10px; }
 .render-list-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;

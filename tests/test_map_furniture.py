@@ -139,3 +139,25 @@ def test_bundle_sheet_pdf_keeps_furniture_text_selectable(world, tmp_path):
     assert "Northmarch" in words and "Scale true at" in words
     bare = rs.render(world, str(tmp_path / "bare"), resolution=512, layers=["ocean", "land"])
     assert "sheet_pdf" not in bare
+
+
+def test_the_plan_says_where_each_placed_piece_stands_for_dragging(world):
+    """The preview's drag frames come from the plan: each piece's box and the
+    anchor its position names, after the frame kept it inside the sheet."""
+    plan = rs.plan(world, resolution=512, layers=["land", "compass", "legend", "border"],
+                   appearance={"layer_styles": {"compass": {"x": 100, "y": 50}}})
+    extents = plan["furniture_extents"]
+    assert "border" not in extents, "the border is the frame, not a piece"
+    compass = extents["compass"]
+    left, top, right, bottom = compass["box"]
+    assert 0 <= left < right <= 100 and 0 <= top < bottom <= 100
+    # Asked for the very edge, it settled inside: the drag starts from there.
+    assert compass["anchor"][0] < 100 and left <= compass["anchor"][0] <= right
+    assert compass["anchor"][1] == pytest.approx(50, abs=.1)
+    # The drawn compass covers the box the plan reported.
+    pixels = rs.render_tile(rs.Source(world), plan, "compass",
+                            rs.tile_grid(512, 512, height=plan["resolution"]["height"])[0])
+    ys, xs = np.nonzero(pixels[..., 3])
+    width, height = plan["resolution"]["width"], plan["resolution"]["height"]
+    assert xs.min() / width * 100 >= left - 1 and xs.max() / width * 100 <= right + 1
+    assert ys.min() / height * 100 >= top - 1 and ys.max() / height * 100 <= bottom + 1

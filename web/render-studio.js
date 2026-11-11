@@ -66,6 +66,10 @@
         previewBlob: value => requestPreviewBlob(value),
         renderSettings: value => startBundle(value),
         refreshPlan: () => refreshPlan(),
+        // A piece of furniture dragged on the preview redraws the picture it
+        // was dragged on, wherever that picture is shown.
+        redrawPreview: () => runPreview(null, doc.getElementById?.('render-preview-img')
+          ?.closest?.('#render-art-direction-preview') ? 'look' : 'export'),
       });
       /* The history is kept between sessions per map document, and belongs
          to the revision the server last acknowledged: it is written after
@@ -468,6 +472,7 @@
           recipes?.setLandmarkCatalog?.(plan.landmark_editor);
           recipes?.setDivisionCatalog?.(plan.division_editor);
           recipes?.setCaptionExtents?.(plan.caption_extents);
+          recipes?.setFurnitureExtents?.(plan.furniture_extents);
           if (honesty) honesty.textContent = plan.honesty.statement;
           if (estimate) {
             const megabytes = plan.uncompressed_bytes / 1e6;

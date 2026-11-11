@@ -954,7 +954,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
                   "invented_detail": None, "statement": said}
 
-    return {
+    planned = {
         "world_dir": str(world_dir),
         "_local_scene": local_only,
         "base": base,
@@ -1011,6 +1011,11 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                         else {"space": "geographic", "projection": "equirectangular", "unit": "degrees"}),
         "_resolved_textures": resolved_textures,
     }
+    # Where each placed piece of furniture stands, so the preview can offer
+    # it to be dragged and resized where it is drawn.
+    planned["furniture_extents"] = (
+        map_furniture.extents(planned, source, chosen) if source is not None else {})
+    return planned
 
 
 #: The smallest window worth rendering, in degrees. Below this the sheet is

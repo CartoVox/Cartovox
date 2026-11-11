@@ -246,9 +246,9 @@
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
                    Blob: BlobType, request, requestConfirmation, settings, history,
-                   previewSettings, previewBlob, renderSettings, refreshPlan,
+                   previewSettings, previewBlob, renderSettings, refreshPlan, redrawPreview,
                    durable = false, sceneOnly = false}) {
-    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
+    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions', 'paper'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
     function checked(raw, catalog = studio.catalog, keep = null) {
       const safe = validate(raw, catalog, keep);
@@ -706,6 +706,119 @@
     // The render plan's measured caption widths (map_lettering.extents): the
     // sheet is lettered with the renderer's faces, not the browser's.
     let captionExtents=[];
+    /* Map furniture on the preview: each placed piece (plan.furniture_extents)
+       gets a frame over the picture that drags to move it and has a corner
+       that drags to resize it, the way a layout view places a north arrow.
+       The frame is a button, so arrow keys move it and + and − resize it. */
+    let furnitureExtents = {};
+    let furnitureDrag = null;
+    function furnitureName(id) {
+      const layer = studio.catalog?.layers?.find(entry => entry.id === id);
+      return layer ? t(layer.label) : id;
+    }
+    function drawFurnitureHandles() {
+      const image = node('render-preview-img');
+      let overlay = node('render-furniture-handles');
+      const shown = image && !sceneOnly && !image.classList.contains('hidden') && image.naturalWidth > 0;
+      const placed = shown ? Object.entries(furnitureExtents).filter(([id]) => studio.layers?.includes(id)) : [];
+      if (!placed.length) { overlay?.remove(); return; }
+      if (!overlay) {
+        overlay = doc.createElement('div'); overlay.id = 'render-furniture-handles';
+        overlay.className = 'render-furniture-handles';
+      }
+      image.parentElement.classList.add('render-preview-host');
+      if (overlay.previousElementSibling !== image) image.after(overlay);
+      Object.assign(overlay.style, {left: `${image.offsetLeft}px`, top: `${image.offsetTop}px`,
+        width: `${image.offsetWidth}px`, height: `${image.offsetHeight}px`});
+      overlay.replaceChildren(...placed.map(([id, extent]) => {
+        const [left, top, right, bottom] = extent.box;
+        const handle = doc.createElement('button'); handle.type = 'button';
+        handle.className = 'render-furniture-handle'; handle.dataset.furnitureHandle = id;
+        const named = furnitureName(id);
+        handle.setAttribute('aria-label', t('Move {piece}', {piece: named}));
+        handle.title = t('Drag to move {piece}; drag its corner to resize it. Arrow keys move it, + and − resize it.', {piece: named});
+        Object.assign(handle.style, {left: `${left}%`, top: `${top}%`,
+          width: `${Math.max(right - left, 1)}%`, height: `${Math.max(bottom - top, 1)}%`});
+        const corner = doc.createElement('span'); corner.className = 'render-furniture-resize';
+        corner.dataset.furnitureResize = id; corner.setAttribute('aria-hidden', 'true');
+        handle.append(corner);
+        return handle;
+      }));
+    }
+    function moveFurniture(id, dx, dy, scale) {
+      const extent = furnitureExtents[id];
+      if (!extent || !studio.appearance) return;
+      const before = settings();
+      const spec = studio.appearance.layer_styles[id] ||= {};
+      const round = value => Math.round(value * 10) / 10;
+      if (scale && scale !== 1) {
+        spec.size = Math.round(Math.max(.25, Math.min(4, (spec.size ?? 1) * scale)) * 20) / 20;
+      } else {
+        spec.x = round(Math.max(0, Math.min(100, extent.anchor[0] + dx)));
+        spec.y = round(Math.max(0, Math.min(100, extent.anchor[1] + dy)));
+        // Stand where it was dropped until the next plan says where it settled.
+        const [left, top, right, bottom] = extent.box;
+        furnitureExtents[id] = {box: [left + dx, top + dy, right + dx, bottom + dy], anchor: [spec.x, spec.y]};
+      }
+      history.record(scale && scale !== 1 ? 'resize map ornament' : 'move map ornament', before, settings());
+      renderLayers(); update(); drawFurnitureHandles();
+      redrawPreview?.();
+    }
+    function startFurnitureDrag(event) {
+      const handle = event.target.closest?.('[data-furniture-handle]');
+      if (!handle || event.button !== 0) return;
+      const overlay = node('render-furniture-handles');
+      const id = handle.dataset.furnitureHandle;
+      const extent = furnitureExtents[id];
+      if (!overlay || !extent) return;
+      event.preventDefault();
+      const rect = overlay.getBoundingClientRect();
+      furnitureDrag = {id, handle, rect, x: event.clientX, y: event.clientY,
+        resize: Boolean(event.target.closest('[data-furniture-resize]')),
+        anchor: [rect.left + extent.anchor[0] / 100 * rect.width, rect.top + extent.anchor[1] / 100 * rect.height]};
+      const box = handle.getBoundingClientRect();
+      // A piece grows from the point its position names, as it will be drawn.
+      handle.style.transformOrigin = `${furnitureDrag.anchor[0] - box.left}px ${furnitureDrag.anchor[1] - box.top}px`;
+      handle.setPointerCapture?.(event.pointerId);
+      handle.classList.add('dragging');
+    }
+    function dragScale(drag, event) {
+      const reach = (x, y) => Math.hypot(x - drag.anchor[0], y - drag.anchor[1]);
+      return Math.max(.1, reach(event.clientX, event.clientY)) / Math.max(1, reach(drag.x, drag.y));
+    }
+    function followFurnitureDrag(event) {
+      const drag = furnitureDrag;
+      if (!drag) return;
+      if (drag.resize) {
+        drag.handle.style.transform = `scale(${dragScale(drag, event)})`;
+      } else {
+        drag.handle.style.transform = `translate(${event.clientX - drag.x}px, ${event.clientY - drag.y}px)`;
+      }
+    }
+    function endFurnitureDrag(event) {
+      const drag = furnitureDrag;
+      if (!drag) return;
+      furnitureDrag = null;
+      drag.handle.classList.remove('dragging');
+      drag.handle.style.transform = '';
+      const dx = (event.clientX - drag.x) / Math.max(drag.rect.width, 1) * 100;
+      const dy = (event.clientY - drag.y) / Math.max(drag.rect.height, 1) * 100;
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 3) return;
+      if (drag.resize) moveFurniture(drag.id, 0, 0, dragScale(drag, event));
+      else moveFurniture(drag.id, dx, dy);
+    }
+    function nudgeFurniture(event) {
+      const handle = event.target.closest?.('[data-furniture-handle]');
+      if (!handle) return;
+      const step = event.shiftKey ? 5 : 1;
+      const moves = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+      const id = handle.dataset.furnitureHandle;
+      if (moves[event.key]) { event.preventDefault(); moveFurniture(id, ...moves[event.key]); }
+      else if (['+', '='].includes(event.key)) { event.preventDefault(); moveFurniture(id, 0, 0, 1.1); }
+      else if (['-', '−'].includes(event.key)) { event.preventDefault(); moveFurniture(id, 0, 0, 1 / 1.1); }
+      else return;
+      node('render-furniture-handles')?.querySelector(`[data-furniture-handle="${id}"]`)?.focus();
+    }
     function renderCaptions() {
       const host = node('render-captions'); if (!host) return;
       const signature=JSON.stringify(studio.appearance.page_labels);
@@ -869,6 +982,13 @@
           node('render-position-target').value = ''; renderCaptions(); update();
         });
       });
+      listen(node('render-preview-img'), 'load', drawFurnitureHandles);
+      listen(doc.defaultView, 'resize', drawFurnitureHandles);
+      listen(doc, 'pointerdown', startFurnitureDrag);
+      listen(doc, 'pointermove', followFurnitureDrag);
+      listen(doc, 'pointerup', endFurnitureDrag);
+      listen(doc, 'pointercancel', () => { if (furnitureDrag) { furnitureDrag.handle.style.transform = ''; furnitureDrag.handle.classList.remove('dragging'); furnitureDrag = null; } });
+      listen(doc, 'keydown', nudgeFurniture);
       listen(node('render-preview-img'), 'click', e => {
         const target = node('render-position-target')?.value;
         if (!target || !studio.appearance) return;
@@ -1042,6 +1162,10 @@
       setLandmarkCatalog(value) { const next = Array.isArray(value) ? value.filter(record => !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(landmarkCatalog)) { landmarkCatalog = next; renderLayers(); } },
       setDivisionCatalog(value) { const next = Array.isArray(value) ? value.filter(record => record && !['__proto__', 'constructor', 'prototype'].includes(record.id)) : []; if (JSON.stringify(next) !== JSON.stringify(divisionCatalog)) { divisionCatalog = next; divisionPicker = null; renderLayers(); } },
       setCaptionExtents: list => { captionExtents = Array.isArray(list) ? list : []; },
+      setFurnitureExtents(value) {
+        furnitureExtents = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+        if (!furnitureDrag) drawFurnitureHandles();
+      },
       setShowcaseRenders: showcaseEditor.setRenders,
       dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
