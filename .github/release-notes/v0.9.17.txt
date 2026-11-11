@@ -1970,6 +1970,12 @@ This note grows as the work lands.
 - A journey whose days run on past the end of the year now meets the next
   year's storms, cold snaps and icebergs (the Weather panel's year with the
   weather seed one higher) instead of the same year's again.
+- The Write tab reads in your interface language throughout: the scene panel
+  (its date, daylight, weather, people and journey facts, including By
+  year), the binder's dialogs, Checks, find and replace, versions, the
+  writing sprint, drafts, Insights, the plotline grid and timeline, Read and
+  the scene-start review now appear in German, French, Spanish, Portuguese
+  and Polish, with counts worded properly for one and for many.
 
 ## Campaigns and the tabletop
 
@@ -2375,6 +2381,15 @@ This note grows as the work lands.
   writing back.
 - In Scene studio and on the tabletop, the way back to the list of scenes is
   now All scenes, so it is no longer confused with the World Library.
+- Travel has a Sets out on day field beside Historical year. With a year
+  set, a journey still under way at New Year goes on from where the party
+  stands by the new year's roads and borders, for up to four years, and the
+  result lists each year's days under By year, or says the journey arrives
+  before the year turns. The departure weather starts on the same day, and a
+  scene's Show the route fills the field in from the scene.
+- Scene Studio's busy notices and dialogs, the map hotspot panel, the
+  isometric view, fog of war and viewpoints now appear in German, French,
+  Spanish, Portuguese and Polish.
 
 ## The living world
 
