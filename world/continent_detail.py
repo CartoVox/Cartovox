@@ -1,0 +1,755 @@
+"""A continent's finer detail, built on demand (docs/continent-maps.md, C8 and C10).
+
+A generated continent keeps its whole frame at the Standard level
+(world/continent_generation.py). Its **Fine** and **Finest** levels
+(world/continents.py ``LEVELS``: about 3.5 and 1.7 km cells) are built
+only where the author asks for them, tile by tile, under a disk budget:
+
+* **The region engine's nested steps.** A Fine tile is a finer step of the
+  Standard tiles, a Finest tile one of the Fine tiles, built by the region
+  maps' own tasks (world/region_steps.py ``run_nested_tile``, its water
+  pass and world/region_surface.py's surface pass): each Standard cell's
+  mean is kept exactly, the Standard rivers are its corridors and the
+  Standard water bounds every tile edge. Every level shares the frame's
+  extent, so a Fine tile's parent blocks are Standard cells, one for one.
+* **Only where asked.** ``generate`` builds the tiles of a level under a
+  window of the Standard frame (the view on screen), nearest its middle
+  first, and the tiles of the level above they read. Their water and
+  surface are routed and classified with the tiles already built round
+  them; a tile whose neighbours changed is routed again, so what a tile
+  holds is a function of the tiles built, in any order.
+* **A disk budget.** Tiles stop being added once the level's estimate
+  would pass the budget the author set (:data:`DEFAULT_BUDGET_BYTES` until
+  they choose one), and the job says how many were left out.
+* **Kept while it holds.** ``detail.json`` beside the continent's record
+  holds every built tile's digests and what it was built from (the digests
+  of the tiles above it, its cut of the world, the strokes on it). Once
+  Standard changes (a sculpt, an update) the detail reads out of date: the
+  viewer draws Standard there until ``generate`` builds again only the
+  tiles whose sources moved. Generating the continent does this itself.
+* **Free finer detail** (:func:`free`) removes both finer levels; Standard
+  and the world are untouched.
+
+The world and the continent's Standard files are only read: nothing outside
+``continents/<n>/fine``, ``continents/<n>/finest`` and ``detail.json`` is
+written.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import shutil
+import threading
+import time
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+
+import numpy as np
+
+from . import continent_generation as cg
+from . import continents as cn
+
+#: Names how the finer levels are built; a change reads every finer level
+#: out of date.
+ALGORITHM = "continent-detail-1"
+RECORD_NAME = "detail.json"
+SCHEMA_VERSION = 1
+FINER = ("fine", "finest")
+
+#: The disk the finer levels of one continent may take, until the author
+#: chooses: enough for a Sketch world's whole continent at Fine.
+DEFAULT_BUDGET_BYTES = 2 * 1024 ** 3
+#: The budgets the author chooses from, in MB.
+BUDGET_CHOICES_MB = (500, 1000, 2000, 5000, 10000, 20000)
+#: Bytes on disk per stored cell of a finer level, for the budget before a
+#: tile is built: a finer simulated step's ground, water and surface
+#: (region_maps.DISK_BYTES_PER_CELL and the surface's 30 bytes a cell). A
+#: built tile's own bytes replace it.
+DISK_BYTES_PER_CELL = 106.0
+#: Tiles of a level surveyed for its erosion's yardsticks.
+SURVEY_TILES = 8
+
+
+class DetailRefused(Exception):
+    """Finer detail cannot be built now (the continent is not generated, or
+    is out of date)."""
+
+
+# ---------------------------------------------------------------------------
+# Paths and frames
+# ---------------------------------------------------------------------------
+
+def record_path(world_dir: str, number: int) -> str:
+    return os.path.join(cg.continent_dir(world_dir, number), RECORD_NAME)
+
+
+def level_dir(world_dir: str, number: int, level: str) -> str:
+    if level not in FINER:
+        raise ValueError("Finer detail is fine or finest")
+    return os.path.join(cg.continent_dir(world_dir, number), level)
+
+
+def steps_of(world_dir: str, number: int) -> List[Any]:
+    """The continent's levels as the region engine's nested steps: Standard
+    (read from the world), Fine (from Standard) and Finest (from Fine), on
+    the frame's shared extent. A step's ``factor`` is against the step
+    above (the world's cell for Standard)."""
+    from .region_maps import StepFrame
+    analysis = cn.analyse(world_dir)
+    frames = cn._find(analysis, number)["frames"]
+    finest = frames["finest"].factor
+    out = []
+    above = None
+    for k, level in enumerate(cn.LEVEL_ORDER):
+        cf = frames[level]
+        factor = cf.factor if above is None else cf.factor // above.factor
+        step = {"step": k, "kind": "simulated", "factor": int(factor),
+                "units": int(finest // cf.factor)}
+        sf = StepFrame(step, cf.frame, cf.tiles, cf.grid_tiles, cf.reach_km, 0, 0,
+                       (cn.TILE_CELLS, cn.TILE_CELLS))
+        sf.level = level
+        out.append(sf)
+        above = cf
+    return out
+
+
+def per_standard(steps: Sequence[Any], level: str) -> int:
+    """A level's cells across one Standard cell."""
+    index = cn.LEVEL_ORDER.index(level)
+    return int(steps[0].units // steps[index].units)
+
+
+class ContinentLayout:
+    """Where each level of a continent keeps its archives, as the region
+    engine's tasks ask (region_generation.RegionLayout): Standard's under
+    ``standard/``, a finer level's under its own folder. Only tiles built
+    are listed."""
+
+    def __init__(self, world_dir: str, number: int):
+        self.world_dir, self.number = world_dir, int(number)
+
+    def tile_path(self, sf, tile_id: str) -> str:
+        return cg.tile_path(self.world_dir, self.number, tile_id, sf.level)
+
+    def water_path(self, sf, tile_id: str) -> str:
+        return cg.water_path(self.world_dir, self.number, tile_id, sf.level)
+
+    def surface_path(self, sf, tile_id: str) -> str:
+        from .continent_surface import surface_path
+        return surface_path(self.world_dir, self.number, tile_id, sf.level)
+
+    def step_tiles(self, sf) -> list:
+        from .region_steps import window_bounds
+        out = []
+        for tile in sf.tiles:
+            path = self.tile_path(sf, tile["id"])
+            if not os.path.isfile(path):
+                continue
+            water = self.water_path(sf, tile["id"])
+            surface = self.surface_path(sf, tile["id"])
+            out.append({"id": tile["id"], "path": path,
+                        "water": water if os.path.isfile(water) else None,
+                        "surface": surface if os.path.isfile(surface) else None,
+                        "bounds": window_bounds(tile, sf.factor), "core": list(tile["core"])})
+        return out
+
+
+# ---------------------------------------------------------------------------
+# The record
+# ---------------------------------------------------------------------------
+
+def _empty(budget: int) -> Dict[str, Any]:
+    return {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM,
+            "budget_bytes": int(budget), "stamp": None, "levels": {}}
+
+
+def read_record(world_dir: str, number: int) -> Dict[str, Any]:
+    """The continent's detail record (an empty one when nothing finer is
+    built)."""
+    from .manifest import read_json
+    stored = read_json(record_path(world_dir, number), None)
+    if not isinstance(stored, Mapping) or stored.get("schema_version") != SCHEMA_VERSION:
+        return _empty(DEFAULT_BUDGET_BYTES)
+    return dict(stored)
+
+
+def _save(world_dir: str, number: int, record: Mapping[str, Any]) -> None:
+    from .manifest import atomic_write_json
+    atomic_write_json(record_path(world_dir, number), record)
+
+
+def standard_stamp(world_dir: str, number: int,
+                   standard: Optional[Mapping[str, Any]] = None) -> Optional[str]:
+    """What a continent's finer levels are built from, as a digest: its
+    Standard tiles' archives, the strokes painted on it and the rules every
+    level is built by. None when Standard is not generated and current."""
+    from .continent_hydrology import WATER_ALGORITHM
+    from .continent_sculpt import digest as edits_digest
+    from .continent_sculpt import fold_records
+    from .region_generation import TILE_ALGORITHM
+    from .region_surface import ALGORITHM as SURFACE_ALGORITHM
+    record = standard if standard is not None else cn.continent_record(world_dir, number)
+    if record.get("status") != "generated":
+        return None
+    tiles = [(t.get("id"), t.get("digest"), t.get("water_digest"), t.get("surface_digest"))
+             for t in (record.get("levels") or {}).get(cg.LEVEL, {}).get("tiles") or []]
+    key = [ALGORITHM, cg.TERRAIN_ALGORITHM, TILE_ALGORITHM, SURFACE_ALGORITHM, WATER_ALGORITHM,
+           edits_digest(fold_records(world_dir)), tiles]
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
+
+def disk_bytes(record: Mapping[str, Any]) -> int:
+    return int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes") or 0)
+                   + int(t.get("surface_bytes") or 0)
+                   for level in (record.get("levels") or {}).values()
+                   for t in (level.get("tiles") or {}).values()))
+
+
+def built_tiles(record: Mapping[str, Any], level: str) -> Dict[str, Dict[str, Any]]:
+    """A level's finished tiles (ground, water and surface), by id."""
+    tiles = ((record.get("levels") or {}).get(level) or {}).get("tiles") or {}
+    return {tile_id: tile for tile_id, tile in tiles.items()
+            if tile.get("digest") and tile.get("water_digest") and tile.get("surface_digest")}
+
+
+def summary(world_dir: str, number: int, standard: Optional[Mapping[str, Any]] = None
+            ) -> Dict[str, Any]:
+    """What the Continents panel and the viewer say of a continent's finer
+    detail: each level's cell, tiles built of tiles listed, the disk it
+    takes, the budget, and whether it is current."""
+    record = read_record(world_dir, number)
+    stamp = standard_stamp(world_dir, number, standard)
+    steps = steps_of(world_dir, number)
+    levels = {}
+    for k, level in enumerate(cn.LEVEL_ORDER[1:], 1):
+        sf = steps[k]
+        built = built_tiles(record, level)
+        levels[level] = {"cell_km": round(sf.frame.cell_km, 6), "per_standard":
+                         per_standard(steps, level), "tiles": len(built),
+                         "tile_count": len(sf.tiles),
+                         "bytes": int(sum(int(t.get("bytes") or 0) + int(t.get("water_bytes")
+                                                                          or 0)
+                                          + int(t.get("surface_bytes") or 0)
+                                          for t in built.values()))}
+    used = disk_bytes(record)
+    current = bool(stamp) and record.get("stamp") == stamp and record.get("algorithm") == ALGORITHM
+    built_any = any(row["tiles"] for row in levels.values())
+    return {"status": ("none" if not built_any else "current" if current else "out_of_date"),
+            "levels": levels, "disk_bytes": used,
+            "budget_bytes": int(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES),
+            "budget_choices_mb": list(BUDGET_CHOICES_MB),
+            "revision": revision(record, current)}
+
+
+def revision(record: Mapping[str, Any], current: bool) -> str:
+    """Changes whenever a finer tile is built, freed or goes out of date."""
+    tiles = sorted((level, tile_id, t.get("digest"), t.get("water_digest"),
+                    t.get("surface_digest"))
+                   for level, row in (record.get("levels") or {}).items()
+                   for tile_id, t in (row.get("tiles") or {}).items())
+    key = json.dumps([ALGORITHM, bool(current), record.get("stamp"), tiles])
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def set_budget(world_dir: str, number: int, budget_mb: Any) -> Dict[str, Any]:
+    """Keep the author's disk budget for the continent's finer detail."""
+    budget = clean_budget(budget_mb)
+    record = read_record(world_dir, number)
+    record["budget_bytes"] = budget
+    _save(world_dir, number, record)
+    return summary(world_dir, number)
+
+
+def clean_budget(budget_mb: Any) -> int:
+    try:
+        value = int(budget_mb)
+    except (TypeError, ValueError):
+        raise ValueError("Choose a disk budget in MB") from None
+    if value not in BUDGET_CHOICES_MB:
+        raise ValueError("Choose one of the disk budgets offered")
+    return value * 1024 ** 2
+
+
+# ---------------------------------------------------------------------------
+# Which tiles a request builds
+# ---------------------------------------------------------------------------
+
+def tiles_under(sf, window: Optional[Sequence[float]], per: int) -> List[str]:
+    """The listed tiles of step ``sf`` whose cores meet ``window`` (rows and
+    columns of the Standard frame, ``[r0, r1, c0, c1]``; every tile when
+    None), nearest its middle first."""
+    if window is None:
+        r0, r1, c0, c1 = 0.0, sf.frame.h / per, 0.0, sf.frame.w / per
+    else:
+        r0, r1, c0, c1 = (float(v) for v in window)
+    r0, r1, c0, c1 = r0 * per, r1 * per, c0 * per, c1 * per
+    middle = (0.5 * (r0 + r1), 0.5 * (c0 + c1))
+    found = []
+    for tile in sf.tiles:
+        t0, t1, s0, s1 = tile["core"]
+        if t0 < r1 and t1 > r0 and s0 < c1 and s1 > c0:
+            distance = math.hypot(0.5 * (t0 + t1) - middle[0], 0.5 * (s0 + s1) - middle[1])
+            found.append((distance, tile["id"]))
+    return [tile_id for _distance, tile_id in sorted(found)]
+
+
+def parents_needed(sf, above, tile_ids: Iterable[str]) -> List[str]:
+    """The tiles of the step above whose cores the tiles ``tile_ids`` of
+    ``sf`` read: their windows' parent blocks and the ring of the step
+    above's water round them (region_steps.WATER_MARGIN_BLOCKS)."""
+    from .region_steps import WATER_MARGIN_BLOCKS, window_bounds
+    by_id = {tile["id"]: tile for tile in sf.tiles}
+    f = sf.factor
+    ring = WATER_MARGIN_BLOCKS
+    need = set()
+    for tile_id in tile_ids:
+        b = window_bounds(by_id[tile_id], f)
+        box = (b[0] // f - ring, b[1] // f + ring, b[2] // f - ring, b[3] // f + ring)
+        for parent in above.tiles:
+            r0, r1, c0, c1 = parent["core"]
+            if r0 < box[1] and r1 > box[0] and c0 < box[3] and c1 > box[2]:
+                need.add(parent["id"])
+    return [tile["id"] for tile in above.tiles if tile["id"] in need]
+
+
+def _core_cells(sf, tile_id: str) -> int:
+    for tile in sf.tiles:
+        if tile["id"] == tile_id:
+            r0, r1, c0, c1 = tile["core"]
+            return int((r1 - r0) * (c1 - c0))
+    return 0
+
+
+def plan(world_dir: str, number: int, level: str, window: Optional[Sequence[float]] = None,
+         budget_bytes: Optional[int] = None) -> Dict[str, Any]:
+    """What a request for ``level`` under ``window`` would build: the new
+    tiles of each finer level (the level's own, and for Finest the Fine
+    tiles they read), within the disk budget, and its estimate."""
+    if level not in FINER:
+        raise ValueError("Finer detail is fine or finest")
+    record = read_record(world_dir, number)
+    budget = int(budget_bytes if budget_bytes is not None
+                 else record.get("budget_bytes") or DEFAULT_BUDGET_BYTES)
+    steps = steps_of(world_dir, number)
+    index = cn.LEVEL_ORDER.index(level)
+    have = {name: set(built_tiles(record, name)) for name in FINER}
+    wanted = tiles_under(steps[index], window, per_standard(steps, level))
+    room = budget - disk_bytes(record)
+    new: Dict[str, List[str]] = {"fine": [], "finest": []}
+    left_out = 0
+    for tile_id in wanted:
+        if tile_id in have[level]:
+            continue
+        cost = {level: [tile_id]}
+        if level == "finest":
+            cost["fine"] = [p for p in parents_needed(steps[2], steps[1], [tile_id])
+                            if p not in have["fine"] and p not in new["fine"]]
+        bytes_ = sum(_core_cells(steps[cn.LEVEL_ORDER.index(name)], t) * DISK_BYTES_PER_CELL
+                     for name, ids in cost.items() for t in ids)
+        if bytes_ > room:
+            left_out += 1
+            continue
+        room -= bytes_
+        for name, ids in cost.items():
+            new[name].extend(ids)
+    cells = {name: sum(_core_cells(steps[cn.LEVEL_ORDER.index(name)], t) for t in ids)
+             for name, ids in new.items()}
+    return {"level": level, "new": new, "left_out": left_out, "wanted": len(wanted),
+            "budget_bytes": budget, "used_bytes": disk_bytes(record),
+            "estimate_bytes": int(sum(cells.values()) * DISK_BYTES_PER_CELL),
+            "cells": cells}
+
+
+# ---------------------------------------------------------------------------
+# Building
+# ---------------------------------------------------------------------------
+
+def generate(world_dir: str, number: int, level: Optional[str] = "fine",
+             window: Optional[Sequence[float]] = None, *,
+             budget_bytes: Optional[int] = None,
+             progress: Optional[Callable[[float, str], None]] = None,
+             stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
+             workers: Optional[int] = None) -> Dict[str, Any]:
+    """Build ``level`` (fine or finest) of continent ``number`` under
+    ``window`` (rows and columns of its Standard frame; the whole continent
+    when None), within the disk budget, and bring every finer tile already
+    built up to date. ``level`` None only brings them up to date. Returns
+    the job's account: the tiles built, kept and left out for the budget,
+    and the summary."""
+    from . import region_generation as rg
+    from . import region_maps as rm
+    from . import region_steps as rs
+    from . import region_surface as rsf
+    from .continent_hydrology import WATER_ALGORITHM
+    from .continent_sculpt import fold_records
+    from .manifest import read_json
+    progress = progress or (lambda _fraction, _label: None)
+    stop = stop or (lambda: False)
+    log = log or (lambda _line: None)
+    started = time.perf_counter()
+    standard = cn.continent_record(world_dir, number)
+    stamp = standard_stamp(world_dir, number, standard)
+    if stamp is None:
+        raise DetailRefused("Generate the continent map, or update it, before adding finer "
+                            "detail")
+    record = read_record(world_dir, number)
+    if record.get("algorithm") != ALGORITHM:
+        # Built by other rules: nothing of it is kept.
+        free(world_dir, number)
+        record = _empty(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES)
+    if budget_bytes is not None:
+        record["budget_bytes"] = int(budget_bytes)
+    asked = plan(world_dir, number, level, window, record["budget_bytes"]) if level else {
+        "new": {"fine": [], "finest": []}, "left_out": 0, "wanted": 0}
+    steps = steps_of(world_dir, number)
+    layout = ContinentLayout(world_dir, number)
+    analysis = cn.analyse(world_dir)
+    continent = cn._find(analysis, number)
+    progress(0.01, "Reading the world for the finer detail…")
+    inputs = cg.world_inputs(world_dir, analysis["grid"],
+                             analysis["labels"] == continent["label"])
+    edits = cg.hold_folds(inputs, fold_records(world_dir))
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    seed = cg.continent_seed(int(config.get("seed") or 0), number)
+    record["stamp"] = stamp
+    record["algorithm"] = ALGORITHM
+    room = rm.machine_room(world_dir)
+    counts: Dict[str, Dict[str, int]] = {}
+    sizes = {name: len(set(built_tiles(record, name)) | set(asked["new"][name]))
+             for name in FINER}
+    total = max(1, sum(sizes.values()))
+    done_before = 0
+    for k, name in enumerate(cn.LEVEL_ORDER[1:], 1):
+        tiles = sorted(set(((record.get("levels") or {}).get(name) or {}).get("tiles") or {})
+                       | set(asked["new"][name]))
+        if not tiles:
+            continue
+        share = sizes[name] / total
+        base = done_before / total
+
+        def step_progress(fraction, label, base=base, share=share):
+            progress(0.03 + 0.95 * (base + share * fraction), label)
+
+        counts[name] = _build_level(world_dir, number, steps, k, tiles, record, inputs, edits,
+                                    seed, layout, room, workers, step_progress, stop, log,
+                                    rg, rm, rs, rsf, WATER_ALGORITHM)
+        done_before += sizes[name]
+    _save(world_dir, number, record)
+    out = summary(world_dir, number, standard)
+    seconds = round(time.perf_counter() - started, 3)
+    progress(1.0, "The finer detail is ready")
+    return {"level": level, "counts": counts, "left_out": asked["left_out"],
+            "wanted": asked["wanted"], "seconds": seconds, "summary": out}
+
+
+def _build_level(world_dir, number, steps, k, tile_ids, record, inputs, edits, seed, layout,
+                 room, workers, progress, stop, log, rg, rm, rs, rsf, water_algorithm):
+    """Build, route and classify the tiles ``tile_ids`` of finer step ``k``
+    (keeping each whose sources hold), and route and classify again the
+    built tiles round them whose neighbours changed."""
+    sf = steps[k]
+    level = sf.level
+    entry = record.setdefault("levels", {}).setdefault(level, {"tiles": {}})
+    entry.update({"factor": sf.factor, "cell_km": round(sf.frame.cell_km, 9)})
+    tiles = entry.setdefault("tiles", {})
+    by_id = {tile["id"]: tile for tile in sf.tiles}
+    wanted = [by_id[tile_id] for tile_id in tile_ids if tile_id in by_id]
+    seed_k = rg.step_seed(seed, k)
+    above = steps[k - 1]
+    above_digests = _digests(layout, above, record)
+
+    def pool(count):
+        if workers is not None:
+            return int(workers)
+        return rm.step_workers(sf, max(1, count), room)[0]
+
+    def tasks_for(mode, chosen, scales):
+        return rg._nested_tasks(world_dir, "", level, steps, k, inputs, scales, mode, chosen,
+                                seed_k, edits, layout=layout)
+
+    def publish():
+        _save(world_dir, number, record)
+
+    # -- the level's yardsticks, from a few of its tiles -------------------
+    # Fine is surveyed over its whole listing (Standard lies under all of
+    # it); Finest over the tiles whose Fine tiles are built, at its first
+    # build, and kept while Standard holds.
+    survey = entry.get("survey") or {}
+    if survey.get("stamp") != record["stamp"] or not entry.get("scales"):
+        built_above = set(above_digests)
+        candidates = [tile for tile in sf.tiles if k == 1 or set(
+            parents_needed(sf, above, [tile["id"]])) <= built_above]
+        sample = rs.survey_sample(candidates or wanted, SURVEY_TILES)
+        results: List[Dict[str, Any]] = []
+        progress(0.0, f"Measuring the ground for {level} detail")
+        cg._run_all(tasks_for("survey", sample, {}), pool(len(sample)), results.append, stop,
+                    log, runner=rs.run_nested_tile)
+        counts = np.zeros(cg.SURVEY_BINS.size - 1, dtype=np.int64)
+        below = 0
+        for result in results:
+            counts += np.asarray(result["counts"], dtype=np.int64)
+            below += int(result["below"])
+        entry["scales"] = {"relief_m": cg.yardstick(rs.tile_relief(results)),
+                           "power": cg.yardstick(cg._percentile(counts, below, 99.0))}
+        entry["survey"] = {"stamp": record["stamp"], "tiles": [t["id"] for t in sample]}
+        publish()
+    scales = entry["scales"]
+
+    # -- ground --------------------------------------------------------------
+    build = {task["tile"]["id"]: task for task in tasks_for("build", wanted, scales)}
+    keys = {tile_id: cg.task_key(task, _parents_of(task, above_digests))
+            for tile_id, task in build.items()}
+    todo = [build[t["id"]] for t in wanted
+            if not (tiles.get(t["id"], {}).get("key") == keys[t["id"]]
+                    and cg.file_digest(layout.tile_path(sf, t["id"]))
+                    == tiles.get(t["id"], {}).get("digest"))]
+    built: List[str] = []
+
+    def built_one(result):
+        tiles[result["id"]] = {"digest": result["digest"], "bytes": result["bytes"],
+                               "cells": result["cells"], "seconds": result["seconds"],
+                               "key": keys[result["id"]]}
+        built.append(result["id"])
+        publish()
+        progress(0.6 * len(built) / max(1, len(todo)),
+                 f"Building {level} detail: tile {len(built)} of {len(todo)}")
+
+    try:
+        cg._run_all(todo, pool(len(todo)), built_one, stop, log, runner=rs.run_nested_tile)
+    finally:
+        publish()
+
+    # -- water: every built tile whose ground round it changed --------------
+    own = {t["id"]: t for t in layout.step_tiles(sf)}
+    present = [by_id[tile_id] for tile_id in sorted(own) if tile_id in tiles]
+    water = {task["tile"]["id"]: task for task in tasks_for("water", present, scales)}
+    water_keys = {tile_id: cg.task_key(task, {
+        **_parents_of(task, above_digests),
+        **{f"own:{other}": tiles.get(other, {}).get("digest")
+           for other, _path in task["water"]["archives"]}})
+        for tile_id, task in water.items()}
+    thirsty = [water[t["id"]] for t in present
+               if not (tiles[t["id"]].get("water_key") == water_keys[t["id"]]
+                       and tiles[t["id"]].get("water_algorithm") == water_algorithm
+                       and cg.file_digest(layout.water_path(sf, t["id"]))
+                       == tiles[t["id"]].get("water_digest"))]
+    for task in thirsty:
+        for name in ("water_digest", "surface_digest", "surface_key"):
+            tiles[task["tile"]["id"]].pop(name, None)
+    watered: List[str] = []
+
+    def watered_one(result):
+        tiles[result["id"]].update({"water_digest": result["digest"],
+                                    "water_bytes": result["bytes"],
+                                    "water_algorithm": water_algorithm,
+                                    "water_key": water_keys[result["id"]]})
+        watered.append(result["id"])
+        publish()
+        progress(0.6 + 0.25 * len(watered) / max(1, len(thirsty)),
+                 f"Routing the rivers of {level} detail: tile {len(watered)} of {len(thirsty)}")
+
+    try:
+        cg._run_all(thirsty, pool(len(thirsty)), watered_one, stop, log,
+                    runner=rs.run_nested_tile)
+    finally:
+        publish()
+
+    # -- surface and life ------------------------------------------------------
+    own = {t["id"]: t for t in layout.step_tiles(sf)}
+    surface = {task["tile"]["id"]: task for task in rsf.tasks(
+        world_dir, "", level, steps, k, inputs, scales, present, seed_k, layout=layout)}
+    surface_keys = {tile_id: cg.task_key(task, {
+        **_parents_of(task, above_digests),
+        **{f"own:{other}": f"{tiles.get(other, {}).get('digest')}|"
+                           f"{tiles.get(other, {}).get('water_digest')}"
+           for other, _path in task["surface"]["archives"]}})
+        for tile_id, task in surface.items()}
+    bare = [surface[t["id"]] for t in present
+            if not (tiles[t["id"]].get("surface_key") == surface_keys[t["id"]]
+                    and cg.file_digest(layout.surface_path(sf, t["id"]))
+                    == tiles[t["id"]].get("surface_digest"))]
+    classified: List[str] = []
+
+    def surfaced_one(result):
+        tiles[result["id"]].update({"surface_digest": result["digest"],
+                                    "surface_bytes": result["bytes"],
+                                    "surface_key": surface_keys[result["id"]]})
+        classified.append(result["id"])
+        publish()
+        progress(0.85 + 0.15 * len(classified) / max(1, len(bare)),
+                 f"Classifying the ground and life of {level} detail: tile "
+                 f"{len(classified)} of {len(bare)}")
+
+    try:
+        cg._run_all(bare, pool(len(bare)), surfaced_one, stop, log, runner=rsf.runner(k))
+    finally:
+        publish()
+    log(f"[continent] {level} detail: {len(built)} tiles built, "
+        f"{len(wanted) - len(built)} kept, {len(watered)} watered, {len(classified)} classified")
+    return {"built": len(built), "kept": len(wanted) - len(built), "watered": len(watered),
+            "classified": len(classified)}
+
+
+def _digests(layout: ContinentLayout, sf, record: Mapping[str, Any]) -> Dict[str, str]:
+    """The digests of a step's built tiles (what a finer tile reads of
+    them): Standard's from the continent's record, a finer level's from
+    the detail record."""
+    if sf.step == 0:
+        standard = cn.continent_record(layout.world_dir, layout.number)
+        rows = (standard.get("levels") or {}).get(cg.LEVEL, {}).get("tiles") or []
+        return {t["id"]: f"{t.get('digest')}|{t.get('water_digest')}|{t.get('surface_digest')}"
+                for t in rows if t.get("digest")}
+    rows = built_tiles(record, sf.level)
+    return {tile_id: f"{t.get('digest')}|{t.get('water_digest')}|{t.get('surface_digest')}"
+            for tile_id, t in rows.items()}
+
+
+def _parents_of(task: Mapping[str, Any], digests: Mapping[str, str]) -> Dict[str, str]:
+    return {f"up:{t['id']}": digests.get(t["id"]) for t in task["parent"]["tiles"]}
+
+
+def has_detail(world_dir: str, number: int) -> bool:
+    """Whether any finer tile of the continent is built."""
+    record = read_record(world_dir, number)
+    return any(((record.get("levels") or {}).get(name) or {}).get("tiles") for name in FINER)
+
+
+def update(world_dir: str, number: int, **kwargs) -> Optional[Dict[str, Any]]:
+    """Bring the finer tiles already built up to date with Standard (after a
+    sculpt, an update); None when there are none."""
+    if not has_detail(world_dir, number):
+        return None
+    return generate(world_dir, number, None, None, **kwargs)
+
+
+def run_job(handle, world_dir: str, number: int, level: Optional[str],
+            window: Optional[Sequence[float]], budget_bytes: Optional[int] = None) -> None:
+    """The background job behind ``POST …/continents/{n}/detail``."""
+    from .jobs import GenerationCancelled
+    try:
+        result = generate(world_dir, number, level, window, budget_bytes=budget_bytes,
+                          progress=handle.progress, log=handle.log, stop=handle.stop_requested)
+    except (GenerationCancelled, cg.GenerationStopped) as exc:
+        handle.cancelled(exc, "Stopped; the finished tiles are kept",
+                         "[continent] stopped; the finished finer tiles are kept")
+        return
+    except Exception as exc:
+        handle.fail(exc, f"The finer detail failed: {exc}")
+        return
+    message = ("The finer detail is ready" if not result["left_out"] else
+               "The finer detail is ready; the disk budget left out "
+               f"{result['left_out']} of {result['wanted']} tiles")
+    handle.complete(message, outputs={"continent": int(number), **result})
+
+
+# ---------------------------------------------------------------------------
+# Freeing
+# ---------------------------------------------------------------------------
+
+def free(world_dir: str, number: int) -> Dict[str, Any]:
+    """Remove the continent's finer levels and their record (they are built
+    again on demand); Standard and the world are untouched. The budget the
+    author chose is kept."""
+    record = read_record(world_dir, number)
+    freed = disk_bytes(record)
+    for level in FINER:
+        shutil.rmtree(level_dir(world_dir, number, level), ignore_errors=True)
+    if os.path.isfile(record_path(world_dir, number)):
+        _save(world_dir, number, _empty(record.get("budget_bytes") or DEFAULT_BUDGET_BYTES))
+    with _LOCK:
+        _STATES.clear()
+    return {"number": int(number), "freed_bytes": int(freed)}
+
+
+# ---------------------------------------------------------------------------
+# Reading (the viewer)
+# ---------------------------------------------------------------------------
+
+_LOCK = threading.RLock()
+_STATES: Dict[tuple, tuple] = {}
+
+
+def state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
+    """What the viewer reads of a continent's finer detail while it is
+    current: each built level's step, its factor over Standard and its
+    tiles (as region_steps.read_window reads them), and the revision; None
+    when nothing finer is built or it is out of date. Kept until the detail
+    record or Standard's record changes."""
+    world_dir = os.path.realpath(world_dir)
+    paths = (record_path(world_dir, number), cn.record_path(world_dir, number))
+    try:
+        stamps = tuple(os.stat(path).st_mtime_ns for path in paths)
+    except OSError:
+        return None
+    key = (world_dir, int(number))
+    with _LOCK:
+        held = _STATES.get(key)
+        if held and held[0] == stamps:
+            return held[1]
+    found = _state(world_dir, number)
+    with _LOCK:
+        _STATES[key] = (stamps, found)
+        while len(_STATES) > 16:
+            _STATES.pop(next(iter(_STATES)))
+    return found
+
+
+def _state(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
+    record = read_record(world_dir, number)
+    if not any(built_tiles(record, name) for name in FINER):
+        return None
+    if record.get("stamp") != standard_stamp(world_dir, number) \
+            or record.get("algorithm") != ALGORITHM:
+        return None
+    steps = steps_of(world_dir, number)
+    layout = ContinentLayout(world_dir, number)
+    levels = []
+    for k, level in enumerate(cn.LEVEL_ORDER[1:], 1):
+        built = built_tiles(record, level)
+        if not built:
+            continue
+        sf = steps[k]
+        listed = [t for t in layout.step_tiles(sf) if t["id"] in built
+                  and t["water"] and t["surface"]]
+        if not listed:
+            continue
+        per = per_standard(steps, level)
+        levels.append({"level": level, "step": sf, "per": per, "tiles": listed,
+                       "cores": [[c / per for c in t["core"]] for t in listed]})
+    if not levels:
+        return None
+    return {"levels": levels, "revision": revision(record, True)}
+
+
+def extra_levels(detail: Optional[Mapping[str, Any]]) -> int:
+    """Tile-pyramid levels the finest built level adds below Standard's."""
+    if not detail:
+        return 0
+    return int(round(math.log2(max(row["per"] for row in detail["levels"]))))
+
+
+def level_for(detail: Optional[Mapping[str, Any]], scale: float):
+    """The built level a tile at ``scale`` pixels per Standard cell is drawn
+    from: the coarsest whose cells are no larger than a pixel, else the
+    finest built; None where Standard's cells are no larger than a pixel."""
+    if not detail or scale <= 1.0:
+        return None
+    for row in detail["levels"]:
+        if row["per"] >= scale:
+            return row
+    return detail["levels"][-1]
+
+
+def covers(row: Mapping[str, Any], r0: float, r1: float, c0: float, c1: float) -> bool:
+    """Whether any built tile of a level meets the Standard cells
+    ``[r0, r1] x [c0, c1]``."""
+    return any(a < r1 and b > r0 and c < c1 and d > c0 for a, b, c, d in row["cores"])
+
+
+def read(row: Mapping[str, Any], bounds: Sequence[int], names: Sequence[str]):
+    """A built level's fields ``names`` over its cells ``bounds``, and which
+    cells a built tile stores (region_steps.read_window)."""
+    from .region_steps import read_window
+    return read_window(row["tiles"], bounds, names)

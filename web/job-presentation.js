@@ -22,6 +22,8 @@
     atlas_pdf: ['Binding the atlas PDF', 'Atlas PDF ready', 'Atlas export failed', 'Atlas export stopped'],
     animation_export: ['Exporting saved frames', 'Animation ready', 'Animation export failed', 'Animation export stopped'],
     continent_map: ['Building a continent map', 'Continent map ready', 'Continent map failed', 'Continent map stopped'],
+    // A continent's Fine or Finest tiles where the author looked.
+    continent_detail: ['Adding finer detail to a continent', 'Finer detail ready', 'Finer detail failed', 'Finer detail stopped'],
     // A region map's build or update after an edit: the world is not simulated again.
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
@@ -59,7 +61,8 @@
   function describe(job = {}) {
     if (job.kind === 'player_atlas') return describePlayerAtlas(job);
     const atlas = ATLAS_KINDS.has(job.kind);
-    const sheets = atlas || ['city_plans', 'render_studio', 'continent_map'].includes(job.kind);
+    const sheets = atlas || ['city_plans', 'render_studio', 'continent_map', 'continent_detail']
+      .includes(job.kind);
     const labels = atlas ? ATLAS : OPERATIONS[job.kind] || OPERATIONS.generation;
     const deferred = Number(job.outputs?.atlas_render?.deferred?.length
       ?? job.atlas_deferred_count ?? 0);

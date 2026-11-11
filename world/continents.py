@@ -67,12 +67,16 @@ ALGORITHM = "continent-frame-2"
 #: Detail levels: (target cell in km, the most times finer than the world's
 #: cell it may be). The factor is the power of two nearest the world's cell
 #: over the target, so a Full world's Standard is 4x (7 km), a Quick world's
-#: 8x and a Sketch world's 8x (14 km, the Standard cap). See the plan's
-#: table; 16x is the child-map cap (docs/reference/known-limits.md).
+#: 8x and a Sketch world's 8x (14 km, the Standard cap). Fine and Finest
+#: are built on demand as nested steps of the level above
+#: (world/continent_detail.py), each at most 16x finer than it, so their
+#: caps are the steps' and not the child maps' 16x: a Sketch world's Fine
+#: is 32x (3.5 km) and its Finest 64x (1.7 km). Each finer level is at
+#: least twice as fine as the one above.
 LEVELS = {
     "standard": (7.0, 8),
-    "fine": (3.5, 16),
-    "finest": (1.7, 16),
+    "fine": (3.5, 32),
+    "finest": (1.7, 64),
 }
 LEVEL_ORDER = ("standard", "fine", "finest")
 
@@ -250,7 +254,12 @@ def level_factor(grid, level: str) -> int:
     target, cap = LEVELS[level]
     ratio = world_cell_km(grid) / target
     factor = 2 ** int(round(math.log2(ratio))) if ratio > 1.0 else 1
-    return int(min(max(factor, 1), cap))
+    factor = int(min(max(factor, 1), cap))
+    index = LEVEL_ORDER.index(level)
+    if index:
+        # A finer level halves the cells of the one above at least.
+        factor = max(factor, 2 * level_factor(grid, LEVEL_ORDER[index - 1]))
+    return factor
 
 
 def _boundary_cells(grid, mask):
@@ -809,6 +818,7 @@ def continent_record(world_dir: str, number: int) -> Dict[str, Any]:
 def list_continents(world_dir: str) -> Dict[str, Any]:
     """Every continent: number, name, area, bounds, frame size per level
     with its estimate, status and island-view candidates."""
+    from .continent_detail import summary as detail_summary
     from .continent_generation import worker_count
     analysis = analyse(world_dir)
     # The machine's spare room is read once for the whole list.
@@ -833,6 +843,9 @@ def list_continents(world_dir: str) -> Dict[str, Any]:
                     "frame": record["frame"],
                     "levels": levels,
                     "status": record["status"],
+                    # Its Fine and Finest tiles, built where the author
+                    # looked (world/continent_detail.py).
+                    "detail": detail_summary(world_dir, continent["number"], record),
                     "landmasses_in_frame": len(continent["in_frame"]),
                     "island_views": record["island_views"]})
     return {"schema_version": SCHEMA_VERSION, "algorithm": ALGORITHM,

@@ -1,0 +1,245 @@
+"""A continent's finer detail, built on demand (docs/continent-maps.md, C8 and
+C10): Fine and Finest tiles under a window, their means the level above's,
+Standard and the world left byte for byte, the disk budget, the viewer
+reading them where they are built, and Free finer detail."""
+
+import hashlib
+import io
+import os
+import shutil
+import time
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import continent_detail as cd
+from world import continent_generation as gen
+from world import continent_tiles as ct
+from world import continent_views as cv
+from world import continents as cn
+from world import region_steps as rs
+
+from test_continent_generation import _saved_world
+
+
+def _hashes(world):
+    """Every file of the world and of its continent's Standard level."""
+    out = {}
+    for base, _dirs, files in os.walk(world):
+        for name in files:
+            path = os.path.join(base, name)
+            relative = os.path.relpath(path, world)
+            parts = relative.split(os.sep)
+            if parts[0] == cn.CACHE_DIR and (len(parts) < 3 or parts[2] in cd.FINER
+                                              or parts[-1] in ("continent.json", cd.RECORD_NAME)):
+                continue
+            with open(path, "rb") as handle:
+                out[relative] = hashlib.sha256(handle.read()).hexdigest()
+    return out
+
+
+@pytest.fixture(scope="module")
+def standard(tmp_path_factory):
+    """The test world with its continent's Standard level built once, on
+    48-cell tiles (copied for each test)."""
+    patch = pytest.MonkeyPatch()
+    patch.setattr(cn, "TILE_CELLS", 48)
+    patch.setattr(ct, "TILE_CELLS", 48)
+    cn._ANALYSES.clear()
+    root = tmp_path_factory.mktemp("detail")
+    world = _saved_world(root)
+    gen.generate(str(world), 1, workers=1)
+    yield world
+    patch.undo()
+    cn._ANALYSES.clear()
+
+
+@pytest.fixture
+def world(standard, tmp_path):
+    copy = tmp_path / "world_c2"
+    shutil.copytree(standard, copy)
+    cn._ANALYSES.clear()
+    cv._ARRAYS.clear()
+    cv._TILES.clear()
+    yield copy
+    cv._ARRAYS.clear()
+    cv._TILES.clear()
+
+
+def _window(world, share=0.1):
+    frame = cn.frame_continent(str(world), 1).frame
+    h, w = frame.h, frame.w
+    return [h * (0.5 - share), h * (0.5 + share), w * (0.5 - share), w * (0.5 + share)]
+
+
+def test_the_finer_levels_nest_in_standard():
+    from world.sphere import Grid
+    # Sketch, Quick and Full: Fine about 3.5 km and Finest about 1.7 km.
+    for height in (180, 360, 720):
+        grid = Grid(2 * height, height, 6371.0)
+        factors = [cn.level_factor(grid, level) for level in cn.LEVEL_ORDER]
+        assert factors[1] >= 2 * factors[0] and factors[2] >= 2 * factors[1]
+        cell = cn.world_cell_km(grid)
+        assert 2.5 < cell / factors[1] < 5.0 and 1.2 < cell / factors[2] < 2.5
+
+
+def test_fine_detail_is_built_under_a_window_and_leaves_standard_alone(world):
+    before = _hashes(world)
+    window = _window(world)
+    planned = cd.plan(str(world), 1, "fine", window)
+    assert planned["new"]["fine"] and not planned["new"]["finest"]
+    out = cd.generate(str(world), 1, "fine", window, workers=1)
+    assert out["counts"]["fine"]["built"] == len(planned["new"]["fine"])
+    summary = out["summary"]
+    assert summary["status"] == "current"
+    assert summary["levels"]["fine"]["tiles"] == len(planned["new"]["fine"])
+    assert summary["disk_bytes"] > 0
+    # Standard and the world are as they were, byte for byte.
+    assert _hashes(world) == before
+    # Each Standard cell's mean is kept on its fine cells.
+    steps = cd.steps_of(str(world), 1)
+    layout = cd.ContinentLayout(str(world), 1)
+    sf = steps[1]
+    f = sf.factor
+    for tile in layout.step_tiles(sf):
+        r0, r1, c0, c1 = tile["core"]
+        fine, known = rs.read_window([tile], (r0, r1, c0, c1), ("elevation",))
+        coarse, _ = rs.read_window(layout.step_tiles(steps[0]), (r0 // f, r1 // f, c0 // f,
+                                                                 c1 // f), ("elevation", "land"))
+        h, w = (r1 - r0) // f, (c1 - c0) // f
+        blocks = fine["elevation"][:h * f, :w * f].astype(float).reshape(h, f, w, f)
+        whole = known[:h * f, :w * f].reshape(h, f, w, f).all(axis=(1, 3))
+        land = coarse["land"][:h, :w] & whole
+        assert np.abs(blocks.mean(axis=(1, 3)) - coarse["elevation"][:h, :w])[land].max() < 0.05
+        # Real detail between them.
+        assert np.median(blocks.std(axis=(1, 3))[land]) > 1.0
+    # Asked again, every tile is kept.
+    again = cd.generate(str(world), 1, "fine", window, workers=1)
+    assert again["counts"]["fine"] == {"built": 0, "kept": len(planned["new"]["fine"]),
+                                       "watered": 0, "classified": 0}
+
+
+def test_finest_builds_the_fine_tiles_it_reads(world):
+    window = _window(world, 0.02)
+    planned = cd.plan(str(world), 1, "finest", window)
+    assert planned["new"]["finest"] and planned["new"]["fine"]
+    cd.generate(str(world), 1, "finest", window, workers=1)
+    record = cd.read_record(str(world), 1)
+    steps = cd.steps_of(str(world), 1)
+    for tile_id in planned["new"]["finest"]:
+        assert set(cd.parents_needed(steps[2], steps[1], [tile_id])) <= set(
+            cd.built_tiles(record, "fine"))
+    state = cd.state(str(world), 1)
+    assert [row["level"] for row in state["levels"]] == ["fine", "finest"]
+    assert cd.extra_levels(state) == round(np.log2(cd.per_standard(steps, "finest")))
+
+
+def test_the_viewer_draws_the_finer_level_where_it_is_built(world):
+    window = _window(world)
+    info = cv.describe(str(world), 1)
+    assert info["max_level"] == info["standard_max_level"]
+    assert info["detail"]["status"] == "none"
+    deep = info["max_level"]
+    frame = info["frame"]
+    scale = info["base_pixels_per_cell"] * 2 ** deep
+    x = int((frame["width"] / 2) * scale // cv.TILE_SIZE)
+    y = int((frame["height"] / 2) * scale // cv.TILE_SIZE)
+    plain = cv.render_tile(str(world), 1, "relief", deep, x, y)
+    far = cv.render_tile(str(world), 1, "relief", deep, 0, 0)
+    cd.generate(str(world), 1, "fine", window, workers=1)
+    info = cv.describe(str(world), 1)
+    steps = cd.steps_of(str(world), 1)
+    assert info["max_level"] == info["standard_max_level"] + round(
+        np.log2(cd.per_standard(steps, "fine")))
+    assert info["detail"]["status"] == "current" and info["detail"]["coverage"]["fine"]
+    # The same tile, now drawn from the fine ground; one with no fine tile
+    # under it is drawn from Standard as before.
+    finer = cv.render_tile(str(world), 1, "relief", deep, x, y)
+    assert finer != plain
+    assert cv.render_tile(str(world), 1, "relief", deep, 0, 0) == far
+    image = np.asarray(Image.open(io.BytesIO(finer)).convert("RGB"), dtype=float)
+    assert image.std() > 1.0
+    for view in ("biomes", "koppen", "natural_colour", "temperature"):
+        assert cv.render_tile(str(world), 1, view, deep, x, y)
+    coast = cv.render_geography(str(world), 1, deep, x, y)
+    assert coast.startswith(b"{")
+    # Deeper than Standard's own pyramid, the finer level is drawn.
+    assert cv.render_tile(str(world), 1, "relief", info["max_level"], x * 4, y * 4)
+
+
+def test_the_disk_budget_leaves_tiles_out(world):
+    window = _window(world)
+    planned = cd.plan(str(world), 1, "fine", window, budget_bytes=1)
+    assert planned["new"]["fine"] == [] and planned["left_out"] == planned["wanted"] > 0
+    cd.set_budget(str(world), 1, 500)
+    assert cd.read_record(str(world), 1)["budget_bytes"] == 500 * 1024 ** 2
+    with pytest.raises(ValueError):
+        cd.set_budget(str(world), 1, 7)
+
+
+def test_free_finer_detail_removes_it_and_nothing_else(world):
+    before = _hashes(world)
+    cd.generate(str(world), 1, "fine", _window(world), workers=1)
+    freed = cd.free(str(world), 1)
+    assert freed["freed_bytes"] > 0
+    for level in cd.FINER:
+        assert not os.path.exists(cd.level_dir(str(world), 1, level))
+    assert cd.state(str(world), 1) is None
+    assert cd.summary(str(world), 1)["status"] == "none"
+    assert _hashes(world) == before
+
+
+def test_finer_detail_goes_out_of_date_with_standard(world):
+    cd.generate(str(world), 1, "fine", _window(world), workers=1)
+    assert cd.state(str(world), 1) is not None
+    record = cn.continent_record(str(world), 1)
+    record["levels"]["standard"]["tiles"][0]["digest"] = "changed"
+    from world.manifest import atomic_write_json
+    atomic_write_json(cn.record_path(str(world), 1), record)
+    assert cd.state(str(world), 1) is None
+    assert cd.summary(str(world), 1)["status"] == "out_of_date"
+
+
+def test_the_routes_build_through_a_job_and_free(world):
+    from studio_routes.jobs import dispatch_job_route
+    from studio_routes.library import dispatch_library_route
+    from world.jobs import JobRegistry, MemoryGate
+    root = str(world.parent)
+    registry = JobRegistry("continent-detail-test", gate=MemoryGate())
+    context = {"launch": registry.launch}
+
+    def post(path, body=None):
+        return dispatch_job_route(path, body=body or {}, worlds_root=root, context=context)
+
+    base = "/api/worlds/world_c2/continents"
+    assert post(f"{base}/L1/detail").status == 404
+    assert post(f"{base}/1/detail", {"level": "standard"}).status == 400
+    assert post(f"{base}/1/detail", {"window": [5, 1, 0, 2]}).status == 400
+    saved = post(f"{base}/1/detail", {"budget_mb": 1000, "build": False})
+    assert saved.status == 200 and saved.body["detail"]["budget_bytes"] == 1000 * 1024 ** 2
+    started = post(f"{base}/1/detail", {"level": "fine", "window": _window(world)})
+    assert started.status == 200 and started.body["plan"]["new"]["fine"]
+    deadline = time.time() + 600
+    while registry.jobs["world_c2"]["status"] in ("running", "queued"):
+        assert time.time() < deadline
+        time.sleep(0.2)
+    job = registry.jobs["world_c2"]
+    assert job["status"] == "completed", job.get("error")
+    assert job["kind"] == "continent_detail"
+    assert post(f"{base}/1/detail", {"level": "fine", "window": _window(world)}).body[
+        "status"] == "ready"
+    gone = dispatch_library_route("DELETE", f"{base}/1/detail", query={}, worlds_root=root)
+    assert gone.status == 200 and gone.body["freed_bytes"] > 0
+
+
+def test_the_level_a_zoom_reads():
+    rows = [{"level": "fine", "per": 2, "cores": [[0, 10, 0, 10]]},
+            {"level": "finest", "per": 4, "cores": [[2, 4, 2, 4]]}]
+    detail = {"levels": rows, "revision": "r"}
+    assert cd.level_for(detail, 1.0) is None
+    assert cd.level_for(detail, 1.5)["level"] == "fine"
+    assert cd.level_for(detail, 3.0)["level"] == "finest"
+    assert cd.level_for(detail, 64.0)["level"] == "finest"
+    assert cd.covers(rows[0], 9.5, 12, 9.5, 12) and not cd.covers(rows[1], 5, 6, 5, 6)
+    assert cd.extra_levels(detail) == 2 and cd.extra_levels(None) == 0

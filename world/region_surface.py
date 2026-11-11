@@ -134,10 +134,12 @@ def surface_detail(sf) -> Dict[str, Any]:
 
 def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
           inputs: Mapping[str, Any], scales, tiles: Sequence[Mapping[str, Any]],
-          seed: int) -> List[Dict[str, Any]]:
+          seed: int, layout=None) -> List[Dict[str, Any]]:
     """One surface task per tile of step ``k``: the first step's as a
     continent tile's (world/continent_generation.py ``_tasks``), a finer
-    step's reading the step above."""
+    step's reading the step above. ``layout`` says where a finer step's
+    archives are (region_generation.RegionLayout, the region level's by
+    default)."""
     from . import continent_generation as cg
     from . import region_generation as rg
     sf = steps[k]
@@ -158,8 +160,9 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
     above = steps[k - 1]
     offset = [(above.y_units - sf.y_units) // above.units,
               (sf.x_units - above.x_units) // above.units]
-    parents = rg._step_tiles(world_dir, rid, level, above)
-    own = rg._step_tiles(world_dir, rid, level, sf)
+    layout = layout or rg.RegionLayout(world_dir, rid, level)
+    parents = layout.step_tiles(above)
+    own = layout.step_tiles(sf)
     world = {name: value for name, value in inputs["fields"].items()
              if name in (*WORLD_NEAREST, *WORLD_SMOOTH)}
     names = (*ABOVE_GROUND, *ABOVE_SURFACE)
@@ -182,7 +185,7 @@ def tasks(world_dir: str, rid: str, level: str, steps: Sequence, k: int,
             "config": inputs["config"], "seed": int(seed),
             "season_weights": inputs["season_weights"],
             "season_samples": inputs["season_samples"], "texture": GRADE_TEXTURE,
-            "path": surface_path(world_dir, rid, level, sf.step, tile["id"]),
+            "path": layout.surface_path(sf, tile["id"]),
             "surface": {"archives": [(t["id"], t["path"]) for t in near],
                         "water_archives": [(t["id"], t["water"]) for t in near]}})
     return out

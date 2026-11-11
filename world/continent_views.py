@@ -367,18 +367,22 @@ def koppen_classes(fields: Mapping[str, np.ndarray], weights) -> np.ndarray:
 # The tile pyramid
 # ---------------------------------------------------------------------------
 
-def pyramid(width: int, height: int) -> Dict[str, Any]:
+def pyramid(width: int, height: int, extra: int = 0) -> Dict[str, Any]:
     """Tile levels over a ``width`` x ``height`` cell frame: pixels per cell
-    at level 0 (the whole frame in one tile) and the deepest level."""
+    at level 0 (the whole frame in one tile) and the deepest level, with
+    ``extra`` levels more where finer detail is built
+    (world/continent_detail.py ``extra_levels``)."""
     base = TILE_SIZE / float(max(width, height))
     deepest = max(0, int(math.ceil(math.log2(max(MAX_PIXELS_PER_CELL / base, 1.0)))))
-    return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base, "max_level": deepest}
+    return {"tile_size": TILE_SIZE, "base_pixels_per_cell": base,
+            "max_level": deepest + int(extra)}
 
 
-def tile_window(width: int, height: int, level: int, x: int, y: int) -> Dict[str, float]:
+def tile_window(width: int, height: int, level: int, x: int, y: int,
+                extra: int = 0) -> Dict[str, float]:
     """A tile's place in cells: pixels per cell, and the cell-index position
     (centres at whole numbers) of its north-west pixel corner."""
-    levels = pyramid(width, height)
+    levels = pyramid(width, height, extra)
     if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= levels["max_level"]:
         raise ValueError(f"tile level must be an integer from 0 to {levels['max_level']}")
     scale = levels["base_pixels_per_cell"] * 2 ** level
@@ -447,6 +451,120 @@ def sample_classes(field: np.ndarray, rows: np.ndarray, cols: np.ndarray,
         out[wins] = value
         best = np.where(wins, weight, best)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Finer detail where it is built (world/continent_detail.py)
+# ---------------------------------------------------------------------------
+
+def _detail(world_dir: str, number: int) -> Optional[Dict[str, Any]]:
+    from .continent_detail import state
+    return state(world_dir, number)
+
+
+def _extra(detail: Optional[Mapping[str, Any]]) -> int:
+    from .continent_detail import extra_levels
+    return extra_levels(detail)
+
+
+def _finer_at(detail: Optional[Mapping[str, Any]], scale: float, rows: np.ndarray,
+              cols: np.ndarray) -> Optional[Mapping[str, Any]]:
+    """The built finer level a block of pixels (Standard cell positions
+    ``rows`` by ``cols``, ``scale`` pixels a Standard cell) is drawn from,
+    or None: Standard's cells are no larger than its pixels, or no finer
+    tile lies under it."""
+    from .continent_detail import covers, level_for
+    row = level_for(detail, scale)
+    if row is None or not covers(row, float(rows.min()) - 0.5, float(rows.max()) + 0.5,
+                                 float(cols.min()) - 0.5, float(cols.max()) + 0.5):
+        return None
+    return row
+
+
+#: Finer cells read round a block's window, for the bilinear samples and
+#: the hill shading at its edge.
+FINER_HALO = 3
+
+
+def _finer_window(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
+                  rows: np.ndarray, cols: np.ndarray, names) -> tuple:
+    """A built finer level's fields ``names`` over the cells under pixels at
+    Standard positions ``rows`` by ``cols``, each cell no finer tile stores
+    read from Standard (between its cells for measures, the nearest for
+    classes), and the pixels' positions on the window."""
+    from .continent_detail import read
+    per = int(row["per"])
+    f = row["step"].frame
+    lrows = (np.asarray(rows, dtype=float) + 0.5) * per - 0.5
+    lcols = (np.asarray(cols, dtype=float) + 0.5) * per - 0.5
+    r0 = max(int(math.floor(float(lrows.min()))) - FINER_HALO, 0)
+    r1 = min(int(math.ceil(float(lrows.max()))) + FINER_HALO + 1, f.h)
+    c0 = max(int(math.floor(float(lcols.min()))) - FINER_HALO, 0)
+    c1 = min(int(math.ceil(float(lcols.max()))) + FINER_HALO + 1, f.w)
+    r1, c1 = max(r1, r0 + 1), max(c1, c0 + 1)
+    stored = [name for name in dict.fromkeys(names) if not name.startswith("_")]
+    fine, known = read(row, (r0, r1, c0, c1), stored)
+    standard = arrays(world_dir, number, stored, rev)
+    # The window's cell centres on the Standard frame.
+    srows = (np.arange(r0, r1) + 0.5) / per - 0.5
+    scols = (np.arange(c0, c1) + 0.5) / per - 0.5
+    out: Dict[str, np.ndarray] = {}
+    for name in stored:
+        if name not in standard:
+            continue
+        coarse = standard[name]
+        classed = name in _CLASS_FIELDS or not np.issubdtype(coarse.dtype, np.floating)
+        filler = sample(coarse, srows, scols, nearest=classed)
+        value = np.where(known, fine[name], filler) if name in fine else filler
+        out[name] = (value.astype(coarse.dtype) if classed
+                     else np.asarray(value, dtype=np.float32))
+    return out, lrows - r0, lcols - c0, per
+
+
+def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any], view: str,
+                  season: Optional[str], satellite: bool, drawn, rows: np.ndarray,
+                  cols: np.ndarray, scale: float) -> Dict[str, np.ndarray]:
+    """One of this module's views' fields ``drawn`` sampled at pixels, from a
+    built finer level (the fields its derived readings are made from read
+    with them, as a region's finer steps are drawn); the hazards' belts
+    from Standard's whole frame."""
+    from . import region_views as rv
+    names = rv._view_names(view, season, satellite)
+    fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols, names)
+    rv._derived(fields, names, row["step"].frame.cell_km, world_dir,
+                row["step"].frame.radius_km)
+    fine_scale = scale / per
+    out: Dict[str, np.ndarray] = {}
+    for name in drawn:
+        if name in ("_seismic", "_tsunami"):
+            whole = arrays(world_dir, number, (name,), rev)[name]
+            out[name] = sample_classes(whole, rows, cols, scale)
+            continue
+        if name not in fields:
+            continue
+        value = fields[name]
+        if value.ndim == 3:
+            out[name] = np.stack([sample(value[..., k], wr, wc) for k in range(value.shape[2])],
+                                 axis=-1)
+        elif name in _CLASS_FIELDS:
+            out[name] = sample_classes(value, wr, wc, fine_scale)
+        else:
+            out[name] = sample(value, wr, wc)
+    return out
+
+
+def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
+                 rows: np.ndarray, cols: np.ndarray, scale: float) -> Dict[str, np.ndarray]:
+    """The map's own ground at pixels from a built finer level: heights,
+    the signed coast, light and lakes, as the catalogue views lay theirs."""
+    fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols,
+                                        ("elevation", "land", "lake"))
+    signed = signed_height(fields["elevation"], fields["land"])
+    shade = hill_shade(signed, row["step"].frame.cell_km)
+    at = sample(signed, wr, wc)
+    return {"elevation": sample(fields["elevation"], wr, wc), "signed": at, "land": at > 0,
+            "shade": sample(shade, wr, wc),
+            "lake": sample_classes(np.asarray(fields["lake"]), wr, wc, scale / per).astype(bool)}
 
 
 # ---------------------------------------------------------------------------
@@ -680,14 +798,15 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         return _catalogue_tile(world_dir, number, view, level, x, y, season=season, rev=rev,
                                variant=variant, choices=choices)
     include = choices.include if choices is not None and view in CLASS_FILTERS else None
+    detail = _detail(world_dir, number)
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, include,
-           level, x, y)
+           detail and detail["revision"], level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     frame = _frame(world_dir, number)
-    window = tile_window(frame.w, frame.h, level, x, y)
+    window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     from .presentation import load_presentation
     style = load_presentation(world_dir).get("map_style") or "natural"
     satellite = view == "relief" and style == "satellite"
@@ -696,19 +815,26 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         names = ["_koppen", "_signed", "_shade"]
     if satellite:
         names += ["_satellite", "lake", "temp_annual"]
-    fields = arrays(world_dir, number, names, rev)
     rows, cols = _pixel_cells(window)
+    finer = _finer_at(detail, window["scale"], rows, cols)
+    if finer is not None:
+        # Finer detail is built here: the view drawn from it, Standard
+        # standing in where no finer tile is.
+        sampled = finer_sampled(world_dir, number, rev, finer, view, season, satellite, names,
+                                rows, cols, window["scale"])
+    else:
+        fields = arrays(world_dir, number, names, rev)
 
-    def sampled_field(name):
-        value = fields[name]
-        if value.ndim == 3:
-            return np.stack([sample(value[..., k], rows, cols) for k in range(value.shape[2])],
-                            axis=-1)
-        if name in _CLASS_FIELDS:
-            return sample_classes(value, rows, cols, window["scale"])
-        return sample(value, rows, cols)
+        def sampled_field(name):
+            value = fields[name]
+            if value.ndim == 3:
+                return np.stack([sample(value[..., k], rows, cols)
+                                 for k in range(value.shape[2])], axis=-1)
+            if name in _CLASS_FIELDS:
+                return sample_classes(value, rows, cols, window["scale"])
+            return sample(value, rows, cols)
 
-    sampled = {name: sampled_field(name) for name in names if name in fields}
+        sampled = {name: sampled_field(name) for name in names if name in fields}
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
@@ -741,14 +867,15 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     if season is not None and season not in SEASONS:
         raise ValueError("a season is one of " + ", ".join(SEASONS))
     choices = choices or cc.DEFAULT_CHOICES
+    detail = _detail(world_dir, number)
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant, choices,
-           level, x, y)
+           detail and detail["revision"], level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     frame = _frame(world_dir, number)
-    window = tile_window(frame.w, frame.h, level, x, y)
+    window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     rows, cols = _pixel_cells(window)
     target = cc.continent_target(world_dir, number, rev)
     rgb = cc.paint_block(target, view, rows, cols, window["scale"], variant=variant,
@@ -768,17 +895,25 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     import contourpy
     record = _record(world_dir, number)
     rev = rev or revision(world_dir, number, record)
-    key = ("json", os.path.realpath(world_dir), int(number), rev, level, x, y)
+    detail = _detail(world_dir, number)
+    key = ("json", os.path.realpath(world_dir), int(number), rev, detail and detail["revision"],
+           level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
     frame = _frame(world_dir, number)
-    window = tile_window(frame.w, frame.h, level, x, y)
+    window = tile_window(frame.w, frame.h, level, x, y, _extra(detail))
     halo = 4
     rows, cols = _pixel_cells(window, halo)
     whole = arrays(world_dir, number, ("_signed",), rev)["_signed"]
-    signed = sample(whole, rows, cols)
+    finer = _finer_at(detail, window["scale"], rows, cols)
+    if finer is not None:
+        # The coast traced on the finer ground where it is built.
+        signed = finer_ground(world_dir, number, rev, finer, rows, cols,
+                              window["scale"])["signed"]
+    else:
+        signed = sample(whole, rows, cols)
     # A crisp island's edge exact at every pixel (world/crisp_coasts.py).
     from .crisp_coasts import drawn_coast, world_edges
     shapes, radius_km = world_edges(world_dir)
@@ -1024,10 +1159,16 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
     views each stands for: what the browser needs to open a continent."""
     from .continent_catalog import viewer
     from .continents import analyse, _find
+    from .continent_detail import summary
     record = _record(world_dir, number)
     continent = _find(analyse(world_dir), number)
     cf = continent["frames"]["standard"]
     frame = cf.frame
+    detail = _detail(world_dir, number)
+    finer = summary(world_dir, number, record)
+    # Where each finer level is built, in Standard cells, so the viewer
+    # knows where zooming in shows it.
+    finer["coverage"] = {row["level"]: row["cores"] for row in (detail or {}).get("levels", [])}
     return {
         "number": int(number), "name": continent.get("name"),
         "status": record.get("status"), "revision": revision(world_dir, number, record),
@@ -1035,7 +1176,9 @@ def describe(world_dir: str, number: int) -> Dict[str, Any]:
                   "cell_km": frame.cell_km, "width": frame.w, "height": frame.h,
                   "x_min_km": frame.x_min_km, "y_max_km": frame.y_max_km,
                   "reach_km": cf.reach_km},
-        **pyramid(frame.w, frame.h),
+        **pyramid(frame.w, frame.h, _extra(detail)),
+        "standard_max_level": pyramid(frame.w, frame.h)["max_level"],
+        "detail": finer,
         "seasons": list(SEASONS),
         # Every view: this module's, then the World map's painters'
         # (world/continent_catalog.py), grouped as on the World map.

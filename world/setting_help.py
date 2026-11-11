@@ -325,6 +325,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "continent_hydrology": "zoom",
     "continent_surface": "zoom",
     "continent_generation": "zoom",
+    # A continent's Fine and Finest tiles, built where the author looks as
+    # region steps over its own tiles (phases C8 and C10).
+    "continent_detail": "zoom",
     # Strokes painted on a continent map, folded back into the world's own
     # edit list and laid on the continent's tiles (phase C9).
     "continent_sculpt": "zoom",

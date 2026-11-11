@@ -526,6 +526,13 @@ def _side_effect(method: str, pattern: str) -> str:
     if pattern.endswith("/continents/{path}/generate"):
         # A background job writing a continent's tiles, a derived cache.
         return "derived-artifact-write"
+    if pattern.endswith("/continents/{path}/detail"):
+        if method == "DELETE":
+            # Free finer detail: the Fine and Finest tiles, built again on
+            # demand, removed.
+            return "local-cache-eviction"
+        # A background job writing a continent's finer tiles, a derived cache.
+        return "derived-artifact-write"
     if pattern == "/api/region-world/host":
         # A host planet is an ordinary new world, built by the generation job.
         return "background-job-and-world-write"

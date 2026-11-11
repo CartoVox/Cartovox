@@ -346,23 +346,49 @@ def _crop_for_bounds(frame, bounds: Sequence[int], grid, fields: Mapping[str, np
             "row0": row0, "row1": row1, "col0": col0, "ncols": ncols, "fields": cut}
 
 
+class RegionLayout:
+    """Where a built level keeps each step's archives: a region's
+    ``regions/<id>/<level>/step-<k>/``. A continent's finer detail
+    (world/continent_detail.py) gives its own, so its finer levels are
+    built by the same tasks over the continent's Standard tiles."""
+
+    def __init__(self, world_dir: str, rid: str, level: str):
+        self.world_dir, self.rid, self.level = world_dir, rid, level
+
+    def step_tiles(self, sf: rm.StepFrame) -> list:
+        return _step_tiles(self.world_dir, self.rid, self.level, sf)
+
+    def tile_path(self, sf: rm.StepFrame, tile_id: str) -> str:
+        return tile_path(self.world_dir, self.rid, self.level, sf.step, tile_id)
+
+    def water_path(self, sf: rm.StepFrame, tile_id: str) -> str:
+        return water_path(self.world_dir, self.rid, self.level, sf.step, tile_id)
+
+    def surface_path(self, sf: rm.StepFrame, tile_id: str) -> str:
+        from .region_surface import surface_path
+        return surface_path(self.world_dir, self.rid, self.level, sf.step, tile_id)
+
+
 def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame], k: int,
                   inputs: Mapping[str, Any], scales, mode: str,
                   tiles: Sequence[Mapping[str, Any]], seed: int,
-                  edits: Sequence[Mapping[str, Any]] = ()) -> List[Dict[str, Any]]:
+                  edits: Sequence[Mapping[str, Any]] = (),
+                  layout: Optional[RegionLayout] = None) -> List[Dict[str, Any]]:
     """One task per tile of a finer step. ``edits`` are the strokes painted
     on region and continent maps (world/continent_sculpt.py): a ground or
     survey task carries those reaching its window, laid on its ground less
-    their mean over each cell of the step above."""
+    their mean over each cell of the step above. ``layout`` says where the
+    steps' archives are (the region level's by default)."""
     from .continent_sculpt import reaching
+    layout = layout or RegionLayout(world_dir, rid, level)
     sf, above = steps[k], steps[k - 1]
     radius_km = float(inputs["grid"].radius_km)
     if (above.y_units - sf.y_units) % above.units or (sf.x_units - above.x_units) % above.units:
         raise RuntimeError("a region step does not nest in the step above")
     offset = [(above.y_units - sf.y_units) // above.units,
               (sf.x_units - above.x_units) // above.units]
-    parents = _step_tiles(world_dir, rid, level, above)
-    own = _step_tiles(world_dir, rid, level, sf)
+    parents = layout.step_tiles(above)
+    own = layout.step_tiles(sf)
     world = {name: value for name, value in inputs["fields"].items()
              if name in rs.world_names(sf.kind)}
     names = rs.parent_names(above.kind, sf.kind)
@@ -387,12 +413,12 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
             "config": inputs["config"], "seed": int(seed), "scales": dict(scales or {}),
             "season_weights": inputs["season_weights"],
             "season_samples": inputs["season_samples"],
-            "path": tile_path(world_dir, rid, level, sf.step, tile["id"]), "detail": detail,
+            "path": layout.tile_path(sf, tile["id"]), "detail": detail,
             "edits": reaching(edits, sf.frame, b[0], b[1], b[2], b[3], radius_km)
             if edits and mode in ("build", "survey") else []}
         if mode == "water":
             # The ground every tile of this step stored round the window.
-            task["path"] = water_path(world_dir, rid, level, sf.step, tile["id"])
+            task["path"] = layout.water_path(sf, tile["id"])
             task["water"] = dict(inputs.get("water") or {},
                                  world_seed=int(inputs["config"].get("seed") or 0),
                                  archives=[(t["id"], t["path"]) for t in own

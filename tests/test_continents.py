@@ -104,12 +104,16 @@ def test_continent_numbers_follow_the_kept_feature_order():
 
 
 def test_detail_levels_follow_the_plan_table():
-    table = {720: (4, 8, 16), 360: (8, 16, 16), 180: (8, 16, 16)}
+    # Fine and Finest are nested steps of the level above (about 3.5 and
+    # 1.7 km cells on every tier), each at least twice as fine.
+    table = {720: (4, 8, 16), 360: (8, 16, 32), 180: (8, 32, 64)}
     for height, factors in table.items():
         grid = Grid(height * 2, height, 6371.0)
         assert tuple(cn.level_factor(grid, level) for level in cn.LEVEL_ORDER) == factors
-    # A fine imported grid is never made coarser than itself.
-    assert cn.level_factor(Grid(8192, 4096, 6371.0), "standard") == 1
+    # A fine imported grid is never made coarser than itself, and each finer
+    # level still halves its cells.
+    fine_grid = Grid(8192, 4096, 6371.0)
+    assert [cn.level_factor(fine_grid, level) for level in cn.LEVEL_ORDER] == [1, 2, 4]
 
 
 def _neighbour_km(frame):

@@ -373,6 +373,74 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         started_response={"continent": int(number)}))
 
 
+def post_continent_detail(world_id: str, world_dir: str, body: Body,
+                          context: Context) -> JsonResponse:
+    """Build a continent's finer detail where the author looks
+    (world/continent_detail.py): ``level`` fine or finest, ``window`` the
+    rows and columns of its Standard frame ``[r0, r1, c0, c1]`` (the whole
+    continent when left out), within its disk budget. ``budget_mb`` keeps a
+    new budget first; with ``build`` false nothing more is done. Finished
+    tiles are kept, so a stopped build carries on where it was."""
+    from world import continent_detail as cd
+    from world.continents import ContinentsUnavailable
+    number = str(_context(context, "_path")())
+    if not (number.isdigit() and len(number) <= 6):
+        return JsonResponse({"error": "A continent is named by its number"}, 404)
+    body = body or {}
+    level = str(body.get("level") or "fine")
+    if level not in cd.FINER:
+        return JsonResponse({"error": "Finer detail is fine or finest"}, 400)
+    window = body.get("window")
+    if window is not None:
+        if not (isinstance(window, (list, tuple)) and len(window) == 4
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in window)
+                and window[0] < window[1] and window[2] < window[3]):
+            return JsonResponse({"error": "A window is [r0, r1, c0, c1] of the Standard frame"},
+                                400)
+        window = [float(v) for v in window]
+    try:
+        if body.get("budget_mb") is not None:
+            cd.set_budget(world_dir, int(number), body.get("budget_mb"))
+        if body.get("build") is False:
+            return JsonResponse({"status": "saved", "continent": int(number),
+                                 "detail": cd.summary(world_dir, int(number))})
+        if cd.standard_stamp(world_dir, int(number)) is None:
+            return JsonResponse({"error": "Generate the continent map, or update it, before "
+                                          "adding finer detail"}, 409)
+        planned = cd.plan(world_dir, int(number), level, window)
+    except ContinentsUnavailable as exc:
+        return JsonResponse({"error": str(exc), "needs_update": True}, 409)
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    if not planned["wanted"]:
+        return JsonResponse({"error": "No tile of this continent lies here to add finer "
+                                      "detail to", "status": "nothing_here"}, 409)
+    if not planned["new"]["fine"] and not planned["new"]["finest"]:
+        out = {"world_id": world_id, "continent": int(number), "level": level,
+               "left_out": planned["left_out"], "detail": cd.summary(world_dir, int(number))}
+        if planned["left_out"]:
+            # Nothing more fits the budget the author set.
+            return JsonResponse({**out, "status": "over_budget",
+                                 "error": "The finer detail has reached its disk budget"}, 409)
+        return JsonResponse({**out, "status": "ready"})
+    from world.continent_generation import WORKER_BYTES, worker_count
+    manifest = load_manifest(world_dir) or {}
+    tiles = len(planned["new"]["fine"]) + len(planned["new"]["finest"])
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] adding {level} detail to continent {number} of {world_id}",
+        first_step="Reading the world for the finer detail…",
+        runner=lambda handle: cd.run_job(handle, world_dir, int(number), level, window),
+        kind="continent_detail", cancellable=True,
+        # Writes only under continents/<n>/, and its record says how far it got.
+        world_dir=None,
+        memory_estimate_bytes=worker_count(tiles) * WORKER_BYTES,
+        started_response={"continent": int(number), "level": level, "plan": planned}))
+
+
 def post_region_generate(world_id: str, world_dir: str, body: Body,
                          context: Context) -> JsonResponse:
     """Build a region map at a detail level in the background
@@ -2553,6 +2621,10 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
                         r"(?P<path>[^/]+)/generate$"),
              post_continent_generate),
+    JobRoute("/api/worlds/{world_id}/continents/{path}/detail",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/continents/"
+                        r"(?P<path>[^/]+)/detail$"),
+             post_continent_detail),
     _world_route("/api/worlds/{world_id}/region-world", "region-world",
                  post_region_world_build),
     JobRoute("/api/worlds/{world_id}/region-maps/{path}/generate",

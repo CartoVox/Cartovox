@@ -110,6 +110,11 @@
     realm: { width: 1.3, dash: [5, 3], zoom: 1 },
   });
   const CROSSING_ZOOM = 4;
+  /* Sharpen as I zoom on a continent: a Standard cell this many screen
+     pixels wide reads as coarse (web/map-sharpen.js CELL_PX less one), and
+     the map is at rest once it has not moved for this long. */
+  const DETAIL_CELL_PX = 4;
+  const DETAIL_SETTLE_MS = 700;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -167,11 +172,37 @@
     if (status === 'not_generated') actions.push({ action: 'generate', label: t('Generate'), primary: true });
     if (status === 'partial') actions.push({ action: 'generate', label: t('Finish generating'), primary: true });
     if (status === 'out_of_date') actions.push({ action: 'generate', label: t('Update'), primary: false });
+    // Its Fine and Finest tiles, built where the author zoomed in
+    // (world/continent_detail.py): what they take, and freeing them.
+    const detail = row?.detail || null;
+    if (detail && Number(detail.disk_bytes) > 0) {
+      facts.push({ label: t('Finer detail'), value: t('{size} of {budget}', {
+        size: bytesText(detail.disk_bytes), budget: bytesText(detail.budget_bytes) }) });
+      actions.push({ action: 'free-detail', label: t('Free finer detail'), primary: false });
+    }
     if (status !== 'not_generated') actions.push({ action: 'delete', label: t('Delete'), primary: false });
+    const budget = detail && status !== 'not_generated' ? {
+      chosen: Math.round(Number(detail.budget_bytes) / 1024 ** 2),
+      choices: (detail.budget_choices_mb || []).map(Number),
+    } : null;
     return {
       number: Number(row?.number), name: row?.name || t('Continent {number}', { number: row?.number }),
       status, statusLabel: t(STATUS_LABELS[status] || STATUS_LABELS.not_generated), facts, actions,
+      budget,
     };
+  }
+
+  /* The finer level a view of Standard cells [top, bottom, left, right]
+     asks for: Fine where none is built under its middle, Finest where Fine
+     is and Finest is not, none where Finest is. `coverage` is the
+     describe's, each level's built tiles in Standard cells. */
+  function nextDetailLevel(coverage, box) {
+    const middle = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2];
+    const holds = level => (coverage?.[level] || []).some(([r0, r1, c0, c1]) =>
+      middle[0] >= r0 && middle[0] < r1 && middle[1] >= c0 && middle[1] < c1);
+    if (!holds('fine')) return 'fine';
+    if (!holds('finest')) return 'finest';
+    return null;
   }
 
   /* Which continent view a catalogue view stands for (and the projection a
@@ -398,6 +429,11 @@
     let measurer = null;
     // What the World tools draw on the open map, by tool (setToolLayer).
     const toolLayers = new Map();
+    // The finer-detail job in flight, the places Sharpen as I zoom has
+    // asked for, and its wait for the map to come to rest.
+    let detailJob = null;
+    const detailAsked = new Set();
+    let detailTimer = 0;
 
     function announce(text) {
       const status = el('continents-status');
@@ -446,6 +482,8 @@
             </div>
             <dl class="continent-card-facts">${card.facts.map(fact => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>
             <div class="continent-card-actions">${card.actions.map(action => `<button type="button" class="btn ${action.primary ? 'btn-primary' : 'btn-ghost'} btn-sm" data-continent-action="${action.action}" data-number="${card.number}">${escapeHtml(action.label)}</button>`).join('')}</div>
+            ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
+              <select data-continent-budget="${card.number}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
           </li>`;
         }).join('')}</ul>`;
     }
@@ -520,6 +558,31 @@
       load();
     }
 
+    /* Free finer detail: the continent's Fine and Finest tiles go; they are
+       built again where the author zooms in. */
+    async function freeDetail(number) {
+      const worldId = appState().activeWorldId;
+      if (!worldId) return;
+      const { ok, body } = await getJson(
+        `/api/worlds/${encodeURIComponent(worldId)}/continents/${number}/detail`, { method: 'DELETE' });
+      announce(ok ? t('Finer detail freed: {size}', { size: bytesText(body.freed_bytes) })
+        : (body.error || t('The finer detail could not be freed.')));
+      if (ok && open && !open.region && open.number === number) reload();
+      load();
+    }
+
+    async function setBudget(number, megabytes) {
+      const worldId = appState().activeWorldId;
+      if (!worldId) return;
+      const { ok, body } = await getJson(
+        `/api/worlds/${encodeURIComponent(worldId)}/continents/${number}/detail`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ budget_mb: megabytes, build: false }) });
+      announce(ok ? t('Finer detail may now use {size}', { size: bytesText(megabytes * 1024 ** 2) })
+        : (body.error || t('The disk budget could not be kept.')));
+      load();
+    }
+
     function onPanelClick(event) {
       const control = event.target.closest?.('[data-continent-action]');
       if (!control || !panel()?.contains(control)) return;
@@ -528,6 +591,13 @@
       if (action === 'generate') generate(number);
       else if (action === 'open') openContinent(number);
       else if (action === 'delete') remove(number);
+      else if (action === 'free-detail') freeDetail(number);
+    }
+
+    function onPanelChange(event) {
+      const control = event.target.closest?.('[data-continent-budget]');
+      if (!control || !panel()?.contains(control)) return;
+      setBudget(Number(control.dataset.continentBudget), Number(control.value));
     }
 
     // -- the viewer --------------------------------------------------------
@@ -568,6 +638,8 @@
                 title="${escapeHtml(t('This view’s field is computed on the world and resampled; the coast, rivers and names are the map’s own'))}">${escapeHtml(t('Drawn at world detail'))}</span>
           <button type="button" class="btn btn-ghost btn-sm continent-sculpt-toggle" id="continent-sculpt-toggle"
                   aria-pressed="false">${escapeHtml(t('Sculpt'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm continent-finer" id="continent-finer" hidden
+                  title="${escapeHtml(t('Build finer detail for the place on screen, within the disk budget'))}">${escapeHtml(t('Finer detail here'))}</button>
           <fieldset class="continent-overlays">
             <legend class="sr-only">${escapeHtml(t('Overlays'))}</legend>
             <label><input type="checkbox" id="continent-labels-toggle" data-overlay="labels" checked> ${escapeHtml(t('Labels'))}</label>
@@ -889,6 +961,8 @@
       const seasonal = current?.seasonal;
       el('continent-season-field').hidden = !seasonal;
       el('continent-detail').hidden = current?.detail !== 'world';
+      // Finer detail is a continent's: a region's levels are built whole.
+      el('continent-finer').hidden = Boolean(open.region) || !open.info.detail;
       // A disc is drawn on its own plane only: its globe's projections
       // would show the globe.
       el('continent-projection-select').closest('label').hidden = Boolean(open.info.disc);
@@ -1323,8 +1397,11 @@
 
     function tileUrl(tile, kind) {
       const info = open.info;
+      // A continent's finer detail is drawn into its tiles where it is built.
+      const finer = !open.region && info.detail?.status === 'current'
+        ? `&detail=${encodeURIComponent(info.detail.revision)}` : '';
       const base = subjectRoute(open, 'tile')
-        + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}`;
+        + `&${open.region ? 'z' : 'level'}=${tile.level}&x=${tile.x}&y=${tile.y}&rev=${info.revision}${finer}`;
       if (kind === 'geography') return `${base}&kind=geography`;
       return `${base}&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
     }
@@ -1526,6 +1603,96 @@
       stage?.setAttribute('data-view', open.view);
       stage?.setAttribute('data-label-zoom', names.zoom === null ? '' : String(names.zoom));
       stage?.setAttribute('data-labels', names.complete ? 'ready' : 'loading');
+      scheduleDetail();
+    }
+
+    // -- finer detail where the author looks (world/continent_detail.py) ---
+
+    /* The Standard cells on screen, [top, bottom, left, right], inside the
+       frame. */
+    function viewBox() {
+      const { width, height } = size();
+      const { cx, cy, scale } = open.camera;
+      const frame = open.info.frame;
+      return [Math.max(0, cy - height / 2 / scale), Math.min(frame.height, cy + height / 2 / scale),
+        Math.max(0, cx - width / 2 / scale), Math.min(frame.width, cx + width / 2 / scale)];
+    }
+
+    function sharpening() {
+      const sharpen = win.AtlasMapSharpen?.instance;
+      if (sharpen?.enabled) return Boolean(sharpen.enabled());
+      try { return win.localStorage.getItem('cartovox.mapSharpen') !== 'off'; } catch (_error) { return true; }
+    }
+
+    /* Sharpen as I zoom (View menu), on a continent the author has given
+       finer detail (Finer detail here, once): once the map rests zoomed in
+       past Standard's cells with no finer tile under the middle of the
+       view, the finer level is built there too (one request at a time, each
+       place asked for once, within the disk budget). A continent with none
+       builds nothing until asked: the job takes minutes and the machine. */
+    function scheduleDetail() {
+      win.clearTimeout(detailTimer);
+      if (!open || open.region || open.projection !== 'laea' || !open.info.detail) return;
+      if (open.info.detail.status !== 'current') return;
+      detailTimer = win.setTimeout(() => {
+        if (!open || open.region || detailJob || !sharpening()) return;
+        const info = open.info;
+        if (!(open.camera.scale >= DETAIL_CELL_PX) || info.detail.status !== 'current') return;
+        if (Number(info.detail.disk_bytes) >= Number(info.detail.budget_bytes)) return;
+        const box = viewBox();
+        const level = nextDetailLevel(info.detail.coverage, box);
+        // Finest is asked for only once its cells would show.
+        if (!level || (level === 'finest' && open.camera.scale
+            < DETAIL_CELL_PX * (info.detail.levels?.fine?.per_standard || 2))) return;
+        const key = `${open.worldId}|${open.number}|${level}|${box.map(v => Math.round(v / 64)).join(',')}`;
+        if (detailAsked.has(key)) return;
+        detailAsked.add(key);
+        addDetail(level, box, true);
+      }, DETAIL_SETTLE_MS);
+    }
+
+    /* Build `level` (fine or finest; the next one the view asks for when
+       none) under the view's Standard cells `box` (the screen's when none). */
+    async function addDetail(level = null, box = null, auto = false) {
+      if (!open || open.region || detailJob) return;
+      const current = open;
+      box = box || viewBox();
+      level = level || nextDetailLevel(current.info.detail?.coverage, box) || 'finest';
+      const { ok, body } = await getJson(
+        `/api/worlds/${encodeURIComponent(current.worldId)}/continents/${current.number}/detail`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ level, window: box.map(v => Math.round(v * 100) / 100) }) });
+      if (open !== current) return;
+      if (!ok) {
+        // Asked for by a zoom, only the budget is worth a word.
+        if (!auto || body.status === 'over_budget') {
+          note(body.status === 'over_budget'
+            ? t('The finer detail has reached its disk budget; free some or raise it in the Continents panel')
+            : (body.error || t('The finer detail could not start.')));
+        }
+        return;
+      }
+      if (body.status === 'ready') {
+        if (!auto) note(t('Finer detail is already built here'));
+        return;
+      }
+      detailJob = { worldId: current.worldId, number: current.number };
+      stage?.setAttribute('data-finer', 'building');
+      note(level === 'finest' ? t('Finest detail is coming for this place…')
+        : t('Fine detail is coming for this place…'));
+      const done = async (message) => {
+        detailJob = null;
+        stage?.setAttribute('data-finer', 'idle');
+        if (open !== current) return;
+        if (message) note(message);
+        await reload();
+      };
+      bridge().pollGenerationLogs?.(current.worldId, {
+        kind: 'continent_detail',
+        onComplete: () => done(t('Finer detail is ready')),
+        onFailure: () => done(t('The finer detail could not be built.')),
+        onCancel: () => done(t('Stopped; the finished tiles are kept')),
+      });
     }
 
     function paintPlaces(ctx, toScreen, width, height) {
@@ -2440,6 +2607,7 @@
       });
       stage.querySelector('#continent-scope-world').addEventListener('click', close);
       stage.querySelector('#continent-sculpt-toggle').addEventListener('click', () => sculpt()?.toggle());
+      stage.querySelector('#continent-finer').addEventListener('click', () => addDetail());
       stage.querySelector('#continent-view-select').addEventListener('change', event => setView(event.target.value, null));
       stage.querySelector('#continent-projection-select').addEventListener('change', event => setProjection(event.target.value));
       stage.querySelector('#continent-season-select').addEventListener('change', event => {
@@ -2616,6 +2784,7 @@
       toggle.addEventListener('click', togglePanel);
       el('btn-close-continents')?.addEventListener('click', hidePanel);
       host.addEventListener('click', onPanelClick);
+      host.addEventListener('change', onPanelChange);
       ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
         host.addEventListener(type, event => event.stopPropagation());
       });
@@ -2652,7 +2821,7 @@
   }
 
   const api = { create, cardModel, continentViewFor, viewOptions, levelFor, tilesFor, frameScale,
-    discPlane, discPicture };
+    discPlane, discPicture, nextDetailLevel };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

@@ -76,6 +76,9 @@
         cell: cellText(finest.cell_km), detail, refused: estimate.fits === false,
         open: status === 'generated' || status === 'out_of_date',
         generate: status !== 'generated',
+        // A finer level built goes alone, as a continent's finer detail does;
+        // Standard stays.
+        free: level !== 'standard' && status !== 'not_generated',
       };
     });
     return {
@@ -139,6 +142,7 @@
               <span>${escapeHtml(`${level.statusLabel} · ${level.cell} · ${level.detail}`)}</span>
               ${level.open ? `<button type="button" class="btn btn-primary btn-sm" data-region-action="open" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(t('Open'))}</button>` : ''}
               ${level.generate && !level.refused ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="generate" data-region="${escapeHtml(card.id)}" data-level="${level.level}">${escapeHtml(level.status === 'not_generated' ? t('Generate') : t('Update'))}</button>` : ''}
+              ${level.free ? `<button type="button" class="btn btn-ghost btn-sm" data-region-action="free" data-region="${escapeHtml(card.id)}" data-level="${level.level}" title="${escapeHtml(t('Free the disk this finer level takes; Standard stays'))}">${escapeHtml(t('Free finer detail'))}</button>` : ''}
             </div>`).join('')}
             <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
           </li>`;
@@ -186,6 +190,19 @@
     async function remove(region) {
       const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}`), { method: 'DELETE' });
       say(ok ? t('The region map is in the Trash') : (data.error || t('The region map could not be deleted.')));
+      load();
+    }
+
+    /* Free finer detail: one finer level of a region goes to the regions'
+       Trash; its Standard stays. */
+    async function freeLevel(region, level) {
+      const viewer_ = viewer();
+      const current = viewer_?.current?.();
+      if (current?.region === region && current.level === level) viewer_.close?.();
+      const { ok, body: data } = await request(
+        worldUrl(`region-maps/${encodeURIComponent(region)}?level=${encodeURIComponent(level)}`),
+        { method: 'DELETE' });
+      say(ok ? t('That finer detail is in the Trash') : (data.error || t('The finer detail could not be freed.')));
       load();
     }
 
@@ -286,6 +303,7 @@
       else if (action === 'generate') generate(control.dataset.region, control.dataset.level);
       else if (action === 'open') viewer()?.openRegion?.(control.dataset.region, control.dataset.level);
       else if (action === 'delete') remove(control.dataset.region);
+      else if (action === 'free') freeLevel(control.dataset.region, control.dataset.level);
     }
 
     function init() {

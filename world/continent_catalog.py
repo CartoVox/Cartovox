@@ -311,6 +311,11 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
     frame = cv._frame(world_dir, number)
 
     def ground(rows, cols, scale):
+        # Finer detail where it is built under the pixels: the coast, the
+        # relief and the lakes under every view are its own.
+        finer = cv._finer_at(cv._detail(world_dir, number), scale, rows, cols)
+        if finer is not None:
+            return cv.finer_ground(world_dir, number, rev, finer, rows, cols, scale)
         fields = cv.arrays(world_dir, number, ("_signed", "_shade", "lake", "elevation"), rev)
         signed = cv.sample(fields["_signed"], rows, cols)
         return {"elevation": cv.sample(fields["elevation"], rows, cols), "signed": signed,

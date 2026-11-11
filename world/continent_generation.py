@@ -1083,10 +1083,20 @@ def _percentile(counts: np.ndarray, below: int, q: float) -> float:
 
 def run_job(handle, world_dir: str, number: int) -> None:
     """The background job behind ``POST …/continents/{n}/generate``."""
+    from .continent_detail import has_detail as detail_built
+    from .continent_detail import update as update_detail
     from .jobs import GenerationCancelled
     try:
-        record = generate(world_dir, number, progress=handle.progress, log=handle.log,
-                          stop=handle.stop_requested)
+        # The finer detail built on it follows (world/continent_detail.py):
+        # Standard takes most of the job, the finer tiles it moved the rest.
+        has_detail = detail_built(world_dir, number)
+        share = 0.8 if has_detail else 1.0
+        record = generate(world_dir, number, log=handle.log, stop=handle.stop_requested,
+                          progress=lambda f, label: handle.progress(f * share, label))
+        if has_detail:
+            update_detail(world_dir, number, log=handle.log, stop=handle.stop_requested,
+                          progress=lambda f, label: handle.progress(
+                              share + (1.0 - share) * f, label))
     except (GenerationCancelled, GenerationStopped) as exc:
         handle.cancelled(exc, "Stopped; the finished tiles are kept",
                          "[continent] stopped; the finished tiles are kept")
