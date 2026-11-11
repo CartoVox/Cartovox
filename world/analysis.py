@@ -157,6 +157,23 @@ def _label_components(grid, mask, min_area_km2=0.0):
     comps = []
     cur = 0
 
+    # The same fill compiled (world/flood_kernel.py): the same cells listed
+    # in the same order and each area added in the same order.
+    from .flood_kernel import label4
+    filled = label4(np.asarray(mask, dtype=bool),
+                    np.broadcast_to(np.asarray(area, dtype=float), (h, w)))
+    if filled is not None:
+        lab, flat, starts, areas = filled
+        rows, cols = np.divmod(flat, w)
+        listed = np.column_stack((rows, cols)).astype(np.int_, copy=False)
+        for cur, (first, last) in enumerate(zip(starts[:-1].tolist(), starts[1:].tolist())):
+            cells = listed[first:last].copy()
+            comps.append({"id": cur, "area_km2": float(areas[cur]), "cells": cells,
+                          "n_cells": len(cells)})
+        comps = [c for c in comps if c["area_km2"] >= min_area_km2]
+        _describe_components(grid, comps, area)
+        return lab, comps
+
     # The fill visits every masked cell once in Python, so its state lives
     # in flat lists (no NumPy scalar per read): the same cells in the same
     # order, and each area added in the same order.

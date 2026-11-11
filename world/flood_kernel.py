@@ -27,7 +27,7 @@ import numpy as np
 ENV = "ATLAS_FLOOD_KERNEL"
 
 #: ``CVX_FLOOD_VERSION`` in native/atlas_transport/atlas_transport.c.
-VERSION = 1
+VERSION = 2
 
 _I64 = ctypes.POINTER(ctypes.c_int64)
 _F64 = ctypes.POINTER(ctypes.c_double)
@@ -100,6 +100,8 @@ def _load() -> Any:
                     ctypes.POINTER(ctypes.POINTER(_HierarchyResult))]
                 library.cvx_hierarchy_free.restype = None
                 library.cvx_hierarchy_free.argtypes = [ctypes.POINTER(_HierarchyResult)]
+                library.cvx_label4.restype = ctypes.c_int64
+                library.cvx_label4.argtypes = [size, size] + [pointer] * 7
                 if library.cvx_flood_version() != VERSION:
                     library = None
         except (OSError, AttributeError, ValueError, TypeError):
@@ -337,6 +339,28 @@ def hierarchy_sweep(neighbours, heights, cell_area, land, order, union, active):
     return records, junctions, union, tree, area, owned
 
 
+def label4(inside: np.ndarray, cell_area: np.ndarray):
+    """``analysis._label_components``' fill: (labels int32 (h, w), flat cells
+    in the Python's listing order, each component's start in them and its
+    area), or None when the kernel does not take the call."""
+    library = _load()
+    if library is None or inside.ndim != 2 or inside.shape != cell_area.shape:
+        return None
+    h, w = inside.shape
+    inside = np.ascontiguousarray(inside, dtype=np.uint8)
+    cell_area = np.ascontiguousarray(cell_area, dtype=np.float64)
+    count = int(np.count_nonzero(inside))
+    labels = np.empty((h, w), dtype=np.int32)
+    cells = np.empty(count, dtype=np.int64)
+    starts = np.empty(count + 1, dtype=np.int64)
+    areas = np.empty(count, dtype=np.float64)
+    stack = np.empty(count, dtype=np.int64)
+    components = library.cvx_label4(h, w, inside.ctypes.data, cell_area.ctypes.data,
+                                     labels.ctypes.data, cells.ctypes.data, starts.ctypes.data,
+                                     areas.ctypes.data, stack.ctypes.data)
+    return labels, cells, starts[:components + 1], areas[:components]
+
+
 def self_check() -> Optional[str]:
     """Why the loaded library's sweeps differ from the Python ones, or None.
 
@@ -373,4 +397,28 @@ def self_check() -> Optional[str]:
             python = patch(z, land, rim)
         if not all(np.array_equal(a, b) and a.dtype == b.dtype for a, b in zip(kernel, python)):
             return "its patch flood does not reproduce the Python one"
+        from .analysis import _label_components
+        mask = rng.random((grid.h, grid.w)) > 0.45
+        mask[:, 0] = mask[:, -1] = True
+        kernel = _label_components(grid, mask)
+        with python_only():
+            python = _label_components(grid, mask)
+        if not _same_components(kernel, python):
+            return "its component labels do not reproduce the Python ones"
     return None
+
+
+def _same_components(a, b) -> bool:
+    """Two ``_label_components`` answers are the same, value and type."""
+    if not (np.array_equal(a[0], b[0]) and a[0].dtype == b[0].dtype) or len(a[1]) != len(b[1]):
+        return False
+    for x, y in zip(a[1], b[1]):
+        if x.keys() != y.keys():
+            return False
+        for key in x:
+            if isinstance(x[key], np.ndarray):
+                if not (np.array_equal(x[key], y[key]) and x[key].dtype == y[key].dtype):
+                    return False
+            elif type(x[key]) is not type(y[key]) or x[key] != y[key]:
+                return False
+    return True

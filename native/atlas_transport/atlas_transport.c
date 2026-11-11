@@ -1799,7 +1799,7 @@ CVX_EXPORT int cvx_rain_any(const double *a, int64_t n) {
  * `cvx_flood_version` lets the loader refuse a library built from other
  * source. */
 
-#define CVX_FLOOD_VERSION 1
+#define CVX_FLOOD_VERSION 2
 
 CVX_EXPORT int cvx_flood_version(void) {
     return CVX_FLOOD_VERSION;
@@ -2103,6 +2103,53 @@ typedef struct {
     int64_t contacts;
     int64_t *contact;  /* 3 per row */
 } cvx_hierarchy_result;
+
+/* world/analysis.py's `_label_components`: the four-connected components
+ * of `inside` (h * w, longitude wrapping, latitude not), filled by a stack
+ * exactly as the Python fills them: starts in flat order, each popped cell
+ * listed and its area added in pop order, its south, north, east and west
+ * neighbours labelled as they are pushed. `labels` (h * w, -1 outside) is
+ * filled; `cells` takes every inside cell, component after component, in
+ * the order the Python lists them; `starts` (components + 1) and `areas`
+ * (components) take each component's run and area; `stack` is scratch of
+ * at least the inside cells' count. Returns the number of components. */
+CVX_EXPORT int64_t cvx_label4(int64_t h, int64_t w, const uint8_t *inside,
+                              const double *cell_area, int32_t *labels, int64_t *cells,
+                              int64_t *starts, double *areas, int64_t *stack) {
+    int64_t n = h * w, start, listed = 0, current = 0;
+    for (start = 0; start < n; ++start) labels[start] = -1;
+    for (start = 0; start < n; ++start) {
+        int64_t top = 0;
+        double area = 0.0;
+        if (!inside[start] || labels[start] != -1) continue;
+        stack[top++] = start;
+        labels[start] = (int32_t)current;
+        starts[current] = listed;
+        while (top > 0) {
+            int64_t index = stack[--top], y = index / w, x = index % w, k;
+            int64_t ys[4], xs[4];
+            cells[listed++] = index;
+            area += cell_area[index];
+            ys[0] = y + 1; xs[0] = x;
+            ys[1] = y - 1; xs[1] = x;
+            ys[2] = y;     xs[2] = (x + 1) % w;
+            ys[3] = y;     xs[3] = (x - 1 + w) % w;
+            for (k = 0; k < 4; ++k) {
+                int64_t other;
+                if (ys[k] < 0 || ys[k] >= h) continue;
+                other = ys[k] * w + xs[k];
+                if (inside[other] && labels[other] == -1) {
+                    labels[other] = (int32_t)current;
+                    stack[top++] = other;
+                }
+            }
+        }
+        areas[current] = area;
+        ++current;
+    }
+    starts[current] = listed;
+    return current;
+}
 
 CVX_EXPORT void cvx_hierarchy_free(cvx_hierarchy_result *result) {
     if (!result) return;

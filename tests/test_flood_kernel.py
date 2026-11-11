@@ -134,3 +134,30 @@ def test_a_declined_sweep_runs_in_python_from_untouched_state(monkeypatch):
 
 def test_the_library_check_passes():
     assert flood_kernel.self_check() is None
+
+
+@pytest.mark.parametrize("seed", [1, 8])
+@pytest.mark.parametrize("min_area", [0.0, 2.0e5])
+def test_component_labels_are_the_pythons(seed, min_area):
+    from world.analysis import _label_components
+    from world.flood_kernel import _same_components
+    from world.sphere import Grid
+    grid = Grid(72, 36, 6371.0)
+    rng = np.random.default_rng(seed)
+    mask = rng.random((grid.h, grid.w)) > 0.5
+    # A landmass across the seam and the top row filled.
+    mask[10:20, :3] = mask[10:20, -3:] = True
+    mask[0, :] = True
+    kernel = _label_components(grid, mask, min_area)
+    with flood_kernel.python_only():
+        python = _label_components(grid, mask, min_area)
+    assert _same_components(kernel, python)
+    assert len(kernel[1]) > 3
+
+
+def test_an_empty_mask_has_no_components():
+    from world.analysis import _label_components
+    from world.sphere import Grid
+    grid = Grid(24, 12, 6371.0)
+    labels, comps = _label_components(grid, np.zeros((12, 24), dtype=bool))
+    assert comps == [] and (labels == -1).all() and labels.dtype == np.int32
