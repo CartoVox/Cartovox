@@ -302,3 +302,17 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 @layer workspaces {
 #app .campaign-clock-days.is-empty input { border-color: var(--danger); color: var(--danger); }
 }
+
+/* Starter campaigns under the empty state (campaign.js renderCampaignStarters). */
+@layer workspaces {
+#app #campaign-empty { overflow-y: auto; place-items: safe center; }
+#app #campaign-empty .campaign-empty-content { width: min(760px, 100%); }
+#app .campaign-starters { margin-top: var(--space-4); text-align: left; }
+#app .campaign-starters h3 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-sm); }
+#app .campaign-starter-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+#app .campaign-starter { display: grid; gap: var(--space-1); align-content: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-panel); }
+#app .campaign-starter strong { font-size: var(--text-md); }
+#app .campaign-starter :is(p, ul) { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
+#app .campaign-starter ul { padding-left: 1.1em; }
+#app .campaign-starter button { justify-self: start; height: auto; min-height: var(--control-h); white-space: normal; }
+}

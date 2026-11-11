@@ -100,6 +100,19 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
                       lore_templates.change(world_dir, body.get('revision'),
                           operation=body.get('operation', 'save'), identifier=body.get('template'),
                           name=body.get('name'), category=body.get('category'), text=body.get('text')))
+        elif action in ('set-preview', 'set-make', 'several-preview', 'several-make'):
+            # A lore set or a list of names made into pages (world/lore_starters.py),
+            # previewed first; a make from a stale preview is a Conflict (409).
+            from world import lore_starters
+            if action == 'set-preview':
+                result = lore_starters.plan_set(world_dir, body.get('set'))
+            elif action == 'set-make':
+                result = lore_starters.make_set(world_dir, body.get('set'), body.get('token'), body.get('selected'))
+            elif action == 'several-preview':
+                result = lore_starters.plan_several(world_dir, body.get('names'), body.get('kind'))
+            else:
+                result = lore_starters.make_several(world_dir, body.get('names'), body.get('kind'),
+                                                    body.get('token'), body.get('selected'))
         elif action == 'link-preview':
             from world.lore_autolink import preview
             result = preview(world_dir, body.get('text'), exclude=body.get('exclude', ''),
@@ -174,14 +187,14 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         else:
             raise ValueError('Unknown lore import action')
         if action in ('commit', 'trash', 'restore', 'location', 'edit-page', 'merge', 'unmerge', 'attach', 'detach',
-                      'merge-all', 'unmerge-all',
+                      'merge-all', 'unmerge-all', 'set-make', 'several-make',
                       'edit-record', 'merge-record', 'unmerge-record'):
             invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except lore_import.Conflict as error:
-        return JsonResponse({'error': str(error)}, 409)
+        return JsonResponse(error_body(error), 409)
     except (OSError, ValueError, TypeError, KeyError) as error:
-        return JsonResponse({'error': str(error)}, 400)
+        return JsonResponse(error_body(error), 400)
 
 
 def post_vault_sync(_world_id: str, world_dir: str, body: Body,

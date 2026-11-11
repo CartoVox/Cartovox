@@ -820,6 +820,14 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                                                      command.get("name")))
         data["campaigns"].append(campaign)
         data["active_id"] = campaign["id"]
+    elif action == "create_from_starter":
+        # A first campaign seeded from this world (world/campaign_starters.py),
+        # as the preview the author chose named it.
+        from .campaign_starters import campaign_from as starter_campaign
+        campaign = _normalise_campaign(starter_campaign(world_dir, command.get("starter"),
+                                                        command.get("token"), command.get("name")))
+        data["campaigns"].append(campaign)
+        data["active_id"] = campaign["id"]
     elif action == "delete_template":
         from .campaign_templates import delete as delete_template
         delete_template(str(command.get("template_id") or ""))

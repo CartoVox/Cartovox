@@ -118,6 +118,7 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
     from world.campaign_battles import BattleConflict
     from world.campaign_board import BoardConflict
+    from world.campaign_starters import StarterConflict
     from world.document_lock import DocumentBusy
     from world.ui_text import error_body
     # An error raised with a world/ui_text Text (the battle log's) carries
@@ -139,6 +140,10 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                              "conflict": {"battles": exc.battles, "revision": exc.revision}}, 409)
     except DocumentBusy as exc:
         return JsonResponse(error_body(exc), 409)
+    except StarterConflict as exc:
+        # The world was rebuilt since the starter was previewed: nothing is
+        # written, and the client reads the starters again.
+        return JsonResponse(error_body(exc, str(exc)), 409)
     except KeyError as exc:
         return JsonResponse(error_body(exc, error_text(exc)), 404)
     except (OSError, TypeError, ValueError) as exc:

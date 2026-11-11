@@ -786,8 +786,10 @@ function renderCampaignMap(campaign = activeCampaign()) {
       el.emptyAction.classList.remove('hidden');
     }
     el.empty?.classList.remove('hidden');
+    renderCampaignStarters();
     return;
   }
+  document.getElementById('campaign-starters')?.remove();
   const region = campaignRegion();
   if (region) { renderRegionCampaignMap(campaign, region); return; }
   placeSheet(el.image, null);
@@ -1476,6 +1478,109 @@ async function createCampaignProfile() {
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
+/* Starter campaigns (world/campaign_starters.py): a world with no campaign
+   offers a few first campaigns, each seeded from the world's own places and
+   lore. Read once per world, on demand, and drawn under the empty state. */
+const STARTER_WORDS = {
+  hexcrawl: ['Sandbox hexcrawl', 'The party starts at a frontier town; the fog clears as they explore.'],
+  intrigue: ['City intrigue', 'Plots and factions in a capital.'],
+  quest: ['Quest across the realm', 'A task that leads from the capital to the far side of its realm.'],
+  voyage: ['Sea voyage', 'A ship out of a port, bound for another across the sea.'],
+  oneshot: ['One-shot', 'A single evening near one of the world’s places of power.'],
+};
+const STARTER_SEASONS = { spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter' };
+let campaignStarters = { worldId: null, rows: null, error: '', pending: null };
+
+function loadCampaignStarters(force = false) {
+  const worldId = state.activeWorldId;
+  if (!worldId) return;
+  if (!force && campaignStarters.worldId === worldId && (campaignStarters.rows || campaignStarters.pending)) return;
+  const job = request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns/starters`).then(async response => {
+    const result = await response.json();
+    if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error) ?? result.error);
+    return result.starters || [];
+  });
+  campaignStarters = { worldId, rows: force ? campaignStarters.rows : null, error: '', pending: job };
+  job.then(rows => {
+    if (campaignStarters.pending === job) campaignStarters = { worldId, rows, error: '', pending: null };
+  }, error => {
+    if (campaignStarters.pending === job) campaignStarters = { worldId, rows: null, error: error.message, pending: null };
+  }).finally(() => {
+    if (state.activeWorldId === worldId && !activeCampaign()) renderCampaignStarters();
+  });
+}
+
+function starterCard(row) {
+  const [title, blurb] = STARTER_WORDS[row.id] || [row.id, ''];
+  const where = row.start.realm
+    ? t('Starts at {town}, {realm}', { town: row.start.name, realm: row.start.realm })
+    : t('Starts at {town}', { town: row.start.name });
+  const season = t(STARTER_SEASONS[row.season] || row.season);
+  const when = row.date
+    ? t('First day: {date} in the {calendar}, {season}', { date: row.date, calendar: row.calendar_name, season })
+    : t('First day: the first of {season}', { season });
+  const bound = row.destination ? `<li>${escapeHtml(t('Bound for {place}', { place: row.destination.name }))}</li>` : '';
+  const hooks = (row.hooks || []).length
+    ? `<li>${escapeHtml(t('Hooks: {hooks}', { hooks: row.hooks.join(' · ') }))}</li>` : '';
+  return `<article class="campaign-starter" data-campaign-starter-card="${escapeHtml(row.id)}">
+    <strong>${escapeHtml(t(title))}</strong>
+    <p>${escapeHtml(t(blurb))}</p>
+    <ul>
+      <li>${escapeHtml(where)}</li>${bound}
+      <li>${escapeHtml(when)}</li>${hooks}
+      <li>${escapeHtml(t('A party token, the first session’s strong start and {count} secrets', { count: row.secrets }))}</li>
+    </ul>
+    <button type="button" class="btn btn-ghost btn-sm" data-campaign-starter="${escapeHtml(row.id)}">${escapeHtml(t('Start this campaign'))}</button>
+  </article>`;
+}
+
+function renderCampaignStarters() {
+  const content = document.querySelector?.('#campaign-empty .campaign-empty-content');
+  if (!content) return;
+  let box = document.getElementById('campaign-starters');
+  if (!state.activeWorldId || activeCampaign()) { box?.remove(); return; }
+  if (!box) {
+    box = document.createElement('section');
+    box.id = 'campaign-starters';
+    box.className = 'campaign-starters';
+    box.setAttribute('aria-label', t('Start from a template'));
+    content.append(box);
+  }
+  loadCampaignStarters();
+  const rows = campaignStarters.worldId === state.activeWorldId ? campaignStarters.rows : null;
+  const heading = `<h3>${escapeHtml(t('Or start from a template'))}</h3>
+    <p class="side-note">${escapeHtml(t('Each is seeded from this world’s own towns, lore and calendar, and is yours to change.'))}</p>`;
+  if (!rows) {
+    box.innerHTML = heading + `<p class="side-note" role="status">${escapeHtml(campaignStarters.error || t('Reading the world for starting places…'))}</p>`;
+    return;
+  }
+  box.innerHTML = heading + (rows.length ? `<div class="campaign-starter-list">${rows.map(starterCard).join('')}</div>`
+    : `<p class="side-note">${escapeHtml(t('This world has no towns to start a campaign in.'))}</p>`);
+}
+
+async function campaignStarterAction(event) {
+  const button = event.target.closest?.('[data-campaign-starter]');
+  if (!button) return;
+  const row = (campaignStarters.rows || []).find(item => item.id === button.dataset.campaignStarter);
+  if (!row) return;
+  const name = await requestTextInput({
+    title: t('A campaign from “{name}”', { name: t((STARTER_WORDS[row.id] || [row.id])[0]) }),
+    description: t('The party starts at {town}. Everything it makes is yours to edit.', { town: row.start.name }),
+    initial: row.name, confirmLabel: t('Create campaign'),
+  });
+  if (!name) return;
+  try {
+    await campaignCommand({ action: 'create_from_starter', starter: row.id, token: row.token, name },
+      { busy: { control: button, working: t('Creating…') } });
+    if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
+    setCampaignStatus(t('Campaign “{name}” started at {town}.', { name, town: row.start.name }));
+  } catch (error) {
+    // A world rebuilt since the starters were read: read them again.
+    if (error.status === 409) loadCampaignStarters(true);
+    setCampaignStatus(error.message, true);
+  }
+}
+
 async function saveTravelRouteToCampaign() {
   const worldId = state.activeWorldId;
   const result = state.travelResult;
@@ -1618,6 +1723,7 @@ function setupCampaignStudio() {
   listen(el.create, 'click', () => createCampaignProfile());
   listen(document.getElementById('campaign-template-save'), 'click', saveCampaignTemplate);
   listen(document.getElementById('campaign-templates'), 'click', campaignTemplateAction);
+  listen(el.empty, 'click', campaignStarterAction);
   listen(el.emptyAction, 'click', () => {
     if (!state.activeWorldId) {
       switchTab('archive');

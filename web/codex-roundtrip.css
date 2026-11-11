@@ -104,4 +104,19 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 .lore-scope-entries { display: grid; gap: 6px; }
 .lore-scope-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lore-scope-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* Start from a template and Add several (web/lore-starters.js). */
+.lore-starters { position: relative; display: grid; gap: 10px; padding: var(--space-3); margin: 10px 0; border: 1px solid var(--line-strong); }
+.lore-starters > h2 { margin: 0; padding-right: var(--space-5); }
+.lore-starters-close { position: absolute; top: var(--space-2); right: var(--space-2); }
+.lore-starter-sets { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-2); }
+.lore-starter-set { display: grid; gap: 6px; align-content: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); }
+.lore-starter-set p { margin: 0; color: var(--ink-2); font-size: 0.85em; }
+.lore-starter-set button { justify-self: start; max-width: 100%; height: auto; white-space: normal; }
+.lore-starter-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lore-starter-items li { display: grid; gap: 2px; }
+.lore-starter-items label { display: flex; align-items: baseline; gap: var(--space-2); }
+.lore-starter-items input { width: auto; min-height: 0; }
+.lore-starter-items small { padding-left: 1.6em; color: var(--ink-2); }
+.lore-starter-items li.is-there strong { color: var(--ink-3); }
+.lore-starters textarea, .lore-starters select { width: 100%; min-width: 0; }
 }

@@ -147,7 +147,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # Three invitation controls share the controller's owned lifecycle,
     # plus Copy link and the invitation menu redrawing as it opens.
     # The overview's folded "+N" place names open by click and by key.
-    assert len(result["added"]) == 36
+    # The empty state's starter campaigns start by click.
+    assert len(result["added"]) == 37
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

@@ -321,6 +321,17 @@ def get_campaigns(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_campaign_starters(_world_id: str, world_dir: str, _query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """The starter campaigns this world can make (world/campaign_starters.py)."""
+    from world.campaign_starters import previews
+
+    try:
+        return JsonResponse(previews(world_dir))
+    except (OSError, KeyError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_campaign_invite(world_id: str, _world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:
     from .tabletop_lan import campaign_status

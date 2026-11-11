@@ -243,6 +243,10 @@
     let reveal = false;
     let busy = false;
     let message = '';
+    // Start from a template and Add several (web/lore-starters.js).
+    const starters = globalThis.AtlasLoreStarters?.create({ document: doc, state, fetch: request,
+      render: () => render(),
+      made: () => { context.importChanged?.(); invalidate(); } }) || null;
 
     function host() {
       return context.host?.() || doc.getElementById?.('dossier-content') || null;
@@ -547,6 +551,10 @@
       Helpers.keepTyping(doc, draw);
     }
 
+    function needleOf() {
+      return String(state.codexSearchQuery || '').trim().toLowerCase();
+    }
+
     function draw() {
       if (!active()) return;
       const target = host();
@@ -572,16 +580,28 @@
       const bring = element('button', 'Import lore', { type: 'button', class: 'btn btn-ghost btn-sm' });
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
+      if (starters) {
+        const template = element('button', t('Start from a template'), { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                                          id: 'lore-catalog-template' });
+        template.addEventListener('click', () => starters.open('sets'));
+        const several = element('button', t('Add several'), { type: 'button', class: 'btn btn-ghost btn-sm',
+                                                              id: 'lore-catalog-several' });
+        several.addEventListener('click', () => starters.open('several'));
+        bar.append(template, several);
+      }
       page.append(bar);
       page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
       if (composing) page.append(composer());
       const data = current();
+      // A Compendium with only generated pages is offered the lore sets.
+      const panel = starters?.element({ offer: Boolean(data) && !(data.entries || []).length && !needleOf() });
+      if (panel) page.append(panel);
       if (!data) {
         page.append(element('p', cache.error || 'Reading your lore…', { class: 'side-note' }));
         return;
       }
       // The Compendium's search box narrows this page too.
-      const needle = String(state.codexSearchQuery || '').trim().toLowerCase();
+      const needle = needleOf();
       const rows = (data.entries || []).filter(row => !needle || [row.title, row.category_label, row.excerpt,
         row.scope?.label, ...(row.aliases || [])].some(text => String(text || '').toLowerCase().includes(needle)));
       if (needle && !rows.length && (data.entries || []).length) {
