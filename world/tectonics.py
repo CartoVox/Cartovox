@@ -33,6 +33,9 @@ MOTION_REFERENCE_SHAPE = (240, 120)
 # continental shelf, drowned but still continent. A world needs at least this
 # ratio or its "land" is exposed ocean floor.
 CRUST_TO_LAND = 1.35
+#: Memory the craton search may keep its lobes' distance planes in
+#: (``build_cratons``): all of a Quick world's, about half of a Full one's.
+CRATON_DISTANCE_CACHE_BYTES = 256 * 1024 ** 2
 #: A requested land share at or above this is a planet with no ocean at all.
 DRY_WORLD_LAND_FRACTION = 0.995
 #: How deep the old ocean basins stay on a dry world, as a share of the depth
@@ -1484,12 +1487,25 @@ class Tectonics:
         wq = self._craton_query_points(temper)
 
         # Continental-ness as a signed distance: >0 inside continental crust.
+        # A lobe's distance to every cell does not depend on the scale the
+        # search below tries, so the first CRATON_DISTANCE_CACHE_BYTES of
+        # them are worked out once and read back on every try: the same
+        # planes, so the same field.
+        lobes = [(c, r) for cr in self.cratons for c, r in cr["lobes"]]
+        plane_bytes = max(1, int(np.prod(self.plate_id.shape)) * 8)
+        kept = CRATON_DISTANCE_CACHE_BYTES // plane_bytes
+        distances = {}
+
         def field(scale):
             best = np.full(self.plate_id.shape, -1e9)
-            for cr in self.cratons:
-                for c, r in cr["lobes"]:
+            for index, (c, r) in enumerate(lobes):
+                reach = distances.get(index)
+                if reach is None:
                     d = np.arccos(np.clip(np.einsum("ijk,k->ij", wq, c), -1, 1))
-                    best = np.maximum(best, r * scale - d * g.radius_km)
+                    reach = d * g.radius_km
+                    if index < kept:
+                        distances[index] = reach
+                best = np.maximum(best, r * scale - reach)
             return best
 
         # Rescale the whole inventory so continental crust covers the configured
@@ -1752,6 +1768,10 @@ class Tectonics:
         _, zone_split, isolated_split = self._zone_split(g.xyz, centres, gaps)
 
         count = len(continent_lobes)
+        # As in build_cratons: a lobe's distances do not depend on the scale
+        # being tried, so they are kept, up to CRATON_DISTANCE_CACHE_BYTES.
+        distances = {}
+        room = [CRATON_DISTANCE_CACHE_BYTES]
 
         def fields(scale, grow, step):
             q = wq[::step, ::step]
@@ -1760,10 +1780,16 @@ class Tectonics:
             owner = np.zeros(q.shape[:2], dtype=np.int32)
             for c, lobes in enumerate(continent_lobes):
                 own = np.full(q.shape[:2], -1e9)
-                for centre, r in lobes:
-                    d = np.arccos(np.clip(np.einsum("ijk,k->ij", q, centre),
-                                          -1, 1))
-                    own = np.maximum(own, r * scale * grow[c] - d * R)
+                for index, (centre, r) in enumerate(lobes):
+                    reach = distances.get((step, c, index))
+                    if reach is None:
+                        d = np.arccos(np.clip(np.einsum("ijk,k->ij", q, centre),
+                                              -1, 1))
+                        reach = d * R
+                        if reach.nbytes <= room[0]:
+                            distances[(step, c, index)] = reach
+                            room[0] -= reach.nbytes
+                    own = np.maximum(own, r * scale * grow[c] - reach)
                 second = np.maximum(second, np.minimum(first, own))
                 owner = np.where(own > first, c, owner)
                 first = np.maximum(first, own)
