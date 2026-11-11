@@ -182,7 +182,7 @@ function extendApproaches(streets,field,builtRadius){
    step and 30° off it, toward the gentler grade and with a slow swing of their own, so
    the road bends with the land instead of ruling a line across the fields. The swing is
    fixed by where the road leaves the town. Points every third step, the last at the end. */
-function countryWay(end,bearing,field,onSheet,step){
+export function countryWay(end,bearing,field,onSheet,step){
  const TURN=3*Math.PI/180,WIDE=30*Math.PI/180;
  const phase=((Math.round(end[0])*73856093)^(Math.round(end[1])*19349663))>>>0;
  const wave=360+phase%300,swing=(5+phase%4)*Math.PI/180,offset=(phase%628)/100;
@@ -920,6 +920,8 @@ function connectors(graph){
 function fillNetwork(spec){
  const streets=[];
  for(const line of spec.network){
+  // A country road out over the fields is drawn as one, of beaten earth (paint 'tracks').
+  if(line.kind==='country'){streets.push({points:line.points,cls:line.class,role:'approach',width:line.width,flags:STREET_FLAGS.approachSpur});continue;}
   const street=(points,stepped)=>streets.push({points,cls:line.class,role:line.kind==='bridge'?'bridge':'street',width:line.width,flags:stepped?STREET_FLAGS.stepped:0});
   if(!line.steps?.length){street(line.points,line.kind==='stair');continue;}
   // A road stepped where it climbs too steeply: one piece per run of stepped or level segments.

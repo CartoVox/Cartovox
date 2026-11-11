@@ -163,7 +163,9 @@ export function paint(view,styleId,lod,box,extra={}){
    // The roads in, out over the fields: country roads of beaten earth, narrower than
    // the town's streets and with no kerb, not pale paved lines across the farmland.
    const source={chunk,cls:'streets',items:Uint32Array.from(tracks)};
-   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:1.5,cap:'round',alpha:.9,legend:'roads',source});
+   // A soft edge under the earth, so the road reads across pale fields at any scale.
+   ops.push({layer:LAYERS.streetCasing,kind:'lines',stroke:mix(style.track,style.ink,.45),width:5,minPx:close?1.6:3.6,cap:'round',alpha:.5,source});
+   ops.push({layer:LAYERS.streets,kind:'lines',stroke:style.track,width:3.5,minPx:close?1.1:2.4,cap:'round',alpha:.95,legend:'roads',source});
    if(full&&style.textures.ground)ops.push({layer:LAYERS.streetDetail,kind:'lines',texture:'dirt',width:3.5,cap:'round',alpha:.6,source});
   }
   if(full){

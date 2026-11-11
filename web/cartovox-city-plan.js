@@ -17,6 +17,7 @@ import {siteRecipe,harbourSites,bridgeSites,shoreSegments} from './cartovox-city
 import {siteGrid,growFootprint,joinCentres,resolveEras,traceLoops,loopArea,simplifyRing,cellOf,causewayLinks,bridgeSpan,CAUSEWAY_MAX_M,encodeCells,decodeCells,pinFootprint} from './cartovox-city-footprint.js';
 import {planArterials} from './cartovox-city-arterials.js';
 import {planDistricts,MEAN_TYPE_PEOPLE} from './cartovox-city-districts.js';
+import {countryWay} from './cartovox-city-fill.js';
 import {distToSegment,pointInRing} from './cartovox-settlement-geom.js';
 import * as Det from './cartovox-settlement-math.js';
 
@@ -25,6 +26,38 @@ import * as Det from './cartovox-settlement-math.js';
 const STUDIO_POPULATION=200000;
 
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+
+/* How wide a country road is, in metres: a cart and a cart passing. */
+const COUNTRY_ROAD_M=5;
+
+/**
+ * The roads on from the town's gates over the fields to the sheet's edge. The arterials
+ * stop where the built ground does, and a city drawn with its high roads ending at its
+ * last houses read as an island with nowhere to go. Each high road that ends at a gate
+ * of the footprint runs on as a country road, bending with the land (countryWay) and
+ * stopping at water. Network lines of kind 'country'.
+ */
+function countryRoads(network,nodes,field,sheet){
+ const step=8,gates=nodes.filter(n=>n.kind==='gate').map(n=>n.point);
+ const onSheet=p=>p[0]>sheet[0]+step&&p[1]>sheet[1]+step&&p[0]<sheet[2]-step&&p[1]<sheet[3]-step;
+ const key=p=>`${Math.round(p[0])},${Math.round(p[1])}`,used=new Set(),out=[];
+ for(const line of network){
+  if(line.kind!=='radial'||line.points.length<2)continue;
+  for(const last of [true,false]){
+   const pts=line.points,end=last?pts.at(-1):pts[0],start=last?pts[0]:pts.at(-1);
+   // The road's outer end, at a gate, that no other road has already carried on from.
+   if(Det.hypot(end[0],end[1])<=Det.hypot(start[0],start[1])||!gates.some(g=>Det.hypot(g[0]-end[0],g[1]-end[1])<1)||used.has(key(end)))continue;
+   used.add(key(end));
+   // The road's way out: from a point a little back along it, so a last kink does not aim it.
+   let back=null;
+   for(let k=last?pts.length-2:1;last?k>=0:k<pts.length;k+=last?-1:1){back=pts[k];if(Det.hypot(end[0]-back[0],end[1]-back[1])>=60)break;}
+   const way=countryWay(end,Det.atan2(end[1]-back[1],end[0]-back[0]),field,onSheet,step);
+   if(way.length<2)continue;
+   out.push({id:`${line.id}-country${last?'':'-0'}`,points:roundPoints([end,...way]),class:'trail',width:COUNTRY_ROAD_M,kind:'country'});
+  }
+ }
+ return out;
+}
 
 /** A short, deterministic hash of a string, for district seeds. */
 export function hash32(text){
@@ -548,6 +581,7 @@ export function planCity(raw){
  // A replan never shrinks the sheet, so the tiles of the city round an edit stay put.
  const was=kept&&Array.isArray(input.state?.extent)?input.state.extent:null;
  if(was){ex0=Math.min(ex0,was[0]);ey0=Math.min(ey0,was[1]);ex1=Math.max(ex1,was[0]+was[2]);ey1=Math.max(ey1,was[1]+was[3]);}
+ network.push(...countryRoads(network,net.nodes,field,[ex0,ey0,ex1,ey1]));
  const layout={
   eras,people_scale:scale,extent:[ex0,ey0,ex1-ex0,ey1-ey0],footprint,
   arterials:{nodes:net.nodes.map(n=>({...n,point:[round2(n.point[0]),round2(n.point[1])]})),edges:network,

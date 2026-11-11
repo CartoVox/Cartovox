@@ -97,3 +97,23 @@ for(const [population,surface,seed] of [[4000,'coast',11],[2000,'lake',9],[800,n
 out({loose});
 """)
     assert result['loose'] == []
+
+
+def test_a_city_s_high_roads_run_on_over_the_fields_to_the_sheet_edge():
+    """The arterials stop where the built ground does; from each gate a country road runs
+    on over the fields to the edge of the sheet, kept off the water (Delta V16)."""
+    result = run("""
+const made=await city.generateCity(inputFor(40000,{waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const [x,y,w,h]=made.header.frame.extent;
+const roads=made.header.plan.arterials.edges.filter(e=>e.kind==='country');
+const edge=p=>Math.min(p[0]-x,p[1]-y,x+w-p[0],y+h-p[1]);
+const terrainField=terrain.fieldFromDocument(made.header.terrain,made.terrainFiles.height,made.terrainFiles.water);
+const net=doc.decodeChunk(made.chunks.get('arterials'));
+const approach=net.enums['streets.role'].indexOf('approach');
+out({count:roads.length,ends:roads.map(r=>Math.round(edge(r.points.at(-1)))),wet:roads.flatMap(r=>r.points).filter(p=>terrainField.isWet(p)).length,
+ tracks:[...net.streets.role].filter(r=>r===approach).length});
+""")
+    assert result['count'] >= 3
+    assert all(e <= 30 for e in result['ends'])
+    assert result['wet'] == 0
+    assert result['tracks'] == result['count']
