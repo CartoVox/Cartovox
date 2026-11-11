@@ -301,6 +301,7 @@
       readPages: 'manuscript-read-pages',
       readDevice: 'manuscript-read-device',
       readLens: 'manuscript-read-lens',
+      readAloud: 'manuscript-read-aloud',
       linkMenu: 'manuscript-link-menu',
       side: 'manuscript-side',
       sideTabs: 'manuscript-side-tabs',

@@ -87,3 +87,26 @@ def test_parts_facing_heads_glossary_and_dialogue_lens(atlas_page):
     expect(pages.locator('.manuscript-read-chapter p.ms-no-said').first).to_be_hidden()
     page.locator('#manuscript-read-lens').select_option('')
     expect(pages.locator('.manuscript-read-chapter p.ms-no-said').first).to_be_visible()
+
+    # Read aloud: the system's voice (a stand-in here) reads a paragraph at a
+    # time, the one it reads marked; a click on another reads on from there.
+    page.evaluate("""() => {
+      window.__spoken = [];
+      Object.defineProperty(window, 'speechSynthesis', {configurable: true,
+        value: {speak: u => window.__spoken.push(u), cancel() {}}});
+    }""")
+    aloud = page.locator('#manuscript-read-aloud')
+    aloud.click()
+    expect(aloud).to_have_attribute('aria-pressed', 'true')
+    speaking = pages.locator('.ms-speaking')
+    expect(speaking).to_have_count(1)
+    first = speaking.evaluate("n => n.textContent.replace(/\\s+/g, ' ').trim()")
+    assert page.evaluate('window.__spoken[0].text') == first
+    page.evaluate('window.__spoken[0].onend()')
+    expect(speaking).not_to_have_text(first)
+    pages.locator('.manuscript-read-chapter p', has_text='They reached').click()
+    expect(speaking).to_contain_text('They reached Brinemoor')
+    assert page.evaluate('window.__spoken.at(-1).lang') == 'en'
+    aloud.click()
+    expect(aloud).to_have_attribute('aria-pressed', 'false')
+    expect(speaking).to_have_count(0)

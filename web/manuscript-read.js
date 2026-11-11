@@ -49,7 +49,7 @@
       if (flag && view.outlineOpen) { view.outlineOpen = false; hub.renderOutlineState?.(); }
       if (flag && view.diffOpen) { view.diffOpen = false; hub.renderDiffState?.(); }
       view.reading = Boolean(flag);
-      if (!view.reading) readSequence += 1;
+      if (!view.reading) { readSequence += 1; stopAloud(); }
       renderReadState();
       if (view.reading) {
         const ready = await buildReadView();
@@ -366,7 +366,91 @@
       return live.translator(code);
     }
 
+    /* Read aloud, for proofing: the system's own voice reads the book from
+       the first paragraph on screen, one paragraph at a time, the one it
+       reads marked and kept in view, so the ear catches the dropped word
+       and the doubled "the" the eye skims over. A click on a paragraph
+       while it reads starts it there. The voice speaks the book's own
+       language; nothing leaves the computer. */
+    let aloud = null;
+    const speech = () => (window?.speechSynthesis && window?.SpeechSynthesisUtterance ? window.speechSynthesis : null);
+    const SPOKEN = '.manuscript-read-chapter .manuscript-page-chapter, .manuscript-read-chapter .manuscript-page-body :is(p, li, h1, h2, h3, h4, h5, h6)';
+
+    function spokenBlocks() {
+      const pagesHost = el(ids.readPages);
+      // A loose list item holds its own paragraphs: those are read, not it.
+      // What the Show lens folds away is not read either.
+      return Array.from(pagesHost?.querySelectorAll?.(SPOKEN) || [])
+        .filter(node => (node.tagName !== 'LI' || !node.querySelector('p')) && node.getClientRects().length);
+    }
+
+    function renderAloud() {
+      const button = el(ids.readAloud);
+      if (!button) return;
+      button.setAttribute?.('aria-pressed', aloud ? 'true' : 'false');
+      const label = aloud ? 'Stop reading' : 'Read aloud';
+      if (button.dataset) button.dataset.i18n = label;
+      button.textContent = t(label);
+    }
+
+    function stopAloud() {
+      const run = aloud;
+      aloud = null;
+      run?.block?.classList?.remove('ms-speaking');
+      if (run) speech()?.cancel();
+      renderAloud();
+    }
+
+    function sayBlock(run) {
+      if (aloud !== run) return;
+      run.block?.classList?.remove('ms-speaking');
+      let words = '';
+      while (run.index < run.blocks.length && !words) {
+        words = String(run.blocks[run.index].textContent || '').replace(/\s+/g, ' ').trim();
+        if (!words) run.index += 1;
+      }
+      if (!words) { stopAloud(); return; }
+      run.block = run.blocks[run.index];
+      run.block.classList.add('ms-speaking');
+      run.block.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      const utterance = new window.SpeechSynthesisUtterance(words);
+      utterance.lang = run.lang;
+      utterance.onend = () => {
+        if (aloud !== run) return;
+        run.index += 1;
+        sayBlock(run);
+      };
+      // Stopped, or sent on to another paragraph: that is not a failure.
+      utterance.onerror = event => {
+        if (aloud !== run || ['interrupted', 'canceled'].includes(event?.error)) return;
+        stopAloud();
+        announceInteraction('failed', 'The book could not be read aloud', String(event?.error || ''));
+      };
+      speech().speak(utterance);
+    }
+
+    function startAloud(from) {
+      const synth = speech();
+      if (!synth) return false;
+      const blocks = spokenBlocks();
+      let index = from ? blocks.indexOf(from) : -1;
+      if (index < 0) {
+        // The first paragraph whose foot is below the top of the pages.
+        const top = el(ids.readPages)?.getBoundingClientRect?.().top ?? 0;
+        index = Math.max(0, blocks.findIndex(block => block.getBoundingClientRect().bottom > top + 4));
+      }
+      const previous = aloud;
+      aloud = null;
+      previous?.block?.classList?.remove('ms-speaking');
+      synth.cancel();
+      aloud = { blocks, index, block: null, lang: bookLanguage(currentStyle(), globalThis.__atlasInterfaceLanguage?.language?.()) };
+      renderAloud();
+      sayBlock(aloud);
+      return true;
+    }
+
     async function buildReadView() {
+      stopAloud();
       const book = currentBook();
       const worldId = view.worldId;
       const pagesHost = el(ids.readPages);
@@ -539,18 +623,24 @@
       listen(el(ids.readPrint), 'click', () => { printBook(); });
       listen(el(ids.readDevice), 'change', event => { setReadDevice(event?.target?.value); });
       listen(el(ids.readLens), 'change', event => { setReadLens(event?.target?.value); });
+      // A computer without a voice has no Read aloud.
+      if (el(ids.readAloud) && !speech()) el(ids.readAloud).hidden = true;
+      listen(el(ids.readAloud), 'click', () => { if (aloud) stopAloud(); else startAloud(); });
       listen(el(ids.readPages), 'click', event => {
         const jump = event?.target?.closest?.('[data-read-jump]');
         if (jump) scrollReadToChapter(jump.dataset.readJump);
+        // While it reads, a click on a paragraph reads on from there.
+        const block = aloud && event?.target?.closest?.(SPOKEN);
+        if (block) startAloud(block);
       });
       listen(window, 'afterprint', finishPrint);
     }
 
     const read = {
       renderChapterBody, setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint, setReadDevice,
-      setReadLens,
+      setReadLens, startAloud, stopAloud,
       printWithStyle,
-      bindRead: bind, disposeRead: finishPrint,
+      bindRead: bind, disposeRead: () => { stopAloud(); finishPrint(); },
     };
     Object.assign(hub, read);
     return read;

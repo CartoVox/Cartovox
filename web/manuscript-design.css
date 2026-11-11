@@ -104,6 +104,8 @@
 #manuscript-read-pages[data-lens="dialogue"] .manuscript-page-body p.ms-no-said { display: none; }
 #manuscript-read-pages[data-lens="dialogue"] .ms-said { color: var(--page-ink); }
 #manuscript-read-pages[data-lens="narration"] .ms-said { color: color-mix(in srgb, var(--page-ink-3) 40%, transparent); }
+/* Read aloud: the paragraph being read. */
+#manuscript-read-pages .ms-speaking { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 var(--space-1) color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--r-sm); }
 #manuscript-read-pages[data-device="ereader"] { --ms-device-width: 480px; --ms-device-scale: .94; --ms-device-bezel: 16px; --ms-device-radius: 16px; }
 #manuscript-read-pages[data-device="phone"] { --ms-device-width: 380px; --ms-device-scale: .88; --ms-device-bezel: 12px; --ms-device-radius: 28px; }
 
