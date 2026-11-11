@@ -669,10 +669,13 @@ def respell(world_dir: str, family: str, key: str, form: Any,
 # Export
 # ---------------------------------------------------------------------------
 
-def _dictionary_page(view: Mapping[str, Any]) -> str:
+def _dictionary_page(view: Mapping[str, Any],
+                     specs: Optional[Mapping[str, Mapping[str, Any]]] = None) -> str:
     """Each tongue as a dictionary: its words in alphabetical order, each
     with how it is said, its part of speech and its meaning, then an English
-    index from meaning back to word."""
+    index from meaning back to word and a phrasebook for the table
+    (world/phrasebook.py)."""
+    from .phrasebook import markdown as phrasebook_lines
     lines = ["# Dictionary", ""]
     for family in view["families"]:
         rows = sorted(family["roots"], key=lambda row: row["form"].lower())
@@ -703,6 +706,11 @@ def _dictionary_page(view: Mapping[str, Any]) -> str:
         for sense in sorted(index):
             lines.append(f"- {sense}: " + ", ".join(f"**{form}**" for form in index[sense]))
         lines.append("")
+        spec = (specs or {}).get(family["id"])
+        if spec:
+            hearths = family.get("hearths") or []
+            lines += phrasebook_lines(spec, family["id"], family["label"],
+                                      str(hearths[0]) if hearths else "")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -712,7 +720,11 @@ def export(world_dir: str, fmt: str = "csv") -> Tuple[str, str]:
     view = lexicon_view(world_dir)
     fmt = str(fmt or "csv").lower()
     if fmt == "dictionary":
-        return _dictionary_page(view), "md"
+        from .names import family_specs, installed_tongues
+        _base, world_specs = _base_specs(world_dir)
+        with installed_tongues(world_specs):
+            specs = family_specs()
+        return _dictionary_page(view, specs), "md"
     if fmt in ("md", "markdown"):
         lines = ["# Lexicon", ""]
         for family in view["families"]:

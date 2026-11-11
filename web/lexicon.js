@@ -289,7 +289,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="dictionary" title="Every root in alphabetical order with how it is said, its part of speech and its meaning, then an index by meaning" data-i18n-attrs="title" data-i18n="Export dictionary">Export dictionary</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="dictionary" title="Every root in alphabetical order with how it is said, its part of speech and its meaning, then an index by meaning and a phrasebook for the table" data-i18n-attrs="title" data-i18n="Export dictionary">Export dictionary</button>
             </span>
           </div>
           <div class="lexicon-tongue-head">

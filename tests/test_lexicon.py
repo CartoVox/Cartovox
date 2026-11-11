@@ -298,6 +298,7 @@ def test_the_dictionary_lists_every_root_alphabetically_with_an_index(world):
     head = forms[:len(family["roots"])]
     assert head == sorted(head, key=str.lower) and len(head) == len(family["roots"])
     assert f"### {family['label']} by meaning" in text
+    assert f"### Phrases in {family['label']}" in text
     from studio_routes.world_exports import get_lexicon_export
     response = get_lexicon_export("dictionary", path, {"format": ["dictionary"]}, {})
     assert getattr(response, "download_name", "").endswith("_dictionary.md")
