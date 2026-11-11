@@ -1548,6 +1548,37 @@
     /* The Compendium's front page: the world's map with its realms on it,
        a realm to start with, what changed lately and the shelves to browse.
        Set in above the Overview's own text after each render. */
+    /* Each realm's ground on the home map, from the political map's realm
+       field traced as outlines (world/realm_shapes.py, the same shapes the
+       World map tints by relations). A shaded area opens its realm's page
+       and shows its card like any other link; the pins over them stay the
+       keyboard's way in, so the areas are left out of the tab order. */
+    const homeAreas = { shapes: null, key: '', loading: null };
+    const REALM_TONES = 6;
+
+    function realmAreasHtml(shapes) {
+      const realms = (shapes?.realms || []).filter(row => row.key && Array.isArray(row.rings) && row.rings.length);
+      if (!realms.length) return '';
+      const paths = realms.map((row, at) => {
+        const d = row.rings.map(ring => `M${ring.map(([lon, lat]) => `${lon},${-lat}`).join('L')}Z`).join('');
+        return `<path class="compendium-home-realm" data-tone="${at % REALM_TONES}" data-compendium-open="realms:${escapeHtml(row.key)}" d="${d}"><title>${escapeHtml(row.name || '')}</title></path>`;
+      }).join('');
+      return `<svg class="compendium-home-realms" viewBox="-180 -90 360 180" preserveAspectRatio="none" aria-hidden="true" focusable="false">${paths}</svg>`;
+    }
+
+    function loadRealmAreas(worldId) {
+      const key = `${worldId}\n${currentRevision()}`;
+      if (homeAreas.key === key) return homeAreas.loading || Promise.resolve(homeAreas.shapes);
+      homeAreas.key = key;
+      homeAreas.shapes = null;
+      homeAreas.loading = json(`/api/worlds/${encodeURIComponent(worldId)}/realm-shapes`).then(result => {
+        if (homeAreas.key !== key) return null;
+        homeAreas.shapes = result.ok && Array.isArray(result.body?.realms) ? result.body : { realms: [] };
+        return homeAreas.shapes;
+      }).catch(() => null).finally(() => { if (homeAreas.key === key) homeAreas.loading = null; });
+      return homeAreas.loading;
+    }
+
     function homeHtml() {
       const draw = paint();
       const entries = view.index?.entries || [];
@@ -1559,7 +1590,7 @@
         return `<button type="button" class="compendium-home-pin" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
       }).join('');
       const map = mapSrc ? `<figure class="compendium-home-map">
-          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}">${pins}</div>
+          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}">${realmAreasHtml(homeAreas.shapes)}${pins}</div>
           <figcaption>${escapeHtml(realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
         </figure>` : '';
       const day = Math.floor(Date.now() / 86400000);
@@ -1635,6 +1666,13 @@
       home.querySelector('.compendium-home-map img')?.addEventListener('error', () => {
         home.querySelector('.compendium-home-map')?.remove();
       }, { once: true });
+      if (!home.querySelector('.compendium-home-realms')) {
+        loadRealmAreas(worldId)?.then?.(shapes => {
+          const frame = home.querySelector('.compendium-home-map-frame');
+          if (!shapes || !frame?.isConnected || frame.querySelector('.compendium-home-realms')) return;
+          frame.querySelector('img')?.insertAdjacentHTML('afterend', realmAreasHtml(shapes));
+        });
+      }
       // The featured realm's arms come with its dossier.
       const featured = home.querySelector('[data-featured]');
       const id = featured?.dataset?.featured;

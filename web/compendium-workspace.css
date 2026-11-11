@@ -524,6 +524,19 @@
   .compendium-home-map-frame { position: relative; line-height: 0; border: 1px solid var(--rule); }
   .compendium-home-map-frame img { width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: fill; }
   .compendium-home-map figcaption { color: var(--ink-3); font-size: var(--text-sm); }
+  /* Each realm's ground shaded over the relief; the pins stay above. */
+  .compendium-home-realms { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .compendium-home-realm {
+    --tone: var(--accent);
+    fill: color-mix(in srgb, var(--tone) 45%, transparent); stroke: var(--tone); stroke-width: 1.5px;
+    stroke-opacity: .9; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .12s;
+  }
+  .compendium-home-realm[data-tone="1"] { --tone: var(--info); }
+  .compendium-home-realm[data-tone="2"] { --tone: var(--ok); }
+  .compendium-home-realm[data-tone="3"] { --tone: var(--warning); }
+  .compendium-home-realm[data-tone="4"] { --tone: var(--accent-secondary); }
+  .compendium-home-realm[data-tone="5"] { --tone: var(--danger); }
+  .compendium-home-realm:hover { fill: color-mix(in srgb, var(--tone) 70%, transparent); stroke-opacity: 1; }
   .compendium-home-pin {
     position: absolute; left: var(--x); top: var(--y); width: 0; height: 0; padding: 0;
     border: 0; background: none; cursor: pointer;
