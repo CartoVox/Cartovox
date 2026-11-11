@@ -176,6 +176,14 @@ ROUTE_NAMES = {
     ("animation_exports.py", "get_animation"): ["animation_id + path.suffix"],
     # Named with its extension when made (world/large_maps.py run_export).
     ("large_maps.py", "_download"): ["name"],
+    # A large PNG map printed as a tiled poster; the walk finds it in the
+    # route and in its nested reader both.
+    ("large_maps.py", "get_large_map_poster"): [
+        "f\"{name.rsplit('.', 1)[0]} poster {shape['across']}x{shape['down']}.pdf\""],
+    ("large_maps.py", "read"): [
+        "f\"{name.rsplit('.', 1)[0]} poster {shape['across']}x{shape['down']}.pdf\""],
+    # name is world-tour.html or world-tour-players.html.
+    ("world_tour.py", "get_world_tour_page"): ["f\"{stem}_{name.replace('-', '_')}\""],
     ("collection.py", "dispatch_collection_route"): ["identifier + '.cartovox'"],
     ("world_exports.py", "_saved_file"): ["download_name"],
     ("world_exports.py", "get_projection"): ["f'{_stem(world_dir)}_{output_name}'"],
@@ -207,10 +215,12 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_vtt_map"): [
         "f'{_stem(world_dir)}.atlas-collection.zip' if kind == 'atlas' else f'{_stem(world_dir)}_{kind}_map.zip'"],
     ("world_exports.py", "get_hexcrawl"): ["f'{_stem(world_dir)}_hexcrawl_{size:g}km.zip'"],
-    ("world_exports.py", "_hex_map"): ["f'{_stem(world_dir)}_hexmap_{size:g}km.png'"],
+    ("world_exports.py", "_hex_map"): [
+        "f'{_stem(world_dir)}_hexmap_{size:g}km.png'",
+        "f'{_stem(world_dir)}_hexmap_{size:g}km_poster.pdf'"],
     ("world_exports.py", "get_pdf_atlas"): [
         "os.path.basename(path)",
-        "f'{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges)}.pdf'"],
+        "f'{_stem(world_dir)}_atlas_{page}{atlas_file_suffix(labelled, edges, colour)}.pdf'"],
     ("world_exports.py", "get_project_backup"): ["f'{_stem(world_dir)}_project.cartovox'"],
     ("world_exports.py", "get_scientific_zip"): ["f'{_stem(world_dir)}_scientific_data.zip'"],
     ("world_exports.py", "get_terrain_kit"): ["f'{_stem(world_dir)}_terrain_kit.zip'"],
@@ -297,6 +307,10 @@ COMPUTED_PAGE_NAMES = {
     ("city-panels.js", "filename"): "`${name}.${kind}`, kind svg or png (the illustrated sheet)",
     ("city-export.js", "filename"):
         "ends `.${out.ext}`: png, zip, svg, pdf, dd2vtt or geojson; city-oblique.js passes '(tilted view).png'",
+    ("weather-year.js", "'weather-year-' + year.layer + '.' + extension"): "extension is mp4 or webm",
+    ("sky-observatory.js",
+     "`${kind==='tonight'?'tonights-sky':kind==='both'?'planisphere':`${kind}ern-star-chart`}.${format}`"):
+        "format is svg, png or pdf (the chart menu's kind:format)",
 }
 
 
