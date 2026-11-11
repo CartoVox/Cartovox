@@ -344,6 +344,7 @@
     "GET /api/scenes/{scene_id}/atlas-source": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/backup": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/fog": {"service": "world.scene_projects", "side_effect": "read-only"},
+    "GET /api/scenes/{scene_id}/ground": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/hierarchy": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/hotspots": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/link": {"service": "world.scene_projects", "side_effect": "read-only"},

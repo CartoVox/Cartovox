@@ -66,5 +66,13 @@
     }
     return objects;
   }
-  return {validate,templates,layout,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
+  /* A battle map read from the scene's linked world place
+     (world/battle_ground.py, GET /api/scenes/<id>/ground): the server lays
+     the objects out; each takes the editor's defaults under its own fields. */
+  function fromGround(ground,defaults){
+    if(!ground||!Array.isArray(ground.objects))throw Error('The linked place could not be read.');
+    return ground.objects.map(item=>({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),
+      name:item.kind[0].toUpperCase()+item.kind.slice(1).replaceAll('_',' '),...item}));
+  }
+  return {validate,templates,layout,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
 }));

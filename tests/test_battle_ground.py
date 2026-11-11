@@ -1,0 +1,61 @@
+"""A battle map laid out from the world place its scene is linked to."""
+import pytest
+
+from world import battle_ground, map_objects, scene_projects as scenes
+
+
+def cell(biome="Temperate broadleaf forest", canopy=.8, slope=.004, rockiness=.1, river=False,
+         width=0.0, lake=False, water=False, tier=None):
+    return {
+        "surface": {"kind": "water" if water else "land", "terrain_slope_m_m": slope},
+        "ecology": {"biome": biome, "canopy_fraction": canopy, "wetland": None, "dunes": None},
+        "hydrology": {"river": river, "bankfull_width_m": width, "lake": lake},
+        "surface_geology": {"rockiness": rockiness, "rock": "Granite"},
+        "climate": {"temperature_coldest_c": 2.0},
+        "civilization": {"settlement": {"tier": tier} if tier else None},
+    }
+
+
+def objects_of(result):
+    rows = [{**map_objects.DEFAULT, "id": f"o{i}", **row} for i, row in enumerate(result["objects"])]
+    map_objects.clean_objects(rows)  # every object is one the editor accepts
+    return result["objects"]
+
+
+def test_a_river_town_in_the_forest_has_its_river_bridge_road_houses_and_trees():
+    ground = battle_ground.summary(cell(river=True, width=40, tier="Town"), {"name": "Ahihara", "category": "settlements"})
+    result = battle_ground.layout(ground, "seed")
+    rows = objects_of(result)
+    names = [row["name"] for row in rows if "name" in row]
+    assert "River" in names and "Bridge" in names and "Road" in names and "Ford stone" not in names
+    assert sum(row["kind"] == "house" for row in rows) >= 4
+    assert sum(row["kind"] == "broadleaf_tree" for row in rows) >= 18
+    assert result["background"] == battle_ground.GROUND["forest"]
+    keys = [row["key"] for row in result["reading"]]
+    assert "a river about {width} m wide" in keys and "houses along the road" in keys
+    # The middle of the sheet stays open for the fight.
+    assert not any(row["kind"] == "broadleaf_tree" and abs(row["x"] - 50) < 9 and abs(row["y"] - 50) < 9 for row in rows)
+    assert battle_ground.layout(ground, "seed") == result  # the same place always gives the same map
+
+
+def test_wild_ground_reads_as_its_biome():
+    desert = battle_ground.layout(battle_ground.summary(cell("Hot desert", canopy=.01, rockiness=.6, slope=.06),
+                                                        {"category": "caves"}), "a")
+    kinds = {row.get("name") for row in objects_of(desert)}
+    assert {"Dune", "Boulder", "Cave mouth", "Ridge edge"} <= kinds and "Road" not in kinds
+    assert desert["background"] == battle_ground.GROUND["sand"]
+    taiga = objects_of(battle_ground.layout(battle_ground.summary(cell("Boreal forest (taiga)", canopy=.6), {}), "b"))
+    assert any(row["kind"] == "tree" for row in taiga)
+    river = objects_of(battle_ground.layout(battle_ground.summary(cell(canopy=.2, river=True, width=5), {}), "c"))
+    assert sum(row.get("name") == "Ford stone" for row in river) == 3
+    sea = battle_ground.layout(battle_ground.summary(cell(water=True, canopy=0), {"category": "sea_vents"}), "d")
+    assert sea["objects"] == [] and sea["background"] == battle_ground.GROUND["sea"]
+    shore = objects_of(battle_ground.layout(battle_ground.summary(cell(water=True, canopy=0), {"category": "ports"}), "e"))
+    assert {"Shore", "Beach", "Road"} <= {row.get("name") for row in shore}
+
+
+def test_an_unlinked_scene_is_told_to_link_a_place(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
+    identifier = scenes.create("Ford")["id"]
+    with pytest.raises(ValueError, match="Link this scene to a place"):
+        battle_ground.read(identifier)

@@ -3775,8 +3775,33 @@
       structureStatus(`Placed a linked copy of ${structure.name}. It follows the saved structure when you update it from Linked copies; Undo removes it.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
     }
 
-    function createScene() {
-      const layout = sceneTools.layout(node('render-scene-template').value, studio.catalog.object_defaults);
+    /* "From the linked place": the scene's linked world place, read on the
+       server and laid out as ground, water, trees and rock. */
+    async function placeLayout() {
+      const say = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+        ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+      const scene = state.activeWorldId;
+      if (!/^scene_[0-9a-f]{32}$/.test(scene || '')) throw Error(say('Open a saved scene first.'));
+      const response = await request(`/api/scenes/${scene}/ground`);
+      const ground = await response.json();
+      if (!response.ok) throw Error(ground.error || say('The linked place could not be read.'));
+      return {ground, objects: sceneTools.fromGround(ground, studio.catalog.object_defaults),
+        said: say('Laid out from {place}: {reading}.', {place: ground.place,
+          reading: ground.reading.map(row => say(row.key, row.values)).join(', ')})};
+    }
+
+    async function createScene() {
+      const template = node('render-scene-template').value;
+      let layout, place = null;
+      try {
+        if (template === 'place') {
+          place = await placeLayout();
+          layout = place.objects;
+        } else layout = sceneTools.layout(template, studio.catalog.object_defaults);
+      } catch (error) {
+        message(error.message);
+        return;
+      }
       if (objects().length + layout.length > MAX_OBJECTS) {
         message(`This layout would exceed ${MAX_OBJECTS} objects.`);
         return;
@@ -3784,6 +3809,7 @@
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
       change(() => {
         objects().push(...layout.map(item => groupTools.assign({...item, layer: activeLayer},[...groupScope,...groupTools.path(item)])));
+        if (place) studio.appearance.scene.background = place.ground.background;
         studio.appearance.scene.space = 'local';
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
@@ -3791,6 +3817,7 @@
         layout.forEach(o => selection.add(o.id));
         selected = layout.at(-1)?.id || '';
       }, 'apply starting scene layout');
+      if (place) message(place.said);
     }
 
     function init() {

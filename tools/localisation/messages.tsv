@@ -14222,3 +14222,25 @@ Strong start saved.	Starker Einstieg gespeichert.	Démarrage percutant enregistr
 Secret found.	Geheimnis gefunden.	Secret trouvé.	Secreto hallado.	Segredo encontrado.	Sekret znaleziony.
 Secret kept for later.	Geheimnis für später aufgehoben.	Secret gardé pour plus tard.	Secreto guardado para más tarde.	Segredo guardado para depois.	Sekret zachowany na później.
 Secret removed.	Geheimnis entfernt.	Secret retiré.	Secreto quitado.	Segredo removido.	Sekret usunięty.
+From the linked place	Vom verknüpften Ort	Depuis le lieu lié	Desde el lugar enlazado	A partir do lugar vinculado	Z powiązanego miejsca
+Open a saved scene first.	Öffne zuerst eine gespeicherte Szene.	Ouvrez d’abord une scène enregistrée.	Abre primero una escena guardada.	Abra primeiro uma cena salva.	Najpierw otwórz zapisaną scenę.
+The linked place could not be read.	Der verknüpfte Ort konnte nicht gelesen werden.	Le lieu lié n’a pas pu être lu.	No se pudo leer el lugar enlazado.	Não foi possível ler o lugar vinculado.	Nie udało się odczytać powiązanego miejsca.
+Laid out from {place}: {reading}.	Angelegt nach {place}: {reading}.	Disposé d’après {place} : {reading}.	Dispuesto a partir de {place}: {reading}.	Disposto a partir de {place}: {reading}.	Ułożono według miejsca {place}: {reading}.
+{biome}, about {percent}% tree cover	{biome}, etwa {percent} % Baumbedeckung	{biome}, environ {percent} % de couvert arboré	{biome}, unos {percent} % de cubierta arbórea	{biome}, cerca de {percent}% de cobertura arbórea	{biome}, około {percent}% pokrycia drzewami
+Open water: nothing to stand on but a ship's deck	Offenes Wasser: nichts zum Stehen außer einem Schiffsdeck	Eau libre : rien où se tenir sauf le pont d’un navire	Aguas abiertas: nada donde pisar salvo la cubierta de un barco	Águas abertas: nada onde pisar a não ser o convés de um navio	Otwarta woda: nie ma gdzie stanąć poza pokładem statku
+a river about {width} m wide	ein Fluss, etwa {width} m breit	une rivière d’environ {width} m de large	un río de unos {width} m de ancho	um rio com cerca de {width} m de largura	rzeka szeroka na około {width} m
+a stream	ein Bach	un ruisseau	un arroyo	um riacho	strumień
+a lake shore	ein Seeufer	une rive de lac	una orilla de lago	uma margem de lago	brzeg jeziora
+the sea shore	die Meeresküste	le bord de mer	la orilla del mar	a beira-mar	brzeg morza
+houses along the road	Häuser an der Straße	des maisons le long de la route	casas a lo largo del camino	casas ao longo da estrada	domy wzdłuż drogi
+a track across the ground	ein Pfad quer über das Gelände	une piste à travers le terrain	una senda que cruza el terreno	uma trilha atravessando o terreno	ścieżka przez teren
+standing water and reeds	stehendes Wasser und Schilf	de l’eau stagnante et des roseaux	agua estancada y juncos	água parada e juncos	stojąca woda i trzciny
+drifting dunes	Wanderdünen	des dunes mouvantes	dunas errantes	dunas móveis	wędrujące wydmy
+{count} trees	{count} Bäume	{count} arbres	{count} árboles	{count} árvores	drzewa: {count}
+{rock} boulders	Findlinge aus {rock}	des blocs de {rock}	rocas de {rock}	rochas de {rock}	głazy ({rock})
+boulders	Findlinge	des blocs rocheux	rocas	rochas	głazy
+steep ground with a ridge edge	steiles Gelände mit einer Kammkante	un terrain escarpé bordé d’une arête	terreno empinado con un borde de cresta	terreno íngreme com uma borda de crista	strome zbocze z krawędzią grzbietu
+a cave mouth	ein Höhleneingang	l’entrée d’une grotte	la boca de una cueva	a entrada de uma caverna	wejście do jaskini
+a steaming hot spring	eine dampfende heiße Quelle	une source chaude fumante	una fuente termal humeante	uma fonte termal fumegante	parujące gorące źródło
+an old lava flow	ein alter Lavastrom	une ancienne coulée de lave	una antigua colada de lava	um antigo fluxo de lava	dawny potok lawy
+snow drifts in the cold season	Schneewehen in der kalten Jahreszeit	des congères à la saison froide	ventisqueros en la estación fría	montes de neve na estação fria	zaspy śnieżne w chłodnej porze roku
