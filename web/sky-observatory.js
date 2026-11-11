@@ -435,6 +435,12 @@
    listen(node('sky-position'),'keydown',event=>{if(event.key==='Enter'&&event.target.matches('input')){event.preventDefault();pause();readouts();refresh();}});
    listen(node('sky-position'),'change',event=>{if(event.target.matches('input')){pause();readouts();refresh();}});
    for(const id of ['sky-day','sky-hour']){listen(node(id),'input',()=>{pause();refreshSoon();});listen(node(id),'change',()=>{pause();readouts();refresh();});}
+   // One date with the Weather year and the Satellite look (shared-helpers.js shareWorldDate).
+   const Helpers=globalThis.AtlasHelpers;
+   listen(node('sky-day'),'input',()=>Helpers?.shareWorldDate?.(doc,state.activeWorldId,Number(node('sky-day').value)||0,'sky'));
+   listen(doc,Helpers?.WORLD_DATE_EVENT||'cartovox:world-date',event=>{const d=event.detail||{};
+    if(!host.open||playing||d.source==='sky'||d.worldId!==state.activeWorldId)return;
+    const day=String(Math.round(Number(d.day)||0));if(node('sky-day').value!==day){node('sky-day').value=day;refreshSoon();}});
    listen(node('sky-stage'),'click',placeObserver);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});

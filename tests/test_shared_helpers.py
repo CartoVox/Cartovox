@@ -118,6 +118,26 @@ def test_pure_helpers_and_the_blob_download():
     assert result["frozen"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_one_date_is_told_to_every_surface_and_a_stepped_one_takes_the_nearest():
+    """The Weather year, the Sky window and the Satellite look share one date
+    of the world's year; a surface with whole steps takes the nearest one,
+    round the year's end as well."""
+    result = _run("""
+      const told = [];
+      globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init.detail; } };
+      const doc = { dispatchEvent: event => told.push([event.type, event.detail]) };
+      helpers.shareWorldDate(doc, 'w1', 120.5, 'sky');
+      return { told, here: helpers.sharedWorldDate('w1'), elsewhere: helpers.sharedWorldDate('w2'),
+        nearest: helpers.nearestDay([0, 91, 182, 273], 120.5, 365),
+        roundTheEnd: helpers.nearestDay([10, 100, 300], 360, 365),
+        none: helpers.nearestDay([], 4, 365) };
+    """)
+    assert result["told"] == [["cartovox:world-date", {"worldId": "w1", "day": 120.5, "source": "sky"}]]
+    assert result["here"] == 120.5 and result["elsewhere"] is None
+    assert result["nearest"] == 1 and result["roundTheEnd"] == 0 and result["none"] == -1
+
+
 def _scripts(page):
     return re.findall(r'<script[^>]*\bsrc="/?([^"]+\.js)"', (WEB / page).read_text(encoding="utf-8"))
 

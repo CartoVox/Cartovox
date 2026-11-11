@@ -120,7 +120,8 @@
 
   function create({ document: doc, window: win }) {
     const node = id => doc.getElementById(id);
-    const appState = () => globalThis.AtlasHelpers?.appState?.() || {};
+    const Helpers = globalThis.AtlasHelpers;
+    const appState = () => Helpers?.appState?.() || {};
     let settings = { clouds: true, season: 'midsummer', night: false, hourStep: DEFAULT_HOUR_STEP };
     let drift = false;
     let frame = 0;
@@ -448,6 +449,23 @@
         settings.season = SEASONS.includes(event.target.value) ? event.target.value : 'midsummer';
         frame = 0;
         save();
+        sync();
+        // One date with the Weather year and the Sky window: the season's day.
+        const day = info?.season_days?.[settings.season];
+        if (day != null) Helpers?.shareWorldDate?.(doc, appState().activeWorldId, day, 'satellite');
+      });
+      // A date moved there takes the saved season nearest it.
+      doc.addEventListener?.(Helpers?.WORLD_DATE_EVENT || 'cartovox:world-date', event => {
+        const detail = event.detail || {};
+        const days = info?.season_days;
+        if (detail.source === 'satellite' || !days || detail.worldId !== appState().activeWorldId) return;
+        const index = Helpers?.nearestDay?.(SEASONS.map(season => days[season]), Number(detail.day), info.year_days) ?? -1;
+        const season = SEASONS[index];
+        if (!season || season === settings.season) return;
+        settings.season = season;
+        frame = 0;
+        save();
+        syncControls();
         sync();
       });
       node('map-satellite-drift')?.addEventListener('change', event => {

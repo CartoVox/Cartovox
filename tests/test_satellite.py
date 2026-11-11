@@ -267,8 +267,11 @@ def test_storm_tracks_are_read_once_per_revision(tmp_path, monkeypatch):
     # A day of this world's own length on: a third of the way along.
     day_hours = clouds._saved_config(str(world)).day_length_hours
     assert clouds.season_storms(str(world), "spring", day_hours)[0]["lat"] == round(15.0 + 5.0 / 3.0, 3)
-    clouds.season_summary(str(world), "spring")
+    summary = clouds.season_summary(str(world), "spring")
     assert len(calls) == 1
+    # Every season's day, for the date shared with the Weather year and Sky.
+    assert summary["season_days"]["spring"] == day
+    assert set(summary["season_days"]) <= set(clouds.SEASONS) and summary["year_days"] > 0
     kept = next((tmp_path / ".map-tiles").glob("storms-*.json"))
     assert "pressure" not in kept.read_text()
 

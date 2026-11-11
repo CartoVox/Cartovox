@@ -34,6 +34,37 @@
     return typeof task === 'function' ? task() : task;
   }
 
+  /* One date for a world's year: the Weather year's step, the Sky window's
+     day and the Satellite look's season follow one another. A surface whose
+     date the author moves tells the others (`cartovox:world-date`, detail
+     {worldId, day, source}), and one that opens later starts at the last
+     date told. Days are days of the world's year; a surface with whole
+     steps takes the one nearest round the year (`nearestDay`). */
+  const WORLD_DATE_EVENT = 'cartovox:world-date';
+  let worldDate = null;
+  function shareWorldDate(doc, worldId, day, source) {
+    const value = Number(day);
+    if (!worldId || !Number.isFinite(value)) return;
+    worldDate = { worldId, day: value, source };
+    const Event = globalThis.CustomEvent;
+    if (typeof doc?.dispatchEvent !== 'function' || typeof Event !== 'function') return;
+    doc.dispatchEvent(new Event(WORLD_DATE_EVENT, { detail: { ...worldDate } }));
+  }
+  function sharedWorldDate(worldId) {
+    return worldDate && worldDate.worldId === worldId ? worldDate.day : null;
+  }
+  function nearestDay(days, day, yearDays) {
+    const year = Number(yearDays) > 0 ? Number(yearDays) : 365.25;
+    let best = -1;
+    let gap = Infinity;
+    (days || []).forEach((candidate, index) => {
+      if (!Number.isFinite(Number(candidate))) return;
+      const apart = Math.abs(((Number(candidate) - day) % year + year * 1.5) % year - year / 2);
+      if (apart < gap) { gap = apart; best = index; }
+    });
+    return best;
+  }
+
   // Keep a control's icon and marked label through busy/reset transitions.
   // The message key must follow the label so later language changes work.
   function setControlLabel(control, key, text = key) {
@@ -498,6 +529,10 @@
     BUILD_KINDS,
     BUILD_TIERS,
     trackWork,
+    WORLD_DATE_EVENT,
+    shareWorldDate,
+    sharedWorldDate,
+    nearestDay,
     setControlLabel,
     confirmThen,
     appState,

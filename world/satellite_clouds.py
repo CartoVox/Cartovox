@@ -748,8 +748,13 @@ def season_summary(world_dir, season):
                 "note": "This world keeps no saved seasons to read clouds from."}
     storms = season_storms(world_dir, season)
     day = season_day(world_dir, season)
+    # Every saved season's day, so the look can follow the date the Weather
+    # year or the Sky window is moved to (web/shared-helpers.js shareWorldDate).
+    days = {name: season_day(world_dir, name) for name in SEASONS}
     return {"available": True, "season": season, "revision": revision(world_dir),
             "day_of_year": day,
+            "season_days": {name: value for name, value in days.items() if value is not None},
+            "year_days": float(getattr(_saved_config(world_dir), "year_length_days", 365.25)),
             "cover": round(global_mean_cover(cover["cover"], cover["latitude"]), 3),
             "storms": storms,
             "drift": {"frames": DRIFT_FRAMES, "step_hours": DRIFT_STEP_HOURS}}

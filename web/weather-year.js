@@ -267,7 +267,8 @@
       const Sky = typeof module !== 'undefined' && module.exports
         ? require('./sky-observatory.js') : globalThis.AtlasSkyObservatory;
       const observatory = Sky?.create({document:doc, window:win, state, fetch:request,
-        getDay:()=>year.index?.dates?.[year.step]?.day_of_year || 0,
+        // The shared date when one was told, else this step's.
+        getDay:()=>Helpers?.sharedWorldDate?.(state.activeWorldId) ?? (year.index?.dates?.[year.step]?.day_of_year || 0),
         onClose:()=>{if(isOpen())startAnimation();}});
       let loadVersion = 0;
       let eventsVersion = 0;
@@ -360,6 +361,9 @@
           if (slider) {
             slider.max = String(Math.max(0, data.steps - 1));
             if (Number(slider.value) >= data.steps) slider.value = '0';
+            // The date the Sky window or the Satellite look last stood at.
+            const shared = stepNearDay(Helpers?.sharedWorldDate?.(worldId));
+            if (shared >= 0) slider.value = String(shared);
             year.step = Number(slider.value || 0);
           }
           const note = node('weather-year-note');
@@ -1249,6 +1253,7 @@
         if (!event || !event.steps?.length) return;
         pause();
         setStep(event.steps[0]);
+        shareStep();
       }
 
       function setControlsEnabled(enabled) {
@@ -1736,6 +1741,26 @@
 
       // ---- transport -------------------------------------------------------
 
+      /* The shared date (shared-helpers.js shareWorldDate): the step nearest
+         a day of the year, and this step's day told to the Sky window and
+         the Satellite look when the author moves it. */
+      function stepNearDay(day) {
+        if (day == null || !year.index?.dates?.length) return -1;
+        return Helpers?.nearestDay?.(year.index.dates.map(date => date.day_of_year), Number(day),
+          Number(year.index.calendar?.year_days) || 0) ?? -1;
+      }
+      function shareStep() {
+        const day = year.index?.dates?.[year.step]?.day_of_year;
+        if (day != null) Helpers?.shareWorldDate?.(doc, year.worldId, day, 'weather');
+      }
+      function followSharedDate(event) {
+        const detail = event?.detail || {};
+        if (detail.source === 'weather' || detail.worldId !== year.worldId || !isOpen()
+          || year.playing || year.recording) return;
+        const step = stepNearDay(detail.day);
+        if (step >= 0 && step !== year.step) setStep(step);
+      }
+
       function setStep(step) {
         if (!year.index) return;
         year.step = ((Number(step) % year.steps) + year.steps) % year.steps;
@@ -1909,7 +1934,9 @@
         listen(node('weather-year-step'), 'input', event => {
           pause();
           setStep(event.target?.value ?? node('weather-year-step')?.value);
+          shareStep();
         });
+        listen(doc, Helpers?.WORLD_DATE_EVENT || 'cartovox:world-date', followSharedDate);
         listen(node('btn-weather-year-play'), 'click', togglePlay);
         listen(node('weather-year-wind'), 'change', changeOverlays);
         listen(node('weather-year-currents'), 'change', changeOverlays);
