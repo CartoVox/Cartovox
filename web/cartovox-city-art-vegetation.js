@@ -195,7 +195,17 @@ export function blockGreenery(chunk){
    continue;
   }
   let lanes=[];
-  if((ward==='green'||ward==='park')&&area>2500&&ring.length>=4){
+  if(ward==='green'){
+   // A village green is open grass grazed and played on: a few old trees round its
+   // edge, none across the middle, and no park's paths (a green with groves and two
+   // crossing walks read as a town park).
+   for(let y=y0+5;y<y1;y+=12)for(let x=x0+5;x<x1;x+=12){
+    const px=x+(rnd()-.5)*8,py=y+(rnd()-.5)*8,r=3.4+rnd()*2.4;
+    if(rnd()<.45&&inside(px,py,r*.7)&&distanceToRing(px,py,ring)<r+6&&!wet(px,py,r))trees.push(px,py,r);
+   }
+   continue;
+  }
+  if(ward==='park'&&area>2500&&ring.length>=4){
    // Two paths crossing the park, edge to edge through its middle.
    const mid=k=>{const a=ring[k%ring.length],b=ring[(k+1)%ring.length];return [(a[0]+b[0])/2,(a[1]+b[1])/2];};
    const half=Math.floor(ring.length/2);

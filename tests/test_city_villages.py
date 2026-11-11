@@ -45,3 +45,43 @@ out({street,river,cross});
     assert street['tofts'] >= 1
     # The village on the stream has its mill; the others have none.
     assert river['mill'] == 1 and street['mill'] == 0 and cross['mill'] == 0
+
+
+def test_cottages_stand_apart_crofts_are_long_strips_and_a_hamlet_is_its_farmsteads():
+    result = run("""
+const look=async(population,bearings,seed=42)=>{
+ const input=inputFor(population);
+ input.recipe.seed=seed;
+ Object.assign(input.recipe.settlement,{walls:false,roadBearings:bearings});
+ const g=await city.generateCity(input),chunk=doc.decodeChunk(g.chunks.get('d1'));
+ const kinds=chunk.enums['buildings.kind'],wards=chunk.enums['blocks.ward'],roles=chunk.enums['streets.role'];
+ const rings=[],count={};
+ for(let i=0;i<chunk.buildings.count;i++){const k=kinds[chunk.buildings.kind[i]];count[k]=(count[k]||0)+1;if(k==='house')rings.push(doc.ringOf(chunk,'buildings',i));}
+ // Houses that stand wall to wall with another (a corner within half a metre of it).
+ const gap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+ const touching=rings.filter((r,i)=>rings.some((s,j)=>j!==i&&r.some(p=>s.some((q,k)=>gap(p,q,s[(k+1)%s.length])<.5)))).length;
+ // The crofts' plots: long over wide.
+ const toft=wards.indexOf('toft'),long=[];
+ for(let i=0;i<chunk.lots.count;i++){
+  if(chunk.blocks.ward[chunk.lots.block[i]]!==toft)continue;
+  const r=doc.ringOf(chunk,'lots',i),e=r.map((p,k)=>Math.hypot(r[(k+1)%r.length][0]-p[0],r[(k+1)%r.length][1]-p[1])).sort((a,b)=>b-a);
+  long.push(e[0]/Math.max(1,e[Math.min(2,e.length-1)]));
+ }
+ const streetRoles=new Set();for(let i=0;i<chunk.streets.count;i++)streetRoles.add(roles[chunk.streets.role[i]]);
+ const props=chunk.enums['props.kind'],wells=[...Array(chunk.props.count).keys()].filter(i=>props[chunk.props.kind[i]]==='well').length;
+ return {count,houses:rings.length,touching,crofts:long.length,long:long.filter(x=>x>=2.5).length,roles:[...streetRoles],wells,people:g.header.population.placed};
+};
+out({village:await look(300,[0,90,180,270]),street:await look(150,[0,180]),hamlet:await look(60,[0,180]),cross:await look(90,[0,120,240],5)});
+""", timeout=300)
+    village, street, hamlet, cross = result['village'], result['street'], result['hamlet'], result['cross']
+    # A village's cottages stand apart, each in its garden: hardly one wall to wall.
+    assert village['touching'] <= village['houses'] * .1, village
+    # Its crofts are long strips back from the street, each farmhouse with its barn.
+    assert street['crofts'] >= 4 and street['long'] >= street['crofts'] * .7, street
+    assert street['count'].get('barn', 0) >= 2, street
+    for h in (hamlet, cross):
+        # A hamlet is its farmsteads along its road: no church, a barn to most farmhouses,
+        # a well, and no ring of back lanes round them.
+        assert 'church' not in h['count'] and h['count'].get('barn', 0) >= h['houses'] * .6, h
+        assert 5 <= h['houses'] <= 16 and h['wells'] == 1, h
+        assert set(h['roles']) <= {'main', 'approach', 'bridge', 'quay'}, h

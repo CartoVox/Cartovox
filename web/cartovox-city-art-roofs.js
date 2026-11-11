@@ -20,7 +20,7 @@ const NONE=0xffffffff;
 /* Lit windows in each building's roof (dormers and the windows of its upper rooms, seen
    from above: a hash of the building and the window says which are lit), a row a third
    of the way in from each long wall. Shops and halls are lit more often than houses. */
-const WINDOW_SHARE={house:.4,townhouse:.45,hall:.6,church:.55,palace:.65,keep:.35,tower:.3,gatehouse:.3,shop:.6,inn:.75};
+const WINDOW_SHARE={house:.4,barn:.04,townhouse:.45,hall:.6,church:.55,palace:.65,keep:.35,tower:.3,gatehouse:.3,shop:.6,inn:.75};
 function litWindows(chunk,items,style,full,origin){
  const t=chunk.buildings,kinds=chunk.enums['buildings.kind'],panes=[];
  const size=full?.6:.9,step=full?3:4.2;

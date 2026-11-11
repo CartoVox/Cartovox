@@ -27,6 +27,7 @@ import {emptyChunk,packRings,encodeChunk,sha256Hex,specHash,chunkCounts,NONE,STR
 import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
+import {FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
 import * as Det from './cartovox-settlement-math.js';
 
 /* generate()'s seeded draw (cartovox-settlement.js), so the plan axis it takes from the
@@ -512,7 +513,7 @@ function deepest(ring){
  * 'mill'). Returns the props ({at, kind, size}: a pond's size is its width); marks the
  * mill in `town.buildings`.
  */
-function villageHeart(town,{rivers,wet}){
+function villageHeart(town,{rivers,wet,streets}){
  const props=[];
  const greens=town.blocks.filter(b=>b.ward==='green'||b.ward==='market');
  const heart=greens.map(b=>({b,in:deepest(b.ring)})).filter(g=>g.in)
@@ -522,6 +523,20 @@ function villageHeart(town,{rivers,wet}){
   const at=[Math.round(cx*100)/100,Math.round(cy*100)/100];
   if(heart.b.ward==='green'&&r>=4&&!wet(at))props.push({at,kind:'pond',size:Math.round(r*20)/10});
   else props.push({at,kind:'well',size:2.4});
+ }else{
+  // A hamlet's well: by its lane where the lane comes nearest its middle, at the
+  // lane's side.
+  let best=null;
+  for(const s of streets)for(let i=1;i<s.points.length;i++){
+   const a=s.points[i-1],b=s.points[i],L=Det.hypot(b[0]-a[0],b[1]-a[1]);
+   if(L<8||s.role==='approach')continue;
+   const m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d=Det.hypot(m[0],m[1]);
+   if(!best||d<best.d)best={d,m,n:[-(b[1]-a[1])/L,(b[0]-a[0])/L],w:s.width||5};
+  }
+  if(best){
+   const off=best.w/2+2.5,at=[best.m[0]+best.n[0]*off,best.m[1]+best.n[1]*off].map(x=>Math.round(x*100)/100);
+   if(!wet(at)&&!town.buildings.some(b=>pointInRing(at,b.ring)))props.push({at,kind:'well',size:2.4});
+  }
  }
  if(rivers.length){
   let mill=null,best=30;
@@ -536,6 +551,82 @@ function villageHeart(town,{rivers,wet}){
   if(mill){mill.mill=true;mill.kind='mill';}
  }
  return props;
+}
+
+/* A hamlet's road and the ways into it: its main street, its roads in and its bridges
+   and landing, each road in carried on to the main street where the back lane it met is
+   gone. */
+function hamletLanes(streets){
+ const kept=streets.filter(s=>['main','approach','bridge','quay'].includes(s.role));
+ const main=kept.filter(s=>s.role==='main');
+ if(!main.length)return streets;
+ // A road in already carried on by another piece of itself is left as it is.
+ const touches=(p,own)=>kept.some(s=>s!==own&&s.points.some((q,i)=>i&&distToSegment(p,s.points[i-1],q)<3));
+ for(const s of kept){
+  if(s.role!=='approach')continue;
+  const inner=Det.hypot(...s.points[0])<Det.hypot(...s.points.at(-1))?0:s.points.length-1,p=s.points[inner];
+  if(touches(p,s))continue;
+  let best=null;
+  for(const m of main)for(let i=1;i<m.points.length;i++){
+   const a=m.points[i-1],b=m.points[i],d=[b[0]-a[0],b[1]-a[1]],l2=d[0]*d[0]+d[1]*d[1]||1;
+   const t=Math.max(0,Math.min(1,((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/l2)),q=[a[0]+d[0]*t,a[1]+d[1]*t],g=Det.hypot(q[0]-p[0],q[1]-p[1]);
+   if(!best||g<best.g)best={g,q};
+  }
+  if(!best||best.g>160)continue;
+  s.points=inner?[...s.points,best.q]:[best.q,...s.points];
+ }
+ return kept;
+}
+
+/* A rectangle w (along u) by d (along v) about c, as a ring. */
+function frameRect(c,u,v,w,d){
+ return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([a,b])=>[c[0]+u[0]*a+v[0]*b,c[1]+u[1]*a+v[1]*b]);
+}
+
+/**
+ * A farmhouse's farmstead: its barn across a yard behind it and, where its close has the
+ * room, a byre or a cart shed down one side of the yard, each standing clear of the
+ * close's hedges. A croft with its farmhouse alone read as a cottage in a long garden.
+ * Returns the new buildings ({kind: 'barn'}), which house no one.
+ */
+function farmsteads(town,seed){
+ const lots=new Map(town.lots.map(l=>[l.id,l])),out=[];
+ for(const b of town.buildings){
+  if(b.ward!=='toft'||b.church||b.castle)continue;
+  const lot=lots.get(b.lot);
+  if(!lot||lot.glebe)continue;
+  const rnd=random((seed^Math.imul(lot.id>>>0,0x9e3779b1))>>>0);
+  const u=[Det.cos(b.angle),Det.sin(b.angle)],h=centroid(b.ring),l=centroid(lot.ring);
+  let v=[-u[1],u[0]];
+  // Back from the lane: away from the frontage's street, else into the close.
+  const away=lot.frontage?[l[0]-lot.frontage.mid[0],l[1]-lot.frontage.mid[1]]:[l[0]-h[0],l[1]-h[1]];
+  if(away[0]*v[0]+away[1]*v[1]<0)v=[-v[0],-v[1]];
+  let u0=Infinity,u1=-Infinity,v1=-Infinity;
+  for(const p of b.ring){const du=(p[0]-h[0])*u[0]+(p[1]-h[1])*u[1],dv=(p[0]-h[0])*v[0]+(p[1]-h[1])*v[1];u0=Math.min(u0,du);u1=Math.max(u1,du);v1=Math.max(v1,dv);}
+  const clear=ring=>ring.every(p=>pointInRing(p,lot.ring)&&lot.ring.every((q,j)=>distToSegment(p,q,lot.ring[(j+1)%lot.ring.length])>=1.5))
+   &&!ring.some(p=>pointInRing(p,b.ring));
+  const at=(du,dv)=>[h[0]+u[0]*du+v[0]*dv,h[1]+u[1]*du+v[1]*dv];
+  const yard=5+rnd()*4,shift=(rnd()-.5)*(u1-u0)*.4;
+  let barn=null;
+  for(const k of [1,.8,.62]){
+   const w=(13+rnd()*7)*k,d=6.5+rnd()*1.5,ring=frameRect(at(shift,v1+yard+d/2),u,v,w,d);
+   if(clear(ring)){barn={ring,c:at(shift,v1+yard+d/2),w,d};break;}
+  }
+  if(!barn)continue;
+  out.push({ring:barn.ring,ranges:[{cx:barn.c[0],cy:barn.c[1],w:barn.w,d:barn.d}],roof:'gable',ward:'toft',lot:lot.id,angle:b.angle,area:barn.w*barn.d,frontage:false,kind:'barn'});
+  // The byre down one side of the yard, beside the house and up to the barn's front,
+  // so house, byre and barn close three sides of the yard.
+  if(lot.area<1300)continue;
+  const side=rnd()<.5?-1:1,len=yard+3,wide=5+rnd()*1.5;
+  for(const s of [side,-side]){
+   const c=at(s>0?u1+1.5+wide/2:u0-1.5-wide/2,v1-4+len/2),ring=frameRect(c,u,v,wide,len);
+   if(clear(ring)&&!ring.some(p=>pointInRing(p,barn.ring))){
+    out.push({ring,ranges:[{cx:c[0],cy:c[1],w:wide,d:len}],roof:'gable',ward:'toft',lot:lot.id,angle:b.angle,area:wide*len,frontage:false,kind:'barn'});
+    break;
+   }
+  }
+ }
+ return out;
 }
 
 export function fillDistrict(spec){
@@ -557,6 +648,10 @@ export function fillDistrict(spec){
  const town=planTown(recipe,options);
  const village=town.village;
  let streets=streetPieces(town,village);
+ // A hamlet's farmsteads stand in their closes off its road and a lane or two: the
+ // back lanes, loops and alleys a village's plan lays round them are its closes' hedges
+ // and the fields' edge, not lanes.
+ if(town.hamlet)streets=hamletLanes(streets);
  if(options.field)streets=extendApproaches(streets,options.field,town.builtRadius);
  keepLocked({streets,buildings:town.buildings},spec.locked);
  // The roads out of a town on open ground, first as the town alone would lay them.
@@ -587,13 +682,15 @@ export function fillDistrict(spec){
  const homes=town.buildings.length;
  // A village's heart: its pond on the green, or its well; and its mill by the water.
  const heart=village?villageHeart(town,{rivers:options.field?options.field.water.filter(w=>w.kind==='river'&&w.polygon).map(w=>w.polygon)
-  :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet}):[];
+  :(town.site?.bodies||[]).filter(body=>body.kind==='river'&&body.ring?.length>=3).map(body=>body.ring),wet,streets}):[];
+ // The farmhouses' barns and byres round their yards: they house no one.
+ if(village)town.buildings.push(...farmsteads(town,recipe.seed>>>0));
  town.buildings.push(...castle);
  streets.push(...out);
  const bbox=boxOf([...fabric,...streets.map(s=>s.points)]);
  const origin=[Math.round((bbox[0]+bbox[2])/2),Math.round((bbox[1]+bbox[3])/2)];
  const chunk=chunkFrom(spec.district,origin,{streets,blocks:town.blocks,lots:town.lots,buildings:town.buildings,props:heart},
-  {kind:b=>b.castle||b.mill?b.kind:b.church?'church':BUILDING_KIND[b.ward]||'house',storeys:b=>b.castle?b.storeys:b.church?1:STOREYS[b.ward]||1});
+  {kind:b=>b.kind||(b.church?'church':BUILDING_KIND[b.ward]||'house'),storeys:b=>b.castle?b.storeys:b.church||b.kind==='barn'?1:STOREYS[b.ward]||1});
 
  // The site water the plan stood beside, and water the author drew.
  const water=[];
@@ -606,7 +703,7 @@ export function fillDistrict(spec){
  const bridges=(town.bridges||[]).map((bridge,i)=>({id:`${spec.district}:bridge:${i}`,a:[bridge.a[0],bridge.a[1]],b:[bridge.b[0],bridge.b[1]],width:bridge.width}));
  const outline=townOutline(town.blocks.map(b=>b.ring));
  const footprint=outline[0]||[];
- const density=recipe.settlement.urbanDensity||(village?4:8);
+ const density=recipe.settlement.urbanDensity||(town.hamlet?FARMSTEAD_PEOPLE:village?4:8);
  return {
   chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),
   people:Math.min(recipe.settlement.population,Math.round(homes*density)),

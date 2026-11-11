@@ -111,6 +111,14 @@ function squareMonuments(chunk){
  * place, and whether the city has a network chunk of its own (`planned`: then only that
  * chunk's roads are drawn from afar).
  */
+/* Is a chunk a village's: a green among its blocks, or farmsteads and cottages alone (a
+   hamlet)? A town has its market instead, and a city's farmland its farms. */
+function villageChunk(chunk){
+ const wards=chunk.enums['blocks.ward'],used=new Set();
+ for(let i=0;i<chunk.blocks.count;i++)used.add(wards[chunk.blocks.ward[i]]);
+ return used.has('green')||used.size>0&&[...used].every(w=>w==='toft'||w==='residential');
+}
+
 export function paint(view,styleId,lod,box,extra={}){
  const style=styleFor(styleId),chunk=view.chunk,ops=[],art=view.art||(view.art={});
  const [x0,y0,x1,y1]=box,origin=chunk.origin;
@@ -121,11 +129,15 @@ export function paint(view,styleId,lod,box,extra={}){
   // Blocks grouped by tint: one fill per colour, not one per block.
   const groups=new Map(),detail=new Map();
   const wards=chunk.enums['blocks.ward'];
+  // A village's cottages stand in gardens and paddocks, not on a town's yards: its house
+  // blocks take the crofts' green, and their grass.
+  if(art.village===undefined)art.village=villageChunk(chunk);
   for(const i of blocks){
-   const ward=wards[chunk.blocks.ward[i]],tint=style.wards[ward]||style.lot;
+   const ward=wards[chunk.blocks.ward[i]],cottages=art.village&&ward==='residential';
+   const tint=cottages?mix(style.wards.residential||style.lot,style.wards.toft||style.lot,.75):style.wards[ward]||style.lot;
    const fill=overview?mix(tint,style.mass,.35):lod==='blocks'?mix(tint,style.mass,.3):tint;
    (groups.get(fill)||groups.set(fill,{ward,list:[]}).get(fill)).list.push(i);
-   const tex=close&&style.textures.ground?BLOCK_TEXTURE[ward]||(full?'dirt':null):null;
+   const tex=close&&style.textures.ground?(cottages?'grass':BLOCK_TEXTURE[ward])||(full?'dirt':null):null;
    if(tex)(detail.get(tex)||detail.set(tex,[]).get(tex)).push(i);
   }
   for(const [fill,{ward,list}] of groups){
