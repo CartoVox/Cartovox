@@ -190,3 +190,73 @@ def test_the_split_finish_is_the_server_finish(world):
             drawn[..., :3] = (0x33, 0x66, 0xaa)
         drawn[..., 3] = np.rint(drawn[..., 3] * .45)
         assert np.array_equal(drawn.astype(np.uint8), whole), layer
+
+
+def _only_package(world, appearance, width, only):
+    header, sheets = rs.preview_layers(world, width=width, layers=LAYERS, appearance=appearance, only=only)
+    offset = 0
+    for entry, sheet in zip(header["layers"], sheets):
+        entry.update(offset=offset, length=sheet.nbytes)
+        offset += sheet.nbytes
+    header["encoding"] = "raw"
+    head = json.dumps(header).encode("utf-8")
+    return struct.pack("<I", len(head)) + head + b"".join(sheet.tobytes() for sheet in sheets)
+
+
+def test_the_server_names_what_each_layer_reads_of_other_layers_styles(world):
+    header, _sheets = rs.preview_layers(world, width=256, layers=[*LAYERS, "legend", "compass"], only=[])
+    reads = header["style_reads"]
+    assert reads["labels"] == ["settlements"] and reads["legend"] == ["*"]
+    assert set(reads["compass"]) == {"labels", "captions", "border"}
+    assert "coastline" not in reads and "rivers" not in reads
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_line_width_redraws_only_its_layer_and_the_sheet_matches_the_server(world, tmp_path):
+    """A width asks for its own layer (and those drawn from its style) and
+    keeps the rest; the sheet it then paints is the server's preview."""
+    width = 256
+    before = _appearance(LOOKS["styled"][0], "none")
+    after = json.loads(json.dumps(before))
+    after["layer_styles"]["coastline"]["width"] = 2.5
+    full = tmp_path / "full.bin"
+    full.write_bytes(_package(world, before, width))
+    part = tmp_path / "part.bin"
+    part.write_bytes(_only_package(world, after, width, ["coastline"]))
+    target = tmp_path / "browser.png"
+    result = _node("""
+      const read = path => { const bytes = fs.readFileSync(path);
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length); };
+      let settings = {layers: JSON.parse(process.argv[3]), appearance: JSON.parse(process.argv[4])};
+      const fetched = [], timers = [];
+      let shown = null;
+      const preview = live.create({settings: () => settings, worldId: () => 'w',
+        setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: () => {},
+        fetchLayers: async body => { fetched.push(body.only || 'all');
+          return read(body.only ? process.argv[2] : process.argv[1]); },
+        show: frame => { shown = frame; }});
+      await preview.open();
+      const restyle = change => { const copy = JSON.parse(JSON.stringify(settings)); change(copy);
+        return live.restyled(settings, copy, {colour: new Map(), shared: new Set(), colourRead: false,
+          layerIds: settings.layers, styleReads: new Map([['labels', ['settlements']]])}); };
+      const sizes = restyle(s => { s.appearance.layer_styles.settlements = {size: 2}; });
+      const beyond = restyle(s => { s.appearance.layer_styles.coastline.width = 3; s.appearance.contour_interval = 900; });
+      settings = {layers: settings.layers, appearance: JSON.parse(process.argv[5])};
+      const state = preview.update();
+      timers.shift()();
+      for (let i = 0; i < 40; i += 1) await new Promise(done => setImmediate(done));
+      fs.writeFileSync(process.argv[6], shown.png());
+      return {state, fetched, sizes, beyond};
+    """, str(full), str(part), json.dumps(LAYERS), json.dumps(before), json.dumps(after), str(target))
+    assert result["state"] == "pending"
+    assert result["fetched"] == ["all", ["coastline"]]
+    # A symbol's size moves the names; anything beyond styles redraws all.
+    assert result["sizes"] == ["labels", "settlements"]
+    assert result["beyond"] is None
+    server = tmp_path / "server.png"
+    rs.preview(world, str(server), width=width, layers=LAYERS, appearance=after)
+    with Image.open(server) as image:
+        expected = np.asarray(image.convert("RGBA")).astype(np.int16)
+    with Image.open(target) as image:
+        drawn = np.asarray(image.convert("RGBA")).astype(np.int16)
+    assert np.abs(drawn - expected).max() <= 1

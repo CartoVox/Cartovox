@@ -230,9 +230,7 @@
       delete copy.resolution;
       const styles = copy.appearance?.layer_styles || {};
       for (const [id, spec] of Object.entries(styles)) {
-        delete spec.opacity;
-        delete spec.blend;
-        if (info.colour.get(id) && !(strict && info.colourRead)) delete spec.color;
+        drawnStyle(spec, id, info, strict);
         if (!Object.keys(spec).length) delete styles[id];
       }
       if (copy.appearance) delete copy.appearance.filter;
@@ -240,6 +238,36 @@
         copy.layers = strict ? copy.layers.filter(id => info.shared.has(id)).sort() : '*';
       }
       return stable(copy);
+    }
+
+    // A layer's style less what the browser lays on (in place).
+    function drawnStyle(spec, id, info, strict) {
+      delete spec.opacity;
+      delete spec.blend;
+      if (info.colour.get(id) && !(strict && info.colourRead)) delete spec.color;
+      return spec;
+    }
+
+    /* The layers to draw again when an edit changed only layers' styles
+       (a line's width, a symbol's size): each whose own style moved and
+       each drawn from one of those (`style_reads`: the legend, the
+       furniture, the names). null when anything else changed too. */
+    function restyled(before, after, info) {
+      const unstyled = value => {
+        const copy = JSON.parse(JSON.stringify(value || {}));
+        if (copy.appearance) delete copy.appearance.layer_styles;
+        return geometryKey(copy, info, true);
+      };
+      if (unstyled(before) !== unstyled(after)) return null;
+      const was = before?.appearance?.layer_styles || {};
+      const now = after?.appearance?.layer_styles || {};
+      const drawn = (styles, id) => stable(drawnStyle(JSON.parse(JSON.stringify(styles[id] || {})), id, info, true));
+      const changed = new Set([...Object.keys(was), ...Object.keys(now)]
+        .filter(id => drawn(was, id) !== drawn(now, id)));
+      if (!changed.size) return null;
+      const chosen = Array.isArray(after?.layers) ? after.layers : info.layerIds;
+      return chosen.filter(id => changed.has(id)
+        || (info.styleReads.get(id) || []).some(read => read === '*' || changed.has(read)));
     }
 
     function orderedLayers(chosen, order, catalog) {
@@ -274,6 +302,7 @@
         }
         return {colour, blend, shared: new Set(header.shared || []),
           colourRead: Boolean(header.colour_read), catalog: header.catalog_order,
+          styleReads: new Map(Object.entries(header.style_reads || {})),
           width: header.width, height: header.height, layerIds: header.layer_ids};
       }
 
@@ -356,10 +385,13 @@
 
       function install(world, value, pkg, merge) {
         const info = infoOf(pkg.header, merge ? held.info : null);
+        const redrawn = merge && [...pkg.layers.keys()].some(id => held.raw.has(id));
         const raw = merge ? new Map([...held.raw, ...pkg.layers]) : pkg.layers;
-        if (!merge) { prepared = new Map(); below = null; lastPaint = null; }
+        // A layer drawn again is not the one the kept sheets were made with.
+        if (!merge || redrawn) { below = null; lastPaint = null; }
+        if (!merge) prepared = new Map();
         else for (const id of pkg.layers.keys()) prepared.delete(id);
-        held = {world, raw, info, header: pkg.header,
+        held = {world, raw, info, header: pkg.header, value: JSON.parse(JSON.stringify(value || {})),
           looseKey: geometryKey(value, info, false), strictKey: geometryKey(value, info, true)};
       }
 
@@ -406,11 +438,20 @@
         if (!strict && !redraw) { reset(); return 'inactive'; }
         const painted = loose && paint(value);
         let only = null;
+        const chosen = Array.isArray(value.layers) ? value.layers : held.info.layerIds;
         if (strict && !painted) {
-          const chosen = Array.isArray(value.layers) ? value.layers : held.info.layerIds;
           only = chosen.filter(id => !held.raw.has(id));
           if (!only.length) return 'instant';
           if (!redraw) { reset(); return 'inactive'; }
+        }
+        if (!strict) {
+          // Only some layers' styles changed: those layers are drawn again
+          // and the rest kept, with any chosen layer not drawn yet.
+          const some = restyled(held.value, value, held.info);
+          if (some) {
+            const wanted = new Set([...some, ...chosen.filter(id => !held.raw.has(id))]);
+            if (wanted.size < chosen.length) only = chosen.filter(id => wanted.has(id));
+          }
         }
         if (strict && painted) {
           if (timer) { stopTimer(timer); timer = null; }
@@ -433,5 +474,5 @@
       return {open, update, reset, active: () => Boolean(held), stats: () => ({paintMs: lastPaint?.ms ?? null, fetches, waiting: Boolean(timer)})};
     }
 
-    return {create, decodePackage, finishLayer, blendInto, finishSheet, encodePng, geometryKey, orderedLayers, rint};
+    return {create, decodePackage, finishLayer, blendInto, finishSheet, encodePng, geometryKey, restyled, orderedLayers, rint};
   }));

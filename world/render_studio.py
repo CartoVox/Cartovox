@@ -3789,6 +3789,19 @@ def preview(world_dir: str, out_path: str, *, width: int = 1024,
 PRESENCE_READ_LAYERS = frozenset({"settlements", "border", "scene", "scene_grid"}) \
     | map_illustration.ARTWORK_LAYERS
 
+#: Layers drawn from another layer's style as well as their own, so a live
+#: preview draws them again with it (web/render-live-preview.js); "*" is
+#: every layer. The furniture letters itself like the names and captions
+#: and keeps inside the neatline (map_furniture.Look), the legend draws
+#: every layer's swatch, and the names stand clear of the settlements'
+#: symbols (cartography.painted_label_marks). Every other layer reads only
+#: its own style and the composition's settings.
+STYLE_READS: Dict[str, Tuple[str, ...]] = {
+    **{layer: ("labels", "captions", "border") for layer in map_furniture.LAYERS},
+    "legend": ("*",),
+    "labels": ("settlements",),
+}
+
 
 def live_colour(plan_data: Mapping[str, Any], layer_id: str) -> Optional[str]:
     """How the browser may lay this layer's chosen colour itself ("tint" or
@@ -3854,6 +3867,8 @@ def preview_layers(world_dir: str, *, width: int = 1024, only: Optional[Iterable
               "shared": list(shared),
               # The legend's swatches are drawn in the layers' own colours.
               "colour_read": "legend" in chosen,
+              # What else to draw again when a layer's style changes.
+              "style_reads": {layer: list(STYLE_READS[layer]) for layer in chosen if layer in STYLE_READS},
               "honesty": plan_data["honesty"], "empty_layers": plan_data["empty_layers"]}
     return header, sheets
 
