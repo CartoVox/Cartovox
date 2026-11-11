@@ -28,6 +28,7 @@ import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {FARMSTEAD_PEOPLE} from './cartovox-settlement-castle.js';
+import {wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
 
@@ -868,9 +869,19 @@ export function fillDistrict(spec){
  const bridges=(town.bridges||[]).map((bridge,i)=>({id:`${spec.district}:bridge:${i}`,a:[bridge.a[0],bridge.a[1]],b:[bridge.b[0],bridge.b[1]],width:bridge.width}));
  const outline=townOutline(town.blocks.map(b=>b.ring));
  const footprint=outline[0]||[];
+ // A walled town's wall: one circuit of straight runs standing off its built edge, as
+ // Settlement Studio builds it (cartovox-settlement-outline.js); the painter stops it at
+ // the water and gates it where the roads cross. Before, a town the city builder planned
+ // whole had no wall at all, a capital of 14,000 among them, only its castle's curtain.
+ const walls=[];
+ if(recipe.settlement.walls===true&&!village&&!town.hamlet&&town.blocks.length){
+  const R=town.radius;
+  const ring=wallCircuit(town.blocks.map(b=>b.ring),{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05)});
+  if(ring&&ring.length>=3)walls.push({id:`${spec.district}:town-wall`,ring:ring.map(([x,y])=>[Math.round(x*100)/100,Math.round(y*100)/100]),width_m:3,era:null,name:'Town wall'});
+ }
  const density=recipe.settlement.urbanDensity||(town.hamlet?FARMSTEAD_PEOPLE:village?4:8);
  return {
-  chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),
+  chunk,water,bridges,footprint,outline,bbox,core,...(citadel?{citadel}:{}),...(walls.length?{walls}:{}),
   people:Math.min(recipe.settlement.population,Math.round(homes*density)),
   report:{archetype:town.archetype,detail_band:town.band,plan_radius_m:town.radius,built_radius_m:Math.round(town.builtRadius),
    calibration:town.calibration,notes:town.notes||[],gardened_blocks:town.gardened||0},

@@ -70,7 +70,7 @@ for(const [population,extra] of [[300,{}],[2500,river],[14000,{}]]){
  const [x,y,w,h]=seat.header.frame.extent;
  rows.push({population,style:c.style,district:c.district,keep:kinds.keep||0,gatehouse:kinds.gatehouse||0,under,
   curtain:seat.header.plan.walls.filter(w=>w.citadel).length,onSheet:c.footprint.every(p=>p[0]>x&&p[1]>y&&p[0]<x+w&&p[1]<y+h),
-  people:[seat.header.population.placed,plain.header.population.placed],plain:plain.header.plan.citadel??null,plainWalls:plain.header.plan.walls.length});
+  people:[seat.header.population.placed,plain.header.population.placed],plain:plain.header.plan.citadel??null,plainWalls:plain.header.plan.walls.filter(w=>w.citadel).length,townWalls:plain.header.plan.walls.filter(w=>!w.citadel).length});
 }
 out(rows);
 """, timeout=300)
@@ -83,6 +83,9 @@ out(rows);
         # A town that is no seat has none; the seat still houses its people.
         assert r['plain'] is None and r['plainWalls'] == 0
         assert r['people'][0] >= r['people'][1] * .95, r
+    # A walled town has its town wall, a walled village none (Delta V16): a town the city
+    # builder planned whole had only its castle's curtain.
+    assert [r['townWalls'] for r in result] == [0, 1, 1], result
 
 
 def test_the_citadel_is_named_beside_its_walls_and_no_name_sits_on_it():
