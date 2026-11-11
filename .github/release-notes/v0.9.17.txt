@@ -1206,6 +1206,16 @@ This note grows as the work lands.
   sitting and a chart of the hours you write in.
 - Full screen (Ctrl/Cmd+Shift+Enter) shows only the page over the whole
   window. Escape or the corner button takes you back.
+- The reader's companion can include distance charts: km and travel days
+  between the towns of each realm you choose, or between the capitals if you
+  choose none.
+- The realm handbooks download with a distance chart between the world's
+  capitals, linked from each realm's travel check.
+- Cultures whose tongues have few words now name all their months, weekdays
+  and feasts in their own language instead of falling back to English names
+  like "Frostmoon".
+- The book map can show realm borders and roads, and can be drawn of any
+  named continent, not only the largest.
 
 ## Campaigns and the tabletop
 
@@ -1437,6 +1447,14 @@ This note grows as the work lands.
   the secrets not yet found with boxes to tick, and three rumours and three
   encounters rolled from the tables made for where the party stands. Each
   print rolls them afresh.
+- On the players' token sheet, the people they have met are shown by name
+  and initials only; a house's arms appear only on the game master's sheet
+  of every character.
+- The reach map, distance chart and pointcrawl show their error messages,
+  and print their titles, keys and captions, in the language you use
+  CartoVox in.
+- With a continent or region map open, the Journey Lab's reach bands are
+  laid on that map too, with the starting town marked.
 
 ## The living world
 
@@ -1539,6 +1557,9 @@ This note grows as the work lands.
 - Where a window cannot film the Weather year's live loop, Record the live
   loop now says so and points to Export saved frames, instead of finishing
   with nothing saved.
+- The twelve brightest stars have names in the world's most spoken tongue,
+  each with its meaning ("the cold star", "the wolf's eye"), shown on the
+  sky view and on printed star charts.
 
 ## Speed and memory
 
@@ -1680,6 +1701,9 @@ This note grows as the work lands.
   until the window is wide enough for one row.
 - The Library can sort worlds by how much room they take on disk, largest
   first, and each card then says its size.
+- Arms you draw for a province stay with that province when a rebuild or a
+  finer-detail upgrade renumbers its towns; if its seat town is gone, the
+  arms wait in the naming review to be given to another place.
 
 ## Settings and the app
 
