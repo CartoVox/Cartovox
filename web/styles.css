@@ -9409,6 +9409,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 /* Map furniture frames over the preview: drag to move, corner to resize. */
 .render-preview-host { position: relative; }
 .render-furniture-handles { position: absolute; pointer-events: none; }
+/* A live tweak painted over the preview until the picture has loaded it. */
+.render-preview-live { position: absolute; pointer-events: none; }
 .render-furniture-handle {
   position: absolute; padding: 0; min-width: 0; min-height: 0;
   background: transparent; border: 1px dashed transparent; border-radius: 0;

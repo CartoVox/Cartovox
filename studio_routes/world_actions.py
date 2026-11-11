@@ -677,6 +677,50 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
+def post_render_studio_preview_layers(_world_id: str, world_dir: str, body: Body,
+                                      _context: Context) -> RouteResponse:
+    """The preview's layers as drawn, for the browser to colour and flatten
+    (world/render_studio.preview_layers, web/render-live-preview.js).
+
+    One binary reply: four bytes giving the header's length, the JSON header,
+    then each layer's RGBA pixels, zlib-compressed when the browser asked
+    for ``"encoding": "deflate"``.
+    """
+    import json
+    import struct
+    import zlib
+    from world import render_studio as render_studio_mod
+
+    _plan, error = render_studio_plan(world_dir, body)
+    if error is not None:
+        return error
+    only = body.get("only")
+    if only is not None and (not isinstance(only, list) or len(only) > 64
+                             or any(not isinstance(item, str) for item in only)):
+        return JsonResponse(error_body(Text("Name the preview layers to draw as a list.")), 400)
+    deflate = body.get("encoding") == "deflate"
+    try:
+        header, sheets = render_studio_mod.preview_layers(
+            world_dir, width=1024, only=only, **render_studio_options(body))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    parts = []
+    offset = 0
+    for entry, sheet in zip(header["layers"], sheets):
+        data = sheet.tobytes()
+        if deflate:
+            # The fastest level: these travel to the same machine, and the
+            # ink layers are mostly empty and shrink to almost nothing anyway.
+            data = zlib.compress(data, 1)
+        entry.update(offset=offset, length=len(data))
+        offset += len(data)
+        parts.append(data)
+    header["encoding"] = "deflate" if deflate else "raw"
+    head = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    return BinaryResponse(struct.pack("<I", len(head)) + head + b"".join(parts),
+                          content_type="application/octet-stream", cache_control="no-store")
+
+
 def post_render_studio_decorate_seas(_world_id: str, world_dir: str, body: Body,
                                      _context: Context) -> JsonResponse:
     """Painting strokes that lay sea ornaments on the sheet's open water
@@ -1411,6 +1455,8 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/plan", post_render_studio_plan),
     _world_route("/api/worlds/{world_id}/render-studio/preview",
                  "render-studio/preview", post_render_studio_preview),
+    _world_route("/api/worlds/{world_id}/render-studio/preview-layers",
+                 "render-studio/preview-layers", post_render_studio_preview_layers),
     _world_route("/api/worlds/{world_id}/render-studio/decorate-seas",
                  "render-studio/decorate-seas", post_render_studio_decorate_seas),
     _world_route("/api/worlds/{world_id}/render-studio/oblique",

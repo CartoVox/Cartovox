@@ -21,6 +21,7 @@ GET = {'map-documents': world_tools.get_map_documents,
 POST = {'map-documents': world_actions.post_map_document,
         'render-studio/plan': world_actions.post_render_studio_plan,
         'render-studio/preview': world_actions.post_render_studio_preview,
+        'render-studio/preview-layers': world_actions.post_render_studio_preview_layers,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in

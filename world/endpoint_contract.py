@@ -522,7 +522,7 @@ def _side_effect(method: str, pattern: str) -> str:
         return "local-preference-write"
     if pattern == "/api/generate" or pattern.endswith(JOB_CONTROL_SUFFIXES):
         return "background-job-and-world-write"
-    if pattern.endswith(("/render-studio/preview", "/tabletop/render")):
+    if pattern.endswith(("/render-studio/preview", "/render-studio/preview-layers", "/tabletop/render")):
         return "read-only-computation"
     if pattern.endswith("/tester-report/write"):
         return "derived-artifact-write"

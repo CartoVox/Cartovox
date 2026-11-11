@@ -713,21 +713,34 @@ def recolour(pixels, colour):
     return np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
 
 
+#: Labels and map furniture choose their ink before drawing to retain halos.
+SELF_INKED_LAYERS = frozenset({"labels", "scale_bar", "compass", "cartouche", "legend", "border",
+                               "inset", "settlements", "landmarks", "captions", "paper"})
+
+
+def colour_finish(plan, layer):
+    """How `finish_layer` lays a chosen colour on this layer once it is drawn:
+    "tint" keeps each pixel's lightness, "flat" fills every pixel, and None
+    means the layer took the colour while it was being drawn."""
+    if layer in TINTED_LAYERS:
+        return "tint"
+    # A sheet that styles divisions one by one has inked its own layer colour
+    # already, around the colours the author chose for those divisions.
+    if (layer in SELF_INKED_LAYERS or (layer == "divisions" and division_styles(plan))
+            # A tinted border band keeps each realm's colour; its lines took
+            # the chosen colour as they were drawn.
+            or (layer == "borders" and style(plan, layer).get("tint"))):
+        return None
+    return "flat"
+
+
 def finish_layer(pixels, plan, layer):
     pixels = np.array(pixels, copy=True)
     spec = style(plan, layer)
-    if spec.get("color") and layer in TINTED_LAYERS:
+    kind = colour_finish(plan, layer) if spec.get("color") else None
+    if kind == "tint":
         pixels[..., :3] = recolour(pixels, spec["color"])
-        spec = {key: value for key, value in spec.items() if key != "color"}
-    # Labels and map furniture choose their ink before drawing to retain halos.
-    # A sheet that styles divisions one by one has inked its own layer colour
-    # already, around the colours the author chose for those divisions.
-    if (spec.get("color") and layer not in {"labels", "scale_bar", "compass", "cartouche", "legend", "border",
-                                             "inset", "settlements", "landmarks", "captions", "paper"}
-            and not (layer == "divisions" and division_styles(plan))
-            # A tinted border band keeps each realm's colour; its lines took
-            # the chosen colour as they were drawn.
-            and not (layer == "borders" and spec.get("tint"))):
+    elif kind == "flat":
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
     return pixels

@@ -1,0 +1,123 @@
+"""A colour, opacity or blend tweak repaints the Render Studio preview at once,
+from the layers already drawn, and the picture matches the server's own."""
+import json
+import time
+
+import pytest
+
+from test_cartography_flow import _open_render, reach
+
+pytestmark = pytest.mark.e2e
+
+#: The browser's sheet against the server's flattened preview, per channel in
+#: 0..255: the same arithmetic, so only a rare one-step rounding may differ.
+COMPARE = """async body => {
+  const live = document.getElementById('render-preview-img');
+  const started = performance.now();
+  const response = await fetch(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/preview`,
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const server = await createImageBitmap(await response.blob());
+  const serverMs = performance.now() - started;
+  const mine = await createImageBitmap(live);
+  const read = picture => {
+    const canvas = new OffscreenCanvas(picture.width, picture.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(picture, 0, 0);
+    return context.getImageData(0, 0, picture.width, picture.height).data;
+  };
+  const a = read(server), b = read(mine);
+  const counts = new Uint32Array(256);
+  let total = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    const d = Math.abs(a[i] - b[i]);
+    counts[d] += 1; total += d;
+  }
+  let seen = 0, p99 = 0;
+  for (let d = 0; d < 256; d += 1) { seen += counts[d]; if (seen >= a.length * .99) { p99 = d; break; } }
+  let max = 0;
+  for (let d = 255; d >= 0; d -= 1) if (counts[d]) { max = d; break; }
+  return {mean: total / a.length, p99, max, serverMs, size: [server.width, server.height, mine.width, mine.height]};
+}"""
+
+#: From the author's change to the first frame showing it (the canvas over
+#: the preview), and on to the picture itself having loaded the new sheet.
+TWEAK = """async ([label, value]) => {
+  const input = [...document.querySelectorAll('[data-layer-style]')]
+    .find(node => node.getAttribute('aria-label') === label);
+  const image = document.getElementById('render-preview-img');
+  const before = image.src;
+  const started = performance.now();
+  input.value = value;
+  input.dispatchEvent(new Event('change', {bubbles: true}));
+  const canvas = document.getElementById('render-preview-live');
+  const overlaid = Boolean(canvas && !canvas.hidden);
+  if (!overlaid && image.src === before) return {changed: false};
+  const painted = await new Promise(done => requestAnimationFrame(() => done(performance.now() - started)));
+  // The picture loads the same sheet behind the canvas, which then goes.
+  while (!(canvas.hidden && image.src !== before && image.complete)) await new Promise(done => requestAnimationFrame(done));
+  return {changed: true, overlaid, painted, loaded: performance.now() - started,
+          compose: Number(image.dataset.livePaintMs), state: image.dataset.liveState,
+          busy: document.getElementById('btn-render-preview').getAttribute('aria-busy'),
+          caughtUp: canvas.hidden && image.style.visibility === ''};
+}"""
+
+
+def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
+    page = _open_render(atlas_page)
+    drawn = []
+    page.on("request", lambda request: drawn.append(request)
+            if request.url.endswith("/render-studio/preview-layers") else None)
+    report = {}
+    for recipe in ("political", "physical", "blueprint"):
+        reach(page, "#render-recipe").select_option(recipe)
+        before = page.locator("#render-preview-img").get_attribute("src")
+        started = time.perf_counter()
+        with page.expect_response(lambda response: response.url.endswith("/render-studio/preview-layers"),
+                                  timeout=60000) as answer:
+            page.locator("#btn-render-preview").click()
+        page.wait_for_function("""before => {
+          const image = document.getElementById('render-preview-img');
+          return image.src !== before && image.dataset.liveState === 'painted' && image.complete
+            && image.naturalWidth === 1024 && !document.getElementById('btn-render-preview').hasAttribute('aria-busy');
+        }""", arg=before, timeout=60000)
+        layers_ms = (time.perf_counter() - started) * 1000
+        body = json.loads(answer.value.request.post_data)
+        body.pop("encoding", None)
+        difference = dict(page.evaluate(COMPARE, body), layersMs=layers_ms)
+        assert difference["size"][:2] == difference["size"][2:]
+        assert difference["mean"] < 2 and difference["p99"] < 12, (recipe, difference)
+        report[recipe] = difference
+
+    # The larger preview stands beside the panel while the author styles layers.
+    page.locator("#btn-render-preview-large").click()
+    page.locator("#render-preview-stage-body #render-preview-img").wait_for(state="visible")
+    # Colour, opacity and blend are laid on in the browser: no new layers.
+    row = page.locator('[data-layer-id="coastline"]')
+    reach(page, row.get_by_label("Coastline opacity", exact=True))
+    count = len(drawn)
+    timings = []
+    for label, value in (("Coastline color override", "#d0204a"), ("Coastline opacity", "0.35"),
+                         ("Coastline blend mode", "multiply"), ("Coastline color override", "#1060c0")):
+        tweak = page.evaluate(TWEAK, [label, value])
+        assert tweak["changed"] and tweak["state"] == "painted" and tweak["busy"] is None, (label, tweak)
+        assert tweak["overlaid"] and tweak["caughtUp"], (label, tweak)
+        timings.append(tweak)
+    assert len(drawn) == count
+    assert max(item["painted"] for item in timings) < 500
+    # The tweaked sheet still matches the server's drawing of it.
+    styles = body["appearance"]["layer_styles"]
+    styles["coastline"] = {**styles.get("coastline", {}), "color": "#1060c0", "opacity": .35, "blend": "multiply"}
+    difference = page.evaluate(COMPARE, body)
+    assert difference["mean"] < 2 and difference["p99"] < 12, difference
+
+    # A line width moves pixels: the server redraws once the author pauses,
+    # with the button busy only while it does.
+    width = page.get_by_label("Coastline line width", exact=True)
+    width.fill("2")
+    width.press("Tab")
+    page.wait_for_function("document.getElementById('render-preview-img').dataset.liveState !== 'painted'")
+    page.wait_for_function("""() => document.getElementById('render-preview-img').dataset.liveState === 'painted'
+      && !document.getElementById('btn-render-preview').hasAttribute('aria-busy')""", timeout=60000)
+    assert len(drawn) == count + 1
+    print("live preview", json.dumps({"diff": report, "after_tweak": difference,
+                                      "tweaks": timings}))

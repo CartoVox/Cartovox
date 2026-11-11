@@ -68,8 +68,9 @@
         refreshPlan: () => refreshPlan(),
         // A piece of furniture dragged on the preview redraws the picture it
         // was dragged on, wherever that picture is shown.
-        redrawPreview: () => runPreview(null, doc.getElementById?.('render-preview-img')
-          ?.closest?.('#render-art-direction-preview') ? 'look' : 'export'),
+        // A live preview follows the edit by itself (syncPlanControls).
+        redrawPreview: () => (live?.active() ? null : runPreview(null, doc.getElementById?.('render-preview-img')
+          ?.closest?.('#render-art-direction-preview') ? 'look' : 'export')),
       });
       /* The history is kept between sessions per map document, and belongs
          to the revision the server last acknowledged: it is written after
@@ -134,6 +135,60 @@
       let catalogPromise = null;
       let planVersion = 0;
       let previewVersion = 0;
+      let pendingPicture = null;
+      /* The live preview (web/render-live-preview.js): once a preview is
+         drawn, colour, opacity, blend and visibility edits are painted in the
+         browser from the layers in hand, and other edits redraw the layers
+         once the author pauses. */
+      const liveTools = typeof module !== 'undefined' && module.exports
+        ? null : globalThis.AtlasRenderLivePreview;
+      const live = liveTools?.create({
+        settings: () => lettered(payload()),
+        worldId: () => state.activeWorldId,
+        setTimeout: startTimer, clearTimeout: stopTimer,
+        async fetchLayers(body) {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(state.activeWorldId)}/render-studio/preview-layers`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.error || t('the preview could not be drawn'));
+          }
+          return response.arrayBuffer();
+        },
+        show: frame => {
+          const image = doc.getElementById?.('render-preview-img');
+          if (!image) return;
+          image.dataset.livePaintMs = frame.ms.toFixed(1);
+          const load = () => {
+            showPreviewBlob(new Blob([frame.png()], { type: 'image/png' }));
+            image.classList.remove('hidden');
+          };
+          if (!paintOverPreview(image, frame)) { load(); return; }
+          // The picture follows once a frame has shown the canvas; only the newest.
+          pendingPicture = load;
+          const nextFrame = globalThis.requestAnimationFrame || (step => startTimer(step, 0));
+          nextFrame(() => startTimer(() => {
+            const picture = pendingPicture;
+            pendingPicture = null;
+            picture?.();
+          }, 0));
+        },
+        // painted, waiting (for the author to pause) or drawing (on the server).
+        state: name => {
+          const image = doc.getElementById?.('render-preview-img');
+          if (image) image.dataset.liveState = name;
+        },
+        // Only while the server is drawing.
+        busy: task => trackWork(task, {
+          control: doc.getElementById?.('btn-render-preview'), working: t('Drawing…'),
+          region: [doc.getElementById?.('render-preview-img')], notice: false,
+        }),
+        failed: error => {
+          const progress = doc.getElementById?.('render-progress');
+          if (progress) progress.textContent = error.message;
+        },
+      }) || null;
       // Where the preview stood before the larger preview borrowed it.
       let previewHome = null;
       let renderVersion = 0;
@@ -482,6 +537,8 @@
         }
         recipes?.persist();
         documents?.changed();
+        // A live preview keeps up with the edit; any other goes stale and hides.
+        if (live?.active() && live.update() !== 'inactive') return;
         if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
       }
       async function fetchPlan() {
@@ -639,6 +696,51 @@
         return response.blob();
       }
 
+      function showPreviewBlob(blob) {
+        const image = doc.getElementById?.('render-preview-img');
+        if (!image) return;
+        revokePreview();
+        const url = objectUrl.createObjectURL(blob);
+        studio.previewUrl = url;
+        image.dataset.objectUrl = url;
+        image.src = url;
+      }
+
+      /* A new sheet takes the picture a moment to load, longer than the
+         tweak took to compose; the tweak is painted straight onto a canvas
+         over the picture meanwhile, and the canvas goes once it has loaded. */
+      function paintOverPreview(image, frame) {
+        if (context.sceneOnly || image.classList.contains('hidden') || !image.offsetWidth
+            || typeof ImageData === 'undefined') return false;
+        let canvas = doc.getElementById('render-preview-live');
+        if (!canvas) {
+          canvas = doc.createElement('canvas');
+          canvas.id = 'render-preview-live';
+          canvas.className = 'render-preview-live';
+          canvas.setAttribute('aria-hidden', 'true');
+        }
+        if (canvas.previousElementSibling !== image) image.after(canvas);
+        image.parentElement.classList.add('render-preview-host');
+        canvas.width = frame.width;
+        canvas.height = frame.height;
+        Object.assign(canvas.style, {
+          left: `${image.offsetLeft + image.clientLeft}px`, top: `${image.offsetTop + image.clientTop}px`,
+          width: `${image.clientWidth}px`, height: `${image.clientHeight}px`});
+        const pixels = new Uint8ClampedArray(frame.pixels.buffer, frame.pixels.byteOffset, frame.pixels.length);
+        canvas.getContext('2d').putImageData(new ImageData(pixels, frame.width, frame.height), 0, 0);
+        canvas.hidden = false;
+        // The old sheet must not show through the new one's clear parts.
+        image.style.visibility = 'hidden';
+        const caughtUp = () => {
+          if (image.src !== studio.previewUrl) return;
+          canvas.hidden = true;
+          image.style.visibility = '';
+        };
+        image.addEventListener('load', caughtUp, { once: true });
+        image.addEventListener('error', caughtUp, { once: true });
+        return true;
+      }
+
       async function runPreview(settingsOverride = null, destination = 'export') {
         const button = doc.getElementById?.('btn-render-preview');
         const image = doc.getElementById?.('render-preview-img');
@@ -648,20 +750,21 @@
         const version = ++previewVersion;
         const editorSettings = JSON.stringify(payload());
         const requestedSettings = JSON.stringify(settingsOverride || payload());
+        // The editor's own composition is drawn live; another one (an art
+        // direction being tried) is one picture from the server.
+        const drawLive = Boolean(live) && !settingsOverride;
+        if (!drawLive) live?.reset();
         try {
-          const blob = await trackWork(
-            () => requestPreviewBlob(JSON.parse(requestedSettings)), {
+          const drawn = await trackWork(
+            () => (drawLive ? live.open() : requestPreviewBlob(JSON.parse(requestedSettings))), {
               control: button, working: t('Drawing…'),
               notice: { title: t('Still drawing the preview'),
                         detail: t('A preview with many layers takes a while to compose. Nothing is written until you create a bundle.') },
             });
-          if (!currentWorld(version, previewVersion, worldId)
-              || JSON.stringify(payload()) !== editorSettings) return false;
-          revokePreview();
-          const url = objectUrl.createObjectURL(blob);
-          studio.previewUrl = url;
-          image.dataset.objectUrl = url;
-          image.src = url;
+          // A live preview has already followed any edit made meanwhile.
+          if (!currentWorld(version, previewVersion, worldId) || !drawn
+              || (!drawLive && JSON.stringify(payload()) !== editorSettings)) return false;
+          if (!drawLive) showPreviewBlob(drawn);
           image.classList.remove('hidden');
           doc.getElementById?.('btn-render-preview-large')?.classList.remove('hidden');
           if (!context.sceneOnly && previewStageOpen()) {
@@ -1220,6 +1323,10 @@
         listVersion += 1;
         openVersion += 1;
         if (planTimer) { stopTimer(planTimer); planTimer = null; }
+        live?.reset();
+        doc.getElementById?.('render-preview-live')?.remove();
+        const shown = doc.getElementById?.('render-preview-img');
+        if (shown?.style) shown.style.visibility = '';
         stopPolling();
         revokePreview();
         recipes?.dispose();

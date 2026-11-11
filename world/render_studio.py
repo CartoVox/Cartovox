@@ -2829,8 +2829,12 @@ def tile_halo(width: int) -> int:
 
 def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
                 tile: Dict[str, Any], *, noise: Optional[np.ndarray] = None,
-                cache: Optional[Dict[str, Any]] = None) -> np.ndarray:
-    """One layer of one tile, as an RGBA array of exactly the tile's size."""
+                cache: Optional[Dict[str, Any]] = None,
+                finish: Callable = cartography.finish_layer) -> np.ndarray:
+    """One layer of one tile, as an RGBA array of exactly the tile's size.
+
+    `finish` lays the author's colour and opacity on the drawn pixels; the
+    live preview passes its own, which leaves them to the browser."""
     halo = tile_halo(plan_data["resolution"]["width"])
     window = _Window(source, plan_data, tile, noise, halo=halo)
     if layer_id in _SIMPLE_LAYERS:
@@ -2843,7 +2847,7 @@ def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
     if halo:
         pixels = pixels[halo:halo + int(tile["height"]),
                         halo:halo + int(tile["width"])]
-    return np.ascontiguousarray(cartography.finish_layer(pixels, plan_data, layer_id))
+    return np.ascontiguousarray(finish(pixels, plan_data, layer_id))
 
 
 # ---------------------------------------------------------------------------
@@ -2899,6 +2903,20 @@ def _png_metadata(plan_data: Dict[str, Any], layer_id: str):
         extra={"layer": layer_id, "map_style": plan_data.get("map_style", "natural")})
 
 
+def _drawing_setup(plan_data: Dict[str, Any]):
+    """The world, the tiles and the invented-detail noise a sheet is drawn from."""
+    source = None if plan_data.get("_local_scene") else Source(plan_data["world_dir"])
+    tiles = tile_grid(plan_data["resolution"]["width"], plan_data["tile_size"],
+                      height=plan_data["resolution"]["height"],
+                      geographic=plan_data['coordinates']['space'] == 'geographic')
+    noise = None
+    if source is not None and plan_data["detail"] > 0.0:
+        noise = detail_field(
+            source.seed,
+            (source.rows * DETAIL_BASE_SCALE, source.columns * DETAIL_BASE_SCALE))
+    return source, tiles, noise
+
+
 def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
            **options) -> Dict[str, Any]:
     """Render the bundle and return its manifest.
@@ -2909,20 +2927,12 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
     plan_data = options.pop("plan", None)
     if plan_data is None:
         plan_data = plan(world_dir, **options)
-    source = None if plan_data.get("_local_scene") else Source(plan_data["world_dir"])
+    source, tiles, noise = _drawing_setup(plan_data)
 
     width = plan_data["resolution"]["width"]
     height = plan_data["resolution"]["height"]
-    tiles = tile_grid(width, plan_data["tile_size"], height=height,
-                      geographic=plan_data['coordinates']['space'] == 'geographic')
     layer_ids = plan_data["layer_ids"]
     single = plan_data["writes_single_images"]
-
-    noise = None
-    if source is not None and plan_data["detail"] > 0.0:
-        noise = detail_field(
-            source.seed,
-            (source.rows * DETAIL_BASE_SCALE, source.columns * DETAIL_BASE_SCALE))
 
     os.makedirs(out_dir, exist_ok=True)
     layers_dir = os.path.join(out_dir, "layers")
@@ -3771,6 +3781,81 @@ def preview(world_dir: str, out_path: str, *, width: int = 1024,
             "honesty": preview_plan["honesty"],
             "layers": preview_plan["layers"],
             "empty_layers": preview_plan["empty_layers"]}
+
+
+#: Layers whose presence on the sheet changes how other layers are drawn:
+#: settlements move the labels, the neatline moves the furniture inward, a
+#: scene changes the canvas, and an artwork layer turns the Illustrated inks.
+PRESENCE_READ_LAYERS = frozenset({"settlements", "border", "scene", "scene_grid"}) \
+    | map_illustration.ARTWORK_LAYERS
+
+
+def live_colour(plan_data: Mapping[str, Any], layer_id: str) -> Optional[str]:
+    """How the browser may lay this layer's chosen colour itself ("tint" or
+    "flat", as `cartography.finish_layer` does), or None where the colour is
+    part of the drawing. An Illustrated sheet under another look moves the
+    coastline's ink (`map_illustration.look_ink`), so that colour stays here."""
+    kind = cartography.colour_finish(plan_data, layer_id)
+    if layer_id == "coastline" and map_illustration._sheet_ink(plan_data) is not None:
+        return None
+    return kind
+
+
+def _drawn_layer(pixels: np.ndarray, plan_data: Dict[str, Any], layer_id: str) -> np.ndarray:
+    """`finish_layer` without the parts the browser lays on: opacity always,
+    and the colour where `live_colour` lets the browser choose it."""
+    if live_colour(plan_data, layer_id):
+        return np.array(pixels, copy=True)
+    appearance = plan_data["appearance"]
+    styles = appearance.get("layer_styles") or {}
+    spec = {key: value for key, value in (styles.get(layer_id) or {}).items() if key != "opacity"}
+    opaque = {**plan_data, "appearance": {**appearance, "layer_styles": {**styles, layer_id: spec}}}
+    return cartography.finish_layer(pixels, opaque, layer_id)
+
+
+def preview_layers(world_dir: str, *, width: int = 1024, only: Optional[Iterable[str]] = None,
+                   **options) -> Tuple[Dict[str, Any], List[np.ndarray]]:
+    """The preview's layers as drawn, for the browser to finish and flatten.
+
+    The same sheet `preview` draws, stopped short of each layer's colour,
+    opacity and blend and of the sheet's filter: those are what an author
+    tweaks most, and none of them moves a pixel of the drawing, so the
+    browser lays them on (web/render-live-preview.js) and a tweak is
+    painted at once. Anything else asks for new layers. `only` draws just
+    those of the sheet's layers, for one the browser has not seen yet.
+    """
+    options.pop("resolution", None)
+    options.pop("plan", None)
+    plan_data = plan(world_dir, resolution=int(width), **options)
+    source, tiles, noise = _drawing_setup(plan_data)
+    width = plan_data["resolution"]["width"]
+    height = plan_data["resolution"]["height"]
+    wanted = set(only) if only is not None else None
+    cache: Dict[str, Any] = {}
+    sheets: List[np.ndarray] = []
+    entries: List[Dict[str, Any]] = []
+    for spec in plan_data["layers"]:
+        layer_id = spec["id"]
+        if wanted is not None and layer_id not in wanted:
+            continue
+        sheet = np.zeros((height, width, 4), dtype=np.uint8)
+        for tile in tiles:
+            pixels = render_tile(source, plan_data, layer_id, tile, noise=noise,
+                                 cache=cache, finish=_drawn_layer)
+            sheet[tile["y"]:tile["y"] + tile["height"],
+                  tile["x"]:tile["x"] + tile["width"]] = pixels
+        sheets.append(sheet)
+        entries.append({"id": layer_id, "blend": spec.get("blend") or "normal",
+                        "colour": live_colour(plan_data, layer_id)})
+    chosen = plan_data["layer_ids"]
+    shared = LAYER_IDS if "legend" in chosen else sorted(PRESENCE_READ_LAYERS)
+    header = {"width": width, "height": height, "layer_ids": chosen,
+              "catalog_order": list(LAYER_IDS), "layers": entries,
+              "shared": list(shared),
+              # The legend's swatches are drawn in the layers' own colours.
+              "colour_read": "legend" in chosen,
+              "honesty": plan_data["honesty"], "empty_layers": plan_data["empty_layers"]}
+    return header, sheets
 
 
 def archive(bundle_dir: str, zip_path: str) -> str:
