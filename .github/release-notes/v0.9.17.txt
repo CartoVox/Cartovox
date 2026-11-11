@@ -3572,6 +3572,8 @@ This note grows as the work lands.
 - A tool panel's pin button now reads Keep open (Kept open while it is
   held), and map pins read as pins in every language rather than as a fixed
   point.
+- The Layout drawer names the "Your symbol packs" and "Stops on the way"
+  panels by what they are for.
 
 ## Known limits
 
