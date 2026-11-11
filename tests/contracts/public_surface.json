@@ -2195,6 +2195,7 @@
     "id:travel-scope-planet": "button",
     "id:travel-scope-region": "button",
     "id:travel-season": "select",
+    "id:travel-set-out-day": "input",
     "id:travel-setup-toggle": "button",
     "id:travel-solve": "button",
     "id:travel-start": "select",

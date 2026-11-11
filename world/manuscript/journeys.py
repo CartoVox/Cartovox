@@ -124,6 +124,8 @@ class RouteReader:
                 # A journey into a later year reads each year's roads and
                 # borders on its own leg.
                 params['year_turns'] = [list(turn) for turn in year_turns]
+                # The Travel tab's "Sets out on day" when the route is shown there.
+                params['departure_day'] = day
         elif branch != 'canon':
             params['history_branch'] = branch
         key = tuple(params.get(key) for key in ('from', 'to', 'mode', 'season', 'profile', 'party_size', 'year', 'history_branch'))

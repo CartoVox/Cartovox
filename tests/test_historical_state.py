@@ -478,6 +478,29 @@ def test_a_journey_into_a_new_year_travels_each_leg_on_its_years_borders(world):
     assert late['year_legs'] is None and late['border_crossings'] == 1 and late['arrival_year'] == 49
 
 
+def test_a_travel_journey_given_a_departure_day_turns_at_new_year(world):
+    """The Travel tab's departure day: a ride that sets out on the last day
+    of 49 rides 50's borders from the next day, as one given that turn does;
+    one that sets out on 49's first day arrives before the year turns."""
+    from world.travel import departure_day_of_year
+    saved_run(world)
+    apply_to_chronicle(str(world))
+    _day, year_days = departure_day_of_year(str(world), 1)
+    last = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49, departure_day=int(year_days))
+    turned = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49,
+                                year_turns=[(year_days - int(year_days) + 1.0, 50)])
+    assert last['departure_day'] == int(year_days)
+    assert [(leg['year'], leg['travel_days']) for leg in last['year_legs']] == \
+        [(leg['year'], leg['travel_days']) for leg in turned['year_legs']]
+    first = solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49, departure_day=1)
+    assert first['year_legs'] is None and first['arrival_year'] == 49 and first['departure_day'] == 1
+    # Undated, the day is kept but the world has no years to turn.
+    assert solve_travel_route(str(world), 'C1', 's1', mode='horse', departure_day=5)['year_legs'] is None
+    for bad in (0, year_days + 2, 'soon'):
+        with pytest.raises(ValueError):
+            solve_travel_route(str(world), 'C1', 's1', mode='horse', year=49, departure_day=bad)
+
+
 def test_the_years_a_journey_runs_into_are_counted_from_its_departure_day():
     from world.manuscript.journeys import year_turns
     assert year_turns(300, 49, 50, 360) == [(61.0, 50)]

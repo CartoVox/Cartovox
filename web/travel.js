@@ -206,6 +206,7 @@
         profile: doc.getElementById('travel-profile'),
         partySize: doc.getElementById('travel-party-size'),
         year: doc.getElementById('travel-year'),
+        setOut: doc.getElementById('travel-set-out-day'),
         historyBranch: doc.getElementById('travel-history-branch'),
         historyNote: doc.getElementById('travel-history-note'),
         solve: doc.getElementById('travel-solve'),
@@ -540,7 +541,7 @@
       el.scopePlanet?.setAttribute('aria-pressed', String(scope === 'planet'));
       // Dated journeys are the planet's: a region's places have no history yet.
       const region = scope === 'region';
-      [el.year, el.historyBranch].forEach(control => {
+      [el.year, el.historyBranch, el.setOut].forEach(control => {
         if (control && region) control.disabled = true;
       });
     }
@@ -932,6 +933,7 @@
         t('party of {size}', { size }),
         el.year?.value ? t('year {year} · {branch}', { year: el.year.value, branch: optionLabel(el.historyBranch) })
           : t('Current world'),
+        el.setOut?.value ? t('sets out on day {day}', { day: el.setOut.value }) : '',
       ].filter(Boolean).join(' · ');
     }
 
@@ -942,6 +944,7 @@
         mode: el.mode?.value || '', season: el.season?.value || '',
         profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
         year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
+        departure_day: el.setOut?.value || '',
       };
     }
 
@@ -1090,8 +1093,9 @@
       if (el.season) el.season.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
       if (el.profile) el.profile.innerHTML = '<option value="" data-i18n="Open a world first">Open a world first</option>';
       if (el.year) el.year.value = '';
+      if (el.setOut) el.setOut.value = '';
       if (el.historyBranch) el.historyBranch.innerHTML = '<option value="canon" data-i18n="Canon">Canon</option>';
-      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.historyBranch, el.swap, el.mapView,
+      [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.setOut, el.historyBranch, el.swap, el.mapView,
         el.pickStart, el.pickEnd]
         .forEach(control => { if (control) control.disabled = true; });
       if (el.startName) el.startName.innerHTML = '';
@@ -1201,7 +1205,7 @@
         state.travelCatalog = catalog;
         clearTravelResult();
         setPicking(null);
-        [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.historyBranch, el.swap,
+        [el.start, el.end, el.mode, el.season, el.profile, el.partySize, el.year, el.setOut, el.historyBranch, el.swap,
           el.pickStart, el.pickEnd]
           .forEach(control => { if (control) control.disabled = false; });
         const optionsHtml = catalog.places.map(placeOption).join('');
@@ -1330,6 +1334,7 @@
       state.travelInclude = [from, to];
       const initial = travelElements();
       if (initial.year) initial.year.value = route.year ?? '';
+      if (initial.setOut) initial.setOut.value = route.departure_day ?? '';
       if (initial.historyBranch) {
         const branch = route.history_branch || 'canon';
         if (![...initial.historyBranch.options].some(row => row.value === branch)) initial.historyBranch.add(new win.Option(branch, branch));
@@ -1559,6 +1564,23 @@
       loadRouteWeather();
     }
 
+    /* A dated journey given a departure day: each year's leg when it is
+       still under way at New Year (world/travel.py year_legs), each on that
+       year's roads and borders, or why the whole way is one year's. */
+    function yearLegsMarkup(result, dated) {
+      if (!dated || result.scope === 'region' || !(Number(result.departure_day) >= 1)) return '';
+      const legs = Array.isArray(result.year_legs) ? result.year_legs : [];
+      if (legs.length > 1) {
+        const rows = legs.map(leg => `<li><strong>${escapeHtml(t('Year {year}', { year: leg.year }))}</strong><span>${escapeHtml(t('{days} days', { days: Number(leg.travel_days).toLocaleString() }))} · ${escapeHtml(displayUnit('distance-km', leg.distance_km, 0))}</span></li>`).join('');
+        return `<article class="travel-history-summary travel-year-legs" data-travel-year-legs><strong data-i18n="By year">By year</strong><ul>${rows}</ul>
+          <p data-i18n="The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.">The journey is still under way when the year turns, so from where the party stands then it goes on by the new year’s roads and borders.</p></article>`;
+      }
+      const note = result.mode === 'ship'
+        ? t('At sea there are no roads or borders, so a sailing keeps its departure year throughout.')
+        : t('The journey arrives before the year turns, so it is read in year {year} throughout.', { year: result.year });
+      return `<p class="travel-estimate-note" data-travel-year-legs>${escapeHtml(note)}</p>`;
+    }
+
     function renderTravelRoute(result) {
       if (result?.scope === 'region') { renderRegionRoute(result); return; }
       const el = travelElements();
@@ -1683,7 +1705,8 @@
         ${isShip ? doorToDoorMarkup(result.door_to_door) : ''}
         ${wayMarkup(result)}
         ${supplies.resupply_warning ? `<p class="travel-summary-warning">${escapeHtml(readingWords(supplies.resupply_warning))}</p>` : ''}
-        ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: result.history.year }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}`;
+        ${dated && result.history ? `<article class="travel-history-summary" data-travel-history><strong>${escapeHtml(t('Year {year}', { year: result.history.year }))} · ${escapeHtml(result.history.branch_title)} · ${escapeHtml(result.history.status)}</strong><p>${escapeHtml(result.history.note)}</p><p>${escapeHtml(result.history.physical_basis)}</p></article>` : ''}
+        ${yearLegsMarkup(result, dated)}`;
       if (el.overview) el.overview.hidden = false;
       desk?.shown();
       if (el.report) el.report.innerHTML = `
@@ -1714,6 +1737,8 @@
       if (win?.matchMedia?.('(max-width: 1099px)').matches) {
         el.title?.closest?.('.page-head')?.scrollIntoView?.({ block: 'start' });
       }
+      // The weather reads the day the journey set out (its slider counts from 0).
+      if (el.departure && Number(result.departure_day) >= 1) el.departure.value = String(Math.round(Number(result.departure_day) - 1));
       loadRouteWeather();
     }
 
@@ -1942,6 +1967,7 @@
       el.profile?.addEventListener('change', handlers.assumptions);
       el.partySize?.addEventListener('input', handlers.assumptions);
       el.year?.addEventListener('change', handlers.history);
+      el.setOut?.addEventListener('input', handlers.assumptions);
       el.historyBranch?.addEventListener('change', handlers.history);
       doc.addEventListener?.('keydown', handlers.key);
       el.map?.addEventListener('wheel', viewHandlers.wheel, { passive: false });
@@ -1980,6 +2006,7 @@
       el.profile?.removeEventListener('change', handlers.assumptions);
       el.partySize?.removeEventListener('input', handlers.assumptions);
       el.year?.removeEventListener('change', handlers.history);
+      el.setOut?.removeEventListener('input', handlers.assumptions);
       el.historyBranch?.removeEventListener('change', handlers.history);
       doc.removeEventListener?.('keydown', handlers.key);
       setPicking(null);

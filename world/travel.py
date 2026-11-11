@@ -382,11 +382,27 @@ def _flight_wind(path, edge_days, edge_factor, wind_u, wind_v, width, grid):
     }
 
 
+def departure_day_of_year(world_dir: str, departure_day: Any):
+    """A journey's departure day of the world's year (1 is its first day)
+    and the year's length in days, or (None, None) when no day is set."""
+    if departure_day in (None, ""):
+        return None, None
+    try:
+        day = float(departure_day)
+    except (TypeError, ValueError):
+        raise ValueError("The departure day must be a number") from None
+    from .gazetteer import _World, _num
+    year_days = _num((_World(world_dir).calendar.get("year") or {}).get("days")) or 365.0
+    if not np.isfinite(day) or day < 1 or day >= year_days + 1:
+        raise ValueError(f"Choose a departure day from 1 to {int(year_days)}")
+    return (int(day) if day.is_integer() else day), float(year_days)
+
+
 def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        mode: str = "foot", season: str = "annual",
                        profile: str = "balanced",
                        party_size: int = 4, *, year=None, history_branch="canon",
-                       year_turns=None) -> Dict[str, Any]:
+                       year_turns=None, departure_day=None) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements.
 
     ``year`` reads the roads, borders and towns of that year of the world's
@@ -394,7 +410,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     year that begins then) carries a journey on into later years: from
     where the party stands when each year turns, the rest of the way is
     travelled on that year's roads and borders, and the result's
-    ``year_legs`` says what each year's leg was."""
+    ``year_legs`` says what each year's leg was. A dated journey given its
+    ``departure_day`` (1 is the year's first day) and no turns counts them
+    from that day, as a scene's journey does (world/manuscript/journeys.py),
+    for as many years as a journey is read across."""
     if mode not in MODES:
         raise ValueError("Unknown travel mode")
     if season not in SEASONS:
@@ -405,6 +424,10 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     from .historical_cache import state_at as HistoricalState
     from .historical_state import scene_year, branch_id
     year, history_branch = scene_year(year), branch_id(history_branch)
+    departure_day, year_days = departure_day_of_year(world_dir, departure_day)
+    if departure_day is not None and year is not None and not year_turns:
+        from .manuscript.journeys import MAX_YEAR_LEGS, year_turns as turns_from
+        year_turns = turns_from(departure_day, year, year + MAX_YEAR_LEGS - 1, year_days)
     temporal = HistoricalState(world_dir, year, history_branch) if year is not None else None
     if temporal and temporal.metadata["status"] == "unavailable":
         raise ValueError(temporal.metadata["note"])
@@ -839,6 +862,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "profile_description": PROFILES[profile]["description"],
         "party_size": party_size,
         "year": year,
+        "departure_day": departure_day,
         # Each year's leg of a journey that ran on into later years.
         "year_legs": year_legs,
         "arrival_year": year_legs[-1]["year"] if year_legs else year,
