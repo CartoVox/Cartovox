@@ -234,3 +234,23 @@ def test_invalid_route_points_split_paths_instead_of_creating_connections():
     routes = cart.lore_records(source, 'roads')
     assert len(routes) == 1
     assert routes[0]['segments'] == [[[0, 0], [1, 1]], [[3, 3], [4, 4]]]
+
+
+def test_a_colour_for_shaded_artwork_recolours_it_rather_than_flattening_it():
+    """A mountain stamp's shading, snow and ink lines survive a chosen colour:
+    each pixel keeps its lightness and takes the colour's hue."""
+    from world import cartography
+    pixels = np.zeros((1, 4, 4), dtype=np.uint8)
+    pixels[0, :, :3] = [[20, 20, 20], [110, 100, 90], [180, 170, 160], [255, 255, 255]]
+    pixels[..., 3] = 255
+    plan = {"appearance": {"layer_styles": {"mountains": {"color": "#7a4a2a"},
+                                            "coastline": {"color": "#7a4a2a"}}}}
+    tinted = cartography.finish_layer(pixels, plan, "mountains")
+    lightness = tinted[0, :, :3].astype(int).sum(axis=-1)
+    assert list(lightness) == sorted(lightness) and len(set(lightness)) == 4
+    assert tuple(tinted[0, 3, :3]) == (255, 255, 255), "snow stays white"
+    middle = tinted[0, 1, :3].astype(int)
+    assert middle[0] > middle[1] > middle[2], "the body takes the chosen brown's hue"
+    # An ink layer is still drawn in the chosen colour outright.
+    inked = cartography.finish_layer(pixels, plan, "coastline")
+    assert {tuple(px) for px in inked[0, :, :3]} == {(0x7a, 0x4a, 0x2a)}

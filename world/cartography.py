@@ -599,9 +599,39 @@ def halo_color(plan, layer):
     return ImageColor.getrgb(style(plan, layer).get("halo_color", "#ffffff")) + (210,)
 
 
+#: Layers drawn as shaded artwork. A colour chosen for one recolours its
+#: drawing -- each pixel keeps its own lightness and takes the colour's hue
+#: and saturation -- instead of filling every stamp as a flat silhouette,
+#: which threw away the shading, the snow and the ink lines.
+TINTED_LAYERS = frozenset({"mountains", "forests", "clouds", "paint"})
+
+
+def _luminosity(rgb):
+    return rgb @ np.array([.3, .59, .11])
+
+
+def recolour(pixels, colour):
+    """W3C Compositing's Color blend of ``colour`` over ``pixels``' RGB:
+    the colour's hue and saturation at each pixel's own luminosity."""
+    rgb = pixels[..., :3].astype(np.float64) / 255.0
+    source = np.array(ImageColor.getrgb(colour), dtype=np.float64) / 255.0
+    lum = _luminosity(rgb)[..., None]
+    out = source + (lum - _luminosity(source))
+    # ClipColor: bring an out-of-gamut colour back along its own luminosity.
+    l = _luminosity(out)[..., None]
+    low = out.min(axis=-1, keepdims=True)
+    high = out.max(axis=-1, keepdims=True)
+    out = np.where(low < 0, l + (out - l) * l / np.maximum(l - low, 1e-9), out)
+    out = np.where(high > 1, l + (out - l) * (1 - l) / np.maximum(high - l, 1e-9), out)
+    return np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
+
+
 def finish_layer(pixels, plan, layer):
     pixels = np.array(pixels, copy=True)
     spec = style(plan, layer)
+    if spec.get("color") and layer in TINTED_LAYERS:
+        pixels[..., :3] = recolour(pixels, spec["color"])
+        spec = {key: value for key, value in spec.items() if key != "color"}
     # Labels and map furniture choose their ink before drawing to retain halos.
     # A sheet that styles divisions one by one has inked its own layer colour
     # already, around the colours the author chose for those divisions.
