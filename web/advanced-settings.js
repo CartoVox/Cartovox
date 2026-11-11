@@ -915,10 +915,14 @@
         if (!input || !body) return;
         const words = String(input.value || '').toLowerCase().split(/\s+/)
           .filter(Boolean);
+        // A word matches where a word starts, so "rain" finds rainfall and
+        // not every terrain setting, and "ore" finds ore but not shore.
+        const starts = words.map(word => new RegExp(
+          `(^|[^\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u'));
         let shown = 0;
         body.querySelectorAll('[data-setting-row]').forEach(row => {
           const text = row.dataset.search || '';
-          const match = !words.length || words.every(word => text.includes(word));
+          const match = !words.length || starts.every(start => start.test(text));
           row.hidden = !match;
           if (match) shown += 1;
         });
@@ -1055,6 +1059,9 @@
           ...(help?.related || []).filter(item => item.kind === 'interaction')
             .map(item => item.reason),
           help?.unit?.label || '',
+          // Everyday words: "volcano", "kingdom", "fog", and the words the
+          // description reader turns into this setting.
+          ...(help?.keywords || []),
         ].join(' ').toLowerCase();
       }
 

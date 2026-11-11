@@ -434,3 +434,34 @@ def test_every_preview_names_the_code_it_called():
     for field in sp.previewable():
         record = sp.preview(field, None)
         assert record["source"].strip(), f"{field} does not say what it called"
+
+
+# --- everyday search words (2026-11-11) --------------------------------------
+
+def test_every_search_word_pattern_finds_a_real_setting():
+    import re
+    names = [field["name"] for group in config_schema(CONFIG) for field in group["fields"]]
+    idle = [pattern for pattern, _words in sh.SEARCH_WORDS
+            if not any(re.search(pattern, name) for name in names)]
+    assert idle == []
+
+
+@pytest.mark.parametrize("word,field", [
+    ("volcano", "n_hotspots"),
+    ("kingdom", "n_minor_realms"),
+    ("fog", "evaporation_rate"),
+    ("monsoon", "itcz_shift_deg"),
+    ("coral", "reef_max_depth_m"),
+    ("harbours", "port_share"),
+    ("language", "name_family_relation"),
+])
+def test_an_everyday_word_finds_its_setting(word, field):
+    assert word in sh.help_for(field)["keywords"]
+
+
+def test_search_words_do_not_reach_into_the_middle_of_a_name():
+    # "rain" sits inside "terrain", "ore" inside "nearshore", "port"
+    # inside "transport".
+    assert "rainfall" not in sh.search_words("terrain_image_mode")
+    assert "mining" not in sh.search_words("nearshore_depth_m_per_km")
+    assert "harbours" not in sh.search_words("heat_transport_passes")

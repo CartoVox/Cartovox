@@ -2276,6 +2276,85 @@ HINT_MAX_WORDS = 15
 # The assembled answer
 # ---------------------------------------------------------------------------
 
+#: Everyday words for the Advanced search, keyed by a pattern on the field's
+#: name. A map-maker searches "volcano", "kingdom" or "fog"; the settings are
+#: called n_hotspots, n_minor_realms and evaporation_rate, and their
+#: explanations rarely use the word the author has in mind.
+SEARCH_WORDS: Tuple[Tuple[str, str], ...] = (
+    (r"precip|(?<![a-z])rain|wet_floor|convective|convergence|rainout|orographic|"
+     r"subsidence",
+     "rain rainfall wet dry drought precipitation"),
+    (r"evaporation|recycle|eddy", "humidity fog mist moisture"),
+    (r"(?<![a-z])wind|storm|hadley|ferrel|pressure_smoothing",
+     "wind storm gale breeze weather"),
+    (r"itcz|thermal_pressure", "monsoon tropics rainy season wet season"),
+    (r"sst|temp|lapse|swing|continentality|thermal_damping|ice_albedo|greenhouse",
+     "temperature heat cold warm climate"),
+    (r"seasons|axial_tilt|obliquity|eccentricity|periapsis|precession",
+     "seasons summer winter tilt"),
+    (r"ice|glaci", "ice glacier frozen snow ice age"),
+    (r"snowmelt|glacier_melt", "snow thaw meltwater"),
+    (r"volcan|hotspot|igneous|arc_", "volcano volcanic lava eruption islands"),
+    (r"plate|craton|orogeny|ridge|trench|rift|tecton|assembl",
+     "tectonics plates continents drift mountains"),
+    (r"relief|orogeny|summit|(?<![a-z])range_|dissection|land_break|noise_",
+     "mountains peaks hills height elevation terrain"),
+    (r"coast|shelf|nearshore|margin", "coast coastline shore beach shallow sea"),
+    (r"ocean|abyssal|oceanic|salinity|current", "ocean sea deep water"),
+    (r"tid|moon", "tide tides moon"),
+    (r"river|channel|meander|braid|floodplain|bank_|delta|discharge|stream",
+     "river stream water valley"),
+    (r"lake|depression|breach", "lake pond basin water"),
+    (r"groundwater|infiltration|seepage|aquifer|baseflow", "groundwater springs wells oasis"),
+    (r"erosion|hillslope|stream_power|sediment", "erosion weathering valleys canyons"),
+    (r"forest|tree|interception", "forest woods trees jungle"),
+    (r"desert|dry_line|koppen", "desert arid dry climate zones"),
+    (r"savanna|grass", "grassland plains savanna steppe prairie"),
+    (r"wetland", "marsh swamp bog fen wetland"),
+    (r"reef", "coral reef atoll"),
+    (r"soil", "soil farmland fertile"),
+    (r"resource|(?<![a-z])ore|banded_iron", "ore mining metal gold iron minerals"),
+    (r"theme|fantasy|magic|power_radius|leyline", "magic fantasy arcane places of power"),
+    (r"cradle|secondary|town|settle|civilisation|irrigation|^w_",
+     "people cities towns villages settlements population"),
+    (r"realm|wilderness|contact", "kingdom kingdoms nation empire country borders realms"),
+    (r"road|pass_", "roads paths routes travel passes"),
+    (r"(?<![a-z])port|sea_lane", "ports harbours ships sailing trade"),
+    (r"continent|craton|land_fraction|crust|microcontinent|assembl",
+     "continents land landmass islands size shape"),
+    (r"basin", "basin lowland inland sea"),
+    (r"seed", "seed random reroll"),
+    (r"name|syllable|apostrophe|famil", "names language languages naming words"),
+    (r"radius_km$|gravity", "size planet world gravity"),
+    (r"day_length|rotation|illumination|substellar", "day night spin rotation sun"),
+    (r"star|solar|luminosity|orbital_distance|year_length", "sun star light year orbit"),
+    (r"exomoon|host_", "moon gas giant host planet"),
+    (r"atlas|plate_width|plate_max|palette|hillshade|graticule|label|draw_titles|brush",
+     "map style look illustrated atlas print labels"),
+    (r"terrain_", "import heightmap picture drawn map"),
+)
+_SEARCH_WORDS = tuple((re.compile(pattern), words.split())
+                      for pattern, words in SEARCH_WORDS)
+
+
+def search_words(field: str) -> List[str]:
+    """Everyday words an author may search for to find ``field``.
+
+    Two sources: the words the description reader turns into this setting
+    (world/brief.py THESIS_SETTING_CUES, so "fog" finds the evaporation rate
+    because "fog" in a description suggests it), and SEARCH_WORDS above.
+    """
+    from .brief import THESIS_SETTING_CUES, _readable
+    words: List[str] = []
+    for pattern, values, _label in THESIS_SETTING_CUES:
+        if field in values:
+            words.extend(_readable(pattern))
+    for pattern, extra in _SEARCH_WORDS:
+        if pattern.search(field):
+            words.extend(extra)
+    return list(dict.fromkeys(words))
+
+
 def help_for(field: str, note: str = "",
              values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Everything the settings sheet can honestly say about one field."""
@@ -2287,6 +2366,7 @@ def help_for(field: str, note: str = "",
         "definition": definition,
         "definition_source": "authored" if authored else ("note" if definition else "none"),
         "hint": HINTS.get(field, ""),
+        "keywords": search_words(field),
         "affects": [
             {"id": s, "name": _SYSTEM_BY_ID[s]["name"],
              "kind": _SYSTEM_BY_ID[s]["kind"],
