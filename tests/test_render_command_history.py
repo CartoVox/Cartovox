@@ -72,6 +72,10 @@ def test_history_jumps_to_any_step_in_one_apply_and_keeps_the_rest():
     assert data["back"]["undoLabels"] == ["edit 1"]
     assert data["back"]["redoLabels"] == ["edit 2", "edit 3", "edit 4"]
     assert data["back"]["lastAction"] == "Went back to before edit 2."
+    # The same step for the interface to say in its own language.
+    assert data["back"]["lastStep"] == {"kind": "back", "label": "edit 2"}
+    assert data["forward"]["lastStep"] == {"kind": "forward", "label": "edit 3"}
+    assert data["start"]["lastStep"] is None
     assert data["forward"]["value"] == {"n": 3} and data["forward"]["applied"] == 2
     assert data["forward"]["redoLabels"] == ["edit 4"]
     assert data["same"] is False

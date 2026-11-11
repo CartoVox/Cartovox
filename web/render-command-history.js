@@ -89,7 +89,9 @@
   function create({apply, limit = 40} = {}) {
     if (typeof apply !== 'function') throw Error('Command history needs an apply function.');
     const undo = [], redo = [], listeners = new Set();
-    let lastAction = '';
+    // What the last undo, redo or jump did, as words and as a step the
+    // interface can say in its own language (`lastStep`).
+    let lastAction = '', lastStep = null;
     const cleanLabel = label => String(label || 'document edit').trim().slice(0, 80) || 'document edit';
     const state = () => ({
       undoCount: undo.length,
@@ -101,6 +103,7 @@
       undoLabels: undo.map(entry => entry.label),
       redoLabels: redo.map(entry => entry.label).reverse(),
       lastAction,
+      lastStep,
     });
     function notify() {
       const value = state();
@@ -120,7 +123,7 @@
         beforeContext: context.before, afterContext: context.after});
       if (undo.length > limit) undo.shift();
       redo.length = 0;
-      lastAction = '';
+      lastAction = ''; lastStep = null;
       notify();
       return true;
     }
@@ -133,6 +136,7 @@
         direction === 'undo' ? entry.beforeContext : entry.afterContext);
       to.push(entry);
       lastAction = `${direction === 'undo' ? 'Undid' : 'Redid'} ${entry.label}.`;
+      lastStep = {kind: direction === 'undo' ? 'undid' : 'redid', label: entry.label};
       notify();
       return true;
     }
@@ -148,12 +152,14 @@
         apply(copy(first.before, true), first.beforeContext);
         redo.push(...moved.reverse());
         lastAction = `Went back to before ${first.label}.`;
+        lastStep = {kind: 'back', label: first.label};
       } else {
         const moved = redo.splice(redo.length - (target - undo.length)).reverse();
         const last = moved.at(-1);
         apply(copy(last.after, true), last.afterContext);
         undo.push(...moved);
         lastAction = `Went forward to after ${last.label}.`;
+        lastStep = {kind: 'forward', label: last.label};
       }
       notify();
       return true;
@@ -161,7 +167,7 @@
     function reset() {
       undo.length = 0;
       redo.length = 0;
-      lastAction = '';
+      lastAction = ''; lastStep = null;
       notify();
     }
     function subscribe(listener) {
@@ -187,7 +193,7 @@
       }));
       undo.splice(0, undo.length, ...read(saved.undo).slice(-limit));
       redo.splice(0, redo.length, ...read(saved.redo).slice(-limit));
-      lastAction = '';
+      lastAction = ''; lastStep = null;
       notify();
       return undo.length + redo.length;
     }

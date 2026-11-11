@@ -15224,3 +15224,130 @@ Tanners and dyers	Gerber und Färber	Tanneurs et teinturiers	Curtidores y tintor
 Butchers’ shambles	Fleischbänke	Boucheries	Carnicerías	Talhos	Jatki rzeźnicze
 Leave out of the legend	Nicht in der Legende zeigen	Exclure de la légende	Omitir en la leyenda	Omitir na legenda	Pomiń w legendzie
 Parallels and meridians	Breiten- und Längenkreise	Parallèles et méridiens	Paralelos y meridianos	Paralelos e meridianos	Równoleżniki i południki
+Undo {step}	Rückgängig: {step}	Annuler : {step}	Deshacer: {step}	Desfazer: {step}	Cofnij: {step}
+Redo {step}	Wiederholen: {step}	Rétablir : {step}	Rehacer: {step}	Refazer: {step}	Ponów: {step}
+Undo {step} (Ctrl/Command+Z)	Rückgängig: {step} (Strg/Befehl+Z)	Annuler : {step} (Ctrl/Commande+Z)	Deshacer: {step} (Ctrl/Comando+Z)	Desfazer: {step} (Ctrl/Comando+Z)	Cofnij: {step} (Ctrl/Command+Z)
+Redo {step} (Ctrl/Command+Shift+Z)	Wiederholen: {step} (Strg/Befehl+Umschalt+Z)	Rétablir : {step} (Ctrl/Commande+Maj+Z)	Rehacer: {step} (Ctrl/Comando+Mayús+Z)	Refazer: {step} (Ctrl/Comando+Shift+Z)	Ponów: {step} (Ctrl/Command+Shift+Z)
+Nothing to undo	Nichts rückgängig zu machen	Rien à annuler	Nada que deshacer	Nada para desfazer	Nic do cofnięcia
+Nothing to redo	Nichts zu wiederholen	Rien à rétablir	Nada que rehacer	Nada para refazer	Nic do ponowienia
+No document edit to undo	Keine Dokumentänderung zum Rückgängigmachen	Aucune modification du document à annuler	No hay cambios del documento que deshacer	Nenhuma alteração do documento para desfazer	Brak zmian dokumentu do cofnięcia
+No document edit to redo	Keine Dokumentänderung zum Wiederholen	Aucune modification du document à rétablir	No hay cambios del documento que rehacer	Nenhuma alteração do documento para refazer	Brak zmian dokumentu do ponowienia
+Undid {step}.	Rückgängig gemacht: {step}.	Annulé : {step}.	Deshecho: {step}.	Desfeito: {step}.	Cofnięto: {step}.
+Redid {step}.	Wiederholt: {step}.	Rétabli : {step}.	Rehecho: {step}.	Refeito: {step}.	Ponowiono: {step}.
+Went back to before {step}.	Zurück zum Stand vor: {step}.	Retour à l’état d’avant : {step}.	De vuelta al estado anterior a: {step}.	De volta ao estado anterior a: {step}.	Powrót do stanu sprzed kroku: {step}.
+Went forward to after {step}.	Vor zum Stand nach: {step}.	Avancé jusqu’après : {step}.	Avanzado hasta después de: {step}.	Avançado até depois de: {step}.	Przejście do stanu po kroku: {step}.
+add a floor above	Etage darüber hinzufügen	ajouter un étage au-dessus	añadir una planta encima	adicionar um piso acima	dodanie piętra wyżej
+add artwork	Bildmaterial hinzufügen	ajouter une illustration	añadir ilustración	adicionar ilustração	dodanie grafiki
+add artwork to scatter	Bildmaterial zum Streuen hinzufügen	ajouter une illustration à la dispersion	añadir ilustración a la dispersión	adicionar ilustração à dispersão	dodanie grafiki do rozsypania
+add drawing layer	Zeichenebene hinzufügen	ajouter un calque de dessin	añadir capa de dibujo	adicionar camada de desenho	dodanie warstwy rysunku
+add empty group	leere Gruppe hinzufügen	ajouter un groupe vide	añadir grupo vacío	adicionar grupo vazio	dodanie pustej grupy
+add light source	Lichtquelle hinzufügen	ajouter une source lumineuse	añadir fuente de luz	adicionar fonte de luz	dodanie źródła światła
+add reference map	Referenzkarte hinzufügen	ajouter une carte de référence	añadir mapa de referencia	adicionar mapa de referência	dodanie mapy referencyjnej
+align reference map	Referenzkarte ausrichten	aligner la carte de référence	alinear mapa de referencia	alinhar mapa de referência	wyrównanie mapy referencyjnej
+apply artwork style	Bildstil anwenden	appliquer un style d’illustration	aplicar estilo de ilustración	aplicar estilo de ilustração	zastosowanie stylu grafiki
+apply map recipe	Kartenrezept anwenden	appliquer une recette de carte	aplicar receta de mapa	aplicar receita de mapa	zastosowanie przepisu mapy
+apply starting scene layout	Startlayout der Szene anwenden	appliquer la disposition de départ de la scène	aplicar diseño inicial de la escena	aplicar layout inicial da cena	zastosowanie początkowego układu sceny
+arrange artwork	Bildmaterial anordnen	disposer les illustrations	ordenar ilustraciones	organizar ilustrações	rozmieszczenie grafik
+change decorative detail	Zierdetail ändern	modifier le détail décoratif	cambiar detalle decorativo	alterar detalhe decorativo	zmiana detalu ozdobnego
+change division style	Stil der Gliederung ändern	modifier le style de la division	cambiar estilo de la división	alterar estilo da divisão	zmiana stylu podziału
+change drawing layer blend	Mischmodus der Zeichenebene ändern	modifier le mode de fusion du calque	cambiar fusión de la capa de dibujo	alterar mesclagem da camada de desenho	zmiana mieszania warstwy rysunku
+change drawing layer opacity	Deckkraft der Zeichenebene ändern	modifier l’opacité du calque de dessin	cambiar opacidad de la capa de dibujo	alterar opacidade da camada de desenho	zmiana krycia warstwy rysunku
+change landmark style	Stil des Wahrzeichens ändern	modifier le style du point remarquable	cambiar estilo del hito	alterar estilo do marco	zmiana stylu punktu orientacyjnego
+change layer style	Ebenenstil ändern	modifier le style du calque	cambiar estilo de capa	alterar estilo da camada	zmiana stylu warstwy
+change map appearance	Kartenaussehen ändern	modifier l’apparence de la carte	cambiar aspecto del mapa	alterar aparência do mapa	zmiana wyglądu mapy
+change map texture	Kartentextur ändern	modifier la texture de la carte	cambiar textura del mapa	alterar textura do mapa	zmiana tekstury mapy
+change output size	Ausgabegröße ändern	modifier la taille de sortie	cambiar tamaño de salida	alterar tamanho de saída	zmiana rozmiaru wyjściowego
+change place label density	Dichte der Ortsbeschriftungen ändern	modifier la densité des étiquettes de lieux	cambiar densidad de etiquetas de lugares	alterar densidade dos rótulos de lugares	zmiana gęstości etykiet miejsc
+change scene atmosphere	Atmosphäre der Szene ändern	modifier l’atmosphère de la scène	cambiar atmósfera de la escena	alterar atmosfera da cena	zmiana atmosfery sceny
+change scene canvas	Leinwand der Szene ändern	modifier le canevas de la scène	cambiar lienzo de la escena	alterar tela da cena	zmiana płótna sceny
+change starting style	Startstil ändern	modifier le style de départ	cambiar estilo inicial	alterar estilo inicial	zmiana stylu początkowego
+change the scene sun	Sonne der Szene ändern	modifier le soleil de la scène	cambiar el sol de la escena	alterar o sol da cena	zmiana słońca sceny
+clear drawing layer mask	Maske der Zeichenebene leeren	effacer le masque du calque de dessin	borrar máscara de la capa de dibujo	limpar máscara da camada de desenho	wyczyszczenie maski warstwy rysunku
+clear layer painting	Malerei der Ebene löschen	effacer la peinture du calque	borrar pintura de la capa	limpar pintura da camada	wyczyszczenie malowania warstwy
+clear object mask	Objektmaske leeren	effacer le masque de l’objet	borrar máscara del objeto	limpar máscara do objeto	wyczyszczenie maski obiektu
+clip artwork group to a mask	Bildgruppe an Maske beschneiden	découper le groupe d’illustrations par un masque	recortar grupo de ilustraciones con una máscara	recortar grupo de ilustrações com uma máscara	przycięcie grupy grafik do maski
+clip artwork to a mask	Bildmaterial an Maske beschneiden	découper l’illustration par un masque	recortar ilustración con una máscara	recortar ilustração com uma máscara	przycięcie grafiki do maski
+delete artwork	Bildmaterial löschen	supprimer l’illustration	eliminar ilustración	excluir ilustração	usunięcie grafiki
+delete clipping mask	Schnittmaske löschen	supprimer le masque d’écrêtage	eliminar máscara de recorte	excluir máscara de recorte	usunięcie maski przycinającej
+detach linked structure copy	verknüpfte Bauwerkskopie lösen	détacher la copie liée de la structure	separar copia vinculada de la estructura	desvincular cópia ligada da estrutura	odłączenie połączonej kopii budowli
+draw artwork	Bildmaterial zeichnen	dessiner une illustration	dibujar ilustración	desenhar ilustração	narysowanie grafiki
+draw eraser stroke	Radierstrich ziehen	tracer un coup de gomme	trazar trazo de borrador	traçar traço de borracha	pociągnięcie gumką
+duplicate artwork	Bildmaterial duplizieren	dupliquer l’illustration	duplicar ilustración	duplicar ilustração	powielenie grafiki
+duplicate light source	Lichtquelle duplizieren	dupliquer la source lumineuse	duplicar fuente de luz	duplicar fonte de luz	powielenie źródła światła
+edit artwork	Bildmaterial bearbeiten	modifier l’illustration	editar ilustración	editar ilustração	edycja grafiki
+edit artwork asset details	Angaben zum Bildelement bearbeiten	modifier les détails de l’élément d’illustration	editar detalles del recurso de ilustración	editar detalhes do recurso de ilustração	edycja szczegółów zasobu grafiki
+edit artwork properties	Eigenschaften des Bildmaterials bearbeiten	modifier les propriétés de l’illustration	editar propiedades de la ilustración	editar propriedades da ilustração	edycja właściwości grafiki
+edit drawing layer	Zeichenebene bearbeiten	modifier le calque de dessin	editar capa de dibujo	editar camada de desenho	edycja warstwy rysunku
+edit drawing point	Zeichenpunkt bearbeiten	modifier le point de dessin	editar punto de dibujo	editar ponto de desenho	edycja punktu rysunku
+edit light source	Lichtquelle bearbeiten	modifier la source lumineuse	editar fuente de luz	editar fonte de luz	edycja źródła światła
+edit place label	Ortsbeschriftung bearbeiten	modifier l’étiquette de lieu	editar etiqueta de lugar	editar rótulo de lugar	edycja etykiety miejsca
+edit reference map	Referenzkarte bearbeiten	modifier la carte de référence	editar mapa de referencia	editar mapa de referência	edycja mapy referencyjnej
+follow the rebuilt world	der neu gebauten Welt folgen	suivre le monde reconstruit	seguir al mundo reconstruido	seguir o mundo reconstruído	dopasowanie do przebudowanego świata
+group artwork	Bildmaterial gruppieren	grouper les illustrations	agrupar ilustraciones	agrupar ilustrações	zgrupowanie grafik
+hide artwork group	Bildgruppe ausblenden	masquer le groupe d’illustrations	ocultar grupo de ilustraciones	ocultar grupo de ilustrações	ukrycie grupy grafik
+hide export layer	Exportebene ausblenden	masquer le calque d’export	ocultar capa de exportación	ocultar camada de exportação	ukrycie warstwy eksportu
+import artwork	Bildmaterial importieren	importer une illustration	importar ilustración	importar ilustração	import grafiki
+import artwork pack	Bildpaket importieren	importer un pack d’illustrations	importar paquete de ilustraciones	importar pacote de ilustrações	import pakietu grafik
+import reference map	Referenzkarte importieren	importer une carte de référence	importar mapa de referencia	importar mapa de referência	import mapy referencyjnej
+leave rows out of the legend	Zeilen aus der Legende nehmen	exclure des lignes de la légende	omitir filas de la leyenda	omitir linhas da legenda	pominięcie wierszy legendy
+link future tangent moves	künftige Tangentenbewegungen koppeln	lier les futurs déplacements des tangentes	vincular futuros movimientos de tangentes	vincular movimentos futuros das tangentes	połączenie przyszłych ruchów stycznych
+lock artwork	Bildmaterial sperren	verrouiller l’illustration	bloquear ilustración	bloquear ilustração	zablokowanie grafiki
+lock artwork group	Bildgruppe sperren	verrouiller le groupe d’illustrations	bloquear grupo de ilustraciones	bloquear grupo de ilustrações	zablokowanie grupy grafik
+lock reference map	Referenzkarte sperren	verrouiller la carte de référence	bloquear mapa de referencia	bloquear mapa de referência	zablokowanie mapy referencyjnej
+lower artwork	Bildmaterial nach hinten	reculer l’illustration	bajar ilustración	recuar ilustração	przesunięcie grafiki niżej
+lower drawing layer	Zeichenebene nach unten	descendre le calque de dessin	bajar capa de dibujo	descer camada de desenho	przesunięcie warstwy rysunku niżej
+make generated terrain editable	erzeugtes Gelände bearbeitbar machen	rendre le terrain généré modifiable	hacer editable el terreno generado	tornar editável o terreno gerado	zamiana wygenerowanego terenu w edytowalny
+move artwork group	Bildgruppe verschieben	déplacer le groupe d’illustrations	mover grupo de ilustraciones	mover grupo de ilustrações	przesunięcie grupy grafik
+move artwork in isometric	Bildmaterial isometrisch verschieben	déplacer l’illustration en isométrie	mover ilustración en isométrica	mover ilustração em isométrico	przesunięcie grafiki w izometrii
+move cubic handle	kubischen Anfasser verschieben	déplacer la poignée cubique	mover manejador cúbico	mover alça cúbica	przesunięcie uchwytu krzywej
+move drawing layer to another floor	Zeichenebene auf eine andere Etage verschieben	déplacer le calque de dessin vers un autre étage	mover capa de dibujo a otra planta	mover camada de desenho para outro piso	przeniesienie warstwy rysunku na inne piętro
+move drawing point	Zeichenpunkt verschieben	déplacer le point de dessin	mover punto de dibujo	mover ponto de desenho	przesunięcie punktu rysunku
+move light source	Lichtquelle verschieben	déplacer la source lumineuse	mover fuente de luz	mover fonte de luz	przesunięcie źródła światła
+move linked structure copy	verknüpfte Bauwerkskopie verschieben	déplacer la copie liée de la structure	mover copia vinculada de la estructura	mover cópia ligada da estrutura	przesunięcie połączonej kopii budowli
+move map ornament	Kartenschmuck verschieben	déplacer l’ornement de la carte	mover adorno del mapa	mover ornamento do mapa	przesunięcie ozdobnika mapy
+move place label	Ortsbeschriftung verschieben	déplacer l’étiquette de lieu	mover etiqueta de lugar	mover rótulo de lugar	przesunięcie etykiety miejsca
+move ring anchor	Ringanker verschieben	déplacer l’ancre de l’anneau	mover ancla del anillo	mover âncora do anel	przesunięcie kotwicy pierścienia
+move selection	Auswahl verschieben	déplacer la sélection	mover selección	mover seleção	przesunięcie zaznaczenia
+move selection to drawing layer	Auswahl auf Zeichenebene verschieben	déplacer la sélection vers le calque de dessin	mover selección a la capa de dibujo	mover seleção para a camada de desenho	przeniesienie zaznaczenia na warstwę rysunku
+paint drawing layer mask	Maske der Zeichenebene malen	peindre le masque du calque de dessin	pintar máscara de la capa de dibujo	pintar máscara da camada de desenho	malowanie maski warstwy rysunku
+paint object mask	Objektmaske malen	peindre le masque de l’objet	pintar máscara del objeto	pintar máscara do objeto	malowanie maski obiektu
+place artwork structure	Bauwerk aus Bildmaterial setzen	placer une structure d’illustrations	colocar estructura de ilustraciones	posicionar estrutura de ilustrações	umieszczenie budowli z grafik
+place imported artwork	importiertes Bildmaterial setzen	placer l’illustration importée	colocar ilustración importada	posicionar ilustração importada	umieszczenie zaimportowanej grafiki
+place light source	Lichtquelle setzen	placer une source lumineuse	colocar fuente de luz	posicionar fonte de luz	umieszczenie źródła światła
+place linked structure copy	verknüpfte Bauwerkskopie setzen	placer une copie liée de la structure	colocar copia vinculada de la estructura	posicionar cópia ligada da estrutura	umieszczenie połączonej kopii budowli
+raise artwork	Bildmaterial nach vorne	avancer l’illustration	subir ilustración	avançar ilustração	przesunięcie grafiki wyżej
+raise drawing layer	Zeichenebene nach oben	monter le calque de dessin	subir capa de dibujo	subir camada de desenho	przesunięcie warstwy rysunku wyżej
+remove artwork asset	Bildelement entfernen	retirer l’élément d’illustration	quitar recurso de ilustración	remover recurso de ilustração	usunięcie zasobu grafiki
+remove clipping	Beschneidung aufheben	retirer le découpage	quitar recorte	remover recorte	usunięcie przycięcia
+remove drawing layer	Zeichenebene entfernen	retirer le calque de dessin	quitar capa de dibujo	remover camada de desenho	usunięcie warstwy rysunku
+remove empty group	leere Gruppe entfernen	retirer le groupe vide	quitar grupo vacío	remover grupo vazio	usunięcie pustej grupy
+remove light source	Lichtquelle entfernen	retirer la source lumineuse	quitar fuente de luz	remover fonte de luz	usunięcie źródła światła
+remove reference map	Referenzkarte entfernen	retirer la carte de référence	quitar mapa de referencia	remover mapa de referência	usunięcie mapy referencyjnej
+rename artwork group	Bildgruppe umbenennen	renommer le groupe d’illustrations	renombrar grupo de ilustraciones	renomear grupo de ilustrações	zmiana nazwy grupy grafik
+rename clipping mask	Schnittmaske umbenennen	renommer le masque d’écrêtage	renombrar máscara de recorte	renomear máscara de recorte	zmiana nazwy maski przycinającej
+rename drawing layer	Zeichenebene umbenennen	renommer le calque de dessin	renombrar capa de dibujo	renomear camada de desenho	zmiana nazwy warstwy rysunku
+reorder export layer	Exportebene umordnen	réordonner le calque d’export	reordenar capa de exportación	reordenar camada de exportação	zmiana kolejności warstwy eksportu
+reorder reference maps	Referenzkarten umordnen	réordonner les cartes de référence	reordenar mapas de referencia	reordenar mapas de referência	zmiana kolejności map referencyjnych
+reset all place labels	alle Ortsbeschriftungen zurücksetzen	réinitialiser toutes les étiquettes de lieux	restablecer todas las etiquetas de lugares	redefinir todos os rótulos de lugares	przywrócenie wszystkich etykiet miejsc
+reset division style	Stil der Gliederung zurücksetzen	réinitialiser le style de la division	restablecer estilo de la división	redefinir estilo da divisão	przywrócenie stylu podziału
+reset landmark style	Stil des Wahrzeichens zurücksetzen	réinitialiser le style du point remarquable	restablecer estilo del hito	redefinir estilo do marco	przywrócenie stylu punktu orientacyjnego
+reset layer style	Ebenenstil zurücksetzen	réinitialiser le style du calque	restablecer estilo de capa	redefinir estilo da camada	przywrócenie stylu warstwy
+reset place label	Ortsbeschriftung zurücksetzen	réinitialiser l’étiquette de lieu	restablecer etiqueta de lugar	redefinir rótulo de lugar	przywrócenie etykiety miejsca
+resize map ornament	Größe des Kartenschmucks ändern	redimensionner l’ornement de la carte	cambiar tamaño del adorno del mapa	redimensionar ornamento do mapa	zmiana rozmiaru ozdobnika mapy
+rotate reference map	Referenzkarte drehen	faire pivoter la carte de référence	girar mapa de referencia	girar mapa de referência	obrót mapy referencyjnej
+save clipping mask	Schnittmaske speichern	enregistrer le masque d’écrêtage	guardar máscara de recorte	salvar máscara de recorte	zapisanie maski przycinającej
+save linked copy to the library	verknüpfte Kopie in der Bibliothek speichern	enregistrer la copie liée dans la bibliothèque	guardar copia vinculada en la biblioteca	salvar cópia ligada na biblioteca	zapisanie połączonej kopii w bibliotece
+set artwork group blend	Mischmodus der Bildgruppe setzen	définir le mode de fusion du groupe d’illustrations	fijar fusión del grupo de ilustraciones	definir mesclagem do grupo de ilustrações	ustawienie mieszania grupy grafik
+set artwork group opacity	Deckkraft der Bildgruppe setzen	définir l’opacité du groupe d’illustrations	fijar opacidad del grupo de ilustraciones	definir opacidade do grupo de ilustrações	ustawienie krycia grupy grafik
+show another floor	andere Etage zeigen	afficher un autre étage	mostrar otra planta	mostrar outro piso	pokazanie innego piętra
+show export layer	Exportebene einblenden	afficher le calque d’export	mostrar capa de exportación	mostrar camada de exportação	pokazanie warstwy eksportu
+show reference map	Referenzkarte einblenden	afficher la carte de référence	mostrar mapa de referencia	mostrar mapa de referência	pokazanie mapy referencyjnej
+spread artwork apart	Bildmaterial auseinanderziehen	espacer les illustrations	separar ilustraciones	espaçar ilustrações	rozsunięcie grafik
+transform selection	Auswahl transformieren	transformer la sélection	transformar selección	transformar seleção	przekształcenie zaznaczenia
+turn off height and shadow	Höhe und Schatten ausschalten	désactiver hauteur et ombre	desactivar altura y sombra	desativar altura e sombra	wyłączenie wysokości i cienia
+turn off scene lighting	Szenenbeleuchtung ausschalten	désactiver l’éclairage de la scène	desactivar iluminación de la escena	desativar iluminação da cena	wyłączenie oświetlenia sceny
+turn on height and shadow	Höhe und Schatten einschalten	activer hauteur et ombre	activar altura y sombra	ativar altura e sombra	włączenie wysokości i cienia
+turn on scene lighting	Szenenbeleuchtung einschalten	activer l’éclairage de la scène	activar iluminación de la escena	ativar iluminação da cena	włączenie oświetlenia sceny
+ungroup artwork	Gruppierung des Bildmaterials aufheben	dégrouper les illustrations	desagrupar ilustraciones	desagrupar ilustrações	rozgrupowanie grafik
+unlink tangent moves	Tangentenbewegungen entkoppeln	délier les déplacements des tangentes	desvincular movimientos de tangentes	desvincular movimentos das tangentes	rozłączenie ruchów stycznych
+unlock artwork	Bildmaterial entsperren	déverrouiller l’illustration	desbloquear ilustración	desbloquear ilustração	odblokowanie grafiki

@@ -163,6 +163,10 @@
         commandHistory?.record(label, before, payload());
       }
 
+      /* What the status line says after an undo, a redo or a jump. */
+      const LAST_STEP = {undid: 'Undid {step}.', redid: 'Redid {step}.',
+        back: 'Went back to before {step}.', forward: 'Went forward to after {step}.'};
+
       function renderHistory(value = commandHistory?.state()) {
         if (!value) return;
         const undo = doc.getElementById?.('btn-object-undo');
@@ -170,22 +174,27 @@
         /* The label stays one word, so the buttons beside it never move as
            the history changes; which step it takes back is in the tooltip
            and the accessible name. */
+        // Steps are recorded in English words; each is said in the
+        // interface language wherever it is shown.
         if (undo) {
           undo.disabled = !value.undoCount;
           undo.textContent = t('Undo');
-          undo.setAttribute?.('aria-label', value.undoLabel ? `Undo ${value.undoLabel}` : 'Nothing to undo');
-          undo.title = value.undoLabel ? `Undo ${value.undoLabel} (Ctrl/Command+Z)` : 'No document edit to undo';
+          const step = t(value.undoLabel || '');
+          undo.setAttribute?.('aria-label', value.undoLabel ? t('Undo {step}', {step}) : t('Nothing to undo'));
+          undo.title = value.undoLabel ? t('Undo {step} (Ctrl/Command+Z)', {step}) : t('No document edit to undo');
         }
         if (redo) {
           redo.disabled = !value.redoCount;
           redo.textContent = t('Redo');
-          redo.setAttribute?.('aria-label', value.redoLabel ? `Redo ${value.redoLabel}` : 'Nothing to redo');
-          redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
+          const step = t(value.redoLabel || '');
+          redo.setAttribute?.('aria-label', value.redoLabel ? t('Redo {step}', {step}) : t('Nothing to redo'));
+          redo.title = value.redoLabel ? t('Redo {step} (Ctrl/Command+Shift+Z)', {step}) : t('No document edit to redo');
         }
         const status = doc.getElementById?.('render-command-history-status');
         // The Undo button names the next step; the line only reports what
         // just happened or was restored.
-        if (status) status.textContent = value.lastAction || keptHistoryNotice || '';
+        const said = value.lastStep ? t(LAST_STEP[value.lastStep.kind], {step: t(value.lastStep.label)}) : '';
+        if (status) status.textContent = said || value.lastAction || keptHistoryNotice || '';
         renderHistorySteps(value);
       }
 
