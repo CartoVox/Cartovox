@@ -780,7 +780,9 @@ const profile=s=>veg.farmingFor({recipe:{settlement:s}});
 h.recipe={...h.recipe,settlement:{...h.recipe.settlement,biome:'tropical'}};
 const view=tiles.loadDocView(h,{terrain:{height:made.terrainFiles.height,water:made.terrainFiles.water},chunks:Object.fromEntries(made.chunks)});
 const {ops}=tiles.tileOps(view,1,0,0,'plan');
-out({same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('cold'),temperate:kinds('temperate'),desert:kinds('desert'),
+const small=await city.generateCity(inputFor(2500)),sh=small.header,smallArgs=[small.terrain,sh.plan.footprint||[],sh.frame.extent,sh.seed,veg.fieldRoads(sh)];
+const farmed=farming=>veg.countryside(...smallArgs,farming).plots.reduce((n,p)=>n+Math.abs(p.ring.reduce((s,q,i)=>{const r=p.ring[(i+1)%p.ring.length];return s+q[0]*r[1]-r[0]*q[1];},0))/2,0);
+out({farmedShare:farmed('desert')/farmed('temperate'),same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('cold'),temperate:kinds('temperate'),desert:kinds('desert'),
  palms:veg.countryside(...args,'desert').trees.filter(t=>t.kind==='palm').length,
  profiles:[profile({}),profile({biome:'temperate',temperature:17}),profile({biome:'tropical'}),profile({biome:'tundra'}),profile({biome:'temperate',temperature:9})],
  bad:ops.filter(o=>o.kind==='polygons'&&o.fill!==undefined&&!/^(#|rgb)/.test(String(o.fill))).length});
@@ -790,6 +792,10 @@ out({same,warm:kinds('mediterranean'),tropical:kinds('tropical'),cold:kinds('col
     assert result['tropical'].get('paddy')
     # A desert town's watered ground stands under date palms, its outer land grazed.
     assert result['desert'].get('palm') and result['palms'] and not result['desert'].get('wood')
+    # And a town's is a garden belt round it with the open desert beyond, not farmland to
+    # its sheet's edges as a temperate town's is.
+    # (A town of 2,500 has a sheet only a few hundred metres past its edge: two thirds.)
+    assert result['farmedShare'] < .75, result['farmedShare']
     assert result['cold'].get('pasture', 0) > result['temperate'].get('pasture', 0)
     assert result['profiles'] == ['temperate', 'mediterranean', 'tropical', 'cold', 'temperate']
     assert result['bad'] == 0

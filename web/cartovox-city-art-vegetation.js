@@ -535,7 +535,11 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // giving out towards the sheet's edge and running on to it where it meets it.
  const room=Math.min(ew,eh)/2-R,roomy=Math.max(0,Math.min(1,room/R-1));
  // A clearing reaches a few fields past the village, about 150 to 300 m.
- const reach=clearing?Math.max(150,Math.min(300,.55*R+80)):full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
+ // In the desert the watered ground is a garden belt round the town, a few hundred metres,
+ // and the open desert beyond: a desert town of 2,500 was farmed to its sheet's edges
+ // like a town in the shires, palms in place of orchards.
+ const reach=clearing?Math.max(150,Math.min(300,.55*R+80)):farming==='desert'?Math.max(200,Math.min(450,.5*R+150))
+  :full+(Math.min(full,Math.max(250,.6*room))-full)*roomy;
  const edgeOf=(x,y)=>Math.max(0,Math.min(x-ex,ex+ew-x,y-ey,ey+eh-y));
  // Farms string out along a high road: narrowly round a village, broadly round a city.
  const band=600-200*roomy;
