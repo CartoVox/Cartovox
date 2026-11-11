@@ -582,6 +582,17 @@ This note grows as the work lands.
   suggestions chose, used to go back to Balanced on a reload while the
   candidate on screen stayed an archipelago, so Build made a different
   world.
+- The button beside the Create steps that reopens how a world starts and
+  what it is for now reads "Change start" and says so in full on hover,
+  instead of a bare "Change".
+- Deep Time's Look ahead shows which choice is picked; all four buttons used
+  to look unchosen.
+- Before a first run, Deep Time says it needs starting continents and points
+  at both ways to get them (the generated outline or your own drawing).
+- Deep Time's era figures no longer show a sea level of "-0 m".
+- A new tongue you have not named yet reads "Unnamed tongue" in the family
+  list and "An unnamed tongue" when Build asks about earlier work, instead
+  of the bare word "tongue".
 
 ## Imported and drawn worlds
 
@@ -665,6 +676,8 @@ This note grows as the work lands.
   Weather names only the weather year, and HD region is now Sculpt finer: it
   sculpts the zoomed patch at up to 8× detail and folds it back into the
   drawing when you are done.
+- The coastline check writes its landmass count the way the rest of the app
+  does ("1 532"), matching the note beside it.
 
 ## Editing a built world
 
@@ -891,6 +904,12 @@ This note grows as the work lands.
   internal code.
 - After a stroke is applied, the greyed Undo button's hint says how to take
   it back: remove it under Edits, then re-simulate.
+- "Why here?" in the cell inspector says what each cause does in words ("734
+  mm drier", "2.1 °C colder") and calls the old "upwind fetch" "sea the wind
+  crossed", so nothing reads as a negative amount.
+- The log after a re-simulation names renamed places by what they are
+  ("renamed city: Ormawold → Ulhukaz", "renamed place of power: …") instead
+  of internal codes like "t387" and "P1".
 
 ## Render Studio
 
@@ -1061,6 +1080,15 @@ This note grows as the work lands.
   open water, clear of coasts, sea lanes and names; press it again for
   another arrangement, or Keep these ornaments so the next roll adds around
   them.
+- Saved render bundles are listed by their style and size ("Full colour ·
+  1K") instead of a long file code, and the tilted view's title says the
+  same.
+- The tilted view is called the tilted view everywhere: its close button and
+  its entry in Map layers no longer say "oblique".
+- Painting says where the strokes go: on the drawing canvas further down the
+  panel, since dragging on the map only moves the map.
+- The object search box's hint is short enough to read whole ("Name or
+  symbol").
 
 ## Maps and exports
 
@@ -1711,6 +1739,8 @@ This note grows as the work lands.
 - The Atlas tab's list of sheets still to draw says once that they are
   waiting to be drawn, instead of repeating the same sentence on every one
   of twenty rows.
+- The Weather panel's title fits on one line: Enlarge moved down beside Sky
+  & planet.
 
 ## Writing, lore and history
 
@@ -2284,6 +2314,11 @@ This note grows as the work lands.
   [[its title]]. A Scrivener project brings its Research folder's documents,
   pictures and PDFs onto the shelf. Research travels with the book and its
   backups but never appears in exports.
+- A new book and the bound atlas start on the same paper: A4, or US Letter
+  when your system's region is the United States. Books used to start on US
+  Letter while the atlas started on A4.
+- The lore editor's Redo button names what it redoes ("Redo canon edit"),
+  matching Undo beside it.
 
 ## Campaigns and the tabletop
 
@@ -2731,6 +2766,15 @@ This note grows as the work lands.
   creatures, in some of the named caves, and where the Chronicle ended a
   town. Like the other roadside sites they can be kept as story pins, and
   players see one only once your campaign reveals it.
+- A blank scene made from a world's Scene maps belongs to that world
+  straight away, so it appears in the tabletop's scene list; it used to be
+  missing there until you left the scene.
+- The campaign's own name field is labelled "Campaign name" instead of
+  "Author name".
+- Before the first campaign, the note under the list says to press New
+  campaign and that the tabletop works without one, instead of repeating "No
+  campaign profile yet".
+- The tabletop's "Floor level" label stays on one line.
 
 ## The living world
 
@@ -3068,6 +3112,12 @@ This note grows as the work lands.
   CartoVox keeps the newest twenty and then one per day. Checkpoints you
   named, builds and restores are always kept. Thirty edits on a Sketch world
   used to add about 450 MB to the world; they now add about 16 MB.
+- The Library's Continue card shows the land's share of the surface in small
+  print under its area, instead of a stray "· 30%" wrapped onto its own
+  line.
+- A world's card menu in the Library has Back up, which saves the same
+  complete project backup as the world's Export menu without opening the
+  world first.
 
 ## Settings and the app
 
