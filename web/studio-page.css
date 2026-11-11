@@ -70,7 +70,8 @@
   min-width: 0;
   max-width: 100%;
   min-height: var(--control-h-sm);
-  padding: var(--space-1) 10px;
+  padding-block: var(--space-1);
+  padding-inline-start: 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
   background-color: var(--bg-sunken);
@@ -78,6 +79,15 @@
   font: 400 var(--text-base)/1.4 var(--sans);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
   transition: border-color .12s, box-shadow .12s;
+}
+/* The right padding is stated apart: inputs keep 10px, and a select keeps the 28px its
+   chevron stands in (below). Stated here with the inputs, the selector's weight won over
+   the select's own rule, and a select sized to its text had its chevron over the last
+   letter. */
+:where(.scene-page, .settlement-page) :is(
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+    textarea) {
+  padding-inline-end: 10px;
 }
 :where(.scene-page, .settlement-page) :is(select[multiple], select[size]) {
   box-sizing: border-box;
