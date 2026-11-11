@@ -1678,6 +1678,10 @@
             : `<p>${saved.available
               ? 'Read from saved plate and boundary fields; motion details were not saved.'
               : 'This world has no saved tectonic records.'}</p>`}
+          ${saved.disc_map ? `<p>${escapeHtml(t(
+            'Plate sizes and crust are read inside the rim on the disc’s own map, at {distance} per cell; {count} more plates of the hidden globe lie wholly past the rim.',
+            { distance: `${number(saved.disc_map.km_per_cell)} km`,
+              count: number(saved.disc_map.plates_past_rim) }))}</p>` : ''}
           ${scope.kind ? `<h4>${escapeHtml(scope.kind)}</h4>` : ''}
           ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
           ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}

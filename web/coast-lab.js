@@ -439,21 +439,31 @@
         const data = coast.summary?.counts;
         if (!host || !data) return;
         const tried = coast.mode === 'try' ? coast.tried?.counts?.after : null;
+        // A disc world's coast as built on the disc's own map
+        // (world/coast_lab.py disc_counts), beside its globe's.
+        const discMap = coast.summary?.disc_map?.counts || null;
         const rows = [
           ['shoreline_km', t('Shoreline')], ['box_dimension', t('Coast roughness')],
           ['capes', t('Capes')], ['bays', t('Bays')], ['islets', t('Islets')],
           ['fjord_cells', t('Fjord cells')], ['land_share', t('Land')]];
         host.innerHTML = `<thead><tr><th scope="col"></th><th scope="col">${escapeHtml(t('Before'))}</th>`
           + `<th scope="col">${escapeHtml(t('As built'))}</th>`
-          + (tried ? `<th scope="col">${escapeHtml(t('Tried'))}</th>` : '') + '</tr></thead><tbody>'
+          + (tried ? `<th scope="col">${escapeHtml(t('Tried'))}</th>` : '')
+          + (discMap ? `<th scope="col">${escapeHtml(t('On the disc’s map'))}</th>` : '') + '</tr></thead><tbody>'
           + rows.map(([key, label]) => `<tr><th scope="row">${escapeHtml(label)}</th>`
             + `<td>${escapeHtml(figure(key, data.before[key]))}</td><td>${escapeHtml(figure(key, data.after[key]))}</td>`
-            + (tried ? `<td>${escapeHtml(figure(key, tried[key]))}</td>` : '') + '</tr>').join('')
+            + (tried ? `<td>${escapeHtml(figure(key, tried[key]))}</td>` : '')
+            + (discMap ? `<td>${escapeHtml(figure(key, discMap[key]))}</td>` : '') + '</tr>').join('')
           + '</tbody>';
         const note = el('coast-lab-counts-note');
         if (!note) return;
         const resolution = coast.tried?.resolution;
         const parts = [t('Coast roughness is the box-counting dimension of the shore: 1 is a smooth line, higher is more ragged.')];
+        if (discMap) {
+          parts.push(t('On the disc’s map is the coast as built, measured inside the rim on the disc’s own map at {fine} per cell. Before and As built are its hidden globe’s at {coarse} per cell, where the sea’s work is simulated: a finer map draws a longer, more ragged shore with more capes, bays and islets.', {
+            fine: displayUnit('distance-km', coast.summary.disc_map.km_per_cell, 1),
+            coarse: displayUnit('distance-km', coast.summary.resolution?.km_per_cell, 1) }));
+        }
         if (tried) {
           parts.push(t('Tried is approximate: the same wear on the ground before the sea, which the rivers and your sculpting have already moved.'));
           parts.push(t('Saved drowned valleys and coastal deposits stay fixed; applying settings simulates them again in the whole rebuild.'));

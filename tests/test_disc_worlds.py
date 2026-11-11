@@ -484,3 +484,95 @@ def test_a_ring_change_is_planned_for_a_disc_and_refused_on_a_globe(tmp_path):
     dw._CACHE.clear()
     with pytest.raises(ValueError):
         lab.apply_plan(str(tmp_path), {"disc_warm": "outer"})
+
+
+# ---------------------------------------------------------------------------
+# The Labs read the disc's own map
+# ---------------------------------------------------------------------------
+
+def _plane(disc, cell_km=20.0, **fields):
+    """A disc's own map as world/disc_worlds.py ``disc_map`` returns it,
+    each field made from every cell's plane position."""
+    side = int(math.ceil(2 * disc["rim_km"] * dw.FRAME_PAST_RIM / cell_km))
+    x = -side * cell_km / 2 + (np.arange(side) + 0.5) * cell_km
+    y = side * cell_km / 2 - (np.arange(side) + 0.5) * cell_km
+    gx, gy = np.meshgrid(x, y)
+    return {"fields": {name: make(gx, gy) for name, make in fields.items()},
+            "cell_km": cell_km, "x_km": x, "y_km": y,
+            "inside": np.hypot(gx, gy) <= disc["rim_km"],
+            "region": "r1", "level": "standard", "disc": disc}
+
+
+def test_a_flat_map_is_measured_in_its_own_square_cells():
+    from world.coast_metrics import PlaneGrid, measure
+    land = np.zeros((40, 40), dtype=bool)
+    land[10:20, 10:30] = True
+    within = np.ones(land.shape, dtype=bool)
+    within[:, :20] = False
+    measured = measure(PlaneGrid(land.shape, 2.0), land, within)
+    # Ten by twenty cells of 2 km: 60 cell edges, 120 km of shore.
+    assert measured["shoreline_km"] == 120.0
+    assert measured["land_share"] == pytest.approx(100 / 800)
+    assert measured["landmass_count"] == 1
+
+
+def test_the_coast_lab_counts_a_disc_s_coast_on_its_own_map(monkeypatch):
+    from world import coast_lab as cl
+    disc = dw.clean_disc({"size": "2000km"})
+    plane = _plane(disc, land=lambda x, y: np.hypot(x - 300.0, y) < 200.0)
+    monkeypatch.setattr(dw, "disc_map", lambda world_dir, names: plane)
+    counts = cl.disc_counts("unused")
+    assert counts["km_per_cell"] == 20.0 and counts["level"] == "standard"
+    # One round island of 200 km radius, a share of the disc's own area.
+    assert counts["counts"]["landmass_count"] == 1
+    assert counts["counts"]["land_share"] == pytest.approx((200 / 1000) ** 2, rel=0.1)
+    assert counts["counts"]["shoreline_km"] > 2 * math.pi * 200
+    # The globe's fjords are not the map's to count.
+    assert counts["counts"]["fjord_cells"] is None
+    monkeypatch.setattr(dw, "disc_map", lambda world_dir, names: None)
+    assert cl.disc_counts("unused") is None
+
+
+def test_a_disc_s_plates_are_sized_on_its_own_map_inside_the_rim(monkeypatch):
+    from world import tectonic_director as td
+    disc = dw.clean_disc({"size": "2000km"})
+    plane = _plane(disc, plate_id=lambda x, y: np.where(x < 0.0, 0, 1).astype(np.int16),
+                   continental_crust=lambda x, y: y > 0.0)
+    monkeypatch.setattr(dw, "disc_map", lambda world_dir, names: plane)
+    report = {"plates": [{"id": 0, "area_mkm2": 40.0}, {"id": 1, "area_mkm2": 9.0},
+                         {"id": 2, "area_mkm2": 70.0}]}
+    td._disc_plates("unused", report)
+    half = math.pi * 1000.0 ** 2 / 2 / 1.0e6
+    assert [row["id"] for row in report["plates"]] == [0, 1]
+    for row in report["plates"]:
+        assert row["area_mkm2"] == pytest.approx(half, rel=0.05)
+        assert row["planet_area_share"] == pytest.approx(0.5, abs=0.02)
+        assert row["continental_crust_share"] == pytest.approx(0.5, abs=0.03)
+    assert report["disc_map"] == {"km_per_cell": 20.0, "plates_past_rim": 1}
+    # A globe's plates are left as its provenance saved them.
+    monkeypatch.setattr(dw, "disc_map", lambda world_dir, names: None)
+    globe = {"plates": [{"id": 0, "area_mkm2": 40.0}]}
+    td._disc_plates("unused", globe)
+    assert globe == {"plates": [{"id": 0, "area_mkm2": 40.0}]}
+
+
+def test_the_erosion_bench_on_a_disc_stands_on_the_disc_s_own_ground():
+    from world.erosion_lab import _disc_ground
+    from world.sphere import Grid
+    disc = dw.clean_disc({"size": "2000km"})
+    plane = _plane(disc, cell_km=5.0, elevation=lambda x, y: (x + 2.0 * y).astype(np.float32))
+    grid = Grid(240, 120, disc["globe_radius_km"])
+    globe = np.full(grid.lat2d_deg.shape, -4000.0)
+    ground = _disc_ground(globe, grid, plane, 20.0)
+    x, y = dw.plane_km(disc, grid.lat2d_deg, grid.lon2d_deg)
+    inside = np.hypot(x, y) <= disc["rim_km"] - 30.0
+    # Inside the rim the bench reads the map's own ground where it lies on
+    # the plane; past the rim, its globe's sea as before.
+    assert np.allclose(ground[inside], (x + 2.0 * y)[inside], atol=25.0)
+    assert np.all(ground[np.hypot(x, y) > disc["rim_km"]] == -4000.0)
+
+
+def test_a_globe_has_no_disc_map(tmp_path):
+    (tmp_path / "world.json").write_text('{"id": "w1", "name": "Globe"}')
+    dw._CACHE.clear()
+    assert dw.disc_map(str(tmp_path), ("land",)) is None

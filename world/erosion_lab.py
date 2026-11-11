@@ -161,25 +161,64 @@ class _Bench:
         self.source_rows, self.source_columns = source.shape
 
         divisor = max(1, int(divisor))
-        columns = max(64, self.source_columns // divisor)
+        self.cfg, saved = load_saved_config(world_dir)
+        self.radius_km = float(saved.get(
+            "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
+        from .disc_worlds import disc_map
+        plane = disc_map(world_dir, ("elevation",))
+        self.disc_cell_km = None
+        if plane is not None:
+            # A disc world's bench is its own map's ground, ``divisor`` times
+            # coarser than the map's cells and no larger than the kernel
+            # runs at a preview's pace, laid back on its globe's grid.
+            wanted = 2.0 * math.pi * self.radius_km / (plane["cell_km"] * divisor)
+            columns = 2 * max(32, min(DISC_BENCH_COLUMNS // 2, int(round(wanted / 2.0))))
+        else:
+            columns = max(64, self.source_columns // divisor)
         rows = max(32, columns // 2)
         self.elevation = sample_continuous(
             source, (0, 0, self.source_columns, self.source_rows),
             (columns, rows))
-        # Land is recomputed rather than resampled, exactly as the simulation
-        # defines it, so the coastline stays consistent with the terrain.
-        self.land = self.elevation > 0.0
-
-        self.cfg, saved = load_saved_config(world_dir)
-        self.radius_km = float(saved.get(
-            "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
         self.grid = Grid(columns, rows, self.radius_km)
         self.divisor = self.source_columns / float(columns)
         self.km_per_cell = 2.0 * math.pi * self.radius_km / columns
+        if plane is not None:
+            self.elevation = _disc_ground(self.elevation, self.grid, plane, self.km_per_cell)
+            self.disc_cell_km = plane["cell_km"]
+        # Land is recomputed rather than resampled, exactly as the simulation
+        # defines it, so the coastline stays consistent with the terrain.
+        self.land = self.elevation > 0.0
         # A bench cell covers this many simulation cells, so every absolute
         # area threshold in the kernel has to be scaled by it.
         self.area_scale = ((self.source_columns / float(columns))
                            * (self.source_rows / float(rows)))
+
+
+#: The finest bench a disc world's own map is read at: the kernel takes
+#: about a second a round at this many columns.
+DISC_BENCH_COLUMNS = 720
+
+
+def _disc_ground(globe: np.ndarray, grid, plane: Mapping[str, Any],
+                 km_per_cell: float) -> np.ndarray:
+    """The bench's ground inside a disc's rim from the disc's own map
+    (world/disc_worlds.py ``disc_map``), each bench cell the mean of the
+    map's cells round it; past the rim, its globe's sea as before."""
+    import cv2
+    from .disc_worlds import plane_km
+    fine = np.asarray(plane["fields"]["elevation"], dtype=np.float32)
+    factor = max(1, int(round(km_per_cell / plane["cell_km"])))
+    small = cv2.resize(fine, (max(1, fine.shape[1] // factor), max(1, fine.shape[0] // factor)),
+                       interpolation=cv2.INTER_AREA)
+    cell = plane["cell_km"] * fine.shape[1] / small.shape[1]
+    left = float(plane["x_km"][0]) - 0.5 * plane["cell_km"]
+    top = float(plane["y_km"][0]) + 0.5 * plane["cell_km"]
+    x, y = plane_km(plane["disc"], grid.lat2d_deg, grid.lon2d_deg)
+    col = ((x - left) / cell - 0.5).astype(np.float32)
+    row = ((top - y) / cell - 0.5).astype(np.float32)
+    sampled = cv2.remap(small, col, row, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    inside = np.hypot(x, y) <= float(plane["disc"]["rim_km"])
+    return np.where(inside, sampled.astype(float), globe)
 
 
 D8_DX = (0, 1, 1, 1, 0, -1, -1, -1)
@@ -391,7 +430,15 @@ def preview(world_dir: str, settings: Optional[Mapping[str, Any]] = None, *,
                      f"{bench.divisor:.0f} times coarser than the "
                      f"{bench.source_columns} x {bench.source_rows} "
                      "simulation. Coarser ground erodes differently: treat "
-                     "the direction as reliable and the exact metres as not."),
+                     "the direction as reliable and the exact metres as not.")
+            if bench.disc_cell_km is None else
+            (f"Previewed on the disc's own map, read at {bench.km_per_cell:.1f} km "
+             f"cells from its {bench.disc_cell_km:.1f} km ground and laid on its "
+             f"globe's grid, {bench.grid.w} x {bench.grid.h}. Coarser ground "
+             "erodes differently: treat the direction as reliable and the "
+             "exact metres as not."),
+            **({"disc_map_km_per_cell": round(bench.disc_cell_km, 2)}
+               if bench.disc_cell_km is not None else {}),
         },
         "before": before,
         "after": after,

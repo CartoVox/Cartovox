@@ -446,6 +446,57 @@ def disc_for_region(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
     return disc if rm.region_id(rm.clean_extent(extent(disc))) == rid else None
 
 
+#: The disc's own maps read once per build (:func:`disc_map`).
+_MAPS: Dict[Tuple[str, ...], Tuple[float, Dict[str, Any]]] = {}
+MAPS_KEPT = 4
+
+
+def disc_map(world_dir: str, names) -> Optional[Dict[str, Any]]:
+    """The disc's own map, as the Labs read it: its region's first step,
+    whole (the detail its climate and water are simulated at, finer than
+    the hidden globe's), with fields ``names``, its cell size, each cell's
+    place on the plane (km right of the hub and toward the top) and which
+    cells are inside the rim. None for a world that is not a disc, or a disc
+    whose map is not built yet; read again when its build changes."""
+    disc = disc_of(world_dir)
+    if disc is None or not disc.get("region"):
+        return None
+    from . import region_generation as rg
+    from . import region_maps as rm
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    rid = str(disc["region"])
+    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
+                or "standard")
+    record = rg.build_path(world_dir, rid, level)
+    try:
+        stamp = os.path.getmtime(record)
+        spec = rm.read_spec(world_dir, rid)
+    except (OSError, ValueError, KeyError):
+        return None
+    names = tuple(sorted(set(names)))
+    key = (os.path.realpath(world_dir), rid, level, *names)
+    cached = _MAPS.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    plan = rm.plan_level(world_dir, spec, level)
+    if rg.level_status(world_dir, spec, level, plan=plan)["status"] != "generated":
+        return None
+    sf = plan["steps"][0]
+    frame = sf.frame
+    fields = rg.level_fields(world_dir, rid, level, names, step=0, plan=plan)
+    x = frame.x_min_km + (np.arange(frame.w) + 0.5) * frame.cell_km
+    y = frame.y_max_km - (np.arange(frame.h) + 0.5) * frame.cell_km
+    inside = np.hypot(x[None, :], y[:, None]) <= float(disc["rim_km"])
+    out = {"fields": fields, "cell_km": float(frame.cell_km), "x_km": x, "y_km": y,
+           "inside": inside, "region": rid, "level": level, "disc": disc}
+    # A few reads kept (each Lab reads a few names), the oldest let go.
+    while len(_MAPS) >= MAPS_KEPT:
+        del _MAPS[next(iter(_MAPS))]
+    _MAPS[key] = (stamp, out)
+    return out
+
+
 def hub_reading(x_km, y_km) -> Dict[str, float]:
     """A plane point's distance from the hub, km, and its bearing, degrees
     clockwise from the top of the map."""

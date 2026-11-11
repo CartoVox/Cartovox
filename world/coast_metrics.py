@@ -60,6 +60,32 @@ def components(mask: np.ndarray) -> np.ndarray:
     return labels.reshape(h, w)
 
 
+class PlaneGrid:
+    """A flat map's square cells, as the measures here read a grid: a disc
+    world's own map (world/disc_worlds.py ``disc_map``). Its edges are past
+    the rim, sea, so the measures' wrap round the columns joins nothing."""
+
+    plane = True
+
+    def __init__(self, shape, cell_km: float):
+        self.h, self.w = (int(n) for n in shape)
+        self.cell_km = float(cell_km)
+        # Every row is measured: the plane is not stretched toward a pole.
+        self.lat_deg = np.zeros(self.h)
+        self.cell_area_km2 = np.full((self.h, self.w), self.cell_km ** 2)
+
+    def smooth_km(self, field, length_km):
+        """The globe grid's cascade of halving offsets (world/sphere.py
+        ``Grid.smooth_km``), in the plane's own cells."""
+        o = max(1, int(round(length_km / self.cell_km)))
+        out = field
+        while o >= 1:
+            out = (out + np.roll(out, o, axis=1) + np.roll(out, -o, axis=1)
+                   + np.roll(out, o, axis=0) + np.roll(out, -o, axis=0)) / 5.0
+            o //= 2
+        return out
+
+
 def shore_cells(land: np.ndarray) -> np.ndarray:
     """Land cells with a sea cell beside them (four neighbours)."""
     land = np.asarray(land, dtype=bool)
@@ -76,6 +102,9 @@ def shoreline_km(grid, land: np.ndarray) -> float:
     An east-west neighbour shares a meridian edge (one cell tall); a
     north-south neighbour a parallel edge (one cell wide at that edge)."""
     land = np.asarray(land, dtype=bool)
+    if getattr(grid, "plane", False):
+        edges = (land != np.roll(land, -1, axis=1)).sum() + (land[:-1] != land[1:]).sum()
+        return float(edges * grid.cell_km)
     h, w = land.shape
     lat = np.asarray(grid.lat_deg, dtype=np.float64)
     tall_km = math.pi * float(grid.radius_km) / h
@@ -132,10 +161,13 @@ def landmass_classes(grid, land: np.ndarray) -> Dict[str, int]:
     return classes
 
 
-def measure(grid, land: np.ndarray) -> Dict[str, Any]:
-    """Every measure above for one land mask."""
+def measure(grid, land: np.ndarray, within: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """Every measure above for one land mask; its land share of the cells
+    ``within`` (a disc's, inside its rim), or of the whole grid."""
     land = np.asarray(land, dtype=bool)
     area = np.asarray(grid.cell_area_km2, dtype=np.float64)
+    if within is not None:
+        area = np.where(within, area, 0.0)
     cape, bay = capes_and_bays(grid, land)
     dimension, counts = box_dimension(grid, land)
     classes = landmass_classes(grid, land)

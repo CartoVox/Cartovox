@@ -297,7 +297,37 @@ def saved_tectonics(world_dir: str) -> Dict[str, Any]:
                     for code, count in zip(codes, counts)
                     if 0 < code < len(BOUNDARY_NAMES)]
     report["available"] = bool(provenance or report["plates"] or report["boundaries"])
+    _disc_plates(world_dir, report)
     return report
+
+
+def _disc_plates(world_dir: str, report: Dict[str, Any]) -> None:
+    """On a disc world, each plate's size and continental crust as the
+    disc's own map holds them inside its rim (world/disc_worlds.py
+    ``disc_map``), not its hidden globe's whole plate; a plate wholly past
+    the rim is left out and counted. In place; a globe's are untouched."""
+    from .disc_worlds import disc_map
+    plane = disc_map(world_dir, ("plate_id", "continental_crust"))
+    if plane is None or not report.get("plates"):
+        return
+    inside = plane["inside"]
+    plate = np.asarray(plane["fields"]["plate_id"], dtype=np.int64)[inside]
+    crust = np.asarray(plane["fields"]["continental_crust"], dtype=float)[inside]
+    cell_km2 = plane["cell_km"] ** 2
+    cells = np.bincount(np.maximum(plate, 0), weights=(plate >= 0).astype(float))
+    continental = np.bincount(np.maximum(plate, 0), weights=np.where(plate >= 0, crust, 0.0))
+    kept = []
+    for row in report["plates"]:
+        number = int(row.get("id", -1))
+        count = float(cells[number]) if 0 <= number < cells.size else 0.0
+        if count <= 0.0:
+            continue
+        kept.append({**row, "area_mkm2": round(count * cell_km2 / 1.0e6, 3),
+                     "planet_area_share": round(count / max(int(inside.sum()), 1), 5),
+                     "continental_crust_share": round(float(continental[number]) / count, 3)})
+    report["disc_map"] = {"km_per_cell": round(plane["cell_km"], 2),
+                          "plates_past_rim": len(report["plates"]) - len(kept)}
+    report["plates"] = kept
 
 
 def _summarise(counts: Mapping[str, int]) -> str:

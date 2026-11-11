@@ -607,13 +607,24 @@ def landform_map(coast: Coast, sites: Optional[List[Dict[str, Any]]] = None) -> 
     return out
 
 
-def counts(coast: Coast) -> Dict[str, Dict[str, Any]]:
-    """The measures of the coast before and after, side by side."""
+def _disc_cells(world_dir: str, grid) -> Optional[np.ndarray]:
+    """A disc world's globe cells inside its rim; None on a globe."""
+    from .disc_worlds import disc_of
+    disc = disc_of(world_dir)
+    if disc is None:
+        return None
+    colatitude = 90.0 - np.asarray(grid.lat2d_deg, dtype=np.float64)
+    return colatitude <= float(disc["rim_deg"])
+
+
+def counts(coast: Coast, within: Optional[np.ndarray] = None) -> Dict[str, Dict[str, Any]]:
+    """The measures of the coast before and after, side by side; land as a
+    share of the cells ``within`` (a disc's) where they are given."""
     from .coast_metrics import measure
     grid = coast.grid
     area = np.asarray(grid.cell_area_km2, dtype=np.float64)
-    before = measure(grid, coast.before_land)
-    after = measure(grid, coast.after_land)
+    before = measure(grid, coast.before_land, within)
+    after = measure(grid, coast.after_land, within)
     before["fjord_cells"] = 0
     after["fjord_cells"] = int(coast.carved.sum())
     taken = coast.before_land & ~coast.after_land
@@ -632,6 +643,25 @@ def counts(coast: Coast) -> Dict[str, Dict[str, Any]]:
         "form_cells": int((coast.form != 0.0).sum()),
     }
     return {"before": before, "after": after, "change": change}
+
+
+def disc_counts(world_dir: str) -> Optional[Dict[str, Any]]:
+    """A disc world's coast as built, measured on the disc's own map
+    (world/disc_worlds.py ``disc_map``) inside its rim: finer than its
+    globe's, so its shore is longer and more ragged than the globe's
+    columns beside it. None on a globe, or before the disc's map is built.
+    Its fjords are the globe's, cut below its sea before the map is drawn."""
+    from .coast_metrics import PlaneGrid, measure
+    from .disc_worlds import disc_map
+    plane = disc_map(world_dir, ("land",))
+    if plane is None:
+        return None
+    land = np.asarray(plane["fields"]["land"], dtype=bool) & plane["inside"]
+    grid = PlaneGrid(land.shape, plane["cell_km"])
+    measured = measure(grid, land, plane["inside"])
+    measured["fjord_cells"] = None
+    return {"counts": measured, "km_per_cell": round(plane["cell_km"], 2),
+            "level": plane["level"]}
 
 
 def _resolution(coast: Coast, source_columns: int, source_rows: int) -> Dict[str, Any]:
@@ -673,7 +703,8 @@ def summary(world_dir: str) -> Dict[str, Any]:
         "exact": saved.exact,
         "sources": saved.sources,
         "resolution": _resolution(coast, w, h),
-        "counts": counts(coast),
+        "counts": counts(coast, _disc_cells(world_dir, coast.grid)),
+        **({"disc_map": disc_map} if (disc_map := disc_counts(world_dir)) else {}),
         "landforms": _legend(coast, classes),
         "geosites": dict(sorted(kinds.items())),
         "tides": _tides(coast),
@@ -711,7 +742,7 @@ def try_summary(world_dir: str, settings: Optional[Mapping[str, Any]] = None,
         "settings": cleaned,
         "world_settings": world_settings(saved.cfg),
         "resolution": _resolution(coast, w, h),
-        "counts": counts(coast),
+        "counts": counts(coast, _disc_cells(world_dir, coast.grid)),
         "landforms": _legend(coast, landform_map(coast)),
         "report": coast.report,
         "approximate": True,
