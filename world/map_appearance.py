@@ -171,6 +171,9 @@ MAP_STYLES = {
         "label": "Old paper", "note": "Cream and sepia terrain with quiet parchment seas.",
         "land": ["#e8d9b6", "#e4d2a9", "#dfc99b", "#d8bc89", "#caaa77", "#b99768", "#a88861", "#b49b7c", "#e4d6bc", "#fff5df"],
         "sea": ["#b8b7a4", "#c1c1ab", "#cccbb2", "#d3d1b9", "#dcd8bf", "#e4dec6", "#eae3ce", "#f2ead7"],
+        # Water in the same faded inks as the seas: the classic saturated
+        # blue lakes read as stickers on cream paper.
+        "lake": "#8fa5a2", "river": "#6f8a8c", "river_casing": "#4c5b55",
     },
     "illustrated": {
         "label": "Illustrated", "note": "Storybook greens, olive uplands and luminous cyan shallows over sapphire deeps.",
