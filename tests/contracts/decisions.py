@@ -1250,7 +1250,7 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "read as words that had been cut off; the label opens the same "
         "dialog without it."),
     "codex-give-to": (
-        "Give to another ${escapeHtml(kind)}…", "Give to another ${escapeHtml(kind)}",
+        "Give to another ${escapeHtml(kind)}…", "Give to another {kind}",
         "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
         "read as words that had been cut off; the label opens the same "
         "dialog without it."),
