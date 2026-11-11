@@ -46,6 +46,19 @@ This note grows as the work lands.
   draw their hub this way the next time their map is brought up to date.
 - When a new world finishes, its window offers "Open the map" and its log
   ends with the steps that ran, without a line for every map drawn.
+- Sand seas now run on downwind of where their sand gathers, as far as their
+  dunes could have travelled since the last ice age: low, fast barchans tens
+  of kilometres, the great star dunes hardly at all, stopping at water,
+  forest and mountains.
+- A river mouth swept by a strong tide with no shallows beside it for
+  sandbanks now stays an open estuary, instead of building a small delta in
+  its own mouth.
+- Moons you add in the planetarium now raise tides of their own on the next
+  build, so a second moon can double the tides on your coasts and widen
+  their tidal flats. The planetarium also runs your moons together for a
+  hundred orbits and warns when the set would not last: a moon thrown out,
+  pulled away by the sun, torn apart by the planet or colliding with
+  another.
 
 ## Imported and drawn worlds
 
@@ -181,6 +194,18 @@ This note grows as the work lands.
 - Small streams in the HD region, in Sharpen as I zoom and in the continent
   and region viewers are drawn as smooth curves like the World map's rivers,
   not as little staircases of steps.
+- A town on a river now stands on the river's bank, and a town on the sea or
+  a lake stands on its shore, wherever the World map, the atlas plates,
+  Render Studio, the SVG and PDF exports, GeoJSON and the gazetteer draw it.
+  Before, every town was drawn at the middle of its map square, often
+  kilometres from the river its city plan stood on.
+- The heightmap of the ground under the ice, and the ground and ice
+  thickness you see when you inspect a place on an ice sheet, now show the
+  rock pressed down by the ice's weight: under a great sheet the bed sinks
+  toward sea level and the ice reaches down into it, as under Greenland. The
+  ice surface is unchanged.
+- Rivers in the GeoJSON export now say what their bed is made of and how
+  coarse it is, from cobbles in the hills to fine sand near the sea.
 
 ## Writing, lore and history
 

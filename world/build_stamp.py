@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 133
+GENERATOR_EPOCH = 138
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -456,6 +456,16 @@ GENERATOR_CHANGES = (
      "Ocean gyres feel the weather's gusts: western boundary currents no longer weaken at 30–35°, carrying more warmth poleward."),
     (133, "Delta V16",
      "Summer subtropical highs sink on their eastern flanks and rise on their western: wetter east coasts, drier west coasts."),
+    (134, "Delta V16",
+     "Towns stand on their river's bank or shore inside their cell; provinces and lore distances follow."),
+    (135, "Delta V16",
+     "Dune fields run on downwind by Holocene dune speeds until water, plants or rough ground stop them."),
+    (136, "Delta V16",
+     "A tide-swept mouth with no room for sandbanks stays an estuary instead of building a delta."),
+    (137, "Delta V16",
+     "River reaches record their own bed grain from their flood stress, fining downstream."),
+    (138, "Delta V16",
+     "Extra planetarium moons raise the tides of the next build; worlds without them are unchanged."),
 )
 
 
