@@ -391,6 +391,21 @@ This note grows as the work lands.
   again.
 - Building a continent's finer tiles is faster: a tile beside one already
   built now appears in about six seconds instead of twelve.
+- Opening a world shows its map sooner: the world's details are asked for
+  while its tools load, its other panels are read together instead of one
+  after another, and the Advanced settings sheet, hidden in Create, is no
+  longer drawn twice over each time. The app spends about a quarter as long
+  unable to respond while a world opens.
+- Moving the pointer over the World map no longer makes the app stutter: the
+  coordinates and the reading under the pointer no longer make the page lay
+  itself out again on every move, and the Sculptor's preview is not redrawn
+  while nothing under the pointer has changed.
+- Panning and zooming the World map do less work on every frame: the
+  tooltips, the layout choices and the World panel's tools now look again
+  only when something they show has changed.
+- The Library opens with less of the app frozen at start-up.
+- A long session of switching map views no longer leaves more and more work
+  attached to the map picture.
 
 ## Saving, updating and the Library
 
