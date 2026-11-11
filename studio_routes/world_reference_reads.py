@@ -156,6 +156,19 @@ def get_physiography_detail(_world_id: str, world_dir: str, _query: Query,
         cache_control="private, no-cache, must-revalidate")
 
 
+def get_lore_detail(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """The lore sections the world record left out (world/manager.py DEFERRED_LORE)."""
+    from world.lore_override import lore_overrides_revision
+    from world.manager import deferred_lore
+
+    try:
+        return JsonResponse({"lore": deferred_lore(world_dir),
+                             "lore_revision": lore_overrides_revision(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+
+
 def get_lore_map(_world_id: str, world_dir: str, _query: Query,
                  _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_map import build_lore_overlay

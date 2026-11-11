@@ -294,7 +294,7 @@
         const manifest = world.manifest || {};
         const summary = world.summary || {};
         const preview = world.preview || {};
-        const lore = world.lore || summary.lore || {};
+        const lore = world.lore || {};
         const registry = summary.name_registry || {};
         const audit = registry.audit || {};
         const projectHealth = manifest.health || {};
@@ -303,8 +303,7 @@
            no planet's realms row, no "You built a Sketch" for the planet the
            region was cut from, and no offer to rebuild that planet finer. */
         const regionWorld = world.region_world || null;
-        const savedHealth = world.simulation_health
-          || summary.simulation_health || null;
+        const savedHealth = world.simulation_health || null;
         const simulationHealth = regionWorld && savedHealth ? {
           ...savedHealth,
           checks: (savedHealth.checks || []).filter(check => check?.id !== 'data.production_resolution'),
@@ -1527,8 +1526,7 @@
           if (initialized && version === healthVersion
               && state.activeWorldId === worldId) render(world);
         }).catch(error => logWarn('World review findings unavailable:', error));
-        const embedded = world.simulation_health
-          || world.summary?.simulation_health;
+        const embedded = world.simulation_health;
         if (Number(embedded?.schema_version || 0)
             >= Number(context.healthSchemaVersion?.())) return;
         try {

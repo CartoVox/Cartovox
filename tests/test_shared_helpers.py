@@ -275,3 +275,30 @@ def test_a_lore_answer_is_adopted_when_its_save_moved_the_worlds_folder():
     """)
     assert result == {"unmoved": True, "plainWorld": "world_old", "adopted": True,
                       "movedWorld": "ashen-reach-1a2b3c4d", "revision": "r2", "refused": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_lore_the_record_left_out_is_read_once_and_joined_in():
+    """The world record leaves the markets and trade out (lore_deferred);
+    every page that needs them waits on one request, and a record that left
+    nothing out, or a save that answered with the whole lore, asks for none."""
+    result = _run("""
+      const asked = [];
+      const transport = {fetch: async url => {
+        asked.push(url);
+        return {ok: true, json: async () => ({lore: {markets: [{id: 'm1'}], trade: {routes: []}}})};
+      }};
+      const state = {activeWorldData: {id: 'w 1', lore: {realms: [1]}, lore_deferred: ['markets', 'trade']}};
+      const [first, second] = await Promise.all([helpers.loreDetail(state, transport),
+                                                 helpers.loreDetail(state, transport)]);
+      const joined = {same: first === second, markets: first.markets.length,
+                      realms: first.realms.length, left: state.activeWorldData.lore_deferred ?? null};
+      await helpers.loreDetail(state, transport);
+      const whole = {id: 'w2', lore: {realms: []}, lore_deferred: ['markets']};
+      helpers.adoptWorldLore(whole, {lore: {realms: [], markets: []}});
+      await helpers.loreDetail({activeWorldData: whole}, transport);
+      return {asked, joined, wholeLeft: whole.lore_deferred ?? null};
+    """)
+    assert result == {"asked": ["/api/worlds/w%201/lore-detail"],
+                      "joined": {"same": True, "markets": 1, "realms": 1, "left": None},
+                      "wholeLeft": None}

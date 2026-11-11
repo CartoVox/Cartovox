@@ -95,8 +95,7 @@
     const doc = context.document || globalThis.document;
     const win = context.window || globalThis.window;
 
-    const report = () => state.activeWorldData?.simulation_health
-      || state.activeWorldData?.summary?.simulation_health;
+    const report = () => state.activeWorldData?.simulation_health;
     const finding = checkId => report()?.checks?.find(check => check.id === checkId) || null;
     const map = () => services.mapInteractionsDomain;
     const rerender = () => {

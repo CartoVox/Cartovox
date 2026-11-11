@@ -139,6 +139,7 @@
           state,
           escapeHtml: actions.escapeHtml,
           save: label => services.loreEditorDomain.save(label),
+          fetch: (...args) => window.fetch(...args),
           changed: () => { state.loreMapData = null; actions.renderLoreOverlay(); actions.loadWorldExploration({ force: true }); },
         });
       }

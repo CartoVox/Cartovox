@@ -375,6 +375,41 @@ def list_worlds() -> List[Dict[str, Any]]:
     ))
 
 
+#: Saved summary sections the world record leaves out. No client reads them
+#: from the record: the routes that need them read world_summary.json. The
+#: summary's copy of the lore and of the health report are sent once each,
+#: at the record's top level. A Quick world's record was 12.4 MB, 4.7 MB of
+#: it the lore a second time.
+RECORD_OMITS_SUMMARY = frozenset({
+    "lore", "simulation_health",
+    "biogeographic_realms", "biome_areas", "build_timings", "city_maps_deferred",
+    "climate_coupling", "coastal_deposits", "coastal_erosion", "coastal_forms",
+    "continent_bounds", "delta_building", "dune_fields", "generation_intent",
+    "hydrology_v2", "igneous_provinces", "impossible_layer", "lake_display",
+    "latitude_bands", "mantle_plumes", "moisture_provenance", "mountain_ranges",
+    "natural_region_links", "population_reference", "realm_geography",
+    "realm_reach", "ridge_skeleton", "river_diagnostics", "secondary_centres",
+    "standing_water", "style_render", "suitability_scale", "tectonic_provenance",
+    "water_bodies",
+})
+
+#: Lore sections the record leaves out until a page needs them: the
+#: markets (3.2 MB at Quick, their prices and the evidence for every good)
+#: and the trade. The Compendium's trade pages and the market editor ask
+#: GET /api/worlds/<id>/lore-detail for them (`deferred_lore`); the record
+#: names the ones it left out in `lore_deferred`.
+DEFERRED_LORE = ("markets", "trade")
+
+
+def deferred_lore(world_dir: str) -> Dict[str, Any]:
+    """The lore sections the world record left out, as it would have sent them."""
+    from .political_maps import held_lore
+    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
+    if not isinstance(lore, dict):
+        return {}
+    return {key: lore[key] for key in DEFERRED_LORE if key in lore}
+
+
 def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     """One world as the studio opens it (GET /api/worlds/<id>).
 
@@ -383,6 +418,10 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     world whose divisions are missing is divided here, before its lore is
     read, and opens carrying them. Listing the library (`list_worlds`) reads
     only the index and each world's summary, and never divides anything.
+
+    The record carries what the client reads when a world opens; the
+    summary sections in RECORD_OMITS_SUMMARY stay on disk and the lore in
+    DEFERRED_LORE is fetched when a page needs it.
     """
     world_dir = os.path.realpath(os.path.join(worlds_dir(), world_id))
     if os.path.dirname(world_dir) != os.path.realpath(worlds_dir()) or \
@@ -393,6 +432,12 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    summary = world.get("summary")
+    summary_health = None
+    if isinstance(summary, dict):
+        summary_health = summary.get("simulation_health")
+        world["summary"] = {key: value for key, value in summary.items()
+                            if key not in RECORD_OMITS_SUMMARY}
     from .candidate_promise import promise_report, read as read_promise, saved_checks
     from .metrics import saved_continent_checks
     count = (world.get("stats") or {}).get("continent_count")
@@ -479,7 +524,9 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     from .political_maps import held_lore
     lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
     if isinstance(lore, dict):
-        world["lore"] = lore
+        world["lore"] = {key: value for key, value in lore.items()
+                         if key not in DEFERRED_LORE}
+        world["lore_deferred"] = [key for key in DEFERRED_LORE if key in lore]
     simulation_health = read_json(
         os.path.join(world_dir, "simulation_health.json"))
     if isinstance(simulation_health, dict):
@@ -488,6 +535,8 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         # tells the overview whether to ask for the current checks.
         from .health import draft_tier_as_note
         world["simulation_health"] = draft_tier_as_note(simulation_health)
+    elif isinstance(summary_health, dict):
+        world["simulation_health"] = summary_health
     plates_dir = os.path.join(world_dir, "plates")
     world["plates"] = (sorted(f for f in os.listdir(plates_dir) if is_sheet(f))
                        if os.path.isdir(plates_dir) else [])

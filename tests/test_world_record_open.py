@@ -1,0 +1,83 @@
+"""The world record carries what a world's opening reads, once.
+
+GET /api/worlds/<id> sent a Quick world's whole summary and its lore twice
+(the summary's copy and the record's own): 12.4 MB. The summary sections no
+client reads stay on disk, the lore is sent once, and the markets and trade
+wait for GET lore-detail, which the Compendium's trade pages and the market
+editor ask for.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from studio_routes.world_read import dispatch_world_read_route
+from tests.test_divisions import _saved_world
+from world import manager
+from world.manifest import atomic_write_json
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    root = tmp_path / "data" / "worlds"
+    root.mkdir(parents=True)
+    world = _saved_world(root)
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    lore = json.loads((world / "world_lore.json").read_text(encoding="utf-8"))
+    lore["markets"] = [{"id": "market_C1", "name": "Bellcast", "prices": {"grain": {"price": 0.7}}}]
+    lore["trade"] = {"routes": [{"name": "The salt road", "origin": "Bellcast",
+                                 "destination": "Ashford"}], "resources": []}
+    summary["lore"] = lore
+    summary["ridge_skeleton"] = {"ridges": [[0, 0]] * 50}
+    summary["simulation_health"] = {"schema_version": 1, "checks": []}
+    atomic_write_json(str(world / "world_summary.json"), summary)
+    atomic_write_json(str(world / "world_lore.json"), lore)
+    (world / "simulation_health.json").unlink(missing_ok=True)
+    manager.rebuild_index()
+    return world
+
+
+def test_the_record_sends_the_lore_once_and_leaves_unread_sections_on_disk(library):
+    world = manager.get_world(library.name)
+    summary = world["summary"]
+    for key in manager.RECORD_OMITS_SUMMARY:
+        assert key not in summary, f"the record still sends summary.{key}"
+    # What the client does read from the summary is still there.
+    assert summary["names"]["cities"]
+    # The summary's health report is the record's, when no file holds one.
+    assert world["simulation_health"] == {"schema_version": 1, "checks": []}
+    assert world["lore"]["realms"], "the record lost the lore it opens with"
+    for key in manager.DEFERRED_LORE:
+        assert key not in world["lore"]
+    assert world["lore_deferred"] == ["markets", "trade"]
+
+
+def test_lore_detail_answers_what_the_record_left_out(library):
+    world = manager.get_world(library.name)
+    response = dispatch_world_read_route(
+        f"/api/worlds/{library.name}/lore-detail", query={},
+        worlds_root=str(library.parent))
+    assert response.status == 200
+    detail = response.body["lore"]
+    assert sorted(detail) == sorted(world["lore_deferred"])
+    assert detail["markets"][0]["prices"] == {"grain": {"price": 0.7}}
+    assert [route["name"] for route in detail["trade"]["routes"]] == ["The salt road"]
+    assert response.body["lore_revision"] == world["lore_revision"]
+    # Joined, the two are the lore the record used to send whole.
+    from world.political_maps import held_lore
+    whole = held_lore(str(library), json.loads((library / "world_lore.json").read_text()))
+    assert json.dumps({**world["lore"], **detail}, sort_keys=True) == json.dumps(whole, sort_keys=True)
+
+
+def test_a_world_without_markets_defers_nothing(library):
+    lore = json.loads((library / "world_lore.json").read_text(encoding="utf-8"))
+    lore.pop("markets")
+    lore.pop("trade")
+    atomic_write_json(str(library / "world_lore.json"), lore)
+    world = manager.get_world(library.name)
+    # The market editor's "No markets until the world has provinces" reads
+    # the lore it has; nothing is left to ask for.
+    assert world["lore_deferred"] == []
+    assert "markets" not in world["lore"]

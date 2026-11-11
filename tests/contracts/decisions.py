@@ -37,6 +37,16 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# Delta V16 world record: GET /api/worlds/<id> stops sending its lore twice
+# (summary.lore is gone; `lore` stays) and the summary sections no client
+# reads (world/manager.py RECORD_OMITS_SUMMARY); summary.simulation_health
+# is the record's `simulation_health` when no report file holds one. The
+# lore's markets and trade wait for one read-only route added here, GET
+# lore-detail (world/manager.py DEFERRED_LORE), named in the record's
+# `lore_deferred`; the Compendium's trade pages and the market editor ask
+# for it. A Quick world's record went from 12.7 MB to 3.0 MB. No route is
+# renamed or removed.
+
 # Delta V14 polyhedral turn and whole-world large map: the World map's View
 # menu gains #map-polyhedral-turn-select (Pole up / Fewest cuts, shown only
 # in the Polyhedral projection; PATCH presentation takes `polyhedral_turn`).

@@ -583,7 +583,7 @@ async function saveNote(slug, text) {
     if (state.activeWorldId === worldId) {
       if (!Helpers.adoptLoreOverrides(state, worldId, result)) state.loreOverrides = overrides;
       remember(`the note “${slug}”`, state.loreOverrides, result.replaced);
-      if (state.activeWorldData && result.lore) state.activeWorldData.lore = result.lore;
+      Helpers.adoptWorldLore(state.activeWorldData, result);
       populateLoreEditor();
     }
     return { ok: true };

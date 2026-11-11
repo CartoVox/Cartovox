@@ -100,9 +100,7 @@
           announce: actions.announceInteraction,
           onLoreChanged: saved => {
             window.AtlasHelpers.adoptLoreOverrides(state, state.activeWorldId, saved);
-            if (state.activeWorldData && saved.lore) {
-              state.activeWorldData.lore = saved.lore;
-            }
+            window.AtlasHelpers.adoptWorldLore(state.activeWorldData, saved);
             actions.renderActiveCodexView();
           },
         });

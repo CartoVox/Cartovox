@@ -143,6 +143,7 @@ from studio_routes.world_reference_reads import (
     get_living_history,
     get_living_history_eras,
     get_living_history_why,
+    get_lore_detail,
     get_lore_map,
     get_lore_overrides,
     get_maps,
@@ -237,6 +238,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/physiography", "physiography",
                  get_physiography),
     _world_route("/api/worlds/{world_id}/lore-map", "lore-map", get_lore_map),
+    # The lore the world record leaves out until a page needs it.
+    _world_route("/api/worlds/{world_id}/lore-detail", "lore-detail", get_lore_detail),
     _world_route("/api/worlds/{world_id}/render-studio/feature-labels",
                  "render-studio/feature-labels", get_render_feature_labels),
     _world_route("/api/worlds/{world_id}/regions", "regions", get_regions),

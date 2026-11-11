@@ -322,6 +322,38 @@
     return true;
   }
 
+  /* The lore the world record leaves out until a page needs it (the markets
+     and the trade; world/manager.py DEFERRED_LORE), joined into the open
+     world's lore. Every caller for one record waits on the same request;
+     a record that left nothing out answers at once. */
+  const loreDetailRequests = new WeakMap();
+  function loreDetail(target, transport) {
+    const world = target?.activeWorldData;
+    if (!world?.lore || !world.lore_deferred?.length) return Promise.resolve(world?.lore || null);
+    if (!loreDetailRequests.has(world)) {
+      const request = (async () => {
+        const response = await transport.fetch(`/api/worlds/${encodeURIComponent(world.id)}/lore-detail`);
+        const answer = await response.json();
+        if (!response.ok) throw new Error(answer.error || 'The world’s markets and trade could not be read');
+        // A save may have answered with the whole lore meanwhile (adoptWorldLore).
+        if (world.lore_deferred?.length) Object.assign(world.lore, answer.lore || {});
+        delete world.lore_deferred;
+        return world.lore;
+      })();
+      loreDetailRequests.set(world, request);
+      request.catch(() => loreDetailRequests.delete(world));
+    }
+    return loreDetailRequests.get(world);
+  }
+
+  /* Take the lore a save answered with: whole, or as the record sends it. */
+  function adoptWorldLore(world, answer) {
+    if (!world || !answer?.lore) return;
+    world.lore = answer.lore;
+    if (answer.lore_deferred?.length) world.lore_deferred = answer.lore_deferred;
+    else delete world.lore_deferred;
+  }
+
   /* One vocabulary for where a fact came from, wherever the Compendium or
      the Manuscript's world reference shows it: what the simulation measured
      (or worked out from what it measured), what CartoVox suggested, and
@@ -483,6 +515,8 @@
     saveLoreOverrides,
     updateLoreOverrides,
     adoptLoreOverrides,
+    loreDetail,
+    adoptWorldLore,
     keepTyping,
   };
 }));

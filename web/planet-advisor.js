@@ -140,7 +140,7 @@
 
     function healthReport() {
       const world = appState().activeWorldData || {};
-      return world.simulation_health || world.summary?.simulation_health || null;
+      return world.simulation_health || null;
     }
 
     function cradles() {

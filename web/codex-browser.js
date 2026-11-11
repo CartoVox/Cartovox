@@ -49,6 +49,11 @@
     return !/[\u0000-\u001f\u007f]/.test(href) && SAFE_URL_SCHEME.test(href);
   }
 
+  /* Compendium pages that read the lore the world record leaves out
+     (world/manager.py DEFERRED_LORE): the trade page, and the descriptions
+     sheet, which lists the trade as one of its entries. */
+  const LORE_DETAIL_VIEWS = new Set(['trade', 'descriptions']);
+
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -362,6 +367,21 @@
       const lore = world?.lore || null;
       const dossier = world?.dossier_markdown || null;
 
+      // The trade pages read the markets and the trade, which the world
+      // record leaves out; they are read the first time one opens.
+      if (world?.lore_deferred?.length && LORE_DETAIL_VIEWS.has(view) && fetcher) {
+        elements.dossierContent?.setAttribute?.('aria-busy', 'true');
+        const Helpers = globalThis.AtlasHelpers;
+        Helpers.loreDetail(state, { fetch: fetcher }).catch(error => {
+          // The page says what it has; the prompts stand in for the rest.
+          console.warn('The world’s markets and trade could not be read:', error);
+          if (world.lore_deferred) delete world.lore_deferred;
+        }).finally(() => {
+          elements.dossierContent?.removeAttribute?.('aria-busy');
+          if (state.activeWorldData === world && state.activeCodexView === view) renderActiveCodexView();
+        });
+        return;
+      }
       if (world) context.primeGazetteer?.();
       if (view === 'charts') { context.renderCharts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }

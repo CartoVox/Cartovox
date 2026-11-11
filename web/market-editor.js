@@ -175,7 +175,7 @@
     return `${LABEL.get(good) || good}: ${price?.price == null ? 'unpriced (no recorded route)' : `${price.price} relative index (${price.word})`}`;
   }
 
-  function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}}) {
+  function create({document: doc, state, escapeHtml, save, changed: onChanged = () => {}, fetch: request = null}) {
     const node = id => doc.getElementById(id);
     let mounted = false;
     let townDrafts = {}, currentTown = '', saving = false;
@@ -315,9 +315,19 @@
               towns: JSON.parse(JSON.stringify(townDrafts))};
     }
 
-    function render({keepWorldDrafts = false} = {}) {
-      const drafts = keepWorldDrafts ? worldDrafts() : null;
+    function render({keepWorldDrafts = false, detailRead = false} = {}) {
       if (!mount()) return;
+      // The world record leaves the markets out; they are read the first
+      // time this opens, and the rows drawn once they arrive.
+      const Helpers = globalThis.AtlasHelpers;
+      if (!detailRead && request && Helpers && state.activeWorldData?.lore_deferred?.includes('markets')) {
+        const world = state.activeWorldData;
+        Helpers.loreDetail(state, {fetch: request})
+          .catch(error => console.warn('The world’s markets could not be read:', error))
+          .finally(() => { if (state.activeWorldData === world) render({keepWorldDrafts, detailRead: true}); });
+        return;
+      }
+      const drafts = keepWorldDrafts ? worldDrafts() : null;
       const realm = chosen(), rows = node('le-markets-rows');
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
