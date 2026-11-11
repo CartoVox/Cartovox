@@ -74,7 +74,7 @@ from typing import Any, Dict, Mapping, Optional
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 131
+GENERATOR_EPOCH = 133
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -452,6 +452,10 @@ GENERATOR_CHANGES = (
      "Continent maps hold the World map's drawn river courses, so their great rivers lie where the World map draws them."),
     (131, "Delta V16",
      "Continent and region rivers cross lowlands and filled hollows down their own floors, not in parallel diagonals."),
+    (132, "Delta V16",
+     "Ocean gyres feel the weather's gusts: western boundary currents no longer weaken at 30–35°, carrying more warmth poleward."),
+    (133, "Delta V16",
+     "Summer subtropical highs sink on their eastern flanks and rise on their western: wetter east coasts, drier west coasts."),
 )
 
 

@@ -225,6 +225,17 @@ This note grows as the work lands.
   lower.
 - A region map's great rivers now run where the World map draws them, while
   its smaller streams are still the region's own.
+- Warm ocean currents along the western shores of the oceans, like the Gulf
+  Stream and the Kuroshio, no longer fade where the trade winds turn into
+  the westerlies, around 30–35°. They now run as strongly there as either
+  side and carry a little more warmth up the coast.
+- In summer the high-pressure cells over the subtropical oceans now sink on
+  their eastern side and let air rise on their western side, as they do on
+  Earth. Warm, moist air flows up the east coasts of the continents at
+  25–35°, which get more summer rain (about a quarter more at 30–35°), and
+  the sea off them is wetter too. West coasts at the same latitudes have
+  drier summers, so Mediterranean climates keep a clear dry season and the
+  coastal deserts stay dry. Overall the 30–35° belt gets about 7% more rain.
 
 ## Speed and memory
 
