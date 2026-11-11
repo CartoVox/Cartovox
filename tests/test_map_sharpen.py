@@ -299,7 +299,8 @@ def test_the_sharpen_route_draws_the_world_maps_other_views(tmp_path):
     some = get_downscale_sharpen("w", str(world), {**query, "view": ["biomes"],
                                                    "include": ["taiga"]}, {})
     assert Path(some.path).name not in names
-    bad = get_downscale_sharpen("w", str(world), {**query, "view": ["soils"]}, {})
+    # The planet's currents stay at the world's detail.
+    bad = get_downscale_sharpen("w", str(world), {**query, "view": ["currents"]}, {})
     assert isinstance(bad, JsonResponse) and bad.status == 400
 
 
@@ -373,3 +374,122 @@ def test_a_built_maps_coast_and_rivers_are_lines_on_its_plate(tmp_path, monkeypa
     # Seen from far enough that its cells are finer than the plate's pixels,
     # the picture draws the coast.
     assert sw.built_coast(built, bounds, 64, 64) == []
+
+
+# ---------------------------------------------------------------------------
+# The World map's land views, read on the window's finer ground
+# ---------------------------------------------------------------------------
+
+def _land_world(tmp_path):
+    """The professionalisation world with the soils, aridity, groundwater
+    and farming fields the land views read."""
+    from tests.professionalization_world import build_professionalization_world
+    from world.surface import BEDROCK_INDEX, SOIL_INDEX
+
+    world = build_professionalization_world(tmp_path)
+    with np.load(world / "world_data.npz") as data:
+        fields = {name: np.asarray(data[name]) for name in data.files}
+    land = fields["land"].astype(bool)
+    soil = np.where(land, SOIL_INDEX["brown_earth"], SOIL_INDEX["water"]).astype(np.int16)
+    soil[land & (fields["elevation"] > 1000.0)] = SOIL_INDEX["rocky"]
+    on_land = lambda value: np.where(land, value, 0.0).astype(np.float32)  # noqa: E731
+    fields.update(
+        soil_id=soil, soil_depth_m=on_land(1.4), soil_drainage=on_land(0.5),
+        soil_fertility=on_land(0.55), soil_organic_carbon=on_land(0.3),
+        bedrock_id=np.where(land, BEDROCK_INDEX["continental"], 0).astype(np.int16),
+        aridity=on_land(fields["precip_annual"] / 700.0),
+        # Rock as the world's rule makes it: a profile rocky past 0.72.
+        soil_rockiness=np.where(soil == SOIL_INDEX["rocky"], 0.85, on_land(0.16)).astype(np.float32),
+        groundwater_storage_mm=on_land(400.0), farming_potential=on_land(0.6),
+        wild_crop_count=np.where(land, 3, 0).astype(np.int16))
+    np.savez_compressed(world / "world_data.npz", **fields)
+    return world
+
+
+def test_the_maps_land_views_are_listed_alike_by_server_and_map():
+    from world.sharpen_views import VIEWS
+    result = _run("console.log(JSON.stringify(sharpen.VIEWS))")
+    assert set(VIEWS) | set(ds.MAP_STYLES) == set(result)
+    assert not {"currents", "sea_ice", "tropical_cyclones", "wind_spring"} & set(result)
+
+
+def test_every_land_view_is_drawn_on_a_window_as_its_map_draws_it(tmp_path):
+    """Each land view's plate is its picture over the window's own coast,
+    the size its lines are drawn at; a field plate shows no rivers, and the
+    picture's choices (classes, property) name another plate."""
+    from PIL import Image
+
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from world.sharpen_views import VIEWS
+
+    world = _land_world(tmp_path)
+    before = {path.name for path in world.iterdir()}
+    ds._RECENT.clear()
+    # Across the continent's western coast and onto its ridge-free plain.
+    query = {"north": ["24"], "south": ["0"], "west": ["-170"], "east": ["-126"],
+             "scale": ["2"], "px": ["400"]}
+    names = set()
+    for view in VIEWS:
+        picture = get_downscale_sharpen("w", str(world), {**query, "view": [view]}, {})
+        assert isinstance(picture, FileResponse), (view, getattr(picture, "body", None))
+        lines = get_downscale_sharpen("w", str(world), {**query, "view": [view],
+                                                        "kind": ["geography"]}, {})
+        assert isinstance(lines, JsonResponse) and lines.status == 200, view
+        with Image.open(picture.path) as image:
+            assert image.size == (lines.body["width"], lines.body["height"]), view
+            assert len(np.unique(np.asarray(image.convert("RGB")).reshape(-1, 3), axis=0)) > 4
+        kinds = {path["kind"] for path in lines.body["paths"]}
+        assert "coastline" in kinds, view
+        if view in ("soil_properties", "aridity", "rugosity", "agricultural_calendar", "koppen"):
+            assert "rivers" not in kinds, view
+        names.add(Path(picture.path).name)
+    assert len(names) == len(VIEWS)
+    other = get_downscale_sharpen("w", str(world), {**query, "view": ["soil_properties"],
+                                                    "variant": ["rockiness"]}, {})
+    assert Path(other.path).name not in names
+    some = get_downscale_sharpen("w", str(world), {**query, "view": ["soils"],
+                                                   "include": ["rocky"]}, {})
+    assert Path(some.path).name not in names
+    assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
+
+
+def test_a_windows_seasons_move_with_the_lapse_its_annual_mean_took(tmp_path):
+    """A season's temperature on the fine cells is the world's moved by the
+    same lapse the window put on its annual mean, so a ridge is as much
+    colder in every season; its rain follows the window's own."""
+    from world import sharpen_views as sv
+
+    world = _land_world(tmp_path)
+    ds._RECENT.clear()
+    result = ds.resimulate_bounds(str(world), 24, 0, -170, -126, 2, biomes=True)
+    fields = sv.window_fields(result, str(world), sv.WORLD_INPUTS["koppen"])
+    cells = sv.WindowCells(result, sv._world_shape(str(world)))
+    with np.load(world / "world_data.npz") as data:
+        annual = cells.smooth(np.asarray(data["temp_annual"], dtype=float))
+    lapse = fields["temp_annual"] - annual
+    assert np.ptp(lapse[fields["land"]]) > 0.5
+    for name in ("temp_warmest", *sv.SEASON_TEMPERATURES):
+        assert fields[name].shape == fields["land"].shape
+    warmest = cells.smooth(np.load(world / "world_data.npz")["temp_warmest"].astype(float))
+    assert np.allclose(fields["temp_warmest"] - warmest, lapse)
+    assert all(fields[name].shape == fields["land"].shape for name in sv.SEASON_RAIN)
+    assert np.isfinite(fields["aridity"]).all()
+
+
+def test_a_windows_soil_follows_its_finer_ground(tmp_path):
+    """The world's soil is read again where the window's ground differs:
+    the classes are the world's own, rock where the fine ground is steep
+    and the world's cell held rock, never a class on the sea."""
+    from world import sharpen_views as sv
+    from world.surface import SOIL_INDEX
+
+    world = _land_world(tmp_path)
+    ds._RECENT.clear()
+    result = ds.resimulate_bounds(str(world), 24, 0, -36, 0, 2, biomes=True)
+    soil = sv.read_view("soils", result, str(world))
+    land = soil["land"] & ~soil["lake"]
+    classes = set(np.unique(soil["soil_id"][land]).tolist())
+    assert classes <= set(SOIL_INDEX.values()) - {SOIL_INDEX["water"]}
+    assert SOIL_INDEX["brown_earth"] in classes and SOIL_INDEX["rocky"] in classes
+    assert (soil["soil_id"][~soil["land"]] == SOIL_INDEX["water"]).all()

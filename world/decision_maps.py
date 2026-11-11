@@ -1104,7 +1104,7 @@ def growing_conditions(
         season_weights: np.ndarray | None = None,
         best_only: bool = False,
         if_warm: bool = False, if_watered: bool = False,
-        plane=None, beyond=None) -> dict[str, np.ndarray]:
+        plane=None, beyond=None, measured=None) -> dict[str, np.ndarray]:
     """Shared seasonal growing evidence for map readings and scenario harvests.
 
     History needs only the best score. Evaluate its seasons separately to avoid
@@ -1117,25 +1117,35 @@ def growing_conditions(
     best of them as ``best_if_warm`` and ``best_if_watered``. ``plane``
     (measurements.plane_of) measures on a continent's or a region's frame:
     the slope between ground a world cell apart, distances on its plane
-    (joined with ``beyond``, plane_beyond, past its edge).
+    (joined with ``beyond``, plane_beyond, past its edge). ``measured``
+    gives any of ``slope``, ``surface_access`` and ``irrigated`` measured
+    already (a sharpened window reads them off its own ground and the
+    world's, world/sharpen_views.py).
     """
     land = np.asarray(fields["land"], dtype=bool)
     if land.ndim != 2 or min(land.shape) < 1:
         raise ValueError("agricultural-calendar land field must be two-dimensional")
     shape = land.shape
+    measured = dict(measured or {})
 
     def field(name: str) -> np.ndarray:
         return _resize(np.asarray(fields[name]), shape)
 
-    if plane is None:
-        grid = Grid(shape[1], shape[0], float(radius_km))
+    grid = None
+    if not {"slope", "surface_access"} <= set(measured):
+        grid = Grid(shape[1], shape[0], float(radius_km)) if plane is None else plane
+    if "slope" in measured:
+        slope = measured["slope"]
+    elif plane is None:
         slope = growing_slope(field("elevation"), grid)
     else:
         from .environment_maps import plane_relief_and_slope
-        grid = plane
         slope = plane_relief_and_slope(field("elevation"), plane)[1]
-    distance_km = _surface_water_distance(fields, shape, grid, beyond)
-    surface_access = np.exp(-distance_km / 250.0)
+    if "surface_access" in measured:
+        surface_access = measured["surface_access"]
+    else:
+        distance_km = _surface_water_distance(fields, shape, grid, beyond)
+        surface_access = np.exp(-distance_km / 250.0)
     from .grid_sampling import linear_grid
     precipitation = seasonal_precip_rates(
         np.stack([linear_grid(fields[f"season_{season}_precip_raw"], shape)
@@ -1147,7 +1157,8 @@ def growing_conditions(
         slope=slope, groundwater_mm=field("groundwater_storage_mm"),
         surface_access=surface_access,
         too_cold=too_cold_to_farm_cells(field("temp_warmest"), field("biome_id")),
-        irrigated=irrigation_credit(fields, radius_km=radius_km, plane=plane))
+        irrigated=(measured["irrigated"] if "irrigated" in measured
+                   else irrigation_credit(fields, radius_km=radius_km, plane=plane)))
     temperatures = growing_season_temperatures(fields, shape)
     if best_only:
         best = np.zeros(shape)
@@ -1199,11 +1210,12 @@ def agricultural_calendar_fields(
         fields: Mapping[str, np.ndarray], *,
         radius_km: float = 6371.0,
         season_weights: np.ndarray | None = None,
-        plane=None, beyond=None) -> dict[str, np.ndarray]:
+        plane=None, beyond=None, measured=None) -> dict[str, np.ndarray]:
     """Return four growing-condition samples and best-window constraints
-    (on a frame's ``plane`` as ``growing_conditions`` measures there)."""
+    (on a frame's ``plane`` as ``growing_conditions`` measures there, with
+    what is ``measured`` already)."""
     growing = growing_conditions(fields, radius_km=radius_km, season_weights=season_weights,
-                                 plane=plane, beyond=beyond)
+                                 plane=plane, beyond=beyond, measured=measured)
     land = np.asarray(fields["land"], dtype=bool)
     shape = land.shape
 

@@ -5,7 +5,9 @@
    re-simulates it (GET …/downscale/sharpen, world/sharpen_window.py). No
    rectangle to draw, and nothing is saved with the world. The physical
    relief, the biomes, the temperature and the rainfall maps are sharpened,
-   each plate drawn as its map is.
+   and the land views read off the same finer ground (world/sharpen_views.py:
+   soils, vegetation, natural colour, Köppen climates, aridity, snow,
+   roughness and growing seasons), each plate drawn as its map is.
 
    The coarse map shows at once and the finer plate replaces it when it is
    ready. A window is asked for once the map comes to rest, one at a time,
@@ -51,14 +53,21 @@
   // a small zoom keeps the window and the widest still fits MAX_SPAN_DEG
   // with its lattice's part.
   const SIZES = [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 80];
-  // The World map's views a plate is drawn for (world/downscale.py
-  // MAP_STYLES): its ground, biomes, temperature and rainfall. The others
-  // keep the world's own cells.
-  const VIEWS = ['relief', 'biomes', 'temperature', 'precipitation'];
-  // The views whose plates carry rivers, as their maps do.
-  const RIVER_VIEWS = ['relief', 'biomes'];
-  // The biome map's choices a plate follows, read off its picture's URL.
-  const CHOICES = ['include', 'lakes', 'rivers'];
+  // The World map's views a plate is drawn for: its ground, biomes,
+  // temperature and rainfall (world/downscale.py MAP_STYLES), and the land
+  // views read off the window's finer ground (world/sharpen_views.py
+  // VIEWS). The others, the planet's currents, winds, storms and ice among
+  // them, keep the world's own cells.
+  const VIEWS = ['relief', 'biomes', 'temperature', 'precipitation',
+    'soils', 'soil_properties', 'vegetation_types', 'natural_colour', 'koppen',
+    'aridity', 'snow_depth', 'snow_season', 'rugosity', 'agricultural_calendar'];
+  // The views that follow the World map's Rivers switch, as their tiles do.
+  const SWITCHED_RIVERS = ['relief', 'biomes'];
+  // The choices a plate follows, read off its map's picture URL: the
+  // classes shown, the property, season and gradient, rivers and lakes.
+  const CHOICES = ['include', 'lakes', 'rivers', 'variant', 'season', 'palette'];
+  // The views drawn from the map's own picture with none of those choices.
+  const PLAIN = ['relief', 'temperature', 'precipitation'];
 
   /* One side of the window around a view's [low, high] in degrees: the
      first size at least the view's span, laid on a lattice of a part of it
@@ -252,10 +261,10 @@
       return columns > 0 && plate ? plate.width / columns : 0;
     }
 
-    /* The biome map's classes, lakes and rivers as its picture asks for
-       them, so the plate shows what the map does. */
+    /* The map's classes, property, season, gradient, lakes and rivers as
+       its picture asks for them, so the plate shows what the map does. */
     function viewChoices(view) {
-      if (view?.id !== 'biomes') return '';
+      if (PLAIN.includes(view?.id)) return '';
       let query;
       try {
         query = new win.URL(host.image()?.currentSrc || host.image()?.src || '', 'http://atlas.local').searchParams;
@@ -380,12 +389,13 @@
         transformOrigin: '0 0', transform: `scale(${1 / zoom})` });
     }
 
-    /* The World map's Rivers switch (map-catalog.js), which the plate's
-       river lines follow as the tiles' do; on the biomes, its own rivers
-       choice; on the temperature and rainfall maps there are none. */
+    /* Whether the plate's river lines show: the server sends them only for
+       a view whose map draws rivers; the map's own rivers choice can hide
+       them, and the relief and biomes follow the World map's Rivers switch
+       (map-catalog.js) as their tiles do. */
     function riversShown(entry) {
-      if (!RIVER_VIEWS.includes(entry?.view || 'relief')) return false;
-      if (entry?.view === 'biomes' && new win.URLSearchParams(entry.choices || '').get('rivers') === '0') return false;
+      if (new win.URLSearchParams(entry?.choices || '').get('rivers') === '0') return false;
+      if (!SWITCHED_RIVERS.includes(entry?.view || 'relief')) return true;
       return host.appState().mapPresentation?.rivers !== false;
     }
 

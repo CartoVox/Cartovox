@@ -6,6 +6,7 @@ finer ground as soon as the map is still; a small pan keeps the plate it has
 and asks for nothing, a pan back finds the plate kept, and the saved world
 is unchanged. The plate lies under every overlay, its lines drawn at the
 screen's pixels. On a curved map it stands aside and the card says so.
+The land views (soils, Köppen climates and the rest) are sharpened too.
 Turned off, the map is the saved cells, magnified, as before.
 """
 import hashlib
@@ -199,5 +200,18 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
         assert shown == 'temperature' and page.evaluate(COVERS)
     else:
         assert shown == ''
+    # A land view read off the same finer ground: the first of them this
+    # world draws (the terrain's roughness needs only its heights).
+    land = page.evaluate("""() => ['koppen', 'soils', 'vegetation_types', 'rugosity']
+      .find(id => state.mapCatalog.some(view => view.id === id && view.available))""")
+    assert land
+    page.evaluate(f"selectMapView('{land}')")
+    page.wait_for_function(f"() => state.activeLayer === '{land}'", timeout=60_000)
+    page.wait_for_function(SETTLED, arg=['sharp', 'unavailable'], timeout=120_000)
+    if page.evaluate('AtlasMapSharpen.instance.status().state') == 'sharp':
+        assert page.evaluate("document.querySelector('.map-sharpen-plate')?.dataset.view") == land
+        assert page.evaluate(COVERS)
+    else:
+        assert page.evaluate('AtlasMapSharpen.instance.status().reason') != 'failed'
     # Nothing was saved: the ground and every saved file are as they were.
     assert _saved(world_dir) == before

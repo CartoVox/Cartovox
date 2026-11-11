@@ -307,6 +307,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Draws and exports saved regional ground without running the simulation.
     "regional_art": "render_studio",
     "downscale": "zoom",
+    # The World map's land views read on a sharpened window: its dry line.
+    "sharpen_views": "zoom",
     "upsample": "zoom",
     # A child map re-simulated at a finer scale: the HD region's zoom, kept.
     "regional_refinement": "zoom",

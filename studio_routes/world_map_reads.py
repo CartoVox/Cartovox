@@ -277,7 +277,8 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
     lines drawn over it and where it lies.
 
     ``view`` is the World map's view on screen: its relief, biomes,
-    temperature or rainfall (world/downscale.py MAP_STYLES). A generated
+    temperature or rainfall (world/downscale.py MAP_STYLES), or one of the
+    land views world/sharpen_views.py reads on the window. A generated
     continent or region map that holds the window (all or nearly all of it)
     and draws that view draws it from its own ground, with its own coast and
     rivers as lines (world/sharpen_window.py); anywhere else the window is
@@ -285,15 +286,18 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
     Plates are kept in the world's tile cache, never beside its saved files.
     """
     from world.downscale import MAP_STYLES
+    from world.sharpen_views import VIEWS as LAND_VIEWS
     from world.sharpen_window import (built_cover, built_geography, built_plate, has_view,
                                       subject_token)
 
     try:
         view = query_value(query, "view", "relief") or "relief"
-        if view not in MAP_STYLES:
-            raise ValueError(f"view must be one of {', '.join(MAP_STYLES)}")
+        if view not in MAP_STYLES and view not in LAND_VIEWS:
+            raise ValueError(f"view must be one of {', '.join([*MAP_STYLES, *LAND_VIEWS])}")
         bounds, _scale, token = _downscale_window(query)
         subject = built_cover(world_dir, bounds)
+        if (subject is None or not has_view(subject, view)) and view in LAND_VIEWS:
+            return _sharpened_land_view(world_id, world_dir, query, params, view)
         if subject is None or not has_view(subject, view):
             return get_downscale_image(world_id, world_dir,
                                        {**query, "style": [MAP_STYLES[view]]}, params)
@@ -313,6 +317,45 @@ def get_downscale_sharpen(world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
+
+
+def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
+                         params: Mapping[str, str], view: str) -> RouteResponse:
+    """One of the World map's land views over a re-simulated window
+    (world/sharpen_views.py): the plate, drawn with the choices the World
+    map's picture of the view carries in the query (its classes, property,
+    season, gradient, rivers and lakes), or with ``kind=geography`` the
+    window's coast, and its rivers where the view draws them."""
+    import hashlib
+    import json
+
+    from world import sharpen_views
+    from world.downscale import MAX_DRAWN_WIDTH, resimulate_bounds
+    from world.dynamic_map_controls import dynamic_map_spec
+
+    options = _dynamic_map_options(query, dynamic_map_spec(world_dir, view) or {})
+    chosen = sharpen_views.choices(world_dir, view, options)
+    pixels = _integer_query(query, "px", "1024")
+    if not 64 <= pixels <= 65536:
+        raise ValueError("px must be 64 to 65536")
+    pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
+    if (query_value(query, "kind", "") or "") == "geography":
+        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
+        if isinstance(response, JsonResponse) and response.status == 200 and not chosen["rivers"]:
+            body = dict(response.body)
+            body["paths"] = [path for path in body["paths"] if path["kind"] != "rivers"]
+            return JsonResponse(body)
+        return response
+    named = json.dumps([view, chosen["variant"], chosen["season"], chosen["palette"],
+                        chosen["lakes"], list(chosen["selected"]), list(chosen["look"]),
+                        sharpen_views.VERSION])
+    digest = hashlib.sha256(named.encode("utf-8")).hexdigest()[:10]
+    target = _downscale_cache(world_dir, query, f"_{view}_{digest}_{pixels}px.png")
+    if not target.is_file():
+        bounds, scale, _token = _downscale_window(query)
+        result = resimulate_bounds(world_dir, *bounds, scale, biomes=True)
+        _store(target, sharpen_views.draw(result, world_dir, view, chosen, pixels))
+    return FileResponse(str(target), content_type="image/png")
 
 
 def _keyed(response: RouteResponse, world_dir: str, view: str, control_spec: Mapping,
