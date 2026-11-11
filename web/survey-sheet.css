@@ -4897,7 +4897,9 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* ============================================================== stability */
 /* The settings dialog is a fixed box; its sections scroll inside it
    instead of resizing it. */
-.app-settings { height: min(680px, calc(100dvh - 48px)); max-height: none; }
+/* 820 px shows a whole section on a 1080 px screen; shorter windows keep
+   the window less 48 px. */
+.app-settings { height: min(820px, calc(100dvh - 48px)); max-height: none; }
 .app-settings-panel, .app-settings-body > :last-child { min-height: 0; overflow: auto; }
 }
 
