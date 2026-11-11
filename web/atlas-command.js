@@ -769,7 +769,7 @@
       if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
       return {
         id: 'goto:coordinates', group: 'Go to',
-        label: `Go to ${unsignedZero(lat.toFixed(2))}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
+        label: `Go to ${Math.abs(lat).toFixed(2)}°${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(2)}°${lon < 0 ? 'W' : 'E'}`,
         hint: 'Centre the map there and open the inspector', needsWorld: true,
         run: () => { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); },
       };
