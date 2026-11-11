@@ -126,6 +126,21 @@
       }
 
 
+      /* Where a stroke is painted again with Mirror on: the point reflected
+         across the middle meridian (x), the equator (y), or both. */
+      function mirrorPoints(point) {
+        if (!point || !state.mirror || state.mirror === 'off') return [];
+        const [x, y] = point;
+        const across = [x, state.width - x];
+        const down = [y, state.height - y];
+        const out = [];
+        if (state.mirror.includes('x')) out.push([across[1], y]);
+        if (state.mirror.includes('y')) out.push([x, down[1]]);
+        if (state.mirror === 'xy') out.push([across[1], down[1]]);
+        return out;
+      }
+
+
       function brushAt(x, y) {
         return {
           tool: state.drag?.tool || effectiveTool(),
@@ -205,7 +220,7 @@
       }
       return {
         outlineAt, polylineAt, realmAt, roadAt, cityAt, realmContaining, syncModifiers,
-        effectiveTool, islandBrush, wrapsEdges, brushAt, pointerPosition, panning, sampleHeight,
+        effectiveTool, islandBrush, wrapsEdges, brushAt, mirrorPoints, pointerPosition, panning, sampleHeight,
         riverAt, labelAt,
       };
     }

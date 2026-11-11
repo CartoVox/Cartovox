@@ -2186,6 +2186,7 @@
     "id:world-canvas-label-save": "button",
     "id:world-canvas-label-text": "input",
     "id:world-canvas-magnetic": "input",
+    "id:world-canvas-mirror": "select",
     "id:world-canvas-open": "button",
     "id:world-canvas-outline-clear": "button",
     "id:world-canvas-radius": "input",

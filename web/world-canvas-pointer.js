@@ -321,6 +321,12 @@
           actions.brushAt(point[0], point[1]));
         state.drag.changed = rect.changed;
         actions.rebuildSurface(rect);
+        // Mirror: the same dab reflected, in the same undo step.
+        for (const [mx, my] of actions.mirrorPoints(point)) {
+          const twin = stamp(state.field, state.width, state.height, actions.brushAt(mx, my));
+          state.drag.changed = state.drag.changed || twin.changed;
+          actions.rebuildSurface(twin);
+        }
         state.pointer = point;
         event.preventDefault?.();
         actions.requestDraw();
@@ -481,11 +487,20 @@
         }
         const rect = strokeSegment(state.field, state.width, state.height,
           state.drag.last, state.pointer, actions.brushAt(0, 0));
-        state.drag.last = state.pointer;
         if (rect) {
           state.drag.changed = state.drag.changed || rect.changed;
           actions.rebuildSurface(rect);
         }
+        const from = actions.mirrorPoints(state.drag.last);
+        actions.mirrorPoints(state.pointer).forEach((to, index) => {
+          const twin = strokeSegment(state.field, state.width, state.height,
+            from[index], to, actions.brushAt(0, 0));
+          if (twin) {
+            state.drag.changed = state.drag.changed || twin.changed;
+            actions.rebuildSurface(twin);
+          }
+        });
+        state.drag.last = state.pointer;
         actions.requestDraw();
       }
 

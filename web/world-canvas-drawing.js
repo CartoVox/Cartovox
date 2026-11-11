@@ -504,6 +504,20 @@
             ? 'rgba(142,197,255,0.9)' : 'rgba(255,255,255,0.85)';
           ctx.lineWidth = 1.5;
           ctx.stroke();
+          // Where Mirror paints the same stroke again: fainter, dashed rings.
+          const twins = actions.mirrorPoints?.(state.pointer) || [];
+          if (twins.length) {
+            ctx.save();
+            ctx.setLineDash([5, 4]);
+            ctx.globalAlpha = 0.7;
+            for (const [mx, my] of twins) {
+              const [qx, qy] = canvasToScreen(state.view, mx, my);
+              ctx.beginPath();
+              ctx.arc(qx, qy, Math.max(2, state.radius * state.view.zoom), 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         }
         actions.drawGeographyMarker(ctx);
         actions.syncControls();

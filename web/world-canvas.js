@@ -112,6 +112,7 @@
         flattenLevel: LAND_LEVEL, // the height Flatten levels to: low plains
         flattenFromStart: false,  // Flatten to where each stroke starts instead
         rough: 0,             // 0..1: how ragged the brush's edge is
+        mirror: 'off',        // 'off' | 'x' (east-west) | 'y' (north-south) | 'xy': strokes painted again reflected
         wrapEdges: false,     // brushes carry across the east-west seam
         altHeld: false,       // Alt inverts land/water and raise/lower
         width: CANVAS_WIDTH,

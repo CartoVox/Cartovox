@@ -267,6 +267,11 @@
         listen(node('world-canvas-flatten-level'), 'change', (event) => {
           actions.setFlattenLevel(event.target?.value);
         });
+        listen(node('world-canvas-mirror'), 'change', (event) => {
+          const value = event.target?.value;
+          state.mirror = ['x', 'y', 'xy'].includes(value) ? value : 'off';
+          actions.requestDraw();
+        });
         listen(node('world-canvas-keep-coast'), 'change', (event) => {
           state.keepCoast = Boolean(event.target?.checked);
         });
