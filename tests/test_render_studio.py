@@ -929,3 +929,20 @@ def test_a_regional_sheet_puts_its_settlements_in_its_own_window(world):
     assert len(xs)
     assert ((xs.min() + xs.max() + 1) / 2.0, (ys.min() + ys.max() + 1) / 2.0) == pytest.approx(
         (16.0, 16.0), abs=1.0)
+
+
+def test_a_tilted_view_can_stand_under_a_sky_with_haze_over_its_far_ground():
+    """Transparent sky becomes a gradient to the horizon's colour, the far
+    ground fades towards it, the near ground keeps its own colours."""
+    image = np.zeros((100, 40, 4), dtype=np.uint8)
+    image[30:, :, :3] = (40, 90, 30)
+    image[30:, :, 3] = 255
+    dressed = rs.dress_sky(image, "day")
+    overhead, horizon = rs.OBLIQUE_SKIES["day"]
+    assert dressed[..., 3].min() == 255
+    assert tuple(dressed[0, 0, :3]) == overhead
+    assert np.abs(dressed[29, 0, :3].astype(int) - horizon).max() <= 8
+    far, near = dressed[30, 0, :3].astype(int), dressed[99, 0, :3].astype(int)
+    assert tuple(near) == (40, 90, 30)
+    assert far.sum() > near.sum(), "the far ground fades into the bright horizon"
+    assert rs.dress_sky(image, "clear") is image

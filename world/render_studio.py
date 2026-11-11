@@ -2932,6 +2932,46 @@ FLAT_FURNITURE = frozenset(
      "border", "inset", "legend", "cartouche", "paper"})
 
 
+#: Skies a tilted view can stand under: the colour overhead and at the
+#: horizon. "clear" leaves the sky transparent, as it always was.
+OBLIQUE_SKIES: Dict[str, Optional[Tuple[Tuple[int, int, int], Tuple[int, int, int]]]] = {
+    "clear": None,
+    "day": ((112, 158, 210), (222, 233, 238)),
+    "dusk": ((48, 54, 98), (238, 172, 128)),
+    "paper": ((222, 208, 176), (241, 232, 210)),
+}
+#: How far the farthest ground fades into the horizon's colour.
+OBLIQUE_HAZE = .38
+
+
+def dress_sky(image: np.ndarray, sky: str) -> np.ndarray:
+    """A tilted view under a sky: a gradient behind the horizon and the far
+    ground fading into the horizon's colour, as distance does outdoors.
+    Decoration of the camera's, like its side shading; the ground's own
+    colours are untouched in the near field."""
+    colours = OBLIQUE_SKIES[sky]
+    if colours is None:
+        return image
+    overhead, horizon = (np.array(colour, dtype=np.float64) for colour in colours)
+    height = image.shape[0]
+    alpha = image[..., 3:4].astype(np.float64) / 255.0
+    # The horizon is where most columns meet the ground, not the top of the
+    # one tallest peak standing above it.
+    solid = image[..., 3] > 0
+    meets = solid.any(axis=0)
+    first = (int(np.median(np.argmax(solid[:, meets], axis=0))) if meets.any()
+             else height)
+    rows = np.arange(height, dtype=np.float64)[:, None, None]
+    lift = np.clip(rows / max(first, 1), 0.0, 1.0) ** 1.4
+    backdrop = overhead * (1 - lift) + horizon * lift
+    depth = np.clip(1 - (rows - first) / max((height - first) * .7, 1.0), 0.0, 1.0) ** 2 * OBLIQUE_HAZE
+    ground = image[..., :3].astype(np.float64) * (1 - depth) + horizon * depth
+    out = np.empty_like(image)
+    out[..., :3] = np.clip(np.rint(ground * alpha + backdrop * (1 - alpha)), 0, 255).astype(np.uint8)
+    out[..., 3] = 255
+    return out
+
+
 def oblique_view(world_dir: str, bundle_dir: str, *,
                  pitch_deg: float = oblique.DEFAULT_PITCH_DEGREES,
                  exaggeration: Optional[float] = None,
@@ -2939,7 +2979,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
                  face_shade: float = oblique.DEFAULT_FACE_SHADE,
                  supersample: int = oblique.DEFAULT_SUPERSAMPLE,
                  max_width: int = MAX_OBLIQUE_WIDTH,
-                 upright_labels: bool = False) -> Dict[str, Any]:
+                 upright_labels: bool = False,
+                 sky: str = "clear") -> Dict[str, Any]:
     """Tilt a finished bundle's composited sheet and write it beside it.
 
     A derived picture, like `ensure_composite` and for the same reason: the
@@ -2953,6 +2994,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
     (`_stand_labels_upright`). Off, the names lie on the ground like
     everything else and the picture is the one this always drew.
     """
+    if sky not in OBLIQUE_SKIES:
+        raise ValueError("sky must be one of " + ", ".join(OBLIQUE_SKIES))
     root = os.path.realpath(bundle_dir)
     with open(os.path.join(root, "render_manifest.json"), encoding="utf-8") as h:
         manifest = json.load(h)
@@ -3038,6 +3081,12 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         # seascape with hills in it, and the saved bathymetry is real enough
         # that it would be a convincing one.
         sea_level=0.0)
+    if sky != "clear":
+        # Under the names, which stay crisp and unhazed above it.
+        view["image"] = dress_sky(view["image"], sky)
+        notes.append(
+            "The sky and the haze over the far ground are the camera's, like its "
+            "side shading: decoration, not weather.")
     standing = None
     if upright_labels:
         if labels_document is None:
@@ -3067,6 +3116,8 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
         # Only when asked, so a sheet with its names on the ground carries
         # exactly the description it always did.
         camera["upright_labels"] = True
+    if sky != "clear":
+        camera["sky"] = sky
     metadata = honesty_png_metadata(
         honesty, "Render Studio oblique view",
         extra={"render_bundle": os.path.basename(root), "oblique": camera})

@@ -18,10 +18,12 @@
     let pending = Promise.resolve();
     // Names lie on the ground unless asked to stand; off is the default.
     const values = () => ({...Object.fromEntries(Object.keys(DEFAULTS).map(
-      key => [key, Number(node(key).value)])), upright: Boolean(node('upright')?.checked)});
+      key => [key, Number(node(key).value)])), upright: Boolean(node('upright')?.checked),
+      sky: node('sky')?.value || 'clear'});
     function apply(chosen) {
       for (const key of Object.keys(DEFAULTS)) node(key).value = chosen[key];
       if (node('upright')) node('upright').checked = Boolean(chosen.upright);
+      if (node('sky')) node('sky').value = chosen.sky || 'clear';
     }
     const keyFor = (world, entry) => JSON.stringify([world, entry.name]);
     const matches = (session, revision) => active === session && generation === revision
@@ -64,7 +66,8 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({name: session.entry.name, pitch: chosen.pitch,
             relief: chosen.height * 0.22, shade: 1 - chosen.shade / 100,
-            ...(chosen.upright ? {upright_labels: true} : {})})});
+            ...(chosen.upright ? {upright_labels: true} : {}),
+            ...(chosen.sky && chosen.sky !== 'clear' ? {sky: chosen.sky} : {})})});
         const report = await response.json();
         if (!current()) return;
         if (!response.ok) throw new Error(report.error || 'The oblique view could not be drawn.');
@@ -119,6 +122,7 @@
       if (listeners.length || !node('dialog')) return;
       for (const key of Object.keys(DEFAULTS)) listen(node(key), 'input', sync);
       listen(node('upright'), 'change', sync);
+      listen(node('sky'), 'change', sync);
       listen(node('update'), 'click', draw);
       listen(node('reset'), 'click', () => { apply(DEFAULTS); sync(); });
       listen(node('close'), 'click', close);

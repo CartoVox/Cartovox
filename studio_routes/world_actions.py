@@ -641,7 +641,8 @@ def post_render_studio_oblique(_world_id: str, world_dir: str, body: Body,
             exaggeration=_number("exaggeration", None),
             relief_share=_number("relief", oblique.DEFAULT_RELIEF_SHARE),
             face_shade=_number("shade", oblique.DEFAULT_FACE_SHADE),
-            upright_labels=body.get("upright_labels") is True)
+            upright_labels=body.get("upright_labels") is True,
+            sky=str(body.get("sky") or "clear"))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

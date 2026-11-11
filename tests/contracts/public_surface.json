@@ -1621,6 +1621,7 @@
     "id:oblique-pitch": "input",
     "id:oblique-reset": "button",
     "id:oblique-shade": "input",
+    "id:oblique-sky": "select",
     "id:oblique-update": "button",
     "id:oblique-upright": "input",
     "id:permanent-light-lat": "input",
