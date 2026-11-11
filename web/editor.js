@@ -1224,7 +1224,8 @@ class MapEditor {
   /** How the active brush is drawn. A cliff rises beside a line, so it has
       no filled polygon. */
   brushShape(tool = this.activeTool) {
-    if (['polygon', 'sided'].includes(this.strokeShape) && tool === 'cliff') return 'freehand';
+    if (['polygon', 'sided'].includes(this.strokeShape)
+        && (tool === 'cliff' || tool === 'river-carve')) return 'freehand';
     // A built island is a shape: a straight line has no inside to build.
     if (this.strokeShape === 'line' && tool === 'built-island') return 'polygon';
     return this.strokeShape;
@@ -1314,7 +1315,7 @@ class MapEditor {
     // drawn island, a kept area, a described region. A built island keeps
     // its one name, so it has no mirror.
     if (['shape', 'path', 'region'].includes(profile.kind)) controls.add('mirror');
-    if (profile.built) controls.delete('mirror');
+    if (profile.built || profile.riverCarve) controls.delete('mirror');
     if (this.islandDrawsOutline()) {
       // A drawn outline has no stretch, turn or coast detail of its own.
       ['aspect', 'bearing', 'irregularity'].forEach(name => controls.delete(name));
@@ -1932,6 +1933,12 @@ class MapEditor {
       tool, this.brushState(tool));
     if (!template) return null;
     delete template.label;
+    if (window.AtlasSculptPreview.toolProfile(tool)?.riverCarve) {
+      // The valley is cut in the land; the coast stays where it is, and the
+      // river reaches the sea through it.
+      template.affect = 'land';
+      template.keep_coast = true;
+    }
     if (tool === 'flatten' && this.brushTargetAuto && point) {
       const height = this.live.heightAt(point.lat, point.lon);
       if (Number.isFinite(height)) template.target_m = Math.round(height);
@@ -2245,7 +2252,8 @@ class MapEditor {
       'elevation_nudges', record);
     this.live.adoptId(prepared);
     this.recordOperation('elevation_nudges', prepared);
-    this.keepMirrored('elevation_nudges', prepared);
+    if (window.AtlasSculptPreview.toolProfile(tool)?.riverCarve) this.addCarvedRiver(prepared);
+    else this.keepMirrored('elevation_nudges', prepared);
     const profile = window.AtlasSculptPreview.toolProfile(tool);
     const planet = this.live.grid.radiusKm;
     const length = window.AtlasMapGeometry.pathDistanceKm?.(
@@ -2263,6 +2271,41 @@ class MapEditor {
     }
     this.updateToolControls();
     this.scheduleBrushCursor();
+  }
+
+  /* A river carve's river: the River line tool's own record along the
+     stroke just kept, so every rebuild holds a river to the valley it
+     lowered and cuts its channel there (world/river_inclusion.py). The
+     stroke names its line (source_line_id), so removing the line takes the
+     valley with it, and the two are one undo step. */
+  addCarvedRiver(stroke) {
+    const api = this.riverLineApi();
+    let nodes = stroke?.path || [];
+    if (!api || nodes.length < 2) return null;
+    const limit = api.MAX_POINTS || ROAD_MAX_POINTS;
+    if (nodes.length > limit) {
+      const step = (nodes.length - 1) / (limit - 1);
+      nodes = Array.from({ length: limit }, (_, k) => nodes[Math.round(k * step)]);
+    }
+    const label = api.label('', this.riverLines().length + 1);
+    const middle = nodes[Math.floor((nodes.length - 1) / 2)];
+    const line = this.recordOperation('feature_removals', {
+      domain: 'hydrology', action: 'draw', feature_type: 'river',
+      feature_name: label, feature_action_label: `Draw ${label}`,
+      points: nodes.map(node => [node.lon, node.lat]), lat: middle.lat, lon: middle.lon,
+      geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
+    });
+    this.history.pop();
+    this.history.pop();
+    const kept = (this.pendingEdits.elevation_nudges || []).find(row => row.id === stroke.id);
+    if (kept) kept.source_line_id = String(line.id);
+    this.history.push({ type: 'pending-group', bucket: 'elevation_nudges',
+      values: [structuredClone(kept || stroke)],
+      also: { bucket: 'feature_removals', values: [structuredClone(line)] } });
+    this.selectedRiverLineId = String(line.id);
+    this.renderPendingList?.();
+    this.updateEditsBadge();
+    return line;
   }
 
   isWoodlandTool(tool) {
@@ -5534,8 +5577,9 @@ class MapEditor {
               after: prepare(operation.bucket, operation.after) };
           }
           if (operation?.type === 'pending-group') {
-            return { ...operation,
-              values: (operation.values || []).map(value => prepare(operation.bucket, value)) };
+            const part = group => ({ ...group,
+              values: (group.values || []).map(value => prepare(group.bucket, value)) });
+            return { ...part(operation), ...(operation.also ? { also: part(operation.also) } : {}) };
           }
           return {
             ...operation,
@@ -7597,9 +7641,11 @@ class MapEditor {
       const index = rows.findIndex(item => item.id === operation.id);
       if (index >= 0) rows[index] = structuredClone(operation.before);
     } else if (operation.type === 'pending-group') {
-      const ids = new Set((operation.values || []).map(value => value.id));
-      this.pendingEdits[operation.bucket] = (this.pendingEdits[operation.bucket] || [])
-        .filter(row => !ids.has(row.id));
+      for (const part of [operation, operation.also].filter(Boolean)) {
+        const ids = new Set((part.values || []).map(value => value.id));
+        this.pendingEdits[part.bucket] = (this.pendingEdits[part.bucket] || [])
+          .filter(row => !ids.has(row.id));
+      }
     } else {
       const bucket = this.pendingEdits[operation.bucket] || [];
       const id = operation.value?.id;
@@ -7623,6 +7669,7 @@ class MapEditor {
     const kind = operation?.type;
     let name = '';
     if (kind === 'applied-change') name = editorText('applied edits');
+    else if (operation?.also?.bucket === 'feature_removals') name = editorText('River carve');
     else if (value?.mode === 'stroke') name = editorText(this.strokeToolName(value.tool));
     else if (value?.feature_action_label) name = value.feature_action_label;
     else if (value?.mode === 'island_move') name = editorText('Moved island');
@@ -7665,7 +7712,9 @@ class MapEditor {
       const index = rows.findIndex(item => item.id === operation.id);
       if (index >= 0) rows[index] = structuredClone(operation.after);
     } else if (operation.type === 'pending-group') {
-      this.pendingEdits[operation.bucket].push(...structuredClone(operation.values || []));
+      for (const part of [operation, operation.also].filter(Boolean)) {
+        this.pendingEdits[part.bucket].push(...structuredClone(part.values || []));
+      }
     } else {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }

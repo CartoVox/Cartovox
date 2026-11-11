@@ -178,6 +178,16 @@
       instruction: 'Drag over the ground to wear. The change appears a moment after you lift the brush, once the water has been run; lower strength for a lighter wear.',
       defaults: { strength: 1 },
     },
+    // A painted line that carves a valley and holds a river to it: the
+    // lowered ground and a river line (the River line tool's own record).
+    'river-carve': {
+      name: 'River carve', kind: 'paint', stroke: 'lower', riverCarve: true,
+      controls: ['radius', 'intensity', 'hardness'],
+      intensityLabel: 'Depth',
+      description: 'Draw a line to carve a valley along it and send a river down it. The ground is lowered under the brush, the coast stays where it is, and the line becomes a river line, so every rebuild routes the water along it wherever it can run downhill and cuts its channel there.',
+      instruction: 'Drag the river\'s course, from its source or toward the sea. Size sets the valley\'s width and Depth how deep it is cut. Apply re-runs the water and everything after it.',
+      defaults: { intensity: 250 },
+    },
     weather: {
       name: 'Weather', kind: 'paint', stroke: 'weather',
       controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],

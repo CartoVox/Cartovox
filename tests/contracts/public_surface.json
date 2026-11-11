@@ -233,6 +233,7 @@
     "data:button:data-tool=region": "button",
     "data:button:data-tool=ridge": "button",
     "data:button:data-tool=river": "button",
+    "data:button:data-tool=river-carve": "button",
     "data:button:data-tool=river-line": "button",
     "data:button:data-tool=road": "button",
     "data:button:data-tool=roughen": "button",
