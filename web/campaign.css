@@ -31,6 +31,11 @@
 .campaign-author-tools:has(> .campaign-editor:not(.hidden)) { overflow: hidden; }
 .campaign-author-tools > .campaign-editor:not(.hidden) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .campaign-author-tools > :not(.campaign-editor) { flex-shrink: 0; }
+/* The form scrolls up to a rule, and Open tabletop stands clear of it: flush
+   against the scroll's edge it read as a button laid over the list's last
+   rows. */
+.campaign-author-tools > .campaign-editor:not(.hidden) { border-bottom: 1px solid var(--line); }
+.campaign-author-tools > #campaign-open-tabletop { margin-top: var(--space-3); }
 .campaign-editor-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 /* Links into the form below, so they read as links -- "Jump to" and
    underlined link ink -- rather than as a row of tabs that select a view. */
