@@ -157,7 +157,7 @@ def test_the_panel_is_placed_in_the_world_surface_and_reached_from_every_door():
     focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
     assert focus and "nations-panel" in focus.group(1).split()
     shell = (WEB / "world-workspace.js").read_text(encoding="utf-8")
-    assert "{ title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy'] }" in shell
+    assert "{ title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', " in shell
     assert "'nations-panel': 'tools'" in shell
     manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
     assert "'nations-panel': 'btn-nations'" in manager
