@@ -22,11 +22,15 @@ import {growthSteps,GrowthMask} from './city-growth.js';
 import {SupplyLayer} from './city-layers.js';
 import {isCastleDoc,isSketch} from './city-editor.js';
 import {addExportFormat} from './city-export.js';
+import {pngWriter} from './cartovox-city-art-png.js';
 
 const PALETTE_LABELS={adventure:'Adventure',engraved:'Engraved',tabletop:'Tabletop',default:'Default',classic:'Classic',parchment:'Parchment',
  blueprint:'Blueprint',bw:'Black and white',ink:'Ink',night:'Night',ancient:'Ancient',colour:'Colour',simple:'Simple'};
 /** The longest side of an illustrated PNG, and of a scene's picture. */
-const PNG_MAX_PX=8192,SCENE_PX=2048;
+const PNG_MAX_PX=16384,SCENE_PX=2048;
+/** Past this a side, the illustrated PNG is drawn a band of rows at a time: a 16K square
+    canvas is a gigabyte, more than WebKit will give one picture. */
+const ONE_CANVAS_PX=4096,BAND_PX=1024;
 /** The ground round a building its scene shows, at least. */
 const BUILDING_SCENE_M=120;
 /** A step of the growth view, played. */
@@ -42,23 +46,52 @@ function saveBlob(blob,filename){
 }
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
 
-/* An SVG drawn into a canvas of `size` pixels a side: the illustrated sheet as a picture. */
-async function rasterise(svg,size){
+/* The illustrated sheet's SVG as a picture `size` pixels a side, loaded once. */
+async function sheetPicture(svg,size,use){
  const sized=svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,(m,head)=>`<svg${head} width="${size}" height="${size}"`);
  const url=URL.createObjectURL(new Blob([sized],{type:'image/svg+xml'}));
  try{
   const picture=new Image();
   picture.decoding='async';
   await new Promise((resolve,reject)=>{picture.onload=resolve;picture.onerror=()=>reject(Error('The illustrated sheet could not be drawn.'));picture.src=url;});
-  const canvas=document.createElement('canvas');
-  canvas.width=size;canvas.height=size;
-  const context=canvas.getContext('2d');
-  context.fillStyle='#e8e0ce';context.fillRect(0,0,size,size);
-  context.drawImage(picture,0,0,size,size);
-  return canvas;
+  return await use(picture);
  }finally{URL.revokeObjectURL(url);}
 }
+
+/* Rows [y, y + rows) of the picture drawn onto paper, in a canvas of their own. */
+function drawRows(picture,size,y,rows){
+ const canvas=document.createElement('canvas');
+ canvas.width=size;canvas.height=rows;
+ const context=canvas.getContext('2d');
+ context.fillStyle='#e8e0ce';context.fillRect(0,0,size,rows);
+ // The picture is vector: each band is drawn from its own part of the drawing, not cut
+ // from a smaller picture, so a 16K sheet is as sharp at the bottom as at the top.
+ context.drawImage(picture,0,y,size,rows,0,0,size,rows);
+ return canvas;
+}
+
+/* An SVG drawn into a canvas of `size` pixels a side: the illustrated sheet as a picture. */
+const rasterise=(svg,size)=>sheetPicture(svg,size,picture=>drawRows(picture,size,0,size));
+
 const toBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('The picture could not be made.')),'image/png'));
+
+/* The illustrated sheet as a PNG `size` pixels a side. Past one canvas it is drawn a
+   band of rows at a time and written straight into the file, as the map's own PNG export
+   writes past the canvas limit (city-export.js). onBand(done, total) after each band. */
+async function sheetPng(svg,size,onBand=()=>{}){
+ if(size<=ONE_CANVAS_PX)return toBlob(await rasterise(svg,size));
+ return sheetPicture(svg,size,async picture=>{
+  const writer=pngWriter(size,size),bands=Math.ceil(size/BAND_PX);
+  for(let b=0;b<bands;b++){
+   const y=b*BAND_PX,rows=Math.min(BAND_PX,size-y);
+   const pixels=drawRows(picture,size,y,rows).getContext('2d').getImageData(0,0,size,rows).data;
+   await writer.writeRows(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),rows);
+   onBand(b+1,bands);
+   await nextFrame();
+  }
+  return new Blob(await writer.finish(),{type:'image/png'});
+ });
+}
 
 export function createPanels(ctx){
  const {t,number,editor,view,state,status}=ctx;
@@ -90,7 +123,7 @@ export function createPanels(ctx){
   return castleParts.parts;
  }
  /* The illustrated sheet of `box` (made square) as an SVG or PNG file: {blob, size}. */
- async function drawSheet(kind,box,paletteId){
+ async function drawSheet(kind,box,paletteId,onBand){
   const doc=editor.doc;
   if(!doc||isSketch(doc))throw Error(t('Generate the city first.'));
   const square=squareBox(box),side=square[2]-square[0];
@@ -98,7 +131,7 @@ export function createPanels(ctx){
   state.lastSheet={kind,bytes:svg.length};
   if(kind==='svg')return {blob:new Blob([svg],{type:'image/svg+xml'}),size:null};
   const size=Math.max(1024,Math.min(PNG_MAX_PX,Math.round(side*2)));
-  return {blob:await toBlob(await rasterise(svg,size)),size};
+  return {blob:await sheetPng(svg,size,onBand),size};
  }
  async function sheet(kind){
   const doc=editor.doc,note=node('city-sheet-note');
@@ -107,7 +140,8 @@ export function createPanels(ctx){
    try{
     note.textContent=t('Drawing the illustrated sheet…');
     await nextFrame();
-    const {blob,size}=await drawSheet(kind,area(),palette.value);
+    const {blob,size}=await drawSheet(kind,area(),palette.value,
+     (done,total)=>{note.textContent=t('Drawing the illustrated sheet: {done} of {total} bands…',{done:number(done),total:number(total)});});
     const name=`${safeName(doc.header.name)} (${t('Illustrated')})`;
     saveBlob(blob,`${name}.${kind}`);
     note.textContent=kind==='svg'?t('Saved {name}.',{name:`${name}.svg`}):t('Saved {name}, {size} pixels a side.',{name:`${name}.png`,size:number(size)});

@@ -156,6 +156,26 @@ def test_the_illustrated_sheet_food_and_fields_and_water_network_of_a_town(atlas
     phone_scan(page)
 
 
+@pytest.mark.viewports('desktop', reason='one export of the whole city; the phone layout is scanned in the castle journey')
+def test_an_illustrated_png_past_one_canvas_is_drawn_in_bands_to_the_bottom(atlas_page):
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    page = open_builder(atlas_page)
+    generate(page, 25000, water='river')
+    page.locator('#city-sheet-area').select_option('city')
+    with page.expect_download(timeout=300000) as event:
+        page.get_by_role('button', name='Illustrated PNG', exact=True).click()
+    note(page, 'Saved ', timeout=300000)
+    side = int(page.locator('#city-sheet-note').inner_text().split(', ')[-1].split(' ')[0].replace(',', ''))
+    picture = Image.open(event.value.path())
+    # A whole town of this size is wider than one canvas holds, so it came in bands.
+    assert picture.size == (side, side) and side > 4096
+    small = picture.convert('RGB').resize((64, 64))
+    # Every band was drawn: the lowest rows hold the town's drawing, not bare paper.
+    rows = [len(small.crop((0, y, 64, y + 1)).getcolors(64)) for y in range(64)]
+    assert min(rows[8:56]) > 4, rows
+
+
 @pytest.mark.viewports('desktop', reason='a view of the map; the phone layout is scanned in the castle journey')
 def test_the_city_grows_through_its_eras_with_their_walls(atlas_page):
     page = open_builder(atlas_page)
