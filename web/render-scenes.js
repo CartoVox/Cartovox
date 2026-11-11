@@ -97,5 +97,302 @@
         ...(along&&height>1000?{aspect:Math.min(4,height/1000)}:{})};
     });
   }
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
+
+  /* ---- The scene grid, in sheet units (1000 wide, `height` tall). ---- */
+  const cellOf=spec=>1000/spec.columns;
+  /* The nearest grid point: on a square grid a cell's corner or centre
+     (every half cell; `whole` keeps to corners), on a hex grid a hex's
+     centre, as the editor draws them. A scene without a grid is not snapped. */
+  function snapToGrid(spec,height,at,{whole=false}={}){
+    const clampTo=(v,hi)=>Math.max(0,Math.min(hi,v));
+    if(spec.grid==='square'){
+      const step=cellOf(spec)/(whole?1:2);
+      return {x:clampTo(Math.round(at.x/step)*step,1000),y:clampTo(Math.round(at.y/step)*step,height)};
+    }
+    if(spec.grid==='hex'){
+      const step=cellOf(spec),rise=step/Math.sqrt(3)*1.5,row0=Math.round(at.y/rise);
+      let best=null;
+      for(let row=row0-1;row<=row0+1;row++){
+        const shift=((row%2+2)%2)*.5,col0=Math.round(at.x/step-shift);
+        for(let col=col0-1;col<=col0+1;col++){
+          const x=(col+shift)*step,y=row*rise,d=Math.hypot(x-at.x,y-at.y);
+          if(!best||d<best.d)best={x,y,d};
+        }
+      }
+      return {x:clampTo(best.x,1000),y:clampTo(best.y,height)};
+    }
+    return {x:at.x,y:at.y};
+  }
+
+  /* ---- Rooms and corridors, Dungeon Scrawl's way: floors are whole grid
+     cells, and the walls run along the outline of every floor together, so
+     rooms that touch open into each other. The room tool's own objects are
+     known by their ids; anything else on the sheet is left alone, except
+     that a Door standing across a wall opens it. ---- */
+  const ROOM_FLOOR='roomfloor-',ROOM_WALL='roomwall-';
+  const isFloor=item=>typeof item.id==='string'&&item.id.startsWith(ROOM_FLOOR);
+  const isWall=item=>typeof item.id==='string'&&item.id.startsWith(ROOM_WALL);
+  /* world/map_objects.py DOOR_SPAN: the line a Door's leaf sits on. */
+  const DOOR_SPAN=[[-1,.89],[1,.89]];
+  const round6=v=>Math.round(v*1e6)/1e6;
+  function onSheet(item,[x,y],height){
+    const scale=5*item.size,a=item.angle*Math.PI/180,px=x*scale*item.aspect*(item.flip?-1:1),py=y*scale;
+    return [item.x*10+px*Math.cos(a)-py*Math.sin(a),item.y*height/100+px*Math.sin(a)+py*Math.cos(a)];
+  }
+  function inside(item,[x,y],height){
+    const scale=5*item.size,a=-item.angle*Math.PI/180,dx=x-item.x*10,dy=y-item.y*height/100;
+    const lx=(dx*Math.cos(a)-dy*Math.sin(a))/(scale*item.aspect),ly=(dx*Math.sin(a)+dy*Math.cos(a))/scale;
+    if(item.kind==='polygon'&&item.points?.length>2){
+      let hit=false;
+      const p=item.points;
+      for(let i=0,j=p.length-1;i<p.length;j=i++){
+        if((p[i][1]>ly)!==(p[j][1]>ly)&&lx<(p[j][0]-p[i][0])*(ly-p[i][1])/(p[j][1]-p[i][1])+p[i][0])hit=!hit;
+      }
+      return hit;
+    }
+    return Math.abs(lx)<=1&&Math.abs(ly)<=1;
+  }
+  function gridSize(spec,height){
+    const cell=cellOf(spec);
+    return {cell,cols:spec.columns,rows:Math.max(1,Math.floor(height/cell+1e-6))};
+  }
+  /* The floor cells, "col,row", read from the room tool's floor objects:
+     a cell is floor where its centre lies on one, wherever it was moved. */
+  function roomCells(items,spec,height){
+    const {cell,cols,rows}=gridSize(spec,height),cells=new Set();
+    for(const item of items){
+      if(!isFloor(item)||item.visible===false)continue;
+      const reach=item.size*5*Math.max(1,item.aspect)*1.5,cx=item.x*10,cy=item.y*height/100;
+      const c0=Math.max(0,Math.floor((cx-reach)/cell)),c1=Math.min(cols-1,Math.ceil((cx+reach)/cell));
+      const r0=Math.max(0,Math.floor((cy-reach)/cell)),r1=Math.min(rows-1,Math.ceil((cy+reach)/cell));
+      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(inside(item,[(c+.5)*cell,(r+.5)*cell],height))cells.add(c+','+r);
+    }
+    return cells;
+  }
+  /* The cells a dragged box covers, its corners in sheet units. */
+  function boxCells(spec,height,a,b){
+    const {cell,cols,rows}=gridSize(spec,height),out=[];
+    const c0=Math.max(0,Math.floor(Math.min(a.x,b.x)/cell)),c1=Math.min(cols-1,Math.ceil(Math.max(a.x,b.x)/cell)-1);
+    const r0=Math.max(0,Math.floor(Math.min(a.y,b.y)/cell)),r1=Math.min(rows-1,Math.ceil(Math.max(a.y,b.y)/cell)-1);
+    for(let r=r0;r<=Math.max(r0,r1);r++)for(let c=c0;c<=Math.max(c0,c1);c++)out.push(c+','+r);
+    return out;
+  }
+  /* The floor as few rectangles as its rows allow: runs along each row,
+     stacked where the rows below run the same, and cut so no piece is more
+     than four times longer than it is wide (an object's stretch limit). */
+  function floorRects(cells,maxRows=Infinity){
+    const rows=new Map();
+    for(const key of cells){
+      const [c,r]=key.split(',').map(Number);
+      if(!rows.has(r))rows.set(r,[]);
+      rows.get(r).push(c);
+    }
+    const runs=[];
+    for(const [r,cs] of [...rows].sort((a,b)=>a[0]-b[0])){
+      cs.sort((a,b)=>a-b);
+      let start=cs[0];
+      for(let i=1;i<=cs.length;i++){
+        if(i===cs.length||cs[i]!==cs[i-1]+1){runs.push({c0:start,c1:cs[i-1],r});start=cs[i];}
+      }
+    }
+    const open=new Map(),rects=[];
+    for(const run of runs){
+      const key=run.c0+':'+run.c1,last=open.get(key);
+      if(last&&last.r1===run.r-1)last.r1=run.r;
+      else{
+        const rect={c0:run.c0,c1:run.c1,r0:run.r,r1:run.r};
+        open.set(key,rect);
+        rects.push(rect);
+      }
+    }
+    // No piece is taller than the sheet is wide (an object's size limit).
+    const tall=[];
+    for(const rect of rects){
+      for(let r0=rect.r0;r0<=rect.r1;r0+=maxRows)tall.push({...rect,r0,r1:Math.min(rect.r1,r0+maxRows-1)});
+    }
+    const out=[];
+    for(const rect of tall){
+      const w=rect.c1-rect.c0+1,h=rect.r1-rect.r0+1;
+      if(w>4*h){
+        const n=Math.ceil(w/(4*h));
+        for(let i=0;i<n;i++)out.push({...rect,c0:rect.c0+Math.floor(i*w/n),c1:rect.c0+Math.floor((i+1)*w/n)-1});
+      }else if(h>4*w){
+        const n=Math.ceil(h/(4*w));
+        for(let i=0;i<n;i++)out.push({...rect,r0:rect.r0+Math.floor(i*h/n),r1:rect.r0+Math.floor((i+1)*h/n)-1});
+      }else out.push(rect);
+    }
+    return out;
+  }
+  /* Whether a Door's leaf lies along this cell side. */
+  function opens(door,edge,cell,height){
+    const [[ax,ay],[bx,by]]=DOOR_SPAN.map(p=>onSheet(door,p,height)),[x1,y1,x2,y2]=edge;
+    const mx=(x1+x2)/2,my=(y1+y2)/2,vx=bx-ax,vy=by-ay,len=Math.hypot(vx,vy)||1;
+    const t=Math.max(0,Math.min(1,((mx-ax)*vx+(my-ay)*vy)/(len*len)));
+    const near=Math.hypot(ax+vx*t-mx,ay+vy*t-my)<cell*.35;
+    return near&&Math.abs((vx*(x2-x1)+vy*(y2-y1))/(len*Math.hypot(x2-x1,y2-y1)))>.7;
+  }
+  /* The wall's edges: every cell side with floor on one side only, unless
+     a Door stands across it. Each is [x1,y1,x2,y2] in sheet units. */
+  function wallEdges(cells,spec,height,doors=[]){
+    const {cell}=gridSize(spec,height),has=(c,r)=>cells.has(c+','+r),edges=[];
+    const leaves=doors.filter(item=>item.kind==='door'&&item.visible!==false);
+    for(const key of cells){
+      const [c,r]=key.split(',').map(Number),x=c*cell,y=r*cell;
+      const sides=[[!has(c,r-1),x,y,x+cell,y],[!has(c,r+1),x,y+cell,x+cell,y+cell],
+        [!has(c-1,r),x,y,x,y+cell],[!has(c+1,r),x+cell,y,x+cell,y+cell]];
+      for(const [open,...edge] of sides)if(open&&!leaves.some(door=>opens(door,edge,cell,height)))edges.push(edge);
+    }
+    return edges;
+  }
+  /* Edges joined into lines: straight runs merged, then chained at corners
+     where exactly two meet, so a room's wall turns its corners square. No
+     line reaches past the sheet's width or 256 points. */
+  function wallLines(edges){
+    const key=(x,y)=>Math.round(x*1000)+','+Math.round(y*1000);
+    function merge(list,flat){
+      const lines=new Map();
+      for(const e of list){
+        const at=Math.round((flat?e[1]:e[0])*1000);
+        if(!lines.has(at))lines.set(at,[]);
+        lines.get(at).push(flat?[Math.min(e[0],e[2]),Math.max(e[0],e[2]),e[1]]:[Math.min(e[1],e[3]),Math.max(e[1],e[3]),e[0]]);
+      }
+      const out=[];
+      for(const spans of lines.values()){
+        spans.sort((a,b)=>a[0]-b[0]);
+        let [lo,hi,k]=spans[0];
+        for(let i=1;i<=spans.length;i++){
+          if(i<spans.length&&Math.abs(spans[i][0]-hi)<1e-6){hi=spans[i][1];continue;}
+          out.push(flat?[[lo,k],[hi,k]]:[[k,lo],[k,hi]]);
+          if(i<spans.length)[lo,hi]=spans[i];
+        }
+      }
+      return out;
+    }
+    // A run longer than the sheet's width (down a tall canvas) is cut in two.
+    const segments=[];
+    for(const [a,b] of [...merge(edges.filter(e=>Math.abs(e[1]-e[3])<1e-6),true),...merge(edges.filter(e=>Math.abs(e[0]-e[2])<1e-6),false)]){
+      const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1000-1e-9);
+      for(let i=0;i<n;i++)segments.push([[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],[a[0]+(b[0]-a[0])*(i+1)/n,a[1]+(b[1]-a[1])*(i+1)/n]]);
+    }
+    const ends=new Map();
+    segments.forEach((seg,i)=>{
+      for(const p of seg){
+        const k=key(...p);
+        if(!ends.has(k))ends.set(k,[]);
+        ends.get(k).push(i);
+      }
+    });
+    const used=new Set(),lines=[];
+    function walk(start,from){
+      const line=[from];
+      let seg=start,point=from;
+      while(seg!==undefined&&!used.has(seg)){
+        used.add(seg);
+        const s=segments[seg];
+        point=key(...s[0])===key(...point)?s[1]:s[0];
+        line.push(point);
+        const there=ends.get(key(...point));
+        seg=there.length===2?there.find(i=>!used.has(i)):undefined;
+      }
+      return line;
+    }
+    // Open chains from their loose or crowded ends first, then closed loops.
+    for(const [k,list] of ends){
+      if(list.length===2)continue;
+      for(const i of list)if(!used.has(i))lines.push(walk(i,key(...segments[i][0])===k?segments[i][0]:segments[i][1]));
+    }
+    for(let i=0;i<segments.length;i++)if(!used.has(i))lines.push(walk(i,segments[i][0]));
+    const out=[];
+    for(const line of lines){
+      let piece=[line[0]];
+      for(let i=1;i<line.length;i++){
+        const next=[...piece,line[i]],xs=next.map(p=>p[0]),ys=next.map(p=>p[1]);
+        if(next.length>256||Math.max(...xs)-Math.min(...xs)>1000||Math.max(...ys)-Math.min(...ys)>1000){
+          if(piece.length>1)out.push(piece);
+          piece=[line[i-1],line[i]];
+        }else piece=next;
+      }
+      if(piece.length>1)out.push(piece);
+    }
+    return out;
+  }
+  /* A line in sheet units as a freeform path object around its middle. */
+  function pathObject(line,height,fields){
+    const xs=line.map(p=>p[0]),ys=line.map(p=>p[1]);
+    const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+    const half=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),2.5)/2;
+    return {...fields,kind:'path',x:round6(cx/10),y:round6(cy/height*100),size:round6(half/5),aspect:1,angle:0,
+      points:line.map(([x,y])=>[round6((x-cx)/half),round6((y-cy)/half)])};
+  }
+  /* What a wall is made of, by the scene's unit: about ten feet high, so it
+     blocks sight on the table, and about a third of a cell thick. */
+  const WALL_HEIGHT={ft:10,m:3,squares:2,mi:.002,km:.003};
+  function roomStyle(spec){
+    return {floor:'#cbbfa8',wall:'#3b3128',door:'#8a6440',
+      width:Math.max(3,Math.min(14,Math.round(cellOf(spec)*.3*4)/4)),height:WALL_HEIGHT[spec.unit]??10};
+  }
+  /* The room tool's objects for these floor cells: floors, then walls. */
+  function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n)){
+    const {cell}=gridSize(spec,height),style=roomStyle(spec),base=JSON.parse(JSON.stringify(defaults));
+    const floors=floorRects(cells,Math.max(1,Math.floor(1000/cell+1e-6))).map((rect,i)=>{
+      const w=(rect.c1-rect.c0+1)*cell,h=(rect.r1-rect.r0+1)*cell;
+      return {...base,id:ROOM_FLOOR+id(i),kind:'rectangle',name:'Room floor',x:round6((rect.c0*cell+w/2)/10),
+        y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:style.floor,stroke:style.floor,width:1};
+    });
+    const walls=wallLines(wallEdges(cells,spec,height,doors)).map((line,i)=>pathObject(line,height,{...base,id:ROOM_WALL+id(i),
+      name:'Room wall',fill:'none',stroke:style.wall,width:style.width,height:style.height,cap:'square',join:'miter'}));
+    return {floors,walls};
+  }
+  /* The room tool's own objects replaced by `made`: floors where the first
+     old floor stood (or under everything), walls where the first old wall
+     stood (or over everything). `scope` keeps the room tool to one drawing
+     layer: rooms on other floors of the scene stay as they are. */
+  function replaceRooms(items,made,scope=()=>true){
+    const floor=item=>isFloor(item)&&scope(item),wall=item=>isWall(item)&&scope(item),mine=item=>floor(item)||wall(item);
+    const kept=items.filter(item=>!mine(item));
+    const slot=index=>items.slice(0,index).filter(item=>!mine(item)).length;
+    const floorAt=items.findIndex(floor),wallAt=items.findIndex(wall);
+    const floorSlot=floorAt<0?0:slot(floorAt),wallSlot=wallAt<0?kept.length:slot(wallAt);
+    const out=[];
+    for(let i=0;i<=kept.length;i++){
+      if(i===floorSlot)out.push(...made.floors);
+      if(i===wallSlot)out.push(...made.walls);
+      if(i<kept.length)out.push(kept[i]);
+    }
+    return out;
+  }
+  /* The floor's edge nearest a point, within about half a cell, whether a
+     wall or a doorway stands on it now: where the room tool's click puts or
+     takes away a door. */
+  function nearestEdge(cells,spec,height,at){
+    const {cell}=gridSize(spec,height);
+    let best=null;
+    for(const e of wallEdges(cells,spec,height)){
+      const d=Math.hypot((e[0]+e[2])/2-at.x,(e[1]+e[3])/2-at.y);
+      if(d<cell*.6&&(!best||d<best.d))best={edge:e,d};
+    }
+    return best?.edge||null;
+  }
+  /* The Door standing across this edge, if any. */
+  function doorAcross(items,edge,spec,height){
+    const cell=cellOf(spec);
+    return items.find(item=>item.kind==='door'&&opens(item,edge,cell,height))||null;
+  }
+  /* A Door filling one cell's side, its leaf on the edge and its swing
+     falling into the floor. */
+  function doorOn(edge,spec,height,cells,defaults){
+    const cell=cellOf(spec),style=roomStyle(spec),size=cell/10,offset=.89*size*5;
+    const [x1,y1,x2,y2]=edge,mx=(x1+x2)/2,my=(y1+y2)/2,flat=Math.abs(y1-y2)<1e-6;
+    const probe=flat?[mx,my+cell/2]:[mx+cell/2,my];
+    const after=cells.has(Math.floor(probe[0]/cell)+','+Math.floor(probe[1]/cell));
+    // The leaf lies `offset` below the object's centre, turned with it.
+    const angle=flat?(after?180:0):(after?90:-90);
+    const a=angle*Math.PI/180,x=mx+offset*Math.sin(a),y=my-offset*Math.cos(a);
+    return {...JSON.parse(JSON.stringify(defaults)),kind:'door',name:'Door',x:round6(x/10),y:round6(y/height*100),
+      size:round6(size),angle,fill:style.door,stroke:style.wall,width:2,door_state:'closed'};
+  }
+
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,
+    rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,boxCells,floorRects,wallEdges,wallLines,roomObjects,
+      replaceRooms,nearestEdge,doorAcross,doorOn,roomStyle}};
 }));

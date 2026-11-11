@@ -615,6 +615,7 @@
       'cartovox.mapNames.heights',
       'cartovox.mapSharpen',
       'cartovox.mapGrid',
+      'cartovox.sceneEditor.v1',
       'cartovox.continentGrid',
       'cartovox.satellite.clouds',
       'cartovox.sculptChangeHeat',

@@ -580,6 +580,7 @@
     "render-object-fill": "MODE:render",
     "render-object-filter": "MODE:render",
     "render-object-flip": "MODE:render",
+    "render-object-grid-snap": "MODE:render",
     "render-object-height": "MODE:render",
     "render-object-join": "MODE:render",
     "render-object-kind": "MODE:render",

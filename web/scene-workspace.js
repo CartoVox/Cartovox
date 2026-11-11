@@ -140,6 +140,7 @@ window.AtlasSceneWorkspace = {init() {
     place: 'Click the canvas to place it.',
     structure: 'Click the canvas to place a copy.',
     light: 'Click empty map space to add a light.',
+    room: 'Drag to lay floor; Alt-drag clears it; click a wall to add or remove a door.',
     path: 'Enter or Finish drawing ends the path.',
     polygon: 'Finish drawing closes the area.',
     curve: 'Finish drawing ends the curve.',
@@ -168,6 +169,7 @@ window.AtlasSceneWorkspace = {init() {
   const primaryModes = [
     ['select', 'Select', 'Select, move, resize or rotate artwork'],
     ['place', 'Stamp', 'Place the chosen stamp, shape or imported artwork'],
+    ['room', 'Room', 'Drag to lay a room or corridor with its walls; click a wall for a door'],
     ['path', 'Path / wall', 'Draw a route, wall or open line'],
     ['polygon', 'Area', 'Draw a closed filled area'],
     ['brush', 'Brush', 'Paint a freehand stroke'],
@@ -177,7 +179,7 @@ window.AtlasSceneWorkspace = {init() {
   for (const [value, label, description] of primaryModes) {
     const button = document.createElement('button'); button.type = 'button';
     button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
-    button.textContent = label;
+    button.textContent = label; button.dataset.i18n = label;
     button.setAttribute('aria-label', `${label}: ${description}`);
     modeButtons.set(value, button); toolRail.append(button);
   }

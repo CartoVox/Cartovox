@@ -327,7 +327,7 @@
     // Every edit validates the layers and group flags into new objects;
     // they are compared by what they say, read once per object.
     const textOf = value => { let text = texts.get(value); if (text === undefined) { text = JSON.stringify(value); texts.set(value, text); } return text; };
-    let wantedRatio = '', shownRatio = '', shownSelection = new Set(), layout = null, drawContext = '', placed = new WeakMap(), contentKeys = new WeakMap(), culled = null, redraws = 0, boxSelect = null, committing = false;
+    let wantedRatio = '', shownRatio = '', shownSelection = new Set(), layout = null, drawContext = '', placed = new WeakMap(), contentKeys = new WeakMap(), culled = null, redraws = 0, boxSelect = null, roomDrag = null, committing = false;
     let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, styleLibrary = null, clipPanel = null, paintingPanel = null, layerTree = null;
     // The library entry the loaded structure came from, so a copy can stay linked to it.
     let structureSource = null, structureLinks = null;
@@ -371,6 +371,23 @@
       const value = Number(node('render-object-snap').value);
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
     };
+    /* Snapping to the scene grid (render-scenes.js snapToGrid), for a scene
+       with a grid only; remembered on this device for the next scene. */
+    const SCENE_EDITOR_KEY = 'cartovox.sceneEditor.v1';
+    const sceneSpec = () => sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
+    const gridSnapping = () => !!node('render-object-grid-snap')?.checked && !geographic() && sceneSpec().grid !== 'none';
+    function snapAt(at, event) {
+      return gridSnapping() && !event?.altKey ? sceneTools.snapToGrid(sceneSpec(), canvasHeight(), at) : at;
+    }
+    function rememberSceneEditor(values) {
+      try {
+        const saved = JSON.parse(globalThis.localStorage?.getItem(SCENE_EDITOR_KEY) || '{}');
+        globalThis.localStorage?.setItem(SCENE_EDITOR_KEY, JSON.stringify({...saved, ...values}));
+      } catch { /* A private window keeps the choice for this page only. */ }
+    }
+    function sceneEditorChoices() {
+      try { return JSON.parse(globalThis.localStorage?.getItem(SCENE_EDITOR_KEY) || '{}') || {}; } catch { return {}; }
+    }
     const snapshot = () => ownObjects({
       document: documentNow(),
       objects: null, reference: studio.appearance.reference ? {...studio.appearance.reference} : null, extraReferences: (studio.appearance.extra_references || []).map(spec => ({...spec})), activeReference, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
@@ -1182,6 +1199,7 @@
         drawTransformHandles(stage, pixelScale);
         drawReferenceAlignment(stage,pixelScale);
         drawSelectionBox(stage);
+        drawRoomBox(stage);
         drawSnapGuides(stage);
       });
       sheet.end();
@@ -2256,8 +2274,8 @@
       if (!selection.size || blocked()) return;
       change(() => {
         for (const item of chosen()) {
-          item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;
-          item.y = Math.round(clamp(item.y + dy, 0, 100) * 10) / 10;
+          item.x = Math.round(clamp(item.x + dx, 0, 100) * 1e4) / 1e4;
+          item.y = Math.round(clamp(item.y + dy, 0, 100) * 1e4) / 1e4;
         }
       }, 'move selection', true, new Set(selection));
     }
@@ -2549,6 +2567,74 @@
     /* The box a drag across empty paper draws, and what it selects: every
        visible, unlocked object on the shown floor whose pick target it
        meets, found through the spatial index, whole groups at a time. */
+    /* The room tool (render-scenes.js rooms): a drag lays floor on the grid
+       cells it covers and Alt-drag clears them; a click on a wall puts a
+       door in it, or takes the door out. Each time the walls are drawn
+       again around the floor of the active drawing layer. */
+    const roomTools = sceneTools.rooms;
+    const onActiveLayer = item => item.layer === activeLayer;
+    function roomBox(value) {
+      const cell = 1000 / sceneSpec().columns, height = canvasHeight();
+      const left = Math.floor(Math.min(value.start.x, value.end.x) / cell) * cell;
+      const top = Math.floor(Math.min(value.start.y, value.end.y) / cell) * cell;
+      const right = Math.min(1000, Math.max(left + cell, Math.ceil(Math.max(value.start.x, value.end.x) / cell) * cell));
+      const bottom = Math.min(height, Math.max(top + cell, Math.ceil(Math.max(value.start.y, value.end.y) / cell) * cell));
+      return {left, top, right, bottom, cell};
+    }
+    function drawRoomBox(stage) {
+      stage.querySelector('[data-room-box]')?.remove();
+      if (!roomDrag) return;
+      const box = roomBox(roomDrag), spec = sceneSpec();
+      const across = Math.round((box.right - box.left) / box.cell), down = Math.round((box.bottom - box.top) / box.cell);
+      const group = svg('g', {'data-room-box': '', 'pointer-events': 'none'}, stage);
+      svg('rect', {x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top,
+        fill: roomDrag.erase ? '#b2443a33' : '#cbbfa899', stroke: roomDrag.erase ? '#b2443a' : '#2879cd', 'stroke-width': 2,
+        'stroke-dasharray': '6 4', 'vector-effect': 'non-scaling-stroke'}, group);
+      // How big the room is, in cells and in the scene's own distance.
+      const label = spec.unit === 'squares' ? `${across} × ${down}`
+        : `${across} × ${down} · ${across * spec.cell_size} × ${down * spec.cell_size} ${spec.unit}`;
+      svg('text', {x: box.left + 4, y: Math.max(14, box.top - 6), 'font-size': 14, 'font-family': 'sans-serif', fill: '#1d2b3a',
+        stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke'}, group).textContent = label;
+    }
+    function rebuildRooms(cells, items) {
+      const doors = items.filter(item => item.kind === 'door' && onActiveLayer(item));
+      const prefix = crypto.randomUUID().slice(0, 8);
+      const made = roomTools.roomObjects(cells, sceneSpec(), canvasHeight(), {...studio.catalog.object_defaults, layer: activeLayer},
+        doors, index => `${prefix}-${index}`);
+      return roomTools.replaceRooms(items, made, onActiveLayer);
+    }
+    function finishRoom(cancel) {
+      const value = roomDrag;
+      roomDrag = null;
+      drawRoomBox(canvas());
+      if (cancel || !value) { draw(); return; }
+      const spec = sceneSpec(), height = canvasHeight(), scale = (canvas().getBoundingClientRect().width || 1000) / 1000;
+      const cells = roomTools.roomCells(objects().filter(onActiveLayer), spec, height);
+      const moved = Math.max(Math.abs(value.end.x - value.start.x), Math.abs(value.end.y - value.start.y)) * scale >= 6;
+      if (!moved) {
+        // A click: a door in the wall under it, or the door taken out.
+        const edge = roomTools.nearestEdge(cells, spec, height, value.end);
+        if (!edge) { message(say('Drag across the grid to lay a room or corridor; Alt-drag clears floor; click a wall to put a door in it.')); draw(); return; }
+        const there = roomTools.doorAcross(objects().filter(onActiveLayer), edge, spec, height);
+        change(() => {
+          const items = there ? objects().filter(item => item.id !== there.id)
+            : [...objects(), {...roomTools.doorOn(edge, spec, height, cells, studio.catalog.object_defaults), id: crypto.randomUUID(), layer: activeLayer}];
+          studio.appearance.objects = rebuildRooms(cells, items);
+        }, there ? 'remove door' : 'add door');
+        message(say(there ? 'Door taken out; the wall is closed again.' : 'Door added. Click it again with the room tool to take it out.'));
+        return;
+      }
+      for (const key of roomTools.boxCells(spec, height, value.start, value.end)) {
+        if (value.erase) cells.delete(key); else cells.add(key);
+      }
+      if (change(() => {
+        studio.appearance.objects = rebuildRooms(cells, objects());
+        selection.clear();
+        selected = '';
+      }, value.erase ? 'clear room floor' : 'draw room')) {
+        message(say(value.erase ? 'Floor cleared; the walls follow the rooms that are left.' : 'Room laid; its walls follow every room it touches.'));
+      }
+    }
     function boxOf(value) {
       return {left: Math.min(value.start.x, value.end.x), right: Math.max(value.start.x, value.end.x),
         top: Math.min(value.start.y, value.end.y), bottom: Math.max(value.start.y, value.end.y)};
@@ -2948,7 +3034,10 @@
       const rect = canvas().getBoundingClientRect();
       const step = snapStep();
       const snap = (v, s) => clamp(s ? Math.round(v / s) * s : v, 0, 100);
-      return {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 1000 / canvasHeight())};
+      const at = {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 1000 / canvasHeight())};
+      if (!gridSnapping() || event.altKey) return at;
+      const grid = snapAt({x: at.x * 10, y: at.y * yScale()}, event);
+      return {x: grid.x / 10, y: grid.y / yScale()};
     }
     function cancelMask() {
       if (!maskDrag) return;
@@ -3125,6 +3214,15 @@
         placeStructure(p.x, p.y);
         return;
       }
+      if (tool === 'room') {
+        if (geographic()) { message(say('Rooms are drawn on a scene: use scene paper first (Canvas & grid).')); return; }
+        const rect = canvas().getBoundingClientRect();
+        const at = {x: clamp((event.clientX - rect.left) / rect.width * 1000, 0, 1000), y: clamp((event.clientY - rect.top) / rect.height * canvasHeight(), 0, canvasHeight())};
+        roomDrag = {id: event.pointerId, start: at, end: at, erase: event.altKey};
+        canvas().setPointerCapture(event.pointerId);
+        drawRoomBox(canvas());
+        return;
+      }
       if (tool === 'place') {
         add(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10);
         return;
@@ -3207,6 +3305,13 @@
     function onPointerMove(event) {
       event.stopPropagation();
       if (transformDrag) { moveTransform(event); return; }
+      if (roomDrag) {
+        if (roomDrag.id !== event.pointerId) return;
+        const rect = canvas().getBoundingClientRect();
+        roomDrag.end = {x: clamp((event.clientX - rect.left) / rect.width * 1000, 0, 1000), y: clamp((event.clientY - rect.top) / rect.height * canvasHeight(), 0, canvasHeight())};
+        drawRoomBox(canvas());
+        return;
+      }
       if (boxSelect) {
         if (boxSelect.id !== event.pointerId) return;
         const p = point(event);
@@ -3253,6 +3358,7 @@
           at = traced.point; drag.guides = traced.guides;
           node('render-art-snap-status').textContent = 'On a line of the reference map. Release to apply; hold Alt to place freely.';
         }
+        if (gridSnapping() && !event.altKey && !drag.guides.length) at = snapAt(at, event);
         const wanted = transforms.toLocal(item, at, canvasHeight());
         const target = wanted.map(clampUnit);
         if (drag.ring !== null) {
@@ -3285,6 +3391,8 @@
         const lead=drag.source.find(o=>o.id===selected)||drag.source[0];
         const traced=!result.guides.length&&lead?referenceHit({x:lead.x*10+result.dx,y:lead.y*yScale()+result.dy},event):null;
         if(traced){result.dx=traced.point.x-lead.x*10;result.dy=traced.point.y-lead.y*yScale();drag.guides=traced.guides;}
+        // On a scene's grid the grabbed object's centre settles on a cell's corner or centre.
+        else if(lead&&gridSnapping()&&!event.altKey){const on=snapAt({x:lead.x*10+(p.x-drag.start.x)*10,y:lead.y*yScale()+(p.y-drag.start.y)*yScale()},event);result.dx=on.x-lead.x*10;result.dy=on.y-lead.y*yScale();drag.guides=[];}
         for(const original of drag.originals){const item=drag.items.get(original.id);item.x=clamp(original.x+result.dx/10,0,100);item.y=clamp(original.y+result.dy/yScale(),0,100);}
         if(traced)node('render-art-snap-status').textContent='Centre on a line of the reference map. Release to apply; hold Alt to place freely.';
         else node('render-art-snap-status').textContent=result.guides.length?'Aligned to artwork '+result.guides.map(g=>g.axis==='x'?'vertically':'horizontally').join(' and ')+'. Release to apply; Escape cancels.':enabled?'Drag near another object or group edge/center to align. Hold Alt to bypass.':'';
@@ -3296,6 +3404,7 @@
       event.stopPropagation();
       if (transformDrag) { if(transformDrag.id===event.pointerId) finishTransform(cancel); return; }
       if (boxSelect) { if (boxSelect.id === event.pointerId) finishBoxSelect(cancel); return; }
+      if (roomDrag) { if (roomDrag.id === event.pointerId) finishRoom(cancel); return; }
       if (lightDrag) { finishLightDrag(event.pointerId, cancel); return; }
       if (maskDrag) {
         finishMask(event.pointerId, cancel);
@@ -3354,6 +3463,15 @@
     }
 
     function onKeyDown(event) {
+      if (roomDrag) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishRoom(true); } return; }
+      // G turns snapping to the scene grid on or off, as Dungeondraft's own key does.
+      if ((event.key === 'g' || event.key === 'G') && !event.ctrlKey && !event.metaKey && !event.altKey && node('render-object-grid-snap') && !geographic()) {
+        const box = node('render-object-grid-snap');
+        box.checked = !box.checked;
+        box.dispatchEvent(new Event('change', {bubbles: true}));
+        message(say(box.checked ? 'Snapping to the scene grid.' : 'Placing freely, off the grid.'));
+        event.preventDefault(); event.stopPropagation(); return;
+      }
       if(boxSelect){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finishBoxSelect(true);}return;}
       if(drag||lightDrag){const active=drag||lightDrag;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();endDrag({pointerId:active.id,stopPropagation(){}},true);}return;}
       // The canvas is focusable: the pointer tools have keyboard equivalents.
@@ -3407,8 +3525,11 @@
         } catch(error) { transformStatus(error.message); }
         return;
       }
-      const step = event.shiftKey ? 2 : .5;
-      const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+      // On a scene's grid an arrow moves a whole cell (Shift, five).
+      const cellStep = gridSnapping() ? 100 / sceneSpec().columns : 0;
+      const step = cellStep ? cellStep * (event.shiftKey ? 5 : 1) : event.shiftKey ? 2 : .5;
+      const rise = cellStep ? step * 1000 / canvasHeight() : step;
+      const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -rise], ArrowDown: [0, rise]};
       if (event.key === 'Escape') {
         if (mode() === 'structure') { node('render-object-mode').value = 'select'; structureStatus(); event.preventDefault(); event.stopPropagation(); return; }
         if (!draft.length && !drawing && !maskDrag && !layerMaskDrag && !lightDrag) return;
@@ -4025,6 +4146,10 @@
       }
       if (zoom) syncZoomButtons();
       listen('render-object-snap', 'change', draw);
+      if (node('render-object-grid-snap')) {
+        node('render-object-grid-snap').checked = sceneEditorChoices().gridSnap === true;
+        listen('render-object-grid-snap', 'change', () => { rememberSceneEditor({gridSnap: node('render-object-grid-snap').checked}); draw(); });
+      }
       listen('render-object-viewport', 'scroll', viewMoved);
       listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); if (drag && drag.ring !== null) endDrag({pointerId:drag.id,stopPropagation(){}},true); cancelDrawing(); structureStatus(); sightModeChanged(); draw(); });
       listen('btn-anchor-move', 'click', moveAnchorTo);

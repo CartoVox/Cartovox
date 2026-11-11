@@ -122,6 +122,10 @@ STATE_OWNERSHIP = {
         "whether zooming in past the saved cells lays finer ground over the "
         "view (View, Sharpen as I zoom); a reset turns it back on"),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
+    "cartovox.sceneEditor.v1": (
+        "render-objects.js", CLEAR,
+        "Scene Studio's snap to the scene grid and its favourite stamps; a reset "
+        "places freely again"),
     "cartovox.continentGrid": ("continent-grid.js", CLEAR, ""),
     "cartovox.sculptChangeHeat": ("sculpt-changes.js", CLEAR, ""),
     "cartovox.satellite.clouds": (
