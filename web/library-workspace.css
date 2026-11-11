@@ -560,7 +560,17 @@
 }
 }
 
+/* Six equal cards need about 1,140 px of row for their labels on one line,
+   and a fifth more at larger text: there they stay three a row longer. */
 @media (min-width: 1401px) {
+@layer workspaces {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-actions {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+}
+
+@media (min-width: 1521px) {
 @layer workspaces {
   #app .home-hero.is-compact .home-start-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
