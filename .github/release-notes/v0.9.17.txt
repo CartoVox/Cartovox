@@ -307,6 +307,48 @@ This note grows as the work lands.
   than asked for: a short last stretch of lane where it met another street
   at the water's edge could be lost, cutting off a whole quarter of the
   plan.
+- A hill town of more than about 5,000 people keeps its ring streets round
+  the hill, and its main streets now wind up it from the top out past the
+  town's edge, crossing every ring street, no steeper than 1 in 12; the
+  roads in arrive at its outer ring. Before, the road in was laid in ramps
+  over the blocks between the rings, drawn as a field track across the town,
+  at up to 1 in 6, and its hill could be as steep as 1 in 4.
+- A market town's deep blocks on its high streets are no longer half empty:
+  their long plots run back from the high street about 35 m, and the ground
+  behind is built up in rows of town houses along the streets round the
+  back, so the ring streets between a ring town's main streets are lined
+  with houses rather than garden walls.
+- The city builder's Water choice now offers Island: the town stands on an
+  island built down to the water all round, its outer streets running along
+  the shore as quays and strand, with the sea on every side but one, where a
+  causeway carries its road over from the mainland. Before, there was no
+  island to choose, and a town on an island drawn by hand stood in fields
+  with its shore well beyond its last houses.
+- A port on the sea now has its jetties: timber jetties run out from the
+  water's edge every thirty-odd metres along its quays, with boats tied up
+  at them. Before, a town's quays on a coast stood back behind their strand
+  and had none, and a river port's jetties bunched where its quays turned.
+- An island town's road in over its causeway now stops at the town, instead
+  of running on straight across the town over its houses to the far shore.
+- A walled town by a river has its wall close round its houses. A town built
+  on one bank is walled round that bank, the river its defence on the other
+  side, with a gate at the foot of its bridge; one built on both banks is
+  walled round both. Before, the wall took in empty ground round the castle
+  and the fields across the river.
+- A river port's jetties reach out a third of the way across the river at
+  most, rather than most of the way to the far bank.
+- A large hill town's ring streets now run smooth round the hill, rather
+  than as a saw edge where the hill flattens towards its top.
+- A desert town's houses are roofed flat, as the dry lands build; its
+  churches and castle keep their own roofs.
+- A city of 50,000 or more on a river has more than one bridge: about one
+  more for every 25,000 people, far apart along the river, each with its
+  high road on into the quarters either side. Before, every road from the
+  far bank came back over a single bridge.
+- A town built up to its street corners still has all the public fountains
+  and wells its people need.
+- A great city no longer has long, straight empty strips running across its
+  quarters where no road runs; its quarters now meet along their streets.
 
 ## Create
 
