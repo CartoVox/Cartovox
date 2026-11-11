@@ -95,7 +95,7 @@
         : job.kind === 'atlas_pdf' ? 'The previous PDF is kept. Review freshness and retry from Export.' : sheets
         ? 'Completed sheets remain saved.'
         : 'Your recipe is kept.',
-      openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open in studio',
+      openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open the map',
       destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
   }
