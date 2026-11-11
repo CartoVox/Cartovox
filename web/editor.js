@@ -10443,6 +10443,18 @@ class MapEditor {
       rows.push([editorText('Height change'), editorText('{low} to {high}', {
         low: change(value.minimum_change_m), high: change(value.maximum_change_m),
       })]);
+      // A moved coast decides whether the rebuild can stay local, so the
+      // review names it rather than leaving it to Technical details.
+      const raised = Number(value.sea_to_land_cells || 0);
+      const sunk = Number(value.land_to_sea_cells || 0);
+      if (raised || sunk) {
+        // Measured in cells; said as ground, at the batch's mean cell size.
+        const cell = Number(value.affected_area_km2 || 0) / Math.max(1, Number(value.affected_cells || 0));
+        rows.push([editorText('Coast'), [
+          raised ? editorText('{area} raised out of the sea', { area: area(raised * cell) }) : '',
+          sunk ? editorText('{area} sunk under the sea', { area: area(sunk * cell) }) : '',
+        ].filter(Boolean).join(' · ')]);
+      }
     }
     if (review.preserved?.cells) rows.push([editorText('Held ground'), area(review.preserved.area_km2)]);
     if (review.released?.cells) rows.push([editorText('Released ground'), area(review.released.area_km2)]);
@@ -10752,8 +10764,8 @@ class MapEditor {
       const answer = await app.requestConfirmation?.({
         eyebrow: editorText('Rebuild review'),
         title: review.generator?.title
-          ? 'Re-simulate this world with the current generator?'
-          : 'Review and re-simulate this world?',
+          ? editorText('Re-simulate this world with the current generator?')
+          : editorText('Review and re-simulate this world?'),
         description, content: this.rebuildReviewContent(review),
         confirmLabel: editorText('Apply and re-simulate'),
         // The whole world stays one choice away from a local rebuild; at a

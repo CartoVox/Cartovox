@@ -15078,3 +15078,7 @@ Saved the brush {name}	Pinsel {name} gespeichert	Pinceau {name} enregistré	Pinc
 Removed the saved brush {name}	Gespeicherten Pinsel {name} entfernt	Pinceau enregistré {name} retiré	Pincel guardado {name} quitado	Pincel guardado {name} removido	Usunięto zapisany pędzel {name}
 Remove the saved brush {name}	Gespeicherten Pinsel {name} entfernen	Retirer le pinceau enregistré {name}	Quitar el pincel guardado {name}	Remover o pincel guardado {name}	Usuń zapisany pędzel {name}
 Painting with {name}	Malen mit {name}	Peinture avec {name}	Pintando con {name}	A pintar com {name}	Malowanie pędzlem {name}
+Review and re-simulate this world?	Diese Welt prüfen und neu simulieren?	Vérifier et resimuler ce monde ?	¿Revisar y volver a simular este mundo?	Rever e voltar a simular este mundo?	Przejrzeć i ponownie zasymulować ten świat?
+Re-simulate this world with the current generator?	Diese Welt mit dem aktuellen Generator neu simulieren?	Resimuler ce monde avec le générateur actuel ?	¿Volver a simular este mundo con el generador actual?	Voltar a simular este mundo com o gerador atual?	Ponownie zasymulować ten świat obecnym generatorem?
+{area} raised out of the sea	{area} aus dem Meer gehoben	{area} sortis de la mer	{area} sacados del mar	{area} erguidos do mar	{area} wyniesione z morza
+{area} sunk under the sea	{area} unter das Meer gesenkt	{area} engloutis sous la mer	{area} hundidos bajo el mar	{area} afundados sob o mar	{area} zatopione pod morzem
