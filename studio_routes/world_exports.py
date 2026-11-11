@@ -770,7 +770,7 @@ def get_hexcrawl(world_id: str, world_dir: str, query: Query,
         keys = ("north", "south", "west", "east")
         bounds = ({key: float(_query_value(query, key)) for key in keys}
                   if all(_query_value(query, key) for key in keys) else None)
-        if _query_value(query, "format", "sheet") == "png":
+        if _query_value(query, "format", "sheet") in ("png", "poster"):
             return _hex_map(world_id, world_dir, query, size, bounds)
         # A child map's sheet is read as its hex map is: from its refinement.
         data, _sheet = archive(world_dir, size, bounds, project_id=_query_value(query, "project", ""),
@@ -826,6 +826,23 @@ def _hex_map(world_id: str, world_dir: str, query: Query, size: float,
         return BinaryResponse(data, content_type="image/png", cache_control="no-store")
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
+    if _query_value(query, "format", "png") == "poster":
+        # Printed across pages: one hex to the inch, or to fill the pages.
+        from world import poster_print
+        chosen = poster_print.options(lambda key, default: _query_value(query, key, default))
+        try:
+            image, meta = hex_map.render(world_dir, size, bounds, **options)
+        except MemoryError:
+            return JsonResponse({"error": too_big}, 409)
+        if _query_value(query, "scale", "") == "hex_inch":
+            chosen = {key: chosen[key] for key in ("paper", "orientation")}
+            chosen["px_per_inch"] = float(meta["hex_width_px"])
+        data, shape = poster_print.tile(image, title=f"{size:g} km hexes", **chosen)
+        target = os.path.join(directory, f"hexmap-{size:g}km-poster.pdf")
+        with open(target, "wb") as stream:
+            stream.write(data)
+        return FileResponse(target, download_name=f"{_stem(world_dir)}_hexmap_{size:g}km_poster.pdf",
+                            content_type="application/pdf")
     target = os.path.join(directory, f"hexmap-{size:g}km-{options['long_side']}px.png")
     fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     os.close(fd)

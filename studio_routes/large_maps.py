@@ -79,6 +79,27 @@ def get_large_map_download(_world_id: str, world_dir: str, query: Query,
     return _answer(lambda: _download(world_dir, query_value(query, "id", "") or ""))
 
 
+def get_large_map_poster(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """A finished raster large map printed across A4 or Letter pages
+    (world/poster_print.py), as a PDF."""
+    def read() -> RouteResponse:
+        import os
+        from world import poster_print
+        from world.large_maps import finished_file
+        path, name = finished_file(world_dir, query_value(query, "id", "") or "")
+        if not path.endswith(".png"):
+            raise ValueError("Only a PNG large map prints as a poster")
+        chosen = poster_print.options(lambda key, default: query_value(query, key, default))
+        data, shape = poster_print.tile(poster_print.open_picture(path), title=name.rsplit(".", 1)[0], **chosen)
+        target = os.path.join(os.path.dirname(path), f"poster-{shape['paper']}-{shape['across']}x{shape['down']}.pdf")
+        with open(target, "wb") as stream:
+            stream.write(data)
+        return FileResponse(target, download_name=f"{name.rsplit('.', 1)[0]} poster {shape['across']}x{shape['down']}.pdf",
+                            content_type="application/pdf")
+    return _answer(read)
+
+
 def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any],
                           context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
     """Export a large map in the background. A request that will not fit

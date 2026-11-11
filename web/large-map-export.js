@@ -304,6 +304,7 @@
           return;
         }
         result.innerHTML = `${escapeHtml(t('The large map is ready.'))} <a class="continent-export-download" id="large-map-download" href="${escapeHtml(file.url)}" download="${escapeHtml(file.name)}">${escapeHtml(t('Download {name}', { name: file.name }))}</a>`;
+        if (file.format === 'png') result.append(posterForm(file));
       };
       poll?.(asked.worldId, {
         kind: 'large_map_export',
@@ -311,6 +312,30 @@
         onFailure: data => finished('failed', data),
         onCancel: data => finished('cancelled', data),
       });
+    }
+
+    /* A finished PNG printed across A4 or Letter pages
+       (GET …/large-map/poster, world/poster_print.py). */
+    function posterForm(file) {
+      const form = document.createElement('div');
+      form.className = 'continent-export-field large-map-poster';
+      form.innerHTML = `<span>${escapeHtml(t('Print as a poster'))}</span>
+        <select id="large-map-poster-paper" aria-label="${escapeHtml(t('Paper'))}"><option value="a4">A4</option><option value="letter">${escapeHtml(t('Letter'))}</option></select>
+        <select id="large-map-poster-orientation" aria-label="${escapeHtml(t('Pages'))}"><option value="landscape">${escapeHtml(t('Landscape page'))}</option><option value="portrait">${escapeHtml(t('Portrait'))}</option></select>
+        <input id="large-map-poster-across" type="number" min="1" max="20" value="3" aria-label="${escapeHtml(t('Pages across'))}">
+        <span aria-hidden="true">×</span>
+        <input id="large-map-poster-down" type="number" min="1" max="20" value="2" aria-label="${escapeHtml(t('Pages down'))}">
+        <a class="btn btn-ghost btn-sm" id="large-map-poster" href="#">${escapeHtml(t('Poster PDF'))}</a>`;
+      const link = form.querySelector('#large-map-poster');
+      const update = () => {
+        const query = new URLSearchParams({ paper: form.querySelector('#large-map-poster-paper').value,
+          orientation: form.querySelector('#large-map-poster-orientation').value,
+          across: form.querySelector('#large-map-poster-across').value, down: form.querySelector('#large-map-poster-down').value });
+        link.href = file.url.replace('/large-map/download?', '/large-map/poster?') + '&' + query;
+      };
+      form.addEventListener('input', update); form.addEventListener('change', update);
+      update();
+      return form;
     }
 
     function onClick(event) {

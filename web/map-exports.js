@@ -399,7 +399,7 @@
         for (const id of ['hexcrawl-size', 'hexcrawl-region', 'hexcrawl-format', 'hexcrawl-pixels',
           'hexcrawl-stamps', 'hexcrawl-names', 'hexcrawl-numbers', 'hexcrawl-borders', 'hexcrawl-compass',
           'hexcrawl-pins', 'hexcrawl-pin-names', 'hexcrawl-players', 'hexcrawl-vtt-map', 'hexcrawl-world-material', 'hexcrawl-vtt-pins',
-          'hexcrawl-grid', 'hexcrawl-numbering', 'hexcrawl-nest']) {
+          'hexcrawl-grid', 'hexcrawl-numbering', 'hexcrawl-nest', 'hexcrawl-poster-scale']) {
           listen(node(id), 'input', renderHexPlan);
           listen(node(id), 'change', renderHexPlan);
         }
@@ -1458,7 +1458,7 @@
       }
 
       function hexIllustrated() {
-        return node('hexcrawl-format')?.value === 'png' || (hexVtt() && !hexReference());
+        return ['png', 'poster'].includes(node('hexcrawl-format')?.value) || (hexVtt() && !hexReference());
       }
 
       function hexVtt() { return ['dd2vtt', 'foundry', 'atlas'].includes(node('hexcrawl-format')?.value); }
@@ -1469,6 +1469,11 @@
         const region = hexRegion();
         const sheet = node('hexcrawl-format')?.value === 'sheet';
         if (node('hexcrawl-sheet-options')) node('hexcrawl-sheet-options').hidden = !sheet;
+        if (node('hexcrawl-poster-options')) {
+          node('hexcrawl-poster-options').hidden = node('hexcrawl-format')?.value !== 'poster';
+          const fit = node('hexcrawl-poster-scale')?.value === 'fit';
+          for (const id of ['hexcrawl-poster-across', 'hexcrawl-poster-down']) node(id).disabled = !fit;
+        }
         const plan = hexPlan(world.planet_radius_km || world.summary?.planet?.radius_km,
           node('hexcrawl-size')?.value, region, sheet ? node('hexcrawl-grid')?.value || 'pointy' : 'pointy');
         // A nested sheet reads every hex again, nest × nest finer.
@@ -1549,6 +1554,14 @@
             + `&borders=${flag('hexcrawl-borders')}&compass=${flag('hexcrawl-compass')}`
             + `&pins=${flag('hexcrawl-pins')}&pin_names=${flag('hexcrawl-pin-names')}`
             + `&players=${flag('hexcrawl-players')}`;
+          if (!preview && node('hexcrawl-format')?.value === 'poster') {
+            // world/poster_print.py: one hex to the inch, or fill the pages.
+            query += `&paper=${encodeURIComponent(node('hexcrawl-poster-paper').value)}`
+              + `&orientation=${encodeURIComponent(node('hexcrawl-poster-orientation').value)}`
+              + (node('hexcrawl-poster-scale').value === 'fit'
+                ? `&across=${encodeURIComponent(node('hexcrawl-poster-across').value)}&down=${encodeURIComponent(node('hexcrawl-poster-down').value)}`
+                : '&scale=hex_inch');
+          }
         }
         const choice = node('hexcrawl-region')?.value || '';
         if (hexReference() && !preview) query += `&format=${node('hexcrawl-format').value}&reference=1&project=${encodeURIComponent(choice.slice(6))}&players=${node('hexcrawl-players')?.checked ? '1' : '0'}`;
