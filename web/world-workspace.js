@@ -953,6 +953,14 @@
           const focus = panel?.querySelector?.('button, input, select, summary');
           focus?.focus?.();
         });
+        // The Labs' "Return to pending Sculpt edits" shows only while there
+        // are edits waiting: on a world with none it offered a way back to
+        // nothing (editor.js updateEditsBadge says how many).
+        const syncSculptReturn = count => {
+          for (const link of doc.querySelectorAll('[data-terrain-workshop="sculpt"]')) link.hidden = !(count > 0);
+        };
+        syncSculptReturn(0);
+        listen(doc, 'cartovox:pending-edits', event => syncSculptReturn(Number(event.detail?.pending) || 0));
         doc.body?.classList.add('world-workspace-ready');
         clearPanels();
         setWorldPanel(false);

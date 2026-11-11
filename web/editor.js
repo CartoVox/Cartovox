@@ -9990,7 +9990,7 @@ class MapEditor {
     this.scheduleCumulativePreview();
     // The Nations panel lists the realm edits waiting here (nations.js).
     document.dispatchEvent(new CustomEvent('cartovox:pending-edits',
-      { detail: { worldId: this.currentWorldId } }));
+      { detail: { worldId: this.currentWorldId, pending: pendingCount + appliedChanges } }));
   }
 
   async refreshEditPlan() {
