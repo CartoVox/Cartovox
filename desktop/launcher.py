@@ -43,6 +43,7 @@ from desktop.lifecycle import (
     worker_command,
 )
 from desktop.downloads import install as install_save_dialogs
+from desktop import window_geometry
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
 from desktop.version import (
     APP_VERSION,
@@ -1182,10 +1183,22 @@ def main() -> int:
         install_save_dialogs(webview)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = DeltaDesktopApi(session, access, telemetry)
+        # It opens as large and where it was last closed, within the screens
+        # there are now (desktop/window_geometry.py). Linux is not asked: the
+        # question would choose a GUI backend before Qt is chosen, and its
+        # compositors place windows themselves.
+        screens = []
+        if not sys.platform.startswith("linux"):
+            try:
+                screens = list(webview.screens)
+            except Exception:
+                screens = []
+        geometry = window_geometry.window_options(
+            window_geometry.read(session.app_data_dir), screens,
+            default=(1440, 900), minimum=(960, 640))
         window_options = {
             "js_api": desktop_api,
-            "width": 1440,
-            "height": 900,
+            **geometry,
             "min_size": (960, 640),
             "background_color": "#111317",
             "text_select": True,
@@ -1195,6 +1208,8 @@ def main() -> int:
         else:
             window_options["url"] = session.window_url
         window = webview.create_window(WINDOW_TITLE, **window_options)
+        geometry_tracker = window_geometry.GeometryTracker(session.app_data_dir, geometry)
+        geometry_tracker.attach(window)
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
@@ -1202,6 +1217,7 @@ def main() -> int:
         desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)
         def app_closed():
             try:
+                geometry_tracker.save()
                 _close_tabletop_displays()
             finally:
                 session.stop()
