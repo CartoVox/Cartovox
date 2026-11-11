@@ -688,3 +688,57 @@ def test_the_live_loop_films_into_the_first_video_the_window_offers():
       ];
     """)
     assert result == ["video/webm", "video/mp4", None, None]
+
+
+WEBKIT_FILMS = r'''
+import json, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright, Error
+web = Path(sys.argv[1])
+with sync_playwright() as runtime:
+    try:
+        browser = runtime.webkit.launch()
+    except Error:
+        sys.exit(77)
+    page = browser.new_page()
+    page.set_content('<html><body><canvas id="out" width="320" height="180"></canvas></body></html>')
+    for name in ('shared-helpers.js', 'weather-year.js'):
+        page.add_script_tag(content=(web / name).read_text(encoding='utf-8'))
+    print(json.dumps(page.evaluate("""async () => {
+      const type = AtlasWeatherYear.recordingType(window.MediaRecorder);
+      const canvas = document.getElementById('out'), ctx = canvas.getContext('2d');
+      if (!type || typeof canvas.captureStream !== 'function') return { type, bytes: 0 };
+      // As recordLoop films it: the canvas's stream at 30 a second, 8 Mbit/s, 1 s slices.
+      const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8000000 });
+      const chunks = [];
+      recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
+      const stopped = new Promise(resolve => { recorder.onstop = resolve; });
+      recorder.start(1000);
+      const start = performance.now();
+      await new Promise(resolve => { const paint = () => {
+        ctx.fillStyle = `hsl(${(performance.now() - start) / 4 % 360}, 70%, 50%)`;
+        ctx.fillRect(0, 0, 320, 180);
+        if (performance.now() - start > 1500) resolve(); else requestAnimationFrame(paint); };
+        requestAnimationFrame(paint); });
+      recorder.stop();
+      await stopped;
+      return { type, bytes: chunks.reduce((sum, chunk) => sum + chunk.size, 0) };
+    }""")))
+    browser.close()
+'''
+
+
+def test_the_live_loop_films_in_webkit():
+    """Record the live loop in WebKit (Playwright's build, the engine of the
+    macOS app's window): the type recordingType picks is one WebKit films a
+    canvas into, with the recorder set as recordLoop sets it."""
+    pytest.importorskip("playwright.sync_api")
+    import sys
+    result = subprocess.run([sys.executable, "-c", WEBKIT_FILMS, str(WEB)],
+                            capture_output=True, text=True, timeout=120)
+    if result.returncode == 77:
+        pytest.skip("Playwright's WebKit is not installed")
+    assert result.returncode == 0, result.stderr
+    filmed = json.loads(result.stdout.strip().splitlines()[-1])
+    assert filmed["type"] in ("video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4")
+    assert filmed["bytes"] > 0

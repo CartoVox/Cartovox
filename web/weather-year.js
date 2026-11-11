@@ -1081,16 +1081,33 @@
           return;
         }
         const chunks = [];
-        const session = { recorder, chunks, type, worldId: year.worldId, frame: null, seen: 0, last: -1, cancelled: false };
+        const session = { recorder, chunks, type, worldId: year.worldId, frame: null, seen: 0, last: -1,
+          cancelled: false, failed: false };
         year.recording = session;
         recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
         recorder.onstop = () => saveRecording(session);
+        // A web view that offers the recorder but cannot run it (an older
+        // WebKit) says so instead of filming nothing.
+        recorder.onerror = () => {
+          session.failed = true;
+          if (year.recording === session) finishRecording(true);
+          // A recorder that stopped itself sends no stop event.
+          if (recorder.state === 'inactive') saveRecording(session);
+        };
         const button = node('btn-weather-year-record');
         if (button) { button.textContent = t('Stop recording'); button.setAttribute('aria-pressed', 'true'); }
         recordStatus(t('Recording the year…'));
         pause();
         setStep(0);
-        recorder.start(1000);
+        try {
+          recorder.start(1000);
+        } catch (_error) {
+          session.failed = true;
+          year.recording = null;
+          if (button) { button.textContent = t('Record the live loop'); button.setAttribute('aria-pressed', 'false'); }
+          recordStatus(t('This window cannot film the loop. Export saved frames makes a GIF or MP4 instead.'));
+          return;
+        }
         const paint = () => {
           if (year.recording !== session) return;
           ctx.fillStyle = '#0d1118';
@@ -1130,7 +1147,13 @@
       }
 
       function saveRecording(session) {
-        if (session.cancelled || !session.chunks.length || session.worldId !== year.worldId) {
+        // Filmed a whole year and got nothing back: the recorder is there but
+        // does not work in this window.
+        if (session.failed || (!session.cancelled && !session.chunks.length)) {
+          recordStatus(t('This window cannot film the loop. Export saved frames makes a GIF or MP4 instead.'));
+          return;
+        }
+        if (session.cancelled || session.worldId !== year.worldId) {
           recordStatus(t('Recording stopped.'));
           return;
         }
