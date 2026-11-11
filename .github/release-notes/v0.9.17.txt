@@ -977,6 +977,56 @@ This note grows as the work lands.
   bar to leave them off.
 - The vector map can be sized to US Letter, US Tabloid and 24 or 36 inch
   posters as well as A4 to A0.
+- On a region map, the World map views it works out on its own ground (river
+  hierarchy, terrain roughness, groundwater, floodplains, snow season and
+  the rest) are now worked out on the region's finer simulated detail, about
+  a kilometre, wherever its first, coarser cells of several kilometres would
+  show as blocks, so rivers and slopes read as rivers and slopes rather than
+  broad blobs.
+- The bar over a region map reads World › continent › region: the continent
+  the region lies on is a step of its own, which opens that continent's map
+  (or the Continents panel when it has none yet).
+- The status line at the foot of a continent or region map no longer slides
+  under the key and scale: it keeps to the room between them and the zoom
+  buttons, wrapping if it must.
+- With a continent or region map open, the Planet turns to face it, holds
+  still and outlines in gold the part of the map on screen, so you can
+  always see where on the world you are looking. Closing the map lets the
+  planet spin again.
+- Compare, in the bar over a continent or region map, splits the map at a
+  divider: your view on the left and a second view, chosen on the divider,
+  on the right, under the same names, rivers and borders. Drag the divider
+  across the map, or move it with the arrow keys; Esc ends it.
+- On a continent or region map the number keys switch map modes as in a
+  strategy game: 1 relief, 2 natural colour, 3 biomes, 4 temperature, 5
+  rainfall, 6 Köppen climates, 7 realms, 8 rock types, 9 settlement, and [
+  and ] step through the whole View list. The line at the foot of the map
+  names the mode.
+- Saved views now keep continent and region maps: a view saved while one is
+  open remembers which map, its view, season and projection and where you
+  were looking, and opening it takes you straight back there. The list names
+  the map and its view, and the preview shows that map.
+- Opening a continent or region map from the World map now dives in: the map
+  fades in from further out and settles at its fit, so the change of scale
+  reads as a zoom. With reduced motion it opens at rest.
+- A continent or region map now says "Drawing the map…" when a view takes
+  more than a moment to draw (a view worked out for the first time can take
+  seconds), instead of showing the last view with no word. Finer detail here
+  reads "Building finer detail…" while its build runs and takes no second
+  press.
+- At a region map's whole zoom its roads are lighter and thinner, so the
+  network no longer hides the relief and rivers; they come to full weight as
+  you zoom in.
+- A badge in the bar over a continent or region map says what cells the view
+  on screen is worked out on at this zoom, for example 13 km cells on a
+  continent or 966 m cells on a region, and it changes as you zoom into
+  finer detail.
+- Measure on a continent or region map can now measure an area: Area closes
+  the path back to its first point, shades what it encloses and gives the
+  area inside it as well as the length round it, in your chosen units.
+- When the Planet is folded or closed, a small locator in the corner of a
+  continent or region map shows where the map lies on the world, with the
+  part on screen outlined in gold; click it to move the map there.
 
 ## Writing, lore and history
 
