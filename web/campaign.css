@@ -259,3 +259,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-secret-list input[type=checkbox] { width: auto; height: auto; margin-top: var(--space-1); }
 #app .campaign-secret-list li.is-found span { color: var(--ink-3); text-decoration: line-through; }
 }
+
+/* A token out of supplies (campaign-table.js). */
+@layer workspaces {
+#app .campaign-clock-days.is-empty input { border-color: var(--danger); color: var(--danger); }
+}

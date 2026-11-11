@@ -42,6 +42,7 @@ MAX_SESSIONS = 300
 #: A session's prepared secrets and clues (the Lazy GM's "ten secrets").
 MAX_SECRETS = 20
 MAX_TOKENS = 120
+MAX_SUPPLY_DAYS = 10000
 MAX_TRAIL = 300
 MAX_QUESTS = 300
 MAX_OPERATIONS = 300
@@ -444,6 +445,12 @@ def _normalise_region_table(value: Any) -> Dict[str, Any] | None:
             "level": _text(value.get("level"), 20), **settings, "seated": seated}
 
 
+def _supplies(value: Any) -> float | None:
+    if value is None or value == "" or isinstance(value, bool):
+        return None
+    return round(_number(value, 0, MAX_SUPPLY_DAYS), 1)
+
+
 def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
     kind = _text(value.get("kind"), 20)
     trail = []
@@ -467,6 +474,9 @@ def _normalise_token(value: Mapping[str, Any]) -> Dict[str, Any]:
         # How far it sees: with the campaign's fog on, it clears that much of
         # the map around itself and along the way it goes. 0 clears nothing.
         "reveal_km": round(_number(value.get("reveal_km"), 0, 2000), 1),
+        # Days of food and water it carries; None is not counted. The clock
+        # eats one a day (advance_clock), never below zero.
+        "supplies_days": _supplies(value.get("supplies_days")),
         "trail": trail,
     }
 
@@ -795,6 +805,11 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         elif action == "advance_clock":
             days = int(_number(command.get("days"), -MAX_DAY, MAX_DAY, 1))
             campaign["clock"]["day"] = _day(campaign["clock"]["day"] + days)
+            # Each day on the clock is a day's supplies eaten (or, turning the
+            # clock back, given back).
+            for token in campaign["tokens"]:
+                if token["supplies_days"] is not None:
+                    token["supplies_days"] = round(min(MAX_SUPPLY_DAYS, max(0.0, token["supplies_days"] - days)), 1)
         elif action == "set_clock":
             campaign["clock"] = _normalise_clock({**campaign["clock"], **{
                 key: command[key] for key in ("day", "start_day_of_year") if key in command}})

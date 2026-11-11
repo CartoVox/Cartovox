@@ -411,6 +411,7 @@
             <select data-token-field="kind" aria-label="Kind of token" data-i18n-attrs="aria-label">${options(TOKEN_KINDS, token.kind)}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour" data-i18n-attrs="aria-label">
             <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
+            <label class="campaign-clock-days${token.supplies_days === 0 ? ' is-empty' : ''}"><span>${escapeHtml(t('Supplies'))}</span><input type="number" min="0" max="10000" step="1" value="${token.supplies_days ?? ''}" placeholder="–" data-token-field="supplies_days" aria-label="${escapeHtml(t('Days of supplies {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
             <label data-i18n="Players see it"><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
@@ -599,16 +600,24 @@
       return toPlace(x, y);
     }
 
-    const field = input => (input.type === 'checkbox' ? input.checked : input.value);
+    const field = input => (input.type === 'checkbox' ? input.checked
+      : input.dataset.tokenField === 'supplies_days' ? (input.value === '' ? null : Number(input.value)) : input.value);
+    /* After the clock moves: name whoever has run out of supplies. */
+    function suppliesNote(result, said) {
+      if (!result) return;
+      const out = (active()?.tokens || []).filter(token => token.supplies_days === 0).map(token => shownName(token.name));
+      if (out.length) status(`${said} ${t('Out of supplies: {names}.', {names: out.join(', ')})}`);
+    }
 
     function wire(panel, layer) {
-      node('campaign-clock-next').addEventListener('click', () => command({action: 'advance_clock', days: 1}, t('A day passes.'),
-        {control: node('campaign-clock-next'), working: t('Advancing…')}));
+      node('campaign-clock-next').addEventListener('click', async () => suppliesNote(await command({action: 'advance_clock', days: 1}, t('A day passes.'),
+        {control: node('campaign-clock-next'), working: t('Advancing…')}), t('A day passes.')));
       node('campaign-clock-advance').addEventListener('click', () => {
         const days = Math.round(Number(node('campaign-clock-days').value));
         if (!Number.isFinite(days) || days < 1) { status(t('Advance by a whole number of days.')); return; }
-        command({action: 'advance_clock', days}, days === 1 ? t('1 day passes.') : t('{count} days pass.', {count: days}),
-          {control: node('campaign-clock-advance'), working: t('Advancing…')});
+        const said = days === 1 ? t('1 day passes.') : t('{count} days pass.', {count: days});
+        command({action: 'advance_clock', days}, said, {control: node('campaign-clock-advance'), working: t('Advancing…')})
+          .then(result => suppliesNote(result, said));
       });
       node('campaign-session-start').addEventListener('click', async () => {
         const result = await command({action: 'start_session', played_on: new Date().toISOString().slice(0, 10)}, null,

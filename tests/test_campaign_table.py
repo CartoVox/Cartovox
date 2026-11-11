@@ -42,6 +42,16 @@ def test_starting_a_session_closes_the_last_and_keeps_its_discoveries(world):
     assert campaign["sessions"][1]["notes"] == "They took the ferry."
 
 
+def test_the_clock_eats_a_days_supplies_a_day_and_never_below_zero(world):
+    campaign = act(world, action="save_token", token={"name": "The Company", "lat": 10, "lon": 20, "supplies_days": 5})
+    act(world, action="save_token", token={"name": "Scouts", "lat": 11, "lon": 20})
+    campaign = act(world, action="advance_clock", days=3)
+    company, scouts = campaign["tokens"]
+    assert company["supplies_days"] == 2 and scouts["supplies_days"] is None  # not counted
+    assert act(world, action="advance_clock", days=7)["tokens"][0]["supplies_days"] == 0
+    assert act(world, action="advance_clock", days=-1)["tokens"][0]["supplies_days"] == 1
+
+
 def test_secrets_the_party_did_not_find_wait_for_the_next_session(world):
     session = act(world, action="start_session", title="Into the marsh")["sessions"][0]
     secrets = [{"text": "The ferryman is the abbot's son", "found": True},
