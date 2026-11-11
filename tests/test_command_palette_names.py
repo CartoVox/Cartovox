@@ -104,6 +104,8 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('Weather', 'tool:btn-weather-year'),
     # Delta V16's tools inside a section are found by their own names.
     ('Treasure map handout', 'act:treasure-map'),
+    ('Game engine pack', 'act:engine-pack'),
+    ('unity', 'act:engine-pack'),
     ('Roll the road', 'go:travel'),
     ('Stops on the way', 'go:travel'),
     ('Lifelines', 'go:chronicle'),

@@ -502,6 +502,12 @@
           keywords: 'treasure map hoard x marks the spot clues players handout',
           needsWorld: true,
           run: () => { go('studio'); after(() => click('btn-dl-treasure-map'), 80); } },
+        /* The Export menu's pack for Unity, Unreal Engine and Godot (engine-pack.js). */
+        { id: 'act:engine-pack', group: 'Action', label: 'Game engine pack',
+          hint: 'A RAW heightmap at an engine\'s size, splatmaps, water and trees, river splines and settlements, with the scale and import steps',
+          keywords: 'unity unreal engine godot heightmap raw splatmap terrain game',
+          needsWorld: true,
+          run: () => { go('studio'); after(() => click('btn-dl-engine-pack'), 80); } },
         { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
           run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
         { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',
