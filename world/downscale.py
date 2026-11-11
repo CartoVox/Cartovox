@@ -117,7 +117,9 @@ import numpy as np
 #: them, and its tributaries are its own.
 #: 23: a window's rivers are drawn by the World map's course model
 #: (``_window_courses``), not as corner-cut chains of cells.
-SCHEMA_VERSION = 23
+#: 24: a held trunk is drawn meandering by its channel's sinuosity and width
+#: (``held_channels``) where the World map's course runs straight.
+SCHEMA_VERSION = 24
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed.
@@ -1084,7 +1086,45 @@ def window_courses(world_dir: str, bounds, height: int, width: int,
                     geometry = np.vstack((geometry, end))
         reaches.append({**reach, "geometry_xy": geometry})
     courses = world_courses(reaches, height, width)
+    # Each course's channel, its sinuosity and bankfull width, for drawing
+    # its meanders on the window (``held_channels``): in the order
+    # world_courses keeps the courses.
+    courses["forms"] = [[float(reach.get("sinuosity_target", 1.0) or 1.0),
+                         float(reach.get("bankfull_width_m", 0.0) or 0.0)]
+                        for reach in reaches
+                        if reach.get("path") is not None and len(reach["path"]) >= 2]
     return courses_near(courses, row0, row1, col0 % width, col1 - col0)
+
+
+def held_channels(courses, rows, columns, width: int, scale: int, shape):
+    """The channel of the World map's course held through each of a
+    window's fine cells (``window_courses`` ``forms``): ``(sinuosity,
+    bankfull width m)`` rasters, zero off the courses (the widest where two
+    meet); None without courses or forms. A trunk the window draws along
+    one meanders as that river does (river_course.meander_form) rather than
+    following the World map's course straight where it runs straight."""
+    forms = (courses or {}).get("forms")
+    if not courses or not courses.get("starts") or forms is None:
+        return None
+    rows = np.asarray(rows)
+    columns = np.asarray(columns)
+    point_rows = np.asarray(courses["rows"], dtype=float)
+    point_cols = np.asarray(courses["cols"], dtype=float)
+    y = np.floor((point_rows + 0.5 - int(rows[0])) * scale).astype(np.int64)
+    x = np.floor(np.mod(point_cols + 0.5 - int(columns[0]), width) * scale).astype(np.int64)
+    sinuosity = np.zeros(shape, dtype=np.float32)
+    channel = np.zeros(shape, dtype=np.float32)
+    starts = list(courses["starts"]) + [point_rows.size]
+    for index, (a, b) in enumerate(zip(starts[:-1], starts[1:])):
+        r, c = y[a:b], x[a:b]
+        keep = (r >= 0) & (r < shape[0]) & (c >= 0) & (c < shape[1])
+        if not keep.any():
+            continue
+        r, c = r[keep], c[keep]
+        wider = channel[r, c] < forms[index][1]
+        sinuosity[r[wider], c[wider]] = forms[index][0]
+        channel[r[wider], c[wider]] = forms[index][1]
+    return sinuosity, channel
 
 
 def _course_hold(courses, rows, columns, width: int, scale: int, shape, sea_level: float):
@@ -1384,6 +1424,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # routing run on the ground lowered along them, so a trunk crossing the
     # window keeps to the course the World map draws.
     hold = _course_hold(courses, rows, columns, width, scale, fine_elevation.shape, sea)
+    channels_held = held_channels(courses, rows, columns, width, scale, fine_elevation.shape)
     inflow = _world_inflow(fields, rows, columns, height, width, scale, float(planet_radius_km),
                            fine_elevation, fine_land, rim, margin)
     carved = erode(fine_elevation, fine_land, drains, cell_area + inflow, km_per_cell,
@@ -1569,6 +1610,10 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
             - _bilinear(coarse_inner, scale)[reported_land].std()), 2)
         if reported_land.any() else 0.0,
     }
+    if channels_held is not None:
+        # The World map's channels the window holds, for its trunks' meanders.
+        result["held_sinuosity"] = crop(channels_held[0])
+        result["held_width_m"] = crop(channels_held[1])
     return result
 
 
@@ -1948,15 +1993,30 @@ def _window_courses(result, chains, flow, width: int, height: int) -> list:
     """Each chain of a window's river cells (``river_lines``) drawn by the
     World map's course model (world/river_course.py): eased through its
     cells and swung across even ground, joining its river square, as the
-    World map draws its rivers. None for a chain it gave no course."""
+    World map draws its rivers; a chain along a course the window holds
+    meanders as that river does (``held_channels``). None for a chain it
+    gave no course."""
     from .river_course import courses_for_reaches
     first = {chain[0]: k for k, chain in enumerate(chains)}
+    held_sinuosity = result.get("held_sinuosity")
+    held_width = result.get("held_width_m")
     reaches = []
     for k, chain in enumerate(chains):
-        reaches.append({"id": k, "path": np.asarray(chain, dtype=np.int64),
-                        "downstream_reach": first.get(chain[-1], -1),
-                        "upstream_reaches": [],
-                        "mean_discharge_m3s": float(flow[chain[-2]])})
+        reach = {"id": k, "path": np.asarray(chain, dtype=np.int64),
+                 "downstream_reach": first.get(chain[-1], -1),
+                 "upstream_reaches": [],
+                 "mean_discharge_m3s": float(flow[chain[-2]])}
+        if held_width is not None:
+            # A chain along a course the window holds is that river: it
+            # meanders by its channel's sinuosity and width.
+            path = np.asarray(chain, dtype=np.int64)
+            widths = np.asarray(held_width).reshape(-1)[path]
+            on = widths > 0.0
+            if on.sum() * 2 >= path.size:
+                reach["bankfull_width_m"] = float(np.median(widths[on]))
+                reach["sinuosity_target"] = float(np.median(
+                    np.asarray(held_sinuosity).reshape(-1)[path][on]))
+        reaches.append(reach)
     for k, reach in enumerate(reaches):
         if reach["downstream_reach"] >= 0:
             reaches[reach["downstream_reach"]]["upstream_reaches"].append(k)

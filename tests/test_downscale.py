@@ -760,3 +760,39 @@ def test_a_windows_small_stream_is_drawn_as_a_course_not_a_stair_of_cells():
     off = np.hypot(sampled[:, None, 0] - (cols + 0.5)[None, :],
                    sampled[:, None, 1] - (rows + 0.5)[None, :]).min(axis=1)
     assert off.max() < 1.0
+
+
+def test_a_held_course_lends_its_channel_to_the_cells_it_crosses():
+    # One course east along world row 2 of a window starting at row 0,
+    # column 0, drawn at four fine cells a world cell.
+    cols = list(np.linspace(0.0, 6.0, 25))
+    courses = {"rows": [2.0] * len(cols), "cols": cols, "drainage_km2": [1e5] * len(cols),
+               "starts": [0], "forms": [[1.6, 400.0]], "height": 20, "width": 40}
+    sinuosity, width = ds.held_channels(courses, np.arange(8), np.arange(10), 40, 4, (32, 40))
+    on = width > 0
+    assert on[10].sum() >= 20 and not on[:10].any() and not on[11:].any()
+    assert np.all(width[on] == 400.0) and np.all(sinuosity[on] == np.float32(1.6))
+    # Courses without their channels hold none.
+    assert ds.held_channels({**courses, "forms": None}, np.arange(8), np.arange(10), 40, 4,
+                            (32, 40)) is None
+
+
+def test_a_trunk_along_a_straight_held_course_is_drawn_meandering():
+    height, width = 24, 80
+    land = np.ones((height, width), dtype=bool)
+    elevation = np.tile(np.linspace(60.0, 1.0, width), (height, 1))
+    chain = [12 * width + c for c in range(4, 76)]
+    flow = np.zeros(height * width)
+    flow[chain] = np.linspace(5e4, 6e4, len(chain))
+    result = {"km_per_cell": 12.0, "extent": [10.0, 0.0, 0.0, 40.0], "land": land,
+              "elevation": elevation, "lake": None}
+
+    def drawn(extra):
+        course = ds._window_courses({**result, **extra}, [chain], flow, width, height)[0]
+        return float(np.abs(course[:, 1] - 12.5).max())
+
+    plain = drawn({})
+    held = np.zeros((height, width), dtype=np.float32)
+    held[12, :] = 1.0
+    meandering = drawn({"held_sinuosity": held * 1.6, "held_width_m": held * 400.0})
+    assert meandering > plain + 0.2

@@ -404,8 +404,8 @@ def world_courses(reaches, height: int, width: int) -> Dict[str, Any]:
 def courses_near(courses: Optional[Mapping[str, Any]], row0: int, row1: int, col0: int,
                  ncols: int) -> Optional[Dict[str, Any]]:
     """``courses`` (``world_courses``) cut to the courses with a point in a
-    crop's rows ``row0:row1`` and its ``ncols`` columns from ``col0``; None
-    without any."""
+    crop's rows ``row0:row1`` and its ``ncols`` columns from ``col0``, each
+    with its ``forms`` where they carry them; None without any."""
     if not courses or not courses.get("starts"):
         return None
     width = int(courses["width"])
@@ -416,13 +416,18 @@ def courses_near(courses: Optional[Mapping[str, Any]], row0: int, row1: int, col
               & (np.mod(np.floor(cols) - col0 + 1, width) < ncols + 2))
     out = {"rows": [], "cols": [], "drainage_km2": [], "starts": [],
            "height": courses["height"], "width": width}
-    for a, b in zip(starts[:-1], starts[1:]):
+    forms = courses.get("forms")
+    if forms is not None:
+        out["forms"] = []
+    for index, (a, b) in enumerate(zip(starts[:-1], starts[1:])):
         if not inside[a:b].any():
             continue
         out["starts"].append(len(out["rows"]))
         out["rows"].extend(courses["rows"][a:b])
         out["cols"].extend(courses["cols"][a:b])
         out["drainage_km2"].extend(courses["drainage_km2"][a:b])
+        if forms is not None:
+            out["forms"].append(forms[index])
     if not out["starts"]:
         return None
     flat = np.asarray(courses["covered"], dtype=np.int64)
