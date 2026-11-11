@@ -1,0 +1,42 @@
+/* The world tour (web/world-tour.js): the stops dialog, and the caption card
+   over the map while the tour plays. Rows wrap rather than clip. */
+.world-tour {
+  width: min(900px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.world-tour[open] { display: flex; flex-direction: column; }
+.world-tour::backdrop { background: transparent; }
+.world-tour .modal-head h2 { margin: 0; }
+.world-tour-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: var(--space-3); padding: 0 var(--space-4) var(--space-3); }
+.world-tour-intro { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.world-tour-name,
+.world-tour-row label,
+.world-tour-notes { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); min-width: 0; }
+.world-tour-stops { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); counter-reset: stop; }
+.world-tour-stop { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.world-tour-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); }
+.world-tour-row label { flex: 1 1 12rem; }
+.world-tour-row .world-tour-seconds { flex: 0 0 6rem; }
+.world-tour-row .world-tour-gm { flex: 0 1 auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+.world-tour-row input,
+.world-tour-row select,
+.world-tour-notes textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.world-tour-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.world-tour-empty { color: var(--ink-3); font-size: var(--text-sm); }
+.world-tour-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.world-tour-status { font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+
+.world-tour-card { position: absolute; z-index: 30; left: 50%; bottom: var(--space-4); transform: translateX(-50%);
+  width: min(680px, calc(100% - 32px)); padding: var(--space-3) var(--space-4); box-sizing: border-box;
+  background: var(--map-scrim-strong); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.world-tour-card h2 { margin: 0 0 var(--space-1); font-size: var(--text-md); overflow-wrap: anywhere; }
+.world-tour-card p { margin: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.world-tour-card p:empty { display: none; }
+.world-tour-card-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.world-tour-card-bar span { margin-left: auto; color: var(--ink-3); font-size: var(--text-xs); }

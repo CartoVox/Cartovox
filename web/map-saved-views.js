@@ -76,6 +76,14 @@
       if (dialog().open) node('saved-map-name').focus();
     }
     function close() { generation += 1; dialog().close(); node('btn-map-views').focus(); }
+    /* The world tour (web/world-tour.js): these views played in order. */
+    function openTour() {
+      const tours = globalThis.AtlasWorldTour;
+      if (!tours || !world || busy) return;
+      const views = data?.views || [];
+      close();
+      tours.open({document: doc, fetch: request, worldId: world, views, restore});
+    }
     async function mutate(command) {
       if (busy || !data || state.activeWorldId !== world) return;
       const token = ++generation;
@@ -137,6 +145,7 @@
       listen(node('saved-map-close'), 'click', close);
       listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
       listen(node('saved-map-reload'), 'click', reload);
+      if (node('saved-map-tour')) listen(node('saved-map-tour'), 'click', openTour);
       listen(node('saved-map-form'), 'submit', save);
       listen(node('saved-map-cancel'), 'click', cancelRename);
       listen(node('saved-map-list'), 'click', act);

@@ -15542,3 +15542,32 @@ Battlefields	Schlachtfelder	Champs de bataille	Campos de batalla	Campos de batal
 Keep as a story pin	Als Story-Pin behalten	Garder comme épingle d’histoire	Conservar como marcador de historia	Manter como marcador de história	Zachowaj jako pinezkę fabularną
 Watchtower	Wachturm	Tour de guet	Atalaya	Torre de vigia	Strażnica
 Battlefield	Schlachtfeld	Champ de bataille	Campo de batalla	Campo de batalha	Pole bitwy
+World tour	Weltrundgang	Visite du monde	Recorrido del mundo	Visita ao mundo	Wycieczka po świecie
+Play these views in order with captions, or download them as a page	Diese Ansichten der Reihe nach mit Beschriftungen abspielen oder als Seite herunterladen	Lire ces vues dans l’ordre avec des légendes, ou les télécharger en page	Reproducir estas vistas en orden con leyendas, o descargarlas como página	Reproduzir estas vistas por ordem com legendas, ou transferi-las como página	Odtwórz te widoki po kolei z podpisami lub pobierz je jako stronę
+Close World tour	Weltrundgang schließen	Fermer la visite du monde	Cerrar el recorrido del mundo	Fechar a visita ao mundo	Zamknij wycieczkę po świecie
+Walk an audience round your world: each stop is a saved view with a caption. Notes and stops marked for the game master stay out of the players' copy.	Führe ein Publikum durch deine Welt: Jeder Halt ist eine gespeicherte Ansicht mit Beschriftung. Notizen und Halte nur für die Spielleitung bleiben aus der Spielerfassung heraus.	Faites visiter votre monde : chaque étape est une vue enregistrée avec une légende. Les notes et les étapes réservées au meneur restent hors de la copie des joueurs.	Guía a tu público por tu mundo: cada parada es una vista guardada con una leyenda. Las notas y paradas solo para el máster no salen en la copia de los jugadores.	Leve o público pelo seu mundo: cada paragem é uma vista guardada com uma legenda. As notas e paragens só para o mestre ficam fora da cópia dos jogadores.	Oprowadź widzów po swoim świecie: każdy przystanek to zapisany widok z podpisem. Notatki i przystanki tylko dla mistrza gry nie trafiają do kopii graczy.
+Tour title	Titel des Rundgangs	Titre de la visite	Título del recorrido	Título da visita	Tytuł wycieczki
+Add a stop	Halt hinzufügen	Ajouter une étape	Añadir una parada	Adicionar uma paragem	Dodaj przystanek
+Save tour	Rundgang speichern	Enregistrer la visite	Guardar el recorrido	Guardar a visita	Zapisz wycieczkę
+Download page	Seite herunterladen	Télécharger la page	Descargar la página	Transferir a página	Pobierz stronę
+Download players' page	Spielerseite herunterladen	Télécharger la page des joueurs	Descargar la página de los jugadores	Transferir a página dos jogadores	Pobierz stronę dla graczy
+A deleted view	Eine gelöschte Ansicht	Une vue supprimée	Una vista eliminada	Uma vista eliminada	Usunięty widok
+Seconds	Sekunden	Secondes	Segundos	Segundos	Sekundy
+Game master only	Nur für die Spielleitung	Réservé au meneur	Solo para el máster	Só para o mestre	Tylko dla mistrza gry
+Notes for the game master	Notizen für die Spielleitung	Notes pour le meneur	Notas para el máster	Notas para o mestre	Notatki dla mistrza gry
+Move stop {number} earlier	Halt {number} nach vorn	Avancer l’étape {number}	Adelantar la parada {number}	Antecipar a paragem {number}	Przesuń przystanek {number} wcześniej
+Move stop {number} later	Halt {number} nach hinten	Reculer l’étape {number}	Atrasar la parada {number}	Adiar a paragem {number}	Przesuń przystanek {number} później
+No stops yet. Save a few views, then add them here.	Noch keine Halte. Speichere ein paar Ansichten und füge sie hier hinzu.	Aucune étape pour l’instant. Enregistrez quelques vues, puis ajoutez-les ici.	Aún no hay paradas. Guarda algunas vistas y añádelas aquí.	Ainda não há paragens. Guarde algumas vistas e adicione-as aqui.	Brak przystanków. Zapisz kilka widoków i dodaj je tutaj.
+Unsaved changes	Ungespeicherte Änderungen	Modifications non enregistrées	Cambios sin guardar	Alterações não guardadas	Niezapisane zmiany
+Saving the tour…	Rundgang wird gespeichert…	Enregistrement de la visite…	Guardando el recorrido…	A guardar a visita…	Zapisywanie wycieczki…
+Tour saved with this world.	Rundgang mit dieser Welt gespeichert.	Visite enregistrée avec ce monde.	Recorrido guardado con este mundo.	Visita guardada com este mundo.	Wycieczkę zapisano z tym światem.
+The world tour could not be read	Der Weltrundgang konnte nicht gelesen werden	La visite du monde n’a pas pu être lue	No se pudo leer el recorrido del mundo	Não foi possível ler a visita ao mundo	Nie udało się odczytać wycieczki po świecie
+Previous stop	Vorheriger Halt	Étape précédente	Parada anterior	Paragem anterior	Poprzedni przystanek
+Next stop	Nächster Halt	Étape suivante	Parada siguiente	Paragem seguinte	Następny przystanek
+Play or pause	Abspielen oder anhalten	Lire ou mettre en pause	Reproducir o pausar	Reproduzir ou pausar	Odtwórz lub wstrzymaj
+End tour	Rundgang beenden	Terminer la visite	Terminar el recorrido	Terminar a visita	Zakończ wycieczkę
+Reading the tour…	Rundgang wird gelesen…	Lecture de la visite…	Leyendo el recorrido…	A ler a visita…	Odczytywanie wycieczki…
+Save a view of the map first: a tour is made of saved views.	Speichere zuerst eine Ansicht der Karte: Ein Rundgang besteht aus gespeicherten Ansichten.	Enregistrez d’abord une vue de la carte : une visite est faite de vues enregistrées.	Guarda primero una vista del mapa: un recorrido se hace de vistas guardadas.	Guarde primeiro uma vista do mapa: uma visita é feita de vistas guardadas.	Najpierw zapisz widok mapy: wycieczka składa się z zapisanych widoków.
+Each stop of a tour is a saved view with a caption	Jeder Halt eines Rundgangs ist eine gespeicherte Ansicht mit Beschriftung	Chaque étape d’une visite est une vue enregistrée avec une légende	Cada parada de un recorrido es una vista guardada con una leyenda	Cada paragem de uma visita é uma vista guardada com uma legenda	Każdy przystanek wycieczki to zapisany widok z podpisem
+A tour has at most {count} stops	Ein Rundgang hat höchstens {count} Halte	Une visite a au plus {count} étapes	Un recorrido tiene como máximo {count} paradas	Uma visita tem no máximo {count} paragens	Wycieczka ma najwyżej {count} przystanków
+Add a stop to the tour first	Füge dem Rundgang zuerst einen Halt hinzu	Ajoutez d’abord une étape à la visite	Añade primero una parada al recorrido	Adicione primeiro uma paragem à visita	Najpierw dodaj przystanek do wycieczki

@@ -625,6 +625,8 @@
     "GET /api/worlds/{world_id}/weather-year/frame": {"service": "world.weather_year", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/weather-year/sheet": {"service": "world.weather_sheet", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/weather-year/vectors": {"service": "world.weather_year", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/world-tour": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/world-tour/page": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/{path}": {"service": "studio.application", "side_effect": "read-only"},
     "PATCH /api/worlds/{world_id}": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/bestiary": {"service": "world.manager", "side_effect": "local-project-mutation"},
@@ -811,6 +813,7 @@
     "POST /api/worlds/{world_id}/upgrade-resolution": {"service": "world.resolution_upgrade", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/version-update": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/weather-year/route": {"service": "world.weather_route", "side_effect": "read-only-computation"},
+    "POST /api/worlds/{world_id}/world-tour": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/writing/import": {"service": "world.manager", "side_effect": "local-project-mutation"}
   }
 }

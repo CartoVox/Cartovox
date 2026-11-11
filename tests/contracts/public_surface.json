@@ -2009,6 +2009,7 @@
     "id:saved-map-name": "input",
     "id:saved-map-reload": "button",
     "id:saved-map-save": "button",
+    "id:saved-map-tour": "button",
     "id:scene-start-book": "select",
     "id:scene-start-book-new": "input",
     "id:scene-start-cancel": "button",
