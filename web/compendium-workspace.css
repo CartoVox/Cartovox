@@ -599,3 +599,14 @@
     font: 600 var(--text-2xs)/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase;
   }
 }
+
+/* A page's own picture in its infobox (a town's plan). */
+@layer workspaces {
+  .gazetteer-infobox-image { display: grid; gap: var(--space-1); margin: 0; }
+  .gazetteer-infobox-image img { width: 100%; height: auto; border: 1px solid var(--rule); }
+}
+
+/* The year table keeps inside its section (.dossier-content table set it to full width beside a 10px margin). */
+@layer workspaces {
+  .dossier-content .ms-section .ms-seasons { width: calc(100% - 20px); }
+}

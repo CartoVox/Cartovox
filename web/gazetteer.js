@@ -439,6 +439,15 @@
       if (armsSrc) {
         parts.push(`<figure class="gazetteer-infobox-arms"><img src="${esc(armsSrc)}" alt="${esc(arms.label)}" loading="lazy"><figcaption>${esc(arms.label)}</figcaption></figure>`);
       }
+      /* The page's own picture, as an encyclopedia leads with one: a town's
+         plan, a sheet of this place. Another place's picture (a realm's
+         capital's plan) stays in Figures. */
+      const lead = (dossier.figures || []).find(row => row.kind !== 'arms'
+        && String(row.label || '').includes(String(dossier.name || '\u0000')));
+      const leadSrc = lead ? figureSrc(lead.path) : null;
+      if (leadSrc) {
+        parts.push(`<figure class="gazetteer-infobox-image"><img src="${esc(leadSrc)}" alt="${esc(lead.label)}" loading="lazy"><figcaption>${esc(lead.label)}</figcaption></figure>`);
+      }
       if (mapSrc && place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const point = locatorPoint(place.lat, place.lon);
         parts.push(`<figure class="gazetteer-locator"><div class="gazetteer-locator-frame"><img src="${esc(mapSrc)}" alt="${esc(t('Where {name} lies on the world', { name: dossier.name }))}" loading="lazy"><span class="gazetteer-locator-dot" style="--x:${point.x}%;--y:${point.y}%" aria-hidden="true"></span></div><figcaption>${esc(coordinates(place.lat, place.lon))}</figcaption></figure>`);
