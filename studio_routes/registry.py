@@ -88,6 +88,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/config", "settings:get_config", "query"),
     ExactRoute("GET", "/api/settings-help", "settings:get_settings_help", "query"),
     ExactRoute("GET", "/api/setting-preview", "settings:get_setting_preview", "query"),
+    ExactRoute("POST", "/api/setting-preview/map", "settings:post_setting_map_preview", "body"),
     ExactRoute("GET", "/api/creation-checklist", "creation:get_creation_checklist",
                "query"),
     ExactRoute("GET", "/api/example-world", "creation:get_example_world",

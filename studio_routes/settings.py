@@ -13,7 +13,7 @@ from typing import Any
 from world.config import CONFIG, config_schema
 from world.presets import get_preset_config
 from world.setting_help import describe as describe_settings
-from world.setting_preview import preview as preview_setting, previewable
+from world.setting_preview import MAP_FIELDS, preview as preview_setting, previewable
 
 from studio_routes.parsers import (
     JsonResponse,
@@ -90,6 +90,7 @@ def _settings_help_payload(preset: str | None, *,
                                 else _preset_config(preset), values=values)
     payload["preset"] = preset or "balanced"
     payload["previewable"] = previewable()
+    payload["map_previewable"] = list(MAP_FIELDS)
     return JsonResponse(payload)
 
 
@@ -135,6 +136,28 @@ def get_setting_preview(query: QueryParams) -> JsonResponse:
     try:
         return JsonResponse(preview_setting(
             field, value, _preset_config(preset)))
+    except KeyError as error:
+        return JsonResponse({"error": error_text(error)}, 404)
+    except (TypeError, ValueError) as error:
+        return JsonResponse({"error": str(error)}, 400)
+
+
+def post_setting_map_preview(body: Mapping[str, Any]) -> JsonResponse:
+    """Two quick maps of one seed: the sheet now, and one setting changed
+    (world/setting_preview.map_pair). The body is the build's structural
+    inputs, as /api/preview takes them, with ``field``, ``seed`` and ``preset``."""
+    from world.generation_inputs import structural_inputs
+    from world.setting_preview import map_pair
+
+    field = body.get("field")
+    seed = body.get("seed", 60613)
+    if (not isinstance(field, str) or isinstance(seed, bool) or not isinstance(seed, int)
+            or not 0 <= seed <= 2_147_483_647):
+        return JsonResponse({"error": "Name a setting and a seed between 0 and 2147483647."}, 400)
+    preset = body.get("preset")
+    try:
+        return JsonResponse(map_pair(field, structural_inputs(body), seed=seed,
+                                     preset=preset if isinstance(preset, str) else None))
     except KeyError as error:
         return JsonResponse({"error": error_text(error)}, 404)
     except (TypeError, ValueError) as error:

@@ -299,3 +299,94 @@ def preview(field: str, value: Any = None,
 def previewable() -> List[str]:
     """The settings that can be demonstrated for free."""
     return sorted(PREVIEWS)
+
+
+# ---------------------------------------------------------------------------
+# A pair of quick maps: the setting now, and changed
+# ---------------------------------------------------------------------------
+
+#: The twenty Advanced settings an author reaches for that the quick map can
+#: show: each measurably moves the land or the relief of a 60 x 30 card
+#: (seed 60613, balanced: a quarter-range step changes from 0.8% to 52% of
+#: the cells between land and sea). Climate, rivers and peoples settings are
+#: not here: the quick map is the planet's structure, so a pair for them
+#: would be two identical pictures.
+MAP_FIELDS = (
+    "target_land_fraction", "continental_crust_fraction", "continent_target",
+    "n_assemblies", "n_cratons", "n_microcontinents", "continent_zones",
+    "craton_max_latitude_deg", "lone_craton_chance", "center_continents",
+    "coast_raggedness", "n_plates", "primary_ridge_count", "plate_motion_coherence",
+    "n_hotspots", "hotspot_chain_length", "n_interior_basins", "land_relief",
+    "glacial_sea_level_drop_m", "radius_km",
+)
+
+#: The candidate search's smallest grid (studio_routes/actions.post_search
+#: clamps a search to at least 60 x 30): about 50 ms a map.
+MAP_GRID = (60, 30)
+
+
+def changed_value(field: str, current: Any) -> Any:
+    """A clear change from ``current``: the other answer of a switch, the
+    next choice, or a quarter of the setting's range toward its far end."""
+    from world.config import LIMITS, SETTING_CHOICES
+
+    if isinstance(current, bool):
+        return not current
+    choices = [choice for choice, _label in SETTING_CHOICES.get(field, ())]
+    if choices:
+        index = choices.index(current) if current in choices else -1
+        return choices[(index + 1) % len(choices)]
+    low, high = LIMITS[field]
+    step = (high - low) * 0.25
+    value = current + step if current <= (low + high) / 2 else current - step
+    value = min(max(value, low), high)
+    return int(round(value)) if isinstance(current, int) else round(float(value), 4)
+
+
+def map_pair(field: str, inputs: Dict[str, Any], *, seed: int = 60613,
+             preset: Optional[str] = None) -> Dict[str, Any]:
+    """Two quick maps of one seed: the sheet as it is, and with ``field``
+    changed. ``inputs`` are the build's structural inputs
+    (world.generation_inputs.structural_inputs).
+
+    When the author has changed the setting, the other map is the preset's
+    value, so the pair shows what their change did; otherwise it is
+    :func:`changed_value`. Both maps come through the search's own bounded
+    cache, so asking again is free.
+    """
+    from world.config import apply_dict_overrides
+    from world.generation_inputs import compiled_overrides, intent_as_built
+    from world.presets import get_preset_config
+    from world.search import _cached_preview
+
+    if field not in MAP_FIELDS:
+        raise KeyError(f"There is no map preview for {field}")
+    archetype, overrides = compiled_overrides(inputs, preset=preset)
+    current = getattr(apply_dict_overrides(get_preset_config(archetype), overrides), field)
+    authored = inputs.get("overrides") or {}
+    kind = "step"
+    other = changed_value(field, current)
+    if field in authored:
+        without = {**inputs, "overrides": {key: value for key, value in authored.items()
+                                           if key != field}}
+        base_archetype, base = compiled_overrides(without, preset=preset)
+        preset_value = getattr(apply_dict_overrides(get_preset_config(base_archetype), base),
+                               field)
+        if preset_value != current:
+            kind, other = "preset", preset_value
+    intent = intent_as_built(inputs.get("tectonic_intent"))
+    width, height = MAP_GRID
+
+    def side(value: Any) -> Dict[str, Any]:
+        drawn = _cached_preview(int(seed), archetype, width, height,
+                                {**overrides, field: value}, True, intent)
+        stats = drawn["stats"]
+        return {"value": value, "thumbnail": drawn.get("thumbnail"),
+                "land_pct": stats["land_fraction_pct"],
+                "continents": stats["continent_count"], "islands": stats["island_count"]}
+
+    return {
+        "schema_version": SCHEMA_VERSION, "field": field, "available": True,
+        "seed": int(seed), "grid": [width, height], "kind": kind,
+        "now": side(current), "changed": side(other),
+    }

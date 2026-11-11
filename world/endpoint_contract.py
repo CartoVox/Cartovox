@@ -439,7 +439,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/geologic-history/initial-plates",
     "/api/search", "/api/settings-help", "/api/config", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
-    "/api/preview", "/api/variations", "/api/import-workshop/inspect",
+    "/api/preview", "/api/setting-preview/map", "/api/variations", "/api/import-workshop/inspect",
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",
     "/api/import-workshop/merge-vectors", "/api/import-workshop/candidates",
     "/api/import-workshop/psd",

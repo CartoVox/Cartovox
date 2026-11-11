@@ -78,6 +78,7 @@ def test_help_get_and_post_share_metadata_but_preserve_absent_values(
         "groups": [{"id": "planet"}],
         "preset": "ice_age",
         "previewable": ["radius_km"],
+        "map_previewable": list(settings.MAP_FIELDS),
     })
     assert get_response == expected
     assert post_absent == expected
