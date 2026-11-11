@@ -13885,3 +13885,12 @@ Place scale bar start	Anfang der Maßstabsleiste setzen	Placer le début de l’
 Place cartouche center	Kartusche mittig setzen	Placer le centre du cartouche	Colocar el centro de la cartela	Colocar o centro da cartela	Umieść środek kartusza
 Place legend center	Legende mittig setzen	Placer le centre de la légende	Colocar el centro de la leyenda	Colocar o centro da legenda	Umieść środek legendy
 Place inset map center	Übersichtskarte mittig setzen	Placer le centre de la carte de situation	Colocar el centro del mapa de situación	Colocar o centro do mapa de localização	Umieść środek mapki lokalizacyjnej
+Book target (words)	Buchziel (Wörter)	Objectif du livre (mots)	Objetivo del libro (palabras)	Meta do livro (palavras)	Cel książki (słowa)
+Finish by	Fertig bis	Terminer le	Terminar el	Terminar até	Ukończyć do
+No book target	Kein Buchziel	Aucun objectif de livre	Sin objetivo de libro	Sem meta do livro	Brak celu książki
+{words} from chapter targets	{words} aus den Kapitelzielen	{words} d’après les objectifs des chapitres	{words} según los objetivos de capítulo	{words} pelas metas dos capítulos	{words} z celów rozdziałów
+{done} of {goal} words · {share}%	{done} von {goal} Wörtern · {share} %	{done} mots sur {goal} · {share} %	{done} de {goal} palabras · {share} %	{done} de {goal} palavras · {share}%	{done} z {goal} słów · {share}%
+target reached	Ziel erreicht	objectif atteint	objetivo alcanzado	meta alcançada	cel osiągnięty
+the finish date has passed; {left} words to go	das Zieldatum ist vorbei; noch {left} Wörter	la date de fin est passée ; encore {left} mots	la fecha de fin ya pasó; faltan {left} palabras	a data de conclusão já passou; faltam {left} palavras	termin minął; zostało {left} słów
+{perDay} words a day to finish in {days} days	{perDay} Wörter am Tag, um in {days} Tagen fertig zu sein	{perDay} mots par jour pour finir en {days} jours	{perDay} palabras al día para terminar en {days} días	{perDay} palavras por dia para terminar em {days} dias	{perDay} słów dziennie, by skończyć w {days} dni
+Last 30 days: {words} words on {days} days · best {best}	Letzte 30 Tage: {words} Wörter an {days} Tagen · bester Tag {best}	30 derniers jours : {words} mots sur {days} jours · meilleur {best}	Últimos 30 días: {words} palabras en {days} días · mejor {best}	Últimos 30 dias: {words} palavras em {days} dias · melhor {best}	Ostatnie 30 dni: {words} słów w {days} dni · najlepszy {best}

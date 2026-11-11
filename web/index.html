@@ -7234,6 +7234,12 @@
                     <div class="manuscript-goal">
                       <label><span data-i18n="Daily goal (words)">Daily goal (words)</span><input id="manuscript-goal-words" type="number" min="0" step="50" inputmode="numeric" placeholder="No daily goal" data-i18n-attrs="placeholder"></label>
                       <div id="manuscript-goal-progress" class="manuscript-goal-progress" role="status" aria-live="polite"></div>
+                      <div class="manuscript-goal-book">
+                        <label><span data-i18n="Book target (words)">Book target (words)</span><input id="manuscript-book-target" type="number" min="0" step="1000" inputmode="numeric" placeholder="No book target" data-i18n-attrs="placeholder"></label>
+                        <label><span data-i18n="Finish by">Finish by</span><input id="manuscript-book-deadline" type="date"></label>
+                      </div>
+                      <div id="manuscript-book-progress" class="manuscript-goal-progress manuscript-book-progress" role="status" aria-live="polite"></div>
+                      <div id="manuscript-goal-history" class="manuscript-goal-history" hidden></div>
                     </div>
                     <div class="manuscript-plan-row">
                       <label><span data-i18n="Status">Status</span>

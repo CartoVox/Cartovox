@@ -770,16 +770,28 @@ def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: 
 
 
 @locked_write
-def set_goal(world_dir: str, book: Any, daily_words: Any) -> dict[str, Any]:
-    """The book's daily word target."""
-    from .storage import normalise_goals
+def set_goal(world_dir: str, book: Any, daily_words: Any = None, *,
+             book_words: Any = None, deadline: Any = None) -> dict[str, Any]:
+    """The book's daily word target, whole-book target and finish date.
+
+    Only the values given change, so the Plan tab can save one field at a
+    time. An empty deadline clears it.
+    """
+    from .storage import _DATE_RE, normalise_goals
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
     goals = dict(manifest.get("goals") or {})
-    try:
-        goals["daily_words"] = int(daily_words or 0)
-    except (TypeError, ValueError) as exc:
-        raise ManuscriptError("The daily goal must be a whole number of words") from exc
+    for key, value in (("daily_words", daily_words), ("book_words", book_words)):
+        if value is None:
+            continue
+        try:
+            goals[key] = int(value or 0)
+        except (TypeError, ValueError) as exc:
+            raise ManuscriptError("A word goal must be a whole number of words") from exc
+    if deadline is not None:
+        if deadline and not _DATE_RE.match(str(deadline)):
+            raise ManuscriptError("The finish date must be YYYY-MM-DD")
+        goals["deadline"] = str(deadline or "")
     manifest["goals"] = normalise_goals(goals)
     _save_manifest(book_dir, manifest)
     return _book_summary(book_dir)
@@ -1066,7 +1078,9 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action == "set_note":
         result = {"notes": set_annotation(world_dir, book, chapter, command.get("note"), command.get("text"))}
     elif action == "set_goal":
-        result = {"book": set_goal(world_dir, book, command.get("daily_words"))}
+        result = {"book": set_goal(
+            world_dir, book, command.get("daily_words"),
+            book_words=command.get("book_words"), deadline=command.get("deadline"))}
     elif action == "log_words":
         result = log_words(world_dir, book, command.get("date"), command.get("words"))
     elif action == "create_character":

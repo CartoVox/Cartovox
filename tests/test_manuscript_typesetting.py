@@ -63,3 +63,51 @@ def test_the_read_view_uses_the_same_title_rule():
                                     check=True).stdout)
     assert out == ["She walked.\n", "She walked.", "# Before the Ferry\n\nText",
                    "Text\n\n# The Ferry\n"]
+
+
+# --------------------------------------------------------------------------
+# Book target and finish date
+# --------------------------------------------------------------------------
+
+def test_book_target_and_finish_date_save_one_field_at_a_time(tmp_path):
+    from world.manuscript import update_manuscript
+    from world.manuscript.base import ManuscriptError
+    world = _world(tmp_path)
+    create_book(world, "Book")
+
+    def goals(listing):
+        return listing["book"]["goals"]
+
+    update_manuscript(world, {"action": "set_goal", "book": "Book", "daily_words": 500})
+    update_manuscript(world, {"action": "set_goal", "book": "Book", "book_words": 90000})
+    saved = goals(update_manuscript(
+        world, {"action": "set_goal", "book": "Book", "deadline": "2027-03-01"}))
+    assert (saved["daily_words"], saved["book_words"], saved["deadline"]) == (500, 90000, "2027-03-01")
+    assert goals(update_manuscript(
+        world, {"action": "set_goal", "book": "Book", "deadline": ""}))["deadline"] == ""
+    with pytest.raises(ManuscriptError):
+        update_manuscript(world, {"action": "set_goal", "book": "Book", "deadline": "March"})
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_book_pace_counts_the_days_left_including_today():
+    script = f"""
+        const Text = require({json.dumps((ROOT / 'web' / 'manuscript-text.js').as_posix())});
+        globalThis.AtlasManuscriptText = Text;
+        const Tools = require({json.dumps((ROOT / 'web' / 'manuscript-tools.js').as_posix())});
+        process.stdout.write(JSON.stringify([
+          Tools.bookPace({{ words: 10000, target: 40000, deadline: '2027-01-10', today: '2027-01-01' }}),
+          Tools.bookPace({{ words: 10000, target: 40000, deadline: '2026-12-31', today: '2027-01-01' }}),
+          Tools.bookPace({{ words: 50000, target: 40000, deadline: '2027-01-10', today: '2027-01-01' }}),
+          Tools.bookPace({{ words: 10, target: 0 }}),
+          Tools.historyDays({{ '2027-01-01': 300, '2026-12-30': 50 }}, '2027-01-01', 3),
+        ]));
+    """
+    pace, late, done, none, days = json.loads(subprocess.run(
+        [NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert (pace["days"], pace["perDay"], pace["share"], pace["left"]) == (10, 3000, 25, 30000)
+    assert late["late"] and late["perDay"] is None
+    assert done["left"] == 0 and done["share"] == 100
+    assert none is None
+    assert days == [{"date": "2026-12-30", "words": 50}, {"date": "2026-12-31", "words": 0},
+                    {"date": "2027-01-01", "words": 300}]

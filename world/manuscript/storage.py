@@ -288,14 +288,21 @@ _DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def normalise_goals(value: Any) -> dict[str, Any]:
-    """The book's daily word goal and the words written per calendar day."""
-    goals = {"daily_words": 0, "log": {}}
+    """The book's daily word goal, its whole-book target and finish date, and
+    the words written per calendar day."""
+    goals = {"daily_words": 0, "book_words": 0, "deadline": "", "log": {}}
     if not isinstance(value, Mapping):
         return goals
     try:
         goals["daily_words"] = max(0, min(MAX_GOAL_WORDS, int(value.get("daily_words") or 0)))
     except (TypeError, ValueError):
         goals["daily_words"] = 0
+    try:
+        goals["book_words"] = max(0, min(MAX_TARGET_WORDS, int(value.get("book_words") or 0)))
+    except (TypeError, ValueError):
+        goals["book_words"] = 0
+    deadline = str(value.get("deadline") or "")
+    goals["deadline"] = deadline if _DATE_RE.match(deadline) else ""
     log = value.get("log")
     if isinstance(log, Mapping):
         rows = []
@@ -500,7 +507,7 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "created_at": manifest["created_at"],
         "updated_at": manifest["updated_at"],
         "style": manifest["style"],
-        "goals": manifest.get("goals") or {"daily_words": 0, "log": {}},
+        "goals": normalise_goals(manifest.get("goals")),
         "darlings": list_darlings(book_dir),
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),

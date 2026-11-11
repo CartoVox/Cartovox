@@ -36,6 +36,49 @@
     ['Escape', 'Close the link menu'],
   ]);
 
+  // The reader's language where a catalogue is loaded (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  function dayKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  /* Where the whole book stands against its target and finish date, the
+     way Scrivener's and Dabble's project targets read: the words still to
+     write, and how many a day that asks for from today (inclusive) to the
+     finish date (inclusive). `target` falls back to the chapters' own
+     targets when the book has none. */
+  function bookPace({ words = 0, target = 0, deadline = '', today = '' } = {}) {
+    const goal = Math.max(0, Number(target) || 0);
+    const done = Math.max(0, Number(words) || 0);
+    if (!goal) return null;
+    const left = Math.max(0, goal - done);
+    const share = Math.min(100, Math.round((done / goal) * 100));
+    const pace = { goal, done, left, share, days: null, perDay: null, late: false };
+    if (!deadline || !today || !left) return pace;
+    const start = Date.UTC(...today.split('-').map((part, index) => Number(part) - (index === 1 ? 1 : 0)));
+    const end = Date.UTC(...deadline.split('-').map((part, index) => Number(part) - (index === 1 ? 1 : 0)));
+    const days = Math.round((end - start) / 86400000) + 1;
+    if (!Number.isFinite(days)) return pace;
+    if (days < 1) return { ...pace, late: true, days: 0 };
+    return { ...pace, days, perDay: Math.ceil(left / days) };
+  }
+
+  /* The last `count` days of the goal log, oldest first, today last. */
+  function historyDays(log, today, count = 30) {
+    const rows = [];
+    const date = new Date(`${today}T12:00:00`);
+    if (Number.isNaN(date.getTime())) return rows;
+    date.setDate(date.getDate() - (count - 1));
+    for (let step = 0; step < count; step += 1) {
+      const key = dayKey(date);
+      rows.push({ date: key, words: Math.max(0, Number((log || {})[key] || 0)) });
+      date.setDate(date.getDate() + 1);
+    }
+    return rows;
+  }
+
   /* Longest common subsequence over two token arrays: the ops that turn
      `a` into `b`, as [kind, token] with kind equal/delete/insert. */
   function diffTokens(a, b) {
@@ -567,8 +610,7 @@
     // ------------------------------------------------------------------
 
     function today() {
-      const now = new Date(deps.now ? deps.now() : Date.now());
-      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return dayKey(new Date(deps.now ? deps.now() : Date.now()));
     }
 
     function goals() {
@@ -618,6 +660,78 @@
       return result;
     }
 
+    /* The whole-book target and finish date save one field at a time. */
+    async function setBookGoal(fields) {
+      const book = currentBook();
+      if (!book) return null;
+      const command = { action: 'set_goal', book: book.id };
+      if ('book_words' in fields) command.book_words = Math.max(0, Math.floor(Number(fields.book_words) || 0));
+      if ('deadline' in fields) command.deadline = String(fields.deadline || '');
+      const result = await runCommand(command);
+      renderGoal();
+      return result;
+    }
+
+    function renderBookPace(book, current) {
+      const target = el(ids.bookTarget);
+      const deadline = el(ids.bookDeadline);
+      const line = el(ids.bookProgress);
+      if (target) {
+        target.disabled = !book;
+        const chapters = Number(book?.target_words || 0);
+        target.placeholder = chapters
+          ? t('{words} from chapter targets', { words: chapters.toLocaleString() })
+          : t('No book target');
+        if (String(target.value ?? '') !== String(current.book_words || '')) target.value = current.book_words || '';
+      }
+      if (deadline) {
+        deadline.disabled = !book;
+        if (String(deadline.value ?? '') !== String(current.deadline || '')) deadline.value = current.deadline || '';
+      }
+      if (!line) return;
+      const pace = book ? bookPace({
+        words: Number(book.words || 0) + view.todayWritten,
+        target: current.book_words || book.target_words, deadline: current.deadline, today: today(),
+      }) : null;
+      if (!pace) { line.textContent = ''; return; }
+      let text = t('{done} of {goal} words · {share}%', {
+        done: pace.done.toLocaleString(), goal: pace.goal.toLocaleString(), share: pace.share });
+      if (!pace.left) text += ` · ${t('target reached')}`;
+      else if (pace.late) text += ` · ${t('the finish date has passed; {left} words to go', { left: pace.left.toLocaleString() })}`;
+      else if (pace.perDay) {
+        text += ` · ${t('{perDay} words a day to finish in {days} days', {
+          perDay: pace.perDay.toLocaleString(), days: pace.days.toLocaleString() })}`;
+      }
+      line.textContent = text;
+      line.style?.setProperty?.('--ms-book-share', `${pace.share}%`);
+    }
+
+    /* Thirty days of the goal log as bars: the days the goal was met are
+       drawn in the accent, the rest in a quieter ink. */
+    function renderHistory(current) {
+      const host = el(ids.goalHistory);
+      if (!host) return;
+      const rows = historyDays(current.log || {}, today());
+      rows[rows.length - 1].words += view.todayWritten;
+      const most = Math.max(...rows.map(row => row.words));
+      if (!most) { setHtml(host, ''); host.hidden = true; return; }
+      host.hidden = false;
+      const goal = Number(current.daily_words || 0);
+      const written = rows.filter(row => row.words).length;
+      const best = rows.reduce((top, row) => (row.words > top.words ? row : top), rows[0]);
+      const bars = rows.map(row => {
+        const height = row.words ? Math.max(6, Math.round((row.words / most) * 100)) : 0;
+        const met = goal && row.words >= goal ? ' met' : '';
+        return `<span class="ms-history-bar${met}" style="height:${height}%" title="${escapeHtml(row.date)}: ${row.words.toLocaleString()}"></span>`;
+      }).join('');
+      const summary = t('Last 30 days: {words} words on {days} days · best {best}', {
+        words: rows.reduce((sum, row) => sum + row.words, 0).toLocaleString(),
+        days: written, best: best.words.toLocaleString() });
+      const markup = `<div class="ms-history-bars" role="img" aria-label="${escapeHtml(summary)}">${bars}</div>`
+        + `<p class="ms-history-caption">${escapeHtml(summary)}</p>`;
+      setHtml(host, markup);
+    }
+
     function streak(log, target) {
       let days = 0;
       const date = new Date(deps.now ? deps.now() : Date.now());
@@ -647,6 +761,8 @@
       progress.textContent = current.daily_words
         ? `${done.toLocaleString()} of ${current.daily_words.toLocaleString()} words today${run ? ` · ${run}-day streak` : ''}`
         : `${done.toLocaleString()} words today${run > 1 ? ` · ${run} days running` : ''}`;
+      renderBookPace(book, current);
+      renderHistory(current);
     }
 
     // ------------------------------------------------------------------
@@ -749,6 +865,8 @@
       renderDim();
       listen(el(ids.sprintToggle), 'click', () => { startSprint(); });
       listen(el(ids.goalWords), 'change', event => { setDailyGoal(event?.target?.value); });
+      listen(el(ids.bookTarget), 'change', event => { setBookGoal({ book_words: event?.target?.value }); });
+      listen(el(ids.bookDeadline), 'change', event => { setBookGoal({ deadline: event?.target?.value }); });
       listen(el(ids.shortcutsOpen), 'click', () => { openShortcuts(); });
       listen(el(ids.shortcutsClose), 'click', () => { el(ids.shortcutsDialog)?.close?.(); });
       listen(document, 'keydown', onShortcut);
@@ -768,7 +886,7 @@
       addNote, deleteNote, saveNote, renderNotes,
       renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
       setFocus, focusActive, setDim, dimActive, startSprint, stopSprint,
-      trackWords, resetTracking, setDailyGoal, renderGoal, logToday,
+      trackWords, resetTracking, setDailyGoal, setBookGoal, renderGoal, logToday,
       openShortcuts, renderTools,
       bindTools: bind, disposeTools: dispose,
     };
@@ -776,5 +894,5 @@
     return tools;
   }
 
-  return Object.freeze({ create, diffTokens, diffMarkdown, SHORTCUTS });
+  return Object.freeze({ create, diffTokens, diffMarkdown, bookPace, historyDays, SHORTCUTS });
 }));
