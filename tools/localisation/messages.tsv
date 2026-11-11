@@ -16442,8 +16442,6 @@ How much magic is there?	Wie viel Magie gibt es?	Quelle place pour la magie ?	¿
 What are the planet and its sky like?	Wie sind der Planet und sein Himmel?	À quoi ressemblent la planète et son ciel ?	¿Cómo son el planeta y su cielo?	Como são o planeta e o seu céu?	Jaka jest planeta i jej niebo?
 How do the maps look?	Wie sehen die Karten aus?	À quoi ressemblent les cartes ?	¿Cómo se ven los mapas?	Como ficam os mapas?	Jak wyglądają mapy?
 Show the settings that answer a question	Die Einstellungen zeigen, die eine Frage beantworten	Afficher les réglages qui répondent à une question	Mostrar los ajustes que responden a una pregunta	Mostrar as definições que respondem a uma pergunta	Pokaż ustawienia, które odpowiadają na pytanie
-{count} setting matches	{count} Einstellung passt	{count} réglage correspond	{count} ajuste coincide	{count} definição corresponde	Pasuje {count} ustawienie
-{count} settings match	{count} Einstellungen passen	{count} réglages correspondent	{count} ajustes coinciden	{count} definições correspondem	Pasujące ustawienia: {count}
 Why this one	Warum diese	Pourquoi celui-ci	Por qué este	Por que este	Dlaczego ten
 more than {count} of the other {total}	mehr als {count} der anderen {total}	plus que {count} des {total} autres	más que {count} de los otros {total}	mais do que {count} dos outros {total}	więcej niż {count} z pozostałych {total}
 less than {count} of the other {total}	weniger als {count} der anderen {total}	moins que {count} des {total} autres	menos que {count} de los otros {total}	menos do que {count} dos outros {total}	mniej niż {count} z pozostałych {total}

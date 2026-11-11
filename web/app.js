@@ -734,6 +734,8 @@ window.AtlasEditorBridge = Object.freeze({
   collectBrief: () => worldBriefDomain.collect(),
   // Create's Surprise me keeps every brief menu the author has set.
   briefTouched: () => worldBriefDomain.state().touched,
+  // brief-genres.js
+  useBriefExample: text => worldBriefDomain.useExample(text),
   // Generate chosen with a map still attached: keep it, or start clean.
   leaveImportDraft: () => leaveImportForGenerate(),
   // A rebuilt draft adopted in place (or put back) changes the open world's

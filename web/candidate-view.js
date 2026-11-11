@@ -276,74 +276,9 @@
         }).join('');
       }
 
-      /* Why this one: the description's words tied to what this card
-         shows. Only words whose suggestion is applied count (they are what
-         the search asked for), and only six figures are measured on a card,
-         so a land shape, a land coverage or a coast is answered with this
-         world's figure and where it stands among the others; a climate or a
-         people is said to wait for the build, which is true of every card. */
-      const WHY_FIGURES = Object.freeze({
-        'topology.archetype': { archipelago: ['islands', 1], inland_sea: ['seas', 1],
-          pangaea: ['largest', 1], twin_hemispheres: ['continents', 0],
-          fjordland: ['coast', 1], drowned: ['seas', 1], rifted: ['coast', 1] },
-        'topology.land_fraction': { low: ['land', -1], high: ['land', 1],
-          inland: ['land', 1], dry: ['land', 1] },
-        'geology.coasts': { broken: ['coast', 1], fjorded: ['coast', 1],
-          drowned: ['coast', 1], smooth: ['coast', -1] },
-      });
-
-      function whyRows(world) {
-        const cues = (state.briefReading?.cues || [])
-          .filter(cue => cue?.agrees && !cue.dismissed && cue.source !== 'rules');
-        if (!world || !cues.length) return [];
-        const others = (results.visibleWorlds?.() || [])
-          .filter(other => String(candidateKey(other)) !== String(candidateKey(world)));
-        const mine = results.figureValues?.(world) || {};
-        const rows = [];
-        const seen = new Set();
-        const later = [];
-        cues.forEach(cue => {
-          const figure = WHY_FIGURES[cue.field]?.[cue.value];
-          const words = String(cue.evidence || '').trim();
-          if (!words) return;
-          if (!figure) {
-            // A count or a rule is a check, listed with the checks below.
-            if (!/^(must_have|prefer|avoid)\./.test(String(cue.field))) later.push(words);
-            return;
-          }
-          const [key, direction] = figure;
-          const value = mine[key];
-          if (value === null || value === undefined || seen.has(key)) return;
-          seen.add(key);
-          const label = figureLabel(key);
-          const said = `${t(label.label)}: ${formatFigure(key, value)}`;
-          const values = others.map(other => results.figureValues?.(other)?.[key])
-            .filter(other => other !== null && other !== undefined);
-          const beaten = direction > 0 ? values.filter(other => other < value).length
-            : direction < 0 ? values.filter(other => other > value).length : 0;
-          const rank = beaten && values.length
-            ? t(direction > 0 ? 'more than {count} of the other {total}'
-              : 'less than {count} of the other {total}', { count: beaten, total: values.length })
-            : '';
-          rows.push(`<li><q>${escapeHtml(words)}</q> ${escapeHtml(rank ? `${said}, ${rank}` : said)}</li>`);
-        });
-        const waiting = [...new Set(later)].slice(0, 4);
-        if (waiting.length) {
-          rows.push(`<li class="later">${escapeHtml(t(
-            '{words}: made by the build; this preview shows only land and sea',
-            { words: waiting.map(words => `“${words}”`).join(', ') }))}</li>`);
-        }
-        return rows;
-      }
-
-      function renderWhy(world) {
-        const holder = node('candidate-detail-why');
-        const list = node('candidate-detail-why-list');
-        if (!holder || !list) return;
-        const rows = world ? whyRows(world) : [];
-        list.innerHTML = rows.join('');
-        holder.hidden = !rows.length;
-      }
+      // Why this one (candidate-why.js, with the Create workspace).
+      const renderWhy = world => globalThis.AtlasCandidateWhy?.render(node, world,
+        { state, results, candidateKey, figureLabel, formatFigure, t, escapeHtml });
 
       function renderDetail() {
         const host = node('candidate-detail');
