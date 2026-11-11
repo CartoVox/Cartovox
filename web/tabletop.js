@@ -12,6 +12,12 @@
   const makeId = () => crypto.randomUUID().replace(/-/g, '');
   let scene = params.get('scene') || '', map = params.get('document') || 'composition', floor = params.has('floor') ? Number(params.get('floor')) : null;
   const world = params.get('world_id') || '';
+  // A table opened from a world's campaign sends its scene links to that
+  // world's scenes, where New settlement offers the world's own towns.
+  if (world) {
+    const scenes = '/scene-studio.html?' + new URLSearchParams({world_id: world});
+    for (const link of document.querySelectorAll('#tabletop-scenes, #tabletop-empty a[href="/scene-studio.html"]')) link.href = scenes;
+  }
   const channel = /^[a-f0-9]{32}$/.test(params.get('channel') || '') ? params.get('channel') : makeId();
   const channelKey = `cartovox.tabletop.display.${channel}`;
   const displayBus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('cartovox-tabletop-' + channel) : null;
@@ -463,10 +469,24 @@
     const row = data?.state.tokens.find(row => row.id === id);
     if (row) fillToken(row);
   }
+  /* Where a new token goes: the middle of the sheet, or the next cell to the
+     right that no token holds, so a second Add token is not hidden under
+     the first. */
+  function freeSpot() {
+    const step = 100 / (data.grid.columns || 40);
+    // Cell middles, as Snap leaves a token: the middle one, then rightwards.
+    const middle = (Math.floor(50 / step) + 0.5) * step;
+    const taken = data.state.tokens.map(row => [Number(row.x), Number(row.y)]);
+    for (let i = 0; i < 12; i += 1) {
+      const x = Math.min(100 - step / 2, middle + i * step);
+      if (!taken.some(([tx, ty]) => Math.abs(tx - x) < step / 2 && Math.abs(ty - 50) < step * 2)) return {x, y: 50};
+    }
+    return {x: 50, y: 50};
+  }
   function newToken(values = {}) {
     if (!data || busy || loading) return;
     if (tokenDirty) {status('Save or cancel the token edit first.'); return;}
-    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', x: 50, y: 50, size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: [], notes: '', visible: false, source: '', temp_hp: null, group: '', ...values});
+    fillToken({name: t('New token'), label: t('Token'), color: '#ae7857', kind: 'npc', ...freeSpot(), size: 1, vision: 0, hp: null, max_hp: null, initiative: null, initiative_bonus: 0, defeated: false, conditions: [], notes: '', visible: false, source: '', temp_hp: null, group: '', ...values});
     tokenDirty = true; controls(); node('tabletop-token-name').focus();
   }
   function relatedContext() {
