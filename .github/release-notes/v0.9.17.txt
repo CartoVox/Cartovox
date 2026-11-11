@@ -2121,6 +2121,22 @@ This note grows as the work lands.
   cause and the rest) as small print close under the event, so an era fits
   on far fewer screens.
 - A long page's row of section links is now headed Contents.
+- Each faith question a generated world asks of its realms now has its own
+  page in the Compendium, like an author's own faiths: the question, its
+  tenets (what you have written, what is still yours to decide and the
+  suggested practice and symbols), its holy sites, its followers by realm
+  and the brief and map evidence behind it, with links to and from its
+  realm, its holy site and its name on the map's faith layer.
+- A Compendium page now leads with two buttons, Write with it and Show on
+  map, and keeps its other actions (Edit, Write lore, Copy summary, Print or
+  PDF, working maps, linked scene maps, the climate chart, the almanac and
+  Back to the index) in one More menu that works from the keyboard.
+- The Compendium's home map shades every realm's territory, not just a dot
+  at its seat; click anywhere in a realm to open its page, or point at it to
+  see its card.
+- Hover cards for realms, settlements, peoples and faiths show their arms
+  and key facts the moment they appear, instead of after a second's wait the
+  first time.
 
 ## Campaigns and the tabletop
 
