@@ -1707,7 +1707,11 @@ class Language:
         self.key = key
         #: All a draft reads of its language, beside the installed tongues
         #: (:class:`DraftMemo`): its dictionary is drawn here and never again.
-        self.identity = (str(key), int(seed), None if loan_from is None else str(loan_from))
+        # A language seeded by a sequence (a Deep Time history's past names,
+        # world/geologic_history_eras.py ``_past_name``) keeps the whole of it.
+        seed_key = (tuple(int(part) for part in seed) if isinstance(seed, (list, tuple))
+                    else int(seed))
+        self.identity = (str(key), seed_key, None if loan_from is None else str(loan_from))
         specs = family_specs()
         self.spec = spec = specs[key]
         self.loan_from = loan_from if loan_from in specs and loan_from != key else None
