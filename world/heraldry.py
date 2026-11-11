@@ -757,3 +757,283 @@ def ensure(world_dir: str) -> None:
     if not os.path.isfile(os.path.join(world_dir, FOLDER, "arms.json")) \
             and os.path.isfile(os.path.join(world_dir, "world_lore.json")):
         write(world_dir)
+
+
+# ---------------------------------------------------------------------------
+# Arms for noble houses, towns and provinces
+# ---------------------------------------------------------------------------
+#
+# A house's arms are drawn from its realm and its name: the field is its
+# realm's principal tincture (the realm its members' character pages name),
+# and the charge is read from what the house's name means -- an English word
+# in it, or a root of one of the world's tongues it is built from ("varg",
+# wolf; "jarn", iron). A house whose name holds another house's name ("Lesser
+# Vane", "Vane of Eastmere") is a cadet of it and bears its arms differenced.
+# A town or a province bears its realm's colour in chief: a field divided
+# per fess (a town) or per pale (a province), the realm's principal tincture
+# first, with a charge of its own counterchanged across it -- a crown for a
+# realm's seat, an anchor for a port, a trimount in the mountains.
+
+HOUSES_FOLDER = "houses"
+PLACES_FOLDER = "places"
+#: Words in a name or its meaning, and the charge each suggests.
+MEANING_CHARGES = (
+    (("crown", "king", "queen", "throne", "chief", "chieftain", "lord", "rule", "power"), "crown"),
+    (("tower", "hold", "fort", "wall", "keep", "castle", "bulwark", "hall", "yard", "enclosure"), "tower"),
+    (("star", "sky", "heaven", "night"), "mullet"),
+    (("sun", "dawn", "day", "fire", "flame", "gold", "bright"), "sun"),
+    (("moon", "silver", "tide"), "crescent"),
+    (("sea", "ship", "harbour", "bay", "wave", "anchor", "inlet", "fjord", "shore"), "anchor"),
+    (("fish", "salmon", "pike", "whale", "seal"), "fish"),
+    (("stone", "rock", "mountain", "peak", "crag", "hill", "fell"), "trimount"),
+    (("tree", "oak", "ash", "wood", "forest", "grove", "elm", "yew", "thorn"), "tree"),
+    (("grain", "field", "wheat", "barley", "harvest", "farm"), "garb"),
+    (("key", "gate", "door", "trade", "market", "merchant"), "key"),
+    (("sword", "blade", "war", "battle", "victory", "spear", "blood"), "sword"),
+    (("axe", "iron", "smith", "hammer", "forge", "craft"), "axe"),
+    (("ring", "oath", "bond", "pact", "peace"), "annulet"),
+    (("wolf", "bear", "boar", "raven", "hawk", "eagle", "horse", "wyrm", "dragon", "lion", "stag"), "estoile"),
+)
+
+
+def _slug(name: str) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "-", str(name).casefold()).strip("-") or "house"
+
+
+def _meaning_words(name: str) -> List[str]:
+    """What a name says: its own English words, then the meanings of any
+    roots of the world's tongues it is built from (the installed tongues)."""
+    import re
+    from .names import family_specs
+    text = str(name).casefold()
+    words = re.findall(r"[a-z]+", text)
+    folded = re.sub(r"[^a-z]", "", text)
+    for spec in family_specs().values():
+        for bank in ("prefixes", "stems", "suffixes"):
+            for root in spec.get(bank) or []:
+                form = str(root.get("form") or "").casefold()
+                if len(form) >= 3 and form in folded:
+                    words += re.findall(r"[a-z]+", str(root.get("meaning") or "").casefold())
+    return words
+
+
+def charge_for_name(name: str, seed: int = 0) -> str:
+    """The charge a name's meaning suggests, or a steady choice of its own."""
+    # The name's own English first ("Ironwood" holds iron), then its roots.
+    folded = "".join(ch for ch in str(name).casefold() if ch.isalpha())
+    for keys, charge in MEANING_CHARGES:
+        if any(len(key) >= 4 and key in folded for key in keys):
+            return charge
+    words = set(_meaning_words(name))
+    for keys, charge in MEANING_CHARGES:
+        if words & set(keys):
+            return charge
+    return random.Random(f"{seed}:{name}:charge").choice(["mullet", "roundel", "lozenge", "annulet", "crescent",
+                                                         "estoile"])
+
+
+def _realm_lookup(world_dir: str, lore=None, summary=None, seed=None) -> Dict[str, Dict[str, Any]]:
+    found: Dict[str, Dict[str, Any]] = {}
+    for row in realm_arms(world_dir, lore, summary, seed):
+        found[str(row["id"])] = row
+        found[str(row["name"]).casefold()] = row
+    return found
+
+
+def _seed(world_dir: str, seed: Optional[int]) -> int:
+    if seed is not None:
+        return int(seed)
+    return int((_read(os.path.join(world_dir, "world_config.json"), {}) or {}).get("seed") or 0)
+
+
+def _house_spec(seed: int, house: str, realm: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    rng = random.Random(f"{int(seed)}:house:{house}")
+    principal = realm["spec"]["field"]["tinctures"][0] if realm else rng.choice(list(TINCTURES))
+    shape = realm["spec"]["shape"] if realm else "heater"
+    other = rng.choice(contrasting(principal))
+    kind = rng.choice(["fess", "chevron", "bend", "pale", "chief", "cross", "saltire", "pile"])
+    under = other if kind in ("chief", "pile", "cross", "saltire") else principal
+    count = "one" if kind in ("cross", "saltire", "pile") else "three"
+    spec = {"shape": shape, "field": {"division": "plain", "tinctures": [principal]},
+            "ordinary": {"kind": kind, "line": "plain", "tincture": other},
+            "charge": {"kind": charge_for_name(house, seed), "arrangement": count,
+                       "tincture": rng.choice(contrasting(under))}}
+    return clean_spec(spec)
+
+
+def _difference(spec: Mapping[str, Any]) -> Dict[str, Any]:
+    """A cadet's arms: the parent's within a bordure, or with its ordinary
+    drawn wavy, or its charges' number changed, whichever the arms allow."""
+    out = json.loads(json.dumps(spec))
+    principal = out["field"]["tinctures"][0]
+    ordinary = out.get("ordinary")
+    if out["field"]["division"] == "plain" and not ordinary:
+        out["ordinary"] = {"kind": "bordure", "line": "plain", "tincture": contrasting(principal)[0]}
+        if out.get("charge") and is_metal(out["charge"]["tincture"]) == is_metal(principal):
+            out["charge"]["tincture"] = contrasting(principal)[0]
+    elif ordinary and ordinary["kind"] in ("fess", "pale", "bend", "chief", "chevron") and ordinary["line"] == "plain":
+        ordinary["line"] = "wavy"
+    elif out.get("charge") and out["charge"]["tincture"] != "counterchanged":
+        out["charge"]["arrangement"] = "one" if out["charge"]["arrangement"] != "one" else "three"
+    return clean_spec(out)
+
+
+def house_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Arms for every house named on the character pages."""
+    from .family import graph
+    from .manuscript.characters import list_characters
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    seed = _seed(world_dir, seed)
+    characters = list_characters(world_dir)
+    fields = {row["id"]: row.get("fields") or {} for row in characters}
+    people = graph(characters)["people"]
+    houses: Dict[str, Dict[str, Any]] = {}
+    for key, person in people.items():
+        house = str(person.get("house") or "").strip()
+        if not house:
+            continue
+        entry = houses.setdefault(house, {"members": [], "realm": ""})
+        entry["members"].append(person["name"])
+        entry["realm"] = entry["realm"] or str(fields.get(key, {}).get("realm") or "").strip()
+    if not houses:
+        return []
+    realms = _realm_lookup(world_dir, lore, summary, seed)
+    rows = []
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        for house in sorted(houses, key=str.casefold):
+            realm = realms.get(houses[house]["realm"].casefold()) if houses[house]["realm"] else None
+            rows.append({"id": _slug(house), "kind": "house", "name": house,
+                         "realm": realm["name"] if realm else "",
+                         "members": sorted(houses[house]["members"], key=str.casefold),
+                         "spec": _house_spec(seed, house, realm)})
+    by_name = {row["name"].casefold(): row for row in rows}
+    for row in rows:
+        own = row["name"].casefold()
+        parent = max((other for name, other in by_name.items() if name != own and len(name) >= 3
+                      and f" {name} " in f" {own} "), key=lambda other: len(other["name"]), default=None)
+        if parent:
+            row["cadet_of"] = parent["name"]
+            row["spec"] = _difference(parent["spec"])
+        row["blazon"] = blazon(row["spec"])
+    return rows
+
+
+def _place_charge(place: Mapping[str, Any], seat: bool, seed: int) -> str:
+    """The charge a place's own character suggests, first match wins."""
+    if seat:
+        return "crown"
+    if place.get("port"):
+        return "anchor"
+    biome = str(place.get("biome") or "").lower()
+    if float(place.get("elevation_m") or 0) > 1200:
+        return "trimount"
+    if "forest" in biome or "woodland" in biome or "taiga" in biome:
+        return "tree"
+    if "desert" in biome:
+        return "sun"
+    if "agrarian" in str(place.get("kind") or ""):
+        return "garb"
+    return charge_for_name(str(place.get("name") or ""), seed)
+
+
+def place_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = None,
+               towns: bool = False) -> List[Dict[str, Any]]:
+    """Arms for every realm seat and regional centre (``towns``: every town
+    too) and every province, each with its realm's colour in chief."""
+    from .provinces import capitals
+    from .settlement_context import settlement_records
+    seed = _seed(world_dir, seed)
+    if lore is None:
+        lore = _read(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    saved_summary, rows = settlement_records(world_dir)
+    summary = summary if summary is not None else saved_summary
+    realms = _realm_lookup(world_dir, lore, summary, seed)
+    try:
+        seats = capitals(lore, summary)
+    except (KeyError, TypeError, ValueError):
+        seats = {}
+    member_realm = {str(member.get("id")): str(realm_id)
+                    for realm_id, members in (lore.get("realm_settlements") or {}).items()
+                    for member in members or [] if isinstance(member, Mapping)}
+    out: List[Dict[str, Any]] = []
+
+    def bear(kind: str, place_id: str, name: str, realm: Mapping[str, Any], charge: str, division: str) -> None:
+        rng = random.Random(f"{int(seed)}:place:{place_id}")
+        principal = realm["spec"]["field"]["tinctures"][0]
+        spec = clean_spec({"shape": realm["spec"]["shape"],
+                           "field": {"division": division,
+                                     "tinctures": [principal, rng.choice(contrasting(principal))]},
+                           "charge": {"kind": charge, "arrangement": "one", "tincture": "counterchanged"}})
+        out.append({"id": place_id, "kind": kind, "name": name, "realm": realm["name"], "spec": spec,
+                    "blazon": blazon(spec)})
+
+    for place in rows:
+        place_id = str(place.get("id") or "")
+        seat = place_id in seats
+        if not place_id or (not towns and not seat and place.get("tier") not in ("Capital", "Regional centre")):
+            continue
+        realm = realms.get(str(seats.get(place_id) or member_realm.get(place_id) or ""))
+        if realm:
+            bear("town", place_id, str(place.get("name") or place_id), realm,
+                 _place_charge(place, seat, seed), "per fess")
+    places = {str(row.get("id")): row for row in rows}
+    for province in lore.get("provinces") or []:
+        if not isinstance(province, Mapping) or not province.get("id"):
+            continue
+        realm = realms.get(str(province.get("realm_id") or ""))
+        seat = places.get(str(province.get("seat_id") or ""))
+        if realm:
+            charge = _place_charge(seat, False, seed) if seat else charge_for_name(str(province.get("name")), seed)
+            bear("province", str(province["id"]), str(province.get("name") or province["id"]), realm,
+                 charge, "per pale")
+    return out
+
+
+def more_arms(world_dir: str, write_files: bool = True) -> Dict[str, Any]:
+    """Every house's and place's arms; with ``write_files``, drawn into
+    ``arms/houses/`` and ``arms/places/`` as SVG and PNG beside the realms'."""
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    lore = _read(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    summary = _read(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    houses = house_arms(world_dir, lore, summary)
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        places = place_arms(world_dir, lore, summary)
+    for folder, rows in ((HOUSES_FOLDER, houses), (PLACES_FOLDER, places)):
+        for row in rows:
+            row["path"] = f"{FOLDER}/{folder}/{row['id']}.svg"
+            if row.get("kind") != "province":
+                row["png"] = f"{FOLDER}/{folder}/{row['id']}.png"
+        if write_files:
+            _write_more(world_dir, folder, rows)
+    return {"schema_version": SCHEMA_VERSION, "houses": houses, "places": places}
+
+
+def _write_more(world_dir: str, folder: str, rows: List[Dict[str, Any]]) -> None:
+    from .heraldry_png import png
+    target_dir = os.path.join(world_dir, FOLDER, folder)
+    os.makedirs(target_dir, exist_ok=True)
+    keep = set()
+    with _write_lock(world_dir):
+        for row in rows:
+            name, picture = f"{row['id']}.svg", f"{row['id']}.png"
+            keep.update((name, picture))
+            text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+            target = os.path.join(target_dir, name)
+            changed = _read_text(target) != text
+            # A province's picture is drawn when it is asked for (there may
+            # be hundreds); a house's and a town's always.
+            if row.get("kind") == "province":
+                keep.discard(picture)
+            elif changed or not os.path.isfile(os.path.join(target_dir, picture)):
+                _publish_drawing(os.path.join(target_dir, picture), png(row["spec"], PNG_WIDTH))
+            if changed:
+                _publish_drawing(target, text.encode("utf-8"))
+        for stale in os.listdir(target_dir):
+            if stale.endswith((".svg", ".png")) and stale not in keep:
+                try:
+                    os.remove(os.path.join(target_dir, stale))
+                except FileNotFoundError:
+                    pass

@@ -385,6 +385,8 @@
     "GET /api/worlds/{world_id}/annotations": {"service": "world.annotations", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/aquifers": {"service": "world.aquifers", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/arms": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/arms/more": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/arms/more/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/book-map": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/build-record": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/calendar": {"service": "world.calendar", "side_effect": "read-only"},

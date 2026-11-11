@@ -224,3 +224,40 @@ def get_trade_flows_file(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(trade_flows.draw_png(world_dir, _good(query)), "image/png", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
+
+
+def get_more_arms(_world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """Arms for the houses on the character pages, the realm seats and
+    regional centres, and the provinces; drawn into arms/houses and arms/places."""
+    from world import heraldry
+    try:
+        heraldry.ensure(world_dir)
+        body = heraldry.more_arms(world_dir)
+        for row in body["houses"] + body["places"]:
+            row["svg"] = heraldry.svg(row["spec"], size=72, title=row["name"])
+        return JsonResponse(body)
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_more_arms_file(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """One house's or place's arms as SVG or PNG."""
+    from world import heraldry
+    from world.heraldry_png import png
+    try:
+        wanted = (query_value(query, "id", "") or "").strip()
+        fmt = (query_value(query, "format", "svg") or "svg").lower()
+        if fmt not in ("svg", "png"):
+            raise ValueError("Arms download as SVG or PNG")
+        body = heraldry.more_arms(world_dir, write_files=False)
+        row = next((item for item in body["houses"] + body["places"] if item["id"] == wanted), None)
+        if row is None:
+            raise LookupError("No such arms in this world")
+        if fmt == "png":
+            return BinaryResponse(png(row["spec"], heraldry.PNG_WIDTH), "image/png", cache_control="no-store")
+        text = heraldry.svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+        return BinaryResponse(text.encode("utf-8"), "image/svg+xml; charset=utf-8", cache_control="no-store")
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)

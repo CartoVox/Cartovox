@@ -1,0 +1,56 @@
+"""Arms for noble houses, towns and provinces, drawn from their realms' arms."""
+import json
+
+
+from world import heraldry
+from world.manuscript.characters import create_character
+
+
+def test_a_name_gives_its_charge_by_what_it_means():
+    assert heraldry.charge_for_name("House Stonehelm") == "trimount"
+    assert heraldry.charge_for_name("Shipwright") == "anchor"
+    # A root of a built-in tongue: Vahlen "jarn" is iron.
+    assert heraldry.charge_for_name("Jarnvald") == "axe"
+    assert heraldry.charge_for_name("Qzx") == heraldry.charge_for_name("Qzx")
+    assert heraldry.charge_for_name("Qzx") in heraldry.CHARGES
+
+
+def test_houses_take_their_realms_colour_and_a_cadet_is_differenced(tmp_path, monkeypatch):
+    folder = str(tmp_path)
+    realm = {"id": "realm_1", "key": "C1", "name": "Westmark", "authored": False,
+             "spec": heraldry.clean_spec({"shape": "french", "field": {"division": "plain", "tinctures": ["azure"]},
+                                          "charge": {"kind": "mullet", "arrangement": "one", "tincture": "or"}})}
+    monkeypatch.setattr(heraldry, "realm_arms", lambda *args, **kwargs: [realm])
+    create_character(folder, "Aldric Vane", {"house": "Vane", "realm": "Westmark"})
+    create_character(folder, "Odo", {"house": "Lesser Vane"})
+    create_character(folder, "Mira Stonehelm", {"house": "Stonehelm"})
+    rows = {row["name"]: row for row in heraldry.house_arms(folder, lore={}, summary={}, seed=3)}
+    assert set(rows) == {"Vane", "Lesser Vane", "Stonehelm"}
+    vane = rows["Vane"]
+    assert vane["realm"] == "Westmark" and vane["spec"]["field"]["tinctures"] == ["azure"]
+    assert vane["spec"]["shape"] == "french" and vane["blazon"].startswith("Azure")
+    assert rows["Lesser Vane"]["cadet_of"] == "Vane"
+    assert rows["Lesser Vane"]["spec"] != vane["spec"]
+    assert rows["Stonehelm"]["spec"]["charge"]["kind"] == "trimount"
+    for row in rows.values():
+        heraldry.clean_spec(row["spec"])
+    assert heraldry.house_arms(folder, lore={}, summary={}, seed=3) == list(rows.values())
+
+
+def test_seats_and_provinces_bear_their_realms_colour_in_chief(tmp_path, monkeypatch):
+    from tests.test_markets import marketed
+    summary, lore = marketed()
+    lore["realm_settlements"] = {"realm_a": [{"id": "C1", "name": "Aldhaven"}]}
+    (tmp_path / "world_summary.json").write_text(json.dumps(summary))
+    (tmp_path / "world_lore.json").write_text(json.dumps(lore))
+    realm = {"id": "realm_a", "key": "C1", "name": "Westmark", "authored": False,
+             "spec": heraldry.clean_spec({"shape": "heater", "field": {"division": "plain", "tinctures": ["gules"]}})}
+    monkeypatch.setattr(heraldry, "realm_arms", lambda *args, **kwargs: [realm])
+    rows = heraldry.place_arms(str(tmp_path), lore=lore, summary=summary, seed=1)
+    town = next(row for row in rows if row["id"] == "C1")
+    assert town["kind"] == "town" and town["spec"]["field"]["division"] == "per fess"
+    assert town["spec"]["field"]["tinctures"][0] == "gules"
+    assert town["spec"]["charge"]["kind"] == "crown"
+    provinces = [row for row in rows if row["kind"] == "province"]
+    assert all(row["spec"]["field"]["division"] == "per pale" for row in provinces)
+    assert all(row["realm"] == "Westmark" for row in rows)

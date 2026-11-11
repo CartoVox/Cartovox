@@ -62,3 +62,9 @@
 .trade-flow-mark { pointer-events: auto; }
 .trade-flow-mark.is-maker circle { fill: var(--warning); stroke: var(--ink); stroke-width: .8; }
 .trade-flow-mark.is-market rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.4; }
+/* The lore editor's arms of houses, towns and provinces (web/arms-editor.js). */
+.le-arms-more-list h4 { margin: var(--space-3) 0 var(--space-2); }
+.le-arms-more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-3); }
+.le-arms-more-card { margin: 0; display: grid; justify-items: start; gap: var(--space-1); }
+.le-arms-more-card svg { width: 72px; height: auto; }
+.le-arms-more-card figcaption { display: grid; gap: var(--space-1); font-size: var(--text-sm); overflow-wrap: anywhere; }

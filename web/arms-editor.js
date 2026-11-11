@@ -21,6 +21,8 @@
     'per pale': 'Per pale', 'per fess': 'Per fess', 'per bend': 'Per bend', 'per bend sinister': 'Per bend sinister',
     'per chevron': 'Per chevron', 'per saltire': 'Per saltire', plain: 'Plain field',
   };
+  const tr = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const titled = value => LABELS[value] || String(value).charAt(0).toUpperCase() + String(value).slice(1);
 
   /* The design the controls describe, in world/heraldry.py's shape. */
@@ -98,8 +100,18 @@
             <button type="button" id="le-arms-world" class="btn btn-ghost btn-sm" disabled data-i18n="Use the world&#x27;s arms">Use the world's arms</button>
           </div>
           <p id="le-arms-status" class="side-note realm-design-status" role="status"></p>
-        </div>`;
+        </div>
+        <details id="le-arms-more" class="le-arms-more">
+          <summary data-i18n="Arms of houses, towns and provinces">Arms of houses, towns and provinces</summary>
+          <p class="side-note" data-keep-note data-i18n="Each noble house on the character pages bears its realm’s colour and a charge read from its name’s meaning; a cadet house bears its parent’s arms differenced. Each realm seat, regional centre and province bears its realm’s colour in chief and a charge of its own. Drawn into the world’s arms folder.">Each noble house on the character pages bears its realm’s colour and a charge read from its name’s meaning; a cadet house bears its parent’s arms differenced. Each realm seat, regional centre and province bears its realm’s colour in chief and a charge of its own. Drawn into the world’s arms folder.</p>
+          <div id="le-arms-more-list" class="le-arms-more-list"></div>
+        </details>`;
       realm.after(group);
+      node('le-arms-more').addEventListener('toggle', () => { if (node('le-arms-more').open) loadMore(); });
+      node('le-arms-more-list').addEventListener('click', event => {
+        const file = event.target.closest?.('[data-more-arms]');
+        if (file) downloadMore(file.dataset.moreArms, file.dataset.format, file.dataset.name);
+      });
       group.addEventListener('change', event => { if (event.target.tagName === 'SELECT') changed(); });
       node('le-realm-select').addEventListener('change', show);
       node('le-arms-keep').addEventListener('click', keep);
@@ -108,6 +120,47 @@
       // read again: the arms follow.
       new MutationObserver(() => load()).observe(node('le-realm-select'), {childList: true});
       return true;
+    }
+
+    /* Every house's and place's arms (world/heraldry.py more_arms), read
+       when the section is opened. */
+    async function loadMore() {
+      const list = node('le-arms-more-list');
+      const worldId = state.activeWorldId;
+      if (!list || !worldId) return;
+      list.innerHTML = `<p class="side-note">${escapeHtml(tr('Drawing the arms…'))}</p>`;
+      try {
+        const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms/more`);
+        const body = await answer.json().catch(() => ({}));
+        if (!answer.ok) throw new Error(body.error || tr('The arms could not be drawn'));
+        if (state.activeWorldId !== worldId) return;
+        const card = row => `<figure class="le-arms-more-card">${row.svg}
+          <figcaption><strong>${escapeHtml(row.name)}</strong>
+            ${row.realm ? `<span class="side-note">${escapeHtml(row.realm)}</span>` : ''}
+            ${row.cadet_of ? `<span class="side-note">${escapeHtml(tr('cadet of {house}', {house: row.cadet_of}))}</span>` : ''}
+            <span>${escapeHtml(row.blazon)}</span>
+            <span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}">SVG</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="png" data-name="${escapeHtml(row.name)}">PNG</button></span></figcaption></figure>`;
+        const towns = body.places.filter(row => row.kind === 'town');
+        const provinces = body.places.filter(row => row.kind === 'province');
+        const section = (title, rows, empty) => `<h4>${escapeHtml(tr(title))}</h4>${rows.length
+          ? `<div class="le-arms-more-grid">${rows.map(card).join('')}</div>` : `<p class="side-note">${escapeHtml(tr(empty))}</p>`}`;
+        list.innerHTML = section('Noble houses', body.houses, 'No character page names a house yet.')
+          + section('Seats and regional centres', towns, 'No realm seat is recorded.')
+          + section('Provinces', provinces, 'No provinces are recorded.');
+      } catch (error) {
+        list.innerHTML = `<p class="side-note">${escapeHtml(error.message)}</p>`;
+      }
+    }
+
+    async function downloadMore(id, format, name) {
+      const worldId = state.activeWorldId;
+      if (!worldId) return;
+      try {
+        const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/arms/more/file?id=${encodeURIComponent(id)}&format=${encodeURIComponent(format)}`);
+        if (!answer.ok) throw new Error((await answer.json().catch(() => ({}))).error || tr('The download could not be made'));
+        Helpers.saveBlob(await answer.blob(), `${Helpers.safeFilename(tr('Arms of {name}', {name}))}.${format}`, {document: doc});
+      } catch (error) { status(error.message); }
     }
 
     const chosen = () => {
