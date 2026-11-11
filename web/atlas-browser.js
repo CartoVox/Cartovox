@@ -39,7 +39,7 @@
     const trackWork = (task, options) => Helpers.trackWork(task, options, doc);
     const ownedListeners = [];
     const renderListeners = [];
-    const atlasView = { zoom: 0, naturalW: 0, naturalH: 0 };
+    const atlasView = { zoom: 0, naturalW: 0, naturalH: 0, posterUrl: '' };
     let initialized = false;
     let loadVersion = 0;
     let labelRefreshWorld = null;
@@ -1074,6 +1074,7 @@
           atlasView.naturalW = image.naturalWidth || 0;
           atlasView.naturalH = image.naturalHeight || 0;
           fitAtlasPlate();
+          updatePoster();
         };
         image.src = url;
       }
@@ -1083,9 +1084,29 @@
         fullLink.href = url;
         fullLink.classList.toggle('hidden', !url);
       }
+      atlasView.posterUrl = url || '';
+      updatePoster();
       doc.querySelectorAll('.atlas-thumb').forEach(
         control => control.classList.remove('active'));
       if (button) button.classList.add('active');
+    }
+
+    /* A city plan or plate printed across A4 or Letter pages
+       (GET …/plate-poster, world/poster_print.py), turned to the sheet's
+       own shape. Only the stored sheets print: a region preview does not. */
+    function updatePoster() {
+      const group = doc.getElementById?.('atlas-poster-group');
+      const link = doc.getElementById?.('atlas-poster');
+      if (!group || !link) return;
+      const match = /^\/api\/worlds\/([^/]+)\/file\/((?:plates|city_plans)\/[^?]+)/.exec(atlasView.posterUrl || '');
+      group.classList.toggle('hidden', !match);
+      if (!match) return;
+      const [across, down] = (doc.getElementById('atlas-poster-pages')?.value || '2x2').split('x');
+      const wide = (atlasView.naturalW || 0) > (atlasView.naturalH || 0);
+      const query = new URLSearchParams({ path: decodeURIComponent(match[2]),
+        paper: doc.getElementById('atlas-poster-paper')?.value || 'a4',
+        orientation: wide ? 'landscape' : 'portrait', across, down });
+      link.href = `/api/worlds/${match[1]}/plate-poster?${query}`;
     }
 
     function atlasViewportSize() {
@@ -1166,6 +1187,8 @@
         return controller;
       }
       initialized = true;
+      listen(doc.getElementById('atlas-poster-paper'), 'change', updatePoster);
+      listen(doc.getElementById('atlas-poster-pages'), 'change', updatePoster);
       listen(doc.getElementById('btn-atlas-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-choose-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-generate-subject'),'change',event=>{

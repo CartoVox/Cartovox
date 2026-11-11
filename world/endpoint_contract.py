@@ -333,6 +333,7 @@ SERVICE_OWNER_RULES = (
     ("/place-shortlists", "world.place_shortlists"),
     ("/plates", "world.plates"),
     ("/plate-preview/", "world.plates"),
+    ("/plate-poster", "world.plates"),
     ("/gallery", "world.gallery"),
     ("/city-plans", "world.city_plans"),
     ("/export/mercator", "world.projection"),

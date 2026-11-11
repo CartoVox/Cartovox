@@ -33,3 +33,26 @@ def test_the_poster_is_an_index_page_then_every_page_row_by_row():
     assert abs(width / 72 - 11.69) < 0.05
     with pytest.raises(ValueError, match="pages"):
         poster.tile(Image.new("RGB", (3000, 3000)), "a4", "portrait", px_per_inch=10)
+
+
+def test_a_city_plan_or_plate_prints_as_a_poster(tmp_path):
+    from studio_routes.parsers import FileResponse, JsonResponse
+    from studio_routes.world_read import dispatch_world_read_route
+    folder = tmp_path / "world_posters"
+    (folder / "city_plans").mkdir(parents=True)
+    (folder / "world_config.json").write_text("{}")
+    # City plans are kept as WebP; the listing may name either suffix.
+    Image.new("RGB", (1200, 800), (200, 180, 140)).save(folder / "city_plans" / "01-hightown.webp", lossless=True)
+
+    def ask(**query):
+        return dispatch_world_read_route("/api/worlds/world_posters/plate-poster",
+                                         query={key: [value] for key, value in query.items()},
+                                         worlds_root=str(tmp_path))
+
+    answer = ask(path="city_plans/01-hightown.png", across="2", down="1", orientation="landscape")
+    assert isinstance(answer, FileResponse) and answer.download_name == "01-hightown poster 2x1.pdf"
+    with open(answer.path, "rb") as stream:
+        assert len(PdfReader(stream).pages) == 3  # the index, then two pages
+    assert isinstance(ask(path="../world_config.json"), JsonResponse)
+    assert ask(path="city_plans/02-nowhere.png").status == 404
+    assert ask(path="styles/style_x.png").status == 400

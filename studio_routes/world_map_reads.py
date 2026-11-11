@@ -1085,6 +1085,39 @@ PREVIEW_WIDTH = 360
 PREVIEW_WIDTHS = (360, 720)
 
 
+def get_plate_poster(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """A city plan or atlas plate printed across A4 or Letter pages
+    (world/poster_print.py), as a PDF: ``path`` names the sheet as its
+    listing does (``city_plans/<file>`` or ``plates/<file>``)."""
+    from world import poster_print
+    from world.sheet_files import SHEET_FOLDERS, find_sheet, sheet_stem, sheet_suffix
+    relative = str(query_value(query, "path", "") or "").replace("\\", "/")
+    parts = [part for part in relative.split("/") if part]
+    if (len(parts) != 2 or parts[0] not in SHEET_FOLDERS or not sheet_suffix(parts[1])
+            or ".." in parts[1] or _drawing(parts[1])):
+        return JsonResponse({"error": "Choose a city plan or plate to print"}, 400)
+    source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
+    stored = find_sheet(source) if source.startswith(world_dir + os.sep) else None
+    if not stored:
+        return JsonResponse({"error": "Plate not found"}, 404)
+    try:
+        chosen = poster_print.options(lambda key, default: query_value(query, key, default))
+        stem = sheet_stem(parts[1])
+        data, shape = poster_print.tile(poster_print.open_picture(stored), title=stem, **chosen)
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, f"poster-{stem}.pdf")
+        temporary = target + ".tmp"
+        with open(temporary, "wb") as stream:
+            stream.write(data)
+        replace_file(temporary, target)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(target, download_name=f"{stem} poster {shape['across']}x{shape['down']}.pdf",
+                        content_type="application/pdf")
+
+
 def get_plate_preview(_world_id: str, world_dir: str, query: Query,
                       params: Mapping[str, str]) -> RouteResponse:
     """A small JPEG of a plate or city plan, built once and kept as cache.

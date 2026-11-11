@@ -52,6 +52,8 @@
 #app .atlas-lettering button { align-items: center; min-height: 26px; font-size: var(--text-xs); }
 #app .atlas-lettering button:disabled { cursor: default; opacity: .45; }
 #app #tab-atlas .panel-head .title-group { flex-wrap: wrap; row-gap: var(--space-1); }
+#app .atlas-poster:not(.hidden) { display: inline-flex; align-items: center; gap: var(--space-1); }
+#app .atlas-poster select { font-size: var(--text-xs); }
 
 /* Map styles are chosen by their picture: two columns of real previews of
    this world, each named the way the map viewer names it. */
