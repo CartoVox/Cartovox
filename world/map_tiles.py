@@ -46,7 +46,8 @@ BLEED = 2
 #: 9: never fewer than the six largest river systems.
 #: 10: meanders as long as the river is wide (world/river_course.py).
 #: 11: a river through a hidden lake runs on to the lake drawn below it.
-VERSION = 11
+#: 12: the sea's colour read from its floor softened by SEA_SOFTENING_CELLS.
+VERSION = 12
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -73,6 +74,11 @@ SIGN_MARGIN = 0.3
 #: How far either side's heights are carried across the coast (cells): as
 #: far as the bicubic sampler reaches.
 SIDE_REACH_CELLS = 3
+#: How far the sea floor the relief colours its water by is softened, in
+#: cells. A shelf break is often one cell from 60 m to 1,500 m; drawn from
+#: the cells as they are, a shallow sea's edge was a staircase of pale
+#: squares at the whole world's fit. The saved bathymetry is unchanged.
+SEA_SOFTENING_CELLS = 0.8
 #: An author's drawn edge is the coast within this many cells of it.
 DRAWN_EDGE_BAND_CELLS = 1.5
 #: Drawn shapes considered per world; more fall back to the smoothed sign.
@@ -257,7 +263,7 @@ def _source(world_dir: str, stamp: str):
     source.saved_lake_sign = _sign_field(source.lake)
     sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
     source.land_side = _extend(source.elevation, coast_cells)
-    source.sea_side = _extend(sea_floor, ~coast_cells)
+    source.sea_side = _smooth(_extend(sea_floor, ~coast_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
